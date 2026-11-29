@@ -7,7 +7,8 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const artifactDirectory = process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
+const artifactDirectory = process.argv.includes('--runtime-fixture') ? 'v24-fixture'
+  : process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
 const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpacked')
 const iconPath = join(desktopDir, 'build', 'icon.svg')
 const outRpmPath = join(desktopDir, 'release', artifactDirectory, 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
@@ -28,7 +29,7 @@ try {
 
   const stagedApp = join(stageDir, 'opt', 'GhostBotV02Development')
   await cp(unpackedDir, stagedApp, { recursive: true })
-  if (artifactDirectory === 'v23-fixture') {
+  if (artifactDirectory !== 'v02-development') {
     // Packaged resources become root-owned. The local build umask must not restrict traversal.
     for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
       await chmod(directory, 0o755)
