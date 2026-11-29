@@ -919,6 +919,40 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX idx_team_discussion_team_seq ON team_discussion_turns(team_id, seq);
     `,
   },
+  {
+    version: 15,
+    name: '0015_project_registry',
+    sql: `
+      CREATE TABLE workspace_projects (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+        path TEXT NOT NULL UNIQUE,
+        device TEXT NOT NULL,
+        inode TEXT NOT NULL,
+        mount TEXT NOT NULL,
+        birth TEXT NOT NULL,
+        mountEpoch TEXT NOT NULL,
+        generation TEXT NOT NULL,
+        UNIQUE(device, inode, mount, birth, mountEpoch)
+      ) STRICT;
+
+      CREATE TABLE workspace_project_selection (
+        slot INTEGER PRIMARY KEY CHECK(slot = 1),
+        project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE
+      ) STRICT;
+
+      CREATE TABLE workspace_shell_trust (
+        project_id TEXT PRIMARY KEY NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+        scope TEXT NOT NULL CHECK(scope = 'human-shell'),
+        state TEXT NOT NULL CHECK(state IN ('remembered', 'revoked', 'invalidated')),
+        worktree_id TEXT,
+        generation TEXT NOT NULL,
+        binding TEXT,
+        CHECK((state = 'remembered' AND binding IS NOT NULL) OR
+          (state <> 'remembered' AND worktree_id IS NULL AND binding IS NULL))
+      ) STRICT;
+    `,
+  },
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {
