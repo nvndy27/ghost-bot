@@ -73,3 +73,5 @@ V2.4 verifies synthetic stdio and structured lifecycle only. Real CLI version, c
 ## V2.5 Workspace UI
 
 GNOME foreground acquisition remains intermittent during injected desktop tests. The fixture launch gate rejects background requests. A private Wayland seat exercised the full flow. One legacy V2.3 run observed an unconfirmed natural-exit cleanup, with later baseline and V2.5 runs passing. The historical V2.3 screenshot checksum mismatch predates V2.5. Physical dialogs and input, direct IME and paste, native runtime attachment, cross-boot trust, sustained saturation, executable substitution and R6-16/R6-26 remain open. [Details and independent review handoff](extensions/v2.5-workspace-ui-acceptance.md)
+
+The Ghost Chat Files layout correction passed the development Electron fixture. Its captures use a disposable project and injected consent. Extracted-package acceptance remains attached to the original V2.5 checkpoint. [Correction evidence](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)

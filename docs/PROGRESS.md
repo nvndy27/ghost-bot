@@ -413,3 +413,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## Independent v0.2 V2.5 — Workspace Terminal
 
 V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested** in development and extract-only packaging fixtures. The integrated Workspace preserves the existing Chat, project registry, consent, terminal lifecycle and metadata-only runtime contracts. Verification included 222 root and 93 package tests, strict TypeScript, lint, build, Fedora GNOME startup, and nine native fixture panes with development, AppImage and RPM payloads. Physical input and independent native review remain open. [Acceptance and evidence](extensions/v2.5-workspace-ui-acceptance.md)
+
+## V2.5 Ghost Chat Files layout correction
+
+**Tested** in a sandboxed Electron fixture at 1440 × 900 and 960 × 700 CSS px. Navigation, Chat, Explorer, and Editor/Preview stay horizontal. Both dividers resize, Explorer and Editor scroll independently, and closing Workspace preserves the conversation draft and file edits. [Evidence and reproduction](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
