@@ -12,6 +12,7 @@ import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { registerProjectHandlers } from './project-registry.js'
+import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AppearanceSettingsSchema,
@@ -245,6 +246,10 @@ let runtimeDir = ''
 let daemonSocketPath = ''
 let daemonToken = ''
 let quitting = false
+const terminalFixtureRoot = terminalFixtureEnabled() ? createTerminalFixtureRoot() : undefined
+let terminalFixture: TerminalFixtureController | undefined
+let terminalStopped = false
+let fixtureQuit: Promise<void> | undefined
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('gtk-version', '3')
@@ -321,6 +326,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
       GHOST_BOT_RUNTIME_MODE: 'mock',
       GHOST_SECRET_STORE_MODE: 'unavailable',
+      ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
         : {}),
@@ -2322,7 +2328,7 @@ function createMainWindow(): BrowserWindow {
     title: app.getName(),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
+      preload: join(__dirname, terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2348,6 +2354,11 @@ function createMainWindow(): BrowserWindow {
 }
 
 // Set all Chromium profile paths before the default session is created.
+if (terminalFixtureRoot) {
+  process.env.GHOST_BOT_DATA_DIR = join(terminalFixtureRoot, 'state')
+  process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
+  app.setPath('appData', terminalFixtureRoot)
+}
 const developmentProfile = configureV02Profile()
 
 app.whenReady().then(async () => {
@@ -2362,6 +2373,15 @@ app.whenReady().then(async () => {
 
   try {
     await startDaemon(developmentProfile)
+    if (terminalFixtureRoot) {
+      terminalFixture = new TerminalFixtureController({
+        root: terminalFixtureRoot,
+        resources: app.isPackaged ? join(process.resourcesPath, 'native-pty') : join(appRoot, 'dist-native'),
+        authorized: isAuthorizedSender, epoch: () => projectNavigationEpoch, window: () => mainWindow,
+        query: queryDaemon,
+      })
+      await terminalFixture.initialize()
+    }
   } catch (err) {
     console.error('Failed to start daemon:', err instanceof Error ? err.message : String(err))
     await stopDaemon()
@@ -2375,10 +2395,14 @@ app.whenReady().then(async () => {
   mainWindow.webContents.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
       projectNavigationEpoch++
+      terminalFixture?.detachAll()
       workspaceBrowser?.closeAll()
     }
   })
-  mainWindow.webContents.on('render-process-gone', () => { projectNavigationEpoch++ })
+  mainWindow.webContents.on('render-process-gone', () => {
+    projectNavigationEpoch++
+    terminalFixture?.detachAll()
+  })
 
   if (process.env.GHOST_BOT_SMOKE_EXIT === '1') {
     const consoleErrors: string[] = []
@@ -2417,12 +2441,29 @@ app.whenReady().then(async () => {
   }
 })
 
-app.on('before-quit', () => {
+function quitWithFixture() {
+  if (!terminalFixture || terminalStopped) return false
+  quitting = true
+  fixtureQuit ??= terminalFixture.stop().then(clean => {
+    if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
+  }).catch(() => {
+    console.error('Terminal fixture shutdown failed')
+  }).finally(async () => {
+    await stopDaemon()
+    terminalStopped = true
+    app.quit()
+  })
+  return true
+}
+
+app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
   quitting = true
+  if (quitWithFixture()) event.preventDefault()
 })
 
 app.on('window-all-closed', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => {
     app.quit()
@@ -2430,11 +2471,13 @@ app.on('window-all-closed', () => {
 })
 
 process.on('SIGINT', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })
 
 process.on('SIGTERM', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })
