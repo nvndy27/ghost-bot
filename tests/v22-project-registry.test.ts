@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
 import { identify, pinDirectory } from '../apps/daemon/src/projects/directory.ts'
@@ -151,6 +152,30 @@ test('opening a database that fails migration releases the SQLite file handles',
   } finally {
     after.close()
   }
+})
+
+test('a cancelled listing discards its late worktree observation without rotating trust', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  const entered = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const registry = f.registry as unknown as { worktree(): Promise<string> }
+  const hook = t.mock.method(registry, 'worktree', async () => {
+    entered.resolve()
+    await resume.promise
+    return 'f'.repeat(64)
+  })
+  const caller = new AbortController()
+  const result = assert.rejects(f.registry.list(caller.signal), { name: 'AbortError' })
+  await entered.promise
+  caller.abort()
+  await result
+  resume.resolve()
+  await setImmediate()
+  hook.mock.restore()
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'remembered')
 })
 
 test('session and remembered trust, denial, restart, expiry, corruption and revocation', async (t) => {

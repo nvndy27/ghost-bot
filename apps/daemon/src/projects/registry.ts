@@ -291,6 +291,7 @@ export class ProjectRegistry {
     if (availability !== 'available') return 'unavailable'
     if (!grant && !session) return 'untrusted'
     const matchingWorktree = await this.worktree(row, signal)
+    signal.throwIfAborted()
     this.requireGeneration(row.id, row.generation)
     if (session?.generation === row.generation && session.worktreeId === matchingWorktree) return 'session'
     if (grant?.state === 'remembered' && grant.worktree_id === matchingWorktree) return 'remembered'
