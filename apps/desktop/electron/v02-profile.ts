@@ -1,6 +1,6 @@
 import { mkdirSync, lstatSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { app } from 'electron'
 
 function privateDirectory(path: string): string {
@@ -22,9 +22,13 @@ function fixtureDirectory(): string | undefined {
   if (!isAbsolute(path) || !location || location === '..' || location.startsWith('../') || isAbsolute(location)) {
     throw new Error('v0.2 mock database must use a disposable directory')
   }
+  // Some existing fixtures create the database folder with the ordinary umask.
+  // The enclosing mkdtemp root supplies isolation before SQLite is opened.
+  const fixtureRoot = join(temp, location.split(sep)[0]!)
   const info = lstatSync(path)
-  if (!info.isDirectory() || info.uid !== process.getuid?.() ||
-      (info.mode & 0o077) !== 0 || realpathSync(path) !== path) {
+  const rootInfo = lstatSync(fixtureRoot)
+  if (!info.isDirectory() || info.uid !== process.getuid?.() || realpathSync(path) !== path ||
+      !rootInfo.isDirectory() || rootInfo.uid !== info.uid || (rootInfo.mode & 0o077) !== 0) {
     throw new Error('v0.2 mock database directory is invalid')
   }
   return path
