@@ -7,3 +7,5 @@ out/
 release/
 *.tsbuildinfo
 .DS_Store
+
+.v2.1/

@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { configureV02Profile } from './v02-profile.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AppearanceSettingsSchema,
@@ -290,9 +291,9 @@ function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
   )
 }
 
-async function startDaemon(): Promise<void> {
+async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
   const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
-  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-bot-rt-'))
+  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
   await chmod(runtimeDir, 0o700)
 
   daemonToken = randomBytes(32).toString('hex')
@@ -301,31 +302,26 @@ async function startDaemon(): Promise<void> {
     ? join(process.resourcesPath, 'daemon', 'daemon.mjs')
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
-  const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
 
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
       PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
-      GHOST_BOT_DATA_DIR: process.env.GHOST_BOT_DATA_DIR,
+      HOME: profile.home,
+      XDG_CONFIG_HOME: profile.config,
+      XDG_DATA_HOME: profile.data,
+      XDG_CACHE_HOME: profile.cache,
+      GHOST_BOT_DATA_DIR: profile.data,
       DISPLAY: process.env.DISPLAY,
       WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
       DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
       ELECTRON_RUN_AS_NODE: '1',
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
-      GHOST_BOT_RUNTIME_MODE: runtimeMode,
+      GHOST_BOT_RUNTIME_MODE: 'mock',
+      GHOST_SECRET_STORE_MODE: 'unavailable',
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
-        : {}),
-      ...(process.env.GHOST_SECRET_NAMESPACE
-        ? { GHOST_SECRET_NAMESPACE: process.env.GHOST_SECRET_NAMESPACE }
-        : {}),
-      ...(process.env.GHOST_SECRET_STORE_MODE
-        ? { GHOST_SECRET_STORE_MODE: process.env.GHOST_SECRET_STORE_MODE }
         : {}),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -2300,7 +2296,7 @@ function createMainWindow(): BrowserWindow {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: 'Ghost Bot',
+    title: app.getName(),
     backgroundColor: '#181818',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -2328,6 +2324,9 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
+// Set all Chromium profile paths before the default session is created.
+const developmentProfile = configureV02Profile()
+
 app.whenReady().then(async () => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
@@ -2339,7 +2338,7 @@ app.whenReady().then(async () => {
   })
 
   try {
-    await startDaemon()
+    await startDaemon(developmentProfile)
   } catch (err) {
     console.error('Failed to start daemon:', err instanceof Error ? err.message : String(err))
     await stopDaemon()
