@@ -348,9 +348,11 @@ try {
       timings.shutdownMs = performance.now() - start
       record('Daemon exit fenced fixture authority and cleared the owned scope and daemon socket directory')
       if (activityDemo) {
+        const previousRoot = root
         await runLocale(true)
         await button('Terminal').click()
-        await page.getByText('No projects registered.').waitFor()
+        await page.getByRole('heading', { name: 'No open terminals', exact: true }).waitFor()
+        assert.notEqual(root, previousRoot)
         assert.equal(await page.evaluate(() => window.ghostActivityDemo.read({ source: 'synthetic', slot: 0 })), null)
         assert.deepEqual(await sessions(), [])
         await screenshot('activity-after-daemon-restart')
@@ -491,6 +493,14 @@ async function exerciseWorkspace(first, createButton, primary) {
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
   await closeSettings()
   await screenshot('15-nine-terminals-light')
+  if (activityDemo) {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await button('Settings', page.locator('.wt-sidebar')).click()
+    await button('Appearance', page.getByRole('dialog')).click()
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption('system')
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+    await closeSettings()
+  }
   assert((await sessions()).every(session => session.profile === 'bash'))
   const startReload = performance.now()
   await page.reload()
@@ -605,11 +615,24 @@ async function exerciseActivity(first, packaged = false) {
     const sessionSelector = panel.locator('select').nth(1)
     await sessionSelector.selectOption({ value: '1' })
     await page.locator('.wt-mascot[data-activity="working"]').waitFor()
+    const timingTerminal = (await sessions()).at(-1).id
+    const timeInput = async condition => {
+      const milliseconds = []
+      for (let trial = 0; trial < 3; trial++) {
+        const start = performance.now()
+        await input(timingTerminal, "printf 'latency-%s\\n' '" + condition + trial + "'")
+        await terminalHas(timingTerminal, 'latency-' + condition + trial)
+        milliseconds.push(performance.now() - start)
+      }
+      return { condition, milliseconds }
+    }
     await sampleCpu(9, 'activity-and-motion-enabled')
+    activityEvidence.terminalInput = [await timeInput('motion')]
     await page.emulateMedia({ reducedMotion: 'reduce' })
     assert.equal(await mascot.evaluate(node => node.getAnimations({ subtree: true }).length), 0)
     await screenshot('activity-reduced-motion')
     await sampleCpu(9, 'activity-enabled-motion-reduced')
+    activityEvidence.terminalInput.push(await timeInput('reduced'))
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     assert((await mascot.evaluate(node => node.getAnimations({ subtree: true }).length)) > 0)
     await button('Chat').click()
