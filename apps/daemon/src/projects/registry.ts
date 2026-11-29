@@ -173,13 +173,32 @@ export class ProjectRegistry {
   private async target(input: ProjectTarget, signal: AbortSignal) {
     const row = this.byId(input.projectId)
     const availability = await this.availability(row, signal)
+    signal.throwIfAborted()
     this.requireGeneration(row.id, row.generation)
     if (availability === 'changed') this.rotate(row, 'invalidated')
     if (availability !== 'available') throw denied()
     const worktreeId = await this.worktree(row, signal)
     signal.throwIfAborted()
     this.requireGeneration(row.id, row.generation)
+    const current = this.observeWorktree(row, worktreeId)
     if (input.worktreeId !== worktreeId) throw denied()
+    return current
+  }
+
+  private observeWorktree(row: Row, worktreeId: string | null) {
+    let grant: Grant | undefined
+    try {
+      grant = this.checkGrant(row)
+    } catch (error) {
+      // An inconsistent grant conveys no authority. Explicit native consent may replace it.
+      if (code(error) !== 'PROJECT_AUTHORIZATION_DENIED') throw error
+    }
+    const session = this.sessions.get(row.id)
+    if ((session?.generation === row.generation && session.worktreeId !== worktreeId) ||
+        (grant?.state === 'remembered' && grant.worktree_id !== worktreeId)) {
+      this.rotate(row, 'invalidated')
+      return this.byId(row.id)
+    }
     return row
   }
 
@@ -386,7 +405,6 @@ export class ProjectRegistry {
     const session = this.sessions.get(row.id)
     if (session?.generation === row.generation && session.worktreeId === input.worktreeId) return
     if (grant?.state === 'remembered' && grant.worktree_id === input.worktreeId) return
-    if (session?.generation === row.generation || grant?.state === 'remembered') this.rotate(row, 'invalidated')
     throw denied()
   }
 

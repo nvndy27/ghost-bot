@@ -80,6 +80,23 @@ test('registry deduplicates canonical roots, preserves selection and rename, and
   assert.equal((await lstat(f.path)).isDirectory(), true)
 })
 
+test('an observed worktree transition permanently invalidates trust for the old worktree', async (t) => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
+  const { projectId } = await f.registry.register(f.path)
+  const inventory = await f.registry.inventory(projectId)
+  assert(inventory.kind === 'git')
+  const target = { projectId, worktreeId: inventory.worktreeId }
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  const metadata = join(f.path, '.git')
+  const parked = join(f.root, 'parked-metadata')
+  await rename(metadata, parked)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  await rename(parked, metadata)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'invalidated')
+})
+
 test('session and remembered trust, denial, restart, expiry, corruption and revocation', async (t) => {
   const f = await fixture(t)
   const { projectId } = await f.registry.register(f.path)
