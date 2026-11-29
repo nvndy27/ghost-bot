@@ -153,6 +153,7 @@ import { ProjectRegistry } from './projects/registry.ts'
 import { handleProjectRequest } from './projects/routes.ts'
 import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
 import { discoverWorkspaceRuntimes } from './runtime/cli-fixture/discovery.ts'
+import { ActivityDemo } from './runtime/cli-fixture/activity-demo.ts'
 import { CliFixtureService } from './runtime/cli-fixture/service.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
@@ -166,6 +167,7 @@ export interface DaemonServerOptions {
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
   cliFixture?: { root: string; script: URL }
+  activityDemo?: { root: string; script: URL }
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -260,6 +262,7 @@ export class GhostBotDaemon {
   private server: Server | null = null
   private readonly startedAt = Date.now()
   private cliFixture: CliFixtureService | null = null
+  private activityDemo: ActivityDemo | null = null
 
   constructor(options: DaemonServerOptions) {
     if (!options.authToken || options.authToken.length < 16) {
@@ -339,6 +342,14 @@ export class GhostBotDaemon {
         throw new DaemonError('CLI_FIXTURE_DENIED', 'CLI fixture requires an exclusive disposable daemon profile.')
       }
       this.cliFixture = await CliFixtureService.create(root, script, policyBroker)
+    }
+    if (this.options.activityDemo) {
+      const { root, script } = this.options.activityDemo
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.cliFixture ||
+          !this.options.terminalFixtureRoot || this.options.dataDir !== join(this.options.terminalFixtureRoot, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'Activity demo requires a disposable Workspace profile.')
+      }
+      this.activityDemo = new ActivityDemo(await CliFixtureService.create(root, script, policyBroker))
     }
     if (this.server) {
       throw new DaemonError('ALREADY_STARTED', 'Daemon server is already running')
@@ -1079,6 +1090,8 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.activityDemo?.stop()
+    this.activityDemo = null
     await this.cliFixture?.stop()
     this.cliFixture = null
     this.workspaceDiscovery?.abortAll()
@@ -1175,6 +1188,16 @@ export class GhostBotDaemon {
             throw new DaemonError('CLI_FIXTURE_REFUSED', 'CLI fixture request could not be completed.', { statusCode: 400 })
           }
         } finally { res.off('close', disconnect) }
+        return
+      }
+      if (this.activityDemo && req.method === 'POST' && url.pathname.startsWith('/activity-demo/')) {
+        const action = url.pathname.slice('/activity-demo/'.length)
+        try {
+          const result = await this.activityDemo.request(action, await readJsonBody(req, 1024))
+          sendJson(res, 200, result)
+        } catch {
+          throw new DaemonError('ACTIVITY_DEMO_REFUSED', 'Activity demo request refused.', { statusCode: 400 })
+        }
         return
       }
       if (this.terminalFixture && req.method === 'POST' && url.pathname.startsWith('/terminal-fixture/')) {

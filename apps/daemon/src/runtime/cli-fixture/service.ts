@@ -66,6 +66,31 @@ export class CliFixtureService {
     return lab
   }
 
+  private createLab(config: z.infer<typeof FixtureCreate>) {
+    if (this.#stopping) throw denied()
+    if (this.#sessions.size >= 16) {
+      const oldest = [...this.#sessions.values()].find(lab => lab.cleanup === 'confirmed')
+      if (!oldest) throw denied()
+      this.#sessions.delete(oldest.ref.id)
+    }
+    const lab = RuntimeLab.create(this.#broker.authorizeCliFixture(config, this.#root, this.#source))
+    this.#sessions.set(lab.ref.id, lab)
+    return lab
+  }
+
+  async recordActivity(runtime: 'codex' | 'opencode', interactive: boolean) {
+    const config = FixtureCreate.parse(interactive ? { mode: 'interactive', runtime }
+      : { mode: 'structured', runtime, scenario: 'normal', model: 'fixture-' + runtime })
+    const lab = this.createLab(config)
+    try {
+      await lab.initialize(lab.ref)
+      if (interactive) await lab.input(lab.ref, 'status')
+      else await lab.run(lab.ref)
+    } catch { /* RuntimeLab records the authoritative terminal outcome. */ }
+    finally { await lab.close(lab.ref) }
+    return { ref: lab.ref, events: lab.events(), cleanup: lab.cleanup }
+  }
+
   async request(route: string, raw: unknown, signal: AbortSignal) {
     if (this.#stopping || signal.aborted) throw denied()
     switch (route) {
@@ -77,13 +102,7 @@ export class CliFixtureService {
         return [...this.#sessions.values()].map(lab => this.view(lab))
       case '/cli-fixture/create': {
         const config = FixtureCreate.parse(raw)
-        if (this.#sessions.size >= 16) {
-          const oldest = [...this.#sessions.values()].find(lab => lab.cleanup === 'confirmed')
-          if (!oldest) throw denied()
-          this.#sessions.delete(oldest.ref.id)
-        }
-        const lab = RuntimeLab.create(this.#broker.authorizeCliFixture(config, this.#root, this.#source))
-        this.#sessions.set(lab.ref.id, lab)
+        const lab = this.createLab(config)
         void lab.initialize(lab.ref).catch(() => lab.close(lab.ref))
         return this.view(lab)
       }
