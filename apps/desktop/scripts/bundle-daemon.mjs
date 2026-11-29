@@ -75,8 +75,9 @@ await build({
 })
 
 await build({
-  entryPoints: [join(desktopDir, 'electron', 'preload.cts')],
-  outfile: join(desktopDir, 'dist-electron', 'preload.cjs'),
+  entryPoints: ['preload', 'workspace-fixture-preload'].map(name => join(desktopDir, 'electron', name + '.cts')),
+  outdir: join(desktopDir, 'dist-electron'),
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   target: 'node22',

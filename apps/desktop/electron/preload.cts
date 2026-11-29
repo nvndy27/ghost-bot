@@ -2,6 +2,15 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 
 const bridge: GhostBotBridge = {
+  listWorkspaceRuntimes: () => ipcRenderer.invoke('ghost:workspace:runtime-catalog', {}),
+  workspaceWindowAction: (action) => ipcRenderer.invoke('ghost:workspace:window-action', { action }),
+  workspaceWindowMaximized: () => ipcRenderer.invoke('ghost:workspace:window-maximized', {}),
+  onWorkspaceWindowMaximized: (listener) => {
+    const channel = 'ghost:workspace:window-state'
+    const receive = (_event: Electron.IpcRendererEvent, value: boolean) => listener(value)
+    ipcRenderer.on(channel, receive)
+    return () => ipcRenderer.removeListener(channel, receive)
+  },
   getAppInfo: () => ipcRenderer.invoke('ghost:app:info', {}),
   getDaemonHealth: () => ipcRenderer.invoke('ghost:daemon:health', {}),
   listProviders: () => ipcRenderer.invoke('ghost:providers:list', {}),

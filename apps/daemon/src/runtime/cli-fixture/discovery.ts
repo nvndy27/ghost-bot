@@ -1,6 +1,6 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { CliCatalog, CliId, type CliInstallation, unknownUsage } from '@ghost-bot/shared-types/cli-fixture'
+import { CliCatalog, CliId, WorkspaceRuntimeCatalog, type CliInstallation, unknownUsage } from '@ghost-bot/shared-types/cli-fixture'
 import type { z } from 'zod'
 
 const names = {
@@ -44,5 +44,21 @@ export async function discoverCli(roots: readonly string[] = ['/usr/local/bin', 
       modelsState: reference ? 'fixture' : 'unsupported', usage: unknownUsage,
       cancellation: reference ? 'fixture' : 'unsupported', recovery: 'local-metadata-only',
     }
+  })))
+}
+
+/** Workspace receives installation metadata and capability states only. */
+export async function discoverWorkspaceRuntimes(roots?: readonly string[]): Promise<WorkspaceRuntimeCatalog> {
+  return WorkspaceRuntimeCatalog.parse((await discoverCli(roots)).map(cli => ({
+    id: cli.id,
+    name: cli.name,
+    installation: cli.installation.state,
+    installationProvenance: 'filesystem-metadata',
+    version: 'unknown',
+    authentication: 'unverified',
+    models: cli.modelsState === 'unsupported' ? 'unsupported' : 'unavailable',
+    usage: 'unknown',
+    interactive: cli.interactive === 'unsupported' ? 'unsupported' : 'unavailable',
+    structured: cli.structured === 'unsupported' ? 'unsupported' : 'unavailable',
   })))
 }

@@ -152,6 +152,7 @@ import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.t
 import { ProjectRegistry } from './projects/registry.ts'
 import { handleProjectRequest } from './projects/routes.ts'
 import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
+import { discoverWorkspaceRuntimes } from './runtime/cli-fixture/discovery.ts'
 import { CliFixtureService } from './runtime/cli-fixture/service.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
@@ -1197,6 +1198,10 @@ export class GhostBotDaemon {
       }
       if (this.options.socketPath && this.projectRegistry &&
           await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+      if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
+        sendJson(res, 200, await discoverWorkspaceRuntimes())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: DaemonHealthResponse = {
           ok: true,

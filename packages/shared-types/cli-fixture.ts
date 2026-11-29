@@ -41,6 +41,20 @@ export const CliCatalog = z.array(z.strictObject({
   modelsState: z.enum(['unknown', 'unsupported', 'fixture']), usage: CliUsage,
   cancellation: z.enum(['fixture', 'unsupported']), recovery: z.literal('local-metadata-only'),
 })).length(6)
+export const WorkspaceRuntimeCatalog = z.array(z.strictObject({
+  id: CliId,
+  name: z.string(),
+  installation: CliInstallation.shape.state,
+  installationProvenance: z.literal('filesystem-metadata'),
+  version: z.literal('unknown'),
+  authentication: z.literal('unverified'),
+  models: z.enum(['unavailable', 'unsupported']),
+  usage: z.literal('unknown'),
+  interactive: z.enum(['unavailable', 'unsupported']),
+  structured: z.enum(['unavailable', 'unsupported']),
+})).length(6)
+export type WorkspaceRuntimeCatalog = z.infer<typeof WorkspaceRuntimeCatalog>
+
 export const CliState = z.enum(['configured','authorized','launching','initializing','ready','running','cancelling',
   'completed','cancelled','failed','disconnected','terminated'])
 export const CliSession = z.strictObject({

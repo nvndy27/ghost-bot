@@ -13,6 +13,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
+import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
@@ -248,9 +249,13 @@ let daemonSocketPath = ''
 let daemonToken = ''
 let quitting = false
 const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
-if (cliFixtureRequested && (devOrigin || terminalFixtureEnabled())) throw new Error('CLI fixture requires its own local window')
+const workspaceFixtureRequested = process.argv.includes('--ghost-v25-workspace-fixture')
+if ((cliFixtureRequested || workspaceFixtureRequested) &&
+    (process.env.GHOST_BOT_DEV_URL || terminalFixtureEnabled() || (cliFixtureRequested && workspaceFixtureRequested))) {
+  throw new Error('Fixture requires its own local window')
+}
 const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
-const terminalFixtureRoot = terminalFixtureEnabled() ? createTerminalFixtureRoot() : undefined
+const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
 const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
 let terminalFixture: TerminalFixtureController | undefined
 let terminalStopped = false
@@ -484,10 +489,22 @@ function registerIpcHandlers(): void {
     authorized: isAuthorizedSender,
     epoch: () => projectNavigationEpoch,
     query: queryDaemon,
-    choose: (window) => dialog.showOpenDialog(window, {
-      title: 'Register a Project Directory',
-      properties: ['openDirectory'],
-    }),
+    choose: async (window) => {
+      if (workspaceFixtureRequested) {
+        const result = await dialog.showMessageBox(window, {
+          title: 'Register a Disposable Project', message: 'Select a disposable fixture checkout.',
+          buttons: ['Cancel', 'Primary checkout', 'Linked worktree'], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        const name = result.response === 1 ? 'checkout-a' : result.response === 2 ? 'checkout-b' : null
+        return name && terminalFixtureRoot
+          ? { canceled: false, filePaths: [join(terminalFixtureRoot, 'checkouts', name)] }
+          : { canceled: true, filePaths: [] }
+      }
+      return dialog.showOpenDialog(window, {
+        title: 'Register a Project Directory',
+        properties: ['openDirectory'],
+      })
+    },
     consent: (window, path) => dialog.showMessageBox(window, {
       type: 'warning',
       title: 'Trust Workspace for Human Shells',
@@ -498,6 +515,25 @@ function registerIpcHandlers(): void {
       cancelId: 0,
       noLink: true,
     }),
+  })
+  ipcMain.handle('ghost:workspace:runtime-catalog', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Workspace request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/workspace/runtime-catalog', WorkspaceRuntimeCatalog)
+  })
+  ipcMain.handle('ghost:workspace:window-maximized', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Window request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return mainWindow?.isMaximized() ?? false
+  })
+  ipcMain.handle('ghost:workspace:window-action', (event, params) => {
+    const win = mainWindow
+    if (!win || !isAuthorizedSender(event) || quitting || !win.isFocused()) throw new Error('Window request unauthorized')
+    const { action } = z.strictObject({ action: z.enum(['minimize', 'toggle-maximize', 'close']) }).parse(params)
+    if (action === 'minimize') win.minimize()
+    else if (action === 'close') win.close()
+    else if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
   })
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
@@ -2332,9 +2368,10 @@ function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     title: app.getName(),
+    frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2343,6 +2380,11 @@ function createMainWindow(): BrowserWindow {
     },
   })
 
+  const publishWindowState = () => {
+    if (!win.webContents.isDestroyed()) win.webContents.send('ghost:workspace:window-state', win.isMaximized())
+  }
+  win.on('maximize', publishWindowState)
+  win.on('unmaximize', publishWindowState)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedNavigationUrl(targetUrl, devOrigin, distIndexUrl)) {
