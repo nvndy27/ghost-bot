@@ -8,7 +8,9 @@ const dataDir = process.env.GHOST_BOT_DATA_DIR || undefined
 const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
 
 const terminalFixtureRoot = process.env.GHOST_V23_PTY_ROOT || undefined
-const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot })
+const cliFixtureRoot = process.env.GHOST_V24_FIXTURE_ROOT || undefined
+const cliFixture = cliFixtureRoot ? { root: cliFixtureRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
+const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture })
 
 let shuttingDown = false
 const shutdown = async () => {

@@ -152,6 +152,7 @@ import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.t
 import { ProjectRegistry } from './projects/registry.ts'
 import { handleProjectRequest } from './projects/routes.ts'
 import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
+import { CliFixtureService } from './runtime/cli-fixture/service.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
 import { WorkspaceFilesService } from './workspace/files-service.ts'
@@ -163,6 +164,7 @@ export interface DaemonServerOptions {
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
+  cliFixture?: { root: string; script: URL }
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -256,6 +258,7 @@ export class GhostBotDaemon {
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly startedAt = Date.now()
+  private cliFixture: CliFixtureService | null = null
 
   constructor(options: DaemonServerOptions) {
     if (!options.authToken || options.authToken.length < 16) {
@@ -327,6 +330,15 @@ export class GhostBotDaemon {
   }
 
   async start(): Promise<{ address: string }> {
+    const policyBroker = new RuntimePolicyBroker()
+    if (this.options.cliFixture) {
+      const { root, script } = this.options.cliFixture
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.terminalFixtureRoot ||
+          this.options.dataDir !== join(root, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'CLI fixture requires an exclusive disposable daemon profile.')
+      }
+      this.cliFixture = await CliFixtureService.create(root, script, policyBroker)
+    }
     if (this.server) {
       throw new DaemonError('ALREADY_STARTED', 'Daemon server is already running')
     }
@@ -346,7 +358,6 @@ export class GhostBotDaemon {
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
-    const policyBroker = new RuntimePolicyBroker()
     this.mcpService = new McpService({
       db: dbHandle,
       settingsRepo: this.settingsRepo,
@@ -1067,6 +1078,8 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.cliFixture?.stop()
+    this.cliFixture = null
     this.workspaceDiscovery?.abortAll()
     this.projectRegistry?.stop()
     this.terminalFixture?.stop()
@@ -1144,6 +1157,25 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (this.options.cliFixture && url.pathname !== '/health') {
+        if (!this.cliFixture || req.method !== 'POST' || !url.pathname.startsWith('/cli-fixture/')) {
+          throw new DaemonError('CLI_FIXTURE_DENIED', 'Endpoint unavailable in the CLI fixture profile.', { statusCode: 404 })
+        }
+        const controller = new AbortController()
+        const disconnect = () => controller.abort()
+        res.once('close', disconnect)
+        try {
+          const body = await readJsonBody(req, 4096)
+          const result = await this.cliFixture.request(url.pathname, body, controller.signal)
+          if (!controller.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            if (error instanceof DaemonError) throw error
+            throw new DaemonError('CLI_FIXTURE_REFUSED', 'CLI fixture request could not be completed.', { statusCode: 400 })
+          }
+        } finally { res.off('close', disconnect) }
+        return
+      }
       if (this.terminalFixture && req.method === 'POST' && url.pathname.startsWith('/terminal-fixture/')) {
         const fixture = this.terminalFixture
         const operation = new AbortController()

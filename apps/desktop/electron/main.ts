@@ -13,6 +13,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
+import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AppearanceSettingsSchema,
@@ -246,7 +247,11 @@ let runtimeDir = ''
 let daemonSocketPath = ''
 let daemonToken = ''
 let quitting = false
+const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
+if (cliFixtureRequested && (devOrigin || terminalFixtureEnabled())) throw new Error('CLI fixture requires its own local window')
+const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
 const terminalFixtureRoot = terminalFixtureEnabled() ? createTerminalFixtureRoot() : undefined
+const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
 let terminalFixture: TerminalFixtureController | undefined
 let terminalStopped = false
 let fixtureQuit: Promise<void> | undefined
@@ -327,6 +332,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       GHOST_BOT_RUNTIME_MODE: 'mock',
       GHOST_SECRET_STORE_MODE: 'unavailable',
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
+      ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
         : {}),
@@ -2328,7 +2334,7 @@ function createMainWindow(): BrowserWindow {
     title: app.getName(),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2354,10 +2360,10 @@ function createMainWindow(): BrowserWindow {
 }
 
 // Set all Chromium profile paths before the default session is created.
-if (terminalFixtureRoot) {
-  process.env.GHOST_BOT_DATA_DIR = join(terminalFixtureRoot, 'state')
+if (fixtureRoot) {
+  process.env.GHOST_BOT_DATA_DIR = join(fixtureRoot, 'state')
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
-  app.setPath('appData', terminalFixtureRoot)
+  app.setPath('appData', fixtureRoot)
 }
 const developmentProfile = configureV02Profile()
 
@@ -2389,7 +2395,12 @@ app.whenReady().then(async () => {
     return
   }
 
-  registerIpcHandlers()
+  if (cliFixtureRoot) {
+    registerCliFixture(queryDaemon, isAuthorizedSender, () => projectNavigationEpoch,
+      () => !quitting && mainWindow?.isFocused() === true)
+  } else {
+    registerIpcHandlers()
+  }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
   mainWindow.webContents.on('did-start-navigation', (event) => {
@@ -2442,9 +2453,9 @@ app.whenReady().then(async () => {
 })
 
 function quitWithFixture() {
-  if (!terminalFixture || terminalStopped) return false
+  if ((!terminalFixture && !cliFixtureRoot) || terminalStopped) return false
   quitting = true
-  fixtureQuit ??= terminalFixture.stop().then(clean => {
+  fixtureQuit ??= (terminalFixture?.stop() ?? Promise.resolve(true)).then(clean => {
     if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
   }).catch(() => {
     console.error('Terminal fixture shutdown failed')
