@@ -13,6 +13,7 @@
     "./workspace-output": "./workspace-output.ts",
     "./project-registry": "./project-registry.ts",
     "./terminal-fixture": "./terminal-fixture.ts",
+    "./cli-fixture": "./cli-fixture.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {
