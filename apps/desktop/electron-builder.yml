@@ -10,6 +10,12 @@ files:
 extraResources:
   - from: dist-daemon
     to: daemon
+  - from: dist-native
+    to: native-pty
+    filter:
+      - '*.cjs'
+      - pty-linux.node
+      - launch
 linux:
   executableName: ghost-bot-v02-dev
   target:
