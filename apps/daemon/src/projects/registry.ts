@@ -239,27 +239,44 @@ export class ProjectRegistry {
   list(caller?: AbortSignal) {
     return this.bounded(async (signal) => {
       const rows = this.db.sqlite.prepare('SELECT * FROM workspace_projects ORDER BY name COLLATE NOCASE, id').all()
-      const projects: ProjectEntry[] = []
+      const observed: { row: Row; availability: ProjectAvailability; trust: TrustState }[] = []
       for (const raw of rows) {
         signal.throwIfAborted()
         const row = rowSchema.safeParse(raw)
         if (!row.success) continue
         const availability = await this.availability(row.data, signal)
+        signal.throwIfAborted()
         // A deleted or replaced row must not return a stale trust indication.
         const current = this.byPath(row.data.path)
         if (!current || current.id !== row.data.id || !sameDirectory(row.data, current)) continue
-        let trust: TrustState
+        let snapshot = current
         try {
           if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
-          trust = await this.trustState(this.byId(current.id), availability, signal)
+          snapshot = this.byId(current.id)
+          const trust = await this.trustState(snapshot, availability, signal)
+          observed.push({ row: snapshot, availability, trust })
         } catch (error) {
           signal.throwIfAborted()
           if (code(error) === 'PROJECT_STALE' || code(error) === 'PROJECT_NOT_FOUND') continue
-          trust = 'revalidation-required'
+          observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
         }
-        projects.push({ projectId: current.id, name: current.name, path: current.path, availability, trust, scope })
       }
       signal.throwIfAborted()
+      // Other requests can mutate a previously inspected row while a later row awaits I/O.
+      const projects = observed.flatMap(({ row, availability, trust }): ProjectEntry[] => {
+        const current = this.byPath(row.path)
+        if (!current || current.id !== row.id || !sameDirectory(row, current)) return []
+        if (current.generation !== row.generation) {
+          trust = 'revalidation-required'
+          try {
+            const grant = this.checkGrant(current)
+            if (grant?.state === 'revoked' || grant?.state === 'invalidated') trust = grant.state
+          } catch (error) {
+            if (code(error) !== 'PROJECT_AUTHORIZATION_DENIED') throw error
+          }
+        }
+        return [{ projectId: current.id, name: current.name, path: current.path, availability, trust, scope }]
+      })
       const selected = this.db.sqlite.prepare('SELECT project_id FROM workspace_project_selection WHERE slot = 1').get()
       const selectedProjectId = ProjectId.nullable().catch(null).parse(selected?.project_id ?? null)
       return { selectedProjectId, projects }

@@ -97,6 +97,37 @@ test('an observed worktree transition permanently invalidates trust for the old 
   assert.equal((await f.registry.list()).projects[0]?.trust, 'invalidated')
 })
 
+test('an in-flight project list does not return trust revoked while a later row was pending', async (t) => {
+  const f = await fixture(t)
+  const first = await f.registry.register(f.path)
+  const target = { projectId: first.projectId, worktreeId: null }
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  const later = join(f.root, 'z-later')
+  await mkdir(later)
+  await f.registry.register(later)
+  const entered = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const registry = f.registry as unknown as {
+    availability(row: { path: string }, signal: AbortSignal): Promise<'available'>
+  }
+  const original = registry.availability.bind(registry)
+  t.mock.method(registry, 'availability', async (row: { path: string }, signal: AbortSignal) => {
+    if (row.path === later) {
+      entered.resolve()
+      await resume.promise
+    }
+    return await original(row, signal)
+  })
+  const listing = f.registry.list()
+  await entered.promise
+  f.registry.revoke(target.projectId)
+  resume.resolve()
+  const observed = (await listing).projects.find((project) => project.projectId === target.projectId)
+  assert(observed)
+  assert.notEqual(observed.trust, 'remembered')
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'revoked')
+})
+
 test('session and remembered trust, denial, restart, expiry, corruption and revocation', async (t) => {
   const f = await fixture(t)
   const { projectId } = await f.registry.register(f.path)
