@@ -14,6 +14,16 @@ const bridge: GhostBotBridge = {
   importAvatarSvg: (rawSvg, label) =>
     ipcRenderer.invoke('ghost:avatar:import-svg', { rawSvg, label }),
   pickWorkspace: () => ipcRenderer.invoke('ghost:workspace:pick', {}),
+  listProjects: () => ipcRenderer.invoke('ghost:project-registry:list', {}),
+  addProject: () => ipcRenderer.invoke('ghost:project-registry:add', {}),
+  selectProject: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:select', { projectId }) },
+  renameProject: async (input) => { await ipcRenderer.invoke('ghost:project-registry:rename', input) },
+  removeProject: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:remove', { projectId }) },
+  listProjectWorktrees: (projectId) => ipcRenderer.invoke('ghost:project-registry:worktrees', { projectId }),
+  inspectProjectGit: (input) => ipcRenderer.invoke('ghost:project-registry:inspect', input),
+  cancelProjectGit: (input) => ipcRenderer.invoke('ghost:project-registry:cancel-inspection', input),
+  authorizeProjectShell: (input) => ipcRenderer.invoke('ghost:project-registry:authorize-shell', input),
+  revokeProjectShell: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:revoke-shell', { projectId }) },
   authorizeWorkspaceRead: (botId) =>
     ipcRenderer.invoke('ghost:workspace:authorize-read', { botId }),
   resolveWorkspaceContext: (selector) =>

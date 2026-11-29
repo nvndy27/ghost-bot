@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { registerProjectHandlers } from './project-registry.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AppearanceSettingsSchema,
@@ -463,7 +464,29 @@ function queryDaemon<T>(
   })
 }
 
+let projectNavigationEpoch = 0
 function registerIpcHandlers(): void {
+  registerProjectHandlers({
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    window: () => mainWindow,
+    authorized: isAuthorizedSender,
+    epoch: () => projectNavigationEpoch,
+    query: queryDaemon,
+    choose: (window) => dialog.showOpenDialog(window, {
+      title: 'Register a Project Directory',
+      properties: ['openDirectory'],
+    }),
+    consent: (window, path) => dialog.showMessageBox(window, {
+      type: 'warning',
+      title: 'Trust Workspace for Human Shells',
+      message: 'Allow human-operated shells to start in this workspace?',
+      detail: path + '\n\nA shell inherits your operating-system access. Workspace trust covers shell startup in this directory only. You can revoke it in Trusted Workspaces.',
+      buttons: ['Cancel', 'Trust for This Session', 'Remember Trust'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }),
+  })
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -2350,8 +2373,12 @@ app.whenReady().then(async () => {
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
   mainWindow.webContents.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) workspaceBrowser?.closeAll()
+    if (event.isMainFrame && !event.isSameDocument) {
+      projectNavigationEpoch++
+      workspaceBrowser?.closeAll()
+    }
   })
+  mainWindow.webContents.on('render-process-gone', () => { projectNavigationEpoch++ })
 
   if (process.env.GHOST_BOT_SMOKE_EXIT === '1') {
     const consoleErrors: string[] = []

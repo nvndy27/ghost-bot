@@ -149,6 +149,8 @@ import { LocalSkillsService } from './skills/service.ts'
 import { createDefaultSecretStore, type SecretStore } from './secrets/store.ts'
 import { LOCAL_USER_ID } from './memory/service.ts'
 import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.ts'
+import { ProjectRegistry } from './projects/registry.ts'
+import { handleProjectRequest } from './projects/routes.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
 import { WorkspaceFilesService } from './workspace/files-service.ts'
@@ -239,6 +241,7 @@ export class GhostBotDaemon {
   private terminalService: ScopedTerminalService | null = null
   private skillsService: LocalSkillsService | null = null
   private workspaceDiscovery: WorkspaceDiscoveryOperations | null = null
+  private projectRegistry: ProjectRegistry | null = null
   private readonly workspaceReadGrants = new Map<string, { workspaceId: string; authGeneration: string }>()
   private readonly workspaceWriteGrants = new Map<string, { workspaceId: string; authGeneration: string; expiresAtMs: number }>()
   private workspaceGitService: WorkspaceGitService | null = null
@@ -417,6 +420,7 @@ export class GhostBotDaemon {
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
+    this.projectRegistry = new ProjectRegistry(dbHandle)
     this.workspaceFilesService = new WorkspaceFilesService(dbHandle)
     this.workspaceFilesService.setWriteGrantChecker((auth) => {
       const grant = this.workspaceWriteGrants.get(auth.ownerId)
@@ -1057,6 +1061,8 @@ export class GhostBotDaemon {
 
   async stop(): Promise<void> {
     this.workspaceDiscovery?.abortAll()
+    this.projectRegistry?.stop()
+    this.projectRegistry = null
     this.workspaceDiscovery = null
     this.workspaceReadGrants.clear()
     this.workspaceWritesStopping = true
@@ -1129,6 +1135,7 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (this.projectRegistry && await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: DaemonHealthResponse = {
           ok: true,

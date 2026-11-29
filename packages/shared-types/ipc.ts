@@ -4,6 +4,7 @@ import {
 } from '@ghost-bot/shared-types/workspace-discovery'
 export * from '@ghost-bot/shared-types/workspace-discovery'
 import { z } from 'zod'
+import type { ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/workspace-browser'
 import type {
   WorkspaceOutputCancelInput,
@@ -2538,7 +2539,7 @@ export const WorkspaceSaveFileIpcResponseSchema = z.object({
 
 export type WorkspaceSaveFileIpcResponse = z.infer<typeof WorkspaceSaveFileIpcResponseSchema>
 
-export interface GhostBotBridge {
+export interface GhostBotBridge extends ProjectRegistryBridge {
   getAppInfo(): Promise<AppInfoResponse>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
