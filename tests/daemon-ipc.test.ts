@@ -74,6 +74,14 @@ test('daemon rejects weak authToken and unauthenticated requests', async () => {
   try {
     const unauth = await requestSocket(socketPath, '/health')
     assert.equal(unauth.status, 401)
+    assert.equal((await requestSocket(socketPath, '/project-registry/list', undefined, {})).status, 401)
+    assert.deepEqual((await requestSocket(socketPath, '/project-registry/list', token, {})).body,
+      { projects: [], selectedProjectId: null })
+    assert.equal((await requestSocket(socketPath, '/project-registry/trust/confirm', token,
+      { id: randomUUID(), mode: 'remembered' })).status, 403)
+    assert.equal((await requestSocket(socketPath, '/project-registry/trust/challenge', token,
+      { projectId: randomUUID(), worktreeId: null, path: dir })).status, 400)
+    assert.equal((await requestSocket(socketPath, '/project-registry/launch', token, {})).status, 404)
 
     const badToken = await requestSocket(socketPath, '/health', 'wrong-token-value-1234567890')
     assert.equal(badToken.status, 401)

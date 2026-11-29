@@ -79,6 +79,20 @@ const launch = async (label, { executablePath, args, legacy }) => {
     assert.equal(renderer.node, 'undefined')
     assert.equal(renderer.electronProcess, 'undefined')
     assert.match(renderer.csp ?? '', /default-src 'self'/)
+    if (!legacy) {
+      const registry = await page.evaluate(async () => {
+        const bridge = window.ghostBot
+        const list = await bridge.listProjects()
+        const forged = await bridge.authorizeProjectShell({
+          projectId: globalThis.crypto.randomUUID(), worktreeId: null, approved: true, path: '/nonexistent',
+        }).then(() => false, () => true)
+        return { list, forged, rendererLaunch: typeof bridge.launchProjectShell }
+      })
+      assert.deepEqual(registry, {
+        list: { selectedProjectId: null, projects: [] }, forged: true, rendererLaunch: 'undefined',
+      })
+      renderer.registry = registry
+    }
     const database = legacy
       ? join(data, 'ghost-bot.sqlite')
       : join(config, 'ghost-bot-v02-dev', 'data', 'ghost-bot.sqlite')
@@ -86,7 +100,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
     assert.equal(dbInfo.mode & 0o077, 0)
     const db = new DatabaseSync(database, { readOnly: true })
     try {
-      assert.equal(db.prepare('SELECT max(version) AS version FROM schema_migrations').get().version, 14)
+      assert.equal(db.prepare('SELECT max(version) AS version FROM schema_migrations').get().version, legacy ? 14 : 15)
     } finally {
       db.close()
     }

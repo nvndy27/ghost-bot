@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { test, type TestContext } from 'node:test'
+import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
+import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
+import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
+import { registerProjectHandlers } from '../apps/desktop/electron/project-registry.ts'
+
+async function fixture(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-v22-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const path = join(root, 'project')
+  const data = join(root, 'data')
+  await mkdir(path)
+  let db = await openGhostBotDatabase(data)
+  let clock = 0
+  let registry = new ProjectRegistry(db, () => clock)
+  t.after(() => { registry.stop(); db.close() })
+  return {
+    root, path, data,
+    get db() { return db },
+    get registry() { return registry },
+    advance(ms: number) { clock += ms },
+    async restart() {
+      registry.stop()
+      db.close()
+      db = await openGhostBotDatabase(data)
+      registry = new ProjectRegistry(db, () => clock)
+    },
+  }
+}
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync('/usr/bin/git', args, {
+    cwd,
+    env: {
+      HOME: '/nonexistent', XDG_CONFIG_HOME: '/nonexistent', GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
+      GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+      GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
+
+async function integrity(root: string) {
+  const hash = createHash('sha256')
+  const paths = (await readdir(root, { recursive: true })).sort()
+  for (const path of paths) {
+    const absolute = join(root, path)
+    const info = await lstat(absolute)
+    hash.update(JSON.stringify([path, info.mode, info.mtimeMs]))
+    if (info.isFile()) hash.update(await readFile(absolute))
+  }
+  return hash.digest('hex')
+}
+
+test('registry deduplicates canonical roots, preserves selection and rename, and removes only metadata', async (t) => {
+  const f = await fixture(t)
+  const a = await Promise.all([f.registry.register(f.path), f.registry.register(f.path)])
+  const projectId = a[0].projectId
+  assert.equal(a[1].projectId, projectId)
+  assert.equal(a.filter((x) => x.duplicate).length, 1)
+  assert.throws(() => f.registry.rename(projectId, '\n'), /too_small/)
+  f.registry.rename(projectId, 'Renamed')
+  f.registry.select(projectId)
+  assert.deepEqual(await f.registry.inventory(projectId), { kind: 'non-git', worktreeId: null })
+  await f.restart()
+  const list = await f.registry.list()
+  assert.equal(list.selectedProjectId, projectId)
+  assert.equal(list.projects[0]?.name, 'Renamed')
+  assert.equal(list.projects[0]?.trust, 'untrusted')
+  f.registry.remove(projectId)
+  assert.deepEqual(await f.registry.list(), { selectedProjectId: null, projects: [] })
+  assert.equal((await lstat(f.path)).isDirectory(), true)
+})
+
+test('session and remembered trust, denial, restart, expiry, corruption and revocation', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  const abandoned = await f.registry.beginConsent(target)
+  f.registry.cancelConsent(abandoned.id)
+  assert.throws(() => f.registry.confirmConsent(abandoned.id, 'remembered'), /authorization/i)
+  let receipt = await f.registry.beginConsent(target)
+  await f.registry.confirmConsent(receipt.id, 'session')
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'session')
+  const sessionPermit = await f.registry.prepareShellPolicy(target)
+  const facts = await f.registry.consumeShellPolicy(sessionPermit, target)
+  assert.equal(facts.scope, 'human-shell')
+  assert.equal(facts.canonicalPath, f.path)
+  for (const field of ['birth', 'mount', 'mountEpoch', 'inode', 'device'] as const) assert(facts.identity[field])
+  assert.throws(() => f.registry.consumeShellPolicy(sessionPermit, target), /authorization/i)
+  await f.restart()
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  receipt = await f.registry.beginConsent(target)
+  await f.registry.confirmConsent(receipt.id, 'remembered')
+  const expired = await f.registry.prepareShellPolicy(target)
+  f.advance(10_001)
+  assert.throws(() => f.registry.consumeShellPolicy(expired, target), /authorization/i)
+  const priorEpoch = await f.registry.prepareShellPolicy(target)
+  await f.restart()
+  assert.throws(() => f.registry.consumeShellPolicy(priorEpoch, target), /authorization/i)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'remembered')
+  f.db.sqlite.prepare("UPDATE workspace_shell_trust SET binding = ? WHERE project_id = ?").run('0'.repeat(64), projectId)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  f.db.sqlite.prepare("UPDATE workspace_shell_trust SET generation = 'invalid' WHERE project_id = ?").run(projectId)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'revalidation-required')
+  const newTrust = await f.registry.beginConsent(target)
+  await f.registry.confirmConsent(newTrust.id, 'remembered')
+  const stale = await f.registry.prepareShellPolicy(target)
+  const staleConsent = await f.registry.beginConsent(target)
+  f.registry.revoke(projectId)
+  assert.throws(() => f.registry.consumeShellPolicy(stale, target), /authorization/i)
+  assert.throws(() => f.registry.confirmConsent(staleConsent.id, 'remembered'), /authorization/i)
+  const inFlight = f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  f.registry.revoke(projectId)
+  await assert.rejects(inFlight, /no longer current/)
+  await f.restart()
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'revoked')
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+})
+
+test('directory rename, symlink substitution, replacement and stored mount mismatch fail closed', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  const trust = async () => f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  await trust()
+  const moved = join(f.root, 'moved')
+  await rename(f.path, moved)
+  assert.equal((await f.registry.list()).projects[0]?.availability, 'missing')
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  await symlink(moved, f.path)
+  await assert.rejects(f.registry.register(f.path), /unavailable/i)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'invalidated')
+  await rm(f.path)
+  await mkdir(f.path)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  assert.deepEqual(await f.registry.register(f.path), { projectId, duplicate: false })
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  await trust()
+  f.db.sqlite.prepare("UPDATE workspace_projects SET mount = '999999999' WHERE id = ?").run(projectId)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+})
+
+test('Git status and linked identity use registered metadata without granting a sibling shell authority', async (t) => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
+  await writeFile(join(f.path, 'tracked'), 'initial\n')
+  git(f.path, 'add', '--', 'tracked')
+  git(f.path, 'commit', '-qm', 'fixture')
+  const linked = join(f.root, 'linked')
+  git(f.path, 'worktree', 'add', '-qd', linked, 'HEAD')
+  git(f.path, 'worktree', 'lock', linked)
+  const { projectId } = await f.registry.register(f.path)
+  const inventory = await f.registry.inventory(projectId)
+  assert.equal(inventory.kind, 'git')
+  if (inventory.kind !== 'git') throw new Error('Expected Git inventory')
+  const sibling = inventory.worktrees.find((tree) => tree.kind === 'linked')
+  assert(sibling)
+  assert.equal(sibling.availability, 'not-registered')
+  assert.equal(sibling.projectId, null)
+  assert.equal(sibling.detached, true)
+  assert.equal(sibling.locked, true)
+  const primary = { projectId, worktreeId: inventory.worktreeId }
+  await f.registry.confirmConsent((await f.registry.beginConsent(primary)).id, 'remembered')
+  const { projectId: linkedId } = await f.registry.register(linked)
+  const secondary = { projectId: linkedId, worktreeId: sibling.worktreeId }
+  const linkedInventory = await f.registry.inventory(linkedId)
+  assert.equal(linkedInventory.kind === 'git' && linkedInventory.repositoryId, inventory.repositoryId)
+  await assert.rejects(f.registry.prepareShellPolicy(secondary), /authorization/i)
+  await assert.rejects(f.registry.beginConsent({ ...primary, worktreeId: secondary.worktreeId }), /authorization/i)
+  const permit = await f.registry.prepareShellPolicy(primary)
+  assert.throws(() => f.registry.consumeShellPolicy(permit, secondary), /authorization/i)
+  await f.registry.confirmConsent((await f.registry.beginConsent(secondary)).id, 'session')
+  const linkedPermit = await f.registry.prepareShellPolicy(secondary)
+  assert.throws(() => f.registry.consumeShellPolicy(linkedPermit, { ...secondary, worktreeId: primary.worktreeId }), /authorization/i)
+  await writeFile(join(linked, 'tracked'), 'changed\n')
+  await writeFile(join(linked, '.env'), 'SYNTHETIC_V22_FILE_CANARY\n')
+  // Unknown repository options, includes and alternates must stay outside the read-only snapshot.
+  await writeFile(join(f.path, '.git', 'config'), '[core]\nrepositoryformatversion = 0\n[include]\npath = /nonexistent/fixture-config\n')
+  await writeFile(join(f.path, '.git', 'objects', 'info', 'alternates'), '/nonexistent/fixture-objects\n')
+  const before = await integrity(f.path)
+  const beforeLinked = await integrity(linked)
+  const input = { ...secondary, operationId: randomUUID() }
+  assert.deepEqual(await f.registry.inspect(input), {
+    kind: 'status', branch: null, staged: 0, unstaged: 1, untracked: 0, truncated: false,
+  })
+  assert.deepEqual(await f.registry.inspect({ ...primary, operationId: randomUUID() }), {
+    kind: 'status', branch: 'main', staged: 0, unstaged: 0, untracked: 0, truncated: false,
+  })
+  assert.equal(await integrity(f.path), before)
+  assert.equal(await integrity(linked), beforeLinked)
+  const operation = f.registry.inspect(input)
+  assert.equal(f.registry.cancelInspection({ ...input, projectId }), false)
+  assert.equal(f.registry.cancelInspection(input), true)
+  await assert.rejects(operation, /no longer current/)
+  await rename(linked, join(f.root, 'renamed-linked'))
+  const after = await f.registry.inventory(projectId)
+  assert.equal(after.kind === 'git' && after.worktrees.find((tree) => tree.kind === 'linked')?.availability, 'missing')
+})
+
+test('bad Git pointer is classified without reaching its target', async (t) => {
+  const f = await fixture(t)
+  await writeFile(join(f.path, '.git'), 'gitdir: /nonexistent/unapproved/.git/worktrees/a\n')
+  const { projectId } = await f.registry.register(f.path)
+  assert.deepEqual(await f.registry.inventory(projectId), { kind: 'unsupported' })
+  await assert.rejects(f.registry.beginConsent({ projectId, worktreeId: null }), /authorization/i)
+})
+
+test('migration 0015 is additive and rolls back an interrupted migration and registry transaction', async (t) => {
+  const f = await fixture(t)
+  const old = new DatabaseSync(':memory:')
+  try {
+    old.exec('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)')
+    const prior = old.prepare('INSERT INTO schema_migrations VALUES (?, ?, ?)')
+    for (const m of MIGRATIONS.filter((m) => m.version <= 14)) {
+      old.exec(m.sql)
+      prior.run(m.version, m.name, 'fixture')
+    }
+    old.exec("CREATE TABLE workspace_shell_trust(conflict TEXT);")
+    assert.throws(() => runMigrations(old), /already exists/)
+    assert.equal(old.prepare("SELECT name FROM sqlite_master WHERE name='workspace_projects'").get(), undefined)
+    assert.equal(old.prepare('SELECT MAX(version) AS n FROM schema_migrations').get()?.n, 14)
+    old.exec('DROP TABLE workspace_shell_trust')
+    assert.equal(runMigrations(old), 1)
+    assert.equal(runMigrations(old), 0)
+  } finally { old.close() }
+  const { projectId } = await f.registry.register(f.path)
+  const challenge = await f.registry.beginConsent({ projectId, worktreeId: null })
+  const before = f.db.sqlite.prepare('SELECT generation FROM workspace_projects WHERE id = ?').get(projectId)
+  f.db.sqlite.exec("CREATE TRIGGER test_interrupted BEFORE INSERT ON workspace_shell_trust BEGIN SELECT RAISE(ABORT,'fixture failure'); END;")
+  await assert.rejects(f.registry.confirmConsent(challenge.id, 'remembered'), /fixture failure/)
+  assert.deepEqual(f.db.sqlite.prepare('SELECT generation FROM workspace_projects WHERE id = ?').get(projectId), before)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'untrusted')
+  for (const suffix of ['', '-wal', '-shm']) assert.equal((await lstat(f.db.dbPath + suffix)).mode & 0o777, 0o600)
+})
+
+test('Main requires native chooser and consent results and rejects a forged or stale renderer grant', async () => {
+  const channels = new Map<string, (event: never, payload: unknown) => Promise<unknown>>()
+  const calls: string[] = []
+  const id = randomUUID()
+  const challengeId = randomUUID()
+  let allow = true
+  let epoch = 0
+  let selection: string[] = []
+  let decision = 0
+  let navigateDuringDialog = false
+  const outcomes: Array<'session' | 'remembered'> = []
+  registerProjectHandlers({
+    handle: (key, handler) => channels.set(key, handler),
+    authorized: () => allow,
+    epoch: () => epoch,
+    window: () => ({ isDestroyed: () => false, isFocused: () => true }) as never,
+    choose: async () => ({ canceled: selection.length === 0, filePaths: selection }),
+    consent: async (_win, path) => {
+      assert.equal(path, '/disposable')
+      if (navigateDuringDialog) epoch++
+      return { response: decision, checkboxChecked: false }
+    },
+    query: async (path, schema, opts) => {
+      calls.push(path)
+      if (path.endsWith('/register-selected')) {
+        assert.deepEqual(opts.body, { path: '/disposable' })
+        return schema.parse({ projectId: id, duplicate: false })
+      }
+      if (path.endsWith('/challenge')) return schema.parse({ id: challengeId, path: '/disposable', scope: 'human-shell', name: 'Disposable' })
+      if (path.endsWith('/confirm')) {
+        const body = opts.body as { id: string; mode: 'session' | 'remembered' }
+        assert.equal(body.id, challengeId)
+        outcomes.push(body.mode)
+      }
+      return schema.parse(null)
+    },
+  })
+  const call = (key: string, payload: unknown) => channels.get('ghost:project-registry:' + key)!(undefined as never, payload)
+  const target = { projectId: id, worktreeId: null }
+  await assert.rejects(call('add', { path: '/disposable' }))
+  await assert.rejects(call('authorize-shell', { ...target, mode: 'remembered' }))
+  allow = false
+  await assert.rejects(call('authorize-shell', target), /Unauthorized/)
+  allow = true
+  assert.deepEqual(calls, [])
+  assert.equal(await call('add', {}), null)
+  assert.deepEqual(calls, [])
+  selection = ['/disposable']
+  assert.equal((await call('add', {}) as { projectId: string }).projectId, id)
+  assert.equal(await call('authorize-shell', target), false)
+  decision = 2
+  navigateDuringDialog = true
+  await assert.rejects(call('authorize-shell', target), /stale/)
+  assert.deepEqual(outcomes, [])
+  navigateDuringDialog = false
+  decision = 1
+  assert.equal(await call('authorize-shell', target), true)
+  decision = 2
+  assert.equal(await call('authorize-shell', target), true)
+  assert.deepEqual(outcomes, ['session', 'remembered'])
+  assert.equal(channels.has('ghost:project-registry:trust/confirm'), false)
+  assert.equal(channels.has('ghost:project-registry:launch'), false)
+})

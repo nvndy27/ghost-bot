@@ -34,6 +34,7 @@ case "${1:-launch}" in
   verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v02-platform.mjs "${@:2}" ;;
   lint|typecheck|build|package:appimage|package:rpm) exec "${clean[@]}" pnpm "$1" ;;
   native) exec "${clean[@]}" /usr/bin/node scripts/verify-v02-native.mjs ;;
+  project-performance) exec "${clean[@]}" /usr/bin/node scripts/verify-v22-performance.mjs ;;
   test)
     # Use the ordinary umask expected by file-mode fixtures. Profile roots remain private.
     umask 022
@@ -43,5 +44,5 @@ case "${1:-launch}" in
   workspace-tests)
     umask 022
     exec "${clean[@]}" "${bus[@]}" pnpm -r --no-bail --workspace-concurrency=2 --if-present test ;;
-  *) printf "Usage: %s [install|lint|typecheck|build|test|workspace-tests|smoke|launch|verify|native|package:appimage|package:rpm]\n" "$0" >&2; exit 2 ;;
+  *) printf "Usage: %s [install|lint|typecheck|build|test|workspace-tests|smoke|launch|verify|native|project-performance|package:appimage|package:rpm]\n" "$0" >&2; exit 2 ;;
 esac
