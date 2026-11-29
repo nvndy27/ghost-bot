@@ -393,3 +393,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## V2.1 — Independent v0.2 platform
 
 **Tested.** Pinned Electron 45.5.0 on the isolated integration branch and verified development profile/daemon coexistence, offline suites, native ABI and extracted package launches. See [results and acceptance](extensions/v2.1-platform-compatibility.md).
+
+## V2.2 — Project Registry and Trusted Workspace
+
+**Tested.** The daemon owns project enrollment, read-only worktree inventory and revocable human-shell trust in the existing private SQLite profile. Migration 0015 passed fresh, upgraded and failed-transaction fixtures. Electron Main owns directory selection and native consent. Verification covered 196 root tests, 93 workspace-package tests, and a sandboxed Fedora Wayland startup. Native shell launch, physical maintainer acceptance and independent review remain gated. [Acceptance and evidence](extensions/v2.2-project-registry-acceptance.md)
