@@ -116,6 +116,26 @@ test('daemon rejects weak authToken and unauthenticated requests', async () => {
   }
 })
 
+test('project registry is unavailable on the daemon TCP listener even with its fixture bearer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-project-transport-'))
+  const token = randomUUID()
+  const daemon = new GhostBotDaemon({ authToken: token, dataDir: root, runtimeMode: 'mock' })
+  try {
+    const { address } = await daemon.start()
+    const health = await fetch(address + '/health', { headers: { Authorization: 'Bearer ' + token } })
+    assert.equal(health.status, 200)
+    await health.json()
+    const registry = await fetch(address + '/project-registry/list', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}',
+    })
+    assert.equal(registry.status, 404)
+    await registry.json()
+  } finally {
+    await daemon.stop()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('workspace discovery routes require and revalidate the native personal grant', async () => {
   const root = await mkdtemp(join(tmpdir(), 'ghost-discovery-ipc-'))
   const socket = join(root, 'daemon.sock')

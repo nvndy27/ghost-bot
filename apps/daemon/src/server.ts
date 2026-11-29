@@ -1135,7 +1135,8 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
-      if (this.projectRegistry && await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+      if (this.options.socketPath && this.projectRegistry &&
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: DaemonHealthResponse = {
           ok: true,
