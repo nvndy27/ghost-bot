@@ -121,7 +121,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
 const candidate = process.argv[2]
 const before = process.argv.includes('--coexist') ? await launch('v01', {
   executablePath: resolve('.v2.1/before-electron/electron'),
-  args: ['--ozone-platform=wayland', resolve('.v2.1/before-desktop/dist-electron/main.js')],
+  args: ['--ozone-platform=wayland', resolve('.v2.2/legacy-source/apps/desktop/dist-electron/main.js')],
   legacy: true,
 }) : undefined
 let after
