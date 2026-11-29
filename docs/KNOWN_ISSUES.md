@@ -67,3 +67,5 @@ Physical native dialogs, broader Git layouts and adversarial fixtures, kernel-st
 V2.2R covers the expanded adversarial Git fixture set and logical cancellation. Broader Git compatibility, actual kernel-stall recovery, cross-boot identity qualification, native launch validation and independent review remain open. [Self-review disposition](extensions/v2.2r-security-self-review.md)
 
 V2.3 verifies native PTYs in an explicit disposable fixture. Independent executable substitution, sustained input saturation, long-running resource stability, native dialogs and physical input, installed RPM and AppImage FUSE remain open. The Fedora-built launcher references GLIBC 2.38. [V2.3 disposition](extensions/v2.3-native-terminal-acceptance.md)
+
+V2.4 verifies synthetic stdio and structured lifecycle only. Real CLI version, credential and quota observations, interactive provider PTY attachment, runtime-specific containment, and independent executable substitution and native saturation remain open. [V2.4 disposition](extensions/v2.4-cli-runtime-acceptance.md)

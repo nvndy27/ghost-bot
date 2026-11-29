@@ -405,3 +405,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## V2.3 — Native PTY fixture integration
 
 **Tested.** Dedicated supervisor, descriptor-bound trust release, scoped lifecycle cleanup, bounded streaming and fixture UI verified through nine simultaneous real PTYs on Fedora GNOME Wayland. Development, AppImage extraction and unpacked RPM ran the isolated fixture. The matrix records 39 PASS and 3 PARTIAL. R6-16, R6-26, ordinary native shell launch, production merge and public release remain gated. [Acceptance and evidence](extensions/v2.3-native-terminal-acceptance.md)
+
+## V2.4 — CLI runtime fixture integration
+
+**Tested.** Metadata-only discovery distinguishes six CLI identities. Codex and OpenCode protocol fixtures support bounded structured runs and isolated typed interactive stdio. Consent stays deny-only and activity is fixture-provenanced. V2.3 native launch gates stay in place. [Acceptance, reproduction and independent handoff](extensions/v2.4-cli-runtime-acceptance.md)
