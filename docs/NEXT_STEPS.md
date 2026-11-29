@@ -149,4 +149,8 @@ Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matri
 
 V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
 
-V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the V2.4 checkpoint for independent runtime and native authority review. V2.5 is **Not Started** and requires separate authorization. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [V2.4 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the V2.4 checkpoint for independent runtime and native authority review. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [V2.4 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## V2.5 checkpoint and V2.6 handoff
+
+V2.5 is **Tested** within its isolated fixtures. V2.6 is **Not Started**. After separate authorization, consume provenance-bearing activity events and keep unknown terminal activity static. Have independent reviewers examine the native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)

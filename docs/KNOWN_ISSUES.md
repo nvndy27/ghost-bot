@@ -69,3 +69,7 @@ V2.2R covers the expanded adversarial Git fixture set and logical cancellation. 
 V2.3 verifies native PTYs in an explicit disposable fixture. Independent executable substitution, sustained input saturation, long-running resource stability, native dialogs and physical input, installed RPM and AppImage FUSE remain open. The Fedora-built launcher references GLIBC 2.38. [V2.3 disposition](extensions/v2.3-native-terminal-acceptance.md)
 
 V2.4 verifies synthetic stdio and structured lifecycle only. Real CLI version, credential and quota observations, interactive provider PTY attachment, runtime-specific containment, and independent executable substitution and native saturation remain open. [V2.4 disposition](extensions/v2.4-cli-runtime-acceptance.md)
+
+## V2.5 Workspace UI
+
+GNOME foreground acquisition remains intermittent during injected desktop tests. The fixture launch gate rejects background requests. A private Wayland seat exercised the full flow. One legacy V2.3 run observed an unconfirmed natural-exit cleanup, with later baseline and V2.5 runs passing. The historical V2.3 screenshot checksum mismatch predates V2.5. Physical dialogs and input, direct IME and paste, native runtime attachment, cross-boot trust, sustained saturation, executable substitution and R6-16/R6-26 remain open. [Details and independent review handoff](extensions/v2.5-workspace-ui-acceptance.md)

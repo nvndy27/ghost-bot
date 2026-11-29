@@ -409,3 +409,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## V2.4 — CLI runtime fixture integration
 
 **Tested.** Metadata-only discovery distinguishes six CLI identities. Codex and OpenCode protocol fixtures support bounded structured runs and isolated typed interactive stdio. Consent stays deny-only and activity is fixture-provenanced. V2.3 native launch gates stay in place. [Acceptance, reproduction and independent handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## Independent v0.2 V2.5 — Workspace Terminal
+
+V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested** in development and extract-only packaging fixtures. The integrated Workspace preserves the existing Chat, project registry, consent, terminal lifecycle and metadata-only runtime contracts. Verification included 222 root and 93 package tests, strict TypeScript, lint, build, Fedora GNOME startup, and nine native fixture panes with development, AppImage and RPM payloads. Physical input and independent native review remain open. [Acceptance and evidence](extensions/v2.5-workspace-ui-acceptance.md)

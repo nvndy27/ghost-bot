@@ -119,3 +119,5 @@ Gate: threat model, consent, privacy and platform-specific tests reviewed.
 - V2.2R **Tested**. Security self-review and scoped hardening. [Review](extensions/v2.2r-security-self-review.md)
 - V2.3 **Tested** in the native PTY fixture lane. [Acceptance and independent review handoff](extensions/v2.3-native-terminal-acceptance.md)
 - V2.4 **Tested** in the isolated CLI runtime fixture lane. [Acceptance and V2.5 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+- V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
+- V2.6 **Not Started**. Activity Engine awaits separate authorization.
