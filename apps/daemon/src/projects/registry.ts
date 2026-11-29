@@ -1,0 +1,416 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import {
+  ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
+  type ProjectTarget, type TrustMode, type TrustState,
+} from '@ghost-bot/shared-types/project-registry'
+import { z } from 'zod'
+import type { DatabaseHandle } from '../db/client.ts'
+import { DaemonError } from '../errors.ts'
+import { code, directoryIdentity, directoryPath, readDirectoryIdentity, sameDirectory } from './directory.ts'
+import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
+
+const rowSchema = directoryIdentity.extend({
+  id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
+})
+type Row = z.infer<typeof rowSchema>
+const grantSchema = z.object({
+  scope: z.literal('human-shell'), state: z.enum(['remembered', 'revoked', 'invalidated']),
+  worktree_id: WorktreeId.nullable(), generation: z.uuid(),
+  binding: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+}).strict()
+type Grant = z.infer<typeof grantSchema>
+type Match = ProjectTarget & { generation: string }
+type Ticket = Match & { expires: number }
+const scope = 'human-shell' as const
+const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
+const busy = () => new DaemonError('PROJECT_BUSY', 'Project inspection is busy. Try again shortly.', { statusCode: 429 })
+const unavailable = () => new DaemonError('PROJECT_UNAVAILABLE', 'Project directory is unavailable or unsupported.', { statusCode: 422 })
+const stale = () => new DaemonError('PROJECT_STALE', 'Project operation is no longer current.', { statusCode: 409 })
+const registryLimit = 200
+const ticketLimit = 32
+const grantBinding = (row: Row, generation: string, worktreeId: string | null) =>
+  createHash('sha256').update(JSON.stringify([
+    scope, row.id, row.path, row.device, row.inode, row.mount, row.birth, row.mountEpoch, generation, worktreeId,
+  ])).digest('hex')
+
+/** Policy evidence for V2.3. A native descriptor and executable must still be checked by the launch authority. */
+export interface ShellLaunchPolicy extends Match {
+  version: 1
+  scope: typeof scope
+  canonicalPath: string
+  identity: RegisteredRoot['identity']
+  expires: number
+}
+
+export class ProjectRegistry {
+  private readonly sessions = new Map<string, Match>()
+  private readonly challenges = new Map<string, Ticket>()
+  private readonly permits = new Map<string, Ticket>()
+  private readonly inspections = new Map<string, AbortController>()
+  private readonly active = new Set<AbortController>()
+  private readonly db: DatabaseHandle
+  private readonly now: () => number
+  private stopped = false
+
+  constructor(db: DatabaseHandle, now = () => performance.now()) {
+    this.db = db
+    this.now = now
+  }
+
+  stop() {
+    this.stopped = true
+    this.sessions.clear()
+    this.challenges.clear()
+    this.permits.clear()
+    for (const operation of this.active) operation.abort(stale())
+  }
+
+  private bounded<T>(work: (signal: AbortSignal) => Promise<T>, caller?: AbortSignal): Promise<T> {
+    caller?.throwIfAborted()
+    if (this.stopped) throw stale()
+    if (this.active.size >= 2) throw busy()
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(unavailable()), 5000)
+    const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
+    this.active.add(controller)
+    return new Promise<T>((resolve, reject) => {
+      const abort = () => reject(signal.reason)
+      signal.addEventListener('abort', abort, { once: true })
+      // A timed-out kernel operation occupies its slot until it really exits.
+      void work(signal).then(resolve, reject).finally(() => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', abort)
+        this.active.delete(controller)
+      })
+    })
+  }
+
+  private byId(id: string) {
+    if (this.stopped) throw stale()
+    const row = this.db.sqlite.prepare('SELECT * FROM workspace_projects WHERE id = ?').get(id)
+    if (!row) throw new DaemonError('PROJECT_NOT_FOUND', 'Project is not registered.', { statusCode: 404 })
+    return rowSchema.parse(row)
+  }
+
+  private byPath(path: string) {
+    const row = this.db.sqlite.prepare('SELECT * FROM workspace_projects WHERE path = ?').get(path)
+    return row ? rowSchema.parse(row) : undefined
+  }
+
+  private root(row: Row): RegisteredRoot {
+    const { device, inode, mount, birth, mountEpoch } = row
+    return { projectId: row.id, path: row.path, identity: { device, inode, mount, birth, mountEpoch } }
+  }
+
+  private lookup = (path: string) => {
+    const row = this.byPath(path)
+    return row && this.root(row)
+  }
+
+  private requireGeneration(projectId: string, generation: string) {
+    if (this.stopped || this.byId(projectId).generation !== generation) throw stale()
+  }
+
+  private checkGrant(row: Row) {
+    const raw = this.db.sqlite.prepare('SELECT scope, state, worktree_id, generation, binding FROM workspace_shell_trust WHERE project_id = ?')
+      .get(row.id)
+    if (!raw) return undefined
+    const grant = grantSchema.safeParse(raw)
+    if (!grant.success || grant.data.generation !== row.generation) throw denied()
+    if (grant.data.state === 'remembered' && grant.data.binding !== grantBinding(row, row.generation, grant.data.worktree_id)) {
+      throw denied()
+    }
+    return grant.data
+  }
+
+  private writeGrant(row: Row, generation: string, state: Grant['state'], worktreeId: string | null) {
+    this.db.sqlite.prepare(
+      'INSERT INTO workspace_shell_trust VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET ' +
+      'state = excluded.state, worktree_id = excluded.worktree_id, generation = excluded.generation, binding = excluded.binding',
+    ).run(row.id, scope, state, worktreeId, generation, state === 'remembered' ? grantBinding(row, generation, worktreeId) : null)
+  }
+
+  private rotate(row: Row, state: 'revoked' | 'invalidated') {
+    this.requireGeneration(row.id, row.generation)
+    const generation = randomUUID()
+    this.db.transaction(() => {
+      this.db.sqlite.prepare('UPDATE workspace_projects SET generation = ? WHERE id = ?').run(generation, row.id)
+      this.writeGrant(row, generation, state, null)
+    })
+    this.retire(row.id)
+  }
+
+  private retire(projectId: string) {
+    this.sessions.delete(projectId)
+    for (const tickets of [this.challenges, this.permits]) {
+      for (const [id, ticket] of tickets) {
+        if (ticket.projectId === projectId) tickets.delete(id)
+      }
+    }
+  }
+
+  private async availability(row: Row, signal: AbortSignal): Promise<ProjectAvailability> {
+    try {
+      return sameDirectory(row, await readDirectoryIdentity(row.path, signal)) ? 'available' : 'changed'
+    } catch (error) {
+      signal.throwIfAborted()
+      if (code(error) === 'ENOENT' || code(error) === 'ESTALE') return 'missing'
+      if (code(error) === 'ENOTDIR' || code(error) === 'ELOOP') return 'changed'
+      return 'unavailable'
+    }
+  }
+
+  private async worktree(row: Row, signal: AbortSignal) {
+    try {
+      return await resolveWorktree(this.root(row), this.lookup, signal)
+    } catch {
+      signal.throwIfAborted()
+      throw denied()
+    }
+  }
+
+  private async target(input: ProjectTarget, signal: AbortSignal) {
+    const row = this.byId(input.projectId)
+    const availability = await this.availability(row, signal)
+    this.requireGeneration(row.id, row.generation)
+    if (availability === 'changed') this.rotate(row, 'invalidated')
+    if (availability !== 'available') throw denied()
+    const worktreeId = await this.worktree(row, signal)
+    signal.throwIfAborted()
+    this.requireGeneration(row.id, row.generation)
+    if (input.worktreeId !== worktreeId) throw denied()
+    return row
+  }
+
+  register(path: string, caller?: AbortSignal) {
+    return this.bounded(async (signal) => {
+      const canonical = directoryPath.parse(path)
+      const name = ProjectName.parse(Array.from(basename(canonical).trim() || 'Project').slice(0, 50).join(''))
+      const identity = await readDirectoryIdentity(canonical, signal).catch(() => {
+        signal.throwIfAborted()
+        throw unavailable()
+      })
+      signal.throwIfAborted()
+      const old = this.byPath(canonical)
+      if (old && sameDirectory(old, identity)) return { projectId: old.id, duplicate: true }
+      const match = this.db.sqlite.prepare(
+        'SELECT id FROM workspace_projects WHERE device = ? AND inode = ? AND mount = ? AND birth = ? AND mountEpoch = ?',
+      ).get(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch)
+      if (match) return { projectId: ProjectId.parse(match.id), duplicate: true }
+      const id = old?.id ?? randomUUID()
+      const generation = randomUUID()
+      this.db.transaction(() => {
+        if (old) {
+          this.db.sqlite.prepare('UPDATE workspace_projects SET device = ?, inode = ?, mount = ?, birth = ?, mountEpoch = ?, generation = ? WHERE id = ?')
+            .run(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch, generation, id)
+          this.writeGrant(old, generation, 'invalidated', null)
+        } else {
+          const count = this.db.sqlite.prepare('SELECT count(*) AS n FROM workspace_projects').get()?.n
+          if (Number(count) >= registryLimit) throw busy()
+          this.db.sqlite.prepare('INSERT INTO workspace_projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(id, name, canonical, identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch, generation)
+        }
+      })
+      this.retire(id)
+      return { projectId: id, duplicate: false }
+    }, caller)
+  }
+
+  list(caller?: AbortSignal) {
+    return this.bounded(async (signal) => {
+      const rows = this.db.sqlite.prepare('SELECT * FROM workspace_projects ORDER BY name COLLATE NOCASE, id').all()
+      const projects: ProjectEntry[] = []
+      for (const raw of rows) {
+        signal.throwIfAborted()
+        const row = rowSchema.safeParse(raw)
+        if (!row.success) continue
+        const availability = await this.availability(row.data, signal)
+        // A deleted or replaced row must not return a stale trust indication.
+        const current = this.byPath(row.data.path)
+        if (!current || current.id !== row.data.id || !sameDirectory(row.data, current)) continue
+        let trust: TrustState
+        try {
+          if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
+          trust = await this.trustState(this.byId(current.id), availability, signal)
+        } catch (error) {
+          signal.throwIfAborted()
+          if (code(error) === 'PROJECT_STALE' || code(error) === 'PROJECT_NOT_FOUND') continue
+          trust = 'revalidation-required'
+        }
+        projects.push({ projectId: current.id, name: current.name, path: current.path, availability, trust, scope })
+      }
+      signal.throwIfAborted()
+      const selected = this.db.sqlite.prepare('SELECT project_id FROM workspace_project_selection WHERE slot = 1').get()
+      const selectedProjectId = ProjectId.nullable().catch(null).parse(selected?.project_id ?? null)
+      return { selectedProjectId, projects }
+    }, caller)
+  }
+
+  private async trustState(row: Row, availability: ProjectAvailability, signal: AbortSignal): Promise<TrustState> {
+    const grant = this.checkGrant(row)
+    const session = this.sessions.get(row.id)
+    if (availability === 'changed') return 'invalidated'
+    if (grant?.state === 'revoked' || grant?.state === 'invalidated') return grant.state
+    if (availability !== 'available') return 'unavailable'
+    if (!grant && !session) return 'untrusted'
+    const matchingWorktree = await this.worktree(row, signal)
+    this.requireGeneration(row.id, row.generation)
+    if (session?.generation === row.generation && session.worktreeId === matchingWorktree) return 'session'
+    if (grant?.state === 'remembered' && grant.worktree_id === matchingWorktree) return 'remembered'
+    this.rotate(row, 'invalidated')
+    return 'invalidated'
+  }
+
+  select(id: string) {
+    this.byId(id)
+    this.db.sqlite.prepare('INSERT INTO workspace_project_selection VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET project_id = excluded.project_id')
+      .run(id)
+  }
+
+  rename(id: string, name: string) {
+    this.byId(id)
+    this.db.sqlite.prepare('UPDATE workspace_projects SET name = ? WHERE id = ?').run(ProjectName.parse(name), id)
+  }
+
+  remove(id: string) {
+    this.byId(id)
+    this.db.sqlite.prepare('DELETE FROM workspace_projects WHERE id = ?').run(id)
+    this.retire(id)
+  }
+
+  revoke(id: string) {
+    this.rotate(this.byId(id), 'revoked')
+  }
+
+  inventory(id: string, caller?: AbortSignal) {
+    return this.bounded(async (signal) => {
+      const row = this.byId(id)
+      const inventory = await projectWorktreeInventory(this.root(row), this.lookup, signal)
+      this.requireGeneration(id, row.generation)
+      if (inventory.kind === 'git' && (await this.worktree(row, signal)) !== inventory.worktreeId) throw stale()
+      this.requireGeneration(id, row.generation)
+      return inventory
+    }, caller)
+  }
+
+  private inspectionKey(input: z.infer<typeof GitInspection>) {
+    return JSON.stringify([input.projectId, input.worktreeId, input.operationId])
+  }
+
+  inspect(input: z.infer<typeof GitInspection>, caller?: AbortSignal) {
+    const key = this.inspectionKey(input)
+    if (this.inspections.has(key)) throw busy()
+    const controller = new AbortController()
+    const signal = caller ? AbortSignal.any([caller, controller.signal]) : controller.signal
+    return this.bounded(async (deadline) => {
+      this.inspections.set(key, controller)
+      try {
+        const row = await this.target(input, deadline)
+        let result
+        try {
+          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline)
+        } catch {
+          deadline.throwIfAborted()
+          result = { kind: 'unavailable' as const }
+        }
+        await this.target(input, deadline)
+        this.requireGeneration(row.id, row.generation)
+        return result
+      } finally { this.inspections.delete(key) }
+    }, signal)
+  }
+
+  cancelInspection(input: z.infer<typeof GitInspection>) {
+    const controller = this.inspections.get(this.inspectionKey(input))
+    if (!controller || controller.signal.aborted) return false
+    controller.abort(stale())
+    return true
+  }
+
+  private issue(tickets: Map<string, Ticket>, match: Match, lifetime: number) {
+    const now = this.now()
+    for (const [id, ticket] of tickets) {
+      if (ticket.expires <= now) tickets.delete(id)
+    }
+    if (tickets.size >= ticketLimit) throw busy()
+    const id = randomUUID()
+    tickets.set(id, { ...match, expires: now + lifetime })
+    return id
+  }
+
+  private take(tickets: Map<string, Ticket>, id: string) {
+    const ticket = tickets.get(id)
+    tickets.delete(id)
+    if (!ticket || ticket.expires <= this.now()) throw denied()
+    return ticket
+  }
+
+  beginConsent(input: ProjectTarget, caller?: AbortSignal) {
+    return this.bounded(async (signal) => {
+      const row = await this.target(input, signal)
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      return {
+        id: this.issue(this.challenges, { ...input, generation: row.generation }, 120_000),
+        path: row.path, name: row.name, scope,
+      }
+    }, caller)
+  }
+
+  cancelConsent(id: string) {
+    this.challenges.delete(id)
+  }
+
+  confirmConsent(id: string, mode: TrustMode, caller?: AbortSignal) {
+    const ticket = this.take(this.challenges, id)
+    return this.bounded(async (signal) => {
+      this.requireGeneration(ticket.projectId, ticket.generation)
+      const row = await this.target(ticket, signal)
+      signal.throwIfAborted()
+      this.requireGeneration(ticket.projectId, ticket.generation)
+      if (ticket.expires <= this.now()) throw denied()
+      const generation = randomUUID()
+      this.db.transaction(() => {
+        this.db.sqlite.prepare('UPDATE workspace_projects SET generation = ? WHERE id = ?').run(generation, row.id)
+        if (mode === 'remembered') this.writeGrant(row, generation, 'remembered', ticket.worktreeId)
+        else this.db.sqlite.prepare('DELETE FROM workspace_shell_trust WHERE project_id = ?').run(row.id)
+      })
+      this.retire(row.id)
+      if (mode === 'session') this.sessions.set(row.id, { projectId: row.id, worktreeId: ticket.worktreeId, generation })
+    }, caller)
+  }
+
+  private requireTrust(row: Row, input: ProjectTarget) {
+    const grant = this.checkGrant(row)
+    const session = this.sessions.get(row.id)
+    if (session?.generation === row.generation && session.worktreeId === input.worktreeId) return
+    if (grant?.state === 'remembered' && grant.worktree_id === input.worktreeId) return
+    if (session?.generation === row.generation || grant?.state === 'remembered') this.rotate(row, 'invalidated')
+    throw denied()
+  }
+
+  /** In-process only. Neither this nor the consume method is a daemon route or a renderer capability. */
+  prepareShellPolicy(input: ProjectTarget) {
+    return this.bounded(async (signal) => {
+      const row = await this.target(input, signal)
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      this.requireTrust(row, input)
+      return this.issue(this.permits, { ...input, generation: row.generation }, 10_000)
+    })
+  }
+
+  consumeShellPolicy(id: string, input: ProjectTarget) {
+    const ticket = this.take(this.permits, id)
+    if (ticket.projectId !== input.projectId || ticket.worktreeId !== input.worktreeId) throw denied()
+    return this.bounded(async (signal): Promise<ShellLaunchPolicy> => {
+      const row = await this.target(input, signal)
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, ticket.generation)
+      this.requireTrust(row, input)
+      if (ticket.expires <= this.now()) throw denied()
+      return { ...input, version: 1, generation: ticket.generation, scope, canonicalPath: row.path, identity: this.root(row).identity, expires: ticket.expires }
+    })
+  }
+}
