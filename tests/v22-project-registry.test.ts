@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
+import { identify, pinDirectory } from '../apps/daemon/src/projects/directory.ts'
 import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
 import { registerProjectHandlers } from '../apps/desktop/electron/project-registry.ts'
 
@@ -220,6 +221,20 @@ test('directory rename, symlink substitution, replacement and stored mount misma
   await trust()
   f.db.sqlite.prepare("UPDATE workspace_projects SET mount = '999999999' WHERE id = ?").run(projectId)
   await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+})
+
+test('a pinned descriptor whose directory moved cannot attest to its original canonical path', async (t) => {
+  const f = await fixture(t)
+  const fd = await pinDirectory(f.path, AbortSignal.timeout(5000))
+  try {
+    const before = await identify(fd, f.path)
+    await rename(f.path, join(f.root, 'relocated'))
+    await mkdir(f.path)
+    assert.equal((await identify(fd)).inode, before.inode)
+    await assert.rejects(identify(fd, f.path), { code: 'PROJECT_DIRECTORY_CHANGED' })
+  } finally {
+    await fd.close()
+  }
 })
 
 test('Git status and linked identity use registered metadata without granting a sibling shell authority', async (t) => {

@@ -156,7 +156,7 @@ export class ProjectRegistry {
     } catch (error) {
       signal.throwIfAborted()
       if (code(error) === 'ENOENT' || code(error) === 'ESTALE') return 'missing'
-      if (code(error) === 'ENOTDIR' || code(error) === 'ELOOP') return 'changed'
+      if (code(error) === 'ENOTDIR' || code(error) === 'ELOOP' || code(error) === 'PROJECT_DIRECTORY_CHANGED') return 'changed'
       return 'unavailable'
     }
   }

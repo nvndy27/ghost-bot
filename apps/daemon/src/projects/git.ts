@@ -80,7 +80,7 @@ async function branchInfo(fd: FileHandle, signal: AbortSignal) {
 async function checkedRoot(root: RegisteredRoot, signal: AbortSignal) {
   const handle = await pinDirectory(root.path, signal)
   try {
-    if (!sameDirectory(root.identity, await identify(handle))) throw unsupported()
+    if (!sameDirectory(root.identity, await identify(handle, root.path))) throw unsupported()
     return handle
   } catch (error) {
     await handle.close()

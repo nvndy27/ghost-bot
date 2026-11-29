@@ -1,5 +1,5 @@
 import { constants as C } from 'node:fs'
-import { open, readFile, stat as pathStat, type FileHandle } from 'node:fs/promises'
+import { open, readFile, readlink, stat as pathStat, type FileHandle } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
@@ -32,7 +32,7 @@ export async function mountId(fd: FileHandle) {
   return /^mnt_id:\s+(\d+)$/m.exec(await readFile(`/proc/self/fdinfo/${fd.fd}`, 'utf8'))?.[1]
 }
 
-export async function identify(fd: FileHandle): Promise<DirectoryIdentity> {
+export async function identify(fd: FileHandle, canonicalPath?: string): Promise<DirectoryIdentity> {
   const stat = await fd.stat({ bigint: true })
   const identity = directoryIdentity.safeParse({
     device: String(stat.dev), inode: String(stat.ino), birth: String(stat.birthtimeNs), mount: await mountId(fd),
@@ -40,6 +40,12 @@ export async function identify(fd: FileHandle): Promise<DirectoryIdentity> {
   })
   if (!stat.isDirectory() || !identity.success) {
     throw new DaemonError('PROJECT_IDENTITY_UNAVAILABLE', 'A reliable Linux directory identity is unavailable.', { statusCode: 422 })
+  }
+  if (canonicalPath !== undefined) {
+    const openedPath = await readlink(fdPath(fd), { encoding: 'buffer' })
+    if (!openedPath.equals(Buffer.from(canonicalPath))) {
+      throw new DaemonError('PROJECT_DIRECTORY_CHANGED', 'Project directory moved during inspection.', { statusCode: 409 })
+    }
   }
   return identity.data
 }
@@ -78,7 +84,7 @@ export async function pinDirectory(path: string, signal: AbortSignal) {
 export async function readDirectoryIdentity(path: string, signal: AbortSignal) {
   const fd = await pinDirectory(path, signal)
   try {
-    const identity = await identify(fd)
+    const identity = await identify(fd, path)
     signal.throwIfAborted()
     return identity
   } finally {
