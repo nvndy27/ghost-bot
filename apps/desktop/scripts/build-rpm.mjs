@@ -7,9 +7,10 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const unpackedDir = join(desktopDir, 'release', 'v02-development', 'linux-unpacked')
+const artifactDirectory = process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
+const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpacked')
 const iconPath = join(desktopDir, 'build', 'icon.svg')
-const outRpmPath = join(desktopDir, 'release', 'v02-development', 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
+const outRpmPath = join(desktopDir, 'release', artifactDirectory, 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
 try {

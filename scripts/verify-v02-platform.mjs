@@ -67,6 +67,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
         teams: Boolean(await bridge.listTeams({})),
         settings: Boolean(await bridge.getSettings()),
         node: typeof window.require,
+        terminalFixture: typeof window.terminalFixture,
         electronProcess: typeof window.process,
         csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
         navigated: Boolean(document.querySelector('#root')?.innerText.trim()),
@@ -77,6 +78,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
     assert(renderer.providers.includes('mock'))
     assert(renderer.bots > 0 && renderer.teams && renderer.settings && renderer.navigated)
     assert.equal(renderer.node, 'undefined')
+    assert.equal(renderer.terminalFixture, 'undefined')
     assert.equal(renderer.electronProcess, 'undefined')
     assert.match(renderer.csp ?? '', /default-src 'self'/)
     if (!legacy) {
