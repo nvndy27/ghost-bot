@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -26,7 +26,14 @@ try {
     recursive: true,
   })
 
-  await cp(unpackedDir, join(stageDir, 'opt', 'GhostBotV02Development'), { recursive: true })
+  const stagedApp = join(stageDir, 'opt', 'GhostBotV02Development')
+  await cp(unpackedDir, stagedApp, { recursive: true })
+  if (artifactDirectory === 'v23-fixture') {
+    // Packaged resources become root-owned. The local build umask must not restrict traversal.
+    for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
+      await chmod(directory, 0o755)
+    }
+  }
   await cp(
     iconPath,
     join(stageDir, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'ghost-bot-v02-dev.svg'),

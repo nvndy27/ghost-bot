@@ -254,6 +254,8 @@ try {
   })
   await pane(last).getByRole('button', { name: /Close/ }).click()
   await waitForCount(8)
+  await create(main, 9)
+  assert.equal(activeUnits().length, 9)
   const shutdown = performance.now()
   await app.close()
   times.shutdownMs = performance.now() - shutdown
