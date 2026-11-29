@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -126,6 +126,29 @@ test('an in-flight project list does not return trust revoked while a later row 
   assert(observed)
   assert.notEqual(observed.trust, 'remembered')
   assert.equal((await f.registry.list()).projects[0]?.trust, 'revoked')
+})
+
+test('opening a database that fails migration releases the SQLite file handles', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-v22r-migration-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const path = join(root, 'ghost-bot.sqlite')
+  const before = new DatabaseSync(path)
+  try {
+    before.exec('CREATE TABLE workspace_shell_trust(conflict TEXT)')
+  } finally {
+    before.close()
+  }
+  await assert.rejects(openGhostBotDatabase(root), /already exists/)
+  const targets = await Promise.all((await readdir('/proc/self/fd')).map((fd) =>
+    readlink('/proc/self/fd/' + fd).catch(() => '')))
+  assert.equal(targets.some((target) => target.startsWith(path)), false)
+  const after = new DatabaseSync(path, { readOnly: true })
+  try {
+    assert.equal(after.prepare('SELECT max(version) AS v FROM schema_migrations').get()?.v, 14)
+    assert.equal(after.prepare("SELECT name FROM sqlite_master WHERE name='workspace_projects'").get(), undefined)
+  } finally {
+    after.close()
+  }
 })
 
 test('session and remembered trust, denial, restart, expiry, corruption and revocation', async (t) => {
