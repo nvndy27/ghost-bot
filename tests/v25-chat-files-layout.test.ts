@@ -9,8 +9,8 @@ import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 test('Ghost Chat keeps navigation, conversation, file tree and editor side by side', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-chat-files-'))
   const project = join(dataDir, 'dashboard')
-  const evidence = process.env.GHOST_BOT_CAPTURE_CHAT_FILES === '1'
-    ? resolve('.v2.5/chat-files-layout') : null
+  const capturePath = process.env.GHOST_BOT_CAPTURE_CHAT_FILES
+  const evidence = capturePath ? resolve(capturePath) : null
   const initialCode = [
     "import { getProjects } from './api/projects'",
     "import type { Project } from './types'",

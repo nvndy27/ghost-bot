@@ -38,12 +38,20 @@ case "${1:-launch}" in
   workspace-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v25-workspace-fixture ;;
   workspace-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v25-workspace.mjs "${@:2}" ;;
   chat-files-verify)
-    exec "${clean[@]}" "${bus[@]}" /usr/bin/env GHOST_BOT_CAPTURE_CHAT_FILES=1 /usr/bin/node --test tests/v25-chat-files-layout.test.ts ;;
+    packaged=()
+    if [ -n "${2:-}" ]; then packaged=("GHOST_BOT_WORKSPACE_TEST_BINARY=$(realpath -- "$2")"); fi
+    exec "${clean[@]}" "${bus[@]}" /usr/bin/env "${packaged[@]}" "GHOST_BOT_CAPTURE_CHAT_FILES=${3:-.v2.5/chat-files-layout}" /usr/bin/node --test tests/v25-chat-files-layout.test.ts ;;
   workspace-package)
+    output=v25-workspace
+    variant=--workspace-fixture
+    if [ "${2:-}" = --closeout ]; then
+      output=v25-closeout
+      variant=--workspace-closeout
+    fi
     "${clean[@]}" pnpm build
     cd apps/desktop
-    "${clean[@]}" pnpm exec electron-builder --linux AppImage --config electron-builder.yml -c.directories.output=release/v25-workspace --publish never
-    exec "${clean[@]}" /usr/bin/node scripts/build-rpm.mjs --workspace-fixture ;;
+    "${clean[@]}" pnpm exec electron-builder --linux AppImage --config electron-builder.yml "-c.directories.output=release/$output" --publish never
+    exec "${clean[@]}" /usr/bin/node scripts/build-rpm.mjs "$variant" ;;
   runtime-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v24-runtime-fixture ;;
   runtime-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v24-cli.mjs "${@:2}" ;;
   runtime-package)

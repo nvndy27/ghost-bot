@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readlink, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
 
+const closeout = process.argv.includes('--closeout')
+const daemonFault = process.argv.includes('--daemon-fault')
 const candidate = process.argv.slice(2).find(arg => !arg.startsWith('--'))
 const variant = process.argv.find(arg => arg.startsWith('--label='))?.slice(8) ?? 'development'
 assert.match(variant, /^[a-z-]+$/)
@@ -35,6 +37,7 @@ let root
 let pid
 let lastError
 const fixturePaths = new Set()
+const runtimePaths = new Set()
 const runLocale = async (fixture) => {
   app = await _electron.launch({
     executablePath: candidate ? resolve(candidate) : resolve('apps/desktop/node_modules/electron/dist/electron'),
@@ -156,6 +159,21 @@ async function addTerminal(trigger, wanted) {
   return id
 }
 
+async function residualScopes() {
+  const activeScopes = () => execFileSync('/usr/bin/systemctl', ['--user', 'list-units', '--type=scope', '--no-legend', '--plain'], {
+    env: { PATH: '/usr/bin:/bin', XDG_RUNTIME_DIR: environment.XDG_RUNTIME_DIR,
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + join(environment.XDG_RUNTIME_DIR, 'bus') },
+    encoding: 'utf8', timeout: 4000,
+  })
+  const ownedScopes = () => [...ids].filter(id => activeScopeText.includes('ghost-v23-' + id + '.scope'))
+  let activeScopeText = activeScopes()
+  for (let attempt = 0; attempt < 20 && ownedScopes().length; attempt++) {
+    await wait(250)
+    activeScopeText = activeScopes()
+  }
+  return ownedScopes()
+}
+
 let normal
 let fixture
 try {
@@ -171,6 +189,24 @@ try {
   assert.equal(normalCatalog.length, 6)
   assert(normalCatalog.every(runtime => runtime.authentication === 'unverified' && runtime.usage === 'unknown'))
   assert(!JSON.stringify(normalCatalog).includes('fixture'))
+  if (closeout) {
+    await page.evaluate(() => sessionStorage.setItem('ghost-workspace-mode', 'fixture'))
+    await page.reload()
+    await page.locator('.gb-shell').waitFor()
+    assert(!await page.evaluate(() => window.terminalFixture || window.cliFixture))
+    await button('Terminal').click()
+    assert.equal(await page.getByText(/Activity Source|Synthetic Scenarios|Fixture Sessions|Restart Fixture|Next Event/).count(), 0)
+    record('Malformed mode and normal renderer reload preserve fixture isolation')
+
+    await foreground()
+    const windowState = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())
+    await button('Minimize window').click()
+    assert(await windowState(), 'The minimize control did not minimize the native window')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore())
+    assert(!await windowState(), 'The native window did not restore')
+    record('Minimize dispatched to Electron Main and native restore returned the same window')
+  }
+
   await app.close()
   record('Normal sandbox, Chat and Terminal, runtime metadata and fixture bridge exclusion')
 
@@ -188,6 +224,19 @@ try {
   await button('Register project').click()
   await page.waitForFunction(() => !document.querySelector('[aria-label="Register project"]')?.disabled)
   assert.deepEqual(await page.locator('.wt-notice').allTextContents(), [])
+  const projectsToggle = button('Toggle projects sidebar')
+  await projectsToggle.click()
+  assert.equal(await projectsToggle.getAttribute('aria-expanded'), 'false')
+  assert.equal((await page.getByRole('complementary', { name: 'Projects' }).boundingBox()).width, 45)
+  await button('Primary checkout').waitFor()
+  await page.locator('.wt-compact-fixture').getByText('Developer fixture', { exact: true }).waitFor()
+  await screenshot('18-compact-projects')
+  await page.reload()
+  await page.getByRole('button', { name: 'Toggle projects sidebar', expanded: false }).waitFor()
+  await projectsToggle.click()
+  await button('Review workspace trust').waitFor()
+  record('The WT.03.3 compact project rail retains navigation, fixture labeling and its state across reload')
+
   await button('Review workspace trust').click()
   await page.getByRole('heading', { name: 'Trusted Workspaces' }).waitFor()
   const primary = page.locator('.gb-trusted-row').filter({ hasText: 'checkout-a' })
@@ -225,6 +274,80 @@ try {
   await terminalHas(first, 'canary-excluded')
   await screenshot('06-single-vietnamese')
   await sample(1)
+  if (closeout || daemonFault) {
+    const overview = page.getByRole('tab', { name: 'Overview', exact: true })
+    await overview.click()
+    assert(await button('Remove registration').isDisabled(), 'The active fixture checkout must remain registered')
+    const linked = page.getByRole('button', { name: /^Linked worktree/ }).first()
+    await linked.click()
+    await page.getByRole('tabpanel').getByText('checkout-b', { exact: true }).waitFor()
+    const linkedGit = join(root, 'checkouts', 'checkout-b', '.git')
+    const marker = await readFile(linkedGit, 'utf8')
+    page.once('dialog', dialog => dialog.accept())
+    await button('Remove registration').click()
+    await page.getByRole('button', { name: /^checkout-b / }).waitFor({ state: 'detached' })
+    assert.equal(await readFile(linkedGit, 'utf8'), marker)
+    await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+    await terminalHas(first, 'canary-excluded')
+    assert.deepEqual((await sessions()).map(session => session.id), [first])
+    record('Removal is blocked for an active checkout and unregisters an idle checkout without modifying its files')
+
+    if (daemonFault) {
+      const health = await page.evaluate(() => window.ghostBot.getDaemonHealth())
+      const daemon = health.pid
+      const daemonProc = '/proc/' + daemon
+      assert.match(await readFile(daemonProc + '/status', 'utf8'), new RegExp('^PPid:\\s+' + pid + '$', 'm'))
+      const daemonFds = await readdir(daemonProc + '/fd')
+      const sockets = new Set((await Promise.all(daemonFds.map(fd => readlink(daemonProc + '/fd/' + fd).catch(() => ''))))
+        .map(link => /^socket:\[(\d+)\]$/.exec(link)?.[1]).filter(Boolean))
+      const unix = await readFile('/proc/net/unix', 'utf8')
+      const fields = unix.split('\n').map(line => line.trim().split(/\s+/))
+        .find(columns => sockets.has(columns[6]) && columns[7]?.endsWith('/daemon.sock'))
+      assert(fields)
+      const runtime = dirname(fields[7])
+      assert(runtime.startsWith(environment.XDG_RUNTIME_DIR + '/ghost-v02-rt-'))
+      runtimePaths.add(runtime)
+      const start = performance.now()
+      const exited = new Promise(resolveExit => app.process().once('exit', resolveExit))
+      process.kill(daemon, 'SIGKILL')
+      const deadline = new AbortController()
+      const code = await Promise.race([exited, wait(18_000, null, { signal: deadline.signal })])
+      deadline.abort()
+      assert.equal(code, 1, 'Daemon loss must close the fixture application with exit code 1')
+      assert.deepEqual(await residualScopes(), [])
+      const residue = await stat(runtime).then(() => true, error => {
+        if (error.code === 'ENOENT') return false
+        throw error
+      })
+      assert.equal(residue, false, 'Fixture daemon socket directory remains after application exit')
+      timings.shutdownMs = performance.now() - start
+      record('Daemon exit fenced fixture authority and cleared the owned scope and daemon socket directory')
+    } else {
+      const start = performance.now()
+      await app.close()
+      assert.deepEqual(await residualScopes(), [])
+      timings.shutdownMs = performance.now() - start
+      record('Electron quit reconciled the owned fixture scope')
+    }
+    assert.equal(lastError, undefined)
+    await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, residualScopes: 0 }, null, 2) + '\n')
+  } else {
+    await exerciseWorkspace(first, createButton, primary)
+  }
+} catch (error) {
+  if (page && !page.isClosed()) {
+    await screenshot('diagnostic').catch(() => undefined)
+    console.error('Window focus on failure:', await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFocused()))
+    console.error(await page.locator('.wt-notice').allTextContents().catch(() => []))
+  }
+  throw error
+} finally {
+  await app?.close().catch(() => undefined)
+  await rm(isolation, { recursive: true, force: true })
+  await Promise.all([...fixturePaths, ...runtimePaths].map(path => rm(path, { recursive: true, force: true })))
+}
+
+async function exerciseWorkspace(first, createButton, primary) {
   let context = await menu(first)
   await screenshot('07-context-menu')
   const second = await addTerminal(button('Split Right', context), 2)
@@ -375,30 +498,8 @@ try {
   await button('Close window').click()
   await app.close().catch(() => undefined)
   timings.shutdownMs = performance.now() - startShutdown
-  const activeScopes = () => execFileSync('/usr/bin/systemctl', ['--user', 'list-units', '--type=scope', '--no-legend', '--plain'], {
-    env: { PATH: '/usr/bin:/bin', XDG_RUNTIME_DIR: environment.XDG_RUNTIME_DIR,
-      DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + join(environment.XDG_RUNTIME_DIR, 'bus') },
-    encoding: 'utf8', timeout: 4000,
-  })
-  const ownedScopes = () => [...ids].filter(id => activeScopeText.includes('ghost-v23-' + id + '.scope'))
-  let activeScopeText = activeScopes()
-  for (let attempt = 0; attempt < 20 && ownedScopes().length; attempt++) {
-    await wait(250)
-    activeScopeText = activeScopes()
-  }
-  assert.deepEqual(ownedScopes(), [])
+  assert.deepEqual(await residualScopes(), [])
   assert.equal(lastError, undefined)
   record('Graceful close reconciled all observed owned fixture scopes')
   await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, residualScopes: 0 }, null, 2) + '\n')
-} catch (error) {
-  if (page && !page.isClosed()) {
-    await screenshot('diagnostic').catch(() => undefined)
-    console.error('Window focus on failure:', await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFocused()))
-    console.error(await page.locator('.wt-notice').allTextContents().catch(() => []))
-  }
-  throw error
-} finally {
-  await app?.close().catch(() => undefined)
-  await rm(isolation, { recursive: true, force: true })
-  await Promise.all([...fixturePaths].map(path => rm(path, { recursive: true, force: true })))
 }
