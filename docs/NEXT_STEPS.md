@@ -147,4 +147,6 @@ Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matri
 
 ## Independent v0.2 handoff
 
-V2.1 and V2.2 are **Tested**. Submit the isolated V2.2 SHA for review of the directory identity, Git boundary, trust generation and migration. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
+V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
+
+V2.2R is **Tested**. Review the corrected checkpoint before authorizing V2.3 fixture-only work. Independent review, physical acceptance and native enablement gates remain open. [V2.2R self-review](extensions/v2.2r-security-self-review.md)

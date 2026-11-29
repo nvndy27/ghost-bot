@@ -63,3 +63,5 @@ R6-16 and R6-26 remain open. Ubuntu GNOME, installed Fedora RPM and broader Linu
 ## V2.2 registry and trust follow-up
 
 Physical native dialogs, broader Git layouts and adversarial fixtures, kernel-stalled filesystem recovery and native mount/birth qualification remain open. Policy tickets have no launch endpoint. Context changes such as a reboot or mount namespace change require re-enrollment and new trust, and moved directories carry no authorization to the new path. Final Settings surface and native release/cleanup require later milestones. Production merge and release remain HOLD. [V2.2 disposition](extensions/v2.2-project-registry-acceptance.md)
+
+V2.2R covers the expanded adversarial Git fixture set and logical cancellation. Broader Git compatibility, actual kernel-stall recovery, cross-boot identity qualification, native launch validation and independent review remain open. [Self-review disposition](extensions/v2.2r-security-self-review.md)

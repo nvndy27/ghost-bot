@@ -397,3 +397,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## V2.2 — Project Registry and Trusted Workspace
 
 **Tested.** The daemon owns project enrollment, read-only worktree inventory and revocable human-shell trust in the existing private SQLite profile. Migration 0015 passed fresh, upgraded and failed-transaction fixtures. Electron Main owns directory selection and native consent. Verification covered 196 root tests, 93 workspace-package tests, and a sandboxed Fedora Wayland startup. Native shell launch, physical maintainer acceptance and independent review remain gated. [Acceptance and evidence](extensions/v2.2-project-registry-acceptance.md)
+
+## V2.2R — Security self-review
+
+**Tested.** A4 reproduced and corrected six defects covering Unix transport scope, stale worktree trust, concurrent revocation, database initialization cleanup, descriptor path drift and late cancelled observations. The expanded matrix is 32 PASS and 3 PARTIAL. Reauthorization remains required after boot or mount namespace changes. [Self-review and evidence](extensions/v2.2r-security-self-review.md)
