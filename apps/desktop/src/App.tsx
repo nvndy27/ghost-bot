@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
@@ -140,7 +141,14 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   }
 }
 
-export function App() {
+export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
+export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
+
+export function App({ settingsRequest, panelRequest, chatVisible = true }: {
+  settingsRequest?: { section: WorkspaceSettingsSection }
+  panelRequest?: { tab: WorkspaceChatPanel }
+  chatVisible?: boolean
+} = {}) {
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
@@ -173,7 +181,7 @@ export function App() {
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
   const [diffApproval, setDiffApproval] = useState<PendingApproval | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false)
-  const [settingsInitialSection, setSettingsInitialSection] = useState<'appearance' | 'routines'>('appearance')
+  const [settingsInitialSection, setSettingsInitialSection] = useState<WorkspaceSettingsSection | 'routines'>('appearance')
   const [routines, setRoutines] = useState<RoutineRecordDto[]>([])
   const [unreadRoutineNotifications, setUnreadRoutineNotifications] = useState(0)
   const [botEditor, setBotEditor] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
@@ -265,6 +273,12 @@ export function App() {
   const activeMessages = hasBridge
     ? (activeSessionId ? (messagesBySession[activeSessionId] ?? []) : [])
     : (activeBot ? (messagesByBot[activeBot.id] ?? []) : [])
+
+  useEffect(() => {
+    if (!settingsRequest) return
+    setSettingsInitialSection(settingsRequest.section)
+    setSettingsOpen(true)
+  }, [settingsRequest])
 
   useEffect(() => {
     const apply = () => {
@@ -1593,6 +1607,10 @@ export function App() {
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
+  useEffect(() => {
+    if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
+  }, [panelRequest])
+
   return (
     <div className="gb-shell">
       {!prefs.leftCollapsed && (
@@ -1893,6 +1911,7 @@ export function App() {
           ) : activeTeam ? (
             <TeamRightPanel
               key={activeTeam.id}
+              visible={chatVisible}
               activeTab={prefs.workspaceTab}
               onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
@@ -1910,6 +1929,7 @@ export function App() {
             <RightPanel
               onAddSelectionToDraft={activeSessionId ? addSelectionToDraft : undefined}
               key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
+              visible={chatVisible}
               activeTab={prefs.workspaceTab}
               onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
@@ -1945,7 +1965,7 @@ export function App() {
       )}
 
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />
-      <SettingsModal
+      {createPortal(<SettingsModal
         open={settingsOpen}
         settings={settings}
         providers={providers}
@@ -1969,7 +1989,7 @@ export function App() {
           setSettingsOpen(false)
           setSettingsInitialSection('appearance')
         }}
-      />
+      />, document.body)}
       <ComputerUseLiveViewerModal
         open={liveViewerOpen}
         initialSessionId={liveViewerSessionId}

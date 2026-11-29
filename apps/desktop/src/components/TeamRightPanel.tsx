@@ -16,6 +16,7 @@ export interface TeamRightPanelProps {
   isMockMode: boolean
   onRefresh: () => void
   onCollapse: () => void
+  visible?: boolean
   activeTab: WorkspaceTabId
   onTabChange: (tab: WorkspaceTabId) => void
 }
@@ -39,6 +40,7 @@ export function TeamRightPanel({
   isMockMode,
   onRefresh,
   onCollapse,
+  visible,
   activeTab,
   onTabChange,
 }: TeamRightPanelProps) {
@@ -189,6 +191,7 @@ export function TeamRightPanel({
       ownerId={team.id}
       isMockMode={isMockMode}
       onCollapse={onCollapse}
+      visible={visible}
       activeTab={activeTab}
       onTabChange={onTabChange}
       overviewContent={overview}

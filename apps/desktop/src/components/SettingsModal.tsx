@@ -1,3 +1,4 @@
+import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { avatarPresets } from '@ghost-bot/avatar/presets'
 import {
@@ -15,6 +16,7 @@ import {
   Settings2,
   Shield,
   SlidersHorizontal,
+  TerminalSquare,
   X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -49,6 +51,8 @@ const SETTINGS_SECTIONS: ReadonlyArray<{
     | 'knowledge'
     | 'tools'
     | 'permissions'
+    | 'security'
+    | 'terminal'
     | 'computer-use'
     | 'routines'
     | 'privacy'
@@ -65,6 +69,8 @@ const SETTINGS_SECTIONS: ReadonlyArray<{
   { id: 'memory', label: 'Memory', Icon: Brain },
   { id: 'knowledge', label: 'Knowledge', Icon: BookOpen },
   { id: 'tools', label: 'Tools & MCP', Icon: Plug },
+  { id: 'terminal', label: 'Terminal', Icon: TerminalSquare },
+  { id: 'security', label: 'Security', Icon: Shield },
   { id: 'permissions', label: 'Permissions', Icon: Shield },
   { id: 'computer-use', label: 'Computer Use', Icon: Monitor },
   { id: 'routines', label: 'Routines', Icon: CalendarClock },
@@ -1350,6 +1356,8 @@ export function SettingsModal({
               </div>
             )}
 
+            {activeSection === 'security' && <TrustedWorkspacesSettings />}
+            {activeSection === 'terminal' && <TerminalSettings />}
             {activeSection === 'permissions' && (
               <div>
                 <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>

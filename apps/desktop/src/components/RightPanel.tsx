@@ -26,6 +26,7 @@ export interface RightPanelProps {
   isMockMode: boolean
   routines?: RoutineRecordDto[]
   unreadRoutineNotifications?: number
+  visible?: boolean
   activeTab?: WorkspaceTabId
   onTabChange?: (tab: WorkspaceTabId) => void
   filesTransport?: WorkspaceFilesTransport | null
@@ -46,6 +47,7 @@ export function RightPanel({
   isMockMode,
   routines,
   unreadRoutineNotifications = 0,
+  visible,
   activeTab,
   onTabChange,
   filesTransport,
@@ -353,6 +355,7 @@ export function RightPanel({
       ownerId={bot?.id ?? null}
       workspacePath={bot?.workspacePath ?? null}
       isMockMode={isMockMode}
+      visible={visible}
       activeTab={activeTab}
       onTabChange={onTabChange}
       onCollapse={onCollapse}

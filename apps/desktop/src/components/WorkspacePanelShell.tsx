@@ -31,6 +31,7 @@ export interface WorkspacePanelShellProps {
   ownerId?: string | null
   workspacePath?: string | null
   isMockMode: boolean
+  visible?: boolean
   activeTab?: WorkspaceTabId
   onTabChange?: (tab: WorkspaceTabId) => void
   onCollapse: () => void
@@ -47,6 +48,7 @@ export function WorkspacePanelShell({
   ownerId = null,
   workspacePath,
   isMockMode,
+  visible = true,
   activeTab: controlledTab,
   onTabChange,
   onCollapse,
@@ -196,7 +198,7 @@ export function WorkspacePanelShell({
           ) : activeTabDef.id === 'changes' ? (
             <WorkspaceGitChanges key={contextKey} botId={contextKind === 'bot' ? ownerId : null} />
           ) : activeTabDef.id === 'browser' ? (
-            <WorkspaceBrowserTab visible={activeTabDef.id === 'browser'} isMockMode={isMockMode} />
+            <WorkspaceBrowserTab visible={visible && activeTabDef.id === 'browser'} isMockMode={isMockMode} />
           ) : activeTabDef.id === 'output' ? (
             <WorkspaceOutputTab
               key={contextKey}
@@ -233,7 +235,7 @@ export function WorkspacePanelShell({
             workspacePath={workspacePath}
             isMockMode={isMockMode}
             transport={filesTransport}
-            visible={activeTabDef.id === 'files'}
+            visible={visible && activeTabDef.id === 'files'}
             onAddSelectionToDraft={onAddSelectionToDraft}
           />
         </div>

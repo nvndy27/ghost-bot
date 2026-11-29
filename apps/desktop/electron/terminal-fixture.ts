@@ -294,7 +294,10 @@ export class TerminalFixtureController {
     register('set-profile', ShellProfile, (profile) => { this.selectedShell = profile })
     register('create', z.strictObject({ target: Target, size: Geometry }), ({ target, size }, guard) => this.create(target, size, guard), true)
     register('attach', sessionKey, ({ session }, guard) => this.attach(session, guard))
-    register('detach', LeaseKey, (key) => this.detach(this.entry(key.session), key.lease))
+    register('detach', LeaseKey, ({ session, lease }) => {
+      const entry = this.entries.get(session)
+      if (entry && !entry.starting) return this.detach(entry, lease)
+    })
     register('input', LeaseKey.extend({ text: z.string().max(limits.input).refine(text => Buffer.byteLength(text) <= limits.input) }),
       ({ session, lease, text }) => this.native().call({ op: 'input', ...this.bound({ session, lease }), text }))
     register('resize', LeaseKey.extend({ size: Geometry }),

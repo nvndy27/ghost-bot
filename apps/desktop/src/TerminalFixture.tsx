@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Terminal } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { useTerminalSurface } from './workspace/useTerminalSurface.ts'
 import type {
-  FixtureTerminalBridge, FixtureTargets, LeaseKey, ShellProfile, Target, TerminalFrame, TerminalSession,
+  FixtureTerminalBridge, FixtureTargets, ShellProfile, Target, TerminalSession,
 } from '@ghost-bot/shared-types/terminal-fixture'
-import '@xterm/xterm/css/xterm.css'
 import './TerminalFixture.css'
 
 declare global {
@@ -58,98 +56,12 @@ function TerminalView({ bridge, session, rect, split, close, report }: {
   close: () => void
   report: (error: unknown) => void
 }) {
-  const host = useRef<HTMLDivElement>(null)
-  const [attachment, setAttachment] = useState('Attaching')
+  const { host, attachment, inputStatus } = useTerminalSurface(bridge, session.id, true, {
+    fontSize: 13, cursorStyle: 'block', theme: { background: '#171717', foreground: '#e5e5e5' },
+  })
   const [edit, setEdit] = useState(false)
   const id = session.id
 
-  useEffect(() => {
-    if (!host.current) return
-    const terminal = new Terminal({ fontSize: 13, fontFamily: '"JetBrainsMono Nerd Font", monospace', cursorStyle: 'block',
-      scrollback: 1000, theme: { background: '#171717', foreground: '#e5e5e5' }, allowProposedApi: false })
-    const fit = new FitAddon()
-    terminal.loadAddon(fit)
-    terminal.open(host.current)
-    let active = true
-    let key: LeaseKey | undefined
-    let nextSeq = 1
-    let ack = 0
-    let acking = false
-    let replayGap = false
-    const waiting: TerminalFrame[] = []
-    const flushAck = async () => {
-      if (!active || !key || acking || !ack) return
-      const seq = ack
-      ack = 0
-      acking = true
-      try { await bridge.ack(key, seq) } catch { if (active) setAttachment('Attachment ended') }
-      finally { acking = false; void flushAck() }
-    }
-    const resize = () => {
-      if (!active || !key) return
-      const suggested = fit.proposeDimensions()
-      if (!suggested) return
-      const size = { cols: Math.max(2, Math.min(300, suggested.cols)), rows: Math.max(2, Math.min(120, suggested.rows)) }
-      if (terminal.cols !== size.cols || terminal.rows !== size.rows) void bridge.resize(key, size).catch(() => undefined)
-    }
-    const handle = (frame: TerminalFrame) => {
-      if (!active || !key || frame.lease !== key.lease || replayGap) return
-      if (frame.seq !== nextSeq++) {
-        setAttachment('Replay gap')
-        replayGap = true
-        void bridge.detach(key).catch(() => undefined)
-        return
-      }
-      const committed = () => { ack = Math.max(ack, frame.seq); void flushAck() }
-      if (frame.kind === 'data') terminal.write(frame.bytes, committed)
-      else {
-        // xterm write callbacks provide the ordering barrier for size and exit controls.
-        terminal.write('', () => {
-          if (!active) return
-          if (frame.kind === 'size') terminal.resize(frame.size.cols, frame.size.rows)
-          else setAttachment('Exited')
-          committed()
-        })
-      }
-    }
-    const releaseFrames = bridge.frames(frame => {
-      if (!active || frame.session !== id) return
-      if (key) handle(frame)
-      else if (waiting.length < 128) waiting.push(frame)
-      else replayGap = true
-    })
-    const releaseNotices = bridge.notices(notice => {
-      if (notice.session !== id || key?.lease !== notice.lease) return
-      setAttachment(notice.kind === 'gap' ? 'Replay gap' : 'Detached')
-      const current = key
-      key = undefined
-      void bridge.detach(current).catch(() => undefined)
-    })
-    const keyboard = terminal.onData(text => { if (key) void bridge.input(key, text).catch(() => undefined) })
-    const observer = new ResizeObserver(resize)
-    observer.observe(host.current)
-    void bridge.attach(id).then(({ lease, gap }) => {
-      if (!active) { void bridge.detach({ session: id, lease }).catch(() => undefined); return }
-      if (gap || replayGap) {
-        setAttachment('Replay unavailable')
-        void bridge.detach({ session: id, lease }).catch(() => undefined)
-        return
-      }
-      key = { session: id, lease }
-      setAttachment('Attached')
-      waiting.splice(0).forEach(handle)
-      resize()
-    }).catch(() => { if (active) setAttachment('Attachment unavailable') })
-    return () => {
-      active = false
-      observer.disconnect()
-      keyboard.dispose()
-      releaseFrames()
-      releaseNotices()
-      if (key) void bridge.detach(key).catch(() => undefined)
-      terminal.dispose()
-    }
-  }, [bridge, id])
 
   const style: CSSProperties = { left: rect[0] + '%', top: rect[1] + '%', width: rect[2] + '%', height: rect[3] + '%' }
   return <section className="pty-fixture-pane" style={style} data-session={id}>
@@ -158,7 +70,7 @@ function TerminalView({ bridge, session, rect, split, close, report }: {
         onBlur={event => { void bridge.rename(id, event.target.value).catch(report); setEdit(false) }}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
         : <span onDoubleClick={() => setEdit(true)} title="Double-click to rename">{session.title}</span>}
-      <span className="pty-fixture-status">{session.detail ?? (session.state === 'live' ? attachment : session.state)}</span>
+      <span className="pty-fixture-status">{session.detail ?? (session.state === 'live' ? inputStatus || attachment : session.state)}</span>
       <button onClick={() => split('right')}>Split Right</button>
       <button onClick={() => split('down')}>Split Down</button>
       <button onClick={close} aria-label={'Close ' + session.title}>×</button>
