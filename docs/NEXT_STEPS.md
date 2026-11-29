@@ -144,3 +144,7 @@ Phase 1 (1A–1D) Desktop Foundation is **Verified** and ready for acceptance re
 4. Implement native OpenClaw Gateway WebSocket adapter and optional local Ollama adapter after live verification.
 
 Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matrix](PROVIDER_MATRIX.md).
+
+## Independent v0.2 handoff
+
+V2.1 is **Tested**. V2.2 is **Not Started** and needs explicit authorization against the accepted local commit. [Proposed assignment](extensions/v2.2-project-registry-assignment.md).

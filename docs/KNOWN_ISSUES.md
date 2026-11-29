@@ -55,3 +55,7 @@
 ## Open-source automation acceptance
 
 CI, CodeQL, Scorecard, Dependabot and dependency-graph SBOM export are configured; first successful runs and repository settings are pending verification. OpenSSF Best Practices and REUSE compliance have not been achieved. A graph SBOM is not a complete packaged-binary SBOM or legal attribution inventory.
+
+## V2.1 platform follow-up
+
+R6-16 and R6-26 remain open. Ubuntu GNOME, installed Fedora RPM and broader Linux compatibility still require independent package acceptance. v0.2 development mode uses mock providers and separate profiles. See [V2.1 scope](extensions/v2.1-platform-compatibility.md).

@@ -389,3 +389,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 | Verified | Initialized `main` and pushed starter commit `4af838c` to the authorized private repository. |
 | Verified | Node 24.22.3, Codex 0.172.0 and OpenClaw CLI 2026.11.8 (2d4ab29). |
 | Tested | `npm test` passed four offline tests. Strict TypeScript check and JavaScript syntax checks passed. |
+
+## V2.1 — Independent v0.2 platform
+
+**Tested.** Pinned Electron 45.5.0 on the isolated integration branch and verified development profile/daemon coexistence, offline suites, native ABI and extracted package launches. See [results and acceptance](extensions/v2.1-platform-compatibility.md).

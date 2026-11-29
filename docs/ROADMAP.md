@@ -110,3 +110,9 @@ Gate: restart/idempotency/approval handling and isolated browser tested.
 ## Phase 6 — Expansion
 - [ ] Consented meeting assistant, mobile companion, remote gateway, marketplace, Windows/macOS.
 Gate: threat model, consent, privacy and platform-specific tests reviewed.
+
+## Independent v0.2 integration
+
+- V2.0 **Verified**. Dedicated integration worktree at the accepted production base.
+- V2.1 **Tested**. Isolated supported Electron platform and development packages. [Acceptance](extensions/v2.1-platform-compatibility.md)
+- V2.2 **Not Started**. [Registry and Trusted Workspaces proposal](extensions/v2.2-project-registry-assignment.md)
