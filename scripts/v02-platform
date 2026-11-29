@@ -34,7 +34,7 @@ case "${1:-launch}" in
   verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v02-platform.mjs "${@:2}" ;;
   terminal-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v23-terminal-fixture ;;
   terminal-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-terminal.mjs "${@:2}" ;;
-  terminal-native-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-native-pty.mjs ;;
+  terminal-native-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-native-pty.mjs "${@:2}" ;;
   workspace-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v25-workspace-fixture ;;
   workspace-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v25-workspace.mjs "${@:2}" ;;
   chat-files-verify)

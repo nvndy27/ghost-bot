@@ -8,6 +8,7 @@ import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
 import { TerminalFixtureAuthority } from '../apps/daemon/src/projects/terminal-fixture.ts'
 import { Supervisor } from '../apps/desktop/dist-electron/native-pty/client.cjs'
+import { limits } from '../apps/desktop/dist-electron/native-pty/protocol.cjs'
 import { populated, scopeFor, stopScope, unitFor } from '../apps/desktop/dist-electron/native-pty/scopes.cjs'
 
 const fixture = await mkdtemp(join(tmpdir(), 'ghost-v23-'))
@@ -82,10 +83,60 @@ try {
   const cleanup = performance.now()
   assert.equal(await supervisor.call({ op: 'terminate', session }), 'confirmed')
   assert.equal(await populated(scope), false)
+  const cleanupMs = performance.now() - cleanup
+  let inputSaturation
+  if (process.argv.includes('--alpha')) {
+    const command = await create()
+    const { session } = command
+    const scope = await supervisor.call({ op: 'start', ...command })
+    await authority.request('/terminal-fixture/release', { session }, signal)
+    await supervisor.call({ op: 'release', session })
+    const lease = id()
+    let output = ''
+    const frame = item => {
+      if (item.session !== session || item.lease !== lease) return
+      if (item.kind === 'data') output = (output + Buffer.from(item.bytes).toString('utf8')).slice(-4096)
+      void supervisor.call({ op: 'ack', session, lease, seq: item.seq }).catch(() => {})
+    }
+    supervisor.on('frame', frame)
+    try {
+      assert.deepEqual(await supervisor.call({ op: 'attach', session, lease }), { gap: false })
+      await supervisor.call({ op: 'input', session, lease,
+        text: "stty -icanon -echo; printf 'alpha-%s\\n' 'reader-paused'; sleep 8\r" })
+      for (let attempt = 0; attempt < 60 && !output.includes('alpha-reader-paused'); attempt++) await setTimeout(20)
+      assert(output.includes('alpha-reader-paused'))
+      const start = performance.now()
+      let accepted = 0
+      let rejected = 0
+      const payload = 'x'.repeat(limits.input)
+      for (let trial = 0; trial < 40; trial++) {
+        try { await supervisor.call({ op: 'input', session, lease, text: payload }); accepted++ }
+        catch (error) {
+          assert.match(error.message, /input queue full/)
+          rejected++
+        }
+        await setTimeout(75)
+      }
+      const saturated = await supervisor.call({ op: 'stats', session })
+      assert(accepted > 0 && rejected > 0 && saturated.inputStalls > 0)
+      assert.equal(saturated.inputRejected, rejected)
+      assert(saturated.inputBytes > 0 && saturated.inputPeak <= limits.inputQueue)
+      await supervisor.call({ op: 'detach', session, lease })
+      const cleared = await supervisor.call({ op: 'stats', session })
+      assert.equal(cleared.inputBytes, 0)
+      assert(cleared.inputCancelled > 0 && cleared.inputCancelled <= limits.inputQueue)
+      assert.equal(await supervisor.call({ op: 'terminate', session }), 'confirmed')
+      assert.equal(await populated(scope), false)
+      inputSaturation = { submitted: 40, accepted, rejected, requestBytes: limits.input,
+        durationMs: performance.now() - start, saturated, cleared, ownedScopeRemaining: false }
+    } finally {
+      supervisor.off('frame', frame)
+    }
+  }
   console.log(JSON.stringify({
     versions, supervisorStartupMs, nativeDirectoryMismatchDenied: true, executableIdentityMismatchDenied: true,
     missingReleaseDenied: true, nativePendingRevocation: true, mismatchedScopeRefused: true,
-    slow, detached, replayGap: true, cleanupMs: performance.now() - cleanup,
+    slow, detached, replayGap: true, cleanupMs, inputSaturation,
   }, null, 2))
 } finally {
   registry.stop()

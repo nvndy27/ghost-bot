@@ -10,10 +10,11 @@ const activityDemo = process.argv.includes('--activity')
 const staticOnly = process.argv.includes('--static')
 const closeout = process.argv.includes('--closeout')
 const daemonFault = process.argv.includes('--daemon-fault')
+const alpha = process.argv.includes('--alpha')
 const candidate = process.argv.slice(2).find(arg => !arg.startsWith('--'))
 const variant = process.argv.find(arg => arg.startsWith('--label='))?.slice(8) ?? 'development'
 assert.match(variant, /^[a-z-]+$/)
-const output = resolve(activityDemo || staticOnly ? '.v2.6' : '.v2.5', variant)
+const output = resolve(alpha ? '.v2.7' : activityDemo || staticOnly ? '.v2.6' : '.v2.5', variant)
 await mkdir(output, { recursive: true, mode: 0o700 })
 const isolation = await mkdtemp(join(tmpdir(), 'ghost-v25-verification-'))
 const environment = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
@@ -70,7 +71,13 @@ const runLocale = async (fixture) => {
   assert(facts.sandbox && facts.isolated && !facts.nodeIntegration)
   assert.equal(facts.ozone, 'wayland')
   assert.match(await readFile('/proc/' + facts.renderer + '/status', 'utf8'), /^Seccomp:\s+2$/m)
-  return { electron: facts.electron, node: facts.node, sandbox: facts.sandbox, isolated: facts.isolated, ozone: facts.ozone }
+  const graphics = alpha ? await app.evaluate(async ({ app }) => {
+    const status = app.getGPUFeatureStatus()
+    const info = await app.getGPUInfo('basic')
+    return { compositing: status.gpu_compositing, rasterization: status.rasterization,
+      activeDevices: info.gpuDevice?.filter(device => device.active).map(({ vendorId, deviceId }) => ({ vendorId, deviceId })) }
+  }) : undefined
+  return { electron: facts.electron, node: facts.node, sandbox: facts.sandbox, isolated: facts.isolated, ozone: facts.ozone, graphics }
 }
 
 async function foreground() {
@@ -136,18 +143,42 @@ async function sample(count) {
   } while (size !== owned.size)
 
   const values = { terminals: count, processes: owned.size, readableMemory: 0, rssKiB: 0, pssKiB: 0, privateKiB: 0, fds: 0, cpuTicks: 0 }
+  const chromiumRoles = new Map(alpha ? await app.evaluate(({ app }) => app.getAppMetrics()
+    .filter(item => item.type === 'Tab' || item.type === 'GPU')
+    .map(item => [item.pid, item.type === 'Tab' ? 'renderer' : 'gpu'])) : [])
+  if (alpha) {
+    values.roles = {}
+    values.ownedScopes = new Set(descriptions.map(item => unit.exec(item.cgroup)?.[1]).filter(id => ids.has(id))).size
+  }
   for (const id of owned) {
     const proc = '/proc/' + id
     const memory = await readFile(proc + '/smaps_rollup', 'utf8').catch(() => '')
     if (memory) values.readableMemory++
     const total = key => Number(new RegExp('^' + key + ':\\s+(\\d+)', 'm').exec(memory)?.[1] ?? 0)
     values.rssKiB += total('Rss')
-    values.pssKiB += total('Pss')
+    const pss = total('Pss')
+    values.pssKiB += pss
     values.privateKiB += total('Private_Clean') + total('Private_Dirty')
-    values.fds += (await readdir(proc + '/fd').catch(() => [])).length
+    const fds = (await readdir(proc + '/fd').catch(() => [])).length
+    values.fds += fds
     const status = await readFile(proc + '/stat', 'utf8').catch(() => '')
     const fields = status.slice(status.lastIndexOf(') ') + 2).split(' ')
-    values.cpuTicks += Number(fields[11] ?? 0) + Number(fields[12] ?? 0)
+    const ticks = Number(fields[11] ?? 0) + Number(fields[12] ?? 0)
+    values.cpuTicks += ticks
+    if (alpha) {
+      const args = (await readFile(proc + '/cmdline', 'utf8').catch(() => '')).split('\0')
+      const classified = id === pid ? 'main'
+        : args.some(arg => arg.endsWith('/supervisor.cjs')) ? 'supervisor'
+        : args.some(arg => arg.endsWith('/apps/daemon/src/index.ts') || arg.endsWith('/daemon/daemon.mjs')) ? 'daemon'
+        : ids.has(unit.exec(descriptions.find(item => item.pid === id)?.cgroup ?? '')?.[1]) ? 'terminal-scope'
+        : 'other'
+      const role = chromiumRoles.get(id) ?? classified
+      const totals = values.roles[role] ??= { processes: 0, pssKiB: 0, fds: 0, cpuTicks: 0 }
+      totals.processes++
+      totals.pssKiB += pss
+      totals.fds += fds
+      totals.cpuTicks += ticks
+    }
   }
   samples.push(values)
   return values
@@ -469,6 +500,7 @@ async function exerciseWorkspace(first, createButton, primary) {
   await sample(9)
   if (activityDemo) await exerciseActivity(first)
   if (staticOnly) await sampleCpu(9, 'engine-and-motion-disabled')
+  if (alpha && activityDemo) await exerciseSoak(first, createButton)
   record('Native input routing, nested splits, pointer resize, pane drag, rename and maximize/restore at 1–9 terminals')
 
   for (let pass = 0; pass < 3; pass++) {
@@ -540,9 +572,11 @@ async function exerciseWorkspace(first, createButton, primary) {
     if (restoredLabel) { await button('Restore window').click(); await button('Maximize window').waitFor() }
     else console.log('Compositor deferred maximize')
   }
-  const startShutdown = performance.now()
   await foreground()
-  await button('Close window').click()
+  const hideForMeasurement = alpha && activityDemo
+  if (hideForMeasurement) await sampleHiddenWindow()
+  const startShutdown = performance.now()
+  if (!hideForMeasurement) await button('Close window').click()
   await app.close().catch(() => undefined)
   timings.shutdownMs = performance.now() - startShutdown
   assert.deepEqual(await residualScopes(), [])
@@ -551,14 +585,79 @@ async function exerciseWorkspace(first, createButton, primary) {
   await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, activityEvidence, residualScopes: 0 }, null, 2) + '\n')
 }
 
+async function sampleHiddenWindow() {
+  await page.evaluate(async () => {
+    const bridge = window.ghostActivityDemo
+    const lane = { source: 'synthetic', slot: 0 }
+    let view = await bridge.reset({ ...lane, scenario: 'lifecycle' })
+    for (let index = 0; index < 2; index++) {
+      const { sessionId, generation, sequence } = view
+      view = await bridge.next({ ...lane, sessionId, generation, sequence })
+    }
+  })
+  await page.getByLabel(/^Activity source/).selectOption('synthetic')
+  const mascot = page.locator('.wt-mascot[data-activity="working"]')
+  await mascot.waitFor()
+  await sampleCpu(9, 'working-before-hide')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide())
+  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)
+  await sampleCpu(9, 'working-window-hidden')
+  const pageVisibility = await page.evaluate(() => document.visibilityState)
+  const animations = await page.locator('.wt-mascot').evaluate(node => node.getAnimations({ subtree: true }).length)
+  if (pageVisibility === 'hidden') assert.equal(animations, 0)
+  activityEvidence.hiddenWindow = { pageVisibility, animations }
+}
+
 
 async function sampleCpu(count, condition) {
   const started = performance.now()
   const before = await sample(count)
   await wait(950)
   const after = await sample(count)
+  const roles = alpha ? Object.fromEntries(Object.entries(after.roles).map(([role, totals]) => [role, {
+    ...totals, cpuTicks: totals.cpuTicks - (before.roles[role]?.cpuTicks ?? 0),
+  }])) : undefined
   activityEvidence.cpu.push({ condition, terminals: count, ticks: after.cpuTicks - before.cpuTicks,
-    milliseconds: performance.now() - started, pssKiB: after.pssKiB })
+    milliseconds: performance.now() - started, pssKiB: after.pssKiB, roles })
+}
+
+async function exerciseSoak(first, createButton) {
+  const panel = page.getByRole('region', { name: 'Activity Demo' })
+  const workload = (await sessions()).map(session => session.id).filter(id => id !== first)
+  const rounds = []
+  const cycleCreatesMs = []
+  const start = performance.now()
+  const intervalMs = 8000
+  for (let round = 0; round < 4; round++) {
+    const lane = workload[round]
+    const marker = 'alpha-soak-' + round
+    await input(lane, "seq -f 'Fixture row %g' 1 200; printf 'alpha-soak-%s\\n' '" + round + "'")
+    await terminalHas(lane, marker)
+    assert.equal(await pane(first).locator('.xterm-rows').getByText(marker, { exact: true }).count(), 0)
+    await button('Restart fixture', panel).click()
+    await button('Next event', panel).waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('.wt-activity-demo button')]
+      .some(node => node.textContent === 'Next event' && !node.disabled))
+    await button('Next event', panel).click()
+    await page.locator('.wt-mascot[data-activity="idle"]').waitFor()
+    await button('Chat').click()
+    await button('Terminal').click()
+    await pane(lane).waitFor()
+    if (round < 3) {
+      const replaced = (await sessions()).at(-1)
+      await pane(replaced.id).hover()
+      await button('Close ' + replaced.title, pane(replaced.id)).click()
+      await pane(replaced.id).waitFor({ state: 'detached' })
+      await addTerminal(createButton, 9)
+      cycleCreatesMs.push(timings.createsMs.pop())
+    }
+    await wait(Math.max(0, start + (round + 1) * intervalMs - performance.now()))
+    const snapshot = await sample(9)
+    assert.equal(snapshot.ownedScopes, 9)
+    rounds.push({ elapsedMs: performance.now() - start, ...snapshot })
+  }
+  activityEvidence.soak = { plan: { rounds: 4, intervalMs, terminals: 9, rowsPerRound: 200 }, rounds, cycleCreatesMs }
+  record('Bounded nine-PTY soak exercised routed output, structured fixture recordings, terminal replacement and Workspace switching')
 }
 
 async function exerciseActivity(first, packaged = false) {
