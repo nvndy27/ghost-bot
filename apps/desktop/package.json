@@ -1,6 +1,6 @@
 {
   "name": "@ghost-bot/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0-dev.1",
   "description": "Ghost Bot local-first desktop AI workspace",
   "homepage": "https://github.com/nvndy27/ghost-bot",
   "author": {
@@ -15,7 +15,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "build": "vite build && tsc -p tsconfig.electron.json && node scripts/bundle-daemon.mjs",
-    "package:linux": "pnpm build && electron-builder --linux --config electron-builder.yml --publish never",
+    "package:linux": "pnpm package:appimage && pnpm package:rpm",
     "package:appimage": "pnpm build && electron-builder --linux AppImage --config electron-builder.yml --publish never",
     "package:rpm": "pnpm build && electron-builder --linux dir --config electron-builder.yml --publish never && node scripts/build-rpm.mjs"
   },
