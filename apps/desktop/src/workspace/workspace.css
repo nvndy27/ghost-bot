@@ -133,3 +133,19 @@
 @media (max-width: 1040px) {
   .wt-workspace { grid-template-columns: 200px minmax(0, 1fr); }
 }
+
+/* WT.03.3 narrow project rail keeps project and worktree targets available. */
+.wt-projects-toggle { app-region: no-drag; }
+.wt-compact-fixture { color: var(--wt-muted); white-space: nowrap; font-size: 11px; }
+.wt-workspace[data-sidebar-collapsed="true"] { grid-template-columns: 45px minmax(0, 1fr); }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar { padding-inline: 4px; }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header, footer, .wt-mascot, .wt-project-row, .wt-worktree) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header strong, .wt-search, .wt-projects > p, .wt-project-note,
+  .wt-project-row > span, .wt-project-row > svg:first-child, .wt-worktree > span, footer span, footer small, .wt-mascot span) {
+  display: none;
+}
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-project-row, .wt-worktree) { min-height: 31px; }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-mascot { min-height: 42px; }

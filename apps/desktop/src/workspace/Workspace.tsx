@@ -93,10 +93,11 @@ function GitChanges({ bridge, target }: { bridge: GhostBotBridge; target: Projec
     {status.truncated && <p>Git status is truncated.</p>}</>
 }
 
-export function Workspace({ bridge, fixture, visible, openSettings, openChatPanel, onIdentity }: {
+export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, openChatPanel, onIdentity }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   visible: boolean
+  sidebarCollapsed: boolean
   openSettings: (section: WorkspaceSettingsSection) => void
   openChatPanel: (panel: WorkspaceChatPanel) => void
   onIdentity: (name: string) => void
@@ -299,8 +300,8 @@ export function Workspace({ bridge, fixture, visible, openSettings, openChatPane
   }
 
   const canCreate = Boolean(fixture && target && trusted && project?.availability === 'available' && restored && sessions.length < maxPanes && !busy)
-  return <div className="wt-workspace" hidden={!visible}>
-    <aside className="wt-sidebar" aria-label="Projects">
+  return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
+    <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={() => void run(async () => {
         const registration = await bridge.addProject()
         if (registration) {
@@ -313,16 +314,18 @@ export function Workspace({ bridge, fixture, visible, openSettings, openChatPane
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
       <div className="wt-projects">
-        {projects?.filter(item => item.name.toLowerCase().includes(filter.toLowerCase())).map(item => {
+        {projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.toLowerCase())).map(item => {
           const active = item.projectId === projectId
           return <div className="wt-project" key={item.projectId}>
-            <button className="wt-project-row" aria-current={active ? 'true' : undefined} title={item.path}
+            <button className="wt-project-row" aria-current={active ? 'true' : undefined}
+              aria-label={sidebarCollapsed ? item.name : undefined} title={sidebarCollapsed ? item.name : item.path}
               onClick={() => { if (active) setExpanded(value => !value); else { setExpanded(true); select(item.projectId) } }}>
               {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <Folder size={15} /><span>{item.name}<small>{trustLabel[item.trust]} · {item.availability}</small></span>
             </button>
             {active && expanded && projectInventory?.kind === 'git' && projectInventory.worktrees.map(entry =>
               <button className="wt-worktree" key={entry.worktreeId} title={entry.path}
+                aria-label={sidebarCollapsed ? (entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree') : undefined}
                 aria-current={entry.worktreeId === projectInventory.worktreeId ? 'true' : undefined}
                 onClick={() => {
                   if (entry.projectId) select(entry.projectId)
@@ -339,7 +342,7 @@ export function Workspace({ bridge, fixture, visible, openSettings, openChatPane
         {projects?.length === 0 && <p>No projects registered.</p>}
       </div>
       <div className="wt-mascot"><PixelGhost /><span>Pixel Ghost<small>Activity unknown</small></span></div>
-      <footer><button onClick={() => openSettings('terminal')}><Settings size={15} /> Settings</button>
+      <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
         {fixture && <small>Developer fixture</small>}</footer>
     </aside>
     <main className="wt-main">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Minus, Square, Copy, X } from 'lucide-react'
+import { Minus, Square, Copy, X, PanelLeft } from 'lucide-react'
 import { App, type WorkspaceSettingsSection, type WorkspaceChatPanel } from '../App.tsx'
 import logo from './ghost-bot-logo.svg'
 import { PixelGhost, Workspace } from './Workspace.tsx'
@@ -17,6 +17,11 @@ function initialMode(): Mode {
 export function DesktopShell() {
   const [mode, setMode] = useState(initialMode)
   const [project, setProject] = useState('')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('ghost-workspace-projects-collapsed') === 'true' }
+    catch { return false }
+  })
+
   const [maximized, setMaximized] = useState(false)
   const [windowError, setWindowError] = useState('')
   const [settingsRequest, setSettings] = useState<{ section: WorkspaceSettingsSection }>()
@@ -33,6 +38,12 @@ export function DesktopShell() {
     setMode(next)
     try { sessionStorage.setItem('ghost-workspace-mode', next) } catch { /* mode is optional presentation state */ }
   }
+  function toggleProjects() {
+    const collapsed = !sidebarCollapsed
+    setSidebarCollapsed(collapsed)
+    try { localStorage.setItem('ghost-workspace-projects-collapsed', String(collapsed)) }
+    catch { /* presentation can continue without storage */ }
+  }
   function windowAction(action: 'minimize' | 'toggle-maximize' | 'close') {
     setWindowError('')
     void bridge?.workspaceWindowAction(action).catch(() => setWindowError('Window action unavailable'))
@@ -46,6 +57,11 @@ export function DesktopShell() {
         <button aria-pressed={mode === 'chat'} onClick={() => choose('chat')}>Chat</button>
         <button aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}><PixelGhost />Terminal</button>
       </div>
+      {mode === 'terminal' && <button className="wt-icon wt-projects-toggle"
+        aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
+        aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
+        onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>}
+      {mode === 'terminal' && window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
       {mode === 'terminal' && project && <span className="wt-crumb" title={project}>{project}</span>}
       <div className="wt-window" aria-label="Window controls">
         {windowError && <span role="status">{windowError}</span>}
@@ -58,6 +74,7 @@ export function DesktopShell() {
     </header>
     <div className="wt-chat" hidden={mode !== 'chat'}><App chatVisible={mode === 'chat'} settingsRequest={settingsRequest} panelRequest={panelRequest} /></div>
     <Workspace bridge={bridge} fixture={window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
+      sidebarCollapsed={sidebarCollapsed}
       openSettings={section => setSettings({ section })} openChatPanel={tab => { setPanel({ tab }); choose('chat') }} />
   </div>
 }
