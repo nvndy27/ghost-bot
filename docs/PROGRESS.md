@@ -425,3 +425,7 @@ V2.5 is **Tested** in sandboxed development and extract-only package fixtures. T
 ## V2.6 Activity Engine and Living Pixel Ghost
 
 **Tested** in isolated offline fixtures. The daemon projects bounded, scoped runtime activity and the Workspace renders the six approved expressions. Human PTY observations remain neutral. The closeout verifies reload, daemon loss, motion preferences, the frozen Ghost Chat layout and extract-only packages. Both full V2.6 root suites passed with the original Electron startup deadline. Physical acceptance, independent review and rendering cost qualification remain open. [Acceptance and evidence](extensions/v2.6-activity-acceptance.md)
+
+## V2.7 independent Alpha preparation
+
+**Tested** in isolated offline fixtures. Bounded native saturation and replay, a nine-PTY soak, process-level rendering profiles, supervisor and daemon fault cleanup, and the final regressions and extracted packages passed within their recorded scopes. The exact candidate and open gates are ready for independent fixture review. [Preparation and evidence](extensions/v2.7-alpha-preparation.md)

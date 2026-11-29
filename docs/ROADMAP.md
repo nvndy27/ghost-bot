@@ -122,3 +122,4 @@ Gate: threat model, consent, privacy and platform-specific tests reviewed.
 - V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
 - V2.5 Ghost Chat Files contract and closeout **Tested** in sandboxed development and fresh extracted package payloads. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
 - V2.6 **Tested** in isolated activity, native PTY and extract-only package fixtures. [Acceptance and Alpha handoff](extensions/v2.6-activity-acceptance.md)
+- V2.7 **Tested** for independent offline fixture review. R6-16, R6-26 and controlled use remain gated. [Alpha preparation](extensions/v2.7-alpha-preparation.md)

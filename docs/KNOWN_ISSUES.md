@@ -81,3 +81,7 @@ Final V2.5 extract-only packages include the Ghost Chat Files correction. The cl
 ## V2.6 Activity Engine
 
 The earlier Electron `firstWindow` timeout did not recur in baseline startup repetition or V2.6 full regressions. Its cause remains unknown. The Working animation incurred measurable CPU cost on private Weston with software rendering. Incremental engine PSS remains unresolved amid process-sharing variation. Combined Activity Demo and PTY-Supervisor fault injection remains untested. All inherited native, live-runtime, physical and package gates remain open. [Measurements and dispositions](extensions/v2.6-activity-acceptance.md)
+
+## V2.7 Alpha qualification
+
+The bounded PTY input probe verified safe saturation and queue disposal. Long-duration accepted throughput, physical paste and slow-filesystem recovery remain open. Short software profiles attribute the visible animation work chiefly to Chromium's GPU process. Chromium's visibility API continued to report visible after the native window was hidden in the controlled run. Executable bytes after descriptor pinning, cross-boot trust and provider attachment remain independent review gates. [Consolidated inventory](extensions/v2.7-open-gates.md)
