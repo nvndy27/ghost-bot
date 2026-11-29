@@ -153,6 +153,9 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
   const [terminalOpen, setTerminalOpen] = useState(false)
+  const [filesWorkspaceWidth, setFilesWorkspaceWidth] = useState<number>()
+  const [filesWorkspaceExpanded, setFilesWorkspaceExpanded] = useState(false)
+
   const [settings, setSettings] = useState<AppSettings>(() => {
     if (hasBridge) return DEFAULT_APP_SETTINGS
     return {
@@ -701,16 +704,35 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
     })
   }
 
+  const filesWorkspace = !activePrivateTaskId && prefs.workspaceTab === 'files'
+  const occupiedLeft = prefs.leftCollapsed ? 0 : prefs.leftWidth + 4
+  const filesMaxWidth = `calc(100% - ${occupiedLeft + 4}px - min(28vw, 300px))`
+  const preferredFilesWidth = filesWorkspaceWidth === undefined ? '52%' : `${filesWorkspaceWidth}px`
+  const filesLayout = {
+    width: filesWorkspaceExpanded ? filesMaxWidth : `min(${preferredFilesWidth}, ${filesMaxWidth})`,
+    expanded: filesWorkspaceExpanded,
+    setExpanded: setFilesWorkspaceExpanded,
+  }
+
+  const resizeFilesWorkspace = (width: number) => {
+    setFilesWorkspaceExpanded(false)
+    setFilesWorkspaceWidth(Math.max(240, width))
+  }
+
   const startResize =
     (side: 'left' | 'right') => (e: ReactMouseEvent<HTMLDivElement>) => {
       e.preventDefault()
       const startX = e.clientX
-      const startWidth = side === 'left' ? prefs.leftWidth : prefs.rightWidth
+      const startWidth = side === 'left' ? prefs.leftWidth
+        : filesWorkspace ? e.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? prefs.rightWidth
+        : prefs.rightWidth
 
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX
         if (side === 'left') {
           updateAppearance({ leftWidth: Math.min(360, Math.max(180, startWidth + delta)) })
+        } else if (filesWorkspace) {
+          resizeFilesWorkspace(startWidth - delta)
         } else {
           updateAppearance({ rightWidth: Math.min(420, Math.max(220, startWidth - delta)) })
         }
@@ -730,6 +752,9 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
       const step = e.key === 'ArrowRight' ? 16 : -16
       if (side === 'left') {
         updateAppearance({ leftWidth: Math.min(360, Math.max(180, prefs.leftWidth + step)) })
+      } else if (filesWorkspace) {
+        const width = e.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? prefs.rightWidth
+        resizeFilesWorkspace(width - step)
       } else {
         updateAppearance({ rightWidth: Math.min(420, Math.max(220, prefs.rightWidth - step)) })
       }
@@ -1612,7 +1637,7 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
   }, [panelRequest])
 
   return (
-    <div className="gb-shell">
+    <div className={filesWorkspace && !prefs.rightCollapsed ? 'gb-shell gb-shell--chat-files' : 'gb-shell'}>
       {!prefs.leftCollapsed && (
         <>
           <LeftSidebar
@@ -1890,8 +1915,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
         )}
       </main>
 
-      {!prefs.rightCollapsed && (
-        <>
+      {(!prefs.rightCollapsed || filesWorkspace) && (
+        <div className="gb-workspace-slot" hidden={prefs.rightCollapsed}>
           <div
             className="gb-resize-handle"
             role="separator"
@@ -1911,7 +1936,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
           ) : activeTeam ? (
             <TeamRightPanel
               key={activeTeam.id}
-              visible={chatVisible}
+              visible={chatVisible && !prefs.rightCollapsed}
+              filesLayout={filesLayout}
               activeTab={prefs.workspaceTab}
               onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
@@ -1929,7 +1955,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
             <RightPanel
               onAddSelectionToDraft={activeSessionId ? addSelectionToDraft : undefined}
               key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
-              visible={chatVisible}
+              visible={chatVisible && !prefs.rightCollapsed}
+              filesLayout={filesLayout}
               activeTab={prefs.workspaceTab}
               onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
@@ -1961,7 +1988,7 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
               onCollapse={() => updateAppearance({ rightCollapsed: true })}
             />
           )}
-        </>
+        </div>
       )}
 
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />

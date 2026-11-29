@@ -23,8 +23,15 @@ const TAB_ICONS = {
   output: Terminal,
 } satisfies Record<WorkspaceTabId, typeof LayoutDashboard>
 
+export interface WorkspaceFilesLayout {
+  width: string
+  expanded: boolean
+  setExpanded: (value: boolean) => void
+}
+
 export interface WorkspacePanelShellProps {
   width: number
+  filesLayout?: WorkspaceFilesLayout
   contextKey: string
   contextLabel: string
   contextKind?: 'bot' | 'team'
@@ -42,6 +49,7 @@ export interface WorkspacePanelShellProps {
 
 export function WorkspacePanelShell({
   width,
+  filesLayout,
   contextKey,
   contextLabel,
   contextKind = 'bot',
@@ -57,7 +65,7 @@ export function WorkspacePanelShell({
   onAddSelectionToDraft,
 }: WorkspacePanelShellProps) {
   const [uncontrolledTab, setUncontrolledTab] = useState<WorkspaceTabId>('overview')
-  const [maximized, setMaximized] = useState(false)
+  const [otherPanelMaximized, setOtherPanelMaximized] = useState(false)
   const [filesMounted, setFilesMounted] = useState(false)
   const tabRefs = useRef<Partial<Record<WorkspaceTabId, HTMLButtonElement | null>>>({})
   const maximizeBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -71,6 +79,9 @@ export function WorkspacePanelShell({
   }, [contextKey, controlledTab])
 
   const activeTab = controlledTab ?? uncontrolledTab
+  const showFiles = activeTab === 'files'
+  const maximized = showFiles ? filesLayout?.expanded ?? false : otherPanelMaximized
+  const setMaximized = showFiles ? filesLayout?.setExpanded : setOtherPanelMaximized
 
   useEffect(() => {
     if (activeTab === 'files') {
@@ -107,15 +118,15 @@ export function WorkspacePanelShell({
   const handleShellKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape' && maximized) {
       event.preventDefault()
-      setMaximized(false)
+      setMaximized?.(false)
       maximizeBtnRef.current?.focus()
     }
   }
 
   return (
     <aside
-      className={`gb-right-panel gb-workspace-shell${maximized ? ' gb-workspace-shell--maximized' : ''}`}
-      style={maximized ? undefined : { width: `${width}px` }}
+      className={`gb-right-panel gb-workspace-shell${maximized && !showFiles ? ' gb-workspace-shell--maximized' : ''}`}
+      style={showFiles ? { width: filesLayout?.width ?? '52%' } : maximized ? undefined : { width: `${width}px` }}
       aria-label={contextKind === 'team' ? 'Team workspace panel' : 'Bot workspace panel'}
       data-testid="workspace-panel-shell"
       data-maximized={maximized ? 'true' : 'false'}
@@ -131,7 +142,7 @@ export function WorkspacePanelShell({
             ref={maximizeBtnRef}
             type="button"
             className={maximized ? 'gb-icon-btn active' : 'gb-icon-btn'}
-            onClick={() => setMaximized((prev) => !prev)}
+            onClick={() => setMaximized?.(!maximized)}
             aria-pressed={maximized}
             aria-label={maximized ? 'Restore workspace panel' : 'Maximize workspace panel'}
             title={maximized ? 'Restore workspace panel' : 'Maximize workspace panel'}

@@ -1,12 +1,13 @@
 import type { TeamRecordDto, WorkspaceTabId } from '@ghost-bot/shared-types/ipc'
 import { Activity, RefreshCw } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { WorkspacePanelShell } from './WorkspacePanelShell.tsx'
+import { WorkspacePanelShell, type WorkspaceFilesLayout } from './WorkspacePanelShell.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export interface TeamRightPanelProps {
   width: number
+  filesLayout?: WorkspaceFilesLayout
   team: TeamRecordDto
   bots: WorkspaceBot[]
   activeRun: Record<string, unknown> | null
@@ -31,6 +32,7 @@ function asString(value: unknown, fallback = 'none'): string {
 
 export function TeamRightPanel({
   width,
+  filesLayout,
   team,
   bots,
   activeRun,
@@ -185,6 +187,7 @@ export function TeamRightPanel({
   return (
     <WorkspacePanelShell
       width={width}
+      filesLayout={filesLayout}
       contextKey={`team:${team.id}`}
       contextLabel={team.name}
       contextKind="team"

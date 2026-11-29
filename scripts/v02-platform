@@ -37,6 +37,8 @@ case "${1:-launch}" in
   terminal-native-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-native-pty.mjs ;;
   workspace-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v25-workspace-fixture ;;
   workspace-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v25-workspace.mjs "${@:2}" ;;
+  chat-files-verify)
+    exec "${clean[@]}" "${bus[@]}" /usr/bin/env GHOST_BOT_CAPTURE_CHAT_FILES=1 /usr/bin/node --test tests/v25-chat-files-layout.test.ts ;;
   workspace-package)
     "${clean[@]}" pnpm build
     cd apps/desktop
@@ -66,5 +68,5 @@ case "${1:-launch}" in
   workspace-tests)
     umask 022
     exec "${clean[@]}" "${bus[@]}" pnpm -r --no-bail --workspace-concurrency=2 --if-present test ;;
-  *) printf "Usage: %s [install|lint|typecheck|build|test|workspace-tests|smoke|launch|verify|native|project-performance|terminal-fixture|terminal-verify|terminal-native-verify|terminal-package|workspace-fixture|workspace-verify|workspace-package|runtime-fixture|runtime-verify|runtime-package|package:appimage|package:rpm]\n" "$0" >&2; exit 2 ;;
+  *) printf "Usage: %s [install|lint|typecheck|build|test|workspace-tests|smoke|launch|verify|native|project-performance|terminal-fixture|terminal-verify|terminal-native-verify|terminal-package|workspace-fixture|workspace-verify|chat-files-verify|workspace-package|runtime-fixture|runtime-verify|runtime-package|package:appimage|package:rpm]\n" "$0" >&2; exit 2 ;;
 esac

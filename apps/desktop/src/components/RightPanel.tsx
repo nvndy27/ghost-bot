@@ -13,13 +13,14 @@ import {
 import { MOCK_ROUTINES, MOCK_TOOLS } from '../data/mockWorkspace.ts'
 import type { ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { WorkspacePanelShell } from './WorkspacePanelShell.tsx'
+import { WorkspacePanelShell, type WorkspaceFilesLayout } from './WorkspacePanelShell.tsx'
 import type { WorkspaceDraftSelection } from './workspace/workspaceDiscoveryClient.ts'
 import type { WorkspaceFilesTransport } from './workspace/workspaceFilesClient.ts'
 import type { WorkspaceTabId } from './workspace/workspaceTabs.ts'
 
 export interface RightPanelProps {
   width: number
+  filesLayout?: WorkspaceFilesLayout
   bot: WorkspaceBot | null
   activeTasks: ToolStep[]
   runtimeSnapshot: RuntimeSnapshot | null
@@ -41,6 +42,7 @@ export interface RightPanelProps {
 
 export function RightPanel({
   width,
+  filesLayout,
   bot,
   activeTasks,
   runtimeSnapshot,
@@ -349,6 +351,7 @@ export function RightPanel({
   return (
     <WorkspacePanelShell
       width={width}
+      filesLayout={filesLayout}
       contextKey={bot ? `bot:${bot.id}` : 'bot:none'}
       contextLabel={bot ? `${bot.name} (${bot.statusLabel})` : 'No active bot'}
       contextKind="bot"
