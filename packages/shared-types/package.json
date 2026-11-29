@@ -11,6 +11,7 @@
     "./workspace-git": "./workspace-git.ts",
     "./workspace-browser": "./workspace-browser.ts",
     "./workspace-output": "./workspace-output.ts",
+    "./project-registry": "./project-registry.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {
