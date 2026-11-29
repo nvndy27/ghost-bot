@@ -67,11 +67,16 @@ const runLocale = async (fixture) => {
 }
 
 async function foreground() {
-  await app.evaluate(({ app, BrowserWindow }) => {
-    app.focus()
-    BrowserWindow.getAllWindows()[0].focus()
+  const focused = () => app.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    if (!window.isFocused()) window.focus()
+    return window.isFocused()
   })
-  await page.waitForFunction(() => document.hasFocus())
+  for (let attempt = 0; attempt < 24; attempt++) {
+    if (await focused() && await page.evaluate(() => document.hasFocus())) return
+    await wait(150)
+  }
+  throw new Error('Wayland did not foreground the Electron fixture window')
 }
 async function screenshot(name) {
   await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled', timeout: 5000 })
@@ -379,6 +384,7 @@ try {
 } catch (error) {
   if (page && !page.isClosed()) {
     await screenshot('diagnostic').catch(() => undefined)
+    console.error('Window focus on failure:', await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFocused()))
     console.error(await page.locator('.wt-notice').allTextContents().catch(() => []))
   }
   throw error

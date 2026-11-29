@@ -107,9 +107,10 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     <div className="wt-terminal" ref={host} onContextMenu={event => {
       event.preventDefault()
       openMenu(event.clientX, event.clientY)
-    }} onKeyDown={event => {
+    }} onKeyDownCapture={event => {
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
         event.preventDefault()
+        event.stopPropagation()
         const bounds = event.currentTarget.getBoundingClientRect()
         openMenu(bounds.left + 12, bounds.top + 12)
       }
