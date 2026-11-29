@@ -427,18 +427,28 @@ export class ProjectRegistry {
   }
 
   /** In-process only. Neither this nor the consume method is a daemon route or a renderer capability. */
-  prepareShellPolicy(input: ProjectTarget) {
+  prepareShellPolicy(input: ProjectTarget, caller?: AbortSignal) {
     return this.bounded(async (signal) => {
       const row = await this.target(input, signal)
       signal.throwIfAborted()
       this.requireGeneration(row.id, row.generation)
       this.requireTrust(row, input)
       return this.issue(this.permits, { ...input, generation: row.generation }, 10_000)
-    })
+    }, caller)
   }
 
-  consumeShellPolicy(id: string, input: ProjectTarget) {
+  inspectShellPolicy(id: string, input: ProjectTarget, caller?: AbortSignal) {
+    const ticket = this.permits.get(id)
+    if (!ticket) throw denied()
+    return this.resolveShellPolicy(ticket, input, caller)
+  }
+
+  consumeShellPolicy(id: string, input: ProjectTarget, caller?: AbortSignal) {
     const ticket = this.take(this.permits, id)
+    return this.resolveShellPolicy(ticket, input, caller)
+  }
+
+  private resolveShellPolicy(ticket: Ticket, input: ProjectTarget, caller?: AbortSignal) {
     if (ticket.projectId !== input.projectId || ticket.worktreeId !== input.worktreeId) throw denied()
     return this.bounded(async (signal): Promise<ShellLaunchPolicy> => {
       const row = await this.target(input, signal)
@@ -447,6 +457,12 @@ export class ProjectRegistry {
       this.requireTrust(row, input)
       if (ticket.expires <= this.now()) throw denied()
       return { ...input, version: 1, generation: ticket.generation, scope, canonicalPath: row.path, identity: this.root(row).identity, expires: ticket.expires }
-    })
+    }, caller)
+  }
+
+  assertShellPolicyCurrent(policy: ShellLaunchPolicy) {
+    if (policy.expires <= this.now()) throw denied()
+    this.requireGeneration(policy.projectId, policy.generation)
+    this.requireTrust(this.byId(policy.projectId), policy)
   }
 }

@@ -82,6 +82,7 @@ test('daemon rejects weak authToken and unauthenticated requests', async () => {
     assert.equal((await requestSocket(socketPath, '/project-registry/trust/challenge', token,
       { projectId: randomUUID(), worktreeId: null, path: dir })).status, 400)
     assert.equal((await requestSocket(socketPath, '/project-registry/launch', token, {})).status, 404)
+    assert.equal((await requestSocket(socketPath, '/terminal-fixture/prepare', token, {})).status, 404)
 
     const badToken = await requestSocket(socketPath, '/health', 'wrong-token-value-1234567890')
     assert.equal(badToken.status, 401)

@@ -7,7 +7,8 @@ const port = portEnv ? Number(portEnv) : undefined
 const dataDir = process.env.GHOST_BOT_DATA_DIR || undefined
 const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
 
-const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode })
+const terminalFixtureRoot = process.env.GHOST_V23_PTY_ROOT || undefined
+const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot })
 
 let shuttingDown = false
 const shutdown = async () => {

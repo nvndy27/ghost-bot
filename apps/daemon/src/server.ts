@@ -151,6 +151,7 @@ import { LOCAL_USER_ID } from './memory/service.ts'
 import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.ts'
 import { ProjectRegistry } from './projects/registry.ts'
 import { handleProjectRequest } from './projects/routes.ts'
+import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
 import { WorkspaceFilesService } from './workspace/files-service.ts'
@@ -161,6 +162,7 @@ export interface DaemonServerOptions {
   port?: number
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
+  terminalFixtureRoot?: string
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -242,6 +244,7 @@ export class GhostBotDaemon {
   private skillsService: LocalSkillsService | null = null
   private workspaceDiscovery: WorkspaceDiscoveryOperations | null = null
   private projectRegistry: ProjectRegistry | null = null
+  private terminalFixture: TerminalFixtureAuthority | null = null
   private readonly workspaceReadGrants = new Map<string, { workspaceId: string; authGeneration: string }>()
   private readonly workspaceWriteGrants = new Map<string, { workspaceId: string; authGeneration: string; expiresAtMs: number }>()
   private workspaceGitService: WorkspaceGitService | null = null
@@ -421,6 +424,10 @@ export class GhostBotDaemon {
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
     this.projectRegistry = new ProjectRegistry(dbHandle)
+    if (this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
+        this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
+      this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
+    }
     this.workspaceFilesService = new WorkspaceFilesService(dbHandle)
     this.workspaceFilesService.setWriteGrantChecker((auth) => {
       const grant = this.workspaceWriteGrants.get(auth.ownerId)
@@ -1062,6 +1069,8 @@ export class GhostBotDaemon {
   async stop(): Promise<void> {
     this.workspaceDiscovery?.abortAll()
     this.projectRegistry?.stop()
+    this.terminalFixture?.stop()
+    this.terminalFixture = null
     this.projectRegistry = null
     this.workspaceDiscovery = null
     this.workspaceReadGrants.clear()
@@ -1135,6 +1144,25 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (this.terminalFixture && req.method === 'POST' && url.pathname.startsWith('/terminal-fixture/')) {
+        const fixture = this.terminalFixture
+        const operation = new AbortController()
+        const close = () => operation.abort()
+        res.once('close', close)
+        try {
+          const body = await readJsonBody(req)
+          operation.signal.throwIfAborted()
+          const result = await fixture.request(url.pathname, body, operation.signal)
+          if (!operation.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!operation.signal.aborted) throw error instanceof z.ZodError
+            ? new DaemonError('VALIDATION_ERROR', 'Invalid terminal fixture request.', { statusCode: 400 })
+            : error
+        } finally {
+          res.off('close', close)
+        }
+        return
+      }
       if (this.options.socketPath && this.projectRegistry &&
           await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
       if (req.method === 'GET' && url.pathname === '/health') {
