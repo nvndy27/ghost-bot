@@ -417,3 +417,7 @@ V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested**
 ## V2.5 Ghost Chat Files layout correction
 
 **Tested** in a sandboxed Electron fixture at 1440 × 900 and 960 × 700 CSS px. Navigation, Chat, Explorer, and Editor/Preview stay horizontal. Both dividers resize, Explorer and Editor scroll independently, and closing Workspace preserves the conversation draft and file edits. [Evidence and reproduction](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+## Final V2.5 closeout
+
+V2.5 is **Tested** in sandboxed development and extract-only package fixtures. The closeout preserves the accepted four-region Chat Files contract, completes the compact project rail and verifies daemon-loss cleanup and fresh packages. [Acceptance and closeout evidence](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)

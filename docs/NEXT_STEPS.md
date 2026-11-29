@@ -156,3 +156,5 @@ V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the
 V2.5 is **Tested** within its isolated fixtures. V2.6 is **Not Started**. After separate authorization, consume provenance-bearing activity events and keep unknown terminal activity static. Have independent reviewers examine the native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)
 
 To review the V2.5 Ghost Chat layout correction, run the sandboxed development Files fixture and inspect the complete desktop captures. [Reproduction and screenshot paths](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+The final V2.5 evidence is sealed. V2.6 is **Not Started**. Keep the frozen four-region Ghost Chat contract and obtain separate authorization before Activity Engine work. [Closeout and review handoff](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
