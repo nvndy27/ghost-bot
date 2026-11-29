@@ -6,12 +6,14 @@ import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
 
+const activityDemo = process.argv.includes('--activity')
+const staticOnly = process.argv.includes('--static')
 const closeout = process.argv.includes('--closeout')
 const daemonFault = process.argv.includes('--daemon-fault')
 const candidate = process.argv.slice(2).find(arg => !arg.startsWith('--'))
 const variant = process.argv.find(arg => arg.startsWith('--label='))?.slice(8) ?? 'development'
 assert.match(variant, /^[a-z-]+$/)
-const output = resolve('.v2.5', variant)
+const output = resolve(activityDemo || staticOnly ? '.v2.6' : '.v2.5', variant)
 await mkdir(output, { recursive: true, mode: 0o700 })
 const isolation = await mkdtemp(join(tmpdir(), 'ghost-v25-verification-'))
 const environment = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
@@ -27,6 +29,7 @@ for (const [key, folder] of Object.entries({ HOME: 'home', XDG_CONFIG_HOME: 'con
 
 const timings = { createsMs: [], modeSwitchMs: [], dividerMs: null, reloadMs: null, shutdownMs: null }
 const samples = []
+const activityEvidence = { latencies: [], animation: [], cpu: [] }
 const ids = new Set()
 const images = []
 const completed = []
@@ -42,7 +45,7 @@ const runLocale = async (fixture) => {
   app = await _electron.launch({
     executablePath: candidate ? resolve(candidate) : resolve('apps/desktop/node_modules/electron/dist/electron'),
     args: ['--ozone-platform=wayland', ...(candidate ? [] : [resolve('apps/desktop/dist-electron/main.js')]),
-      ...(fixture ? ['--ghost-v25-workspace-fixture'] : [])],
+      ...(fixture ? [activityDemo ? '--ghost-v26-activity-demo' : '--ghost-v25-workspace-fixture'] : [])],
     chromiumSandbox: true,
     timeout: 22_000,
     env: environment,
@@ -50,6 +53,7 @@ const runLocale = async (fixture) => {
   app.on('console', message => { if (message.type() === 'error') console.error('Electron Main:', message.text()) })
   page = await app.firstWindow()
   page.setDefaultTimeout(9000)
+  if (staticOnly) await page.emulateMedia({ reducedMotion: 'reduce' })
   page.on('pageerror', error => { lastError = error })
   const facts = await app.evaluate(({ app, BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0]
@@ -131,7 +135,7 @@ async function sample(count) {
     }
   } while (size !== owned.size)
 
-  const values = { terminals: count, processes: owned.size, readableMemory: 0, rssKiB: 0, pssKiB: 0, privateKiB: 0, fds: 0 }
+  const values = { terminals: count, processes: owned.size, readableMemory: 0, rssKiB: 0, pssKiB: 0, privateKiB: 0, fds: 0, cpuTicks: 0 }
   for (const id of owned) {
     const proc = '/proc/' + id
     const memory = await readFile(proc + '/smaps_rollup', 'utf8').catch(() => '')
@@ -141,8 +145,12 @@ async function sample(count) {
     values.pssKiB += total('Pss')
     values.privateKiB += total('Private_Clean') + total('Private_Dirty')
     values.fds += (await readdir(proc + '/fd').catch(() => [])).length
+    const status = await readFile(proc + '/stat', 'utf8').catch(() => '')
+    const fields = status.slice(status.lastIndexOf(') ') + 2).split(' ')
+    values.cpuTicks += Number(fields[11] ?? 0) + Number(fields[12] ?? 0)
   }
   samples.push(values)
+  return values
 }
 
 async function addTerminal(trigger, wanted) {
@@ -182,7 +190,8 @@ try {
   await screenshot('01-chat')
   await button('Terminal').click()
   await page.getByText('No projects registered.').waitFor()
-  assert.equal(await page.evaluate(() => typeof window.terminalFixture + '/' + typeof window.cliFixture), 'undefined/undefined')
+  assert.equal(await page.evaluate(() => typeof window.terminalFixture + '/' + typeof window.cliFixture + '/' + typeof window.ghostActivityDemo),
+    'undefined/undefined/undefined')
   assert.equal(await page.getByText(/Activity Source|Synthetic Scenarios|Fixture Sessions|Restart Fixture|Next Event/).count(), 0)
   await screenshot('02-normal-empty')
   const normalCatalog = await page.evaluate(() => window.ghostBot.listWorkspaceRuntimes())
@@ -193,7 +202,7 @@ try {
     await page.evaluate(() => sessionStorage.setItem('ghost-workspace-mode', 'fixture'))
     await page.reload()
     await page.locator('.gb-shell').waitFor()
-    assert(!await page.evaluate(() => window.terminalFixture || window.cliFixture))
+    assert(!await page.evaluate(() => window.terminalFixture || window.cliFixture || window.ghostActivityDemo))
     await button('Terminal').click()
     assert.equal(await page.getByText(/Activity Source|Synthetic Scenarios|Fixture Sessions|Restart Fixture|Next Event/).count(), 0)
     record('Malformed mode and normal renderer reload preserve fixture isolation')
@@ -266,6 +275,7 @@ try {
   record('Read-only Git status, keyboard panel navigation and authorized Chat panel handoff')
 
   await sample(0)
+  if (activityDemo || staticOnly) await sampleCpu(0, staticOnly ? 'static-idle' : 'idle')
   const createButton = button('New terminal', page.locator('.wt-workbar'))
   const first = await addTerminal(createButton, 1)
   await input(first, "printf 'Chào %s\\n' 'Việt Nam'")
@@ -274,6 +284,21 @@ try {
   await terminalHas(first, 'canary-excluded')
   await screenshot('06-single-vietnamese')
   await sample(1)
+  if (activityDemo && closeout) await exerciseActivity(first, true)
+  if (activityDemo && daemonFault) {
+    await foreground()
+    const result = await page.evaluate(async () => {
+      const bridge = window.ghostActivityDemo
+      const lane = { source: 'synthetic', slot: 0 }
+      let value = await bridge.reset({ ...lane, scenario: 'lifecycle' })
+      for (let i = 0; i < 2; i++) {
+        const { sessionId, generation, sequence } = value
+        value = await bridge.next({ ...lane, sessionId, generation, sequence })
+      }
+      return value.activity
+    })
+    assert.equal(result, 'working')
+  }
   if (closeout || daemonFault) {
     const overview = page.getByRole('tab', { name: 'Overview', exact: true })
     await overview.click()
@@ -322,6 +347,16 @@ try {
       assert.equal(residue, false, 'Fixture daemon socket directory remains after application exit')
       timings.shutdownMs = performance.now() - start
       record('Daemon exit fenced fixture authority and cleared the owned scope and daemon socket directory')
+      if (activityDemo) {
+        await runLocale(true)
+        await button('Terminal').click()
+        await page.getByText('No projects registered.').waitFor()
+        assert.equal(await page.evaluate(() => window.ghostActivityDemo.read({ source: 'synthetic', slot: 0 })), null)
+        assert.deepEqual(await sessions(), [])
+        await screenshot('activity-after-daemon-restart')
+        await app.close()
+        record('A fresh fixture daemon starts without the previous activity projection or PTY')
+      }
     } else {
       const start = performance.now()
       await app.close()
@@ -330,7 +365,7 @@ try {
       record('Electron quit reconciled the owned fixture scope')
     }
     assert.equal(lastError, undefined)
-    await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, residualScopes: 0 }, null, 2) + '\n')
+    await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, activityEvidence, residualScopes: 0 }, null, 2) + '\n')
   } else {
     await exerciseWorkspace(first, createButton, primary)
   }
@@ -430,6 +465,8 @@ async function exerciseWorkspace(first, createButton, primary) {
   else console.log('Compositor deferred small-window resize')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900))
   await sample(9)
+  if (activityDemo) await exerciseActivity(first)
+  if (staticOnly) await sampleCpu(9, 'engine-and-motion-disabled')
   record('Native input routing, nested splits, pointer resize, pane drag, rename and maximize/restore at 1–9 terminals')
 
   for (let pass = 0; pass < 3; pass++) {
@@ -501,5 +538,119 @@ async function exerciseWorkspace(first, createButton, primary) {
   assert.deepEqual(await residualScopes(), [])
   assert.equal(lastError, undefined)
   record('Graceful close reconciled all observed owned fixture scopes')
-  await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, residualScopes: 0 }, null, 2) + '\n')
+  await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, activityEvidence, residualScopes: 0 }, null, 2) + '\n')
+}
+
+
+async function sampleCpu(count, condition) {
+  const started = performance.now()
+  const before = await sample(count)
+  await wait(950)
+  const after = await sample(count)
+  activityEvidence.cpu.push({ condition, terminals: count, ticks: after.cpuTicks - before.cpuTicks,
+    milliseconds: performance.now() - started, pssKiB: after.pssKiB })
+}
+
+async function exerciseActivity(first, packaged = false) {
+  const panel = page.getByRole('region', { name: 'Activity Demo' })
+  await panel.waitFor()
+  const mascot = page.locator('.wt-mascot')
+  await page.locator('.wt-mascot[data-activity="unknown"]').waitFor()
+  assert.match(await mascot.textContent(), /Human-operated PTY/)
+  await screenshot('activity-human-unknown')
+  assert(!await page.evaluate(() => window.ghostActivityDemo.emit))
+  const step = async expected => {
+    const start = performance.now()
+    await button('Next event', panel).click()
+    await page.locator('.wt-mascot[data-activity="' + expected + '"]').waitFor()
+    activityEvidence.latencies.push({ activity: expected, milliseconds: performance.now() - start })
+  }
+  const reset = async () => {
+    await foreground()
+    await button('Restart fixture', panel).click()
+    await panel.getByText(/Synthetic demo|Structured fixture|Interactive fixture/).last().waitFor()
+  }
+  await reset()
+  for (const state of ['idle', 'working', 'thinking', 'working', 'debugging', 'waiting-approval', 'debugging', 'completed']) {
+    await step(state)
+    if (['idle', 'thinking', 'working', 'debugging', 'waiting-approval', 'completed'].includes(state)) await screenshot('activity-' + state)
+    if (state === 'debugging') {
+      activityEvidence.animation.push(await mascot.evaluate(async node => {
+        const animations = node.getAnimations({ subtree: true })
+        const start = animations[0]?.currentTime
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return { state: node.dataset.activity, names: animations.map(animation => animation.animationName),
+          advanced: animations[0]?.currentTime > start }
+      }))
+      const names = activityEvidence.animation.at(-1).names
+      assert(names.includes('ghost-focus') && names.includes('ghost-investigate'))
+      assert(activityEvidence.animation.at(-1).advanced)
+    }
+  }
+  await page.locator('.wt-mascot[data-activity="idle"]').waitFor()
+  await page.getByLabel(/^Scenario/).selectOption('disconnect')
+  await reset()
+  await step('idle'); await step('working'); await step('disconnected'); await step('disconnected')
+  await screenshot('activity-disconnected')
+  if (!packaged) {
+    await page.evaluate(async () => {
+      const lane = { source: 'synthetic', slot: 1 }
+      const bridge = window.ghostActivityDemo
+      let view = await bridge.reset({ ...lane, scenario: 'lifecycle' })
+      for (let index = 0; index < 2; index++) {
+        const { sessionId, generation, sequence } = view
+        view = await bridge.next({ ...lane, sessionId, generation, sequence })
+      }
+    })
+    const sessionSelector = panel.locator('select').nth(1)
+    await sessionSelector.selectOption({ value: '1' })
+    await page.locator('.wt-mascot[data-activity="working"]').waitFor()
+    await sampleCpu(9, 'activity-and-motion-enabled')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(await mascot.evaluate(node => node.getAnimations({ subtree: true }).length), 0)
+    await screenshot('activity-reduced-motion')
+    await sampleCpu(9, 'activity-enabled-motion-reduced')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    assert((await mascot.evaluate(node => node.getAnimations({ subtree: true }).length)) > 0)
+    await button('Chat').click()
+    assert.equal(await mascot.evaluate(node => node.getAnimations({ subtree: true }).length), 0)
+    await button('Terminal').click()
+    await page.locator('.wt-mascot[data-activity="working"]').waitFor()
+    await sessionSelector.selectOption({ value: '0' })
+    await page.locator('.wt-mascot[data-activity="disconnected"]').waitFor()
+    await page.reload()
+    await page.locator('.wt-mascot[data-activity="disconnected"]').waitFor()
+    await input(first, "printf 'activity-%s\\n' 'does-not-own-input'")
+    await terminalHas(first, 'activity-does-not-own-input')
+
+    const burstStart = performance.now()
+    const burst = await page.evaluate(async () => {
+      const bridge = window.ghostActivityDemo
+      const slots = Array.from({ length: 9 }, (_, slot) => ({ source: 'synthetic', slot }))
+      const start = await Promise.all(slots.map(lane => bridge.reset({ ...lane, scenario: 'lifecycle' })))
+      const events = await Promise.all(slots.map(async (lane, index) => {
+        let projection = start[index]
+        for (let i = 0; i < 8; i++) {
+          const { sessionId, generation, sequence } = projection
+          projection = await bridge.next({ ...lane, sessionId, generation, sequence })
+        }
+        return projection.activity
+      }))
+      return { sessions: new Set(start.map(row => row.sessionId)).size, events }
+    })
+    assert.equal(burst.sessions, 9)
+    assert(burst.events.every(state => state === 'completed'))
+    activityEvidence.burst = { sessions: burst.sessions, transitions: 81, milliseconds: performance.now() - burstStart }
+    await page.getByLabel(/^Activity source/).selectOption('codex')
+    await reset()
+    await panel.getByText(/Structured fixture/).last().waitFor()
+    for (let i = 0; i < 16 && await button('Next event', panel).isEnabled(); i++) {
+      await button('Next event', panel).click()
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('.wt-activity-demo button')].some(node => node.textContent === 'Restart fixture' && !node.disabled))
+    }
+    await page.locator('.wt-mascot[data-activity="completed"]').waitFor()
+    await screenshot('activity-structured-completion')
+  }
+  record('Activity provenance, approved expressions, lifecycle priority and PTY separation verified inside Activity Demo')
 }

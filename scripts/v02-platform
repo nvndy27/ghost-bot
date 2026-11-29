@@ -44,7 +44,10 @@ case "${1:-launch}" in
   workspace-package)
     output=v25-workspace
     variant=--workspace-fixture
-    if [ "${2:-}" = --closeout ]; then
+    if [ "${2:-}" = --activity ]; then
+      output=v26-activity
+      variant=--activity-fixture
+    elif [ "${2:-}" = --closeout ]; then
       output=v25-closeout
       variant=--workspace-closeout
     fi

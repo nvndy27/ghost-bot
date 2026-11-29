@@ -5,6 +5,8 @@ import type { ProjectEntry, ProjectTarget, WorktreeInventory } from '@ghost-bot/
 import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceChatPanel, WorkspaceSettingsSection } from '../App.tsx'
+import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
+import { ActivityMascot } from './ActivityMascot.tsx'
 import { projectsChanged, trustLabel } from './ProjectSettings.tsx'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
@@ -15,6 +17,7 @@ import opencode from './runtime/opencode.svg'
 import gemini from './runtime/gemini.svg'
 import kimi from './runtime/kimi.svg'
 
+const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
 const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
 const tabs = ['Terminal', 'Overview', 'Files', 'Changes', 'Browser', 'Output'] as const
@@ -111,6 +114,8 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   const [workspaceId, setWorkspaceId] = useState(() => getStored(workspaceSelection, Boolean(fixture)) ?? defaultWorkspace)
   const [layouts, setLayouts] = useState<WorkspaceLayout[]>(() => fixture ? [] : restoreLayouts(getStored(layoutKey, false), []))
   const [sessions, setSessions] = useState<TerminalSession[]>([])
+  const [demoProjection, setDemoProjection] = useState<ActivityProjection | null>(null)
+  const [documentVisible, setDocumentVisible] = useState(!document.hidden)
   const [restored, setRestored] = useState(!fixture)
   const [focus, setFocus] = useState<string>()
   const [maximize, setMaximize] = useState<string>()
@@ -135,6 +140,18 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   const showing = visible && tab === 'Terminal'
   const maximized = maximize && panes(tree).some(pane => pane.id === maximize) ? maximize : undefined
   const layout = geometry(maximized ? leaf(maximized) : tree, dimensions.width, dimensions.height)
+  const focusedTerminal = sessions.find(item => item.id === focus && layout.leaves.has(item.id))
+    ?? sessions.find(item => layout.leaves.has(item.id))
+  const terminalActivity = focusedTerminal?.state === 'disconnected' ? 'disconnected' : focusedTerminal ? 'unknown' : 'idle'
+  const activity = demoProjection?.activity ?? terminalActivity
+  const provenance = demoProjection?.provenance === 'synthetic-demo' ? 'Synthetic demo'
+    : demoProjection?.provenance === 'fixture-structured' ? 'Structured fixture'
+    : demoProjection?.provenance === 'fixture-interactive' ? 'Interactive fixture' : focusedTerminal ? 'Human-operated PTY' : ''
+  useEffect(() => {
+    const update = () => setDocumentVisible(!document.hidden)
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
   const trusted = project?.trust === 'remembered' || project?.trust === 'session'
 
   useEffect(() => { onIdentity(project?.name ?? '') }, [onIdentity, project?.name])
@@ -341,7 +358,10 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
         {!projects && <p>Loading projects…</p>}
         {projects?.length === 0 && <p>No projects registered.</p>}
       </div>
-      <div className="wt-mascot"><PixelGhost /><span>Pixel Ghost<small>Activity unknown</small></span></div>
+      {window.ghostActivityDemo && <Suspense fallback={null}>
+        <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
+      </Suspense>}
+      <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />
       <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
         {fixture && <small>Developer fixture</small>}</footer>
     </aside>

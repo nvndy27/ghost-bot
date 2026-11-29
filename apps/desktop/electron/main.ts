@@ -14,6 +14,7 @@ import { configureV02Profile } from './v02-profile.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
+import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
 import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
@@ -249,7 +250,8 @@ let daemonSocketPath = ''
 let daemonToken = ''
 let quitting = false
 const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
-const workspaceFixtureRequested = process.argv.includes('--ghost-v25-workspace-fixture')
+const activityDemoRequested = process.argv.includes('--ghost-v26-activity-demo')
+const workspaceFixtureRequested = activityDemoRequested || process.argv.includes('--ghost-v25-workspace-fixture')
 if ((cliFixtureRequested || workspaceFixtureRequested) &&
     (process.env.GHOST_BOT_DEV_URL || terminalFixtureEnabled() || (cliFixtureRequested && workspaceFixtureRequested))) {
   throw new Error('Fixture requires its own local window')
@@ -257,6 +259,7 @@ if ((cliFixtureRequested || workspaceFixtureRequested) &&
 const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
 const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
 const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
+const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefined
 let terminalFixture: TerminalFixtureController | undefined
 let terminalStopped = false
 let fixtureQuit: Promise<void> | undefined
@@ -337,6 +340,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       GHOST_BOT_RUNTIME_MODE: 'mock',
       GHOST_SECRET_STORE_MODE: 'unavailable',
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
+      ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
@@ -423,6 +427,7 @@ async function stopDaemon(): Promise<void> {
       }
     })
   }
+  if (activityDemoRoot) await rm(activityDemoRoot, { recursive: true, force: true }).catch(() => undefined)
   if (runtimeDir) {
     const dir = runtimeDir
     runtimeDir = ''
@@ -2377,7 +2382,7 @@ function createMainWindow(): BrowserWindow {
     frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2448,6 +2453,21 @@ app.whenReady().then(async () => {
       () => !quitting && mainWindow?.isFocused() === true)
   } else {
     registerIpcHandlers()
+    if (activityDemoRoot) {
+      for (const action of ['read', 'reset', 'next'] as const) {
+        ipcMain.handle('v26:activity-demo:' + action, async (event, raw) => {
+          const authorized = () => !quitting && isAuthorizedSender(event) &&
+            (action === 'read' || mainWindow?.isFocused() === true)
+          if (!authorized()) throw Error('Activity demo request unauthorized')
+          const epoch = projectNavigationEpoch
+          const body = (action === 'reset' ? ActivityReset : action === 'next' ? ActivityAdvance : ActivityLane).parse(raw)
+          const result = await queryDaemon('/activity-demo/' + action,
+            action === 'read' ? ActivityProjection.nullable() : ActivityProjection, { method: 'POST', body, timeoutMs: 9000 })
+          if (!authorized() || epoch !== projectNavigationEpoch) throw Error('Activity demo request stale')
+          return result
+        })
+      }
+    }
   }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)

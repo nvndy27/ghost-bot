@@ -7,7 +7,8 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const artifactDirectory = process.argv.includes('--workspace-closeout') ? 'v25-closeout'
+const artifactDirectory = process.argv.includes('--activity-fixture') ? 'v26-activity'
+  : process.argv.includes('--workspace-closeout') ? 'v25-closeout'
   : process.argv.includes('--workspace-fixture') ? 'v25-workspace'
   : process.argv.includes('--runtime-fixture') ? 'v24-fixture'
   : process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
