@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -10,6 +10,7 @@ import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
 import { identify, pinDirectory } from '../apps/daemon/src/projects/directory.ts'
 import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
+import { snapshotPinnedGit } from '../apps/daemon/src/workspace/git-snapshot.ts'
 import { registerProjectHandlers } from '../apps/desktop/electron/project-registry.ts'
 
 async function fixture(t: TestContext) {
@@ -237,6 +238,53 @@ test('a pinned descriptor whose directory moved cannot attest to its original ca
   }
 })
 
+test('a stored boot-epoch mismatch denies remembered trust even for the same canonical directory', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  const epoch = f.db.sqlite.prepare('SELECT mountEpoch FROM workspace_projects WHERE id = ?').get(projectId)?.mountEpoch
+  assert.equal(typeof epoch, 'string')
+  const previousBoot = randomUUID() + ':' + String(epoch).split(':')[1]
+  f.db.sqlite.prepare('UPDATE workspace_projects SET mountEpoch = ? WHERE id = ?').run(previousBoot, projectId)
+  await f.restart()
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+  const list = await f.registry.list()
+  assert.equal(list.projects[0]?.availability, 'changed')
+  assert.equal(list.projects[0]?.trust, 'invalidated')
+})
+
+test('a timed-out consent releases the caller, keeps a stalled lane bounded, and cannot commit late', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  const challenge = await f.registry.beginConsent(target)
+  const entered = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const registry = f.registry as unknown as { availability(): Promise<'available'> }
+  const hook = t.mock.method(registry, 'availability', async () => {
+    entered.resolve()
+    await resume.promise
+    released.resolve()
+    return 'available'
+  })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = f.registry.confirmConsent(challenge.id, 'remembered')
+  const result = assert.rejects(pending, /unavailable/i)
+  await entered.promise
+  t.mock.timers.tick(5000)
+  await result
+  const second = f.registry.list()
+  assert.throws(() => f.registry.list(), /busy/i)
+  resume.resolve()
+  await released.promise
+  await second
+  hook.mock.restore()
+  assert.throws(() => f.registry.confirmConsent(challenge.id, 'remembered'), /authorization/i)
+  await assert.rejects(f.registry.prepareShellPolicy(target), /authorization/i)
+})
+
 test('Git status and linked identity use registered metadata without granting a sibling shell authority', async (t) => {
   const f = await fixture(t)
   git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
@@ -300,6 +348,78 @@ test('bad Git pointer is classified without reaching its target', async (t) => {
   const { projectId } = await f.registry.register(f.path)
   assert.deepEqual(await f.registry.inventory(projectId), { kind: 'unsupported' })
   await assert.rejects(f.registry.beginConsent({ projectId, worktreeId: null }), /authorization/i)
+})
+
+test('private Git snapshot omits repository-controlled configuration, helpers, alternates and sensitive names', async (t) => {
+  const f = await fixture(t)
+  const metadata = join(f.path, '.git')
+  git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
+  await writeFile(join(f.path, 'tracked'), 'original')
+  git(f.path, 'add', 'tracked')
+  git(f.path, 'commit', '-qm', 'fixture')
+  await writeFile(join(f.path, 'tracked'), 'changed')
+  await writeFile(join(f.path, '.gitattributes'), 'tracked filter=fixture diff=fixture\n')
+  await writeFile(join(metadata, 'config'), [
+    '[core]', '\tfsmonitor = /nonexistent/fixture-monitor', '\thooksPath = /nonexistent/fixture-hooks',
+    '[include]', '\tpath = /nonexistent/fixture-config',
+    '[filter "fixture"]', '\tclean = /nonexistent/fixture-filter', '\trequired = true',
+    '[diff "fixture"]', '\ttextconv = /nonexistent/fixture-textconv',
+    '[credential]', '\thelper = /nonexistent/fixture-credential-helper', '',
+  ].join('\n'))
+  await mkdir(join(metadata, 'hooks'), { recursive: true })
+  await writeFile(join(metadata, 'hooks', 'post-index-change'), 'inert fixture marker')
+  await mkdir(join(metadata, 'objects', 'info'), { recursive: true })
+  await writeFile(join(metadata, 'objects', 'info', 'alternates'), '/nonexistent/fixture-objects\n')
+  await mkdir(join(metadata, 'refs', 'replace'), { recursive: true })
+  await writeFile(join(metadata, 'refs', 'replace', 'marker'), 'inert fixture marker')
+  await writeFile(join(f.path, 'credentials.json'), 'synthetic-v22r-marker')
+  const original = await integrity(f.path)
+  const snapshot = await mkdtemp(join(f.root, 'snapshot-'))
+  const signal = AbortSignal.timeout(5000)
+  const root = await pinDirectory(f.path, signal)
+  const common = await pinDirectory(metadata, signal)
+  try {
+    const omitted = await snapshotPinnedGit(root, common, common, snapshot, signal)
+    assert(omitted.has('credentials.json'))
+    for (const entry of ['hooks', 'objects/info', 'refs/replace']) {
+      await assert.rejects(lstat(join(snapshot, '.git', entry)), { code: 'ENOENT' })
+    }
+    assert.equal(await readFile(join(snapshot, '.git', 'config'), 'utf8'),
+      '[core]\nrepositoryformatversion = 0\nbare = false\nfilemode = true\n')
+  } finally {
+    await common.close()
+    await root.close()
+  }
+  const { projectId } = await f.registry.register(f.path)
+  const inventory = await f.registry.inventory(projectId)
+  assert(inventory.kind === 'git')
+  assert.deepEqual(await f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() }), {
+    kind: 'status', branch: 'main', staged: 0, unstaged: 1, untracked: 1, truncated: false,
+  })
+  assert.equal(await integrity(f.path), original)
+})
+
+test('Git refuses linked metadata files and oversized snapshots without reading outside fixture scope', async (t) => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
+  const { projectId } = await f.registry.register(f.path)
+  const inventory = await f.registry.inventory(projectId)
+  assert(inventory.kind === 'git')
+  const head = join(f.path, '.git', 'HEAD')
+  const unrelated = join(f.root, 'unrelated')
+  await rename(head, unrelated)
+  await symlink(unrelated, head)
+  assert.deepEqual(await f.registry.inventory(projectId), { kind: 'unsupported' })
+  await rm(head)
+  await link(unrelated, head)
+  assert.deepEqual(await f.registry.inventory(projectId), { kind: 'unsupported' })
+  await rm(unrelated)
+  const large = join(f.path, 'large.bin')
+  await writeFile(large, '')
+  await truncate(large, 49 * 1024 * 1024)
+  assert.deepEqual(await f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() }),
+    { kind: 'unavailable' })
+  assert.equal((await lstat(large)).size, 49 * 1024 * 1024)
 })
 
 test('migration 0015 is additive and rolls back an interrupted migration and registry transaction', async (t) => {
