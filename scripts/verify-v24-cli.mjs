@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
 
-const candidate = process.argv[2] ? resolve(process.argv[2]) : null
+const artifact = process.argv.slice(2).find(value => !value.startsWith('--'))
+const candidate = artifact ? resolve(artifact) : null
 const started = performance.now()
 const application = await _electron.launch({
   executablePath: candidate ?? resolve('apps/desktop/node_modules/electron/dist/electron'),
@@ -101,7 +102,7 @@ try {
   })
   await page.getByText(/Synthetic assistant response/).waitFor()
   await page.getByText(/approval.resolved/).waitFor()
-  if (!candidate) await page.screenshot({ path: '.v2.4/cli-fixture.png' })
+  if (!candidate && !process.argv.includes('--no-screenshot')) await page.screenshot({ path: '.v2.4/cli-fixture.png' })
   const stubborn = await page.evaluate(() => window.cliFixture.create({
     mode: 'structured', runtime: 'codex', model: 'fixture-codex', scenario: 'stubborn-close',
   }))

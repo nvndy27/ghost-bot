@@ -236,7 +236,7 @@ try {
   await setTimeout(250)
   const afterIdle = await samples(9)
   times.idleCpu = { milliseconds: performance.now() - cpuStarted, ticks: afterIdle.cpuTicks - records.at(-1).cpuTicks }
-  if (!candidate) await page.screenshot({ path: '.v2.3/fixture-layout.png' })
+  if (!candidate && !process.argv.includes('--no-screenshot')) await page.screenshot({ path: '.v2.3/fixture-layout.png' })
   await page.getByRole('button', { name: 'Revoke trust' }).click()
   await page.getByText('Trust revoked. Existing terminals remain open.', { exact: true }).waitFor()
   assert.equal(await count(), 9)

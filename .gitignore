@@ -15,3 +15,5 @@ release/
 .v2.3/
 .v2.4/
 dist-native/
+
+.v2.5/

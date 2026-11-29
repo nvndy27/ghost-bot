@@ -1,0 +1,389 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { _electron } from 'playwright-core'
+
+const candidate = process.argv.slice(2).find(arg => !arg.startsWith('--'))
+const variant = process.argv.find(arg => arg.startsWith('--label='))?.slice(8) ?? 'development'
+assert.match(variant, /^[a-z-]+$/)
+const output = resolve('.v2.5', variant)
+await mkdir(output, { recursive: true, mode: 0o700 })
+const isolation = await mkdtemp(join(tmpdir(), 'ghost-v25-verification-'))
+const environment = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
+  XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
+  DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+  GHOST_BOT_RUNTIME_MODE: 'mock', GHOST_SECRET_STORE_MODE: 'unavailable',
+  GHOST_V25_SYNTHETIC_CANARY: 'v25-offline-test-marker',
+  ...(candidate?.endsWith('.AppImage') ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {}) }
+for (const [key, folder] of Object.entries({ HOME: 'home', XDG_CONFIG_HOME: 'config', XDG_DATA_HOME: 'data', XDG_CACHE_HOME: 'cache' })) {
+  environment[key] = join(isolation, folder)
+  await mkdir(environment[key], { mode: 0o700 })
+}
+
+const timings = { createsMs: [], modeSwitchMs: [], dividerMs: null, reloadMs: null, shutdownMs: null }
+const samples = []
+const ids = new Set()
+const images = []
+const completed = []
+const record = item => { completed.push(item); console.log(item) }
+let app
+let page
+let root
+let pid
+let lastError
+const fixturePaths = new Set()
+const runLocale = async (fixture) => {
+  app = await _electron.launch({
+    executablePath: candidate ? resolve(candidate) : resolve('apps/desktop/node_modules/electron/dist/electron'),
+    args: ['--ozone-platform=wayland', ...(candidate ? [] : [resolve('apps/desktop/dist-electron/main.js')]),
+      ...(fixture ? ['--ghost-v25-workspace-fixture'] : [])],
+    chromiumSandbox: true,
+    timeout: 22_000,
+    env: environment,
+  })
+  app.on('console', message => { if (message.type() === 'error') console.error('Electron Main:', message.text()) })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', error => { lastError = error })
+  const facts = await app.evaluate(({ app, BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    window.focus()
+    const prefs = window.webContents.getLastWebPreferences()
+    return { sandbox: prefs.sandbox, isolated: prefs.contextIsolation, nodeIntegration: prefs.nodeIntegration,
+      pid: process.pid, renderer: window.webContents.getOSProcessId(), electron: process.versions.electron,
+      node: process.versions.node, root: app.getPath('appData'), ozone: app.commandLine.getSwitchValue('ozone-platform') }
+  })
+  pid = facts.pid
+  root = facts.root
+  if (fixture) { assert.match(root, /^\/tmp\/ghost-v23-[a-zA-Z0-9]+$/); fixturePaths.add(root) }
+  await foreground()
+  assert(facts.sandbox && facts.isolated && !facts.nodeIntegration)
+  assert.equal(facts.ozone, 'wayland')
+  assert.match(await readFile('/proc/' + facts.renderer + '/status', 'utf8'), /^Seccomp:\s+2$/m)
+  return { electron: facts.electron, node: facts.node, sandbox: facts.sandbox, isolated: facts.isolated, ozone: facts.ozone }
+}
+
+async function foreground() {
+  await app.evaluate(({ app, BrowserWindow }) => {
+    app.focus()
+    BrowserWindow.getAllWindows()[0].focus()
+  })
+  await page.waitForFunction(() => document.hasFocus())
+}
+async function screenshot(name) {
+  await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled', timeout: 5000 })
+  images.push(name + '.png')
+}
+function button(name, parent = page) {
+  return parent.getByRole('button', { name, exact: true })
+}
+const visiblePanes = () => page.locator('.wt-pane:visible')
+const pane = id => page.locator('.wt-pane[data-session="' + id + '"]')
+const closeSettings = async () => button('Close settings', page.getByRole('dialog')).click()
+const sessions = () => page.evaluate(() => window.terminalFixture.sessions())
+const dragPointer = async (locator, moveX, moveY) => {
+  const box = await locator.boundingBox()
+  assert(box)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + moveX, box.y + box.height / 2 + moveY, { steps: 6 })
+  await page.mouse.up()
+}
+const input = async (id, text) => {
+  await pane(id).locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+  await page.keyboard.insertText(text)
+  await page.keyboard.press('Enter')
+}
+const terminalHas = (id, needle) => pane(id).locator('.xterm-rows').getByText(needle, { exact: true }).waitFor()
+const menu = async (id) => {
+  await pane(id).locator('.wt-terminal').click({ button: 'right', position: { x: 24, y: 25 } })
+  const locator = page.getByLabel('Terminal context menu')
+  await locator.waitFor()
+  return locator
+}
+
+async function sample(count) {
+  const procs = (await readdir('/proc')).filter(p => /^\d+$/.test(p))
+  const descriptions = (await Promise.all(procs.map(async name => {
+    try {
+      const [status, cgroup] = await Promise.all(['status', 'cgroup'].map(file => readFile('/proc/' + name + '/' + file, 'utf8')))
+      return { pid: Number(name), ppid: Number(/^PPid:\s+(\d+)$/m.exec(status)?.[1]), cgroup }
+    } catch { return null }
+  }))).filter(Boolean)
+  const owned = new Set([pid])
+  const unit = /^.*\/ghost-v23-([a-f0-9]{32})\.scope(?:\/|$)/m
+  let size
+  do {
+    size = owned.size
+    for (const item of descriptions) {
+      if (owned.has(item.ppid) || ids.has(unit.exec(item.cgroup)?.[1])) owned.add(item.pid)
+    }
+  } while (size !== owned.size)
+
+  const values = { terminals: count, processes: owned.size, readableMemory: 0, rssKiB: 0, pssKiB: 0, privateKiB: 0, fds: 0 }
+  for (const id of owned) {
+    const proc = '/proc/' + id
+    const memory = await readFile(proc + '/smaps_rollup', 'utf8').catch(() => '')
+    if (memory) values.readableMemory++
+    const total = key => Number(new RegExp('^' + key + ':\\s+(\\d+)', 'm').exec(memory)?.[1] ?? 0)
+    values.rssKiB += total('Rss')
+    values.pssKiB += total('Pss')
+    values.privateKiB += total('Private_Clean') + total('Private_Dirty')
+    values.fds += (await readdir(proc + '/fd').catch(() => [])).length
+  }
+  samples.push(values)
+}
+
+async function addTerminal(trigger, wanted) {
+  await foreground()
+  const start = performance.now()
+  await trigger.click()
+  await page.waitForFunction(count => document.querySelectorAll('.wt-pane:not([hidden])').length === count, wanted)
+  const items = await sessions()
+  const id = items.at(-1).id
+  ids.add(id)
+  await pane(id).locator('.xterm-rows').waitFor()
+  await page.waitForFunction(session => document.querySelector('[data-session="' + session + '"] .xterm-rows')?.textContent?.trim(), id)
+  timings.createsMs.push(performance.now() - start)
+  return id
+}
+
+let normal
+let fixture
+try {
+  normal = await runLocale(false)
+  await page.locator('.gb-shell').waitFor()
+  await screenshot('01-chat')
+  await button('Terminal').click()
+  await page.getByText('No projects registered.').waitFor()
+  assert.equal(await page.evaluate(() => typeof window.terminalFixture + '/' + typeof window.cliFixture), 'undefined/undefined')
+  assert.equal(await page.getByText(/Activity Source|Synthetic Scenarios|Fixture Sessions|Restart Fixture|Next Event/).count(), 0)
+  await screenshot('02-normal-empty')
+  const normalCatalog = await page.evaluate(() => window.ghostBot.listWorkspaceRuntimes())
+  assert.equal(normalCatalog.length, 6)
+  assert(normalCatalog.every(runtime => runtime.authentication === 'unverified' && runtime.usage === 'unknown'))
+  assert(!JSON.stringify(normalCatalog).includes('fixture'))
+  await app.close()
+  record('Normal sandbox, Chat and Terminal, runtime metadata and fixture bridge exclusion')
+
+  fixture = await runLocale(true)
+  await app.evaluate(({ dialog }) => {
+    const show = dialog.showMessageBox.bind(dialog)
+    dialog.showMessageBox = (window, options) => {
+      if (options.title === 'Trust Workspace for Human Shells') return Promise.resolve({ response: 2, checkboxChecked: false })
+      if (options.title === 'Register a Disposable Project') return Promise.resolve({ response: 1, checkboxChecked: false })
+      return show(window, options)
+    }
+  })
+  await page.getByText('Authorize this disposable workspace before opening a terminal.').waitFor()
+  await foreground()
+  await button('Register project').click()
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Register project"]')?.disabled)
+  assert.deepEqual(await page.locator('.wt-notice').allTextContents(), [])
+  await button('Review workspace trust').click()
+  await page.getByRole('heading', { name: 'Trusted Workspaces' }).waitFor()
+  const primary = page.locator('.gb-trusted-row').filter({ hasText: 'checkout-a' })
+  await foreground()
+  await button('Authorize shell access', primary).click()
+  await primary.getByText('Remembered trust', { exact: false }).waitFor()
+  await screenshot('03-trusted-workspaces')
+  await button('Appearance', page.getByRole('dialog')).click()
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await closeSettings()
+  await screenshot('04-project-worktrees')
+  record('Disposable chooser, explicit injected consent, remembered trust and registered worktree inventory')
+
+  await button('Runtimes').click()
+  await page.getByLabel('Runtime capabilities').getByText('Unverified', { exact: true }).waitFor()
+  await screenshot('05-runtime-capabilities')
+  await button('Runtimes').click()
+  await page.getByRole('tab', { name: 'Changes', exact: true }).click()
+  await page.getByText('Untracked', { exact: true }).waitFor()
+  await page.getByRole('tab', { name: 'Changes', exact: true }).press('ArrowLeft')
+  await page.getByRole('tab', { name: 'Files', exact: true, selected: true }).waitFor()
+  await button('Open Chat Files').click()
+  await page.getByTestId('workspace-panel-shell').waitFor()
+  await button('Terminal').click()
+  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  record('Read-only Git status, keyboard panel navigation and authorized Chat panel handoff')
+
+  await sample(0)
+  const createButton = button('New terminal', page.locator('.wt-workbar'))
+  const first = await addTerminal(createButton, 1)
+  await input(first, "printf 'Chào %s\\n' 'Việt Nam'")
+  await terminalHas(first, 'Chào Việt Nam')
+  await input(first, "test -z \"$GHOST_V25_SYNTHETIC_CANARY\" && printf 'canary-%s\\n' 'excluded'")
+  await terminalHas(first, 'canary-excluded')
+  await screenshot('06-single-vietnamese')
+  await sample(1)
+  let context = await menu(first)
+  await screenshot('07-context-menu')
+  const second = await addTerminal(button('Split Right', context), 2)
+  await screenshot('08-split-right')
+  context = await menu(first)
+  const third = await addTerminal(button('Split Down', context), 3)
+  for (const expected of [third, second, first, third]) {
+    await pane(expected).locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+    await page.waitForFunction(id => document.activeElement?.closest('.wt-pane')?.dataset.session === id, expected)
+  }
+  await pane(third).locator('.xterm-helper-textarea').press('Shift+F10')
+  await page.getByLabel('Terminal context menu').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(id => document.activeElement?.closest('.wt-pane')?.dataset.session === id, third)
+  await screenshot('09-asymmetric-split')
+  await input(third, "printf 'unique-%s\\n' 'third'")
+  await terminalHas(third, 'unique-third')
+  assert.equal(await pane(second).locator('.xterm-rows').getByText('unique-third').count(), 0)
+  const divider = page.locator('.wt-divider[data-axis=horizontal]').first()
+  const before = (await divider.boundingBox()).x
+  const startedDivider = performance.now()
+  await dragPointer(divider, 62, 0)
+  const after = (await divider.boundingBox()).x
+  assert(after > before + 25, 'Pointer resize did not move the divider')
+  timings.dividerMs = performance.now() - startedDivider
+  const rowDivider = page.locator('.wt-divider[data-axis=vertical]').first()
+  const top = (await rowDivider.boundingBox()).y
+  await rowDivider.press('ArrowDown')
+  assert((await rowDivider.boundingBox()).y > top)
+  const textLine = pane(first).locator('.xterm-rows').getByText('Chào Việt Nam', { exact: true })
+  const textBox = await textLine.boundingBox()
+  assert(textBox)
+  await page.mouse.move(textBox.x + 1, textBox.y + textBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(textBox.x + 65, textBox.y + textBox.height / 2, { steps: 6 })
+  await page.mouse.up()
+  assert(await pane(first).locator('.xterm-selection div').count(), 'No xterm selection after text drag')
+  const drag = pane(third).locator('.wt-grip')
+  const drop = pane(second).locator('.wt-terminal')
+  const beforeDrag = (await pane(third).boundingBox()).x
+  const box = await drop.boundingBox()
+  await drag.hover()
+  await drag.dragTo(drop, { targetPosition: { x: Math.round(box.width / 2), y: Math.round(box.height / 2) } })
+  assert((await pane(third).boundingBox()).x > beforeDrag + 20, 'Drag did not swap terminal positions')
+  await input(third, "printf 'after-%s\\n' 'drag'")
+  await terminalHas(third, 'after-drag')
+
+  const title = button('Terminal 1', pane(first))
+  await title.dblclick()
+  await pane(first).getByRole('textbox', { name: 'Terminal name' }).fill('Build log')
+  await screenshot('10-renaming')
+  await pane(first).getByRole('textbox', { name: 'Terminal name' }).press('Enter')
+  await button('Build log', pane(first)).waitFor()
+  await pane(first).hover()
+  await button('Maximize pane', pane(first)).click()
+  assert.equal(await visiblePanes().count(), 1)
+  await screenshot('11-maximized')
+  await button('Restore pane', pane(first)).click()
+  assert.equal(await visiblePanes().count(), 3)
+  await screenshot('12-restored')
+
+  const fourth = await addTerminal(createButton, 4)
+  await screenshot('13-four-terminals')
+  await sample(4)
+  for (let n = 5; n <= 9; n++) await addTerminal(createButton, n)
+  await screenshot('14-nine-terminals-dark')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(980, 665))
+  const small = await page.waitForFunction(() => window.innerWidth <= 1010 && window.innerHeight <= 700, undefined, { timeout: 3000 })
+    .then(() => true).catch(() => false)
+  if (small) await screenshot('17-small-window')
+  else console.log('Compositor deferred small-window resize')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900))
+  await sample(9)
+  record('Native input routing, nested splits, pointer resize, pane drag, rename and maximize/restore at 1–9 terminals')
+
+  for (let pass = 0; pass < 3; pass++) {
+    const start = performance.now()
+    await button('Chat').click()
+    await page.locator('.gb-shell').waitFor()
+    await button('Terminal').click()
+    await pane(first).waitFor()
+    timings.modeSwitchMs.push(performance.now() - start)
+  }
+  await button('Add workspace').click()
+  await page.getByText('No open terminals', { exact: true }).waitFor()
+  await button('Workspace 2').waitFor()
+  await button('Workspace').click()
+  await pane(first).waitFor()
+  await button('Settings', page.locator('.wt-sidebar')).click()
+  await page.getByRole('heading', { name: 'Terminal', exact: true }).waitFor()
+  await page.getByLabel('Default shell').selectOption('fish')
+  await page.waitForFunction(async () => (await window.terminalFixture.profile()) === 'fish')
+  await button('Appearance', page.getByRole('dialog')).click()
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('light')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+  await closeSettings()
+  await screenshot('15-nine-terminals-light')
+  assert((await sessions()).every(session => session.profile === 'bash'))
+  const startReload = performance.now()
+  await page.reload()
+  await pane(first).locator('.xterm-rows').getByText('Chào Việt Nam', { exact: true }).waitFor()
+  timings.reloadMs = performance.now() - startReload
+  await screenshot('16-renderer-reloaded')
+  await input(first, "printf 'reloaded-%s\\n' 'input'")
+  await terminalHas(first, 'reloaded-input')
+  await pane(fourth).hover()
+  await button('Close Terminal 4', pane(fourth)).click()
+  await pane(fourth).waitFor({ state: 'detached' })
+  const fish = await addTerminal(createButton, 9)
+  assert.equal((await sessions()).find(session => session.id === fish).profile, 'fish')
+  record('Chat/Terminal and workspace tab preservation, theme changes, renderer reload and shell preference isolation')
+
+  const linked = page.getByRole('button', { name: /^Linked worktree/ }).first()
+  await linked.click()
+  await page.getByText('Authorize this disposable workspace before opening a terminal.').waitFor()
+  assert.equal(await visiblePanes().count(), 0)
+  assert.equal(await createButton.isDisabled(), true)
+  await page.getByRole('button', { name: /^checkout-a / }).click()
+  await pane(first).waitFor()
+  await page.locator('.wt-trust').click()
+  await button('Revoke trust', primary).click()
+  await primary.getByText('Trust revoked', { exact: false }).waitFor()
+  await closeSettings()
+  assert.equal(await createButton.isDisabled(), true)
+  await input(first, "printf 'existing-%s\\n' 'session'")
+  await terminalHas(first, 'existing-session')
+  record('Sibling has separate trust, revocation leaves existing shells running and disables new launch')
+
+  const canMaximize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximizable())
+  if (canMaximize) {
+    await foreground()
+    await button('Maximize window').click()
+    const restoredLabel = await button('Restore window').waitFor({ timeout: 2000 }).then(() => true).catch(() => false)
+    if (restoredLabel) { await button('Restore window').click(); await button('Maximize window').waitFor() }
+    else console.log('Compositor deferred maximize')
+  }
+  const startShutdown = performance.now()
+  await foreground()
+  await button('Close window').click()
+  await app.close().catch(() => undefined)
+  timings.shutdownMs = performance.now() - startShutdown
+  const activeScopes = () => execFileSync('/usr/bin/systemctl', ['--user', 'list-units', '--type=scope', '--no-legend', '--plain'], {
+    env: { PATH: '/usr/bin:/bin', XDG_RUNTIME_DIR: environment.XDG_RUNTIME_DIR,
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=' + join(environment.XDG_RUNTIME_DIR, 'bus') },
+    encoding: 'utf8', timeout: 4000,
+  })
+  const ownedScopes = () => [...ids].filter(id => activeScopeText.includes('ghost-v23-' + id + '.scope'))
+  let activeScopeText = activeScopes()
+  for (let attempt = 0; attempt < 20 && ownedScopes().length; attempt++) {
+    await wait(250)
+    activeScopeText = activeScopes()
+  }
+  assert.deepEqual(ownedScopes(), [])
+  assert.equal(lastError, undefined)
+  record('Graceful close reconciled all observed owned fixture scopes')
+  await writeFile(join(output, 'results.json'), JSON.stringify({ normal, fixture, timings, samples, images, completed, residualScopes: 0 }, null, 2) + '\n')
+} catch (error) {
+  if (page && !page.isClosed()) {
+    await screenshot('diagnostic').catch(() => undefined)
+    console.error(await page.locator('.wt-notice').allTextContents().catch(() => []))
+  }
+  throw error
+} finally {
+  await app?.close().catch(() => undefined)
+  await rm(isolation, { recursive: true, force: true })
+  await Promise.all([...fixturePaths].map(path => rm(path, { recursive: true, force: true })))
+}
