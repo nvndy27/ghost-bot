@@ -384,7 +384,13 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     if (!quitting) {
       console.error(`Daemon exited unexpectedly (code=${code ?? 'unknown'}); shutting down.`)
       quitting = true
-      app.exit(1)
+      if (workspaceFixtureRequested) {
+        daemonChild = null
+        workspaceBrowser?.closeAll()
+        void stopFixture().finally(() => app.exit(1))
+      } else {
+        app.exit(1)
+      }
     }
   })
 }
@@ -2494,9 +2500,7 @@ app.whenReady().then(async () => {
   }
 })
 
-function quitWithFixture() {
-  if ((!terminalFixture && !cliFixtureRoot) || terminalStopped) return false
-  quitting = true
+function stopFixture() {
   fixtureQuit ??= (terminalFixture?.stop() ?? Promise.resolve(true)).then(clean => {
     if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
   }).catch(() => {
@@ -2504,8 +2508,14 @@ function quitWithFixture() {
   }).finally(async () => {
     await stopDaemon()
     terminalStopped = true
-    app.quit()
   })
+  return fixtureQuit
+}
+
+function quitWithFixture() {
+  if ((!terminalFixture && !cliFixtureRoot) || terminalStopped) return false
+  quitting = true
+  if (!fixtureQuit) void stopFixture().then(() => app.quit())
   return true
 }
 
