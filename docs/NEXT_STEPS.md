@@ -149,4 +149,4 @@ Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matri
 
 V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
 
-V2.2R is **Tested**. Review the corrected checkpoint before authorizing V2.3 fixture-only work. Independent review, physical acceptance and native enablement gates remain open. [V2.2R self-review](extensions/v2.2r-security-self-review.md)
+V2.2R and the V2.3 native PTY fixture are **Tested**. Submit the fixture checkpoint for independent native and authority review. V2.4 is **Not Started** and requires separate authorization. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [Proposed V2.4 assignment](extensions/v2.4-cli-runtime-assignment.md)

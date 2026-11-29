@@ -401,3 +401,7 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 ## V2.2R — Security self-review
 
 **Tested.** A4 reproduced and corrected six defects covering Unix transport scope, stale worktree trust, concurrent revocation, database initialization cleanup, descriptor path drift and late cancelled observations. The expanded matrix is 32 PASS and 3 PARTIAL. Reauthorization remains required after boot or mount namespace changes. [Self-review and evidence](extensions/v2.2r-security-self-review.md)
+
+## V2.3 — Native PTY fixture integration
+
+**Tested.** Dedicated supervisor, descriptor-bound trust release, scoped lifecycle cleanup, bounded streaming and fixture UI verified through nine simultaneous real PTYs on Fedora GNOME Wayland. Development, AppImage extraction and unpacked RPM ran the isolated fixture. The matrix records 39 PASS and 3 PARTIAL. R6-16, R6-26, ordinary native shell launch, production merge and public release remain gated. [Acceptance and evidence](extensions/v2.3-native-terminal-acceptance.md)

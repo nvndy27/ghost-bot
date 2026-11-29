@@ -117,4 +117,5 @@ Gate: threat model, consent, privacy and platform-specific tests reviewed.
 - V2.1 **Tested**. Isolated supported Electron platform and development packages. [Acceptance](extensions/v2.1-platform-compatibility.md)
 - V2.2 **Tested**. Daemon-owned Project Registry, bounded Git inspection and revocable human-shell trust. [Acceptance](extensions/v2.2-project-registry-acceptance.md)
 - V2.2R **Tested**. Security self-review and scoped hardening. [Review](extensions/v2.2r-security-self-review.md)
-- V2.3 **Not Started**. [Proposed native terminal integration](extensions/v2.3-native-terminal-assignment.md)
+- V2.3 **Tested** in the native PTY fixture lane. [Acceptance and independent review handoff](extensions/v2.3-native-terminal-acceptance.md)
+- V2.4 **Not Started**. [Proposed CLI runtime integration](extensions/v2.4-cli-runtime-assignment.md)
