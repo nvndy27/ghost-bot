@@ -77,3 +77,7 @@ GNOME foreground acquisition remains intermittent during injected desktop tests.
 The Ghost Chat Files layout correction passed the development Electron fixture. Its captures use a disposable project and injected consent. Extracted-package acceptance remains attached to the original V2.5 checkpoint. [Correction evidence](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
 
 Final V2.5 extract-only packages include the Ghost Chat Files correction. The closeout confirmed daemon-loss scope and socket cleanup. The legacy offline Electron window timeout passed in isolation. Physical and independent qualification remain open. [Closeout dispositions](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+
+## V2.6 Activity Engine
+
+The earlier Electron `firstWindow` timeout did not recur in baseline startup repetition or V2.6 full regressions. Its cause remains unknown. The Working animation incurred measurable CPU cost on private Weston with software rendering. Incremental engine PSS remains unresolved amid process-sharing variation. Combined Activity Demo and PTY-Supervisor fault injection remains untested. All inherited native, live-runtime, physical and package gates remain open. [Measurements and dispositions](extensions/v2.6-activity-acceptance.md)

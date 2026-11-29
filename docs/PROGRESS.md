@@ -421,3 +421,7 @@ V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested**
 ## Final V2.5 closeout
 
 V2.5 is **Tested** in sandboxed development and extract-only package fixtures. The closeout preserves the accepted four-region Chat Files contract, completes the compact project rail and verifies daemon-loss cleanup and fresh packages. [Acceptance and closeout evidence](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+
+## V2.6 Activity Engine and Living Pixel Ghost
+
+**Tested** in isolated offline fixtures. The daemon projects bounded, scoped runtime activity and the Workspace renders the six approved expressions. Human PTY observations remain neutral. The closeout verifies reload, daemon loss, motion preferences, the frozen Ghost Chat layout and extract-only packages. Both full V2.6 root suites passed with the original Electron startup deadline. Physical acceptance, independent review and rendering cost qualification remain open. [Acceptance and evidence](extensions/v2.6-activity-acceptance.md)

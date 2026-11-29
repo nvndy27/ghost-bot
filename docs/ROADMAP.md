@@ -121,4 +121,4 @@ Gate: threat model, consent, privacy and platform-specific tests reviewed.
 - V2.4 **Tested** in the isolated CLI runtime fixture lane. [Acceptance and V2.5 handoff](extensions/v2.4-cli-runtime-acceptance.md)
 - V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
 - V2.5 Ghost Chat Files contract and closeout **Tested** in sandboxed development and fresh extracted package payloads. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
-- V2.6 **Not Started**. Activity Engine awaits separate authorization.
+- V2.6 **Tested** in isolated activity, native PTY and extract-only package fixtures. [Acceptance and Alpha handoff](extensions/v2.6-activity-acceptance.md)

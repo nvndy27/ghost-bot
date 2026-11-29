@@ -151,10 +151,10 @@ V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authori
 
 V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the V2.4 checkpoint for independent runtime and native authority review. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [V2.4 handoff](extensions/v2.4-cli-runtime-acceptance.md)
 
-## V2.5 checkpoint and V2.6 handoff
+## V2.5 and V2.6 checkpoints
 
-V2.5 is **Tested** within its isolated fixtures. V2.6 is **Not Started**. After separate authorization, consume provenance-bearing activity events and keep unknown terminal activity static. Have independent reviewers examine the native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)
+V2.5 is **Tested** within its isolated fixtures. Keep the frozen four-region Ghost Chat contract and the independent native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)
 
 To review the V2.5 Ghost Chat layout correction, run the sandboxed development Files fixture and inspect the complete desktop captures. [Reproduction and screenshot paths](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
 
-The final V2.5 evidence is sealed. V2.6 is **Not Started**. Keep the frozen four-region Ghost Chat contract and obtain separate authorization before Activity Engine work. [Closeout and review handoff](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+V2.6 is **Tested** within its isolated fixtures. A2 reviews event lineage and preload authority. A3 reviews package, fault and rendering evidence. V2.7 is **Not Started** pending separate fixture-only authorization. R6-16 and R6-26 remain open. Production merge and public release remain HOLD. [Alpha handoff and reproduction](extensions/v2.6-activity-acceptance.md#authority-self-review-and-alpha-handoff)
