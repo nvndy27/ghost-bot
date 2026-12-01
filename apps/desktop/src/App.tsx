@@ -1922,6 +1922,7 @@ export function App({
               width={prefs.rightWidth}
               bot={activeBot}
               activeTasks={latestTools}
+              delegatedTasks={privateTasks}
               messages={activeMessages}
               runtimeSnapshot={runtimeSnapshot}
               isMockMode={isMockMode}
@@ -1943,6 +1944,12 @@ export function App({
                 setSettingsInitialSection('knowledge')
                 setSettingsOpen(true)
               }}
+              onSelectPrivateTask={(task) => {
+                clearTeamWorkspaceState()
+                setActiveTeamId(null)
+                setActivePrivateTaskId(task.teamRunId)
+              }}
+              onReviewDiff={(approval) => setDiffApproval(approval)}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
               onOpenTerminal={onOpenTerminal}
               onRefreshUsage={() => void handleRefreshRuntime()}

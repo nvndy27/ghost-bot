@@ -1,5 +1,11 @@
-import { useState } from 'react'
-import type { RoutineRecordDto, RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
+import { useEffect, useState } from 'react'
+import type {
+  KnowledgeDocumentDto,
+  MemoryRecordDto,
+  PrivateTaskChatRecord,
+  RoutineRecordDto,
+  RuntimeSnapshot,
+} from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Bot,
@@ -17,7 +23,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import { MOCK_ROUTINES, MOCK_TOOLS } from '../data/mockWorkspace.ts'
-import type { ChatMessage, ToolStep, WorkspaceBot } from '../types/workspace.ts'
+import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
@@ -27,6 +33,7 @@ export interface RightPanelProps {
   width: number
   bot: WorkspaceBot | null
   activeTasks: ToolStep[]
+  delegatedTasks?: PrivateTaskChatRecord[]
   messages?: ChatMessage[]
   runtimeSnapshot: RuntimeSnapshot | null
   isMockMode: boolean
@@ -35,6 +42,8 @@ export interface RightPanelProps {
   onOpenRoutines?: () => void
   onOpenMemorySettings?: () => void
   onOpenKnowledgeSettings?: () => void
+  onSelectPrivateTask?: (task: PrivateTaskChatRecord) => void
+  onReviewDiff?: (approval: PendingApproval) => void
   onEditBot?: () => void
   onOpenTerminal?: () => void
   onRefreshUsage?: () => void
@@ -53,6 +62,7 @@ export function RightPanel({
   width,
   bot,
   activeTasks,
+  delegatedTasks = [],
   messages = [],
   runtimeSnapshot,
   isMockMode,
@@ -61,6 +71,8 @@ export function RightPanel({
   onOpenRoutines,
   onOpenMemorySettings,
   onOpenKnowledgeSettings,
+  onSelectPrivateTask,
+  onReviewDiff,
   onEditBot,
   onOpenTerminal,
   onRefreshUsage,
@@ -68,15 +80,44 @@ export function RightPanel({
   onCollapse,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('tasks')
+  const [memories, setMemories] = useState<MemoryRecordDto[]>([])
+  const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocumentDto[]>([])
+  const [memoryLoading, setMemoryLoading] = useState(false)
+
+  useEffect(() => {
+    const bridge = typeof window !== 'undefined' ? window.ghostBot : undefined
+    if (section !== 'memory' || !bot || !bridge) return
+    let active = true
+    setMemoryLoading(true)
+    void Promise.all([
+      bridge.listMemories({ botId: bot.id, limit: 8 }).then((res) => res.records).catch(() => []),
+      bridge.listKnowledgeDocuments({ botId: bot.id, limit: 8 }).then((res) => res.documents).catch(() => []),
+    ]).then(([memRows, docRows]) => {
+      if (!active) return
+      setMemories(memRows)
+      setKnowledgeDocs(docRows)
+      setMemoryLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [section, bot])
+
+  const botDelegatedTasks = bot
+    ? delegatedTasks.filter((t) => t.assignedBotId === bot.id)
+    : []
 
   const artifacts = messages
     .filter((m): m is Extract<ChatMessage, { role: 'assistant' }> => m.role === 'assistant' && Boolean(m.approval))
-    .map((m) => ({
-      id: m.approval!.id,
-      title: m.approval!.title,
-      description: m.approval!.diffTitle || m.approval!.description,
-      status: m.approval!.decision,
-    }))
+    .map((m) => m.approval!)
+
+  const resultSummaries = messages
+    .filter(
+      (m): m is Extract<ChatMessage, { role: 'assistant' }> =>
+        m.role === 'assistant' && !m.streaming && m.text.trim().length > 0,
+    )
+    .slice(-3)
+    .reverse()
 
   return (
     <aside
@@ -115,11 +156,11 @@ export function RightPanel({
           <div className="gb-context-section">
             <div className="gb-section-label gb-icon-inline">
               <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Tasks</span>
+              <span>Tasks &amp; Delegation</span>
             </div>
-            {activeTasks.length === 0 ? (
+            {activeTasks.length === 0 && botDelegatedTasks.length === 0 ? (
               <p className="gb-muted" style={{ margin: '4px 0', fontSize: '12.5px' }}>
-                No active tasks in this conversation.
+                No active or delegated tasks in this conversation.
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -139,6 +180,32 @@ export function RightPanel({
                       </span>
                       <span className="gb-task-card-label">{t.label}</span>
                     </div>
+                  </div>
+                ))}
+                {botDelegatedTasks.map((task) => (
+                  <div key={task.teamRunId} className="gb-context-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
+                      <strong style={{ fontSize: 12.5 }}>Delegated task</strong>
+                      <span className="gb-badge">{task.status}</span>
+                    </div>
+                    <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 6px' }}>
+                      {task.objective}
+                    </p>
+                    {task.errorMessage && (
+                      <p style={{ fontSize: 12, margin: '0 0 6px', color: 'var(--gb-danger)' }}>
+                        {task.errorMessage}
+                      </p>
+                    )}
+                    {onSelectPrivateTask && (
+                      <button
+                        type="button"
+                        className="gb-btn-outline"
+                        style={{ fontSize: 11.5, padding: '3px 8px' }}
+                        onClick={() => onSelectPrivateTask(task)}
+                      >
+                        Open task chat
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -185,13 +252,45 @@ export function RightPanel({
                   <div key={art.id} className="gb-context-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
                       <strong style={{ fontSize: 12.5 }}>{art.title}</strong>
-                      <span className="gb-badge">{art.status}</span>
+                      <span className="gb-badge">{art.decision}</span>
                     </div>
-                    {art.description && (
-                      <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
-                        {art.description}
+                    {(art.diffTitle || art.description) && (
+                      <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 6px' }}>
+                        {art.diffTitle || art.description}
                       </p>
                     )}
+                    {onReviewDiff && art.diffText && (
+                      <button
+                        type="button"
+                        className="gb-btn-outline"
+                        style={{ fontSize: 11.5, padding: '2px 8px' }}
+                        onClick={() => onReviewDiff(art)}
+                      >
+                        Preview artifact
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <hr className="gb-divider" />
+
+            <div className="gb-section-label">Recent Results &amp; Summaries</div>
+            {resultSummaries.length === 0 ? (
+              <p className="gb-muted" style={{ margin: '4px 0', fontSize: '12.5px' }}>
+                No result summaries yet.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {resultSummaries.map((msg) => (
+                  <div key={msg.id} className="gb-context-card">
+                    <div className="gb-muted" style={{ fontSize: 11, marginBottom: 4 }}>
+                      {msg.timestamp}
+                    </div>
+                    <p style={{ fontSize: 12, margin: 0 }}>
+                      {msg.text.length > 180 ? `${msg.text.slice(0, 180)}…` : msg.text}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -205,9 +304,43 @@ export function RightPanel({
               <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>Memory &amp; Knowledge</span>
             </div>
-            <p className="gb-muted" style={{ fontSize: 12.5, margin: '4px 0 10px' }}>
-              Manage persistent bot memory and scoped knowledge documents in Settings.
-            </p>
+            {memoryLoading ? (
+              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
+            ) : (
+              <>
+                {memories.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Memory ({memories.length})</small>
+                    {memories.map((m) => (
+                      <div key={m.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
+                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
+                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {knowledgeDocs.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
+                    {knowledgeDocs.map((doc) => (
+                      <div key={doc.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
+                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {memories.length === 0 && knowledgeDocs.length === 0 && (
+                  <p className="gb-muted" style={{ fontSize: 12.5, margin: '4px 0 10px' }}>
+                    {isMockMode
+                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
+                      : 'No memory or knowledge documents attached to this bot yet.'}
+                  </p>
+                )}
+              </>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {onOpenMemorySettings && (
                 <button
@@ -216,7 +349,7 @@ export function RightPanel({
                   style={{ fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={onOpenMemorySettings}
                 >
-                  Open Memory settings
+                  Manage Memory in Settings
                 </button>
               )}
               {onOpenKnowledgeSettings && (
@@ -226,7 +359,7 @@ export function RightPanel({
                   style={{ fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={onOpenKnowledgeSettings}
                 >
-                  Open Knowledge settings
+                  Manage Knowledge in Settings
                 </button>
               )}
             </div>

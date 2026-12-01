@@ -6,8 +6,10 @@ import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-t
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
-import { WorkspaceFilesTab } from '../components/workspace/WorkspaceFilesTab.tsx'
 import { ActivityMascot } from './ActivityMascot.tsx'
+import { WorkspaceFilesTab } from '../components/workspace/WorkspaceFilesTab.tsx'
+import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
+import { WorkspaceOutputTab } from '../components/workspace/WorkspaceOutputTab.tsx'
 import { projectsChanged, trustLabel } from './ProjectSettings.tsx'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
@@ -21,7 +23,7 @@ import kimi from './runtime/kimi.svg'
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
 const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
-const tabs = ['Terminal', 'Overview', 'Changes'] as const
+const tabs = ['Terminal', 'Overview', 'Changes', 'Output', 'Agents'] as const
 type Tab = typeof tabs[number]
 const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
@@ -95,6 +97,40 @@ function GitChanges({ bridge, target }: { bridge: GhostBotBridge; target: Projec
     <dl><dt>Staged</dt><dd>{status.staged}</dd><dt>Unstaged</dt><dd>{status.unstaged}</dd>
       <dt>Untracked</dt><dd>{status.untracked}</dd></dl>
     {status.truncated && <p>Git status is truncated.</p>}</>
+}
+
+function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
+  const [catalog, setCatalog] = useState<WorkspaceRuntimeCatalog>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    setFailed(false)
+    void bridge.listWorkspaceRuntimes()
+      .then(result => { if (active) setCatalog(result) })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [bridge])
+  if (failed) return <p role="status">Coding agent discovery unavailable.</p>
+  if (!catalog) return <p role="status">Checking system locations…</p>
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10, marginTop: 10 }}>
+      {catalog.map(runtime => (
+        <div key={runtime.id} style={{ border: '1px solid var(--wt-line)', borderRadius: 7, padding: 12, background: 'var(--wt-surface)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            {marks[runtime.id] && <img alt="" src={marks[runtime.id]} width={18} height={18} />}
+            <strong>{runtime.name}</strong>
+          </div>
+          <dl>
+            <dt>Installation</dt><dd>{installation[runtime.installation]}</dd>
+            <dt>Authentication</dt><dd>Unverified</dd>
+            <dt>Models</dt><dd>{runtime.models}</dd>
+            <dt>Interactive</dt><dd>{runtime.interactive}</dd>
+            <dt>Structured</dt><dd>{runtime.structured}</dd>
+          </dl>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, onIdentity }: {
@@ -468,7 +504,29 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
               })
             }}>Remove registration</button>
           </> : <p>Select a registered project.</p>)}
-          {tab === 'Changes' && (target ? <GitChanges key={target.projectId + target.worktreeId} bridge={bridge} target={target} /> : <p>Select an available Git worktree.</p>)}
+          {tab === 'Changes' && (
+            <>
+              {target ? <GitChanges key={target.projectId + target.worktreeId} bridge={bridge} target={target} /> : <p>Select an available Git worktree.</p>}
+              {linkedBot && (
+                <div style={{ marginTop: 16 }}>
+                  <WorkspaceGitChanges botId={linkedBot.id} />
+                </div>
+              )}
+            </>
+          )}
+          {tab === 'Output' && (
+            linkedBot ? (
+              <WorkspaceOutputTab
+                contextKey={`bot:${linkedBot.id}`}
+                contextKind="bot"
+                ownerId={linkedBot.id}
+                isMockMode={false}
+              />
+            ) : (
+              <p>Link a bot workspace to inspect run, tool, and build/test execution output.</p>
+            )
+          )}
+          {tab === 'Agents' && <AgentsPanel bridge={bridge} />}
         </section>}
         </div>
         {filesPanelOpen && (
