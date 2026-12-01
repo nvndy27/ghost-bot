@@ -1,10 +1,9 @@
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { BrainCircuit, Paperclip, ShieldCheck } from 'lucide-react'
+import { FolderGit2, PanelRight, Plus, ShieldCheck, SlidersHorizontal, Terminal } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
-import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
@@ -15,9 +14,12 @@ export interface ChatComposerProps {
   isMockMode: boolean
   runtimeSnapshot: RuntimeSnapshot | null
   onDraftChange: (value: string) => void
-  onModelChange: (modelId: string) => void
-  onEffortChange: (effort: string) => void
+  onModelChange?: (modelId: string) => void
+  onEffortChange?: (effort: string) => void
   onPermissionChange: (mode: PermissionMode) => void
+  onOpenBotSettings?: () => void
+  onOpenContextPanel?: () => void
+  onOpenTerminal?: () => void
   onSend: () => void
   onStop: () => void
 }
@@ -29,13 +31,34 @@ export function ChatComposer({
   isMockMode,
   runtimeSnapshot,
   onDraftChange,
-  onModelChange,
-  onEffortChange,
   onPermissionChange,
+  onOpenBotSettings,
+  onOpenContextPanel,
+  onOpenTerminal,
   onSend,
   onStop,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Ignore Enter during IME composition (e.g. Vietnamese Telex/VNI, Japanese, Chinese).
@@ -61,82 +84,102 @@ export function ChatComposer({
     runtimeSnapshot?.status === 'available' &&
     runtimeSnapshot?.authStatus === 'connected' &&
     permissionVerified
-  const availableModels =
-    isMockMode || !isCodexBot ? [...MOCK_MODELS] : (runtimeSnapshot?.models ?? [])
-  const activeModel =
-    availableModels.find((m) => m.id === bot.modelId) ??
-    availableModels[0] ??
-    { id: bot.modelId, label: bot.modelId, efforts: ['low', 'medium', 'high'] }
   const canSend = (isMockMode || liveCodexReady) && !isStreaming && draft.trim().length > 0
+
+  const hasMenuActions = Boolean(onOpenBotSettings || onOpenContextPanel || onOpenTerminal)
 
   return (
     <div className="gb-composer-wrap">
       <form
-        className="gb-composer"
+        className="gb-composer gb-composer--compact"
         onSubmit={(e) => {
           e.preventDefault()
           if (canSend) onSend()
         }}
       >
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={`Message ${bot.name}...`}
-          aria-label={`Message ${bot.name}`}
-          disabled={isStreaming}
-        />
-        <div className="gb-composer-footer">
-          <div className="gb-composer-selectors">
-            <IconButton
-              label="Attach file (unavailable in Phase 1B)"
-              title="Attachments (Phase 2)"
-              disabled
-            >
-              <Paperclip size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-
-            <select
-              aria-label="Model"
-              value={bot.modelId}
-              disabled={isStreaming || availableModels.length === 0}
-              onChange={(e) => onModelChange(e.target.value)}
-            >
-              {availableModels.length === 0 ? (
-                <option value={bot.modelId}>No models discovered</option>
-              ) : (
-                <>
-                  {!availableModels.some((m) => m.id === bot.modelId) && (
-                    <option value={bot.modelId}>{bot.modelId} (Unavailable)</option>
-                  )}
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
-
-            <div className="gb-composer-select-wrap">
-              <BrainCircuit size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <select
-                aria-label="Reasoning effort"
-                value={bot.effort}
-                disabled={isStreaming || availableModels.length === 0}
-                onChange={(e) => onEffortChange(e.target.value)}
+        <div className="gb-composer-main-row">
+          {hasMenuActions && (
+            <div className="gb-composer-plus-wrap" ref={menuRef}>
+              <IconButton
+                label="Open composer actions"
+                title="Actions"
+                pressed={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
               >
-                {activeModel.efforts.map((eff) => (
-                  <option key={eff} value={eff}>
-                    {eff.charAt(0).toUpperCase() + eff.slice(1)}
-                  </option>
-                ))}
-              </select>
+                <Plus size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              </IconButton>
+              {menuOpen && (
+                <div className="gb-popover-menu gb-popover-menu--up" role="menu" aria-label="Composer actions">
+                  {onOpenBotSettings && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onOpenBotSettings()
+                      }}
+                    >
+                      <FolderGit2 size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <span>{bot.workspacePath ? 'Change linked project' : 'Link project workspace'}</span>
+                    </button>
+                  )}
+                  {onOpenContextPanel && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onOpenContextPanel()
+                      }}
+                    >
+                      <PanelRight size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <span>Context panel (Tasks &amp; Artifacts)</span>
+                    </button>
+                  )}
+                  {onOpenBotSettings && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onOpenBotSettings()
+                      }}
+                    >
+                      <SlidersHorizontal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <span>Bot instructions &amp; identity</span>
+                    </button>
+                  )}
+                  {onOpenTerminal && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onOpenTerminal()
+                      }}
+                    >
+                      <Terminal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <span>Open Ghost Terminal</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
+          )}
 
-            <div className="gb-composer-select-wrap">
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={draft}
+            onChange={(e) => onDraftChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={`Message ${bot.name}`}
+            aria-label={`Message ${bot.name}`}
+            disabled={isStreaming}
+          />
+
+          <div className="gb-composer-inline-controls">
+            <div className="gb-composer-select-wrap" title="Execution permission mode">
               <ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <select
                 aria-label="Permission mode"
@@ -162,19 +205,21 @@ export function ChatComposer({
                 </option>
               </select>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <small className="gb-muted" style={{ fontSize: '11.5px' }}>
-              {isMockMode
-                ? 'Offline mock mode'
-                : liveCodexReady
-                  ? `Codex (${bot.permission})`
-                  : 'Codex unavailable'}
-            </small>
-            <ComposerSendButton canSend={canSend} stopping={isStreaming} onStop={onStop}
-              sendLabel="Send message" stopLabel="Stop generation"
-              disabledTitle="Unavailable for current mode/runtime" />
+            <ComposerSendButton
+              canSend={canSend}
+              stopping={isStreaming}
+              onStop={onStop}
+              sendLabel="Send message"
+              stopLabel="Stop generation"
+              disabledTitle={
+                isMockMode
+                  ? 'Type a message to send'
+                  : liveCodexReady
+                    ? 'Type a message to send'
+                    : 'Codex runtime or permission mode unavailable'
+              }
+            />
           </div>
         </div>
       </form>

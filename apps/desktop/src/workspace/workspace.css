@@ -8,9 +8,36 @@
   --wt-hover: #e2e2df; --wt-selected: #dbdddf; --wt-line: #d1d1ce; --wt-split: #c7c8c7;
   --wt-text: #272727; --wt-muted: #555; --wt-sub: #656565; --wt-focus: #65788d;
 }
-.wt-desktop { display: grid; grid-template-rows: 44px minmax(0, 1fr); height: 100%; }
+.wt-desktop { display: grid; grid-template-columns: 50px minmax(0, 1fr); height: 100%; background: var(--wt-bg); }
 .wt-desktop [hidden] { display: none !important; }
-.wt-chat { min-height: 0; }
+.wt-nav-rail {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 10px 0; background: var(--wt-side); border-right: 1px solid var(--wt-line);
+  app-region: drag; user-select: none; z-index: 5;
+}
+.wt-nav-rail-top, .wt-nav-rail-bottom {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; app-region: no-drag;
+}
+.wt-nav-btn {
+  width: 36px; height: 36px; padding: 0; border-radius: 10px; border: 1px solid transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--wt-muted); background: transparent;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.wt-nav-btn:hover:not(:disabled) { background: var(--wt-hover); color: var(--wt-text); }
+.wt-nav-btn[aria-pressed="true"] {
+  background: var(--wt-selected); color: var(--wt-text); border-color: var(--wt-line);
+}
+.wt-nav-btn--terminal .wt-pixel { width: 24px; height: 24px; }
+.wt-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; position: relative; }
+.wt-desktop[data-workspace-mode="terminal"] .wt-stage { display: grid; grid-template-rows: 40px minmax(0, 1fr); }
+.wt-desktop[data-workspace-mode="chat"] .wt-stage { display: grid; grid-template-rows: 32px minmax(0, 1fr); }
+.wt-chat-window-bar {
+  display: flex; align-items: center; justify-content: flex-end; padding: 0 8px;
+  background: var(--gb-canvas); border-bottom: 1px solid var(--gb-border);
+  app-region: drag; user-select: none; color: var(--wt-text);
+}
+.wt-chat { min-height: 0; min-width: 0; }
 .wt-chat .gb-shell { width: 100%; height: 100%; }
 .wt-top, .wt-workspace { color: var(--wt-text); font-size: 13px; line-height: 1.4; }
 .wt-top button, .wt-workspace button { border-radius: 5px; }
@@ -149,3 +176,16 @@
 }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-project-row, .wt-worktree) { min-height: 31px; }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-mascot { min-height: 42px; }
+
+/* Ghost Terminal optional resizable Files & Editor side panel */
+.wt-content--split { display: flex; flex-direction: row; min-height: 0; min-width: 0; }
+.wt-content-primary { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.wt-files-resizer {
+  width: 4px; flex: none; cursor: col-resize; background: transparent;
+  border-left: 1px solid var(--wt-line); transition: background-color 120ms ease;
+}
+.wt-files-resizer:hover, .wt-files-resizer:focus-visible { background: var(--wt-focus); outline: none; }
+.wt-files-panel {
+  flex: none; min-width: 240px; max-width: 720px; min-height: 0;
+  display: flex; flex-direction: column; background: var(--wt-bg);
+}

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import type { PrivateTaskChatRecord, SidebarOrganization, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
@@ -16,6 +17,8 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export { orderSidebarItems }
+
+export type ConversationFilter = 'all' | 'bots' | 'groups'
 
 export interface LeftSidebarProps {
   width: number
@@ -43,6 +46,7 @@ export interface LeftSidebarProps {
   onOpenSettings: () => void
   onCollapse: () => void
   isMockMode: boolean
+  showSettingsButton?: boolean
 }
 
 export function LeftSidebar({
@@ -70,7 +74,30 @@ export function LeftSidebar({
   onCreateTeam,
   onOpenSettings,
   onCollapse,
+  showSettingsButton = true,
 }: LeftSidebarProps) {
+  const [filter, setFilter] = useState<ConversationFilter>('all')
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const createMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!createMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCreateMenuOpen(false)
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [createMenuOpen])
+
   const pinnedBotSet = new Set(organization?.pinnedBotIds ?? [])
   const pinnedTeamSet = new Set(organization?.pinnedTeamIds ?? [])
 
@@ -102,37 +129,85 @@ export function LeftSidebar({
     <aside
       className="gb-left-sidebar"
       style={{ width: `${width}px` }}
-      aria-label="My Bots sidebar"
+      aria-label="Conversations sidebar"
     >
       <div className="gb-sidebar-head">
-        <h1>My bots</h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-          <IconButton label="Create bot" onClick={onCreateBot}>
+        <div className="gb-search-wrap" style={{ flex: 1, margin: 0 }}>
+          <Search
+            size={ICON_SIZE.sm}
+            strokeWidth={ICON_STROKE}
+            className="gb-search-icon"
+            aria-hidden="true"
+          />
+          <input
+            className="gb-search-input"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search"
+            aria-label="Search conversations"
+          />
+        </div>
+        <div className="gb-sidebar-head-actions" ref={createMenuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '2px' }}>
+          <IconButton
+            label="New conversation"
+            onClick={() => setCreateMenuOpen((prev) => !prev)}
+            pressed={createMenuOpen}
+          >
             <Plus size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
+          {createMenuOpen && (
+            <div className="gb-popover-menu" role="menu" aria-label="Create conversation">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false)
+                  onCreateBot()
+                }}
+              >
+                New personal bot
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false)
+                  onCreateTeam()
+                }}
+              >
+                New group chat
+              </button>
+            </div>
+          )}
           <IconButton label="Collapse sidebar" onClick={onCollapse} pressed={false}>
             <PanelLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
         </div>
       </div>
 
-      <div className="gb-search-wrap">
-        <Search
-          size={ICON_SIZE.sm}
-          strokeWidth={ICON_STROKE}
-          className="gb-search-icon"
-          aria-hidden="true"
-        />
-        <input
-          className="gb-search-input"
-          type="search"
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search bots & teams"
-          aria-label="Search bots"
-        />
+      <div className="gb-conv-filters" role="tablist" aria-label="Conversation filters">
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'bots', label: 'Bots' },
+            { id: 'groups', label: 'Groups' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={filter === tab.id}
+            className={`gb-conv-filter-tab${filter === tab.id ? ' active' : ''}`}
+            onClick={() => setFilter(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
+      {filter !== 'groups' && (
       <div className="gb-bot-list" role="listbox" aria-label="Bots">
         {filteredBots.length === 0 ? (
           <p className="gb-muted" style={{ fontSize: '12.5px', padding: '8px 6px', margin: 0 }}>
@@ -222,15 +297,18 @@ export function LeftSidebar({
           })
         )}
       </div>
+      )}
 
-      <hr className="gb-divider" />
+      {filter !== 'bots' && (
+      <>
+      {filter === 'all' && <hr className="gb-divider" />}
 
       <div>
         <div
           className="gb-section-label"
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
         >
-          <span>Teams</span>
+          <span>Groups</span>
           <button
             type="button"
             className="gb-btn-outline gb-icon-inline"
@@ -339,8 +417,10 @@ export function LeftSidebar({
           })
         )}
       </div>
+      </>
+      )}
 
-      {privateTasks.length > 0 && onSelectPrivateTask && (
+      {filter !== 'bots' && privateTasks.length > 0 && onSelectPrivateTask && (
         <>
           <hr className="gb-divider" />
           <div>
@@ -383,20 +463,22 @@ export function LeftSidebar({
 
       <div style={{ flex: 1 }} />
 
-      <button
-        type="button"
-        className="gb-settings-btn"
-        onClick={onOpenSettings}
-        aria-label="Open Settings"
-      >
-        <Settings
-          size={ICON_SIZE.md}
-          strokeWidth={ICON_STROKE}
-          aria-hidden="true"
-          style={{ color: 'var(--gb-muted)', flexShrink: 0 }}
-        />
-        <span>Settings</span>
-      </button>
+      {showSettingsButton && (
+        <button
+          type="button"
+          className="gb-settings-btn"
+          onClick={onOpenSettings}
+          aria-label="Open Settings"
+        >
+          <Settings
+            size={ICON_SIZE.md}
+            strokeWidth={ICON_STROKE}
+            aria-hidden="true"
+            style={{ color: 'var(--gb-muted)', flexShrink: 0 }}
+          />
+          <span>Settings</span>
+        </button>
+      )}
     </aside>
   )
 }

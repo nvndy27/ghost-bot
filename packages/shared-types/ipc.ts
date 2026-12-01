@@ -366,7 +366,7 @@ export const AppearanceSettingsSchema = z.object({
   leftWidth: z.number().min(180).max(380).default(240),
   rightWidth: z.number().min(220).max(420).default(285),
   leftCollapsed: z.boolean().default(false),
-  rightCollapsed: z.boolean().default(false),
+  rightCollapsed: z.boolean().default(true),
   workspaceTab: WorkspaceTabIdSchema.default('overview'),
 })
 

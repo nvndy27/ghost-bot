@@ -1,25 +1,19 @@
-import type { TeamRecordDto, WorkspaceTabId } from '@ghost-bot/shared-types/ipc'
-import { Activity, RefreshCw } from 'lucide-react'
+import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import { Activity, PanelRight, RefreshCw } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { WorkspacePanelShell, type WorkspaceFilesLayout } from './WorkspacePanelShell.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export interface TeamRightPanelProps {
   width: number
-  filesLayout?: WorkspaceFilesLayout
   team: TeamRecordDto
   bots: WorkspaceBot[]
   activeRun: Record<string, unknown> | null
   tasks: Array<Record<string, unknown>>
   diagnostics: Record<string, unknown> | null
   aggregateUsage: Record<string, unknown> | null
-  isMockMode: boolean
   onRefresh: () => void
   onCollapse: () => void
-  visible?: boolean
-  activeTab: WorkspaceTabId
-  onTabChange: (tab: WorkspaceTabId) => void
 }
 
 function asNumber(value: unknown): number | null {
@@ -32,19 +26,14 @@ function asString(value: unknown, fallback = 'none'): string {
 
 export function TeamRightPanel({
   width,
-  filesLayout,
   team,
   bots,
   activeRun,
   tasks,
   diagnostics,
   aggregateUsage,
-  isMockMode,
   onRefresh,
   onCollapse,
-  visible,
-  activeTab,
-  onTabChange,
 }: TeamRightPanelProps) {
   const botById = new Map(bots.map((b) => [b.id, b]))
 
@@ -185,19 +174,24 @@ export function TeamRightPanel({
   )
 
   return (
-    <WorkspacePanelShell
-      width={width}
-      filesLayout={filesLayout}
-      contextKey={`team:${team.id}`}
-      contextLabel={team.name}
-      contextKind="team"
-      ownerId={team.id}
-      isMockMode={isMockMode}
-      onCollapse={onCollapse}
-      visible={visible}
-      activeTab={activeTab}
-      onTabChange={onTabChange}
-      overviewContent={overview}
-    />
+    <aside
+      className="gb-right-panel gb-context-panel"
+      style={{ width: `${width}px` }}
+      aria-label="Team context panel"
+      data-testid="team-context-panel"
+    >
+      <div className="gb-context-panel-head">
+        <div className="gb-context-panel-title">
+          <strong>Context</strong>
+          <span className="gb-muted">{team.name}</span>
+        </div>
+        <IconButton label="Close context panel" onClick={onCollapse}>
+          <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </IconButton>
+      </div>
+      <div className="gb-context-body">
+        {overview}
+      </div>
+    </aside>
   )
 }

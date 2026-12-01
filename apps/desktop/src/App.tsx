@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
@@ -31,12 +31,10 @@ import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { ComputerUseLiveViewerModal } from './components/ComputerUseLiveViewerModal.tsx'
-import { ScopedTerminalModal } from './components/ScopedTerminalModal.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
 import { LeftSidebar, orderSidebarItems } from './components/LeftSidebar.tsx'
 import { PrivateTaskChatView } from './components/PrivateTaskChatView.tsx'
 import { MessageList } from './components/MessageList.tsx'
-import type { WorkspaceDraftSelection } from './components/workspace/workspaceDiscoveryClient.ts'
 import { RightPanel } from './components/RightPanel.tsx'
 import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
@@ -144,17 +142,22 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
 export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
 export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
 
-export function App({ settingsRequest, panelRequest, chatVisible = true }: {
-  settingsRequest?: { section: WorkspaceSettingsSection }
+export function App({
+  settingsRequest,
+  panelRequest,
+  chatVisible: _chatVisible = true,
+  inDesktopShell = false,
+  onOpenTerminal,
+}: {
+  settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
   chatVisible?: boolean
+  inDesktopShell?: boolean
+  onOpenTerminal?: () => void
 } = {}) {
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
-  const [terminalOpen, setTerminalOpen] = useState(false)
-  const [filesWorkspaceWidth, setFilesWorkspaceWidth] = useState<number>()
-  const [filesWorkspaceExpanded, setFilesWorkspaceExpanded] = useState(false)
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     if (hasBridge) return DEFAULT_APP_SETTINGS
@@ -184,7 +187,9 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
   const [diffApproval, setDiffApproval] = useState<PendingApproval | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false)
-  const [settingsInitialSection, setSettingsInitialSection] = useState<WorkspaceSettingsSection | 'routines'>('appearance')
+  const [settingsInitialSection, setSettingsInitialSection] = useState<
+    WorkspaceSettingsSection | 'routines' | 'memory' | 'knowledge'
+  >('appearance')
   const [routines, setRoutines] = useState<RoutineRecordDto[]>([])
   const [unreadRoutineNotifications, setUnreadRoutineNotifications] = useState(0)
   const [botEditor, setBotEditor] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
@@ -239,33 +244,14 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
   const draftKey = activeSessionId ? `session:${activeSessionId}` : `bot:${activeBotId ?? ''}`
   const draft = drafts[draftKey] ?? ''
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
-  const draftContext = useMemo(() => ({ activeBotId, activeSessionId, activeTeamId, activePrivateTaskId, updatedAt: activeBot?.updatedAt }),
-    [activeBotId, activeSessionId, activeTeamId, activePrivateTaskId, activeBot?.updatedAt])
-  const draftContextRef = useRef(draftContext)
-  draftContextRef.current = draftContext
-
-  const addSelectionToDraft = async (selection: WorkspaceDraftSelection) => {
-    const bridge = window.ghostBot
-    if (!bridge || activeTeamId || activePrivateTaskId || !activeSessionId || selection.botId !== activeBotId ||
-        draftContextRef.current !== draftContext || !selection.text.trim() ||
-        new TextEncoder().encode(selection.text).length > 16 * 1024) {
-      throw new Error('The selection is unavailable for this conversation')
-    }
-    const grant = await bridge.resolveWorkspaceContext({ botId: selection.botId })
-    if (draftContextRef.current !== draftContext ||
-        !grant.authorized || grant.workspaceId !== selection.workspaceId ||
-        grant.authGeneration !== selection.authGeneration) {
-      throw new Error('The workspace or conversation changed; select the text again')
-    }
-    setDrafts((previous) => {
-      const existing = previous[draftKey] ?? ''
-      return { ...previous, [draftKey]: existing ? `${existing}\n\n${selection.text}` : selection.text }
-    })
-  }
   const activeBotIdRef = useRef<string | null>(activeBotId)
   const activeSessionIdRef = useRef<string | null>(activeSessionId)
+  const activeTeamIdRef = useRef<string | null>(activeTeamId)
+  const activePrivateTaskIdRef = useRef<string | null>(activePrivateTaskId)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
+  activeTeamIdRef.current = activeTeamId
+  activePrivateTaskIdRef.current = activePrivateTaskId
   const activeSessionRun = activeSessionId ? (activeRunBySession[activeSessionId] ?? null) : null
   const activeSessionInspection = activeSessionId
     ? (inspectionBySession[activeSessionId] ?? null)
@@ -558,8 +544,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
           stopPollingRun(run.id)
           await refreshSessionMessages(sessionId, latestRun)
           const isCurrentlyViewed =
-            !draftContextRef.current.activeTeamId &&
-            !draftContextRef.current.activePrivateTaskId &&
+            !activeTeamIdRef.current &&
+            !activePrivateTaskIdRef.current &&
             activeBotIdRef.current === botId &&
             activeSessionIdRef.current === sessionId
           if (isCurrentlyViewed) {
@@ -704,35 +690,16 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
     })
   }
 
-  const filesWorkspace = !activePrivateTaskId && prefs.workspaceTab === 'files'
-  const occupiedLeft = prefs.leftCollapsed ? 0 : prefs.leftWidth + 4
-  const filesMaxWidth = `calc(100% - ${occupiedLeft + 4}px - min(28vw, 300px))`
-  const preferredFilesWidth = filesWorkspaceWidth === undefined ? '52%' : `${filesWorkspaceWidth}px`
-  const filesLayout = {
-    width: filesWorkspaceExpanded ? filesMaxWidth : `min(${preferredFilesWidth}, ${filesMaxWidth})`,
-    expanded: filesWorkspaceExpanded,
-    setExpanded: setFilesWorkspaceExpanded,
-  }
-
-  const resizeFilesWorkspace = (width: number) => {
-    setFilesWorkspaceExpanded(false)
-    setFilesWorkspaceWidth(Math.max(240, width))
-  }
-
   const startResize =
     (side: 'left' | 'right') => (e: ReactMouseEvent<HTMLDivElement>) => {
       e.preventDefault()
       const startX = e.clientX
-      const startWidth = side === 'left' ? prefs.leftWidth
-        : filesWorkspace ? e.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? prefs.rightWidth
-        : prefs.rightWidth
+      const startWidth = side === 'left' ? prefs.leftWidth : prefs.rightWidth
 
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX
         if (side === 'left') {
           updateAppearance({ leftWidth: Math.min(360, Math.max(180, startWidth + delta)) })
-        } else if (filesWorkspace) {
-          resizeFilesWorkspace(startWidth - delta)
         } else {
           updateAppearance({ rightWidth: Math.min(420, Math.max(220, startWidth - delta)) })
         }
@@ -752,9 +719,6 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
       const step = e.key === 'ArrowRight' ? 16 : -16
       if (side === 'left') {
         updateAppearance({ leftWidth: Math.min(360, Math.max(180, prefs.leftWidth + step)) })
-      } else if (filesWorkspace) {
-        const width = e.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? prefs.rightWidth
-        resizeFilesWorkspace(width - step)
       } else {
         updateAppearance({ rightWidth: Math.min(420, Math.max(220, prefs.rightWidth - step)) })
       }
@@ -1637,7 +1601,7 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
   }, [panelRequest])
 
   return (
-    <div className={filesWorkspace && !prefs.rightCollapsed ? 'gb-shell gb-shell--chat-files' : 'gb-shell'}>
+    <div className="gb-shell">
       {!prefs.leftCollapsed && (
         <>
           <LeftSidebar
@@ -1670,6 +1634,7 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
             isMockMode={isMockMode}
+            showSettingsButton={!inDesktopShell}
           />
           <div
             className="gb-resize-handle"
@@ -1745,6 +1710,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
               leftCollapsed={prefs.leftCollapsed}
               rightCollapsed={prefs.rightCollapsed}
               isMockMode={isMockMode}
+              isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
+              runtimeSnapshot={runtimeSnapshot}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
@@ -1754,6 +1721,8 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
               }
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
+              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
+              onEffortChange={(effort) => updateActiveBotInline({ effort })}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
               onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
@@ -1887,11 +1856,12 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
               onDraftChange={setDraft}
-              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
-              onEffortChange={(effort) => updateActiveBotInline({ effort })}
               onPermissionChange={(permission: PermissionMode) =>
                 updateActiveBotInline({ permission })
               }
+              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
+              onOpenTerminal={onOpenTerminal}
               onSend={() => handleSendMock()}
               onStop={handleStopStream}
             />
@@ -1915,20 +1885,20 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
         )}
       </main>
 
-      {(!prefs.rightCollapsed || filesWorkspace) && (
-        <div className="gb-workspace-slot" hidden={prefs.rightCollapsed}>
+      {!prefs.rightCollapsed && (
+        <div className="gb-workspace-slot">
           <div
             className="gb-resize-handle"
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize right workspace panel"
+            aria-label="Resize right context panel"
             tabIndex={0}
             onMouseDown={startResize('right')}
             onKeyDown={handleResizeKeyDown('right')}
           />
           {activePrivateTaskId ? (
             <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-              <IconButton label="Collapse workspace panel" onClick={() => updateAppearance({ rightCollapsed: true })}>
+              <IconButton label="Collapse context panel" onClick={() => updateAppearance({ rightCollapsed: true })}>
                 <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
               </IconButton>
               <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
@@ -1936,10 +1906,6 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
           ) : activeTeam ? (
             <TeamRightPanel
               key={activeTeam.id}
-              visible={chatVisible && !prefs.rightCollapsed}
-              filesLayout={filesLayout}
-              activeTab={prefs.workspaceTab}
-              onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
               team={activeTeam}
               bots={bots}
@@ -1947,21 +1913,16 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
               tasks={teamTasks}
               diagnostics={teamDiagnostics}
               aggregateUsage={teamAggregateUsage}
-              isMockMode={isMockMode}
               onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
               onCollapse={() => updateAppearance({ rightCollapsed: true })}
             />
           ) : (
             <RightPanel
-              onAddSelectionToDraft={activeSessionId ? addSelectionToDraft : undefined}
               key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
-              visible={chatVisible && !prefs.rightCollapsed}
-              filesLayout={filesLayout}
-              activeTab={prefs.workspaceTab}
-              onTabChange={(workspaceTab) => updateAppearance({ workspaceTab })}
               width={prefs.rightWidth}
               bot={activeBot}
               activeTasks={latestTools}
+              messages={activeMessages}
               runtimeSnapshot={runtimeSnapshot}
               isMockMode={isMockMode}
               routines={hasBridge ? routines : undefined}
@@ -1974,15 +1935,16 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
                     }
                   : undefined
               }
-              onOpenComputerUse={
-                hasBridge
-                  ? () => {
-                      setLiveViewerSessionId(null)
-                      setLiveViewerOpen(true)
-                    }
-                  : undefined
-              }
-              onOpenTerminal={hasBridge ? () => setTerminalOpen(true) : undefined}
+              onOpenMemorySettings={() => {
+                setSettingsInitialSection('memory')
+                setSettingsOpen(true)
+              }}
+              onOpenKnowledgeSettings={() => {
+                setSettingsInitialSection('knowledge')
+                setSettingsOpen(true)
+              }}
+              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenTerminal={onOpenTerminal}
               onRefreshUsage={() => void handleRefreshRuntime()}
               onReconnectRuntime={() => void handleReconnectRuntime()}
               onCollapse={() => updateAppearance({ rightCollapsed: true })}
@@ -2021,12 +1983,6 @@ export function App({ settingsRequest, panelRequest, chatVisible = true }: {
         open={liveViewerOpen}
         initialSessionId={liveViewerSessionId}
         onClose={() => setLiveViewerOpen(false)}
-      />
-      <ScopedTerminalModal
-        open={terminalOpen}
-        bots={bots}
-        activeBotId={activeBotId}
-        onClose={() => setTerminalOpen(false)}
       />
       <BotEditorModal
         open={botEditor.open}

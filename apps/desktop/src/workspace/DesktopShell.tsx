@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Minus, Square, Copy, X, PanelLeft } from 'lucide-react'
-import { App, type WorkspaceSettingsSection, type WorkspaceChatPanel } from '../App.tsx'
+import { Minus, Square, Copy, X, PanelLeft, Settings } from 'lucide-react'
+import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import logo from './ghost-bot-logo.svg'
 import { PixelGhost, Workspace } from './Workspace.tsx'
 import './workspace.css'
@@ -24,8 +24,7 @@ export function DesktopShell() {
 
   const [maximized, setMaximized] = useState(false)
   const [windowError, setWindowError] = useState('')
-  const [settingsRequest, setSettings] = useState<{ section: WorkspaceSettingsSection }>()
-  const [panelRequest, setPanel] = useState<{ tab: WorkspaceChatPanel }>()
+  const [settingsRequest, setSettings] = useState<{ section: WorkspaceSettingsSection; nonce: number }>()
   const bridge = window.ghostBot
   useEffect(() => {
     if (!bridge) return
@@ -50,31 +49,80 @@ export function DesktopShell() {
   }
   if (!bridge || !bridge.listWorkspaceRuntimes) return <App />
 
-  return <div className="wt-desktop">
-    <header className="wt-top">
-      <span className="wt-brand"><img src={logo} width="22" height="22" alt="" />Ghost Bot</span>
-      <div className="wt-mode" aria-label="Application mode">
-        <button aria-pressed={mode === 'chat'} onClick={() => choose('chat')}>Chat</button>
-        <button aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}><PixelGhost />Terminal</button>
+  const windowControls = (
+    <div className="wt-window" aria-label="Window controls">
+      {windowError && <span role="status">{windowError}</span>}
+      <button className="wt-icon" title="Minimize window" aria-label="Minimize window" onClick={() => windowAction('minimize')}><Minus size={15} /></button>
+      <button className="wt-icon" title={maximized ? 'Restore window' : 'Maximize window'}
+        aria-label={maximized ? 'Restore window' : 'Maximize window'} onClick={() => windowAction('toggle-maximize')}>
+        {maximized ? <Copy size={13} /> : <Square size={13} />}</button>
+      <button className="wt-icon wt-close-window" title="Close window" aria-label="Close window" onClick={() => windowAction('close')}><X size={16} /></button>
+    </div>
+  )
+
+  return <div className="wt-desktop" data-workspace-mode={mode}>
+    <nav className="wt-nav-rail" aria-label="Global navigation">
+      <div className="wt-nav-rail-top">
+        <button
+          type="button"
+          className="wt-nav-btn"
+          aria-label="Ghost Chat"
+          title="Ghost Chat"
+          aria-pressed={mode === 'chat'}
+          onClick={() => choose('chat')}
+        >
+          <img src={logo} width="24" height="24" alt="" />
+        </button>
+        <button
+          type="button"
+          className="wt-nav-btn wt-nav-btn--terminal"
+          aria-label="Ghost Terminal"
+          title="Ghost Terminal"
+          aria-pressed={mode === 'terminal'}
+          onClick={() => choose('terminal')}
+        >
+          <PixelGhost />
+        </button>
       </div>
-      {mode === 'terminal' && <button className="wt-icon wt-projects-toggle"
-        aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
-        aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
-        onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>}
-      {mode === 'terminal' && window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
-      {mode === 'terminal' && project && <span className="wt-crumb" title={project}>{project}</span>}
-      <div className="wt-window" aria-label="Window controls">
-        {windowError && <span role="status">{windowError}</span>}
-        <button className="wt-icon" title="Minimize window" aria-label="Minimize window" onClick={() => windowAction('minimize')}><Minus size={15} /></button>
-        <button className="wt-icon" title={maximized ? 'Restore window' : 'Maximize window'}
-          aria-label={maximized ? 'Restore window' : 'Maximize window'} onClick={() => windowAction('toggle-maximize')}>
-          {maximized ? <Copy size={13} /> : <Square size={13} />}</button>
-        <button className="wt-icon wt-close-window" title="Close window" aria-label="Close window" onClick={() => windowAction('close')}><X size={16} /></button>
+      <div className="wt-nav-rail-bottom">
+        <button
+          type="button"
+          className="wt-nav-btn"
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => setSettings({ section: 'appearance', nonce: Date.now() })}
+        >
+          <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
       </div>
-    </header>
-    <div className="wt-chat" hidden={mode !== 'chat'}><App chatVisible={mode === 'chat'} settingsRequest={settingsRequest} panelRequest={panelRequest} /></div>
-    <Workspace bridge={bridge} fixture={window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
-      sidebarCollapsed={sidebarCollapsed}
-      openSettings={section => setSettings({ section })} openChatPanel={tab => { setPanel({ tab }); choose('chat') }} />
+    </nav>
+    <div className="wt-stage">
+      {mode === 'terminal' ? (
+        <header className="wt-top">
+          <button className="wt-icon wt-projects-toggle"
+            aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
+            aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
+            onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
+          {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
+          {project && <span className="wt-crumb" title={project}>{project}</span>}
+          {windowControls}
+        </header>
+      ) : (
+        <div className="wt-chat-window-bar">
+          {windowControls}
+        </div>
+      )}
+      <div className="wt-chat" hidden={mode !== 'chat'}>
+        <App
+          chatVisible={mode === 'chat'}
+          settingsRequest={settingsRequest}
+          inDesktopShell={true}
+          onOpenTerminal={() => choose('terminal')}
+        />
+      </div>
+      <Workspace bridge={bridge} fixture={window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
+        sidebarCollapsed={sidebarCollapsed}
+        openSettings={section => setSettings({ section, nonce: Date.now() })} />
+    </div>
   </div>
 }

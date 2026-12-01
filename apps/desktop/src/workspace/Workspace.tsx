@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ChevronDown, ChevronRight, Folder, GitBranch, Plus, Settings, TerminalSquare } from 'lucide-react'
-import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
+import { ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, TerminalSquare } from 'lucide-react'
+import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, ProjectTarget, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
-import type { WorkspaceChatPanel, WorkspaceSettingsSection } from '../App.tsx'
+import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
+import { WorkspaceFilesTab } from '../components/workspace/WorkspaceFilesTab.tsx'
 import { ActivityMascot } from './ActivityMascot.tsx'
 import { projectsChanged, trustLabel } from './ProjectSettings.tsx'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
@@ -20,7 +21,7 @@ import kimi from './runtime/kimi.svg'
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
 const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
-const tabs = ['Terminal', 'Overview', 'Files', 'Changes', 'Browser', 'Output'] as const
+const tabs = ['Terminal', 'Overview', 'Changes'] as const
 type Tab = typeof tabs[number]
 const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
@@ -96,18 +97,21 @@ function GitChanges({ bridge, target }: { bridge: GhostBotBridge; target: Projec
     {status.truncated && <p>Git status is truncated.</p>}</>
 }
 
-export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, openChatPanel, onIdentity }: {
+export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, onIdentity }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   visible: boolean
   sidebarCollapsed: boolean
   openSettings: (section: WorkspaceSettingsSection) => void
-  openChatPanel: (panel: WorkspaceChatPanel) => void
+  openChatPanel?: (panel: unknown) => void
   onIdentity: (name: string) => void
 }) {
   const [projects, setProjects] = useState<ProjectEntry[]>()
   const [projectId, setProjectId] = useState<string | null>(null)
   const [inventory, setInventory] = useState<{ projectId: string; value?: WorktreeInventory }>()
+  const [bots, setBots] = useState<BotRecord[]>([])
+  const [filesPanelOpen, setFilesPanelOpen] = useState(false)
+  const [filesPanelWidth, setFilesPanelWidth] = useState(360)
   const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState<Tab>('Terminal')
@@ -152,6 +156,20 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
     document.addEventListener('visibilitychange', update)
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
+  useEffect(() => {
+    if (!visible) return
+    let active = true
+    void bridge.listBots().then(result => {
+      if (active) setBots(result.bots)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [bridge, visible])
+
+  const linkedBot = (project ? bots.find(b => b.workspacePath === project.path) : undefined)
+    ?? bots.find(b => Boolean(b.workspacePath))
+    ?? bots[0]
+    ?? null
+
   const trusted = project?.trust === 'remembered' || project?.trust === 'session'
 
   useEffect(() => { onIdentity(project?.name ?? '') }, [onIdentity, project?.name])
@@ -375,6 +393,16 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
           {project && <button className="wt-icon" aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
         </div>
         <RuntimePicker bridge={bridge} />
+        <button
+          type="button"
+          className="wt-icon"
+          aria-label="Toggle files and editor panel"
+          title="Toggle files & editor panel"
+          aria-pressed={filesPanelOpen}
+          onClick={() => setFilesPanelOpen(value => !value)}
+        >
+          <Files size={15} aria-hidden="true" />
+        </button>
         {fixture && <button className="wt-icon" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
           <TerminalSquare size={16} /><Plus size={11} />
         </button>}
@@ -391,8 +419,9 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
         {project && <button className="wt-trust" onClick={() => openSettings('security')}>{trustLabel[project.trust]}</button>}
       </nav>
       {message && <div className="wt-notice" role="status">{message}</div>}
-      <div id="wt-active-panel" className="wt-content" role="tabpanel" aria-labelledby={'wt-tab-' + tab}>
-        <div className="wt-viewport" ref={area} hidden={tab !== 'Terminal'}>
+      <div id="wt-active-panel" className="wt-content wt-content--split" role="tabpanel" aria-labelledby={'wt-tab-' + tab}>
+        <div className="wt-content-primary">
+          <div className="wt-viewport" ref={area} hidden={tab !== 'Terminal'}>
           {!tree && <div className="wt-empty">
             <TerminalSquare size={24} />
             <h2>{project ? 'No open terminals' : 'Select a project'}</h2>
@@ -440,11 +469,61 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
             }}>Remove registration</button>
           </> : <p>Select a registered project.</p>)}
           {tab === 'Changes' && (target ? <GitChanges key={target.projectId + target.worktreeId} bridge={bridge} target={target} /> : <p>Select an available Git worktree.</p>)}
-          {(tab === 'Files' || tab === 'Browser' || tab === 'Output') && <>
-            <p>Open Chat to access {tab.toLowerCase()} for the active bot or team. Project-scoped {tab.toLowerCase()} are unavailable.</p>
-            <button onClick={() => openChatPanel(tab === 'Files' ? 'files' : tab === 'Browser' ? 'browser' : 'output')}>Open Chat {tab}</button>
-          </>}
         </section>}
+        </div>
+        {filesPanelOpen && (
+          <>
+            <div
+              className="wt-files-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize files panel"
+              tabIndex={0}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                const startX = event.clientX
+                const startWidth = filesPanelWidth
+                const onMove = (ev: globalThis.PointerEvent) => {
+                  const delta = startX - ev.clientX
+                  setFilesPanelWidth(Math.min(720, Math.max(240, startWidth + delta)))
+                }
+                const onUp = () => {
+                  window.removeEventListener('pointermove', onMove)
+                  window.removeEventListener('pointerup', onUp)
+                }
+                window.addEventListener('pointermove', onMove)
+                window.addEventListener('pointerup', onUp)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft') {
+                  event.preventDefault()
+                  setFilesPanelWidth(w => Math.min(720, w + 16))
+                } else if (event.key === 'ArrowRight') {
+                  event.preventDefault()
+                  setFilesPanelWidth(w => Math.max(240, w - 16))
+                }
+              }}
+            />
+            <aside className="wt-files-panel" style={{ width: `${filesPanelWidth}px` }} aria-label="Files and editor">
+              {linkedBot ? (
+                <WorkspaceFilesTab
+                  contextKey={`bot:${linkedBot.id}`}
+                  contextKind="bot"
+                  ownerId={linkedBot.id}
+                  contextLabel={project?.name ?? linkedBot.name}
+                  workspacePath={project?.path ?? linkedBot.workspacePath}
+                  isMockMode={false}
+                  visible={visible && filesPanelOpen}
+                />
+              ) : (
+                <div className="wt-panel">
+                  <h2>Files &amp; Editor</h2>
+                  <p className="gb-muted">Select or link a bot workspace to browse and edit project files here.</p>
+                </div>
+              )}
+            </aside>
+          </>
+        )}
       </div>
     </main>
   </div>

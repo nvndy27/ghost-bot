@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SessionRecord } from '@ghost-bot/shared-types/ipc'
+import type { RuntimeSnapshot, SessionRecord } from '@ghost-bot/shared-types/ipc'
+import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Archive,
   Check,
@@ -9,9 +10,11 @@ import {
   PanelLeft,
   PanelRight,
   Pencil,
+  Plus,
   SquarePen,
   X,
 } from 'lucide-react'
+import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -21,6 +24,8 @@ export interface ChatHeaderProps {
   leftCollapsed: boolean
   rightCollapsed: boolean
   isMockMode: boolean
+  isStreaming?: boolean
+  runtimeSnapshot?: RuntimeSnapshot | null
   sessions?: SessionRecord[]
   activeSessionId?: string | null
   onSelectSession?: (sessionId: string) => void
@@ -28,6 +33,8 @@ export interface ChatHeaderProps {
   onRenameSession?: (sessionId: string, title: string) => Promise<void> | void
   onArchiveSession?: (sessionId: string) => Promise<void> | void
   onMarkSessionRead?: (sessionId: string) => Promise<void> | void
+  onModelChange?: (modelId: string) => void
+  onEffortChange?: (effort: string) => void
   onEditBot: () => void
   onToggleLeft: () => void
   onToggleRight: () => void
@@ -49,6 +56,8 @@ export function ChatHeader({
   leftCollapsed,
   rightCollapsed,
   isMockMode,
+  isStreaming = false,
+  runtimeSnapshot = null,
   sessions,
   activeSessionId,
   onSelectSession,
@@ -56,6 +65,8 @@ export function ChatHeader({
   onRenameSession,
   onArchiveSession,
   onMarkSessionRead,
+  onModelChange,
+  onEffortChange,
   onEditBot,
   onToggleLeft,
   onToggleRight,
@@ -115,6 +126,14 @@ export function ChatHeader({
     }
   }
 
+  const isCodexBot = bot?.runtimeId === 'codex'
+  const availableModels =
+    isMockMode || !isCodexBot ? [...MOCK_MODELS] : (runtimeSnapshot?.models ?? [])
+  const activeModel =
+    availableModels.find((m) => m.id === bot?.modelId) ??
+    availableModels[0] ??
+    { id: bot?.modelId ?? '', label: bot?.modelId ?? '', efforts: ['low', 'medium', 'high'] }
+
   return (
     <header className="gb-chat-header">
       {leftCollapsed && (
@@ -128,18 +147,31 @@ export function ChatHeader({
       )}
       {bot ? (
         <>
-          <BotAvatar
-            config={bot.avatar}
-            status={bot.avatarStatus}
-            size={32}
-            label={`${bot.name} avatar`}
-          />
-          <strong className="gb-chat-header-title">{bot.name}</strong>
-          <span className="gb-badge">
-            {isMockMode ? 'Mock UI' : 'Codex Ready'}
-          </span>
+          <button
+            type="button"
+            className="gb-chat-header-bot"
+            onClick={onEditBot}
+            title={`${bot.name} (${formatProviderLabel(bot.runtimeId)})`}
+          >
+            <BotAvatar
+              config={bot.avatar}
+              status={bot.avatarStatus}
+              size={28}
+              label={`${bot.name} avatar`}
+            />
+            <strong className="gb-chat-header-title">{bot.name}</strong>
+          </button>
+          {onNewChat && (
+            <IconButton
+              label="New conversation"
+              title="New conversation"
+              onClick={onNewChat}
+            >
+              <Plus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </IconButton>
+          )}
           <div style={{ flex: 1 }} />
-          {sessions && sessions.length > 0 && onSelectSession && (
+          {sessions && sessions.length > 1 && onSelectSession && (
             <div className="gb-conv-popover-wrap" ref={wrapRef}>
               <select
                 aria-label="Conversation session"
@@ -332,18 +364,46 @@ export function ChatHeader({
               )}
             </div>
           )}
-          {onNewChat && (
-            <button
-              type="button"
-              onClick={onNewChat}
-              title="New conversation"
-              aria-label="New conversation"
-              className="gb-btn-outline gb-icon-inline"
-              style={{ fontSize: 12, padding: '4px 10px' }}
-            >
-              <SquarePen size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>New chat</span>
-            </button>
+          {onModelChange && onEffortChange && (
+            <div className="gb-header-model-pill" aria-label="Provider model and reasoning">
+              <span className="gb-header-provider-tag">
+                {formatProviderLabel(bot.runtimeId)}
+              </span>
+              <select
+                aria-label="Model"
+                value={bot.modelId}
+                disabled={isStreaming || availableModels.length === 0}
+                onChange={(e) => onModelChange(e.target.value)}
+              >
+                {availableModels.length === 0 ? (
+                  <option value={bot.modelId}>No models discovered</option>
+                ) : (
+                  <>
+                    {!availableModels.some((m) => m.id === bot.modelId) && (
+                      <option value={bot.modelId}>{bot.modelId} (Unavailable)</option>
+                    )}
+                    {availableModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </>
+                )}
+              </select>
+              <span className="gb-header-model-sep" aria-hidden="true">·</span>
+              <select
+                aria-label="Reasoning effort"
+                value={bot.effort}
+                disabled={isStreaming || availableModels.length === 0}
+                onChange={(e) => onEffortChange(e.target.value)}
+              >
+                {activeModel.efforts.map((eff) => (
+                  <option key={eff} value={eff}>
+                    {eff.charAt(0).toUpperCase() + eff.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
           <IconButton
             label="Edit bot"
@@ -360,7 +420,7 @@ export function ChatHeader({
         </>
       )}
       <IconButton
-        label={rightCollapsed ? 'Expand right workspace' : 'Collapse right workspace'}
+        label={rightCollapsed ? 'Open context panel' : 'Close context panel'}
         onClick={onToggleRight}
         active={!rightCollapsed}
         pressed={!rightCollapsed}
