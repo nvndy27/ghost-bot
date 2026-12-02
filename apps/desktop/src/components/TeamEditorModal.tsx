@@ -49,6 +49,7 @@ export function TeamEditorModal({
   onClose,
 }: TeamEditorModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null)
+  const initKeyRef = useRef<string | null>(null)
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [appearance, setAppearance] = useState<TeamAppearance>({ mode: 'auto' })
   const [name, setName] = useState('')
@@ -67,7 +68,14 @@ export function TeamEditorModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initKeyRef.current = null
+      return
+    }
+    const nextInitKey = `${mode}:${initialTeam?.id ?? 'new'}:${initialProjectId ?? ''}`
+    if (initKeyRef.current === nextInitKey) return
+    initKeyRef.current = nextInitKey
+
     setErrorMsg(null)
     setConfirmArchive(false)
     setAvatarBusy(false)
@@ -303,6 +311,7 @@ export function TeamEditorModal({
             <span>Team name</span>
             <input
               type="text"
+              data-autofocus
               className="gb-search-input"
               value={name}
               onChange={(e) => setName(e.target.value)}

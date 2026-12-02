@@ -102,6 +102,7 @@ export function BotEditorModal({
   onClose,
 }: BotEditorModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null)
+  const initKeyRef = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -143,7 +144,14 @@ export function BotEditorModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initKeyRef.current = null
+      return
+    }
+    const nextInitKey = `${mode}:${initialBot?.id ?? 'new'}:${initialProjectId ?? ''}`
+    if (initKeyRef.current === nextInitKey) return
+    initKeyRef.current = nextInitKey
+
     if (window.ghostBot?.getOllamaStatus) {
       void window.ghostBot
         .getOllamaStatus()
@@ -422,6 +430,7 @@ export function BotEditorModal({
                     <span>Bot name *</span>
                     <input
                       type="text"
+                      data-autofocus
                       required
                       maxLength={60}
                       value={name}

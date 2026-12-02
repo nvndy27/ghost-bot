@@ -1,5 +1,9 @@
 # Progress log
 
+## Modal Focus Preservation Fix (v0.2 branch)
+
+**Tested** on `feat/v0.2-workspace-separation` after `480b76d292e9a7eaae9f8f4ebc88d795ee2cb570`. Fixed the focus-stealing regression where typing one character in `Bot name *` inside `BotEditorModal` triggered `useModalDialog`'s `useEffect([open, containerRef, onClose])` via un-memoized `attemptClose`, pulling focus back onto `Close bot editor`. Updated `apps/desktop/src/hooks/useModalDialog.ts` to track `onClose` via `useRef`, honor `[data-autofocus]` when `container` does not yet contain focus, and only run open/close focus effects on `[open, containerRef]`. Added `initKeyRef` guards in `apps/desktop/src/components/BotEditorModal.tsx` and `apps/desktop/src/components/TeamEditorModal.tsx` so parent background updates do not reset form fields mid-edit.
+
 ## Desktop Settings Complete Redesign (v0.2 branch)
 
 **Tested** on `feat/v0.2-workspace-separation` (following `8c989fac01c55addd9b1a0c6a86e75dca0be06d4`). Rebuilt the Settings dialog into a compact ChatGPT-like 6-section layout (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`) with segmented sub-tabs (`Connections | Usage | Models`, `Memory | Knowledge | Privacy`, `MCP & Skills | Routines | Browser | Terminal`), extracting `apps/desktop/src/components/SettingsAccountsSection.tsx` for primary subscription/quota status (`5h` and `Weekly`) plus single-line collapsible accordions for optional API/local runtimes. Fixed `.gb-setting-row` checkbox collapsing, styled row toggles as crisp pill switches, unified embedded settings controls (`McpSettingsSection`, `KnowledgeSettingsSection`, `MemorySettingsSection`, `RoutinesSettingsSection`, `ComputerUseSettingsSection`, `ProjectSettings`) under `apps/desktop/src/styles/tokens.css`, and preserved all `App.tsx` `initialSection` deep-link routes and existing security/consent gates.
