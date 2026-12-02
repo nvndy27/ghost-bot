@@ -42,6 +42,7 @@ export interface ChatComposerProps {
   onCompactSession?: () => void
   onNewChat?: () => void
   onOpenBotSettings?: () => void
+  onOpenAccountsSettings?: () => void
   onOpenContextPanel?: () => void
   onOpenTerminal?: () => void
   onSend: () => void
@@ -89,6 +90,7 @@ export function ChatComposer({
   onCompactSession,
   onNewChat,
   onOpenBotSettings,
+  onOpenAccountsSettings,
   onOpenContextPanel,
   onOpenTerminal,
   onSend,
@@ -607,14 +609,25 @@ export function ChatComposer({
             </div>
 
             <div className="gb-composer-inline-controls">
-              {(!isMockMode || !providerReady) && (
-                <small
-                  className="gb-muted"
-                  style={{ fontSize: '11.5px' }}
-                  title={providerEntry.detail}
-                >
-                  {providerEntry.statusText}
-                </small>
+              {!isMockMode && !providerReady && (
+                onOpenAccountsSettings ? (
+                  <button
+                    type="button"
+                    className="gb-composer-status-btn"
+                    title={`${providerEntry.detail} — Click to open Accounts & Providers`}
+                    onClick={onOpenAccountsSettings}
+                  >
+                    {providerEntry.statusText}
+                  </button>
+                ) : (
+                  <small
+                    className="gb-muted"
+                    style={{ fontSize: '11.5px' }}
+                    title={providerEntry.detail}
+                  >
+                    {providerEntry.statusText}
+                  </small>
+                )
               )}
               <div className="gb-composer-select-wrap" title="Local execution permission mode">
                 <ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />

@@ -32,7 +32,7 @@ const INITIAL_BOTS: readonly SeedBotDef[] = [
     runtimeId: 'mock-offline',
     modelId: 'gpt-6.2-mock',
     effort: 'medium',
-    workspacePath: '~/Projects/ghost-bot',
+    workspacePath: '~',
     permissionMode: 'ask-approval',
   },
   {
@@ -51,7 +51,7 @@ const INITIAL_BOTS: readonly SeedBotDef[] = [
     runtimeId: 'mock-offline',
     modelId: 'codex-mock',
     effort: 'medium',
-    workspacePath: '~/Projects/ghost-bot',
+    workspacePath: '~',
     permissionMode: 'ask-approval',
   },
   {
@@ -70,7 +70,7 @@ const INITIAL_BOTS: readonly SeedBotDef[] = [
     runtimeId: 'mock-offline',
     modelId: 'gpt-6.2-mock',
     effort: 'high',
-    workspacePath: '~/Projects/ghost-bot',
+    workspacePath: '~',
     permissionMode: 'read-only',
   },
 ]

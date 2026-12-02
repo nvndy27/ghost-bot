@@ -845,6 +845,23 @@ hr.gb-divider {
   background: rgba(217, 119, 6, 0.12);
 }
 
+.gb-composer-status-btn {
+  padding: 2px 7px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
+  background: transparent;
+  color: var(--gb-muted);
+  font-size: 11.5px;
+  line-height: 1;
+}
+
+.gb-composer-status-btn:hover:not(:disabled) {
+  color: var(--gb-text);
+  background: var(--gb-surface-hover);
+  border-color: var(--gb-border);
+}
+
 .gb-send-btn {
   width: 32px;
   height: 32px;

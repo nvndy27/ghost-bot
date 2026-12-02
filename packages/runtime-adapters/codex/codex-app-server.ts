@@ -74,6 +74,8 @@ interface PendingApproval {
 }
 
 function defaultProfileDir(): string {
+  const explicit = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
+  if (explicit) return explicit
   const xdg = process.env.XDG_CONFIG_HOME
   const base = xdg && xdg.trim() ? xdg : join(homedir(), '.config')
   return join(base, 'ghost-bot', 'codex-profile')

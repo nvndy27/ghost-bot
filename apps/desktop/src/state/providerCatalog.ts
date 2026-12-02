@@ -116,7 +116,10 @@ export function resolveProviderEntry(
             ? 'Sign-in required'
             : 'Unavailable',
         detail: runtimeSnapshot?.detail ?? 'Codex App Server status unknown',
-        models: runtimeSnapshot?.models ?? [],
+        models: (runtimeSnapshot?.models ?? []).map((m) => ({
+          ...m,
+          efforts: m.efforts.filter((e) => e === 'low' || e === 'medium' || e === 'high'),
+        })),
         allowedPermissions:
           runtimeSnapshot?.verifiedPermissionModes ?? ['read-only', 'ask-approval', 'workspace'],
       }

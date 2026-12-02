@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
-import { resolve } from 'node:path'
 import type {
   AgentRuntime,
   ConversationHistoryTurn,
@@ -8,6 +6,7 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
 import type { KnowledgeService, PreparedExecutionKnowledgeContext } from '../knowledge/service.ts'
@@ -582,6 +581,18 @@ export class RunOrchestrator {
     }
   }
 
+  private async requireExecutionWorkspace(rawPath: string): Promise<string> {
+    try {
+      return await validateAndCanonicalizeWorkspace(rawPath)
+    } catch {
+      throw new DaemonError(
+        'INVALID_WORKSPACE',
+        `Bot workspace path "${rawPath}" is missing or not a directory`,
+        { statusCode: 400 },
+      )
+    }
+  }
+
   async startRun(input: StartRunInput, team?: OfflineTeamDispatch): Promise<StartRunResult> {
     if (this.stopping) {
       throw new DaemonError('DAEMON_STOPPING', 'Daemon is shutting down', {
@@ -721,20 +732,7 @@ export class RunOrchestrator {
         )
       }
 
-      let canonicalWorkspace = ''
-      try {
-        canonicalWorkspace = await realpath(resolve(preBot.workspace_path))
-        const st = await stat(canonicalWorkspace)
-        if (!st.isDirectory()) {
-          throw new Error('Not a directory')
-        }
-      } catch {
-        throw new DaemonError(
-          'INVALID_WORKSPACE',
-          `Bot workspace path "${preBot.workspace_path}" is missing or not a directory`,
-          { statusCode: 400 },
-        )
-      }
+      const canonicalWorkspace = await this.requireExecutionWorkspace(preBot.workspace_path)
 
       const execInfo = await this.runtimeRegistry.getExecutionAdapter()
       const { adapter, generation, codexVersion, snapshot } = execInfo
@@ -804,20 +802,7 @@ export class RunOrchestrator {
           { statusCode: 409 },
         )
       }
-      let canonicalWorkspace = ''
-      try {
-        canonicalWorkspace = await realpath(resolve(preBot.workspace_path))
-        const st = await stat(canonicalWorkspace)
-        if (!st.isDirectory()) {
-          throw new Error('Not a directory')
-        }
-      } catch {
-        throw new DaemonError(
-          'INVALID_WORKSPACE',
-          `Bot workspace path "${preBot.workspace_path}" is missing or not a directory`,
-          { statusCode: 400 },
-        )
-      }
+      const canonicalWorkspace = await this.requireExecutionWorkspace(preBot.workspace_path)
       if (!this.runtimeRegistry || !this.getProviderPolicyInput) {
         throw new DaemonError(
           'LIVE_INFERENCE_DISABLED',

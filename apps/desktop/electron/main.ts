@@ -4,7 +4,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmod, constants as fsConstants, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -310,6 +310,13 @@ function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
   )
 }
 
+const hostHome = process.env.HOME?.trim() || homedir()
+const hostXdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
+const hostCodexHome = process.env.CODEX_HOME?.trim()
+const hostCodexProfileDir = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
+const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
+const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
+
 async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
   const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
   runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
@@ -321,6 +328,16 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     ? join(process.resourcesPath, 'daemon', 'daemon.mjs')
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
+
+  const runtimeMode = fixtureRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const secretStoreMode =
+    fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
+      ? 'unavailable'
+      : hostSecretStoreMode
+  const codexProfileDir =
+    hostCodexProfileDir ||
+    hostCodexHome ||
+    join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
 
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
@@ -337,8 +354,14 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       ELECTRON_RUN_AS_NODE: '1',
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
-      GHOST_BOT_RUNTIME_MODE: 'mock',
-      GHOST_SECRET_STORE_MODE: 'unavailable',
+      GHOST_BOT_RUNTIME_MODE: runtimeMode,
+      ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
+      ...(runtimeMode === 'codex'
+        ? {
+            GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
+            GHOST_BOT_HOST_HOME: hostHome,
+          }
+        : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
       ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),

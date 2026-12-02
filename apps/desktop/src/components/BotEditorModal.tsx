@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
 import type { AvatarConfig, AvatarEyeStyle, PresetAvatarConfig } from '@ghost-bot/avatar/presets'
-import type { CreateBotInput, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
+import type { CreateBotInput, RuntimeSnapshot, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { X } from 'lucide-react'
 import { MOCK_MODELS } from '../data/mockWorkspace.ts'
@@ -36,6 +36,8 @@ export interface BotEditorModalProps {
   initialBot: WorkspaceBot | null
   projects?: ProjectEntry[]
   initialProjectId?: string | null
+  isMockMode?: boolean
+  runtimeSnapshot?: RuntimeSnapshot | null
   canPickWorkspace: boolean
   canImportSvg: boolean
   onSaveCreate: (input: CreateBotInput) => Promise<void>
@@ -87,6 +89,8 @@ export function BotEditorModal({
   initialBot,
   projects = [],
   initialProjectId = null,
+  isMockMode = false,
+  runtimeSnapshot = null,
   canPickWorkspace,
   canImportSvg,
   onSaveCreate,
@@ -189,10 +193,15 @@ export function BotEditorModal({
       const targetProject = initialProjectId
         ? projects.find((p) => p.projectId === initialProjectId)
         : undefined
+      const preferCodex =
+        !isMockMode &&
+        runtimeSnapshot?.runtimeMode === 'codex' &&
+        runtimeSnapshot.models.length > 0
       setName('')
       setDescription('')
       setInstructions('')
-      setModelId(MOCK_MODELS[0].id)
+      setRuntimeId(preferCodex ? 'codex' : 'mock-offline')
+      setModelId(preferCodex ? runtimeSnapshot.models[0].id : MOCK_MODELS[0].id)
       setEffort('medium')
       setPermission('ask-approval')
       setProjectId(targetProject?.projectId ?? null)
@@ -683,7 +692,14 @@ export function BotEditorModal({
                     | 'openrouter'
                   setDirty(true)
                   setRuntimeId(next)
-                  if (next === 'ollama') {
+                  if (next === 'codex') {
+                    if (
+                      runtimeSnapshot?.models.length &&
+                      !runtimeSnapshot.models.some((m) => m.id === modelId)
+                    ) {
+                      setModelId(runtimeSnapshot.models[0].id)
+                    }
+                  } else if (next === 'ollama') {
                     setPermission('read-only')
                     if (ollamaStatus && ollamaStatus.models.length > 0) {
                       setModelId(ollamaStatus.models[0].id)
@@ -739,7 +755,19 @@ export function BotEditorModal({
                   setModelId(e.target.value)
                 }}
               >
-                {runtimeId === 'ollama' ? (
+                {runtimeId === 'codex' ? (
+                  runtimeSnapshot?.runtimeMode === 'codex' && runtimeSnapshot.models.length > 0 ? (
+                    runtimeSnapshot.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={modelId}>
+                      {runtimeSnapshot?.detail ?? 'Connect ChatGPT subscription in Settings'}
+                    </option>
+                  )
+                ) : runtimeId === 'ollama' ? (
                   ollamaStatus && ollamaStatus.models.length > 0 ? (
                     ollamaStatus.models.map((m) => (
                       <option key={m.id} value={m.id}>

@@ -1216,6 +1216,7 @@ export function App({
       const ipcPatch: UpdateBotInput['patch'] = {}
       if (patch.runtimeId !== undefined) ipcPatch.runtimeId = patch.runtimeId
       if (patch.modelId !== undefined) ipcPatch.modelId = patch.modelId
+      if (patch.workspacePath !== undefined) ipcPatch.workspacePath = patch.workspacePath
       if (
         patch.effort === 'low' ||
         patch.effort === 'medium' ||
@@ -1244,6 +1245,23 @@ export function App({
     }
   }
 
+  const reconcileBotSessionForRuntime = (botId: string, nextRuntimeId: string) => {
+    const botSessions = sessionsByBot[botId] ?? []
+    const currentId = activeSessionByBot[botId]
+    const current = currentId ? botSessions.find((s) => s.id === currentId) : null
+    if (!current || current.runtimeId === nextRuntimeId) return
+    const matching = botSessions.find((s) => s.runtimeId === nextRuntimeId)
+    setActiveSessionByBot((prev) => {
+      const next = { ...prev }
+      if (matching) {
+        next[botId] = matching.id
+      } else {
+        delete next[botId]
+      }
+      return next
+    })
+  }
+
   const handleInlineProviderChange = (runtimeId: string) => {
     if (!activeBot) return
     const nextEntry = resolveProviderEntry(runtimeId, isMockMode, runtimeSnapshot, providerCatalog)
@@ -1261,6 +1279,8 @@ export function App({
     const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(activeBot.permission)
       ? activeBot.permission
       : (nextEntry.allowedPermissions[0] ?? 'read-only')
+    reconcileBotSessionForRuntime(activeBot.id, runtimeId)
+    setBannerError(null)
     updateActiveBotInline({
       runtimeId,
       modelId: nextModel,
@@ -1302,11 +1322,15 @@ export function App({
       setBots((prev) =>
         prev.map((b) => (b.id === updated.id ? { ...b, ...recordToWorkspaceBot(updated) } : b)),
       )
+      reconcileBotSessionForRuntime(updated.id, updated.runtimeId)
       return
     }
     setBots((prev) =>
       prev.map((b) => (b.id === input.id ? { ...b, ...input.patch } : b)),
     )
+    if (input.patch.runtimeId) {
+      reconcileBotSessionForRuntime(input.id, input.patch.runtimeId)
+    }
   }
 
   const handleDuplicateBot = async (id: string) => {
@@ -2154,9 +2178,30 @@ export function App({
             }}
           >
             <span>{bannerError}</span>
-            <IconButton label="Dismiss error" onClick={() => setBannerError(null)}>
-              <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              {hasBridge &&
+                activeBot &&
+                /workspace path|missing or not a directory/i.test(bannerError) && (
+                  <button
+                    type="button"
+                    className="gb-btn-outline"
+                    style={{ fontSize: '12px', padding: '3px 8px' }}
+                    onClick={() => {
+                      void handlePickWorkspace().then((picked) => {
+                        if (picked) {
+                          updateActiveBotInline({ workspacePath: picked })
+                          setBannerError(null)
+                        }
+                      })
+                    }}
+                  >
+                    Choose workspace
+                  </button>
+                )}
+              <IconButton label="Dismiss error" onClick={() => setBannerError(null)}>
+                <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              </IconButton>
+            </div>
           </div>
         )}
 
@@ -2283,6 +2328,10 @@ export function App({
               onCompactSession={() => void handleCompactSession()}
               onNewChat={() => void handleNewChat()}
               onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenAccountsSettings={() => {
+                setSettingsInitialSection('accounts')
+                setSettingsOpen(true)
+              }}
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
@@ -2403,6 +2452,8 @@ export function App({
         }
         projects={projects}
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
+        isMockMode={isMockMode}
+        runtimeSnapshot={runtimeSnapshot}
         canPickWorkspace={hasBridge}
         canImportSvg={true}
         onSaveCreate={handleCreateBot}

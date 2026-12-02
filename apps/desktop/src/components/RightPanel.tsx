@@ -479,12 +479,35 @@ export function RightPanel({
                 <Plug size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 <span>Connected tools</span>
               </div>
-              {MOCK_TOOLS.map((tool) => (
-                <div key={tool.id} className="gb-kv">
-                  <span>{tool.name}</span>
-                  <span className="gb-muted">{isMockMode ? 'Ready' : tool.note}</span>
-                </div>
-              ))}
+              {isMockMode ? (
+                MOCK_TOOLS.map((tool) => (
+                  <div key={tool.id} className="gb-kv">
+                    <span>{tool.name}</span>
+                    <span className="gb-muted">Ready</span>
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div className="gb-kv">
+                    <span>Workspace</span>
+                    <span className="gb-muted">
+                      {bot?.permission === 'workspace'
+                        ? 'Auto write'
+                        : bot?.permission === 'ask-approval'
+                          ? 'Ask approval'
+                          : 'Read only'}
+                    </span>
+                  </div>
+                  <div className="gb-kv">
+                    <span>Terminal</span>
+                    <span className="gb-muted">Scoped</span>
+                  </div>
+                  <div className="gb-kv">
+                    <span>Native MCP</span>
+                    <span className="gb-muted">Policy gated</span>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="gb-inspector-card">
@@ -503,8 +526,19 @@ export function RightPanel({
                 <>
                   <div className="gb-kv">
                     <span>Status</span>
-                    <span className="gb-muted">{runtimeSnapshot.status}</span>
+                    <span className="gb-muted">
+                      {runtimeSnapshot.status}
+                      {runtimeSnapshot.planType ? ` (${runtimeSnapshot.planType})` : ''}
+                    </span>
                   </div>
+                  {runtimeSnapshot.usageWindows.map((win) => (
+                    <div key={win.label} className="gb-kv">
+                      <span>{win.label}</span>
+                      <span className="gb-muted">
+                        {win.usedPercent !== null ? `${Math.round(win.usedPercent)}% used` : 'Unknown'}
+                      </span>
+                    </div>
+                  ))}
                   {runtimeSnapshot.status !== 'available' && onReconnectRuntime && (
                     <button
                       type="button"

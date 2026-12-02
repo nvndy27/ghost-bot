@@ -96,7 +96,7 @@ function rowToBotRecord(row: AgentRow): BotRecord {
   })
 }
 
-async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string> {
+export async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string> {
   const trimmed = rawPath.trim()
   if (!trimmed || trimmed.includes('\0')) {
     throw new DaemonError('INVALID_WORKSPACE', 'Workspace path is empty or contains NUL bytes', {
@@ -110,11 +110,12 @@ async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string
     })
   }
 
+  const baseHome = process.env.GHOST_BOT_HOST_HOME?.trim() || homedir()
   let expanded = trimmed
   if (trimmed === '~') {
-    expanded = homedir()
+    expanded = baseHome
   } else if (trimmed.startsWith('~/')) {
-    expanded = join(homedir(), trimmed.slice(2))
+    expanded = join(baseHome, trimmed.slice(2))
   } else if (!isAbsolute(trimmed)) {
     throw new DaemonError('INVALID_WORKSPACE', 'Workspace path must be absolute or start with ~/', {
       statusCode: 400,
