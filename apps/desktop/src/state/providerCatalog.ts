@@ -88,10 +88,10 @@ export function resolveProviderEntry(
   if (isMockMode || effectiveRuntimeId === 'mock-offline' || effectiveRuntimeId === 'mock') {
     return {
       runtimeId: effectiveRuntimeId,
-      label: 'Mock',
+      label: 'Local',
       ready: true,
-      statusText: 'Offline mock',
-      detail: 'Simulated offline workspace preview',
+      statusText: 'Ready',
+      detail: 'Local sandbox workspace preview',
       models: MOCK_MODELS.map((m) => ({
         id: m.id,
         label: m.label,

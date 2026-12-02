@@ -3,6 +3,7 @@ import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
   BrainCircuit,
+  ChevronDown,
   FolderGit2,
   Minimize2,
   PanelRight,
@@ -510,17 +511,20 @@ export function ChatComposer({
                     Full Access (Policy Gated)
                   </option>
                 </select>
+                <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
               </div>
             </div>
 
             <div className="gb-composer-inline-controls">
-              <small
-                className="gb-muted"
-                style={{ fontSize: '11.5px' }}
-                title={providerEntry.detail}
-              >
-                {providerEntry.statusText}
-              </small>
+              {(!isMockMode || !providerReady) && (
+                <small
+                  className="gb-muted"
+                  style={{ fontSize: '11.5px' }}
+                  title={providerEntry.detail}
+                >
+                  {providerEntry.statusText}
+                </small>
+              )}
               <ComposerSendButton
                 canSend={canSend}
                 stopping={isStreaming}

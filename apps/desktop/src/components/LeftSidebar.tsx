@@ -13,7 +13,6 @@ import {
   Ellipsis,
   Folder,
   FolderPlus,
-  PanelLeft,
   Pencil,
   Pin,
   PinOff,
@@ -27,7 +26,7 @@ import {
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
-import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 
 export { orderSidebarItems }
 
@@ -54,7 +53,7 @@ export interface LeftSidebarProps {
   teamsLoading?: boolean
   teamsError?: string | null
   searchQuery: string
-  onSearchChange: (value: string) => void
+  onSearchChange?: (value: string) => void
   onSelectBot: (botId: string) => void
   onSelectTeam: (teamId: string) => void
   onSelectPrivateTask?: (task: PrivateTaskChatRecord) => void
@@ -73,7 +72,7 @@ export interface LeftSidebarProps {
   onRenameProject?: (projectId: string, name: string) => Promise<void> | void
   onRemoveProject?: (projectId: string) => Promise<void> | void
   onOpenSettings: () => void
-  onCollapse: () => void
+  onCollapse?: () => void
   isMockMode: boolean
   showSettingsButton?: boolean
 }
@@ -112,11 +111,9 @@ export function LeftSidebar({
   onRenameProject,
   onRemoveProject,
   onOpenSettings,
-  onCollapse,
   showSettingsButton = true,
 }: LeftSidebarProps) {
   const [filter, setFilter] = useState<ConversationFilter>('all')
-  const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
   const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
@@ -127,23 +124,18 @@ export function LeftSidebar({
     teams: boolean
   }>({ projects: false, conversations: false, teams: false })
   const sidebarRef = useRef<HTMLElement | null>(null)
-  const createMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!createMenuOpen && !rowMenu) return
+    if (!rowMenu) return
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null
-      if (createMenuOpen && createMenuRef.current && !createMenuRef.current.contains(target)) {
-        setCreateMenuOpen(false)
-      }
-      if (rowMenu && !target?.closest('[data-row-menu-root="true"]')) {
+      if (!target?.closest('[data-row-menu-root="true"]')) {
         setRowMenu(null)
         setConfirmDangerKey(null)
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setCreateMenuOpen(false)
         setRowMenu(null)
         setConfirmDangerKey(null)
         setRenamingProject(null)
@@ -155,7 +147,7 @@ export function LeftSidebar({
       window.removeEventListener('mousedown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [createMenuOpen, rowMenu])
+  }, [rowMenu])
 
   const pinnedBotSet = new Set(organization?.pinnedBotIds ?? [])
   const pinnedTeamSet = new Set(organization?.pinnedTeamIds ?? [])
@@ -582,74 +574,37 @@ export function LeftSidebar({
       style={{ width: `${width}px` }}
       aria-label="Conversations sidebar"
     >
-      <div className="gb-sidebar-head">
-        <div className="gb-search-wrap" style={{ flex: 1, margin: 0 }}>
+      <div className="gb-sidebar-top-search">
+        <div className="gb-search-wrap" style={{ width: '100%', margin: 0 }}>
           <Search
-            size={ICON_SIZE.sm}
+            size={ICON_SIZE.xs}
             strokeWidth={ICON_STROKE}
             className="gb-search-icon"
             aria-hidden="true"
           />
           <input
             className="gb-search-input"
-            type="search"
+            type="text"
             value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            onChange={(e) => onSearchChange?.(e.target.value)}
             placeholder="Search"
             aria-label="Search conversations"
           />
-        </div>
-        <div className="gb-sidebar-head-actions" ref={createMenuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '2px' }}>
-          <IconButton
-            label="New conversation"
-            onClick={() => setCreateMenuOpen((prev) => !prev)}
-            pressed={createMenuOpen}
-          >
-            <Plus size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-          {createMenuOpen && (
-            <div className="gb-popover-menu" role="menu" aria-label="Create conversation">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setCreateMenuOpen(false)
-                  onCreateBot(null)
-                }}
-              >
-                New personal bot
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setCreateMenuOpen(false)
-                  onCreateTeam(null)
-                }}
-              >
-                New personal team
-              </button>
-              {onAddProject && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false)
-                    onAddProject()
-                  }}
-                >
-                  Add project folder
-                </button>
-              )}
-            </div>
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              className="gb-search-clear-btn"
+              aria-label="Clear search"
+              onClick={() => onSearchChange?.('')}
+            >
+              <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
           )}
-          <IconButton label="Collapse sidebar" onClick={onCollapse} pressed={false}>
-            <PanelLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
         </div>
       </div>
 
-      <div className="gb-conv-filters" role="tablist" aria-label="Conversation filters">
+      <div className="gb-sidebar-body">
+        <div className="gb-conv-filters" role="tablist" aria-label="Conversation filters">
         {(
           [
             { id: 'all', label: 'All' },
@@ -1046,6 +1001,8 @@ export function LeftSidebar({
             })}
           </section>
         )}
+      </div>
+
       </div>
 
       {showSettingsButton && (

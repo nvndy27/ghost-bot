@@ -3,8 +3,8 @@ import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { ChatMessage, MockRoutine, MockTool, WorkspaceBot } from '../types/workspace.ts'
 
 export const MOCK_MODELS = [
-  { id: 'gpt-6.2-mock', label: 'GPT-6.2 (Mock)', efforts: ['low', 'medium', 'high'] },
-  { id: 'codex-mock', label: 'Codex (Mock)', efforts: ['low', 'medium', 'high'] },
+  { id: 'gpt-6.2-mock', label: 'GPT-6.2', efforts: ['low', 'medium', 'high'] },
+  { id: 'codex-mock', label: 'Codex', efforts: ['low', 'medium', 'high'] },
 ] as const
 
 export const MOCK_TEAMS = [

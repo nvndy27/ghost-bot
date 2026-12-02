@@ -156,8 +156,8 @@ export function EmptyConversation({
       style={{
         margin: 'auto',
         textAlign: 'center',
-        maxWidth: '420px',
-        padding: '32px 16px',
+        maxWidth: '600px',
+        padding: '32px 20px',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>

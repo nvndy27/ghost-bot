@@ -19,7 +19,6 @@ import {
   Globe,
   ListTodo,
   Loader2,
-  PanelRight,
   Plug,
   RefreshCw,
   Terminal,
@@ -52,7 +51,7 @@ export interface RightPanelProps {
   onOpenTerminal?: () => void
   onRefreshUsage?: () => void
   onReconnectRuntime?: () => void
-  onCollapse: () => void
+  onCollapse?: () => void
 }
 
 const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof Eye }[] = [
@@ -81,7 +80,6 @@ export function RightPanel({
   onOpenTerminal,
   onRefreshUsage,
   onReconnectRuntime,
-  onCollapse,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('preview')
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
@@ -134,16 +132,6 @@ export function RightPanel({
       aria-label="Preview and browser panel"
       data-testid="chat-context-panel"
     >
-      <div className="gb-context-panel-head">
-        <div className="gb-context-panel-title">
-          <strong>Inspector</strong>
-          {bot && <span className="gb-muted">{bot.name}</span>}
-        </div>
-        <IconButton label="Close context panel" onClick={onCollapse}>
-          <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </IconButton>
-      </div>
-
       <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
         {SECTIONS.map(({ id, label, Icon }) => (
           <button
@@ -481,7 +469,7 @@ export function RightPanel({
               {MOCK_TOOLS.map((tool) => (
                 <div key={tool.id} className="gb-kv">
                   <span>{tool.name}</span>
-                  <span className="gb-muted">{isMockMode ? 'Mock' : tool.note}</span>
+                  <span className="gb-muted">{isMockMode ? 'Ready' : tool.note}</span>
                 </div>
               ))}
             </div>
@@ -517,7 +505,7 @@ export function RightPanel({
                 </>
               ) : (
                 <p className="gb-muted" style={{ fontSize: 12, margin: 0 }}>
-                  {isMockMode ? 'Mock quota preview' : 'Usage unknown'}
+                  {isMockMode ? 'Connect a provider in Settings for live quota' : 'Usage unknown'}
                 </p>
               )}
             </div>

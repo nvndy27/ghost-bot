@@ -188,6 +188,13 @@ export function App({
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const [navHistory, setNavHistory] = useState<{
+    items: Array<{ kind: 'bot' | 'team'; id: string }>
+    index: number
+  }>(() => ({
+    items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
+    index: hasBridge ? -1 : 0,
+  }))
   const [messagesByBot, setMessagesByBot] = useState<Record<string, ChatMessage[]>>(
     () => (hasBridge ? {} : INITIAL_MOCK_MESSAGES),
   )
@@ -344,11 +351,18 @@ export function App({
         setSettings(loadedSettings)
         setRuntimeSnapshot(snap)
         setSidebarOrg(org)
-        setActiveBotId(
+        const initialBotId =
           loadedSettings.general.launchBehavior === 'restore'
             ? (botsRes.activeBotId ?? botsRes.bots[0]?.id ?? null)
-            : (botsRes.bots[0]?.id ?? null),
-        )
+            : (botsRes.bots[0]?.id ?? null)
+        setActiveBotId(initialBotId)
+        if (initialBotId) {
+          setNavHistory((prev) =>
+            prev.items.length === 0
+              ? { items: [{ kind: 'bot', id: initialBotId }], index: 0 }
+              : prev,
+          )
+        }
         setBotsLoaded(true)
         for (const b of botsRes.bots) {
           void listBotConversations(bridge, b.id)
@@ -933,10 +947,21 @@ export function App({
       .catch(() => {})
   }
 
-  const handleSelectTeam = (teamId: string) => {
+  const pushNavHistory = (kind: 'bot' | 'team', id: string) => {
+    setNavHistory((prev) => {
+      const current = prev.items[prev.index]
+      if (current && current.kind === kind && current.id === id) return prev
+      const truncated = prev.items.slice(0, prev.index + 1)
+      const next = [...truncated, { kind, id }].slice(-24)
+      return { items: next, index: next.length - 1 }
+    })
+  }
+
+  const handleSelectTeam = (teamId: string, recordHistory = true) => {
     setActivePrivateTaskId(null)
     clearTeamWorkspaceState()
     setActiveTeamId(teamId)
+    if (recordHistory) pushNavHistory('team', teamId)
     void loadTeamWorkspace(teamId)
   }
 
@@ -1158,11 +1183,12 @@ export function App({
     await loadTeamWorkspace(activeTeam.id, activeTeamRunId)
   }
 
-  const handleSelectBot = (id: string) => {
+  const handleSelectBot = (id: string, recordHistory = true) => {
     clearTeamWorkspaceState()
     setActivePrivateTaskId(null)
     setActiveTeamId(null)
     setActiveBotId(id)
+    if (recordHistory) pushNavHistory('bot', id)
     const bridge = window.ghostBot
     if (!bridge) return
     void (async () => {
@@ -1845,6 +1871,33 @@ export function App({
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
+  const activeBotProjectName = activeBot?.projectId
+    ? (projects.find((p) => p.projectId === activeBot.projectId)?.name ?? null)
+    : null
+
+  const canGoBack = navHistory.index > 0
+  const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
+
+  const handleGoBack = () => {
+    if (!canGoBack) return
+    const nextIndex = navHistory.index - 1
+    const target = navHistory.items[nextIndex]
+    if (!target) return
+    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
+    if (target.kind === 'bot') handleSelectBot(target.id, false)
+    else handleSelectTeam(target.id, false)
+  }
+
+  const handleGoForward = () => {
+    if (!canGoForward) return
+    const nextIndex = navHistory.index + 1
+    const target = navHistory.items[nextIndex]
+    if (!target) return
+    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
+    if (target.kind === 'bot') handleSelectBot(target.id, false)
+    else handleSelectTeam(target.id, false)
+  }
+
   useEffect(() => {
     if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
   }, [panelRequest])
@@ -1923,104 +1976,158 @@ export function App({
         </>
       )}
 
-      <main className="gb-center">
-        {activePrivateTask ? (
-          <PrivateTaskChatView
-            task={activePrivateTask}
-            bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
-            leftCollapsed={prefs.leftCollapsed}
-            rightCollapsed={prefs.rightCollapsed}
-            onBackToGroup={() => {
-              const targetTeamId = activePrivateTask.teamId
-              setActivePrivateTaskId(null)
-              handleSelectTeam(targetTeamId)
-            }}
-            onTaskUpdated={(updated) => {
-              setPrivateTasks((prev) =>
-                prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
-              )
-            }}
-            onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-            onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-          />
-        ) : activeTeam ? (
-          <TeamWorkspaceView
-            key={activeTeam.id}
-            team={activeTeam}
-            bots={bots}
-            runs={teamRuns}
-            activeRun={activeTeamRun}
-            tasks={teamTasks}
-            approvals={teamApprovals}
-            messages={teamMessages}
-            diagnostics={teamDiagnostics}
-            planPreview={teamPlanPreview}
-            planPreviewError={teamPlanPreviewError}
-            runError={teamRunError}
-            isMockMode={isMockMode}
-            startingRun={startingTeamRun}
-            cancellingRun={cancellingTeamRun}
-            leftCollapsed={prefs.leftCollapsed}
-            rightCollapsed={prefs.rightCollapsed}
-            onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
-            onPreviewPlan={handlePreviewTeamPlan}
-            onStartRun={handleStartTeamRun}
-            onCancelRun={handleCancelTeamRun}
-            onResolveApproval={handleResolveTeamApproval}
-            onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
-            onOpenPrivateTask={(task) => {
-              clearTeamWorkspaceState()
-              setActiveTeamId(null)
-              setPrivateTasks((prev) => [task, ...prev.filter((t) => t.teamRunId !== task.teamRunId)])
-              setActivePrivateTaskId(task.teamRunId)
-            }}
-            onTasksChanged={refreshPrivateTasks}
-            onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-            onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-          />
-        ) : (
-          <>
-            <ChatHeader
-              bot={activeBot}
-              leftCollapsed={prefs.leftCollapsed}
-              rightCollapsed={prefs.rightCollapsed}
-              isMockMode={isMockMode}
-              isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
-              runtimeSnapshot={runtimeSnapshot}
-              providerCatalog={providerCatalog}
-              appInfo={appInfo}
-              fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
-              onToggleFastMode={
-                activeBot
-                  ? () =>
-                      setFastModeByBot((prev) => ({
-                        ...prev,
-                        [activeBot.id]: !prev[activeBot.id],
-                      }))
-                  : undefined
-              }
-              sessions={hasBridge ? activeBotSessions : undefined}
-              activeSessionId={hasBridge ? activeSessionId : undefined}
-              onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
-              onNewChat={() => void handleNewChat()}
-              onRenameSession={
-                hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
-              }
-              onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
-              onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
-              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
-              onEffortChange={(effort) => updateActiveBotInline({ effort })}
-              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
-              onOpenAccountsSettings={() => {
-                setSettingsInitialSection('accounts')
-                setSettingsOpen(true)
-              }}
-              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-              onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-            />
+      {activePrivateTask || activeTeam ? (
+        <>
+          <main className="gb-center">
+            {activePrivateTask ? (
+              <PrivateTaskChatView
+                task={activePrivateTask}
+                bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
+                leftCollapsed={prefs.leftCollapsed}
+                rightCollapsed={prefs.rightCollapsed}
+                onBackToGroup={() => {
+                  const targetTeamId = activePrivateTask.teamId
+                  setActivePrivateTaskId(null)
+                  handleSelectTeam(targetTeamId)
+                }}
+                onTaskUpdated={(updated) => {
+                  setPrivateTasks((prev) =>
+                    prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
+                  )
+                }}
+                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
+              />
+            ) : activeTeam ? (
+              <TeamWorkspaceView
+                key={activeTeam.id}
+                team={activeTeam}
+                bots={bots}
+                runs={teamRuns}
+                activeRun={activeTeamRun}
+                tasks={teamTasks}
+                approvals={teamApprovals}
+                messages={teamMessages}
+                diagnostics={teamDiagnostics}
+                planPreview={teamPlanPreview}
+                planPreviewError={teamPlanPreviewError}
+                runError={teamRunError}
+                isMockMode={isMockMode}
+                startingRun={startingTeamRun}
+                cancellingRun={cancellingTeamRun}
+                leftCollapsed={prefs.leftCollapsed}
+                rightCollapsed={prefs.rightCollapsed}
+                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
+                onPreviewPlan={handlePreviewTeamPlan}
+                onStartRun={handleStartTeamRun}
+                onCancelRun={handleCancelTeamRun}
+                onResolveApproval={handleResolveTeamApproval}
+                onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
+                onOpenPrivateTask={(task) => {
+                  clearTeamWorkspaceState()
+                  setActiveTeamId(null)
+                  setPrivateTasks((prev) => [task, ...prev.filter((t) => t.teamRunId !== task.teamRunId)])
+                  setActivePrivateTaskId(task.teamRunId)
+                }}
+                onTasksChanged={refreshPrivateTasks}
+                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
+              />
+            ) : null}
+          </main>
 
-        {bannerError && (
+          {!prefs.rightCollapsed && (
+            <div className="gb-workspace-slot">
+              <div
+                className="gb-resize-handle"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize right context panel"
+                tabIndex={0}
+                onMouseDown={startResize('right')}
+                onKeyDown={handleResizeKeyDown('right')}
+              />
+              {activePrivateTaskId ? (
+                <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
+                  <IconButton label="Collapse context panel" onClick={() => updateAppearance({ rightCollapsed: true })}>
+                    <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                  </IconButton>
+                  <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
+                </aside>
+              ) : activeTeam ? (
+                <TeamRightPanel
+                  key={activeTeam.id}
+                  width={prefs.rightWidth}
+                  team={activeTeam}
+                  bots={bots}
+                  activeRun={activeTeamRun}
+                  tasks={teamTasks}
+                  diagnostics={teamDiagnostics}
+                  aggregateUsage={teamAggregateUsage}
+                  onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
+                  onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                />
+              ) : null}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="gb-main-stage">
+          <ChatHeader
+            bot={activeBot}
+            projectName={activeBotProjectName}
+            leftCollapsed={prefs.leftCollapsed}
+            rightCollapsed={prefs.rightCollapsed}
+            isMockMode={isMockMode}
+            isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
+            runtimeSnapshot={runtimeSnapshot}
+            providerCatalog={providerCatalog}
+            appInfo={appInfo}
+            fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
+            onToggleFastMode={
+              activeBot
+                ? () =>
+                    setFastModeByBot((prev) => ({
+                      ...prev,
+                      [activeBot.id]: !prev[activeBot.id],
+                    }))
+                : undefined
+            }
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            onGoBack={handleGoBack}
+            onGoForward={handleGoForward}
+            onCreateBot={(projectId) =>
+              setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
+            }
+            onCreateTeam={(projectId) =>
+              setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
+            }
+            onAddProject={hasBridge ? () => void handleAddProject() : undefined}
+            sessions={hasBridge ? activeBotSessions : undefined}
+            activeSessionId={hasBridge ? activeSessionId : undefined}
+            onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
+            onNewChat={() => void handleNewChat()}
+            onRenameSession={
+              hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
+            }
+            onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
+            onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
+            onModelChange={(modelId) => updateActiveBotInline({ modelId })}
+            onEffortChange={(effort) => updateActiveBotInline({ effort })}
+            onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
+            onOpenAccountsSettings={() => {
+              setSettingsInitialSection('accounts')
+              setSettingsOpen(true)
+            }}
+            onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
+            onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+            onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
+          />
+
+          <div className="gb-workspace-body">
+            <main className="gb-center">
+              {bannerError && (
           <div
             role="alert"
             style={{
@@ -2185,83 +2292,62 @@ export function App({
             </button>
           </div>
         )}
-          </>
-        )}
-      </main>
+            </main>
 
-      {!prefs.rightCollapsed && (
-        <div className="gb-workspace-slot">
-          <div
-            className="gb-resize-handle"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize right context panel"
-            tabIndex={0}
-            onMouseDown={startResize('right')}
-            onKeyDown={handleResizeKeyDown('right')}
-          />
-          {activePrivateTaskId ? (
-            <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-              <IconButton label="Collapse context panel" onClick={() => updateAppearance({ rightCollapsed: true })}>
-                <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              </IconButton>
-              <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
-            </aside>
-          ) : activeTeam ? (
-            <TeamRightPanel
-              key={activeTeam.id}
-              width={prefs.rightWidth}
-              team={activeTeam}
-              bots={bots}
-              activeRun={activeTeamRun}
-              tasks={teamTasks}
-              diagnostics={teamDiagnostics}
-              aggregateUsage={teamAggregateUsage}
-              onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
-              onCollapse={() => updateAppearance({ rightCollapsed: true })}
-            />
-          ) : (
-            <RightPanel
-              key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
-              width={prefs.rightWidth}
-              visible={chatVisible && !prefs.rightCollapsed}
-              bot={activeBot}
-              activeTasks={latestTools}
-              delegatedTasks={privateTasks}
-              messages={activeMessages}
-              runtimeSnapshot={runtimeSnapshot}
-              isMockMode={isMockMode}
-              routines={hasBridge ? routines : undefined}
-              unreadRoutineNotifications={unreadRoutineNotifications}
-              onOpenRoutines={
-                hasBridge
-                  ? () => {
-                      setSettingsInitialSection('routines')
-                      setSettingsOpen(true)
-                    }
-                  : undefined
-              }
-              onOpenMemorySettings={() => {
-                setSettingsInitialSection('memory')
-                setSettingsOpen(true)
-              }}
-              onOpenKnowledgeSettings={() => {
-                setSettingsInitialSection('knowledge')
-                setSettingsOpen(true)
-              }}
-              onSelectPrivateTask={(task) => {
-                clearTeamWorkspaceState()
-                setActiveTeamId(null)
-                setActivePrivateTaskId(task.teamRunId)
-              }}
-              onReviewDiff={(approval) => setDiffApproval(approval)}
-              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-              onRefreshUsage={() => void handleRefreshRuntime()}
-              onReconnectRuntime={() => void handleReconnectRuntime()}
-              onCollapse={() => updateAppearance({ rightCollapsed: true })}
-            />
-          )}
+            {!prefs.rightCollapsed && (
+              <div className="gb-workspace-slot">
+                <div
+                  className="gb-resize-handle"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize right context panel"
+                  tabIndex={0}
+                  onMouseDown={startResize('right')}
+                  onKeyDown={handleResizeKeyDown('right')}
+                />
+                <RightPanel
+                  key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
+                  width={prefs.rightWidth}
+                  visible={chatVisible && !prefs.rightCollapsed}
+                  bot={activeBot}
+                  activeTasks={latestTools}
+                  delegatedTasks={privateTasks}
+                  messages={activeMessages}
+                  runtimeSnapshot={runtimeSnapshot}
+                  isMockMode={isMockMode}
+                  routines={hasBridge ? routines : undefined}
+                  unreadRoutineNotifications={unreadRoutineNotifications}
+                  onOpenRoutines={
+                    hasBridge
+                      ? () => {
+                          setSettingsInitialSection('routines')
+                          setSettingsOpen(true)
+                        }
+                      : undefined
+                  }
+                  onOpenMemorySettings={() => {
+                    setSettingsInitialSection('memory')
+                    setSettingsOpen(true)
+                  }}
+                  onOpenKnowledgeSettings={() => {
+                    setSettingsInitialSection('knowledge')
+                    setSettingsOpen(true)
+                  }}
+                  onSelectPrivateTask={(task) => {
+                    clearTeamWorkspaceState()
+                    setActiveTeamId(null)
+                    setActivePrivateTaskId(task.teamRunId)
+                  }}
+                  onReviewDiff={(approval) => setDiffApproval(approval)}
+                  onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
+                  onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
+                  onRefreshUsage={() => void handleRefreshRuntime()}
+                  onReconnectRuntime={() => void handleReconnectRuntime()}
+                  onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                />
+              </div>
+            )}
+          </div>
         </div>
       )}
 

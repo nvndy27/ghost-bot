@@ -708,7 +708,7 @@ export function BotEditorModal({
                   }
                 }}
               >
-                <option value="mock-offline">Mock Offline</option>
+                <option value="mock-offline">Local Sandbox (Offline)</option>
                 <option value="codex">Codex (ChatGPT)</option>
                 <option value="openclaw">OpenClaw Gateway</option>
                 <option value="ollama">Ollama Local</option>
@@ -729,7 +729,7 @@ export function BotEditorModal({
                     ? 'Model (Claude API)'
                     : runtimeId === 'gemini-api'
                       ? 'Model (Gemini API)'
-                      : 'Model (mock)'}
+                      : 'Model'}
               </span>
               <select
                 data-testid="bot-model-select"
