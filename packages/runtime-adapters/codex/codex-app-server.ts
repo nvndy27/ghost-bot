@@ -61,6 +61,8 @@ interface ActiveRun {
   waiter: (() => void) | null
   done: boolean
   cancelled: boolean
+  sawTextDelta: boolean
+  needsParagraphBreak: boolean
 }
 
 interface PendingApproval {
@@ -579,6 +581,8 @@ export class CodexAppServerAdapter implements AgentRuntime {
       waiter: null,
       done: false,
       cancelled: false,
+      sawTextDelta: false,
+      needsParagraphBreak: false,
     }
     this.activeRunsByThread.set(active.threadId, active)
     this.activeRunsById.set(active.runId, active)
@@ -780,13 +784,22 @@ export class CodexAppServerAdapter implements AgentRuntime {
 
     switch (n.method) {
       case 'item/agentMessage/delta': {
-        if (typeof p.delta === 'string') {
+        if (typeof p.delta === 'string' && p.delta.length > 0) {
+          if (active.needsParagraphBreak && !p.delta.startsWith('\n')) {
+            this.pushEvent(active, { type: 'message.delta', text: '\n\n' })
+          }
+          active.needsParagraphBreak = false
+          active.sawTextDelta = true
           this.pushEvent(active, { type: 'message.delta', text: p.delta })
         }
         break
       }
       case 'item/started':
       case 'item/completed': {
+        if (active.sawTextDelta) {
+          active.needsParagraphBreak = true
+          active.sawTextDelta = false
+        }
         const item = p.item && typeof p.item === 'object' ? (p.item as Record<string, unknown>) : null
         if (!item || typeof item.type !== 'string' || item.type === 'agentMessage') break
         const callId = typeof item.id === 'string' ? item.id : randomUUID()

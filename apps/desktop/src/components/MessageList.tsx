@@ -7,6 +7,7 @@ import type {
 } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { SafeMarkdown } from './SafeMarkdown.tsx'
 
 export function UserMessage({ text }: { text: string }) {
   return <div className="gb-user-bubble">{text}</div>
@@ -15,14 +16,17 @@ export function UserMessage({ text }: { text: string }) {
 export function StreamingMessage({ text }: { text: string }) {
   return (
     <div className="gb-assistant-prose" aria-live="polite">
-      {text}
-      <span className="gb-streaming-cursor" aria-hidden="true" />
+      <SafeMarkdown text={text} trailingCursor={true} />
     </div>
   )
 }
 
 export function AssistantMessage({ text }: { text: string }) {
-  return <div className="gb-assistant-prose">{text}</div>
+  return (
+    <div className="gb-assistant-prose">
+      <SafeMarkdown text={text} />
+    </div>
+  )
 }
 
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {

@@ -40,6 +40,8 @@ import { MemorySettingsSection } from './MemorySettingsSection.tsx'
 import { RoutinesSettingsSection } from './RoutinesSettingsSection.tsx'
 import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
 
+type SectionGroup = 'Workspace' | 'AI & Quota' | 'Context' | 'Safety & System'
+
 const SETTINGS_SECTIONS: ReadonlyArray<{
   id:
     | 'general'
@@ -59,24 +61,32 @@ const SETTINGS_SECTIONS: ReadonlyArray<{
     | 'privacy'
     | 'advanced'
   label: string
+  group: SectionGroup
   Icon: LucideIcon
 }> = [
-  { id: 'general', label: 'General', Icon: Settings2 },
-  { id: 'appearance', label: 'Appearance', Icon: Palette },
-  { id: 'accounts', label: 'Accounts & Providers', Icon: CircleUserRound },
-  { id: 'models', label: 'Models', Icon: Layers },
-  { id: 'usage', label: 'Usage', Icon: ChartNoAxesColumn },
-  { id: 'personalization', label: 'Personalization', Icon: SlidersHorizontal },
-  { id: 'memory', label: 'Memory', Icon: Brain },
-  { id: 'knowledge', label: 'Knowledge', Icon: BookOpen },
-  { id: 'tools', label: 'Tools & MCP', Icon: Plug },
-  { id: 'terminal', label: 'Terminal', Icon: TerminalSquare },
-  { id: 'security', label: 'Security', Icon: Shield },
-  { id: 'permissions', label: 'Permissions', Icon: Shield },
-  { id: 'computer-use', label: 'Computer Use', Icon: Monitor },
-  { id: 'routines', label: 'Routines', Icon: CalendarClock },
-  { id: 'privacy', label: 'Data & Privacy', Icon: Database },
-  { id: 'advanced', label: 'Advanced', Icon: Settings },
+  { id: 'general', label: 'General', group: 'Workspace', Icon: Settings2 },
+  { id: 'appearance', label: 'Appearance', group: 'Workspace', Icon: Palette },
+  { id: 'personalization', label: 'Personalization', group: 'Workspace', Icon: SlidersHorizontal },
+  { id: 'accounts', label: 'Accounts & Providers', group: 'AI & Quota', Icon: CircleUserRound },
+  { id: 'models', label: 'Models', group: 'AI & Quota', Icon: Layers },
+  { id: 'usage', label: 'Usage', group: 'AI & Quota', Icon: ChartNoAxesColumn },
+  { id: 'memory', label: 'Memory', group: 'Context', Icon: Brain },
+  { id: 'knowledge', label: 'Knowledge', group: 'Context', Icon: BookOpen },
+  { id: 'tools', label: 'Tools & MCP', group: 'Context', Icon: Plug },
+  { id: 'routines', label: 'Routines', group: 'Context', Icon: CalendarClock },
+  { id: 'permissions', label: 'Permissions', group: 'Safety & System', Icon: Shield },
+  { id: 'security', label: 'Security', group: 'Safety & System', Icon: Shield },
+  { id: 'terminal', label: 'Terminal', group: 'Safety & System', Icon: TerminalSquare },
+  { id: 'computer-use', label: 'Computer Use', group: 'Safety & System', Icon: Monitor },
+  { id: 'privacy', label: 'Data & Privacy', group: 'Safety & System', Icon: Database },
+  { id: 'advanced', label: 'Advanced', group: 'Safety & System', Icon: Settings },
+]
+
+const SECTION_GROUPS: readonly SectionGroup[] = [
+  'Workspace',
+  'AI & Quota',
+  'Context',
+  'Safety & System',
 ]
 
 type SectionId = (typeof SETTINGS_SECTIONS)[number]['id']
@@ -268,11 +278,11 @@ export function SettingsModal({
 
   return (
     <div className="gb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings">
-      <div ref={modalRef} tabIndex={-1} className="gb-modal">
+      <div ref={modalRef} tabIndex={-1} className="gb-modal gb-settings-modal">
         <div className="gb-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <strong>Settings</strong>
-            <span className="gb-badge">{isMock ? 'Mock mode' : 'Codex bridge'}</span>
+            {isMock && <span className="gb-badge">Mock mode</span>}
           </div>
           <IconButton label="Close settings" onClick={onClose}>
             <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -281,25 +291,30 @@ export function SettingsModal({
 
         <div className="gb-settings-body">
           <nav className="gb-settings-nav" aria-label="Settings sections">
-            {SETTINGS_SECTIONS.map((sec) => {
-              const SectionIcon = sec.Icon
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  className={activeSection === sec.id ? 'active' : undefined}
-                  onClick={() => setActiveSection(sec.id)}
-                >
-                  <SectionIcon
-                    size={ICON_SIZE.sm}
-                    strokeWidth={ICON_STROKE}
-                    aria-hidden="true"
-                    style={{ flexShrink: 0 }}
-                  />
-                  <span>{sec.label}</span>
-                </button>
-              )
-            })}
+            {SECTION_GROUPS.map((group) => (
+              <div key={group} className="gb-settings-group">
+                <div className="gb-settings-group-label">{group}</div>
+                {SETTINGS_SECTIONS.filter((sec) => sec.group === group).map((sec) => {
+                  const SectionIcon = sec.Icon
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      className={activeSection === sec.id ? 'active' : undefined}
+                      onClick={() => setActiveSection(sec.id)}
+                    >
+                      <SectionIcon
+                        size={ICON_SIZE.xs}
+                        strokeWidth={ICON_STROKE}
+                        aria-hidden="true"
+                        style={{ flexShrink: 0 }}
+                      />
+                      <span>{sec.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
           </nav>
 
           <section className="gb-settings-content">
@@ -321,9 +336,7 @@ export function SettingsModal({
 
             {activeSection === 'general' && (
               <div>
-                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-                  General <span className="gb-badge">Persisted</span>
-                </h2>
+                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>General</h2>
                 <div className="gb-setting-row">
                   <div>
                     <div>On launch</div>
@@ -367,9 +380,7 @@ export function SettingsModal({
 
             {activeSection === 'appearance' && (
               <div>
-                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-                  Appearance <span className="gb-badge">Persisted</span>
-                </h2>
+                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Appearance</h2>
                 <div className="gb-setting-row">
                   <div>
                     <div>Theme</div>
@@ -503,9 +514,7 @@ export function SettingsModal({
                     marginBottom: '12px',
                   }}
                 >
-                  <h2 style={{ margin: 0, fontSize: '17px' }}>
-                    Accounts &amp; Providers <span className="gb-badge">Runtime-managed</span>
-                  </h2>
+                  <h2 style={{ margin: 0, fontSize: '17px' }}>Accounts &amp; Providers</h2>
                   <button
                     type="button"
                     className="gb-btn-outline"
@@ -1128,9 +1137,7 @@ export function SettingsModal({
 
             {activeSection === 'models' && (
               <div>
-                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-                  Models <span className="gb-badge">Runtime-managed</span>
-                </h2>
+                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Models</h2>
                 <p className="gb-muted" style={{ fontSize: '13px', marginTop: 0 }}>
                   Discovered model catalog without initiating inference.
                 </p>
@@ -1311,12 +1318,9 @@ export function SettingsModal({
 
             {activeSection === 'personalization' && (
               <div>
-                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-                  Personalization <span className="gb-badge">Persisted · Phase 2+</span>
-                </h2>
+                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Personalization</h2>
                 <p className="gb-muted" style={{ fontSize: '12.5px', marginTop: 0 }}>
-                  Saved locally for Phase 2+ runs; does not initiate or alter model inference in
-                  Phase 1D.
+                  Default response style and instructions applied to new conversations.
                 </p>
                 <div className="gb-setting-row">
                   <div>
@@ -1409,9 +1413,7 @@ export function SettingsModal({
 
             {activeSection === 'privacy' && (
               <div>
-                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-                  Data &amp; Privacy <span className="gb-badge">Persisted</span>
-                </h2>
+                <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Data &amp; Privacy</h2>
                 <div className="gb-setting-row">
                   <div>
                     <div>Credential &amp; token redaction</div>
