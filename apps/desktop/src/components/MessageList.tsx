@@ -173,7 +173,7 @@ export function EmptyConversation({
             <button
               key={prompt}
               type="button"
-              className="gb-btn-outline"
+              className="gb-btn-outline gb-starter-pill"
               onClick={() => onUsePrompt(prompt)}
             >
               {prompt}
@@ -214,7 +214,12 @@ export function MessageList({
               return <UserMessage key={msg.id} text={msg.text} />
             }
             return (
-              <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div key={msg.id} className="gb-assistant-turn">
+                <div className="gb-assistant-author">
+                  <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={20} />
+                  <span>{bot.name}</span>
+                  <small className="gb-muted">{msg.timestamp}</small>
+                </div>
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (

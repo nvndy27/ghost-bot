@@ -13,8 +13,10 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   Check,
-  FileText,
+  Eye,
+  FileCode2,
   FolderGit2,
+  Globe,
   ListTodo,
   Loader2,
   PanelRight,
@@ -26,11 +28,13 @@ import { MOCK_ROUTINES, MOCK_TOOLS } from '../data/mockWorkspace.ts'
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
-export type ContextPanelSection = 'tasks' | 'artifacts' | 'memory' | 'bot'
+export type ContextPanelSection = 'preview' | 'browser' | 'tasks' | 'memory'
 
 export interface RightPanelProps {
   width: number
+  visible?: boolean
   bot: WorkspaceBot | null
   activeTasks: ToolStep[]
   delegatedTasks?: PrivateTaskChatRecord[]
@@ -51,15 +55,16 @@ export interface RightPanelProps {
   onCollapse: () => void
 }
 
-const SECTIONS: readonly { id: ContextPanelSection; label: string }[] = [
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'artifacts', label: 'Artifacts' },
-  { id: 'memory', label: 'Memory' },
-  { id: 'bot', label: 'Bot info' },
+const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof Eye }[] = [
+  { id: 'preview', label: 'Preview', Icon: Eye },
+  { id: 'browser', label: 'Browser', Icon: Globe },
+  { id: 'tasks', label: 'Tasks', Icon: ListTodo },
+  { id: 'memory', label: 'Memory', Icon: Brain },
 ]
 
 export function RightPanel({
   width,
+  visible = true,
   bot,
   activeTasks,
   delegatedTasks = [],
@@ -79,7 +84,8 @@ export function RightPanel({
   onReconnectRuntime,
   onCollapse,
 }: RightPanelProps) {
-  const [section, setSection] = useState<ContextPanelSection>('tasks')
+  const [section, setSection] = useState<ContextPanelSection>('preview')
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
   const [memories, setMemories] = useState<MemoryRecordDto[]>([])
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocumentDto[]>([])
   const [memoryLoading, setMemoryLoading] = useState(false)
@@ -111,6 +117,9 @@ export function RightPanel({
     .filter((m): m is Extract<ChatMessage, { role: 'assistant' }> => m.role === 'assistant' && Boolean(m.approval))
     .map((m) => m.approval!)
 
+  const selectedArtifact =
+    artifacts.find((a) => a.id === selectedArtifactId) ?? artifacts[artifacts.length - 1] ?? null
+
   const resultSummaries = messages
     .filter(
       (m): m is Extract<ChatMessage, { role: 'assistant' }> =>
@@ -123,12 +132,12 @@ export function RightPanel({
     <aside
       className="gb-right-panel gb-context-panel"
       style={{ width: `${width}px` }}
-      aria-label="Context panel"
+      aria-label="Preview and browser panel"
       data-testid="chat-context-panel"
     >
       <div className="gb-context-panel-head">
         <div className="gb-context-panel-title">
-          <strong>Context</strong>
+          <strong>Inspector</strong>
           {bot && <span className="gb-muted">{bot.name}</span>}
         </div>
         <IconButton label="Close context panel" onClick={onCollapse}>
@@ -136,22 +145,167 @@ export function RightPanel({
         </IconButton>
       </div>
 
-      <div className="gb-context-tabs" role="tablist" aria-label="Context sections">
-        {SECTIONS.map((item) => (
+      <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
+        {SECTIONS.map(({ id, label, Icon }) => (
           <button
-            key={item.id}
+            key={id}
             type="button"
             role="tab"
-            aria-selected={section === item.id}
-            className={`gb-context-tab${section === item.id ? ' active' : ''}`}
-            onClick={() => setSection(item.id)}
+            aria-selected={section === id}
+            className={`gb-context-tab${section === id ? ' active' : ''}`}
+            onClick={() => setSection(id)}
           >
-            {item.label}
+            <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="gb-context-body">
+      <div className={section === 'browser' ? 'gb-context-body gb-context-body--flush' : 'gb-context-body'}>
+        {section === 'preview' && (
+          <div className="gb-context-section">
+            <div className="gb-section-label gb-icon-inline">
+              <FileCode2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>Artifact &amp; Diff Preview</span>
+            </div>
+
+            {artifacts.length === 0 ? (
+              <div className="gb-preview-empty">
+                <Eye size={20} strokeWidth={1.6} aria-hidden="true" />
+                <p className="gb-muted">
+                  Code diffs, file previews, and generated artifacts from this chat appear here.
+                </p>
+              </div>
+            ) : (
+              <>
+                {artifacts.length > 1 && (
+                  <div className="gb-artifact-pills">
+                    {artifacts.map((art) => (
+                      <button
+                        key={art.id}
+                        type="button"
+                        className={`gb-artifact-pill${selectedArtifact?.id === art.id ? ' active' : ''}`}
+                        onClick={() => setSelectedArtifactId(art.id)}
+                      >
+                        {art.diffTitle || art.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {selectedArtifact && (
+                  <div className="gb-context-card gb-preview-card">
+                    <div className="gb-preview-card-head">
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ fontSize: 12.5 }}>
+                          {selectedArtifact.diffTitle || selectedArtifact.title}
+                        </strong>
+                        {selectedArtifact.description && (
+                          <div className="gb-muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                            {selectedArtifact.description}
+                          </div>
+                        )}
+                      </div>
+                      <span className="gb-badge">{selectedArtifact.decision}</span>
+                    </div>
+                    {selectedArtifact.diffText && (
+                      <pre className="gb-preview-code">{selectedArtifact.diffText}</pre>
+                    )}
+                    {onReviewDiff && selectedArtifact.diffText && (
+                      <button
+                        type="button"
+                        className="gb-btn-outline"
+                        style={{ fontSize: 11.5, padding: '3px 9px', alignSelf: 'flex-start' }}
+                        onClick={() => onReviewDiff(selectedArtifact)}
+                      >
+                        Open full diff modal
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            <hr className="gb-divider" />
+
+            <div className="gb-section-label">Latest Summaries</div>
+            {resultSummaries.length === 0 ? (
+              <p className="gb-muted" style={{ margin: '2px 0', fontSize: '12px' }}>
+                No response summaries yet.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {resultSummaries.map((msg) => (
+                  <div key={msg.id} className="gb-context-card">
+                    <div className="gb-muted" style={{ fontSize: 11, marginBottom: 3 }}>
+                      {msg.timestamp}
+                    </div>
+                    <p style={{ fontSize: 12, margin: 0, lineHeight: 1.45 }}>
+                      {msg.text.length > 180 ? `${msg.text.slice(0, 180)}…` : msg.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {bot && (
+              <>
+                <hr className="gb-divider" />
+                <div className="gb-context-card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={32} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{bot.name}</div>
+                    <div className="gb-muted" style={{ fontSize: 11.5 }}>
+                      {formatProviderLabel(bot.runtimeId)} · {bot.modelId}
+                    </div>
+                  </div>
+                  {onEditBot && (
+                    <button
+                      type="button"
+                      className="gb-btn-outline"
+                      style={{ fontSize: 11.5, padding: '3px 8px' }}
+                      onClick={onEditBot}
+                    >
+                      <Bot size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {bot.workspacePath && (
+                  <div className="gb-context-card">
+                    <div className="gb-icon-inline" style={{ fontSize: 12, fontWeight: 500 }}>
+                      <FolderGit2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <span>Linked project</span>
+                    </div>
+                    <p className="gb-muted" style={{ fontSize: 11.5, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
+                      {bot.workspacePath}
+                    </p>
+                    {onOpenTerminal && (
+                      <button
+                        type="button"
+                        className="gb-btn-outline gb-icon-inline"
+                        style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
+                        onClick={onOpenTerminal}
+                      >
+                        <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span>Open in Ghost Terminal</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {section === 'browser' && (
+          <div className="gb-browser-drawer-wrap">
+            <WorkspaceBrowserTab
+              visible={visible && section === 'browser'}
+              isMockMode={isMockMode}
+            />
+          </div>
+        )}
+
         {section === 'tasks' && (
           <div className="gb-context-section">
             <div className="gb-section-label gb-icon-inline">
@@ -209,203 +363,6 @@ export function RightPanel({
                   </div>
                 ))}
               </div>
-            )}
-
-            {bot?.workspacePath && (
-              <div className="gb-context-card" style={{ marginTop: 10 }}>
-                <div className="gb-icon-inline" style={{ fontSize: 12.5, fontWeight: 500 }}>
-                  <FolderGit2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>Linked project</span>
-                </div>
-                <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
-                  {bot.workspacePath}
-                </p>
-                {onOpenTerminal && (
-                  <button
-                    type="button"
-                    className="gb-btn-outline gb-icon-inline"
-                    style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
-                    onClick={onOpenTerminal}
-                  >
-                    <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>Open in Ghost Terminal</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {section === 'artifacts' && (
-          <div className="gb-context-section">
-            <div className="gb-section-label gb-icon-inline">
-              <FileText size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Attachments &amp; Artifacts</span>
-            </div>
-            {artifacts.length === 0 ? (
-              <p className="gb-muted" style={{ margin: '4px 0', fontSize: '12.5px' }}>
-                No conversation artifacts or change previews yet.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {artifacts.map((art) => (
-                  <div key={art.id} className="gb-context-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 12.5 }}>{art.title}</strong>
-                      <span className="gb-badge">{art.decision}</span>
-                    </div>
-                    {(art.diffTitle || art.description) && (
-                      <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 6px' }}>
-                        {art.diffTitle || art.description}
-                      </p>
-                    )}
-                    {onReviewDiff && art.diffText && (
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        style={{ fontSize: 11.5, padding: '2px 8px' }}
-                        onClick={() => onReviewDiff(art)}
-                      >
-                        Preview artifact
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <hr className="gb-divider" />
-
-            <div className="gb-section-label">Recent Results &amp; Summaries</div>
-            {resultSummaries.length === 0 ? (
-              <p className="gb-muted" style={{ margin: '4px 0', fontSize: '12.5px' }}>
-                No result summaries yet.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {resultSummaries.map((msg) => (
-                  <div key={msg.id} className="gb-context-card">
-                    <div className="gb-muted" style={{ fontSize: 11, marginBottom: 4 }}>
-                      {msg.timestamp}
-                    </div>
-                    <p style={{ fontSize: 12, margin: 0 }}>
-                      {msg.text.length > 180 ? `${msg.text.slice(0, 180)}…` : msg.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {section === 'memory' && (
-          <div className="gb-context-section">
-            <div className="gb-section-label gb-icon-inline">
-              <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Memory &amp; Knowledge</span>
-            </div>
-            {memoryLoading ? (
-              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
-            ) : (
-              <>
-                {memories.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Memory ({memories.length})</small>
-                    {memories.map((m) => (
-                      <div key={m.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
-                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
-                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {knowledgeDocs.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
-                    {knowledgeDocs.map((doc) => (
-                      <div key={doc.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
-                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {memories.length === 0 && knowledgeDocs.length === 0 && (
-                  <p className="gb-muted" style={{ fontSize: 12.5, margin: '4px 0 10px' }}>
-                    {isMockMode
-                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
-                      : 'No memory or knowledge documents attached to this bot yet.'}
-                  </p>
-                )}
-              </>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {onOpenMemorySettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
-                  onClick={onOpenMemorySettings}
-                >
-                  Manage Memory in Settings
-                </button>
-              )}
-              {onOpenKnowledgeSettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
-                  onClick={onOpenKnowledgeSettings}
-                >
-                  Manage Knowledge in Settings
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {section === 'bot' && (
-          <div className="gb-context-section">
-            {bot && (
-              <>
-                <div className="gb-context-card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={36} />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{bot.name}</div>
-                    <div className="gb-muted" style={{ fontSize: 12 }}>
-                      {formatProviderLabel(bot.runtimeId)} · {bot.modelId}
-                    </div>
-                  </div>
-                </div>
-                {bot.description && (
-                  <p className="gb-muted" style={{ fontSize: 12.5, margin: '8px 0' }}>
-                    {bot.description}
-                  </p>
-                )}
-                {bot.instructions && (
-                  <div className="gb-context-card" style={{ marginTop: 6 }}>
-                    <div className="gb-section-label" style={{ marginTop: 0 }}>Instructions</div>
-                    <p style={{ fontSize: 12, margin: 0, whiteSpace: 'pre-wrap' }}>
-                      {bot.instructions.length > 260
-                        ? `${bot.instructions.slice(0, 260)}…`
-                        : bot.instructions}
-                    </p>
-                  </div>
-                )}
-                {onEditBot && (
-                  <button
-                    type="button"
-                    className="gb-btn-outline gb-icon-inline"
-                    style={{ marginTop: 8, width: '100%', justifyContent: 'center', fontSize: 12 }}
-                    onClick={onEditBot}
-                  >
-                    <Bot size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>Edit bot configuration</span>
-                  </button>
-                )}
-              </>
             )}
 
             <hr className="gb-divider" />
@@ -501,6 +458,74 @@ export function RightPanel({
                 <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0' }}>
                   {isMockMode ? 'Mock quota preview' : 'Usage unknown'}
                 </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {section === 'memory' && (
+          <div className="gb-context-section">
+            <div className="gb-section-label gb-icon-inline">
+              <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>Memory &amp; Knowledge</span>
+            </div>
+            {memoryLoading ? (
+              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
+            ) : (
+              <>
+                {memories.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Memory ({memories.length})</small>
+                    {memories.map((m) => (
+                      <div key={m.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
+                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
+                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {knowledgeDocs.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
+                    {knowledgeDocs.map((doc) => (
+                      <div key={doc.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
+                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {memories.length === 0 && knowledgeDocs.length === 0 && (
+                  <p className="gb-muted" style={{ fontSize: 12.5, margin: '4px 0 10px' }}>
+                    {isMockMode
+                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
+                      : 'No memory or knowledge documents attached to this bot yet.'}
+                  </p>
+                )}
+              </>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {onOpenMemorySettings && (
+                <button
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
+                  onClick={onOpenMemorySettings}
+                >
+                  Manage Memory in Settings
+                </button>
+              )}
+              {onOpenKnowledgeSettings && (
+                <button
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
+                  onClick={onOpenKnowledgeSettings}
+                >
+                  Manage Knowledge in Settings
+                </button>
               )}
             </div>
           </div>

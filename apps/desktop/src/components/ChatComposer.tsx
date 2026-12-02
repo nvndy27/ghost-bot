@@ -91,94 +91,94 @@ export function ChatComposer({
   return (
     <div className="gb-composer-wrap">
       <form
-        className="gb-composer gb-composer--compact"
+        className="gb-composer gb-composer--floating"
         onSubmit={(e) => {
           e.preventDefault()
           if (canSend) onSend()
         }}
       >
-        <div className="gb-composer-main-row">
-          {hasMenuActions && (
-            <div className="gb-composer-plus-wrap" ref={menuRef}>
-              <IconButton
-                label="Open composer actions"
-                title="Actions"
-                pressed={menuOpen}
-                onClick={() => setMenuOpen((prev) => !prev)}
-              >
-                <Plus size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              </IconButton>
-              {menuOpen && (
-                <div className="gb-popover-menu gb-popover-menu--up" role="menu" aria-label="Composer actions">
-                  {onOpenBotSettings && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onOpenBotSettings()
-                      }}
-                    >
-                      <FolderGit2 size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span>{bot.workspacePath ? 'Change linked project' : 'Link project workspace'}</span>
-                    </button>
-                  )}
-                  {onOpenContextPanel && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onOpenContextPanel()
-                      }}
-                    >
-                      <PanelRight size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span>Context panel (Tasks &amp; Artifacts)</span>
-                    </button>
-                  )}
-                  {onOpenBotSettings && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onOpenBotSettings()
-                      }}
-                    >
-                      <SlidersHorizontal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span>Bot instructions &amp; identity</span>
-                    </button>
-                  )}
-                  {onOpenTerminal && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false)
-                        onOpenTerminal()
-                      }}
-                    >
-                      <Terminal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span>Open Ghost Terminal</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={draft}
+          onChange={(e) => onDraftChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={`Message ${bot.name}...`}
+          aria-label={`Message ${bot.name}`}
+          disabled={isStreaming}
+        />
 
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={draft}
-            onChange={(e) => onDraftChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={`Message ${bot.name}`}
-            aria-label={`Message ${bot.name}`}
-            disabled={isStreaming}
-          />
+        <div className="gb-composer-footer">
+          <div className="gb-composer-selectors">
+            {hasMenuActions && (
+              <div className="gb-composer-plus-wrap" ref={menuRef}>
+                <IconButton
+                  label="Open composer actions"
+                  title="Actions"
+                  pressed={menuOpen}
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                >
+                  <Plus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </IconButton>
+                {menuOpen && (
+                  <div className="gb-popover-menu gb-popover-menu--up" role="menu" aria-label="Composer actions">
+                    {onOpenBotSettings && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onOpenBotSettings()
+                        }}
+                      >
+                        <FolderGit2 size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span>{bot.workspacePath ? 'Change linked project' : 'Link project workspace'}</span>
+                      </button>
+                    )}
+                    {onOpenContextPanel && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onOpenContextPanel()
+                        }}
+                      >
+                        <PanelRight size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span>Open Preview &amp; Browser</span>
+                      </button>
+                    )}
+                    {onOpenBotSettings && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onOpenBotSettings()
+                        }}
+                      >
+                        <SlidersHorizontal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span>Bot instructions &amp; identity</span>
+                      </button>
+                    )}
+                    {onOpenTerminal && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false)
+                          onOpenTerminal()
+                        }}
+                      >
+                        <Terminal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span>Open Ghost Terminal</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div className="gb-composer-inline-controls">
             <div className="gb-composer-select-wrap" title="Execution permission mode">
               <ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <select
@@ -205,7 +205,16 @@ export function ChatComposer({
                 </option>
               </select>
             </div>
+          </div>
 
+          <div className="gb-composer-inline-controls">
+            <small className="gb-muted" style={{ fontSize: '11.5px' }}>
+              {isMockMode
+                ? 'Mock'
+                : liveCodexReady
+                  ? 'Ready'
+                  : 'Offline'}
+            </small>
             <ComposerSendButton
               canSend={canSend}
               stopping={isStreaming}

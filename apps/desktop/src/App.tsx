@@ -145,7 +145,7 @@ export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
 export function App({
   settingsRequest,
   panelRequest,
-  chatVisible: _chatVisible = true,
+  chatVisible = true,
   inDesktopShell = false,
   onOpenTerminal,
 }: {
@@ -701,7 +701,7 @@ export function App({
         if (side === 'left') {
           updateAppearance({ leftWidth: Math.min(360, Math.max(180, startWidth + delta)) })
         } else {
-          updateAppearance({ rightWidth: Math.min(420, Math.max(220, startWidth - delta)) })
+          updateAppearance({ rightWidth: Math.min(800, Math.max(240, startWidth - delta)) })
         }
       }
       const onUp = () => {
@@ -720,7 +720,7 @@ export function App({
       if (side === 'left') {
         updateAppearance({ leftWidth: Math.min(360, Math.max(180, prefs.leftWidth + step)) })
       } else {
-        updateAppearance({ rightWidth: Math.min(420, Math.max(220, prefs.rightWidth - step)) })
+        updateAppearance({ rightWidth: Math.min(800, Math.max(240, prefs.rightWidth - step)) })
       }
     }
 
@@ -1920,6 +1920,7 @@ export function App({
             <RightPanel
               key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
               width={prefs.rightWidth}
+              visible={chatVisible && !prefs.rightCollapsed}
               bot={activeBot}
               activeTasks={latestTools}
               delegatedTasks={privateTasks}

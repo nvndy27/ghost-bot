@@ -31,10 +31,10 @@
 .wt-nav-btn--terminal .wt-pixel { width: 24px; height: 24px; }
 .wt-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; position: relative; }
 .wt-desktop[data-workspace-mode="terminal"] .wt-stage { display: grid; grid-template-rows: 40px minmax(0, 1fr); }
-.wt-desktop[data-workspace-mode="chat"] .wt-stage { display: grid; grid-template-rows: 32px minmax(0, 1fr); }
+.wt-desktop[data-workspace-mode="chat"] .wt-stage { display: grid; grid-template-rows: 28px minmax(0, 1fr); }
 .wt-chat-window-bar {
   display: flex; align-items: center; justify-content: flex-end; padding: 0 8px;
-  background: var(--gb-canvas); border-bottom: 1px solid var(--gb-border);
+  background: var(--gb-canvas);
   app-region: drag; user-select: none; color: var(--wt-text);
 }
 .wt-chat { min-height: 0; min-width: 0; }
