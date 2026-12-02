@@ -954,6 +954,161 @@ textarea.gb-input {
   color: var(--gb-text);
 }
 
+/* Custom themed upward popover selector in bottom composer */
+.gb-composer-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.gb-composer-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gb-text);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.gb-composer-menu-trigger--inline {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.gb-composer-menu-trigger--inline:hover:not(:disabled),
+.gb-composer-menu-trigger--inline.open {
+  background: var(--gb-surface-hover);
+  border-color: transparent;
+}
+
+.gb-composer-menu-trigger--pill {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--gb-muted);
+  border: 1px solid color-mix(in srgb, var(--gb-border) 72%, transparent);
+  background: color-mix(in srgb, var(--gb-canvas) 38%, transparent);
+}
+
+.gb-composer-menu-trigger--pill:hover:not(:disabled),
+.gb-composer-menu-trigger--pill.open {
+  border-color: var(--gb-border);
+  background: var(--gb-surface-hover);
+  color: var(--gb-text);
+}
+
+.gb-composer-menu-label {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gb-composer-menu-chevron {
+  color: var(--gb-muted);
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+
+.gb-composer-menu-trigger.open .gb-composer-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.gb-composer-menu-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  min-width: 144px;
+  width: max-content;
+  max-width: 260px;
+  max-height: 268px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  display: grid;
+  gap: 2px;
+}
+
+.gb-composer-menu-popover--left {
+  left: 0;
+}
+
+.gb-composer-menu-popover--right {
+  right: 0;
+}
+
+.gb-composer-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--gb-text);
+  font-size: 12.5px;
+  font-weight: 450;
+}
+
+.gb-composer-menu-option:hover:not(:disabled) {
+  background: var(--gb-surface-hover);
+  border-color: transparent;
+}
+
+.gb-composer-menu-option.selected {
+  background: var(--gb-surface);
+  font-weight: 500;
+}
+
+.gb-composer-menu-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gb-composer-menu-option-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gb-composer-menu-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-composer-menu-option-detail {
+  font-size: 11px;
+  color: var(--gb-muted);
+}
+
+.gb-composer-menu-check {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--gb-accent);
+}
+
+select option {
+  background: var(--gb-panel);
+  color: var(--gb-text);
+}
+
 .gb-composer-fast-pill {
   display: inline-flex;
   align-items: center;

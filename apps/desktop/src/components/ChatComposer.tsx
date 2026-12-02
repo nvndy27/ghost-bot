@@ -3,7 +3,6 @@ import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
   BrainCircuit,
-  ChevronDown,
   FolderGit2,
   Minimize2,
   PanelRight,
@@ -22,6 +21,7 @@ import {
   type LiveProviderCatalog,
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
@@ -53,13 +53,26 @@ const COMPOSER_PROVIDERS: readonly { id: string; label: string }[] = [
   { id: 'codex', label: 'Codex' },
   { id: 'claude-api', label: 'Claude' },
   { id: 'gemini-api', label: 'Gemini' },
-  { id: 'ollama', label: 'Ollama' },
-  { id: 'openclaw', label: 'OpenClaw' },
-  { id: 'kimi-acp', label: 'Kimi' },
-  { id: 'lmstudio', label: 'LM Studio' },
-  { id: 'llamacpp', label: 'llama.cpp' },
-  { id: 'openrouter', label: 'OpenRouter' },
 ]
+
+function formatPermissionLabel(mode: PermissionMode): string {
+  switch (mode) {
+    case 'read-only':
+      return 'Read Only'
+    case 'workspace':
+      return 'Workspace Auto'
+    case 'full-access':
+      return 'Full Access'
+    case 'ask-approval':
+    default:
+      return 'Ask Approval'
+  }
+}
+
+function formatEffortLabel(effort: string): string {
+  if (effort === 'medium') return 'Med'
+  return effort.charAt(0).toUpperCase() + effort.slice(1)
+}
 
 function cleanModelLabel(label: string): string {
   return label.replace(/\s*\(Mock\)$/i, '').trim()
@@ -359,6 +372,72 @@ export function ChatComposer({
     onOpenBotSettings || onOpenContextPanel || onOpenTerminal || onCompactSession || onNewChat,
   )
 
+  const activeRuntimeId = bot.runtimeId ?? 'mock-offline'
+  const showLocalOption =
+    isMockMode && (activeRuntimeId === 'mock-offline' || activeRuntimeId === 'mock')
+  const providerOptions: ComposerMenuOption[] = [
+    ...(showLocalOption
+      ? [{ value: activeRuntimeId === 'mock' ? 'mock' : 'mock-offline', label: 'Local' }]
+      : []),
+    ...COMPOSER_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
+  ]
+  const currentProviderLabel =
+    providerOptions.find((p) => p.value === activeRuntimeId)?.label ?? providerEntry.label
+
+  const modelOptions: ComposerMenuOption[] =
+    providerEntry.models.length === 0
+      ? [
+          {
+            value: bot.modelId,
+            label: cleanModelLabel(bot.modelId),
+            detail: providerEntry.statusText,
+          },
+        ]
+      : [
+          ...(!providerEntry.models.some((m) => m.id === bot.modelId)
+            ? [{ value: bot.modelId, label: cleanModelLabel(bot.modelId), detail: 'Unavailable' }]
+            : []),
+          ...providerEntry.models.map((m) => ({
+            value: m.id,
+            label: cleanModelLabel(m.label),
+          })),
+        ]
+  const currentModelLabel =
+    modelOptions.find((m) => m.value === bot.modelId)?.label ?? cleanModelLabel(bot.modelId)
+
+  const currentEffort = activeModel.efforts.includes(bot.effort)
+    ? bot.effort
+    : (activeModel.efforts[0] ?? bot.effort)
+  const effortOptions: ComposerMenuOption[] = activeModel.efforts.map((eff) => ({
+    value: eff,
+    label: formatEffortLabel(eff),
+  }))
+
+  const permissionOptions: ComposerMenuOption[] = [
+    {
+      value: 'read-only',
+      label: 'Read Only',
+      disabled: !allowedPermissions.includes('read-only'),
+    },
+    {
+      value: 'ask-approval',
+      label: 'Ask Approval',
+      disabled: !allowedPermissions.includes('ask-approval'),
+    },
+    {
+      value: 'workspace',
+      label: 'Workspace Auto',
+      detail: 'Turbo',
+      disabled: !allowedPermissions.includes('workspace'),
+    },
+    {
+      value: 'full-access',
+      label: 'Full Access',
+      detail: 'Policy Gated',
+      disabled: true,
+    },
+  ]
+
   return (
     <div className="gb-composer-wrap">
       <div className="gb-composer-shell">
@@ -514,26 +593,14 @@ export function ChatComposer({
                     aria-hidden="true"
                   />
                   {onProviderChange ? (
-                    <span className="gb-compact-select-wrap">
-                      <select
-                        aria-label="Provider"
-                        value={bot.runtimeId ?? 'mock-offline'}
-                        disabled={isStreaming}
-                        onChange={(e) => onProviderChange(e.target.value)}
-                      >
-                        {(isMockMode || !bot.runtimeId || bot.runtimeId === 'mock-offline' || bot.runtimeId === 'mock') && (
-                          <option value={bot.runtimeId === 'mock' ? 'mock' : 'mock-offline'}>
-                            Local
-                          </option>
-                        )}
-                        {COMPOSER_PROVIDERS.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-                    </span>
+                    <ComposerMenuSelect
+                      ariaLabel="Provider"
+                      value={activeRuntimeId}
+                      displayLabel={currentProviderLabel}
+                      options={providerOptions}
+                      disabled={isStreaming}
+                      onChange={onProviderChange}
+                    />
                   ) : (
                     <span className="gb-composer-provider-name">{providerEntry.label}</span>
                   )}
@@ -541,53 +608,28 @@ export function ChatComposer({
                   {onModelChange && (
                     <>
                       <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
-                      <span className="gb-compact-select-wrap">
-                        <select
-                          aria-label="Model"
-                          value={bot.modelId}
-                          disabled={isStreaming || providerEntry.models.length === 0}
-                          onChange={(e) => onModelChange(e.target.value)}
-                        >
-                          {providerEntry.models.length === 0 ? (
-                            <option value={bot.modelId}>
-                              {cleanModelLabel(bot.modelId)} ({providerEntry.statusText})
-                            </option>
-                          ) : (
-                            <>
-                              {!providerEntry.models.some((m) => m.id === bot.modelId) && (
-                                <option value={bot.modelId}>{cleanModelLabel(bot.modelId)} (Unavailable)</option>
-                              )}
-                              {providerEntry.models.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {cleanModelLabel(m.label)}
-                                </option>
-                              ))}
-                            </>
-                          )}
-                        </select>
-                        <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-                      </span>
+                      <ComposerMenuSelect
+                        ariaLabel="Model"
+                        value={bot.modelId}
+                        displayLabel={currentModelLabel}
+                        options={modelOptions}
+                        disabled={isStreaming || providerEntry.models.length === 0}
+                        onChange={onModelChange}
+                      />
                     </>
                   )}
 
                   {onEffortChange && activeModel.efforts.length > 0 && (
                     <>
                       <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
-                      <span className="gb-compact-select-wrap">
-                        <select
-                          aria-label="Reasoning effort"
-                          value={activeModel.efforts.includes(bot.effort) ? bot.effort : activeModel.efforts[0]}
-                          disabled={isStreaming}
-                          onChange={(e) => onEffortChange(e.target.value)}
-                        >
-                          {activeModel.efforts.map((eff) => (
-                            <option key={eff} value={eff}>
-                              {eff === 'medium' ? 'Med' : eff.charAt(0).toUpperCase() + eff.slice(1)}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-                      </span>
+                      <ComposerMenuSelect
+                        ariaLabel="Reasoning effort"
+                        value={currentEffort}
+                        displayLabel={formatEffortLabel(currentEffort)}
+                        options={effortOptions}
+                        disabled={isStreaming}
+                        onChange={onEffortChange}
+                      />
                     </>
                   )}
                 </div>
@@ -629,35 +671,18 @@ export function ChatComposer({
                   </small>
                 )
               )}
-              <div className="gb-composer-select-wrap" title="Local execution permission mode">
-                <ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                <select
-                  aria-label="Permission mode"
-                  value={bot.permission}
-                  disabled={isStreaming}
-                  onChange={(e) => onPermissionChange(e.target.value as PermissionMode)}
-                >
-                  <option value="read-only" disabled={!allowedPermissions.includes('read-only')}>
-                    Read Only
-                  </option>
-                  <option
-                    value="ask-approval"
-                    disabled={!allowedPermissions.includes('ask-approval')}
-                  >
-                    Ask Approval
-                  </option>
-                  <option
-                    value="workspace"
-                    disabled={!allowedPermissions.includes('workspace')}
-                  >
-                    Workspace Auto (Turbo)
-                  </option>
-                  <option value="full-access" disabled>
-                    Full Access (Policy Gated)
-                  </option>
-                </select>
-                <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-              </div>
+              <ComposerMenuSelect
+                ariaLabel="Permission mode"
+                title="Local execution permission mode"
+                value={bot.permission}
+                displayLabel={formatPermissionLabel(bot.permission)}
+                options={permissionOptions}
+                disabled={isStreaming}
+                align="right"
+                variant="pill"
+                prefix={<ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                onChange={(val) => onPermissionChange(val as PermissionMode)}
+              />
               <ComposerSendButton
                 canSend={canSend}
                 stopping={isStreaming}
