@@ -19,6 +19,7 @@ import {
   Globe,
   ListTodo,
   Loader2,
+  PanelRight,
   Plug,
   RefreshCw,
   Terminal,
@@ -80,6 +81,7 @@ export function RightPanel({
   onOpenTerminal,
   onRefreshUsage,
   onReconnectRuntime,
+  onCollapse,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('preview')
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
@@ -132,20 +134,31 @@ export function RightPanel({
       aria-label="Preview and browser panel"
       data-testid="chat-context-panel"
     >
-      <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
-        {SECTIONS.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={section === id}
-            className={`gb-context-tab${section === id ? ' active' : ''}`}
-            onClick={() => setSection(id)}
+      <div className="gb-right-panel-topbar">
+        <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
+          {SECTIONS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={section === id}
+              className={`gb-context-tab${section === id ? ' active' : ''}`}
+              onClick={() => setSection(id)}
+            >
+              <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {onCollapse && (
+          <IconButton
+            label="Close context panel"
+            title="Hide panel"
+            onClick={onCollapse}
           >
-            <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
+            <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </IconButton>
+        )}
       </div>
 
       <div className={section === 'browser' ? 'gb-context-body gb-context-body--flush' : 'gb-context-body'}>

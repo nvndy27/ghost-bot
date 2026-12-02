@@ -2072,62 +2072,60 @@ export function App({
           )}
         </>
       ) : (
-        <div className="gb-main-stage">
-          <ChatHeader
-            bot={activeBot}
-            projectName={activeBotProjectName}
-            leftCollapsed={prefs.leftCollapsed}
-            rightCollapsed={prefs.rightCollapsed}
-            isMockMode={isMockMode}
-            isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
-            runtimeSnapshot={runtimeSnapshot}
-            providerCatalog={providerCatalog}
-            appInfo={appInfo}
-            fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
-            onToggleFastMode={
-              activeBot
-                ? () =>
-                    setFastModeByBot((prev) => ({
-                      ...prev,
-                      [activeBot.id]: !prev[activeBot.id],
-                    }))
-                : undefined
-            }
-            canGoBack={canGoBack}
-            canGoForward={canGoForward}
-            onGoBack={handleGoBack}
-            onGoForward={handleGoForward}
-            onCreateBot={(projectId) =>
-              setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
-            }
-            onCreateTeam={(projectId) =>
-              setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
-            }
-            onAddProject={hasBridge ? () => void handleAddProject() : undefined}
-            sessions={hasBridge ? activeBotSessions : undefined}
-            activeSessionId={hasBridge ? activeSessionId : undefined}
-            onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
-            onNewChat={() => void handleNewChat()}
-            onRenameSession={
-              hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
-            }
-            onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
-            onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
-            onModelChange={(modelId) => updateActiveBotInline({ modelId })}
-            onEffortChange={(effort) => updateActiveBotInline({ effort })}
-            onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
-            onOpenAccountsSettings={() => {
-              setSettingsInitialSection('accounts')
-              setSettingsOpen(true)
-            }}
-            onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-            onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-            onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-          />
-
-          <div className="gb-workspace-body">
-            <main className="gb-center">
-              {bannerError && (
+        <>
+          <main className="gb-center">
+            <ChatHeader
+              bot={activeBot}
+              projectName={activeBotProjectName}
+              leftCollapsed={prefs.leftCollapsed}
+              rightCollapsed={prefs.rightCollapsed}
+              isMockMode={isMockMode}
+              isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
+              runtimeSnapshot={runtimeSnapshot}
+              providerCatalog={providerCatalog}
+              appInfo={appInfo}
+              fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
+              onToggleFastMode={
+                activeBot
+                  ? () =>
+                      setFastModeByBot((prev) => ({
+                        ...prev,
+                        [activeBot.id]: !prev[activeBot.id],
+                      }))
+                  : undefined
+              }
+              canGoBack={canGoBack}
+              canGoForward={canGoForward}
+              onGoBack={handleGoBack}
+              onGoForward={handleGoForward}
+              onCreateBot={(projectId) =>
+                setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
+              }
+              onCreateTeam={(projectId) =>
+                setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
+              }
+              onAddProject={hasBridge ? () => void handleAddProject() : undefined}
+              sessions={hasBridge ? activeBotSessions : undefined}
+              activeSessionId={hasBridge ? activeSessionId : undefined}
+              onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
+              onNewChat={() => void handleNewChat()}
+              onRenameSession={
+                hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
+              }
+              onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
+              onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
+              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
+              onEffortChange={(effort) => updateActiveBotInline({ effort })}
+              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
+              onOpenAccountsSettings={() => {
+                setSettingsInitialSection('accounts')
+                setSettingsOpen(true)
+              }}
+              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
+              onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+              onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
+            />
+            {bannerError && (
           <div
             role="alert"
             style={{
@@ -2347,8 +2345,7 @@ export function App({
                 />
               </div>
             )}
-          </div>
-        </div>
+        </>
       )}
 
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />

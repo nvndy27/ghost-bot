@@ -195,6 +195,7 @@ hr.gb-divider {
 
 .gb-sidebar-top-search {
   height: 46px;
+  box-sizing: border-box;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -244,12 +245,15 @@ hr.gb-divider {
   padding: 14px 14px;
   overflow-y: auto;
   overflow-x: hidden;
-  border-left: 1px solid var(--gb-border);
+  border-left: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
   font-size: 13px;
 }
 
 .gb-resize-handle {
   width: 4px;
+  margin: 0 -2px;
+  position: relative;
+  z-index: 4;
   flex-shrink: 0;
   cursor: col-resize;
   background: transparent;
@@ -264,6 +268,9 @@ hr.gb-divider {
 .gb-center {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--gb-canvas);
@@ -288,6 +295,7 @@ hr.gb-divider {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
 }
 
 .gb-search-icon {
@@ -428,28 +436,9 @@ hr.gb-divider {
   text-overflow: ellipsis;
 }
 
-.gb-main-stage {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.gb-workspace-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  overflow: hidden;
-}
-
-.gb-workspace-body > .gb-center {
-  min-height: 0;
-}
-
 .gb-chat-header--antigravity {
   height: 46px;
+  box-sizing: border-box;
   padding: 0 10px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -457,6 +446,11 @@ hr.gb-divider {
   gap: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
   background: var(--gb-canvas);
+}
+
+.gb-chat-header--antigravity .gb-icon-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .gb-header-left {
@@ -491,7 +485,7 @@ hr.gb-divider {
   align-items: center;
   gap: 2px;
   min-width: 0;
-  max-width: min(40vw, 440px);
+  max-width: min(44vw, 380px);
 }
 
 .gb-header-project-crumb {
@@ -501,7 +495,7 @@ hr.gb-divider {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 150px;
+  max-width: 140px;
 }
 
 .gb-header-slash {
@@ -513,7 +507,7 @@ hr.gb-divider {
 .gb-header-right {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   justify-self: end;
 }
@@ -1790,12 +1784,13 @@ hr.gb-divider {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 8px;
+  padding: 0 7px;
   height: 28px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gb-border) 80%, transparent);
   background: color-mix(in srgb, var(--gb-surface) 72%, transparent);
   font-size: 12px;
+  margin-right: 2px;
 }
 
 .gb-compact-select-wrap {
@@ -1824,7 +1819,7 @@ hr.gb-divider {
   font-weight: 500;
   color: var(--gb-text);
   cursor: pointer;
-  max-width: 140px;
+  max-width: 118px;
   outline: none;
 }
 
@@ -1862,15 +1857,18 @@ hr.gb-divider {
   display: flex;
   flex-direction: column;
   padding: 0;
+  overflow: hidden;
 }
 
 .gb-context-panel-head {
+  height: 46px;
+  box-sizing: border-box;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 52px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--gb-border);
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
 }
 
 .gb-context-panel-title {
@@ -1880,13 +1878,35 @@ hr.gb-divider {
   min-width: 0;
 }
 
+.gb-right-panel-topbar {
+  height: 46px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
+}
+
+.gb-right-panel-topbar .gb-icon-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
 .gb-context-tabs {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
-  margin: 8px 12px 0;
+  margin: 0;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
   background: color-mix(in srgb, var(--gb-surface) 70%, transparent);
 }
@@ -1896,11 +1916,11 @@ hr.gb-divider {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 5px 6px;
+  padding: 0 6px;
   font-size: 12px;
   font-weight: 500;
   color: var(--gb-muted);
-  border-radius: 7px;
+  border-radius: 6px;
   border: 0;
   text-align: center;
   transition: background 120ms ease, color 120ms ease;

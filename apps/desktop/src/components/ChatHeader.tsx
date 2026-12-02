@@ -208,7 +208,6 @@ export function ChatHeader({
           label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'}
           title={leftCollapsed ? 'Show sidebar' : 'Hide sidebar'}
           onClick={onToggleLeft}
-          active={!leftCollapsed}
           pressed={!leftCollapsed}
         >
           <PanelLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -677,15 +676,16 @@ export function ChatHeader({
           )}
         </div>
 
-        <IconButton
-          label={rightCollapsed ? 'Open context panel' : 'Close context panel'}
-          title={rightCollapsed ? 'Show panel' : 'Hide panel'}
-          onClick={onToggleRight}
-          active={!rightCollapsed}
-          pressed={!rightCollapsed}
-        >
-          <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </IconButton>
+        {rightCollapsed && (
+          <IconButton
+            label="Open context panel"
+            title="Show panel"
+            onClick={onToggleRight}
+            pressed={false}
+          >
+            <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </IconButton>
+        )}
       </div>
     </header>
   )
