@@ -252,7 +252,7 @@ export function RightPanel({
               <>
                 <hr className="gb-divider" />
                 <div className="gb-context-card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={32} />
+                  <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={36} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{bot.name}</div>
                     <div className="gb-muted" style={{ fontSize: 11.5 }}>

@@ -165,7 +165,7 @@ export function EmptyConversation({
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={56} />
+        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={68} />
       </div>
       <h2 style={{ margin: '0 0 6px', fontSize: '18px' }}>{bot.name}</h2>
       <p className="gb-muted" style={{ margin: '0 0 16px', fontSize: '13.5px' }}>
@@ -220,7 +220,7 @@ export function MessageList({
             return (
               <div key={msg.id} className="gb-assistant-turn">
                 <div className="gb-assistant-author">
-                  <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={20} />
+                  <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>

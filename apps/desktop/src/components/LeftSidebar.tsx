@@ -239,7 +239,7 @@ export function LeftSidebar({
           className={`gb-bot-item${compact ? ' gb-bot-item--compact' : ''}${active ? ' active' : ''}`}
           onClick={() => onSelectBot(bot.id)}
         >
-          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 22 : 24} />
+          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 26 : 30} />
           <span className="gb-bot-meta gb-bot-meta--inline">
             <span className="gb-bot-name">{bot.name}</span>
             {providerHint && <span className="gb-bot-status">{providerHint}</span>}
@@ -990,7 +990,7 @@ export function LeftSidebar({
                   onClick={() => onSelectPrivateTask(task)}
                 >
                   <span className="gb-icon-inline" style={{ minWidth: 0, overflow: 'hidden', gap: '6px', flex: 1 }}>
-                    {bot && <BotAvatar config={bot.avatar} status="idle" size={18} />}
+                    {bot && <BotAvatar config={bot.avatar} status="idle" size={22} />}
                     <span className="gb-bot-name" style={{ fontSize: 12 }}>
                       {bot?.name ?? task.assignedBotId}: {task.objective}
                     </span>

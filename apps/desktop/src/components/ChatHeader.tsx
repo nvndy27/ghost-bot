@@ -289,7 +289,7 @@ export function ChatHeader({
               <BotAvatar
                 config={bot.avatar}
                 status={bot.avatarStatus}
-                size={20}
+                size={26}
                 label={`${bot.name} avatar`}
               />
               {projectName && (

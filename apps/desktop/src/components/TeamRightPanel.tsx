@@ -82,7 +82,7 @@ export function TeamRightPanel({
             const metadata = bot ? `${bot.modelId} default · ${bot.permission}` : 'Unavailable'
             return (
               <div key={memberId} className="gb-overview-member">
-                {bot && <BotAvatar config={bot.avatar} status="idle" size={22} />}
+                {bot && <BotAvatar config={bot.avatar} status="idle" size={26} />}
                 <div className="gb-overview-member-label">
                   <span title={name}>{name}</span>
                   <small className="gb-muted" title={metadata}>{metadata}</small>

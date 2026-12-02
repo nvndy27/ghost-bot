@@ -421,7 +421,7 @@ export function BotEditorModal({
               <BotAvatar
                 config={avatar}
                 status={previewState}
-                size={54}
+                size={60}
                 label="Bot avatar live preview"
               />
               <div style={{ flex: 1, display: 'grid', gap: '7px', minWidth: 0 }}>
@@ -618,7 +618,7 @@ export function BotEditorModal({
                           >
                             <BotAvatar
                               config={{ ...presetAvatar, shape: p.id, animation: false }}
-                              size={22}
+                              size={26}
                             />
                           </button>
                         )
