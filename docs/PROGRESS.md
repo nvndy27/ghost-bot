@@ -1,5 +1,20 @@
 # Progress log
 
+## Issue #58 — v0.2 Chat UX polish, themed composer popovers, cross-provider continuity & dynamic effort
+
+**Tested** (local interactive Electron + live Codex subscription metadata **Verified**) on branch `feat/58-v02-chat-ux-multi-provider` (issue [#58](https://github.com/nvndy27/ghost-bot/issues/58), stacked cleanly on `53f39116836f909264c93548e99417df4ded661e` without touching uncommitted parallel Agent 2 workspace-browser changes).
+
+Implemented changes included on this stack (`480b76d..HEAD`):
+- `480b76d`: Compact 6-section Settings UI (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), quota window bars (`5h`, `Weekly`), expandable provider accordions, unified row switches/toggles.
+- `37119db`: Fixed `useModalDialog` keystroke focus stealing (`onClose` ref + `initKeyRef`) in `BotEditorModal` and `TeamEditorModal`.
+- `91fbd0f`: Enlarged `BotAvatar` and `TeamAvatar` sizing across desktop surfaces and aligned `.gb-assistant-prose` padding.
+- `0f665d4`: Added `Ctrl+=`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` (and numpad) zoom shortcut handling (`apps/desktop/electron/zoom.ts`, `tests/zoom-shortcuts.test.ts`).
+- `32a4397`: Replaced native `<select>` composer controls with upward-opening themed popovers (`ComposerMenuSelect.tsx`) and narrowed inline composer providers to `Codex`, `Claude`, `Gemini`.
+- `e35cd13`: Preserved canonical `sessionId` history across cross-provider/multi-model switches (`codex` <-> `claude-api` <-> `gemini-api`) without erasing chat history, updating per-turn history provenance/model attribution in `apps/daemon/src/sessions/orchestrator.ts` (`tests/cross-provider-chat.test.ts`).
+- `53f3911`: Flattened sidebar `.gb-project-block` / `.gb-project-toggle` / `.gb-bot-item.active` borders so project trees render seamlessly without nested box outlines, added `BotEffortSchema` across `packages/shared-types/ipc.ts`, `apps/daemon/src/bots/repository.ts`, `apps/desktop/src/state/providerCatalog.ts`, `BotEditorModal.tsx`, `ChatComposer.tsx`, and `App.tsx` so Codex exposes all discovered efforts (`Low`, `Med`, `High`, `XHigh`, `Max`, `Ultra`) while providers without efforts (`Claude`, `Gemini`) hide/disable effort controls cleanly (`tests/provider-effort-levels.test.ts`).
+
+Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
+
 ## Modal Focus Preservation Fix (v0.2 branch)
 
 **Tested** on `feat/v0.2-workspace-separation` after `480b76d292e9a7eaae9f8f4ebc88d795ee2cb570`. Fixed the focus-stealing regression where typing one character in `Bot name *` inside `BotEditorModal` triggered `useModalDialog`'s `useEffect([open, containerRef, onClose])` via un-memoized `attemptClose`, pulling focus back onto `Close bot editor`. Updated `apps/desktop/src/hooks/useModalDialog.ts` to track `onClose` via `useRef`, honor `[data-autofocus]` when `container` does not yet contain focus, and only run open/close focus effects on `[open, containerRef]`. Added `initKeyRef` guards in `apps/desktop/src/components/BotEditorModal.tsx` and `apps/desktop/src/components/TeamEditorModal.tsx` so parent background updates do not reset form fields mid-edit.

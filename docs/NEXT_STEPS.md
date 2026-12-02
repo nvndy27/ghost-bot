@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #58 — PR review & hosted CI acceptance
+
+Review PR for issue [#58](https://github.com/nvndy27/ghost-bot/issues/58) (`feat/58-v02-chat-ux-multi-provider` targeting `main`). Maintainer retains merge authority. Live paid/quota inference turns at `Ultra` effort or across live billed Claude/Gemini API keys remain explicitly excluded from default automated tests and require maintainer authorization/credentials when exercised manually.
+
 ## Unified Alpha.1 and Alpha.2 acceptance
 
 Review the exact unified Draft PR head and its integrated offline evidence. Agent 2 owns the focused independent verdict and the hosted Chromium sandbox prerequisite. The maintainer owns visual approval of the Group composer and Workspace tabs. Required CI must pass on the reviewed head. Keep the executable packaging harness for fresh Alpha.3 artifacts after scope is agreed.
