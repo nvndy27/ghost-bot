@@ -74,10 +74,8 @@ function rowToBotRecord(row: AgentRow): BotRecord {
   const permCheck = BotPermissionSchema.safeParse(row.permission_mode)
   const permission = permCheck.success ? permCheck.data : 'ask-approval'
 
-  const effort =
-    row.effort === 'low' || row.effort === 'medium' || row.effort === 'high'
-      ? row.effort
-      : 'medium'
+  const rawEffort = typeof row.effort === 'string' ? row.effort.trim() : ''
+  const effort = /^[a-zA-Z0-9_-]{1,32}$/.test(rawEffort) ? rawEffort : 'medium'
 
   return BotRecordSchema.parse({
     id: row.id,

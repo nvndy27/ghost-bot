@@ -83,6 +83,29 @@ const PROJECT_BOT_TEMPLATES: readonly {
   },
 ]
 
+function formatEffortOptionLabel(effort: string): string {
+  switch (effort.toLowerCase()) {
+    case 'none':
+      return 'None'
+    case 'minimal':
+      return 'Minimal'
+    case 'low':
+      return 'Low'
+    case 'medium':
+      return 'Medium'
+    case 'high':
+      return 'High'
+    case 'xhigh':
+      return 'XHigh'
+    case 'max':
+      return 'Max'
+    case 'ultra':
+      return 'Ultra'
+    default:
+      return effort.charAt(0).toUpperCase() + effort.slice(1)
+  }
+}
+
 export function BotEditorModal({
   open,
   mode,
@@ -128,7 +151,7 @@ export function BotEditorModal({
     import('@ghost-bot/shared-types/ipc').GeminiStatusDto | null
   >(null)
   const [modelId, setModelId] = useState<string>(MOCK_MODELS[0].id)
-  const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('medium')
+  const [effort, setEffort] = useState<string>('medium')
   const [permission, setPermission] = useState<'read-only' | 'ask-approval' | 'workspace'>(
     'ask-approval',
   )
@@ -188,9 +211,7 @@ export function BotEditorModal({
           : 'mock-offline',
       )
       setModelId(initialBot.modelId)
-      setEffort(
-        initialBot.effort === 'low' || initialBot.effort === 'high' ? initialBot.effort : 'medium',
-      )
+      setEffort(initialBot.effort?.trim() || 'medium')
       setPermission(
         initialBot.permission === 'full-access' ? 'ask-approval' : initialBot.permission,
       )
@@ -832,15 +853,33 @@ export function BotEditorModal({
             <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
               <span>Effort</span>
               {(() => {
-                const supportedEfforts =
-                  runtimeId === 'mock-offline' || runtimeId === 'codex'
-                    ? ['low', 'medium', 'high']
-                    : []
+                const supportedEfforts: string[] =
+                  runtimeId === 'codex'
+                    ? [
+                        ...(runtimeSnapshot?.models.find((m) => m.id === modelId)?.efforts ??
+                          runtimeSnapshot?.models[0]?.efforts ??
+                          []),
+                      ]
+                    : runtimeId === 'mock-offline'
+                      ? [
+                          ...(MOCK_MODELS.find((m) => m.id === modelId)?.efforts ?? [
+                            'low',
+                            'medium',
+                            'high',
+                          ]),
+                        ]
+                      : []
                 const effortDisabled = supportedEfforts.length === 0
+                const selectedEffort =
+                  supportedEfforts.length === 0 || supportedEfforts.includes(effort)
+                    ? effort
+                    : supportedEfforts.includes('medium')
+                      ? 'medium'
+                      : supportedEfforts[0]
                 return (
                   <select
                     data-testid="bot-effort-select"
-                    value={effort}
+                    value={selectedEffort}
                     disabled={effortDisabled}
                     title={
                       effortDisabled
@@ -849,19 +888,17 @@ export function BotEditorModal({
                     }
                     onChange={(e) => {
                       setDirty(true)
-                      setEffort(e.target.value as 'low' | 'medium' | 'high')
+                      setEffort(e.target.value)
                     }}
                   >
                     {effortDisabled ? (
                       <option value={effort}>Not supported by provider</option>
                     ) : (
-                      <>
-                        {supportedEfforts.includes('low') && <option value="low">Low</option>}
-                        {supportedEfforts.includes('medium') && (
-                          <option value="medium">Medium</option>
-                        )}
-                        {supportedEfforts.includes('high') && <option value="high">High</option>}
-                      </>
+                      supportedEfforts.map((eff) => (
+                        <option key={eff} value={eff}>
+                          {formatEffortOptionLabel(eff)}
+                        </option>
+                      ))
                     )}
                   </select>
                 )

@@ -70,8 +70,26 @@ function formatPermissionLabel(mode: PermissionMode): string {
 }
 
 function formatEffortLabel(effort: string): string {
-  if (effort === 'medium') return 'Med'
-  return effort.charAt(0).toUpperCase() + effort.slice(1)
+  switch (effort.toLowerCase()) {
+    case 'none':
+      return 'None'
+    case 'minimal':
+      return 'Minimal'
+    case 'low':
+      return 'Low'
+    case 'medium':
+      return 'Med'
+    case 'high':
+      return 'High'
+    case 'xhigh':
+      return 'XHigh'
+    case 'max':
+      return 'Max'
+    case 'ultra':
+      return 'Ultra'
+    default:
+      return effort.charAt(0).toUpperCase() + effort.slice(1)
+  }
 }
 
 function cleanModelLabel(label: string): string {
@@ -194,7 +212,7 @@ export function ChatComposer({
         .filter((e) => e.toLowerCase().includes(arg))
         .map((eff) => ({
           id: `effort:${eff}`,
-          label: eff.charAt(0).toUpperCase() + eff.slice(1),
+          label: formatEffortLabel(eff),
           detail: eff === bot.effort ? 'Current' : 'Reasoning effort',
           kind: 'effort',
           onSelect: () => {

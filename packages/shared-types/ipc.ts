@@ -268,6 +268,14 @@ export const BotAvatarConfigSchema = z.union([PresetAvatarSchema, CustomAvatarSc
 
 export const ProjectScopeIdSchema = z.string().min(1).max(128).nullable().optional()
 
+export const BotEffortSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[a-zA-Z0-9_-]+$/)
+export type BotEffort = z.infer<typeof BotEffortSchema>
+
 export const BotRecordSchema = z.object({
   id: BotIdSchema,
   name: z.string().trim().min(1).max(60),
@@ -276,7 +284,7 @@ export const BotRecordSchema = z.object({
   avatar: BotAvatarConfigSchema,
   runtimeId: z.string().min(1).max(64),
   modelId: z.string().min(1).max(128),
-  effort: z.enum(['low', 'medium', 'high']),
+  effort: BotEffortSchema,
   workspacePath: z.string().min(1).max(512),
   projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema,
@@ -300,7 +308,7 @@ export const CreateBotInputSchema = z.object({
   avatar: BotAvatarConfigSchema,
   runtimeId: z.string().min(1).max(64).default('mock-offline'),
   modelId: z.string().min(1).max(128).default('gpt-6.2-mock'),
-  effort: z.enum(['low', 'medium', 'high']).default('medium'),
+  effort: BotEffortSchema.default('medium'),
   workspacePath: z.string().trim().min(1).max(512).default('~'),
   projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema.default('ask-approval'),
@@ -318,7 +326,7 @@ export const UpdateBotInputSchema = z.object({
       avatar: BotAvatarConfigSchema.optional(),
       runtimeId: z.string().min(1).max(64).optional(),
       modelId: z.string().min(1).max(128).optional(),
-      effort: z.enum(['low', 'medium', 'high']).optional(),
+      effort: BotEffortSchema.optional(),
       workspacePath: z.string().trim().min(1).max(512).optional(),
       projectId: ProjectScopeIdSchema,
       permission: BotPermissionSchema.optional(),

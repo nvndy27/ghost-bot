@@ -1218,12 +1218,8 @@ export function App({
       if (patch.runtimeId !== undefined) ipcPatch.runtimeId = patch.runtimeId
       if (patch.modelId !== undefined) ipcPatch.modelId = patch.modelId
       if (patch.workspacePath !== undefined) ipcPatch.workspacePath = patch.workspacePath
-      if (
-        patch.effort === 'low' ||
-        patch.effort === 'medium' ||
-        patch.effort === 'high'
-      ) {
-        ipcPatch.effort = patch.effort
+      if (typeof patch.effort === 'string' && patch.effort.trim()) {
+        ipcPatch.effort = patch.effort.trim()
       }
       if (
         patch.permission === 'read-only' ||
@@ -2344,7 +2340,26 @@ export function App({
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               onDraftChange={setDraft}
               onProviderChange={handleInlineProviderChange}
-              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
+              onModelChange={(modelId) => {
+                const entry = resolveProviderEntry(
+                  activeBot.runtimeId ?? 'mock-offline',
+                  isMockMode,
+                  runtimeSnapshot,
+                  providerCatalog,
+                )
+                const modelMeta = entry.models.find((m) => m.id === modelId)
+                const nextEfforts = modelMeta?.efforts ?? []
+                const nextEffort =
+                  nextEfforts.length === 0 || nextEfforts.includes(activeBot.effort)
+                    ? undefined
+                    : nextEfforts.includes('medium')
+                      ? 'medium'
+                      : nextEfforts[0]
+                updateActiveBotInline({
+                  modelId,
+                  ...(nextEffort ? { effort: nextEffort } : {}),
+                })
+              }}
               onEffortChange={(effort) => updateActiveBotInline({ effort })}
               onToggleFastMode={() =>
                 setFastModeByBot((prev) => ({
