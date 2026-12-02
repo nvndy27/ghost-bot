@@ -109,30 +109,6 @@ export const INITIAL_MOCK_BOTS: WorkspaceBot[] = [
     effort: 'high',
     permission: 'read-only',
   },
-  {
-    id: 'email-assistant',
-    name: 'Email Assistant',
-    statusLabel: 'Scheduled',
-    avatarStatus: 'sleeping',
-    avatar: { shape: 'automation', color: '#E89042', eyes: 'sleepy', rotation: 0, animation: true },
-    instructions: 'Draft inbox summaries for explicit user review.',
-    workspacePath: '~/Documents (mock)',
-    modelId: 'gpt-6.2-mock',
-    effort: 'low',
-    permission: 'read-only',
-  },
-  {
-    id: 'daily-assistant',
-    name: 'Daily Assistant',
-    statusLabel: 'Ready',
-    avatarStatus: 'completed',
-    avatar: { shape: 'assistant', color: '#438ECE', eyes: 'happy', rotation: 0, animation: true },
-    instructions: 'Keep track of daily priorities and personal notes.',
-    workspacePath: '~/Notes (mock)',
-    modelId: 'gpt-6.2-mock',
-    effort: 'low',
-    permission: 'read-only',
-  },
 ]
 
 export const INITIAL_MOCK_MESSAGES: Record<string, ChatMessage[]> = {
@@ -179,8 +155,6 @@ export const INITIAL_MOCK_MESSAGES: Record<string, ChatMessage[]> = {
       timestamp: 'Today · 6:15 PM',
     },
   ],
-  'email-assistant': [],
-  'daily-assistant': [],
 }
 
 export const MOCK_ROUTINES: MockRoutine[] = [

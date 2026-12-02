@@ -90,6 +90,11 @@ export function LeftSidebar({
   const [filter, setFilter] = useState<ConversationFilter>('all')
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
+  const [collapsedSections, setCollapsedSections] = useState<{
+    projects: boolean
+    conversations: boolean
+    teams: boolean
+  }>({ projects: false, conversations: false, teams: false })
   const createMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -145,7 +150,16 @@ export function LeftSidebar({
     setCollapsedProjects((prev) => ({ ...prev, [projId]: !prev[projId] }))
   }
 
-  const renderBotRow = (bot: WorkspaceBot, idx: number, list: WorkspaceBot[]) => {
+  const toggleSection = (key: 'projects' | 'conversations' | 'teams') => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const renderBotRow = (
+    bot: WorkspaceBot,
+    idx: number,
+    list: WorkspaceBot[],
+    compact = false,
+  ) => {
     const active = bot.id === activeBotId
     const isPinned = pinnedBotSet.has(bot.id)
     const unreadCount = unreadCountByBot[bot.id] ?? 0
@@ -164,11 +178,11 @@ export function LeftSidebar({
           type="button"
           role="option"
           aria-selected={active}
-          className={`gb-bot-item${active ? ' active' : ''}`}
+          className={`gb-bot-item${compact ? ' gb-bot-item--compact' : ''}${active ? ' active' : ''}`}
           onClick={() => onSelectBot(bot.id)}
         >
-          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={30} />
-          <span className="gb-bot-meta">
+          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 22 : 26} />
+          <span className={`gb-bot-meta${compact ? ' gb-bot-meta--inline' : ''}`}>
             <span className="gb-bot-name">{bot.name}</span>
             <span className="gb-bot-status">{providerLabel}</span>
           </span>
@@ -407,128 +421,141 @@ export function LeftSidebar({
 
       {/* Tier 1: Projects (with Project Bots & Project Teams) */}
       <div className="gb-project-section" data-testid="sidebar-projects">
-        <div
-          className="gb-section-label"
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <span>Projects</span>
+        <div className="gb-section-head-row">
+          <button
+            type="button"
+            className="gb-section-toggle"
+            aria-expanded={!collapsedSections.projects}
+            onClick={() => toggleSection('projects')}
+          >
+            {collapsedSections.projects && !q ? (
+              <ChevronRight size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            )}
+            <span>Projects</span>
+          </button>
           {onAddProject && (
             <button
               type="button"
-              className="gb-btn-outline gb-icon-inline"
-              style={{ padding: '2px 7px', fontSize: 11, gap: '4px' }}
+              className="gb-row-action-btn"
               onClick={onAddProject}
               aria-label="Add project folder"
               title="Add project folder"
             >
-              <FolderPlus size={12} strokeWidth={2} aria-hidden="true" />
-              <span>Add</span>
+              <FolderPlus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </button>
           )}
         </div>
 
-        {projects.length === 0 ? (
-          <div className="gb-muted" style={{ fontSize: 12, padding: '2px 6px 6px' }}>
-            {onAddProject ? 'No projects added yet' : 'No projects connected'}
-          </div>
-        ) : (
-          <div className="gb-project-list">
-            {projects.map((proj) => {
-              const projBots = filteredBots.filter((b) => b.projectId === proj.projectId)
-              const projTeams = filteredTeams.filter((t) => t.projectId === proj.projectId)
-              const projMatchesQuery =
-                !q ||
-                proj.name.toLowerCase().includes(q) ||
-                projBots.length > 0 ||
-                projTeams.length > 0
+        {(q || !collapsedSections.projects) && (
+          projects.length === 0 ? (
+            <div className="gb-muted" style={{ fontSize: 12, padding: '2px 6px 4px' }}>
+              {onAddProject ? 'No projects added yet' : 'No projects connected'}
+            </div>
+          ) : (
+            <div className="gb-project-list">
+              {projects.map((proj) => {
+                const projBots = filteredBots.filter((b) => b.projectId === proj.projectId)
+                const projTeams = filteredTeams.filter((t) => t.projectId === proj.projectId)
+                const projMatchesQuery =
+                  !q ||
+                  proj.name.toLowerCase().includes(q) ||
+                  projBots.length > 0 ||
+                  projTeams.length > 0
 
-              if (!projMatchesQuery) return null
+                if (!projMatchesQuery) return null
 
-              const hasActiveChild =
-                projBots.some((b) => b.id === activeBotId) ||
-                projTeams.some((t) => t.id === activeTeamId)
-              const isCollapsed = !q && !hasActiveChild && Boolean(collapsedProjects[proj.projectId])
-              const isSelectedProject = proj.projectId === selectedProjectId
+                const visibleChildCount =
+                  (filter !== 'groups' ? projBots.length : 0) +
+                  (filter !== 'bots' ? projTeams.length : 0)
+                const isCollapsed = !q && Boolean(collapsedProjects[proj.projectId])
+                const isSelectedProject = proj.projectId === selectedProjectId
 
-              return (
-                <div
-                  key={proj.projectId}
-                  className={`gb-project-block${isSelectedProject ? ' selected' : ''}`}
-                  data-project-id={proj.projectId}
-                >
-                  <div className="gb-project-header">
-                    <button
-                      type="button"
-                      className="gb-project-toggle"
-                      aria-expanded={!isCollapsed}
-                      onClick={() => toggleProjectCollapsed(proj.projectId)}
-                      title={proj.path}
-                    >
-                      {isCollapsed ? (
-                        <ChevronRight size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      ) : (
-                        <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      )}
-                      <Folder size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span className="gb-project-name">{proj.name}</span>
-                    </button>
-                    <div className="gb-project-actions">
+                return (
+                  <div
+                    key={proj.projectId}
+                    className={`gb-project-block${isSelectedProject ? ' selected' : ''}`}
+                    data-project-id={proj.projectId}
+                    data-collapsed={isCollapsed ? 'true' : 'false'}
+                  >
+                    <div className="gb-project-header">
                       <button
                         type="button"
-                        className="gb-row-action-btn"
-                        aria-label={`Add bot to ${proj.name}`}
-                        title="Choose & create project bot"
-                        onClick={() => onCreateBot(proj.projectId)}
+                        className="gb-project-toggle"
+                        aria-expanded={!isCollapsed}
+                        onClick={() => toggleProjectCollapsed(proj.projectId)}
+                        title={isCollapsed ? `${proj.name} (${proj.path}) — Click to expand` : `${proj.path} — Click to collapse`}
                       >
-                        <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="gb-row-action-btn"
-                        aria-label={`Add team to ${proj.name}`}
-                        title="Create project team (Design, Dev, Test...)"
-                        onClick={() => onCreateTeam(proj.projectId)}
-                      >
-                        <Users size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {!isCollapsed && (
-                    <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
-                      {filter !== 'groups' && projBots.map((bot, idx) => renderBotRow(bot, idx, projBots))}
-                      {filter !== 'bots' && projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
-                      {((filter === 'all' && projBots.length === 0 && projTeams.length === 0) ||
-                        (filter === 'bots' && projBots.length === 0) ||
-                        (filter === 'groups' && projTeams.length === 0)) &&
-                        !q && (
-                          <div className="gb-project-empty-actions">
-                            {filter !== 'groups' && (
-                              <button
-                                type="button"
-                                className="gb-project-inline-add"
-                                onClick={() => onCreateBot(proj.projectId)}
-                              >
-                                + Bot
-                              </button>
-                            )}
-                            {filter !== 'bots' && (
-                              <button
-                                type="button"
-                                className="gb-project-inline-add"
-                                onClick={() => onCreateTeam(proj.projectId)}
-                              >
-                                + Team
-                              </button>
-                            )}
-                          </div>
+                        {isCollapsed ? (
+                          <ChevronRight size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        ) : (
+                          <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                         )}
+                        <Folder size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        <span className="gb-project-name">{proj.name}</span>
+                        {isCollapsed && visibleChildCount > 0 && (
+                          <span className="gb-project-count">{visibleChildCount}</span>
+                        )}
+                      </button>
+                      <div className="gb-project-actions">
+                        <button
+                          type="button"
+                          className="gb-row-action-btn"
+                          aria-label={`Add bot to ${proj.name}`}
+                          title="Choose & create project bot"
+                          onClick={() => onCreateBot(proj.projectId)}
+                        >
+                          <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="gb-row-action-btn"
+                          aria-label={`Add team to ${proj.name}`}
+                          title="Create project team (Design, Dev, Test...)"
+                          onClick={() => onCreateTeam(proj.projectId)}
+                        >
+                          <Users size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+
+                    {!isCollapsed && (
+                      <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
+                        {filter !== 'groups' && projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
+                        {filter !== 'bots' && projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
+                        {((filter === 'all' && projBots.length === 0 && projTeams.length === 0) ||
+                          (filter === 'bots' && projBots.length === 0) ||
+                          (filter === 'groups' && projTeams.length === 0)) &&
+                          !q && (
+                            <div className="gb-project-empty-actions">
+                              {filter !== 'groups' && (
+                                <button
+                                  type="button"
+                                  className="gb-project-inline-add"
+                                  onClick={() => onCreateBot(proj.projectId)}
+                                >
+                                  + Bot
+                                </button>
+                              )}
+                              {filter !== 'bots' && (
+                                <button
+                                  type="button"
+                                  className="gb-project-inline-add"
+                                  onClick={() => onCreateTeam(proj.projectId)}
+                                >
+                                  + Team
+                                </button>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )
         )}
       </div>
 
@@ -537,31 +564,41 @@ export function LeftSidebar({
         <>
           <hr className="gb-divider" />
           <div>
-            <div
-              className="gb-section-label"
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-            >
-              <span>Conversations</span>
+            <div className="gb-section-head-row">
               <button
                 type="button"
-                className="gb-btn-outline gb-icon-inline"
-                style={{ padding: '2px 7px', fontSize: 11, gap: '4px' }}
+                className="gb-section-toggle"
+                aria-expanded={!collapsedSections.conversations}
+                onClick={() => toggleSection('conversations')}
+              >
+                {collapsedSections.conversations && !q ? (
+                  <ChevronRight size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                )}
+                <span>Conversations</span>
+              </button>
+              <button
+                type="button"
+                className="gb-row-action-btn"
                 onClick={() => onCreateBot(null)}
                 aria-label="Create personal bot"
+                title="Create personal bot"
               >
-                <Plus size={12} strokeWidth={2.1} aria-hidden="true" />
-                <span>New</span>
+                <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
               </button>
             </div>
-            <div className="gb-bot-list" role="listbox" aria-label="Personal bots">
-              {personalBots.length === 0 ? (
-                <p className="gb-muted" style={{ fontSize: '12px', padding: '4px 6px', margin: 0 }}>
-                  {q ? 'No matching personal bots.' : 'No personal bots yet.'}
-                </p>
-              ) : (
-                personalBots.map((bot, idx) => renderBotRow(bot, idx, personalBots))
-              )}
-            </div>
+            {(q || !collapsedSections.conversations) && (
+              <div className="gb-bot-list" role="listbox" aria-label="Personal bots">
+                {personalBots.length === 0 ? (
+                  <p className="gb-muted" style={{ fontSize: '12px', padding: '4px 6px', margin: 0 }}>
+                    {q ? 'No matching personal bots.' : 'No personal bots yet.'}
+                  </p>
+                ) : (
+                  personalBots.map((bot, idx) => renderBotRow(bot, idx, personalBots, false))
+                )}
+              </div>
+            )}
           </div>
         </>
       )}
@@ -571,36 +608,46 @@ export function LeftSidebar({
         <>
           <hr className="gb-divider" />
           <div>
-            <div
-              className="gb-section-label"
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-            >
-              <span>Personal Teams</span>
+            <div className="gb-section-head-row">
               <button
                 type="button"
-                className="gb-btn-outline gb-icon-inline"
-                style={{ padding: '2px 7px', fontSize: 11, gap: '4px' }}
+                className="gb-section-toggle"
+                aria-expanded={!collapsedSections.teams}
+                onClick={() => toggleSection('teams')}
+              >
+                {collapsedSections.teams && !q ? (
+                  <ChevronRight size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                )}
+                <span>Personal Teams</span>
+              </button>
+              <button
+                type="button"
+                className="gb-row-action-btn"
                 onClick={() => onCreateTeam(null)}
                 aria-label="Create personal team"
+                title="Create personal team"
               >
-                <Plus size={12} strokeWidth={2.1} aria-hidden="true" />
-                <span>New</span>
+                <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
               </button>
             </div>
-            {teamsLoading ? (
-              <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
-                Loading teams...
-              </div>
-            ) : teamsError ? (
-              <div style={{ color: 'var(--gb-danger)', fontSize: 12, padding: '4px 8px' }}>
-                {teamsError}
-              </div>
-            ) : personalTeams.length === 0 ? (
-              <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
-                {q ? 'No matching personal teams' : 'No personal teams yet'}
-              </div>
-            ) : (
-              personalTeams.map((team, idx) => renderTeamRow(team, idx, personalTeams, false))
+            {(q || !collapsedSections.teams) && (
+              teamsLoading ? (
+                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
+                  Loading teams...
+                </div>
+              ) : teamsError ? (
+                <div style={{ color: 'var(--gb-danger)', fontSize: 12, padding: '4px 8px' }}>
+                  {teamsError}
+                </div>
+              ) : personalTeams.length === 0 ? (
+                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
+                  {q ? 'No matching personal teams' : 'No personal teams yet'}
+                </div>
+              ) : (
+                personalTeams.map((team, idx) => renderTeamRow(team, idx, personalTeams, false))
+              )
             )}
           </div>
         </>

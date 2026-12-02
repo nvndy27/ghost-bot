@@ -66,22 +66,22 @@ test('SQLite database initializes with 0700/0600 permissions, foreign keys, idem
     // Re-running migrations is idempotent (0 new migrations applied).
     assert.equal(runMigrations(h1.sqlite), 0)
 
-    // First-launch seeding inserts 5 bots once.
+    // First-launch seeding inserts 3 default bots once.
     assert.equal(seedInitialBotsIfNeeded(h1), true)
     assert.equal(seedInitialBotsIfNeeded(h1), false)
 
     const repo1 = new BotRepository(h1)
-    assert.equal(repo1.listBots().bots.length, 5)
+    assert.equal(repo1.listBots().bots.length, 3)
 
     // Delete a seeded bot and restart: deleted bot must NOT be recreated.
-    repo1.deleteBot('daily-assistant')
+    repo1.deleteBot('researcher')
     h1.close()
 
     const h2 = await openGhostBotDatabase(dataDir)
     assert.equal(seedInitialBotsIfNeeded(h2), false)
     const repo2 = new BotRepository(h2)
-    assert.equal(repo2.listBots().bots.length, 4)
-    assert.equal(repo2.getBot('daily-assistant'), null)
+    assert.equal(repo2.listBots().bots.length, 2)
+    assert.equal(repo2.getBot('researcher'), null)
     h2.close()
   } finally {
     await rm(dataDir, { recursive: true, force: true })
