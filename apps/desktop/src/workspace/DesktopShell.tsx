@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Minus, Square, Copy, X, PanelLeft, Settings } from 'lucide-react'
+import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
+import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import logo from './ghost-bot-logo.svg'
 import { PixelGhost, Workspace } from './Workspace.tsx'
 import './workspace.css'
@@ -24,8 +26,21 @@ export function DesktopShell() {
 
   const [maximized, setMaximized] = useState(false)
   const [windowError, setWindowError] = useState('')
+  const [terminalSessions, setTerminalSessions] = useState<TerminalSession[]>([])
   const [settingsRequest, setSettings] = useState<{ section: WorkspaceSettingsSection; nonce: number }>()
   const bridge = window.ghostBot
+  const backgroundTerminals: BackgroundTerminalSummary[] = useMemo(
+    () =>
+      terminalSessions
+        .filter((s) => s.state === 'live')
+        .map((s) => ({
+          id: s.id,
+          label: s.title || `Terminal (${s.profile})`,
+          detail: s.detail ? `${s.profile} · ${s.detail}` : `${s.profile} PTY running`,
+          state: s.state,
+        })),
+    [terminalSessions],
+  )
   useEffect(() => {
     if (!bridge) return
     let active = true
@@ -77,11 +92,18 @@ export function DesktopShell() {
           type="button"
           className="wt-nav-btn wt-nav-btn--terminal"
           aria-label="Ghost Terminal"
-          title="Ghost Terminal"
+          title={
+            backgroundTerminals.length > 0
+              ? `Ghost Terminal (${backgroundTerminals.length} running)`
+              : 'Ghost Terminal'
+          }
           aria-pressed={mode === 'terminal'}
           onClick={() => choose('terminal')}
         >
           <PixelGhost />
+          {backgroundTerminals.length > 0 && (
+            <span className="wt-nav-dot" aria-hidden="true" />
+          )}
         </button>
       </div>
       <div className="wt-nav-rail-bottom">
@@ -117,10 +139,12 @@ export function DesktopShell() {
           chatVisible={mode === 'chat'}
           settingsRequest={settingsRequest}
           inDesktopShell={true}
+          backgroundTerminals={backgroundTerminals}
           onOpenTerminal={() => choose('terminal')}
         />
       </div>
       <Workspace bridge={bridge} fixture={window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
+        onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} />
     </div>

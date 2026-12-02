@@ -133,7 +133,7 @@ function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   )
 }
 
-export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, onIdentity }: {
+export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, onIdentity, onTerminalSessionsChange }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   visible: boolean
@@ -141,6 +141,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   openSettings: (section: WorkspaceSettingsSection) => void
   openChatPanel?: (panel: unknown) => void
   onIdentity: (name: string) => void
+  onTerminalSessionsChange?: (sessions: TerminalSession[]) => void
 }) {
   const [projects, setProjects] = useState<ProjectEntry[]>()
   const [projectId, setProjectId] = useState<string | null>(null)
@@ -209,6 +210,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   const trusted = project?.trust === 'remembered' || project?.trust === 'session'
 
   useEffect(() => { onIdentity(project?.name ?? '') }, [onIdentity, project?.name])
+  useEffect(() => { onTerminalSessionsChange?.(sessions) }, [onTerminalSessionsChange, sessions])
   useEffect(() => {
     let active = true
     let request = 0

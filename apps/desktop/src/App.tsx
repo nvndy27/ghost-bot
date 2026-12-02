@@ -24,6 +24,7 @@ import type {
   TeamRecordDto,
   UpdateBotInput,
   UpdateTeamIpcInput,
+  WorkspaceOutputEntry,
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
@@ -55,6 +56,16 @@ import {
   resolveProviderEntry,
   type LiveProviderCatalog,
 } from './state/providerCatalog.ts'
+import {
+  collectBackgroundActivity,
+  dequeueNextPromptItem,
+  enqueuePromptItem,
+  getPromptQueueKey,
+  removeQueuedPromptItem,
+  type BackgroundActivityItem,
+  type BackgroundTerminalSummary,
+  type QueuedPromptItem,
+} from './state/promptQueue.ts'
 import {
   loadUiPreferences,
   resolveEffectiveTheme,
@@ -162,12 +173,14 @@ export function App({
   panelRequest,
   chatVisible = true,
   inDesktopShell = false,
+  backgroundTerminals = [],
   onOpenTerminal,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
   chatVisible?: boolean
   inDesktopShell?: boolean
+  backgroundTerminals?: BackgroundTerminalSummary[]
   onOpenTerminal?: () => void
 } = {}) {
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
@@ -206,6 +219,8 @@ export function App({
     Record<string, SessionInspectionResponse | null>
   >({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
+  const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
   const [diffApproval, setDiffApproval] = useState<PendingApproval | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false)
@@ -294,10 +309,37 @@ export function App({
   const activeTeamIdRef = useRef<string | null>(activeTeamId)
   const activePrivateTaskIdRef = useRef<string | null>(activePrivateTaskId)
   const pendingBotUpdateRef = useRef<Promise<void> | null>(null)
+  const queuedPromptsByKeyRef = useRef<Record<string, QueuedPromptItem[]>>({})
+  const dispatchingQueueKeysRef = useRef<Set<string>>(new Set())
+  const botsRef = useRef<WorkspaceBot[]>(bots)
+  const sessionsByBotRef = useRef<Record<string, SessionRecord[]>>(sessionsByBot)
+  const runtimeSnapshotRef = useRef<RuntimeSnapshot | null>(runtimeSnapshot)
+  const providerCatalogRef = useRef<LiveProviderCatalog>(providerCatalog)
+  const fastModeByBotRef = useRef<Record<string, boolean>>(fastModeByBot)
+  const isMockModeRef = useRef<boolean>(isMockMode)
+  const dispatchBridgePromptRef = useRef<
+    ((botId: string, preferredSessionId: string | null, text: string) => Promise<void>) | null
+  >(null)
+  const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
   activeTeamIdRef.current = activeTeamId
   activePrivateTaskIdRef.current = activePrivateTaskId
+  botsRef.current = bots
+  sessionsByBotRef.current = sessionsByBot
+  runtimeSnapshotRef.current = runtimeSnapshot
+  providerCatalogRef.current = providerCatalog
+  fastModeByBotRef.current = fastModeByBot
+  isMockModeRef.current = isMockMode
+  const updateQueuedPrompts = (
+    updater: (prev: Record<string, QueuedPromptItem[]>) => Record<string, QueuedPromptItem[]>,
+  ) => {
+    setQueuedPromptsByKey((prev) => {
+      const next = updater(prev)
+      queuedPromptsByKeyRef.current = next
+      return next
+    })
+  }
   const activeSessionRun = activeSessionId ? (activeRunBySession[activeSessionId] ?? null) : null
   const activeSessionInspection = activeSessionId
     ? (inspectionBySession[activeSessionId] ?? null)
@@ -638,6 +680,29 @@ export function App({
           setInspectionBySession((prev) => ({ ...prev, [sessionId]: insp }))
           if (latestRun.runtimeId === 'codex') {
             void handleRefreshRuntime().catch(() => undefined)
+          }
+          if (latestRun.status === 'completed') {
+            const candidateKeys = [`session:${sessionId}`, `pending:${botId}`]
+            for (const qKey of candidateKeys) {
+              if (dispatchingQueueKeysRef.current.has(qKey)) continue
+              const { nextItem, nextQueues } = dequeueNextPromptItem(
+                queuedPromptsByKeyRef.current,
+                qKey,
+              )
+              if (!nextItem) continue
+              queuedPromptsByKeyRef.current = nextQueues
+              setQueuedPromptsByKey(nextQueues)
+              dispatchingQueueKeysRef.current.add(qKey)
+              const runner = dispatchBridgePromptRef.current
+              if (runner) {
+                void runner(botId, sessionId, nextItem.text).finally(() => {
+                  dispatchingQueueKeysRef.current.delete(qKey)
+                })
+              } else {
+                dispatchingQueueKeysRef.current.delete(qKey)
+              }
+              break
+            }
           }
         } else {
           scheduleNext(120)
@@ -1710,89 +1775,98 @@ export function App({
     )
   }
 
-  const handleSendMock = (overrideText?: string) => {
-    if (!activeBot) return
+  const dispatchBridgePrompt = async (
+    botId: string,
+    preferredSessionId: string | null,
+    text: string,
+  ) => {
     const bridge = window.ghostBot
-    const text = (overrideText ?? draft).trim()
-    if (!text) return
-
-    if (bridge) {
-      if (activeSessionIsStreaming) return
-      if (!overrideText) setDraft('')
-      const botId = activeBot.id
-      void (async () => {
-        try {
-          if (pendingBotUpdateRef.current) {
-            await pendingBotUpdateRef.current
-          }
-          let targetSessionId = activeSessionId
-          const targetSessionObj = targetSessionId
-            ? (sessionsByBot[botId] ?? []).find((s) => s.id === targetSessionId)
-            : null
-          const targetMessages = targetSessionId ? (messagesBySession[targetSessionId] ?? []) : []
-          const targetNeedsFreshEmptySession =
-            targetSessionObj &&
-            targetMessages.length === 0 &&
-            activeBot.runtimeId &&
-            targetSessionObj.runtimeId !== activeBot.runtimeId
-          if (!targetSessionId || targetNeedsFreshEmptySession) {
-            const created = await bridge.createSession({
-              agentId: botId,
-              title: text.slice(0, 60),
-            })
-            targetSessionId = created.id
-            setSessionsByBot((prev) => ({
-              ...prev,
-              [botId]: [created, ...(prev[botId] ?? [])],
-            }))
-            setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
-          }
-
-          const idempotencyKey =
-            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-              ? crypto.randomUUID()
-              : `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
-
-          const activeProviderEntry = resolveProviderEntry(
-            activeBot.runtimeId,
-            isMockMode,
-            runtimeSnapshot,
-            providerCatalog,
-          )
-          const activeModelMeta = activeProviderEntry.models.find((m) => m.id === activeBot.modelId)
-          const useFastTier =
-            activeBot.runtimeId === 'codex' &&
-            Boolean(fastModeByBot[botId]) &&
-            Boolean(activeModelMeta?.serviceTiers?.includes('fast'))
-
-          const started = await bridge.startRun({
-            sessionId: targetSessionId,
-            idempotencyKey,
-            text,
-            ...(useFastTier ? { serviceTier: 'fast' } : {}),
+    if (!bridge) return
+    const targetBot = botsRef.current.find((b) => b.id === botId)
+    if (!targetBot) return
+    try {
+      if (pendingBotUpdateRef.current) {
+        await pendingBotUpdateRef.current
+      }
+      let targetSessionId = preferredSessionId
+      const targetSessionObj = targetSessionId
+        ? (sessionsByBotRef.current[botId] ?? []).find((s) => s.id === targetSessionId)
+        : null
+      const targetMessages = targetSessionId ? (messagesBySession[targetSessionId] ?? []) : []
+      const targetNeedsFreshEmptySession =
+        targetSessionObj &&
+        targetMessages.length === 0 &&
+        targetBot.runtimeId &&
+        targetSessionObj.runtimeId !== targetBot.runtimeId
+      if (!targetSessionId || targetNeedsFreshEmptySession) {
+        const created = await bridge.createSession({
+          agentId: botId,
+          title: text.slice(0, 60),
+        })
+        targetSessionId = created.id
+        setSessionsByBot((prev) => ({
+          ...prev,
+          [botId]: [created, ...(prev[botId] ?? [])],
+        }))
+        setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
+        // Carry over any follow-up prompts queued while the new session was still pending
+        const pendingKey = `pending:${botId}`
+        const sessionKey = `session:${created.id}`
+        if ((queuedPromptsByKeyRef.current[pendingKey] ?? []).length > 0) {
+          updateQueuedPrompts((prev) => {
+            const pending = prev[pendingKey] ?? []
+            if (pending.length === 0) return prev
+            const next = { ...prev }
+            delete next[pendingKey]
+            next[sessionKey] = [...(next[sessionKey] ?? []), ...pending]
+            return next
           })
-
-          runSeqCursorRef.current.set(started.run.id, 0)
-          setActiveRunBySession((prev) => ({ ...prev, [targetSessionId]: started.run }))
-          setBots((prev) =>
-            prev.map((b) =>
-              b.id === botId ? { ...b, statusLabel: 'Thinking...', avatarStatus: 'thinking' } : b,
-            ),
-          )
-          await refreshSessionMessages(targetSessionId, started.run)
-          startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
-        } catch (err) {
-          setBannerError(err instanceof Error ? err.message : 'Failed to start run')
         }
-      })()
-      return
+      }
+
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+      const activeProviderEntry = resolveProviderEntry(
+        targetBot.runtimeId,
+        isMockModeRef.current,
+        runtimeSnapshotRef.current,
+        providerCatalogRef.current,
+      )
+      const activeModelMeta = activeProviderEntry.models.find((m) => m.id === targetBot.modelId)
+      const useFastTier =
+        targetBot.runtimeId === 'codex' &&
+        Boolean(fastModeByBotRef.current[botId]) &&
+        Boolean(activeModelMeta?.serviceTiers?.includes('fast'))
+
+      const started = await bridge.startRun({
+        sessionId: targetSessionId,
+        idempotencyKey,
+        text,
+        ...(useFastTier ? { serviceTier: 'fast' } : {}),
+      })
+
+      runSeqCursorRef.current.set(started.run.id, 0)
+      setActiveRunBySession((prev) => ({ ...prev, [targetSessionId]: started.run }))
+      setBots((prev) =>
+        prev.map((b) =>
+          b.id === botId ? { ...b, statusLabel: 'Thinking...', avatarStatus: 'thinking' } : b,
+        ),
+      )
+      await refreshSessionMessages(targetSessionId, started.run)
+      startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to start run')
     }
+  }
+  dispatchBridgePromptRef.current = dispatchBridgePrompt
 
-    if (!isMockMode || streamingBotId) return
-    if (!overrideText) setDraft('')
-
-    const botId = activeBot.id
-    const botName = activeBot.name
+  const dispatchMockTurnForBot = (botId: string, text: string) => {
+    const targetBot = botsRef.current.find((b) => b.id === botId)
+    if (!targetBot) return
+    const botName = targetBot.name
     const toolId = `tool-${Date.now()}`
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -1803,7 +1877,7 @@ export function App({
     const assistantMsgId = `a-${Date.now()}`
     const fullReply = text.toLowerCase().includes('approval')
       ? 'Prepared a simulated change for your review.'
-      : `Simulated mock reply (${activeBot.modelId}, ${activeBot.effort}, ${activeBot.permission}): received "${text}".`
+      : `Simulated mock reply (${targetBot.modelId}, ${targetBot.effort}, ${targetBot.permission}): received "${text}".`
     const includeApproval = text.toLowerCase().includes('approval')
 
     const initialAssistant: ChatMessage = {
@@ -1876,8 +1950,56 @@ export function App({
               : b,
           ),
         )
+        if (!includeApproval) {
+          const mockKey = `bot:${botId}`
+          const { nextItem, nextQueues } = dequeueNextPromptItem(
+            queuedPromptsByKeyRef.current,
+            mockKey,
+          )
+          if (nextItem) {
+            queuedPromptsByKeyRef.current = nextQueues
+            setQueuedPromptsByKey(nextQueues)
+            window.setTimeout(() => {
+              dispatchMockTurnRef.current?.(botId, nextItem.text)
+            }, 40)
+          }
+        }
       }
     }, 35)
+  }
+  dispatchMockTurnRef.current = dispatchMockTurnForBot
+
+  const handleSendMock = (overrideText?: string) => {
+    if (!activeBot) return
+    const bridge = window.ghostBot
+    const text = (overrideText ?? draft).trim()
+    if (!text) return
+
+    if (bridge) {
+      if (activeSessionIsStreaming) {
+        const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
+        if (qKey) {
+          updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
+          if (!overrideText) setDraft('')
+        }
+        return
+      }
+      if (!overrideText) setDraft('')
+      void dispatchBridgePrompt(activeBot.id, activeSessionId, text)
+      return
+    }
+
+    if (!isMockMode) return
+    if (streamingBotId !== null) {
+      const qKey = getPromptQueueKey(false, activeBot.id, null)
+      if (qKey) {
+        updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
+        if (!overrideText) setDraft('')
+      }
+      return
+    }
+    if (!overrideText) setDraft('')
+    dispatchMockTurnForBot(activeBot.id, text)
   }
 
   const handleResolveApproval = (approvalId: string, decision: 'approved' | 'denied') => {
@@ -1977,6 +2099,77 @@ export function App({
   useEffect(() => {
     if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
   }, [panelRequest])
+
+  useEffect(() => {
+    const bridge = window.ghostBot
+    if (!bridge || !activeBot?.id || typeof bridge.listWorkspaceOutput !== 'function') {
+      setRunningOutputs([])
+      return
+    }
+    let cancelled = false
+    const pollOutput = async () => {
+      try {
+        const res = await bridge.listWorkspaceOutput({ botId: activeBot.id, limit: 40 })
+        if (!cancelled) {
+          setRunningOutputs(res.entries.filter((e) => e.status === 'running' && e.source !== 'run'))
+        }
+      } catch {
+        if (!cancelled) setRunningOutputs([])
+      }
+    }
+    void pollOutput()
+    const timer = window.setInterval(() => void pollOutput(), 3000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [hasBridge, activeBot?.id])
+
+  const activeQueueKey = getPromptQueueKey(hasBridge, activeBot?.id, activeSessionId)
+  const activeQueuedPrompts = activeQueueKey ? (queuedPromptsByKey[activeQueueKey] ?? []) : []
+
+  const backgroundActivities = collectBackgroundActivity({
+    bots,
+    activeBotId: activeBot?.id ?? null,
+    activeSessionId,
+    activePrivateTaskId,
+    inTeamView: Boolean(activeTeam),
+    hasBridge,
+    streamingBotId,
+    sessionsByBot,
+    activeRunBySession,
+    privateTasks,
+    runningOutputs,
+    backgroundTerminals,
+    queuedPromptsByKey,
+  })
+
+  const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
+    if (item.kind === 'terminal') {
+      onOpenTerminal?.()
+      return
+    }
+    if (item.kind === 'command') {
+      updateAppearance({ rightCollapsed: false, workspaceTab: 'output' })
+      return
+    }
+    if (item.kind === 'task' && item.teamRunId) {
+      clearTeamWorkspaceState()
+      setActiveTeamId(null)
+      setActivePrivateTaskId(item.teamRunId)
+      return
+    }
+    if (item.kind === 'chat' && item.botId) {
+      if (item.botId !== activeBot?.id) {
+        if (item.sessionId) {
+          setActiveSessionByBot((prev) => ({ ...prev, [item.botId!]: item.sessionId! }))
+        }
+        handleSelectBot(item.botId)
+      } else if (item.sessionId && item.sessionId !== activeSessionId) {
+        void handleSelectSession(item.sessionId)
+      }
+    }
+  }
 
   return (
     <div className="gb-shell">
@@ -2184,6 +2377,8 @@ export function App({
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
               }}
+              backgroundActivities={backgroundActivities}
+              onSelectBackgroundActivity={handleSelectBackgroundActivity}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
               onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
@@ -2338,6 +2533,26 @@ export function App({
               runtimeSnapshot={runtimeSnapshot}
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
+              queuedPrompts={activeQueuedPrompts}
+              onRemoveQueuedPrompt={(id) => {
+                if (!activeQueueKey) return
+                updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)
+              }}
+              onEditQueuedPrompt={(id) => {
+                if (!activeQueueKey) return
+                const res = removeQueuedPromptItem(queuedPromptsByKeyRef.current, activeQueueKey, id)
+                if (!res.removed) return
+                updateQueuedPrompts(() => res.nextQueues)
+                setDraft(res.removed.text)
+              }}
+              onClearQueue={() => {
+                if (!activeQueueKey) return
+                updateQueuedPrompts((prev) => {
+                  const next = { ...prev }
+                  delete next[activeQueueKey]
+                  return next
+                })
+              }}
               onDraftChange={setDraft}
               onProviderChange={handleInlineProviderChange}
               onModelChange={(modelId) => {

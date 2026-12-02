@@ -1,5 +1,15 @@
 # Progress log
 
+## Issue #60 — Prompt queue during streaming and background task/terminal indicator
+
+**Tested** (Electron mock-daemon + built renderer E2E & unit tests) on branch `feat/60-prompt-queue-background-activity` (issue [#60](https://github.com/nvndy27/ghost-bot/issues/60), stacked on `a289b57`).
+
+- Added per-session / per-bot follow-up prompt queue helpers (`apps/desktop/src/state/promptQueue.ts`) and kept `<textarea>` enabled in `ChatComposer.tsx` during streaming (`isStreaming`) with a live `Queued (N)` preview strip (`Edit`, `Remove`, `Clear`) plus side-by-side `Queue next prompt` (`ArrowUp`) and `Stop generation` (`Square`) actions in `ComposerSendButton.tsx`.
+- Refactored `dispatchBridgePrompt` and `dispatchMockTurnForBot` in `apps/desktop/src/App.tsx` so queued prompts auto-dispatch sequentially only on normal `completed` completion of the prior run for that `(botId, sessionId)` (including migrating `pending:<botId>` items into created `session:<id>`), while pausing safely without data loss on `cancelled` / `failed` / `interrupted`.
+- Added live background activity aggregation (`collectBackgroundActivity`) combining active chat runs (`activeRunBySession`, `sessionsByBot`), active `PrivateTaskChatRecord` tasks, polling `WorkspaceOutput` running non-chat commands (`listWorkspaceOutput`), and active Ghost Terminal PTYs (`Workspace.tsx` `onTerminalSessionsChange` -> `DesktopShell.tsx`), surfacing a rail status dot on `Ghost Terminal` and a clickable `ChatHeader.tsx` `background-activity-pill` + popover jumping directly to the running chat, task, Output tab, or Terminal.
+
+Evidence: `pnpm lint`, recursive `pnpm typecheck` (`11/12` including `tsconfig.electron.json`), `pnpm build`, `node --experimental-strip-types --test` (10/10 across `prompt-queue-background-activity`, `provider-effort-levels`, `cross-provider-chat`, `ui-preferences`, `zoom-shortcuts`), and interactive Electron/renderer verification (`verify-v18-queue.mjs` + visual inspection of `ghost-chat-v18-queue-and-activity.png`) passed. Zero live paid inference was consumed.
+
 ## Modal Focus Preservation Fix (v0.2 branch)
 
 **Tested** on `feat/v0.2-workspace-separation` after `480b76d292e9a7eaae9f8f4ebc88d795ee2cb570`. Fixed the focus-stealing regression where typing one character in `Bot name *` inside `BotEditorModal` triggered `useModalDialog`'s `useEffect([open, containerRef, onClose])` via un-memoized `attemptClose`, pulling focus back onto `Close bot editor`. Updated `apps/desktop/src/hooks/useModalDialog.ts` to track `onClose` via `useRef`, honor `[data-autofocus]` when `container` does not yet contain focus, and only run open/close focus effects on `[open, containerRef]`. Added `initKeyRef` guards in `apps/desktop/src/components/BotEditorModal.tsx` and `apps/desktop/src/components/TeamEditorModal.tsx` so parent background updates do not reset form fields mid-edit.

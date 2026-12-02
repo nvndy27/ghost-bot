@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #60 — PR review & hosted CI acceptance
+
+Review PR for issue [#60](https://github.com/nvndy27/ghost-bot/issues/60) (`feat/60-prompt-queue-background-activity` targeting `main`). Maintainer retains merge authority. Live Codex/provider long-stream multi-turn queuing with paid/subscription inference can be exercised manually in the desktop window without automated quota spending.
+
 ## Unified Alpha.1 and Alpha.2 acceptance
 
 Review the exact unified Draft PR head and its integrated offline evidence. Agent 2 owns the focused independent verdict and the hosted Chromium sandbox prerequisite. The maintainer owns visual approval of the Group composer and Workspace tabs. Required CI must pass on the reviewed head. Keep the executable packaging harness for fresh Alpha.3 artifacts after scope is agreed.

@@ -19,10 +19,22 @@
   display: flex; flex-direction: column; align-items: center; gap: 6px; app-region: no-drag;
 }
 .wt-nav-btn {
+  position: relative;
   width: 36px; height: 36px; padding: 0; border-radius: 10px; border: 1px solid transparent;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--wt-muted); background: transparent;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.wt-nav-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gb-success, #22c55e);
+  box-shadow: 0 0 0 1.5px var(--wt-bg, #18181b);
+  pointer-events: none;
 }
 .wt-nav-btn:hover:not(:disabled) { background: var(--wt-hover); color: var(--wt-text); }
 .wt-nav-btn[aria-pressed="true"] {

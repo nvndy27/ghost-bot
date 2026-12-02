@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppInfoResponse, RuntimeSnapshot, SessionRecord } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
+  Activity,
   Archive,
   ArrowLeft,
   ArrowRight,
@@ -12,6 +13,7 @@ import {
   ChevronDown,
   Ellipsis,
   FolderPlus,
+  ListTodo,
   MessageSquare,
   PanelLeft,
   PanelRight,
@@ -19,6 +21,7 @@ import {
   Plus,
   RefreshCw,
   SquarePen,
+  Terminal,
   Users,
   X,
 } from 'lucide-react'
@@ -28,6 +31,7 @@ import {
   listProviderNotifications,
   type LiveProviderCatalog,
 } from '../state/providerCatalog.ts'
+import type { BackgroundActivityItem } from '../state/promptQueue.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -57,6 +61,8 @@ export interface ChatHeaderProps {
   onMarkSessionRead?: (sessionId: string) => Promise<void> | void
   onRefreshProviders?: () => Promise<void> | void
   onOpenAccountsSettings?: () => void
+  backgroundActivities?: BackgroundActivityItem[]
+  onSelectBackgroundActivity?: (item: BackgroundActivityItem) => void
   onEditBot: () => void
   onToggleLeft: () => void
   onToggleRight: () => void
@@ -98,6 +104,8 @@ export function ChatHeader({
   onMarkSessionRead,
   onRefreshProviders,
   onOpenAccountsSettings,
+  backgroundActivities = [],
+  onSelectBackgroundActivity,
   onEditBot,
   onToggleLeft,
   onToggleRight,
@@ -105,6 +113,7 @@ export function ChatHeader({
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
   const [refreshingProviders, setRefreshingProviders] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
@@ -112,6 +121,7 @@ export function ChatHeader({
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const createRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
+  const activityRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     setPopoverOpen(false)
@@ -119,7 +129,7 @@ export function ChatHeader({
   }, [bot?.id])
 
   useEffect(() => {
-    if (!popoverOpen && !notifOpen && !createMenuOpen) return
+    if (!popoverOpen && !notifOpen && !createMenuOpen && !activityOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (editingId) {
@@ -128,6 +138,7 @@ export function ChatHeader({
           setPopoverOpen(false)
           setCreateMenuOpen(false)
           setNotifOpen(false)
+          setActivityOpen(false)
         }
       }
     }
@@ -142,6 +153,9 @@ export function ChatHeader({
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setNotifOpen(false)
       }
+      if (activityRef.current && !activityRef.current.contains(e.target as Node)) {
+        setActivityOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousedown', onPointerDown)
@@ -149,7 +163,7 @@ export function ChatHeader({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousedown', onPointerDown)
     }
-  }, [popoverOpen, notifOpen, createMenuOpen, editingId])
+  }, [popoverOpen, notifOpen, createMenuOpen, activityOpen, editingId])
 
   const unreadSessionsCount = (sessions ?? []).filter(
     (s) => s.unread && s.id !== activeSessionId,
@@ -472,6 +486,74 @@ export function ChatHeader({
 
       {/* Right controls + single PanelRight toggle when collapsed */}
       <div className="gb-header-right">
+        {backgroundActivities.length > 0 && (() => {
+          const termCount = backgroundActivities.filter(
+            (a) => a.kind === 'terminal' || a.kind === 'command',
+          ).length
+          const taskCount = backgroundActivities.length - termCount
+          const summaryParts: string[] = []
+          if (taskCount > 0) summaryParts.push(`${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}`)
+          if (termCount > 0) {
+            summaryParts.push(`${termCount} ${termCount === 1 ? 'terminal' : 'terminals'}`)
+          }
+          const summaryText = summaryParts.join(' · ')
+          return (
+            <div className="gb-activity-wrap" ref={activityRef}>
+              <button
+                type="button"
+                className={`gb-activity-pill${activityOpen ? ' active' : ''}`}
+                data-testid="background-activity-pill"
+                aria-expanded={activityOpen}
+                aria-haspopup="dialog"
+                title={`${summaryText} running in background`}
+                onClick={() => setActivityOpen((prev) => !prev)}
+              >
+                <span className="gb-activity-dot" aria-hidden="true" />
+                <span>{summaryText}</span>
+              </button>
+              {activityOpen && (
+                <div
+                  className="gb-notif-popover gb-activity-popover"
+                  role="dialog"
+                  aria-label="Running background tasks and terminals"
+                >
+                  <div className="gb-notif-head">
+                    <strong>Active in background</strong>
+                    <span className="gb-badge">{backgroundActivities.length} running</span>
+                  </div>
+                  <div className="gb-activity-list">
+                    {backgroundActivities.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="gb-activity-row"
+                        onClick={() => {
+                          setActivityOpen(false)
+                          onSelectBackgroundActivity?.(item)
+                        }}
+                      >
+                        <span className="gb-activity-row-icon" aria-hidden="true">
+                          {item.kind === 'terminal' || item.kind === 'command' ? (
+                            <Terminal size={13} strokeWidth={ICON_STROKE} />
+                          ) : item.kind === 'task' ? (
+                            <ListTodo size={13} strokeWidth={ICON_STROKE} />
+                          ) : (
+                            <Activity size={13} strokeWidth={ICON_STROKE} />
+                          )}
+                        </span>
+                        <span className="gb-activity-row-body">
+                          <span className="gb-activity-row-title">{item.title}</span>
+                          <span className="gb-activity-row-detail">{item.detail}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })()}
+
         {bot && (
           <IconButton
             label="Edit bot"

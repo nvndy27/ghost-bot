@@ -3,18 +3,22 @@ import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
   BrainCircuit,
+  CornerDownRight,
   FolderGit2,
   Minimize2,
   PanelRight,
+  Pencil,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   SquarePen,
   Terminal,
+  X,
   Zap,
 } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
+import type { QueuedPromptItem } from '../state/promptQueue.ts'
 import {
   EMPTY_PROVIDER_CATALOG,
   resolveProviderEntry,
@@ -33,6 +37,10 @@ export interface ChatComposerProps {
   runtimeSnapshot: RuntimeSnapshot | null
   providerCatalog?: LiveProviderCatalog
   fastMode?: boolean
+  queuedPrompts?: QueuedPromptItem[]
+  onRemoveQueuedPrompt?: (id: string) => void
+  onEditQueuedPrompt?: (id: string) => void
+  onClearQueue?: () => void
   onDraftChange: (value: string) => void
   onProviderChange?: (runtimeId: string) => void
   onModelChange?: (modelId: string) => void
@@ -112,6 +120,10 @@ export function ChatComposer({
   runtimeSnapshot,
   providerCatalog = EMPTY_PROVIDER_CATALOG,
   fastMode = false,
+  queuedPrompts = [],
+  onRemoveQueuedPrompt,
+  onEditQueuedPrompt,
+  onClearQueue,
   onDraftChange,
   onProviderChange,
   onModelChange,
@@ -143,7 +155,10 @@ export function ChatComposer({
   const permissionVerified =
     bot.permission !== 'full-access' && allowedPermissions.includes(bot.permission)
   const providerReady = providerEntry.ready && permissionVerified
-  const canSend = (isMockMode || providerReady) && !isStreaming && draft.trim().length > 0
+  const hasDraftText = draft.trim().length > 0
+  const canSend = (isMockMode || providerReady) && !isStreaming && hasDraftText
+  const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText
+  const canSubmit = canSend || canQueue
 
   const activeModel =
     providerEntry.models.find((m) => m.id === bot.modelId) ??
@@ -380,7 +395,7 @@ export function ChatComposer({
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      if (canSend) {
+      if (canSubmit) {
         onSend()
       }
     }
@@ -503,18 +518,71 @@ export function ChatComposer({
           className="gb-composer gb-composer--floating"
           onSubmit={(e) => {
             e.preventDefault()
-            if (canSend) onSend()
+            if (canSubmit) onSend()
           }}
         >
+          {queuedPrompts.length > 0 && (
+            <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
+              <div className="gb-composer-queue-head">
+                <span>Queued ({queuedPrompts.length})</span>
+                {onClearQueue && (
+                  <button
+                    type="button"
+                    className="gb-composer-queue-clear"
+                    onClick={onClearQueue}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="gb-composer-queue-list">
+                {queuedPrompts.map((item) => (
+                  <div key={item.id} className="gb-composer-queue-item" title={item.text}>
+                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span className="gb-composer-queue-text">{item.text}</span>
+                    {onEditQueuedPrompt && (
+                      <button
+                        type="button"
+                        className="gb-composer-queue-action"
+                        aria-label="Edit queued prompt"
+                        title="Move back to input"
+                        onClick={() => {
+                          onEditQueuedPrompt(item.id)
+                          textareaRef.current?.focus()
+                        }}
+                      >
+                        <Pencil size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      </button>
+                    )}
+                    {onRemoveQueuedPrompt && (
+                      <button
+                        type="button"
+                        className="gb-composer-queue-action"
+                        aria-label="Remove queued prompt"
+                        title="Remove from queue"
+                        onClick={() => onRemoveQueuedPrompt(item.id)}
+                      >
+                        <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <textarea
             ref={textareaRef}
             rows={1}
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={`Message ${bot.name} or type / for commands...`}
+            placeholder={
+              isStreaming
+                ? `Type next prompt to queue for ${bot.name}...`
+                : `Message ${bot.name} or type / for commands...`
+            }
             aria-label={`Message ${bot.name}`}
-            disabled={isStreaming}
           />
 
           <div className="gb-composer-footer">
@@ -703,9 +771,11 @@ export function ChatComposer({
               />
               <ComposerSendButton
                 canSend={canSend}
+                canQueue={canQueue}
                 stopping={isStreaming}
                 onStop={onStop}
                 sendLabel="Send message"
+                queueLabel="Queue next prompt"
                 stopLabel="Stop generation"
                 disabledTitle={
                   isMockMode
