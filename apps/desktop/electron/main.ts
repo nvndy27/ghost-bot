@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
@@ -2419,6 +2420,12 @@ function createMainWindow(): BrowserWindow {
   }
   win.on('maximize', publishWindowState)
   win.on('unmaximize', publishWindowState)
+  win.webContents.on('before-input-event', (event, input) => {
+    const action = resolveZoomShortcutAction(input)
+    if (!action) return
+    event.preventDefault()
+    win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
+  })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedNavigationUrl(targetUrl, devOrigin, distIndexUrl)) {
