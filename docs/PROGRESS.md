@@ -429,3 +429,7 @@ V2.5 is **Tested** in sandboxed development and extract-only package fixtures. T
 ## V2.7 independent Alpha preparation
 
 **Tested** in isolated offline fixtures. Bounded native saturation and replay, a nine-PTY soak, process-level rendering profiles, supervisor and daemon fault cleanup, and the final regressions and extracted packages passed within their recorded scopes. The exact candidate and open gates are ready for independent fixture review. [Preparation and evidence](extensions/v2.7-alpha-preparation.md)
+
+## Ghost Chat 3-tier Sidebar & 3-tab Inspector (`feat/v0.2-workspace-separation`)
+
+**Tested** in isolated mock/local SQLite fixtures and Chromium/Electron window verification (1440×900). Added additive SQLite migration `0016_project_scoped_bots_teams` (`project_id REFERENCES workspace_projects(id) ON DELETE SET NULL` on `agents` and `teams`), Zod schemas and `BotRepository`/`TeamsService` support for project-scoped bots and teams, a 3-tier Ghost Chat `LeftSidebar` (`Projects` -> project bots & project teams, `Conversations` -> personal bots, `Personal Teams`), `BotEditorModal`/`TeamEditorModal` explicit project scoping with optional quick-fill templates (no auto-creation without user configuration), and consolidated `RightPanel` tabs (`Preview | Browser | Context`). Live provider runtime execution, physical multi-monitor QA, and independent review remain open/ungated only in mock fixtures.

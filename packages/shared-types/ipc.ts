@@ -266,6 +266,8 @@ export const CustomAvatarSchema = z.object({
 
 export const BotAvatarConfigSchema = z.union([PresetAvatarSchema, CustomAvatarSchema])
 
+export const ProjectScopeIdSchema = z.string().min(1).max(128).nullable().optional()
+
 export const BotRecordSchema = z.object({
   id: BotIdSchema,
   name: z.string().trim().min(1).max(60),
@@ -276,6 +278,7 @@ export const BotRecordSchema = z.object({
   modelId: z.string().min(1).max(128),
   effort: z.enum(['low', 'medium', 'high']),
   workspacePath: z.string().min(1).max(512),
+  projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema,
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -299,6 +302,7 @@ export const CreateBotInputSchema = z.object({
   modelId: z.string().min(1).max(128).default('gpt-6.2-mock'),
   effort: z.enum(['low', 'medium', 'high']).default('medium'),
   workspacePath: z.string().trim().min(1).max(512).default('~'),
+  projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema.default('ask-approval'),
 })
 
@@ -316,6 +320,7 @@ export const UpdateBotInputSchema = z.object({
       modelId: z.string().min(1).max(128).optional(),
       effort: z.enum(['low', 'medium', 'high']).optional(),
       workspacePath: z.string().trim().min(1).max(512).optional(),
+      projectId: ProjectScopeIdSchema,
       permission: BotPermissionSchema.optional(),
     })
     .strict(),
@@ -1454,6 +1459,7 @@ export const CreateTeamIpcInputSchema = z
     memberBotIds: z.array(BotIdSchema).min(1).max(12),
     bounds: TeamBoundsInputSchema.optional(),
     appearance: TeamAppearanceSchema.optional(),
+    projectId: ProjectScopeIdSchema,
   })
   .strict()
 
@@ -1466,6 +1472,7 @@ export const UpdateTeamIpcInputSchema = z
     memberBotIds: z.array(BotIdSchema).min(1).max(12).optional(),
     bounds: TeamBoundsInputSchema.optional(),
     appearance: TeamAppearanceSchema.optional(),
+    projectId: ProjectScopeIdSchema,
   })
   .strict()
 
@@ -1680,6 +1687,7 @@ export const ListTeamMessagesIpcInputSchema = z
 
 export const TeamRecordDtoSchema = z.object({
   appearance: TeamAppearanceSchema.optional(),
+  projectId: ProjectScopeIdSchema,
   id: z.string(),
   name: z.string(),
   description: z.string(),

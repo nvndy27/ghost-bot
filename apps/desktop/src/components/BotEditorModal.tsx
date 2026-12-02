@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
 import type { AvatarConfig, AvatarEyeStyle, PresetAvatarConfig } from '@ghost-bot/avatar/presets'
 import type { CreateBotInput, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
+import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { X } from 'lucide-react'
 import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
@@ -33,6 +34,8 @@ export interface BotEditorModalProps {
   open: boolean
   mode: 'create' | 'edit'
   initialBot: WorkspaceBot | null
+  projects?: ProjectEntry[]
+  initialProjectId?: string | null
   canPickWorkspace: boolean
   canImportSvg: boolean
   onSaveCreate: (input: CreateBotInput) => Promise<void>
@@ -44,10 +47,46 @@ export interface BotEditorModalProps {
   onClose: () => void
 }
 
+const PROJECT_BOT_TEMPLATES: readonly {
+  label: string
+  name: string
+  description: string
+  instructions: string
+  shape: PresetAvatarConfig['shape']
+  color: string
+}[] = [
+  {
+    label: 'Dev',
+    name: 'Developer',
+    description: 'Implement features, debug, and keep tests green',
+    instructions: 'Inspect the repository, write clean minimal diffs, and verify changes with targeted tests.',
+    shape: 'developer',
+    color: '#7765CF',
+  },
+  {
+    label: 'Design',
+    name: 'UI Designer',
+    description: 'Refine layout, interaction polish, and accessibility',
+    instructions: 'Focus on visual hierarchy, consistent tokens, keyboard navigation, and responsive UI.',
+    shape: 'creative',
+    color: '#E89042',
+  },
+  {
+    label: 'Test',
+    name: 'QA & Test',
+    description: 'Verify flows, edge cases, and regression coverage',
+    instructions: 'Design targeted test cases, check boundary conditions, and summarize real vs offline evidence.',
+    shape: 'security',
+    color: '#418D79',
+  },
+]
+
 export function BotEditorModal({
   open,
   mode,
   initialBot,
+  projects = [],
+  initialProjectId = null,
   canPickWorkspace,
   canImportSvg,
   onSaveCreate,
@@ -89,6 +128,7 @@ export function BotEditorModal({
     'ask-approval',
   )
   const [workspacePath, setWorkspacePath] = useState('~')
+  const [projectId, setProjectId] = useState<string | null>(null)
   const [avatar, setAvatar] = useState<AvatarConfig>(DEFAULT_PRESET_AVATAR)
   const [previewState, setPreviewState] = useState<AvatarStatus>('idle')
   const [dirty, setDirty] = useState(false)
@@ -142,24 +182,29 @@ export function BotEditorModal({
         initialBot.permission === 'full-access' ? 'ask-approval' : initialBot.permission,
       )
       setWorkspacePath(initialBot.workspacePath)
+      setProjectId(initialBot.projectId ?? null)
       setAvatar(initialBot.avatar)
     } else {
+      const targetProject = initialProjectId
+        ? projects.find((p) => p.projectId === initialProjectId)
+        : undefined
       setName('')
       setDescription('')
       setInstructions('')
       setModelId(MOCK_MODELS[0].id)
       setEffort('medium')
       setPermission('ask-approval')
-      setWorkspacePath('~')
+      setProjectId(targetProject?.projectId ?? null)
+      setWorkspacePath(targetProject?.path ?? '~')
       setAvatar(DEFAULT_PRESET_AVATAR)
     }
     setPreviewState('idle')
-    setDirty(false)
-    setConfirmDiscard(false)
-    setConfirmDelete(false)
-    setSubmitting(false)
-    setErrorMsg(null)
-  }, [open, mode, initialBot])
+      setDirty(false)
+      setConfirmDiscard(false)
+      setConfirmDelete(false)
+      setSubmitting(false)
+      setErrorMsg(null)
+    }, [open, mode, initialBot, initialProjectId])
 
   const attemptClose = () => {
     if (submitting) return
@@ -248,6 +293,7 @@ export function BotEditorModal({
           modelId,
           effort,
           workspacePath: workspacePath.trim(),
+          projectId,
           permission,
         })
       } else if (initialBot) {
@@ -264,6 +310,7 @@ export function BotEditorModal({
             ...(workspacePath.trim() === initialBot.workspacePath
               ? {}
               : { workspacePath: workspacePath.trim() }),
+            ...(projectId === (initialBot.projectId ?? null) ? {} : { projectId }),
             permission,
           },
         })
@@ -751,6 +798,58 @@ export function BotEditorModal({
               </select>
             </label>
           </div>
+
+          {projects.length > 0 && (
+            <div style={{ display: 'grid', gap: '6px', fontSize: '13px' }}>
+              <label style={{ display: 'grid', gap: '4px' }}>
+                <span>Project scope</span>
+                <select
+                  value={projectId ?? ''}
+                  onChange={(e) => {
+                    const nextId = e.target.value || null
+                    setDirty(true)
+                    setProjectId(nextId)
+                    if (nextId) {
+                      const target = projects.find((p) => p.projectId === nextId)
+                      if (target) setWorkspacePath(target.path)
+                    }
+                  }}
+                >
+                  <option value="">Personal (No project)</option>
+                  {projects.map((proj) => (
+                    <option key={proj.projectId} value={proj.projectId}>
+                      {proj.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {mode === 'create' && projectId && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span className="gb-muted" style={{ fontSize: '11.5px' }}>
+                    Quick-fill role (optional):
+                  </span>
+                  {PROJECT_BOT_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      className="gb-btn-outline"
+                      style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                      onClick={() => {
+                        setDirty(true)
+                        setName(tpl.name)
+                        setDescription(tpl.description)
+                        setInstructions(tpl.instructions)
+                        updatePreset({ shape: tpl.shape, color: tpl.color })
+                      }}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div style={{ display: 'grid', gap: '4px', fontSize: '13px' }}>
             <span>Workspace path</span>

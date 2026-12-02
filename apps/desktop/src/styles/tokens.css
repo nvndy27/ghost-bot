@@ -914,6 +914,10 @@ hr.gb-divider {
 }
 
 .gb-row-actions {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
   gap: 1px;
@@ -921,6 +925,19 @@ hr.gb-divider {
   pointer-events: none;
   transition: opacity 0.12s ease;
   flex-shrink: 0;
+}
+
+.gb-sidebar-row:is(:hover, :focus-within, .pinned) > .gb-bot-item {
+  padding-inline-end: 72px;
+}
+
+.gb-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12.5px;
 }
 
 .gb-sidebar-row:hover .gb-row-actions,
@@ -1184,6 +1201,106 @@ hr.gb-divider {
 .gb-conv-filter-tab.active {
   color: var(--gb-text);
   background: var(--gb-surface-active);
+}
+
+.gb-project-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gb-project-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-project-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 4px;
+  border-radius: 7px;
+  color: var(--gb-text);
+}
+
+.gb-project-header:hover {
+  background: var(--gb-surface-hover);
+}
+
+.gb-project-block.selected > .gb-project-header {
+  background: color-mix(in srgb, var(--gb-surface) 75%, transparent);
+}
+
+.gb-project-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gb-text);
+}
+
+.gb-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-project-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: opacity 0.12s ease;
+}
+
+.gb-project-header:hover .gb-project-actions,
+.gb-project-header:focus-within .gb-project-actions {
+  opacity: 1;
+}
+
+.gb-project-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--gb-border);
+}
+
+.gb-project-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+}
+
+.gb-project-inline-add {
+  font-size: 11.5px;
+  color: var(--gb-muted);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px dashed var(--gb-border);
+}
+
+.gb-project-inline-add:hover {
+  color: var(--gb-text);
+  border-color: var(--gb-border-strong, var(--gb-border));
+  background: var(--gb-surface-hover);
 }
 
 .gb-popover-menu {

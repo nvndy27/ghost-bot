@@ -953,6 +953,16 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 16,
+    name: '0016_project_scoped_bots_teams',
+    sql: `
+      ALTER TABLE agents ADD COLUMN project_id TEXT REFERENCES workspace_projects(id) ON DELETE SET NULL;
+      ALTER TABLE teams ADD COLUMN project_id TEXT REFERENCES workspace_projects(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS idx_agents_project ON agents(project_id);
+      CREATE INDEX IF NOT EXISTS idx_teams_project ON teams(project_id);
+    `,
+  },
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {

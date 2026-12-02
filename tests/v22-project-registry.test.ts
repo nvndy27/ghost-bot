@@ -462,7 +462,7 @@ test('migration 0015 is additive and rolls back an interrupted migration and reg
     assert.equal(old.prepare("SELECT name FROM sqlite_master WHERE name='workspace_projects'").get(), undefined)
     assert.equal(old.prepare('SELECT MAX(version) AS n FROM schema_migrations').get()?.n, 14)
     old.exec('DROP TABLE workspace_shell_trust')
-    assert.equal(runMigrations(old), 1)
+    assert.equal(runMigrations(old), MIGRATIONS.filter((m) => m.version > 14).length)
     assert.equal(runMigrations(old), 0)
   } finally { old.close() }
   const { projectId } = await f.registry.register(f.path)

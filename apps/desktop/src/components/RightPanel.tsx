@@ -30,7 +30,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
-export type ContextPanelSection = 'preview' | 'browser' | 'tasks' | 'memory'
+export type ContextPanelSection = 'preview' | 'browser' | 'context'
 
 export interface RightPanelProps {
   width: number
@@ -58,8 +58,7 @@ export interface RightPanelProps {
 const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof Eye }[] = [
   { id: 'preview', label: 'Preview', Icon: Eye },
   { id: 'browser', label: 'Browser', Icon: Globe },
-  { id: 'tasks', label: 'Tasks', Icon: ListTodo },
-  { id: 'memory', label: 'Memory', Icon: Brain },
+  { id: 'context', label: 'Context', Icon: ListTodo },
 ]
 
 export function RightPanel({
@@ -92,7 +91,7 @@ export function RightPanel({
 
   useEffect(() => {
     const bridge = typeof window !== 'undefined' ? window.ghostBot : undefined
-    if (section !== 'memory' || !bot || !bridge) return
+    if (section !== 'context' || !bot || !bridge) return
     let active = true
     setMemoryLoading(true)
     void Promise.all([
@@ -306,7 +305,7 @@ export function RightPanel({
           </div>
         )}
 
-        {section === 'tasks' && (
+        {section === 'context' && (
           <div className="gb-context-section">
             <div className="gb-section-label gb-icon-inline">
               <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -364,6 +363,72 @@ export function RightPanel({
                 ))}
               </div>
             )}
+
+            <hr className="gb-divider" />
+
+            <div className="gb-section-label gb-icon-inline">
+              <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>Memory &amp; Knowledge</span>
+            </div>
+            {memoryLoading ? (
+              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
+            ) : (
+              <>
+                {memories.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Memory ({memories.length})</small>
+                    {memories.map((m) => (
+                      <div key={m.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
+                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
+                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {knowledgeDocs.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
+                    {knowledgeDocs.map((doc) => (
+                      <div key={doc.id} className="gb-context-card">
+                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
+                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {memories.length === 0 && knowledgeDocs.length === 0 && (
+                  <p className="gb-muted" style={{ fontSize: 12, margin: '2px 0 8px' }}>
+                    {isMockMode
+                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
+                      : 'No memory or knowledge documents attached yet.'}
+                  </p>
+                )}
+              </>
+            )}
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {onOpenMemorySettings && (
+                <button
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
+                  onClick={onOpenMemorySettings}
+                >
+                  Memory
+                </button>
+              )}
+              {onOpenKnowledgeSettings && (
+                <button
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
+                  onClick={onOpenKnowledgeSettings}
+                >
+                  Knowledge
+                </button>
+              )}
+            </div>
 
             <hr className="gb-divider" />
 
@@ -458,74 +523,6 @@ export function RightPanel({
                 <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0' }}>
                   {isMockMode ? 'Mock quota preview' : 'Usage unknown'}
                 </p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {section === 'memory' && (
-          <div className="gb-context-section">
-            <div className="gb-section-label gb-icon-inline">
-              <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Memory &amp; Knowledge</span>
-            </div>
-            {memoryLoading ? (
-              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
-            ) : (
-              <>
-                {memories.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Memory ({memories.length})</small>
-                    {memories.map((m) => (
-                      <div key={m.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
-                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
-                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {knowledgeDocs.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
-                    {knowledgeDocs.map((doc) => (
-                      <div key={doc.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
-                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {memories.length === 0 && knowledgeDocs.length === 0 && (
-                  <p className="gb-muted" style={{ fontSize: 12.5, margin: '4px 0 10px' }}>
-                    {isMockMode
-                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
-                      : 'No memory or knowledge documents attached to this bot yet.'}
-                  </p>
-                )}
-              </>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {onOpenMemorySettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
-                  onClick={onOpenMemorySettings}
-                >
-                  Manage Memory in Settings
-                </button>
-              )}
-              {onOpenKnowledgeSettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ fontSize: 12, justifyContent: 'flex-start' }}
-                  onClick={onOpenKnowledgeSettings}
-                >
-                  Manage Knowledge in Settings
-                </button>
               )}
             </div>
           </div>

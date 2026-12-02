@@ -25,6 +25,7 @@ import type {
   UpdateBotInput,
   UpdateTeamIpcInput,
 } from '@ghost-bot/shared-types/ipc'
+import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
@@ -41,7 +42,13 @@ import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
-import { INITIAL_MOCK_BOTS, INITIAL_MOCK_MESSAGES } from './data/mockWorkspace.ts'
+import { projectsChanged } from './workspace/ProjectSettings.tsx'
+import {
+  INITIAL_MOCK_BOTS,
+  INITIAL_MOCK_MESSAGES,
+  INITIAL_MOCK_PROJECTS,
+  INITIAL_MOCK_TEAMS,
+} from './data/mockWorkspace.ts'
 import {
   EMPTY_PROVIDER_CATALOG,
   fetchLiveProviderCatalog,
@@ -91,6 +98,7 @@ function recordToWorkspaceBot(rec: BotRecord): WorkspaceBot {
     avatar: rec.avatar,
     instructions: rec.instructions,
     workspacePath: rec.workspacePath,
+    projectId: rec.projectId ?? null,
     modelId: rec.modelId,
     effort: rec.effort,
     permission: rec.permission,
@@ -199,10 +207,19 @@ export function App({
   >('appearance')
   const [routines, setRoutines] = useState<RoutineRecordDto[]>([])
   const [unreadRoutineNotifications, setUnreadRoutineNotifications] = useState(0)
-  const [botEditor, setBotEditor] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
+  const [botEditor, setBotEditor] = useState<{
+    open: boolean
+    mode: 'create' | 'edit'
+    initialProjectId?: string | null
+  }>({
     open: false,
     mode: 'create',
+    initialProjectId: null,
   })
+  const [projects, setProjects] = useState<ProjectEntry[]>(() =>
+    hasBridge ? [] : INITIAL_MOCK_PROJECTS,
+  )
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [bannerError, setBannerError] = useState<string | null>(null)
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
@@ -218,13 +235,20 @@ export function App({
   const prefs: UiPreferences = settings.appearance
   const isMockMode = health === null || health.runtimeMode === 'mock'
   const activeBot = bots.find((b) => b.id === activeBotId) ?? bots[0] ?? null
-  const [teams, setTeams] = useState<TeamRecordDto[]>([])
+  const [teams, setTeams] = useState<TeamRecordDto[]>(() =>
+    hasBridge ? [] : INITIAL_MOCK_TEAMS,
+  )
   const [teamsLoaded, setTeamsLoaded] = useState(false)
   const [teamsError, setTeamsError] = useState<string | null>(null)
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null)
-  const [teamEditor, setTeamEditor] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
+  const [teamEditor, setTeamEditor] = useState<{
+    open: boolean
+    mode: 'create' | 'edit'
+    initialProjectId?: string | null
+  }>({
     open: false,
     mode: 'create',
+    initialProjectId: null,
   })
   const [teamRuns, setTeamRuns] = useState<Array<Record<string, unknown>>>([])
   const [activeTeamRunId, setActiveTeamRunId] = useState<string | null>(null)
@@ -369,6 +393,30 @@ export function App({
       })
     void fetchLiveProviderCatalog(bridge).then(setProviderCatalog).catch(() => {})
     void bridge.getAppInfo?.().then(setAppInfo).catch(() => {})
+    void bridge
+      .listProjects?.()
+      .then((res) => {
+        if (!res) return
+        setProjects(res.projects)
+        setSelectedProjectId(res.selectedProjectId ?? null)
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    const bridge = window.ghostBot
+    if (!bridge?.listProjects) return
+    const syncProjects = () => {
+      void bridge
+        .listProjects()
+        .then((res) => {
+          setProjects(res.projects)
+          setSelectedProjectId(res.selectedProjectId ?? null)
+        })
+        .catch(() => {})
+    }
+    window.addEventListener(projectsChanged, syncProjects)
+    return () => window.removeEventListener(projectsChanged, syncProjects)
   }, [])
 
   useEffect(() => {
@@ -888,28 +936,112 @@ export function App({
     void loadTeamWorkspace(teamId)
   }
 
+  const handleAddProject = async () => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    try {
+      const added = await bridge.addProject()
+      if (!added) return
+      const res = await bridge.listProjects()
+      setProjects(res.projects)
+      setSelectedProjectId(added.projectId)
+      window.dispatchEvent(new Event(projectsChanged))
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to add project folder')
+    }
+  }
+
+  const handleOpenTerminalForContext = () => {
+    const targetProjectId = activeBot?.projectId ?? activeTeam?.projectId ?? null
+    const bridge = window.ghostBot
+    if (bridge && targetProjectId) {
+      void bridge
+        .selectProject(targetProjectId)
+        .then(() => {
+          setSelectedProjectId(targetProjectId)
+          window.dispatchEvent(new Event(projectsChanged))
+        })
+        .catch(() => {})
+        .finally(() => onOpenTerminal?.())
+      return
+    }
+    onOpenTerminal?.()
+  }
+
   const handleCreateTeam = async (input: CreateTeamIpcInput) => {
     const bridge = window.ghostBot
-    if (!bridge) throw new Error('Desktop bridge unavailable')
-    const created = await bridge.createTeam(input)
-    await refreshTeams()
-    handleSelectTeam(created.id)
+    if (bridge) {
+      const created = await bridge.createTeam(input)
+      await refreshTeams()
+      handleSelectTeam(created.id)
+      return
+    }
+    const now = new Date().toISOString()
+    const created: TeamRecordDto = {
+      id: `mock-team-${Date.now()}`,
+      name: input.name,
+      description: input.description ?? '',
+      ownerId: 'local-user',
+      leadBotId: input.leadBotId,
+      memberBotIds: input.memberBotIds,
+      memorySharingPolicy: 'explicit-only',
+      bounds: input.bounds ?? {
+        maxDepth: 3,
+        maxAttempts: 2,
+        maxTokens: 12000,
+        maxDurationMs: 120000,
+        maxConcurrentTasks: 2,
+        maxTasksPerRun: 12,
+      },
+      appearance: input.appearance,
+      projectId: input.projectId ?? null,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    setTeams((prev) => [...prev, created])
+    setActiveTeamId(created.id)
   }
 
   const handleEditTeam = async (input: UpdateTeamIpcInput) => {
     const bridge = window.ghostBot
-    if (!bridge) throw new Error('Desktop bridge unavailable')
-    const updated = await bridge.updateTeam(input)
-    await refreshTeams()
-    setActiveTeamId(updated.id)
-    void loadTeamWorkspace(updated.id, activeTeamRunId)
+    if (bridge) {
+      const updated = await bridge.updateTeam(input)
+      await refreshTeams()
+      setActiveTeamId(updated.id)
+      void loadTeamWorkspace(updated.id, activeTeamRunId)
+      return
+    }
+    setTeams((prev) =>
+      prev.map((team) =>
+        team.id === input.teamId
+          ? {
+              ...team,
+              name: input.name ?? team.name,
+              description: input.description ?? team.description,
+              projectId: input.projectId === undefined ? team.projectId : input.projectId,
+              leadBotId: input.leadBotId ?? team.leadBotId,
+              memberBotIds: input.memberBotIds ?? team.memberBotIds,
+              bounds: input.bounds ?? team.bounds,
+              appearance: input.appearance ?? team.appearance,
+              updatedAt: new Date().toISOString(),
+            }
+          : team,
+      ),
+    )
   }
 
   const handleArchiveTeam = async (teamId: string) => {
     const bridge = window.ghostBot
-    if (!bridge) throw new Error('Desktop bridge unavailable')
-    await bridge.archiveTeam(teamId)
-    await refreshTeams()
+    if (bridge) {
+      await bridge.archiveTeam(teamId)
+      await refreshTeams()
+      if (activeTeamId === teamId) {
+        setActiveTeamId(null)
+      }
+      return
+    }
+    setTeams((prev) => prev.filter((team) => team.id !== teamId))
     if (activeTeamId === teamId) {
       setActiveTeamId(null)
     }
@@ -1057,6 +1189,7 @@ export function App({
       avatar: input.avatar,
       instructions: input.instructions,
       workspacePath: input.workspacePath,
+      projectId: input.projectId ?? null,
       modelId: input.modelId,
       effort: input.effort,
       permission: input.permission,
@@ -1681,6 +1814,8 @@ export function App({
             activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)}
             teams={teams}
             activeTeamId={activePrivateTask ? null : (activeTeam?.id ?? null)}
+            projects={projects}
+            selectedProjectId={selectedProjectId}
             privateTasks={privateTasks}
             activePrivateTaskId={activePrivateTask?.teamRunId ?? null}
             organization={sidebarOrg}
@@ -1700,8 +1835,13 @@ export function App({
             onMoveBot={handleMoveBot}
             onTogglePinTeam={handleTogglePinTeam}
             onMoveTeam={handleMoveTeam}
-            onCreateBot={() => setBotEditor({ open: true, mode: 'create' })}
-            onCreateTeam={() => setTeamEditor({ open: true, mode: 'create' })}
+            onCreateBot={(projectId) =>
+              setBotEditor({ open: true, mode: 'create', initialProjectId: projectId ?? null })
+            }
+            onCreateTeam={(projectId) =>
+              setTeamEditor({ open: true, mode: 'create', initialProjectId: projectId ?? null })
+            }
+            onAddProject={hasBridge ? () => void handleAddProject() : undefined}
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
             isMockMode={isMockMode}
@@ -1961,7 +2101,7 @@ export function App({
               onNewChat={() => void handleNewChat()}
               onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
-              onOpenTerminal={onOpenTerminal}
+              onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
               onStop={handleStopStream}
             />
@@ -2052,7 +2192,7 @@ export function App({
               }}
               onReviewDiff={(approval) => setDiffApproval(approval)}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onOpenTerminal={onOpenTerminal}
+              onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onRefreshUsage={() => void handleRefreshRuntime()}
               onReconnectRuntime={() => void handleReconnectRuntime()}
               onCollapse={() => updateAppearance({ rightCollapsed: true })}
@@ -2096,6 +2236,8 @@ export function App({
         open={botEditor.open}
         mode={botEditor.mode}
         initialBot={botEditor.mode === 'edit' ? activeBot : null}
+        projects={projects}
+        initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
         canPickWorkspace={hasBridge}
         canImportSvg={true}
         onSaveCreate={handleCreateBot}
@@ -2110,6 +2252,8 @@ export function App({
         open={teamEditor.open}
         mode={teamEditor.mode}
         initialTeam={teamEditor.mode === 'edit' ? activeTeam : null}
+        projects={projects}
+        initialProjectId={teamEditor.mode === 'create' ? (teamEditor.initialProjectId ?? null) : null}
         bots={bots}
         onSaveCreate={handleCreateTeam}
         onSaveEdit={handleEditTeam}

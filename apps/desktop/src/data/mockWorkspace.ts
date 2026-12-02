@@ -1,3 +1,5 @@
+import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { ChatMessage, MockRoutine, MockTool, WorkspaceBot } from '../types/workspace.ts'
 
 export const MOCK_MODELS = [
@@ -10,6 +12,64 @@ export const MOCK_TEAMS = [
   { id: 'team-personal', name: 'Personal Team' },
 ] as const
 
+const MOCK_PROJECT_ID = '00000000-0000-4000-8000-000000000101'
+
+export const INITIAL_MOCK_PROJECTS: ProjectEntry[] = [
+  {
+    projectId: MOCK_PROJECT_ID,
+    name: 'ghost-bot (Mock)',
+    path: '~/Projects/ghost-bot (mock)',
+    availability: 'available',
+    trust: 'remembered',
+    scope: 'human-shell',
+  },
+]
+
+export const INITIAL_MOCK_TEAMS: TeamRecordDto[] = [
+  {
+    id: 'mock-team-design',
+    name: 'Team Design (Mock)',
+    description: 'Project UI & UX design coordination',
+    ownerId: 'local-user',
+    leadBotId: 'developer',
+    memberBotIds: ['developer', 'chief'],
+    memorySharingPolicy: 'explicit-only',
+    bounds: {
+      maxDepth: 3,
+      maxAttempts: 2,
+      maxTokens: 12000,
+      maxDurationMs: 120000,
+      maxConcurrentTasks: 2,
+      maxTasksPerRun: 12,
+    },
+    projectId: MOCK_PROJECT_ID,
+    archivedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'mock-team-personal',
+    name: 'Personal Team (Mock)',
+    description: 'Cross-assistant personal workflow team',
+    ownerId: 'local-user',
+    leadBotId: 'chief',
+    memberBotIds: ['chief', 'researcher'],
+    memorySharingPolicy: 'explicit-only',
+    bounds: {
+      maxDepth: 3,
+      maxAttempts: 2,
+      maxTokens: 12000,
+      maxDurationMs: 120000,
+      maxConcurrentTasks: 2,
+      maxTasksPerRun: 12,
+    },
+    projectId: null,
+    archivedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+]
+
 export const INITIAL_MOCK_BOTS: WorkspaceBot[] = [
   {
     id: 'chief',
@@ -19,6 +79,7 @@ export const INITIAL_MOCK_BOTS: WorkspaceBot[] = [
     avatar: { shape: 'chief', color: '#A3835D', eyes: 'classic', rotation: 0, animation: true },
     instructions: 'Coordinate tasks across your workspace bots and summarize next actions.',
     workspacePath: '~/Projects/ghost-bot (mock)',
+    projectId: null,
     modelId: 'gpt-6.2-mock',
     effort: 'medium',
     permission: 'ask-approval',
@@ -31,6 +92,7 @@ export const INITIAL_MOCK_BOTS: WorkspaceBot[] = [
     avatar: { shape: 'developer', color: '#7765CF', eyes: 'classic', rotation: 0, animation: true },
     instructions: 'Inspect code, run tests, and prepare minimal diffs.',
     workspacePath: '~/Projects/ghost-bot (mock)',
+    projectId: MOCK_PROJECT_ID,
     modelId: 'codex-mock',
     effort: 'medium',
     permission: 'ask-approval',
