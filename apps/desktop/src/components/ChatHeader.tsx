@@ -484,7 +484,9 @@ export function ChatHeader({
           <div className="gb-notif-popover" role="dialog" aria-label="Providers, usage and updates">
             <div className="gb-notif-head">
               <div>
-                <strong>Ghost Bot {appInfo ? `v${appInfo.version}` : 'v0.2'}</strong>
+                <strong>
+                  Ghost Bot v{appInfo?.version && appInfo.version !== '0.0.0' ? appInfo.version : '0.2.0-dev'}
+                </strong>
                 <div className="gb-muted" style={{ fontSize: 11 }}>
                   {appInfo ? `${appInfo.platform} · ${appInfo.arch} · ${appInfo.sandboxed ? 'Sandboxed' : 'Desktop'}` : 'Local workspace'}
                 </div>

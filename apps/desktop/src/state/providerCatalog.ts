@@ -239,7 +239,7 @@ export function resolveProviderEntry(
 }
 
 export function listProviderNotifications(
-  isMockMode: boolean,
+  _isMockMode: boolean,
   runtimeSnapshot: RuntimeSnapshot | null,
   catalog: LiveProviderCatalog,
 ): ProviderLiveEntry[] {
@@ -254,5 +254,5 @@ export function listProviderNotifications(
     'llamacpp',
     'openrouter',
   ]
-  return ids.map((id) => resolveProviderEntry(id, isMockMode, runtimeSnapshot, catalog))
+  return ids.map((id) => resolveProviderEntry(id, false, runtimeSnapshot, catalog))
 }

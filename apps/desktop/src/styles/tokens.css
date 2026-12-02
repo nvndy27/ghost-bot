@@ -194,8 +194,16 @@ hr.gb-divider {
   border-right: 1px solid var(--gb-border);
 }
 
+.gb-workspace-slot {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 0;
+  height: 100%;
+}
+
 .gb-right-panel {
   flex-shrink: 0;
+  height: 100%;
   background: var(--gb-panel);
   display: flex;
   flex-direction: column;
