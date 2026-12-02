@@ -1214,6 +1214,7 @@ export function App({
     const bridge = window.ghostBot
     if (bridge) {
       const ipcPatch: UpdateBotInput['patch'] = {}
+      if (patch.runtimeId !== undefined) ipcPatch.runtimeId = patch.runtimeId
       if (patch.modelId !== undefined) ipcPatch.modelId = patch.modelId
       if (
         patch.effort === 'low' ||
@@ -1241,6 +1242,31 @@ export function App({
           })
       }
     }
+  }
+
+  const handleInlineProviderChange = (runtimeId: string) => {
+    if (!activeBot) return
+    const nextEntry = resolveProviderEntry(runtimeId, isMockMode, runtimeSnapshot, providerCatalog)
+    const nextModel = nextEntry.models.some((m) => m.id === activeBot.modelId)
+      ? activeBot.modelId
+      : (nextEntry.models[0]?.id ?? activeBot.modelId)
+    const modelMeta = nextEntry.models.find((m) => m.id === nextModel) ?? nextEntry.models[0]
+    const nextEfforts = modelMeta?.efforts ?? []
+    const nextEffort =
+      nextEfforts.length === 0
+        ? activeBot.effort
+        : nextEfforts.includes(activeBot.effort)
+          ? activeBot.effort
+          : (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0])
+    const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(activeBot.permission)
+      ? activeBot.permission
+      : (nextEntry.allowedPermissions[0] ?? 'read-only')
+    updateActiveBotInline({
+      runtimeId,
+      modelId: nextModel,
+      effort: nextEffort,
+      permission: nextPermission,
+    })
   }
 
   const handleCreateBot = async (input: CreateBotInput) => {
@@ -2080,20 +2106,9 @@ export function App({
               leftCollapsed={prefs.leftCollapsed}
               rightCollapsed={prefs.rightCollapsed}
               isMockMode={isMockMode}
-              isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               runtimeSnapshot={runtimeSnapshot}
               providerCatalog={providerCatalog}
               appInfo={appInfo}
-              fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
-              onToggleFastMode={
-                activeBot
-                  ? () =>
-                      setFastModeByBot((prev) => ({
-                        ...prev,
-                        [activeBot.id]: !prev[activeBot.id],
-                      }))
-                  : undefined
-              }
               canGoBack={canGoBack}
               canGoForward={canGoForward}
               onGoBack={handleGoBack}
@@ -2114,8 +2129,6 @@ export function App({
               }
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
-              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
-              onEffortChange={(effort) => updateActiveBotInline({ effort })}
               onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               onOpenAccountsSettings={() => {
                 setSettingsInitialSection('accounts')
@@ -2255,6 +2268,7 @@ export function App({
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               onDraftChange={setDraft}
+              onProviderChange={handleInlineProviderChange}
               onModelChange={(modelId) => updateActiveBotInline({ modelId })}
               onEffortChange={(effort) => updateActiveBotInline({ effort })}
               onToggleFastMode={() =>

@@ -21,12 +21,10 @@ import {
   SquarePen,
   Users,
   X,
-  Zap,
 } from 'lucide-react'
 import {
   EMPTY_PROVIDER_CATALOG,
   listProviderNotifications,
-  resolveProviderEntry,
   type LiveProviderCatalog,
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -39,12 +37,9 @@ export interface ChatHeaderProps {
   leftCollapsed: boolean
   rightCollapsed: boolean
   isMockMode: boolean
-  isStreaming?: boolean
   runtimeSnapshot?: RuntimeSnapshot | null
   providerCatalog?: LiveProviderCatalog
   appInfo?: AppInfoResponse | null
-  fastMode?: boolean
-  onToggleFastMode?: () => void
   canGoBack?: boolean
   canGoForward?: boolean
   onGoBack?: () => void
@@ -59,17 +54,11 @@ export interface ChatHeaderProps {
   onRenameSession?: (sessionId: string, title: string) => Promise<void> | void
   onArchiveSession?: (sessionId: string) => Promise<void> | void
   onMarkSessionRead?: (sessionId: string) => Promise<void> | void
-  onModelChange?: (modelId: string) => void
-  onEffortChange?: (effort: string) => void
   onRefreshProviders?: () => Promise<void> | void
   onOpenAccountsSettings?: () => void
   onEditBot: () => void
   onToggleLeft: () => void
   onToggleRight: () => void
-}
-
-function cleanModelLabel(label: string): string {
-  return label.replace(/\s*\(Mock\)$/i, '').trim()
 }
 
 function formatRunIndicator(s: SessionRecord): string | null {
@@ -89,12 +78,9 @@ export function ChatHeader({
   leftCollapsed,
   rightCollapsed,
   isMockMode,
-  isStreaming = false,
   runtimeSnapshot = null,
   providerCatalog = EMPTY_PROVIDER_CATALOG,
   appInfo = null,
-  fastMode = false,
-  onToggleFastMode,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
@@ -109,8 +95,6 @@ export function ChatHeader({
   onRenameSession,
   onArchiveSession,
   onMarkSessionRead,
-  onModelChange,
-  onEffortChange,
   onRefreshProviders,
   onOpenAccountsSettings,
   onEditBot,
@@ -185,18 +169,6 @@ export function ChatHeader({
     }
   }
 
-  const providerEntry = bot
-    ? resolveProviderEntry(bot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog)
-    : null
-  const availableModels = providerEntry?.models ?? []
-  const activeModel =
-    availableModels.find((m) => m.id === bot?.modelId) ??
-    availableModels[0] ??
-    { id: bot?.modelId ?? '', label: bot?.modelId ?? '', efforts: [] }
-  const supportsFast = Boolean(
-    (isMockMode || bot?.runtimeId === 'codex') &&
-      activeModel.serviceTiers?.includes('fast'),
-  )
   const providerRows = listProviderNotifications(isMockMode, runtimeSnapshot, providerCatalog)
   const connectedCount = providerRows.filter((p) => p.ready).length
 
@@ -497,77 +469,8 @@ export function ChatHeader({
         )}
       </div>
 
-      {/* Right controls + single far-right Panel toggle */}
+      {/* Right controls + single PanelRight toggle when collapsed */}
       <div className="gb-header-right">
-        {bot && onModelChange && onEffortChange && (
-          <div className="gb-header-model-pill" aria-label="Provider model and reasoning">
-            <span
-              className={`gb-provider-status-dot${providerEntry?.ready ? ' ready' : ''}`}
-              title={providerEntry?.detail ?? ''}
-              aria-hidden="true"
-            />
-            <span className="gb-compact-select-wrap">
-              <select
-                aria-label="Model"
-                value={bot.modelId}
-                disabled={isStreaming || availableModels.length === 0}
-                onChange={(e) => onModelChange(e.target.value)}
-              >
-                {availableModels.length === 0 ? (
-                  <option value={bot.modelId}>
-                    {cleanModelLabel(bot.modelId)} ({providerEntry?.statusText ?? 'No models'})
-                  </option>
-                ) : (
-                  <>
-                    {!availableModels.some((m) => m.id === bot.modelId) && (
-                      <option value={bot.modelId}>{cleanModelLabel(bot.modelId)} (Unavailable)</option>
-                    )}
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {cleanModelLabel(m.label)}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
-              <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-            </span>
-            {activeModel.efforts.length > 0 && (
-              <>
-                <span className="gb-header-model-sep" aria-hidden="true">·</span>
-                <span className="gb-compact-select-wrap">
-                  <select
-                    aria-label="Reasoning effort"
-                    value={activeModel.efforts.includes(bot.effort) ? bot.effort : activeModel.efforts[0]}
-                    disabled={isStreaming}
-                    onChange={(e) => onEffortChange(e.target.value)}
-                  >
-                    {activeModel.efforts.map((eff) => (
-                      <option key={eff} value={eff}>
-                        {eff === 'medium' ? 'Med' : eff.charAt(0).toUpperCase() + eff.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
-                </span>
-              </>
-            )}
-            {supportsFast && onToggleFastMode && (
-              <button
-                type="button"
-                className={`gb-fast-pill${fastMode ? ' active' : ''}`}
-                aria-pressed={fastMode}
-                title="Toggle Fast tier"
-                disabled={isStreaming}
-                onClick={onToggleFastMode}
-              >
-                <Zap size={11} strokeWidth={2.2} aria-hidden="true" />
-                <span>Fast</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {bot && (
           <IconButton
             label="Edit bot"

@@ -34,6 +34,7 @@ export interface ChatComposerProps {
   providerCatalog?: LiveProviderCatalog
   fastMode?: boolean
   onDraftChange: (value: string) => void
+  onProviderChange?: (runtimeId: string) => void
   onModelChange?: (modelId: string) => void
   onEffortChange?: (effort: string) => void
   onToggleFastMode?: () => void
@@ -45,6 +46,22 @@ export interface ChatComposerProps {
   onOpenTerminal?: () => void
   onSend: () => void
   onStop: () => void
+}
+
+const COMPOSER_PROVIDERS: readonly { id: string; label: string }[] = [
+  { id: 'codex', label: 'Codex' },
+  { id: 'claude-api', label: 'Claude' },
+  { id: 'gemini-api', label: 'Gemini' },
+  { id: 'ollama', label: 'Ollama' },
+  { id: 'openclaw', label: 'OpenClaw' },
+  { id: 'kimi-acp', label: 'Kimi' },
+  { id: 'lmstudio', label: 'LM Studio' },
+  { id: 'llamacpp', label: 'llama.cpp' },
+  { id: 'openrouter', label: 'OpenRouter' },
+]
+
+function cleanModelLabel(label: string): string {
+  return label.replace(/\s*\(Mock\)$/i, '').trim()
 }
 
 interface SlashOption {
@@ -64,6 +81,7 @@ export function ChatComposer({
   providerCatalog = EMPTY_PROVIDER_CATALOG,
   fastMode = false,
   onDraftChange,
+  onProviderChange,
   onModelChange,
   onEffortChange,
   onToggleFastMode,
@@ -125,7 +143,7 @@ export function ChatComposer({
         .slice(0, 8)
         .map((m) => ({
           id: `model:${m.id}`,
-          label: m.label,
+          label: cleanModelLabel(m.label),
           detail: m.id === bot.modelId ? 'Current' : m.id,
           kind: 'model',
           onSelect: () => {
@@ -177,7 +195,7 @@ export function ChatComposer({
             {
               id: 'cmd-model',
               label: '/model',
-              detail: `Switch model (${activeModel.label})`,
+              detail: `Switch model (${cleanModelLabel(activeModel.label)})`,
               kind: 'command' as const,
               onSelect: () => onDraftChange('/model '),
             },
@@ -484,6 +502,120 @@ export function ChatComposer({
                 </div>
               )}
 
+              {hasMenuActions && <span className="gb-composer-divider" aria-hidden="true" />}
+
+              {(onProviderChange || (onModelChange && onEffortChange)) && (
+                <div className="gb-composer-runtime-pill" aria-label="Provider, model and reasoning">
+                  <span
+                    className={`gb-provider-status-dot${providerEntry.ready ? ' ready' : ''}`}
+                    title={`${providerEntry.label}: ${providerEntry.detail}`}
+                    aria-hidden="true"
+                  />
+                  {onProviderChange ? (
+                    <span className="gb-compact-select-wrap">
+                      <select
+                        aria-label="Provider"
+                        value={bot.runtimeId ?? 'mock-offline'}
+                        disabled={isStreaming}
+                        onChange={(e) => onProviderChange(e.target.value)}
+                      >
+                        {(isMockMode || !bot.runtimeId || bot.runtimeId === 'mock-offline' || bot.runtimeId === 'mock') && (
+                          <option value={bot.runtimeId === 'mock' ? 'mock' : 'mock-offline'}>
+                            Local
+                          </option>
+                        )}
+                        {COMPOSER_PROVIDERS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <span className="gb-composer-provider-name">{providerEntry.label}</span>
+                  )}
+
+                  {onModelChange && (
+                    <>
+                      <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
+                      <span className="gb-compact-select-wrap">
+                        <select
+                          aria-label="Model"
+                          value={bot.modelId}
+                          disabled={isStreaming || providerEntry.models.length === 0}
+                          onChange={(e) => onModelChange(e.target.value)}
+                        >
+                          {providerEntry.models.length === 0 ? (
+                            <option value={bot.modelId}>
+                              {cleanModelLabel(bot.modelId)} ({providerEntry.statusText})
+                            </option>
+                          ) : (
+                            <>
+                              {!providerEntry.models.some((m) => m.id === bot.modelId) && (
+                                <option value={bot.modelId}>{cleanModelLabel(bot.modelId)} (Unavailable)</option>
+                              )}
+                              {providerEntry.models.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {cleanModelLabel(m.label)}
+                                </option>
+                              ))}
+                            </>
+                          )}
+                        </select>
+                        <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
+                      </span>
+                    </>
+                  )}
+
+                  {onEffortChange && activeModel.efforts.length > 0 && (
+                    <>
+                      <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
+                      <span className="gb-compact-select-wrap">
+                        <select
+                          aria-label="Reasoning effort"
+                          value={activeModel.efforts.includes(bot.effort) ? bot.effort : activeModel.efforts[0]}
+                          disabled={isStreaming}
+                          onChange={(e) => onEffortChange(e.target.value)}
+                        >
+                          {activeModel.efforts.map((eff) => (
+                            <option key={eff} value={eff}>
+                              {eff === 'medium' ? 'Med' : eff.charAt(0).toUpperCase() + eff.slice(1)}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {supportsFast && onToggleFastMode && (
+                <button
+                  type="button"
+                  className={`gb-composer-fast-pill${fastMode ? ' active' : ''}`}
+                  aria-pressed={fastMode}
+                  title="Toggle Fast tier"
+                  disabled={isStreaming}
+                  onClick={onToggleFastMode}
+                >
+                  <Zap size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Fast</span>
+                </button>
+              )}
+            </div>
+
+            <div className="gb-composer-inline-controls">
+              {(!isMockMode || !providerReady) && (
+                <small
+                  className="gb-muted"
+                  style={{ fontSize: '11.5px' }}
+                  title={providerEntry.detail}
+                >
+                  {providerEntry.statusText}
+                </small>
+              )}
               <div className="gb-composer-select-wrap" title="Local execution permission mode">
                 <ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 <select
@@ -513,18 +645,6 @@ export function ChatComposer({
                 </select>
                 <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-select-chevron" aria-hidden="true" />
               </div>
-            </div>
-
-            <div className="gb-composer-inline-controls">
-              {(!isMockMode || !providerReady) && (
-                <small
-                  className="gb-muted"
-                  style={{ fontSize: '11.5px' }}
-                  title={providerEntry.detail}
-                >
-                  {providerEntry.statusText}
-                </small>
-              )}
               <ComposerSendButton
                 canSend={canSend}
                 stopping={isStreaming}
