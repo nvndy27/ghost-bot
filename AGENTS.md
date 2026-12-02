@@ -24,6 +24,15 @@ This maintainer-approved policy supersedes earlier exclusive shared-file ownersh
 - **Maintainer retains merge authority.** No automatic merge without explicit applicable authorization. Revalidate the reviewed SHA, required checks, ancestry and compatibility with current main. A changed head needs relevant delta acceptance; no waiving checks or weakening tests. Preserve both histories and prior accepted functionality.
 - **Security gates are unchanged.** Keep workspace filesystem mutations, unauthorized Group filesystem access, Git mutations, live Teams and other existing execution, provider, approval and sandbox restrictions gated. Enforce daemon-native grants and existing security boundaries; no live inference without explicit authorization. Preserve frozen migrations 0001–0013 and coordinate forward allocations. A pending dependency must fail closed, not be bypassed to enable parallel development.
 
+### Task-to-Issue, Branch, Commit & PR Workflow
+
+Every substantive implementation task or user-requested feature/fix change must follow this end-to-end Git/GitHub workflow unless the user explicitly asks to keep changes local-only:
+
+- **Create or reuse a GitHub Issue per task.** Before or when starting approved work, reuse an existing open issue if it covers the exact scope, or create a new GitHub issue describing the outcome, scope, and acceptance criteria. Keep the issue open until its PR is verified and merged.
+- **Work on an isolated issue branch.** Branch cleanly from the latest accepted baseline (typically `origin/main` or the active integration checkpoint without picking up unrelated dirty/concurrent worktree files) using `<type>/<issue-number>-<short-slug>`, e.g. `feat/58-v02-chat-ux-multi-provider` or `fix/42-approval-expiry`. Keep separate agent worktrees isolated and never bundle unrelated uncommitted changes from another agent.
+- **Commit cleanly with Conventional Commits.** Stage only files belonging to the task, run `git diff --check`, scan the diff for secrets, and make focused Conventional Commits (`feat(...)`, `fix(...)`, `ui(...)`, `docs(...)`, `refactor(...)`, `test(...)`). Never force-push or rewrite published history.
+- **Verify, update docs, push, and open a PR.** Update `docs/PROGRESS.md`, `docs/KNOWN_ISSUES.md`, and `docs/NEXT_STEPS.md` with actual evidence, run relevant lint/typecheck/build/tests on the exact PR head SHA, push the branch to `origin`, and open a Pull Request targeting `main` referencing the issue (`Closes #<issue>` when complete, `Refs #<issue>` if partial) along with summary, test results, and known limitations. Maintainer retains merge authority.
+
 ### Mandatory Completion Report
 
 Every completed, partially completed, interrupted or blocked assignment must end with a self-contained, user-visible summary in the CLI's final response. Updating coordination files, GitHub comments or progress logs alone is insufficient. Never end a task with only a file reference or link.
