@@ -259,3 +259,14 @@ export function listProviderNotifications(
   ]
   return ids.map((id) => resolveProviderEntry(id, false, runtimeSnapshot, catalog))
 }
+
+/** Format backend minute quota window labels (e.g. `300m`, `10080m`) for UI display. */
+export function formatUsageWindowLabel(label: string): string {
+  const trimmed = label.trim()
+  const match = /^(\d+)m$/i.exec(trimmed)
+  if (!match) return trimmed
+  const mins = Number(match[1])
+  if (mins === 10_080) return 'Weekly'
+  if (mins > 0 && mins % 60 === 0) return `${mins / 60}h`
+  return trimmed
+}

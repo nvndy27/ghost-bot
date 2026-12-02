@@ -25,6 +25,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import { MOCK_ROUTINES, MOCK_TOOLS } from '../data/mockWorkspace.ts'
+import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -533,7 +534,7 @@ export function RightPanel({
                   </div>
                   {runtimeSnapshot.usageWindows.map((win) => (
                     <div key={win.label} className="gb-kv">
-                      <span>{win.label}</span>
+                      <span>{formatUsageWindowLabel(win.label)}</span>
                       <span className="gb-muted">
                         {win.usedPercent !== null ? `${Math.round(win.usedPercent)}% used` : 'Unknown'}
                       </span>

@@ -29,6 +29,7 @@ import type {
   TeamRecordDto,
 } from '@ghost-bot/shared-types/ipc'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
+import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import type { AvatarStatus, ThemePreference, WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -1285,7 +1286,7 @@ export function SettingsModal({
                     {runtimeSnapshot.usageWindows.map((w) => (
                       <div key={w.label} className="gb-card">
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <strong>Window ({w.label})</strong>
+                          <strong>{formatUsageWindowLabel(w.label)}</strong>
                           <span>
                             {w.usedPercent !== null
                               ? `${w.usedPercent}% used · ${Math.max(0, 100 - w.usedPercent)}% remaining`

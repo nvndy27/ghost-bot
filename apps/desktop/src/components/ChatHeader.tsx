@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import {
   EMPTY_PROVIDER_CATALOG,
+  formatUsageWindowLabel,
   listProviderNotifications,
   type LiveProviderCatalog,
 } from '../state/providerCatalog.ts'
@@ -536,7 +537,7 @@ export function ChatHeader({
                   </div>
                   {runtimeSnapshot.usageWindows.map((win) => (
                     <div key={win.label} className="gb-notif-row">
-                      <span>{win.label}</span>
+                      <span>{formatUsageWindowLabel(win.label)}</span>
                       <span className="gb-badge">
                         {win.usedPercent !== null ? `${Math.round(win.usedPercent)}% used` : 'Unknown'}
                       </span>
