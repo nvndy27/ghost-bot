@@ -433,6 +433,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
         id: norm.id,
         label: norm.label,
         efforts: norm.efforts,
+        ...(norm.serviceTiers ? { serviceTiers: norm.serviceTiers } : {}),
         permissionModes: verifiedModes,
         supportsTools: true,
         supportsAttachments: false,
@@ -609,6 +610,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
         cwd: canonicalWorkspace,
         model: config.modelId,
         effort: config.effort,
+        ...(request.serviceTier ? { serviceTierForTurn: request.serviceTier } : {}),
         approvalPolicy,
         sandboxPolicy,
       })

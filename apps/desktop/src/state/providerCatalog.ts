@@ -1,0 +1,258 @@
+import type {
+  ClaudeStatusDto,
+  GeminiStatusDto,
+  GhostBotBridge,
+  KimiStatusDto,
+  LocalOpenAiCompatStatusDto,
+  OllamaStatusDto,
+  OpenClawStatusDto,
+  OpenRouterStatusDto,
+  RuntimeSnapshot,
+} from '@ghost-bot/shared-types/ipc'
+import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import { MOCK_MODELS } from '../data/mockWorkspace.ts'
+
+export interface DiscoveredModelOption {
+  id: string
+  label: string
+  efforts: string[]
+  serviceTiers?: string[]
+}
+
+export interface ProviderLiveEntry {
+  runtimeId: string
+  label: string
+  ready: boolean
+  statusText: string
+  detail: string
+  models: DiscoveredModelOption[]
+  allowedPermissions: PermissionMode[]
+}
+
+export interface LiveProviderCatalog {
+  openClaw: OpenClawStatusDto | null
+  ollama: OllamaStatusDto | null
+  claude: ClaudeStatusDto | null
+  gemini: GeminiStatusDto | null
+  kimi: KimiStatusDto | null
+  lmStudio: LocalOpenAiCompatStatusDto | null
+  llamaCpp: LocalOpenAiCompatStatusDto | null
+  openRouter: OpenRouterStatusDto | null
+}
+
+export const EMPTY_PROVIDER_CATALOG: LiveProviderCatalog = {
+  openClaw: null,
+  ollama: null,
+  claude: null,
+  gemini: null,
+  kimi: null,
+  lmStudio: null,
+  llamaCpp: null,
+  openRouter: null,
+}
+
+export async function fetchLiveProviderCatalog(bridge: GhostBotBridge): Promise<LiveProviderCatalog> {
+  const [openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter] = await Promise.all([
+    bridge.getOpenClawStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getOllamaStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getClaudeStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getGeminiStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getKimiStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getLmStudioStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getLlamaCppStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getOpenRouterStatus?.().catch(() => null) ?? Promise.resolve(null),
+  ])
+  return { openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter }
+}
+
+function fromCompatPolicy(policy?: {
+  readOnlyAllowed?: boolean
+  askApprovalAllowed?: boolean
+  workspaceAllowed?: boolean
+}): PermissionMode[] {
+  if (!policy) return ['read-only']
+  const modes: PermissionMode[] = []
+  if (policy.readOnlyAllowed) modes.push('read-only')
+  if (policy.askApprovalAllowed) modes.push('ask-approval')
+  if (policy.workspaceAllowed) modes.push('workspace')
+  return modes.length > 0 ? modes : ['read-only']
+}
+
+export function resolveProviderEntry(
+  runtimeId: string | undefined,
+  isMockMode: boolean,
+  runtimeSnapshot: RuntimeSnapshot | null,
+  catalog: LiveProviderCatalog,
+): ProviderLiveEntry {
+  const effectiveRuntimeId = runtimeId ?? 'mock-offline'
+  if (isMockMode || effectiveRuntimeId === 'mock-offline' || effectiveRuntimeId === 'mock') {
+    return {
+      runtimeId: effectiveRuntimeId,
+      label: 'Mock',
+      ready: true,
+      statusText: 'Offline mock',
+      detail: 'Simulated offline workspace preview',
+      models: MOCK_MODELS.map((m) => ({
+        id: m.id,
+        label: m.label,
+        efforts: [...m.efforts],
+        serviceTiers: ['default', 'fast'],
+      })),
+      allowedPermissions: ['read-only', 'ask-approval', 'workspace'],
+    }
+  }
+
+  switch (effectiveRuntimeId) {
+    case 'codex': {
+      const ready =
+        runtimeSnapshot?.status === 'available' && runtimeSnapshot?.authStatus === 'connected'
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'Codex',
+        ready,
+        statusText: ready
+          ? `Connected${runtimeSnapshot?.planType ? ` (${runtimeSnapshot.planType})` : ''}`
+          : runtimeSnapshot?.status === 'auth-required'
+            ? 'Sign-in required'
+            : 'Unavailable',
+        detail: runtimeSnapshot?.detail ?? 'Codex App Server status unknown',
+        models: runtimeSnapshot?.models ?? [],
+        allowedPermissions:
+          runtimeSnapshot?.verifiedPermissionModes ?? ['read-only', 'ask-approval', 'workspace'],
+      }
+    }
+    case 'claude-api': {
+      const s = catalog.claude
+      const ready = Boolean(s?.available && s.credentialConfigured && s.executionAuthorized)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'Claude',
+        ready,
+        statusText: ready ? 'Ready (API)' : s?.credentialConfigured ? 'Opt-in needed' : 'Disconnected',
+        detail: s?.detail ?? 'Configure Anthropic API key in Settings',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'gemini-api': {
+      const s = catalog.gemini
+      const ready = Boolean(s?.available && s.credentialConfigured && s.executionAuthorized)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'Gemini',
+        ready,
+        statusText: ready ? 'Ready (API)' : s?.credentialConfigured ? 'Opt-in needed' : 'Disconnected',
+        detail: s?.detail ?? 'Configure Gemini API key in Settings',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'ollama': {
+      const s = catalog.ollama
+      const ready = Boolean(s?.available && s.localOnlyVerified)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'Ollama',
+        ready,
+        statusText: ready ? 'Connected (Local)' : 'Unavailable',
+        detail: s?.detail ?? 'Local Ollama service not detected',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: ['read-only'],
+      }
+    }
+    case 'openclaw': {
+      const s = catalog.openClaw
+      const ready = Boolean(s?.available && s.supportedVersion && s.hostDesktopEnabled)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'OpenClaw',
+        ready,
+        statusText: ready ? 'Connected' : s?.available ? 'Gated' : 'Unavailable',
+        detail: s?.detail ?? 'OpenClaw Gateway unavailable',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [...m.efforts] })),
+        allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'kimi-acp': {
+      const s = catalog.kimi
+      const ready = Boolean(s?.cliAvailable && s.acpProtocolSupported && s.authenticated)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'Kimi',
+        ready,
+        statusText: ready ? 'Connected' : s?.cliAvailable ? 'Sign-in required' : 'Unavailable',
+        detail: s?.detail ?? 'Kimi Code CLI unavailable',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'lmstudio': {
+      const s = catalog.lmStudio
+      const ready = Boolean(s?.available && s.loopbackVerified && s.executionAuthorized)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'LM Studio',
+        ready,
+        statusText: ready ? 'Connected (Local)' : s?.available ? 'Opt-in needed' : 'Unavailable',
+        detail: s?.detail ?? 'LM Studio server unavailable',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: ['read-only'],
+      }
+    }
+    case 'llamacpp': {
+      const s = catalog.llamaCpp
+      const ready = Boolean(s?.available && s.loopbackVerified && s.executionAuthorized)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'llama.cpp',
+        ready,
+        statusText: ready ? 'Connected (Local)' : s?.available ? 'Opt-in needed' : 'Unavailable',
+        detail: s?.detail ?? 'llama.cpp server unavailable',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: ['read-only'],
+      }
+    }
+    case 'openrouter': {
+      const s = catalog.openRouter
+      const ready = Boolean(s?.available && s.credentialConfigured && s.executionAuthorized)
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: 'OpenRouter',
+        ready,
+        statusText: ready ? 'Ready (API)' : s?.credentialConfigured ? 'Opt-in needed' : 'Disconnected',
+        detail: s?.detail ?? 'Configure OpenRouter API key in Settings',
+        models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
+        allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    default:
+      return {
+        runtimeId: effectiveRuntimeId,
+        label: effectiveRuntimeId,
+        ready: false,
+        statusText: 'Unavailable',
+        detail: 'Unsupported runtime',
+        models: [],
+        allowedPermissions: ['read-only'],
+      }
+  }
+}
+
+export function listProviderNotifications(
+  isMockMode: boolean,
+  runtimeSnapshot: RuntimeSnapshot | null,
+  catalog: LiveProviderCatalog,
+): ProviderLiveEntry[] {
+  const ids = [
+    'codex',
+    'claude-api',
+    'gemini-api',
+    'ollama',
+    'openclaw',
+    'kimi-acp',
+    'lmstudio',
+    'llamacpp',
+    'openrouter',
+  ]
+  return ids.map((id) => resolveProviderEntry(id, isMockMode, runtimeSnapshot, catalog))
+}

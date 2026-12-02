@@ -743,10 +743,10 @@ export function BotEditorModal({
                 }}
               >
                 <option value="read-only">Read Only</option>
-                <option value="ask-approval">Ask approval</option>
-                <option value="workspace">Workspace Access</option>
+                <option value="ask-approval">Ask Approval</option>
+                <option value="workspace">Workspace Auto (Turbo)</option>
                 <option value="full-access" disabled>
-                  Full Access (Disabled)
+                  Full Access (Policy Gated)
                 </option>
               </select>
             </label>

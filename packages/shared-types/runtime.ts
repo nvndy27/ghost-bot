@@ -2,7 +2,7 @@
 export type PermissionMode = 'read-only' | 'ask-approval' | 'workspace' | 'full-access';
 export type AuthKind = 'subscription' | 'api-key' | 'local';
 export type AuthState = { status: 'connected' | 'disconnected' | 'pending' | 'error'; detail?: string };
-export interface ModelInfo { id: string; label: string; efforts: string[]; permissionModes: PermissionMode[]; supportsTools: boolean; supportsAttachments: boolean }
+export interface ModelInfo { id: string; label: string; efforts: string[]; serviceTiers?: string[]; permissionModes: PermissionMode[]; supportsTools: boolean; supportsAttachments: boolean }
 export interface Capabilities { streaming: boolean; cancellation: boolean; resume: boolean; approvals: boolean; usage: boolean; sandbox: boolean; models: ModelInfo[] }
 export interface UsageSnapshot { source: 'provider' | 'local' | 'estimated'; observedAt: string; windows: { label: string; usedPercent: number | null; resetAt: string | null }[]; inputTokens?: number; outputTokens?: number; costUsd?: number }
 export interface ConversationHistoryTurn { role: 'user' | 'assistant'; content: string }
@@ -12,6 +12,7 @@ export interface AgentRequest {
   runId: string
   session: Session
   text: string
+  serviceTier?: string
   attachments?: string[]
   referenceContext?: string
   /** Trusted daemon-internal callback invoked immediately before transport dispatch. Never exposed to IPC. */

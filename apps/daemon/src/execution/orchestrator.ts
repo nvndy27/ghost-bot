@@ -74,6 +74,7 @@ export interface StartRunInput {
   sessionId: string
   idempotencyKey: string
   text: string
+  serviceTier?: string
 }
 
 export interface StartRunResult {
@@ -1263,6 +1264,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           modelId: txResult.modelId,
           effort: txResult.effort,
+          ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
           permission: txResult.permissionMode,
           preflight,
           control,
@@ -1281,6 +1283,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           modelId: txResult.modelId,
           effort: txResult.effort,
+          ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
           permission: txResult.permissionMode,
           preflight,
           control,
@@ -2672,6 +2675,7 @@ export class RunOrchestrator {
     prompt: string
     modelId: string
     effort: string
+    serviceTier?: string
     permission: PermissionMode
     preflight: {
       adapter: CodexExecutionClient
@@ -2692,6 +2696,7 @@ export class RunOrchestrator {
       prompt,
       modelId,
       effort,
+      serviceTier,
       permission,
       preflight,
       control,
@@ -2880,6 +2885,7 @@ export class RunOrchestrator {
         runId,
         session: providerSession,
         text: prompt,
+        ...(serviceTier ? { serviceTier } : {}),
         prepareReferenceContext: async () => {
           if (signal.aborted || this.stopping) {
             throw new DaemonError('RUN_CANCELLED', 'Run cancelled before turn dispatch', {
@@ -3227,6 +3233,7 @@ export class RunOrchestrator {
     prompt: string
     modelId: string
     effort: string
+    serviceTier?: string
     permission: PermissionMode
     preflight: {
       runtimeId: string
@@ -3247,6 +3254,7 @@ export class RunOrchestrator {
       prompt,
       modelId,
       effort,
+      serviceTier,
       permission,
       preflight,
       control,
@@ -3520,6 +3528,7 @@ export class RunOrchestrator {
           runId,
           session: activeSession,
           text: prompt,
+          ...(serviceTier ? { serviceTier } : {}),
           prepareReferenceContext: buildPrepareReferenceContext(),
         })) {
           if (

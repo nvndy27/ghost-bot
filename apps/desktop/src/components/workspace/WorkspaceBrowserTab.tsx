@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowLeft, ArrowRight, Camera, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import './workspace-browser.css'
 
@@ -188,39 +189,42 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
         })}
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           onClick={() => void runCommand({ kind: 'new' })}
           aria-label="New browser tab"
+          title="New tab"
           data-testid="browser-new-tab-btn"
         >
-          + Tab
+          <Plus size={13} aria-hidden="true" />
         </button>
       </div>
 
       <div className="gb-browser-toolbar">
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.back}
           onClick={() => activeTab && void runCommand({ kind: 'back', tabId: activeTab.id })}
           aria-label="Browser back"
+          title="Back"
           data-testid="browser-back-btn"
         >
-          ←
+          <ArrowLeft size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.forward}
           onClick={() => activeTab && void runCommand({ kind: 'forward', tabId: activeTab.id })}
           aria-label="Browser forward"
+          title="Forward"
           data-testid="browser-forward-btn"
         >
-          →
+          <ArrowRight size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab}
           onClick={() =>
             activeTab &&
@@ -230,9 +234,10 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             })
           }
           aria-label={activeTab?.loading ? 'Stop loading' : 'Reload page'}
+          title={activeTab?.loading ? 'Stop' : 'Reload'}
           data-testid="browser-reload-btn"
         >
-          {activeTab?.loading ? 'Stop' : 'Reload'}
+          {activeTab?.loading ? <X size={14} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
         </button>
 
         <form className="gb-browser-url-form" onSubmit={(e) => void handleNavigate(e)}>
@@ -247,7 +252,8 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
           />
           <button
             type="submit"
-            className="gb-workspace-icon-btn"
+            className="gb-browser-go-btn"
+            aria-label="Go"
             data-testid="browser-go-btn"
           >
             Go
@@ -256,7 +262,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
 
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab}
           aria-pressed={activeTab?.preset === 'mobile'}
           onClick={() =>
@@ -268,29 +274,33 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             })
           }
           aria-label="Toggle desktop or mobile viewport"
+          title={activeTab?.preset === 'mobile' ? 'Mobile viewport (switch to Desktop)' : 'Desktop viewport (switch to Mobile)'}
           data-testid="browser-viewport-btn"
         >
-          {activeTab?.preset === 'mobile' ? 'Mobile' : 'Desktop'}
+          {activeTab?.preset === 'mobile' ? <Smartphone size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.url}
           onClick={() => void handleScreenshot()}
           aria-label="Capture browser screenshot"
+          title="Capture screenshot"
           data-testid="browser-screenshot-btn"
         >
-          Shot
+          <Camera size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn gb-browser-console-toggle"
           aria-pressed={showConsole}
           onClick={() => setShowConsole((prev) => !prev)}
           aria-label="Toggle browser console"
+          title={`Console (${activeTab?.console.length ?? 0})`}
           data-testid="browser-console-btn"
         >
-          Console ({activeTab?.console.length ?? 0})
+          <TerminalSquare size={14} aria-hidden="true" />
+          {(activeTab?.console.length ?? 0) > 0 && <span>{activeTab?.console.length}</span>}
         </button>
       </div>
 

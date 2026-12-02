@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
+  AppInfoResponse,
   AppSettings,
   AppSettingsPatch,
   BotRecord,
@@ -41,6 +42,12 @@ import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
 import { INITIAL_MOCK_BOTS, INITIAL_MOCK_MESSAGES } from './data/mockWorkspace.ts'
+import {
+  EMPTY_PROVIDER_CATALOG,
+  fetchLiveProviderCatalog,
+  resolveProviderEntry,
+  type LiveProviderCatalog,
+} from './state/providerCatalog.ts'
 import {
   loadUiPreferences,
   resolveEffectiveTheme,
@@ -188,7 +195,7 @@ export function App({
   const [diffApproval, setDiffApproval] = useState<PendingApproval | null>(null)
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false)
   const [settingsInitialSection, setSettingsInitialSection] = useState<
-    WorkspaceSettingsSection | 'routines' | 'memory' | 'knowledge'
+    WorkspaceSettingsSection | 'routines' | 'memory' | 'knowledge' | 'accounts'
   >('appearance')
   const [routines, setRoutines] = useState<RoutineRecordDto[]>([])
   const [unreadRoutineNotifications, setUnreadRoutineNotifications] = useState(0)
@@ -200,6 +207,9 @@ export function App({
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
+  const [providerCatalog, setProviderCatalog] = useState<LiveProviderCatalog>(EMPTY_PROVIDER_CATALOG)
+  const [appInfo, setAppInfo] = useState<AppInfoResponse | null>(null)
+  const [fastModeByBot, setFastModeByBot] = useState<Record<string, boolean>>({})
 
   const streamTimerRef = useRef<number | null>(null)
   const runPollTimersRef = useRef<Map<string, number>>(new Map())
@@ -357,6 +367,8 @@ export function App({
         setBotsLoaded(true)
         setTeamsLoaded(true)
       })
+    void fetchLiveProviderCatalog(bridge).then(setProviderCatalog).catch(() => {})
+    void bridge.getAppInfo?.().then(setAppInfo).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -676,12 +688,14 @@ export function App({
   const handleRefreshRuntime = async (): Promise<void> => {
     const bridge = window.ghostBot
     if (!bridge) return
-    const [snap, providerList] = await Promise.all([
+    const [snap, providerList, nextCatalog] = await Promise.all([
       bridge.getRuntimeSnapshot(true),
       bridge.listProviders(),
+      fetchLiveProviderCatalog(bridge),
     ])
     setRuntimeSnapshot(snap)
     setProviders(providerList)
+    setProviderCatalog(nextCatalog)
   }
 
   const updateAppearance = (patch: Partial<UiPreferences>) => {
@@ -1172,7 +1186,11 @@ export function App({
 
   const handleNewChat = async () => {
     const bridge = window.ghostBot
-    if (!activeBot || !bridge) return
+    if (!activeBot) return
+    if (!bridge) {
+      setMessagesByBot((prev) => ({ ...prev, [activeBot.id]: [] }))
+      return
+    }
     try {
       const created = await bridge.createSession({
         agentId: activeBot.id,
@@ -1186,6 +1204,46 @@ export function App({
       setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to create conversation')
+    }
+  }
+
+  const handleCompactSession = async () => {
+    if (!activeBot) return
+    const msgs = activeMessages
+    if (msgs.length === 0) return
+    const summarySnippet = msgs
+      .slice(-6)
+      .map((m) => `${m.role === 'user' ? 'User' : activeBot.name}: ${m.text.slice(0, 140)}`)
+      .join('\n')
+    const bridge = window.ghostBot
+    if (!bridge) {
+      setMessagesByBot((prev) => ({
+        ...prev,
+        [activeBot.id]: [
+          {
+            id: `compact-${Date.now()}`,
+            role: 'assistant',
+            text: `Compacted ${msgs.length} messages:\n\n${summarySnippet}`,
+            timestamp: formatMessageTime(new Date().toISOString()),
+          },
+        ],
+      }))
+      return
+    }
+    try {
+      const created = await bridge.createSession({
+        agentId: activeBot.id,
+        title: `Compacted · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      })
+      setSessionsByBot((prev) => ({
+        ...prev,
+        [activeBot.id]: [created, ...(prev[activeBot.id] ?? [])],
+      }))
+      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
+      setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
+      setDraft(`Continuing from compacted context (${msgs.length} prior turns):\n${summarySnippet}`)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to compact session')
     }
   }
 
@@ -1415,10 +1473,23 @@ export function App({
               ? crypto.randomUUID()
               : `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
+          const activeProviderEntry = resolveProviderEntry(
+            activeBot.runtimeId,
+            isMockMode,
+            runtimeSnapshot,
+            providerCatalog,
+          )
+          const activeModelMeta = activeProviderEntry.models.find((m) => m.id === activeBot.modelId)
+          const useFastTier =
+            activeBot.runtimeId === 'codex' &&
+            Boolean(fastModeByBot[botId]) &&
+            Boolean(activeModelMeta?.serviceTiers?.includes('fast'))
+
           const started = await bridge.startRun({
             sessionId: targetSessionId,
             idempotencyKey,
             text,
+            ...(useFastTier ? { serviceTier: 'fast' } : {}),
           })
 
           runSeqCursorRef.current.set(started.run.id, 0)
@@ -1712,10 +1783,22 @@ export function App({
               isMockMode={isMockMode}
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               runtimeSnapshot={runtimeSnapshot}
+              providerCatalog={providerCatalog}
+              appInfo={appInfo}
+              fastMode={activeBot ? Boolean(fastModeByBot[activeBot.id]) : false}
+              onToggleFastMode={
+                activeBot
+                  ? () =>
+                      setFastModeByBot((prev) => ({
+                        ...prev,
+                        [activeBot.id]: !prev[activeBot.id],
+                      }))
+                  : undefined
+              }
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
-              onNewChat={hasBridge ? () => void handleNewChat() : undefined}
+              onNewChat={() => void handleNewChat()}
               onRenameSession={
                 hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
               }
@@ -1723,6 +1806,11 @@ export function App({
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
               onModelChange={(modelId) => updateActiveBotInline({ modelId })}
               onEffortChange={(effort) => updateActiveBotInline({ effort })}
+              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
+              onOpenAccountsSettings={() => {
+                setSettingsInitialSection('accounts')
+                setSettingsOpen(true)
+              }}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
               onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
@@ -1855,10 +1943,22 @@ export function App({
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
+              providerCatalog={providerCatalog}
+              fastMode={Boolean(fastModeByBot[activeBot.id])}
               onDraftChange={setDraft}
+              onModelChange={(modelId) => updateActiveBotInline({ modelId })}
+              onEffortChange={(effort) => updateActiveBotInline({ effort })}
+              onToggleFastMode={() =>
+                setFastModeByBot((prev) => ({
+                  ...prev,
+                  [activeBot.id]: !prev[activeBot.id],
+                }))
+              }
               onPermissionChange={(permission: PermissionMode) =>
                 updateActiveBotInline({ permission })
               }
+              onCompactSession={() => void handleCompactSession()}
+              onNewChat={() => void handleNewChat()}
               onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal}

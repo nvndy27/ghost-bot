@@ -489,6 +489,7 @@ export const RuntimeModelSummarySchema = z.object({
   id: z.string(),
   label: z.string(),
   efforts: z.array(z.string()),
+  serviceTiers: z.array(z.string()).optional(),
 })
 
 export const RuntimeLifecycleStateSchema = z.enum([
@@ -726,6 +727,7 @@ export const StartRunInputSchema = z
     sessionId: SessionIdSchema,
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
+    serviceTier: z.string().trim().min(1).max(32).optional(),
   })
   .strict()
 
