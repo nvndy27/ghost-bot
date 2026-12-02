@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Camera, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import './workspace-browser.css'
 
@@ -27,6 +27,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [showConsole, setShowConsole] = useState(false)
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const initializedTabRef = useRef(false)
 
   const activeTab =
     browserState.tabs.find((t) => t.id === browserState.active) ?? browserState.tabs[0] ?? null
@@ -38,7 +39,13 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     })
     void bridge
       .workspaceBrowserCommand({ kind: 'state' })
-      .then((initial) => setBrowserState(initial))
+      .then((initial) => {
+        if (initial.tabs.length === 0 && !initializedTabRef.current) {
+          initializedTabRef.current = true
+          return bridge.workspaceBrowserCommand({ kind: 'new' }).then(setBrowserState)
+        }
+        setBrowserState(initial)
+      })
       .catch((err: unknown) => {
         setLocalError(err instanceof Error ? err.message : 'Browser state unavailable.')
       })
@@ -165,6 +172,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
               className={`gb-browser-tab-pill${isActive ? ' active' : ''}`}
               data-testid={`browser-tab-${idx}`}
             >
+              <Globe size={11} aria-hidden="true" style={{ flexShrink: 0, opacity: 0.7 }} />
               <button
                 type="button"
                 role="tab"
@@ -174,12 +182,12 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
                 onClick={() => void runCommand({ kind: 'select', tabId: tab.id })}
                 title={tab.url || 'New tab'}
               >
-                {tab.title || tab.url || `Tab ${idx + 1}`}
+                {tab.title || tab.url || `New Tab ${idx + 1}`}
               </button>
               <button
                 type="button"
                 aria-label={`Close browser tab ${idx + 1}`}
-                style={{ padding: '0 2px', border: 0, fontSize: 11 }}
+                className="gb-browser-tab-close"
                 onClick={() => void runCommand({ kind: 'close', tabId: tab.id })}
               >
                 ×
@@ -190,12 +198,14 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
         <button
           type="button"
           className="gb-browser-icon-btn"
+          style={browserState.tabs.length === 0 ? { width: 'auto', padding: '0 8px', gap: 4, fontSize: 11.5 } : undefined}
           onClick={() => void runCommand({ kind: 'new' })}
           aria-label="New browser tab"
           title="New tab"
           data-testid="browser-new-tab-btn"
         >
           <Plus size={13} aria-hidden="true" />
+          {browserState.tabs.length === 0 && <span>New tab</span>}
         </button>
       </div>
 
@@ -318,9 +328,39 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
 
       <div ref={viewportRef} className="gb-browser-viewport" data-testid="browser-viewport">
         {!activeTab?.url && (
-          <span className="gb-muted" style={{ fontSize: 12, textAlign: 'center', padding: 12 }}>
-            Enter a localhost or HTTP/HTTPS URL to preview inside an isolated browser session.
-          </span>
+          <div className="gb-browser-empty-home">
+            <Globe size={20} strokeWidth={1.6} aria-hidden="true" />
+            <p className="gb-muted">
+              Enter a localhost or HTTP/HTTPS URL to preview inside an isolated browser tab.
+            </p>
+            <div className="gb-browser-quick-links">
+              {['http://127.0.0.1:3000', 'http://127.0.0.1:5173', 'http://localhost:8080'].map((quickUrl) => (
+                <button
+                  key={quickUrl}
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999 }}
+                  onClick={() => {
+                    setUrlInput(quickUrl)
+                    const id = activeTab?.id
+                    if (id) {
+                      void runCommand({ kind: 'navigate', tabId: id, url: quickUrl })
+                    } else {
+                      void bridge.workspaceBrowserCommand({ kind: 'new' }).then((created) => {
+                        setBrowserState(created)
+                        const createdId = created.active ?? created.tabs[0]?.id
+                        if (createdId) {
+                          return runCommand({ kind: 'navigate', tabId: createdId, url: quickUrl })
+                        }
+                      })
+                    }
+                  }}
+                >
+                  {quickUrl.replace(/^https?:\/\//, '')}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
