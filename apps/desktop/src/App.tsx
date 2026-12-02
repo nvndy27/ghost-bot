@@ -293,6 +293,7 @@ export function App({
   const activeSessionIdRef = useRef<string | null>(activeSessionId)
   const activeTeamIdRef = useRef<string | null>(activeTeamId)
   const activePrivateTaskIdRef = useRef<string | null>(activePrivateTaskId)
+  const pendingBotUpdateRef = useRef<Promise<void> | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
   activeTeamIdRef.current = activeTeamId
@@ -1232,15 +1233,21 @@ export function App({
         ipcPatch.permission = patch.permission
       }
       if (Object.keys(ipcPatch).length > 0) {
-        void bridge.updateBot({ id: targetId, patch: ipcPatch })
-          .then((updated) => setBots((prev) => prev.map((bot) =>
-            bot.id === updated.id && (!bot.updatedAt || bot.updatedAt < updated.updatedAt)
-              ? { ...bot, updatedAt: updated.updatedAt }
-              : bot,
-          )))
+        const updatePromise = bridge.updateBot({ id: targetId, patch: ipcPatch })
+          .then((updated) => {
+            setBots((prev) =>
+              prev.map((bot) =>
+                bot.id === updated.id && (!bot.updatedAt || bot.updatedAt < updated.updatedAt)
+                  ? { ...bot, updatedAt: updated.updatedAt }
+                  : bot,
+              ),
+            )
+          })
           .catch((err: unknown) => {
             setBannerError(err instanceof Error ? err.message : 'Failed to save bot setting')
           })
+        pendingBotUpdateRef.current = updatePromise
+        void updatePromise
       }
     }
   }
@@ -1250,6 +1257,17 @@ export function App({
     const currentId = activeSessionByBot[botId]
     const current = currentId ? botSessions.find((s) => s.id === currentId) : null
     if (!current || current.runtimeId === nextRuntimeId) return
+    const currentMessages = messagesBySession[current.id] ?? []
+    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api'])
+    if (
+      (crossProviderChatRuntimes.has(current.runtimeId) &&
+        crossProviderChatRuntimes.has(nextRuntimeId)) ||
+      currentMessages.length > 0
+    ) {
+      // Preserve the active conversation on screen across Codex / Claude / Gemini switches
+      // and never erase a populated conversation when changing providers.
+      return
+    }
     const matching = botSessions.find((s) => s.runtimeId === nextRuntimeId)
     setActiveSessionByBot((prev) => {
       const next = { ...prev }
@@ -1708,8 +1726,20 @@ export function App({
       const botId = activeBot.id
       void (async () => {
         try {
+          if (pendingBotUpdateRef.current) {
+            await pendingBotUpdateRef.current
+          }
           let targetSessionId = activeSessionId
-          if (!targetSessionId) {
+          const targetSessionObj = targetSessionId
+            ? (sessionsByBot[botId] ?? []).find((s) => s.id === targetSessionId)
+            : null
+          const targetMessages = targetSessionId ? (messagesBySession[targetSessionId] ?? []) : []
+          const targetNeedsFreshEmptySession =
+            targetSessionObj &&
+            targetMessages.length === 0 &&
+            activeBot.runtimeId &&
+            targetSessionObj.runtimeId !== activeBot.runtimeId
+          if (!targetSessionId || targetNeedsFreshEmptySession) {
             const created = await bridge.createSession({
               agentId: botId,
               title: text.slice(0, 60),
