@@ -210,10 +210,12 @@ export function App({
   const [botEditor, setBotEditor] = useState<{
     open: boolean
     mode: 'create' | 'edit'
+    botId?: string | null
     initialProjectId?: string | null
   }>({
     open: false,
     mode: 'create',
+    botId: null,
     initialProjectId: null,
   })
   const [projects, setProjects] = useState<ProjectEntry[]>(() =>
@@ -244,10 +246,12 @@ export function App({
   const [teamEditor, setTeamEditor] = useState<{
     open: boolean
     mode: 'create' | 'edit'
+    teamId?: string | null
     initialProjectId?: string | null
   }>({
     open: false,
     mode: 'create',
+    teamId: null,
     initialProjectId: null,
   })
   const [teamRuns, setTeamRuns] = useState<Array<Record<string, unknown>>>([])
@@ -949,6 +953,47 @@ export function App({
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to add project folder')
     }
+  }
+
+  const handleRenameProject = async (projectId: string, name: string) => {
+    const bridge = window.ghostBot
+    if (bridge) {
+      try {
+        await bridge.renameProject({ projectId, name })
+        const res = await bridge.listProjects()
+        setProjects(res.projects)
+        window.dispatchEvent(new Event(projectsChanged))
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Failed to rename project')
+      }
+      return
+    }
+    setProjects((prev) => prev.map((p) => (p.projectId === projectId ? { ...p, name } : p)))
+  }
+
+  const handleRemoveProject = async (projectId: string) => {
+    const bridge = window.ghostBot
+    if (bridge) {
+      try {
+        await bridge.removeProject(projectId)
+        const [projRes, botsRes, teamsRes] = await Promise.all([
+          bridge.listProjects(),
+          bridge.listBots(),
+          bridge.listTeams(),
+        ])
+        setProjects(projRes.projects)
+        setSelectedProjectId(projRes.selectedProjectId ?? null)
+        setBots(botsRes.bots.map(recordToWorkspaceBot))
+        setTeams(teamsRes.teams)
+        window.dispatchEvent(new Event(projectsChanged))
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Failed to remove project')
+      }
+      return
+    }
+    setProjects((prev) => prev.filter((p) => p.projectId !== projectId))
+    setBots((prev) => prev.map((b) => (b.projectId === projectId ? { ...b, projectId: null } : b)))
+    setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
   }
 
   const handleOpenTerminalForContext = () => {
@@ -1833,15 +1878,34 @@ export function App({
             }}
             onTogglePinBot={handleTogglePinBot}
             onMoveBot={handleMoveBot}
+            onEditBot={(botId) => setBotEditor({ open: true, mode: 'edit', botId })}
+            onDuplicateBot={(botId) =>
+              void handleDuplicateBot(botId).catch((err) =>
+                setBannerError(err instanceof Error ? err.message : 'Failed to duplicate bot'),
+              )
+            }
+            onDeleteBot={(botId) =>
+              void handleDeleteBot(botId).catch((err) =>
+                setBannerError(err instanceof Error ? err.message : 'Failed to delete bot'),
+              )
+            }
             onTogglePinTeam={handleTogglePinTeam}
             onMoveTeam={handleMoveTeam}
+            onEditTeam={(teamId) => setTeamEditor({ open: true, mode: 'edit', teamId })}
+            onArchiveTeam={(teamId) =>
+              void handleArchiveTeam(teamId).catch((err) =>
+                setBannerError(err instanceof Error ? err.message : 'Failed to archive team'),
+              )
+            }
             onCreateBot={(projectId) =>
-              setBotEditor({ open: true, mode: 'create', initialProjectId: projectId ?? null })
+              setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
             }
             onCreateTeam={(projectId) =>
-              setTeamEditor({ open: true, mode: 'create', initialProjectId: projectId ?? null })
+              setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
             }
             onAddProject={hasBridge ? () => void handleAddProject() : undefined}
+            onRenameProject={handleRenameProject}
+            onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
             isMockMode={isMockMode}
@@ -2235,7 +2299,11 @@ export function App({
       <BotEditorModal
         open={botEditor.open}
         mode={botEditor.mode}
-        initialBot={botEditor.mode === 'edit' ? activeBot : null}
+        initialBot={
+          botEditor.mode === 'edit'
+            ? (bots.find((b) => b.id === botEditor.botId) ?? activeBot)
+            : null
+        }
         projects={projects}
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
         canPickWorkspace={hasBridge}
@@ -2246,19 +2314,23 @@ export function App({
         onDelete={handleDeleteBot}
         onImportSvg={handleImportSvg}
         onPickWorkspace={handlePickWorkspace}
-        onClose={() => setBotEditor((prev) => ({ ...prev, open: false }))}
+        onClose={() => setBotEditor((prev) => ({ ...prev, open: false, botId: null }))}
       />
       <TeamEditorModal
         open={teamEditor.open}
         mode={teamEditor.mode}
-        initialTeam={teamEditor.mode === 'edit' ? activeTeam : null}
+        initialTeam={
+          teamEditor.mode === 'edit'
+            ? (teams.find((t) => t.id === teamEditor.teamId) ?? activeTeam)
+            : null
+        }
         projects={projects}
         initialProjectId={teamEditor.mode === 'create' ? (teamEditor.initialProjectId ?? null) : null}
         bots={bots}
         onSaveCreate={handleCreateTeam}
         onSaveEdit={handleEditTeam}
         onArchive={handleArchiveTeam}
-        onClose={() => setTeamEditor((prev) => ({ ...prev, open: false }))}
+        onClose={() => setTeamEditor((prev) => ({ ...prev, open: false, teamId: null }))}
       />
     </div>
   )

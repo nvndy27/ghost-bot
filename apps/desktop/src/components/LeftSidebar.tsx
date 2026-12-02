@@ -4,17 +4,25 @@ import type { PrivateTaskChatRecord, SidebarOrganization, TeamRecordDto } from '
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
+  Archive,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
+  Ellipsis,
   Folder,
   FolderPlus,
   PanelLeft,
+  Pencil,
   Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
@@ -24,6 +32,12 @@ import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 export { orderSidebarItems }
 
 export type ConversationFilter = 'all' | 'bots' | 'groups'
+
+type RowMenuState =
+  | { kind: 'bot'; id: string }
+  | { kind: 'team'; id: string }
+  | { kind: 'project'; id: string }
+  | null
 
 export interface LeftSidebarProps {
   width: number
@@ -46,11 +60,18 @@ export interface LeftSidebarProps {
   onSelectPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTogglePinBot?: (botId: string) => void
   onMoveBot?: (botId: string, direction: 'up' | 'down') => void
+  onEditBot?: (botId: string) => void
+  onDuplicateBot?: (botId: string) => Promise<void> | void
+  onDeleteBot?: (botId: string) => Promise<void> | void
   onTogglePinTeam?: (teamId: string) => void
   onMoveTeam?: (teamId: string, direction: 'up' | 'down') => void
+  onEditTeam?: (teamId: string) => void
+  onArchiveTeam?: (teamId: string) => Promise<void> | void
   onCreateBot: (projectId?: string | null) => void
   onCreateTeam: (projectId?: string | null) => void
   onAddProject?: () => void
+  onRenameProject?: (projectId: string, name: string) => Promise<void> | void
+  onRemoveProject?: (projectId: string) => Promise<void> | void
   onOpenSettings: () => void
   onCollapse: () => void
   isMockMode: boolean
@@ -78,34 +99,55 @@ export function LeftSidebar({
   onSelectPrivateTask,
   onTogglePinBot,
   onMoveBot,
+  onEditBot,
+  onDuplicateBot,
+  onDeleteBot,
   onTogglePinTeam,
   onMoveTeam,
+  onEditTeam,
+  onArchiveTeam,
   onCreateBot,
   onCreateTeam,
   onAddProject,
+  onRenameProject,
+  onRemoveProject,
   onOpenSettings,
   onCollapse,
   showSettingsButton = true,
 }: LeftSidebarProps) {
   const [filter, setFilter] = useState<ConversationFilter>('all')
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
+  const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
+  const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
   const [collapsedSections, setCollapsedSections] = useState<{
     projects: boolean
     conversations: boolean
     teams: boolean
   }>({ projects: false, conversations: false, teams: false })
+  const sidebarRef = useRef<HTMLElement | null>(null)
   const createMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!createMenuOpen) return
+    if (!createMenuOpen && !rowMenu) return
     const onPointerDown = (e: MouseEvent) => {
-      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null
+      if (createMenuOpen && createMenuRef.current && !createMenuRef.current.contains(target)) {
         setCreateMenuOpen(false)
+      }
+      if (rowMenu && !target?.closest('[data-row-menu-root="true"]')) {
+        setRowMenu(null)
+        setConfirmDangerKey(null)
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCreateMenuOpen(false)
+      if (e.key === 'Escape') {
+        setCreateMenuOpen(false)
+        setRowMenu(null)
+        setConfirmDangerKey(null)
+        setRenamingProject(null)
+      }
     }
     window.addEventListener('mousedown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
@@ -113,7 +155,7 @@ export function LeftSidebar({
       window.removeEventListener('mousedown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [createMenuOpen])
+  }, [createMenuOpen, rowMenu])
 
   const pinnedBotSet = new Set(organization?.pinnedBotIds ?? [])
   const pinnedTeamSet = new Set(organization?.pinnedTeamIds ?? [])
@@ -154,6 +196,21 @@ export function LeftSidebar({
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
+  const closeRowMenu = () => {
+    setRowMenu(null)
+    setConfirmDangerKey(null)
+  }
+
+  const commitProjectRename = () => {
+    if (!renamingProject) return
+    const nextName = renamingProject.draft.trim()
+    const targetId = renamingProject.id
+    setRenamingProject(null)
+    if (nextName && onRenameProject) {
+      void onRenameProject(targetId, nextName)
+    }
+  }
+
   const renderBotRow = (
     bot: WorkspaceBot,
     idx: number,
@@ -163,16 +220,25 @@ export function LeftSidebar({
     const active = bot.id === activeBotId
     const isPinned = pinnedBotSet.has(bot.id)
     const unreadCount = unreadCountByBot[bot.id] ?? 0
-    const providerLabel = formatProviderLabel(bot.runtimeId)
+    const providerHint =
+      bot.runtimeId && bot.runtimeId !== 'mock-offline'
+        ? formatProviderLabel(bot.runtimeId)
+        : null
     const canReorder = !q && Boolean(onMoveBot)
-    const groupSamePinnedPrev = idx > 0 && pinnedBotSet.has(list[idx - 1].id) === isPinned
-    const groupSamePinnedNext = idx < list.length - 1 && pinnedBotSet.has(list[idx + 1].id) === isPinned
+    const canMoveUp =
+      canReorder && idx > 0 && pinnedBotSet.has(list[idx - 1].id) === isPinned
+    const canMoveDown =
+      canReorder && idx < list.length - 1 && pinnedBotSet.has(list[idx + 1].id) === isPinned
+    const menuOpen = rowMenu?.kind === 'bot' && rowMenu.id === bot.id
+    const dangerKey = `bot:${bot.id}`
+    const confirmDelete = confirmDangerKey === dangerKey
 
     return (
       <div
         key={bot.id}
-        className={`gb-sidebar-row${isPinned ? ' pinned' : ''}`}
+        className={`gb-sidebar-row${isPinned ? ' pinned' : ''}${menuOpen ? ' menu-open' : ''}`}
         data-bot-id={bot.id}
+        data-row-menu-root={menuOpen ? 'true' : undefined}
       >
         <button
           type="button"
@@ -181,11 +247,19 @@ export function LeftSidebar({
           className={`gb-bot-item${compact ? ' gb-bot-item--compact' : ''}${active ? ' active' : ''}`}
           onClick={() => onSelectBot(bot.id)}
         >
-          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 22 : 26} />
-          <span className={`gb-bot-meta${compact ? ' gb-bot-meta--inline' : ''}`}>
+          <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 22 : 24} />
+          <span className="gb-bot-meta gb-bot-meta--inline">
             <span className="gb-bot-name">{bot.name}</span>
-            <span className="gb-bot-status">{providerLabel}</span>
+            {providerHint && <span className="gb-bot-status">{providerHint}</span>}
           </span>
+          {isPinned && (
+            <Pin
+              size={11}
+              strokeWidth={ICON_STROKE}
+              className="gb-pinned-indicator"
+              aria-hidden="true"
+            />
+          )}
           {unreadCount > 0 && (
             <span
               className="gb-unread-pill"
@@ -196,43 +270,135 @@ export function LeftSidebar({
             </span>
           )}
         </button>
-        {(onTogglePinBot || onMoveBot) && (
-          <div className="gb-row-actions">
-            {canReorder && (
-              <>
-                <button
-                  type="button"
-                  className="gb-row-action-btn"
-                  aria-label={`Move ${bot.name} up`}
-                  title="Move up"
-                  disabled={!groupSamePinnedPrev}
-                  onClick={() => onMoveBot?.(bot.id, 'up')}
-                >
-                  <ChevronUp size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="gb-row-action-btn"
-                  aria-label={`Move ${bot.name} down`}
-                  title="Move down"
-                  disabled={!groupSamePinnedNext}
-                  onClick={() => onMoveBot?.(bot.id, 'down')}
-                >
-                  <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </button>
-              </>
+
+        <div className="gb-row-actions">
+          {onTogglePinBot && (
+            <button
+              type="button"
+              className={`gb-row-action-btn${isPinned ? ' is-pinned' : ''}`}
+              aria-label={isPinned ? `Unpin ${bot.name}` : `Pin ${bot.name}`}
+              aria-pressed={isPinned}
+              title={isPinned ? 'Unpin bot' : 'Pin bot'}
+              onClick={() => onTogglePinBot(bot.id)}
+            >
+              <Pin size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="gb-row-action-btn"
+            aria-label={`More actions for ${bot.name}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title="More options"
+            onClick={() => {
+              setConfirmDangerKey(null)
+              setRowMenu(menuOpen ? null : { kind: 'bot', id: bot.id })
+            }}
+          >
+            <Ellipsis size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+        </div>
+
+        {menuOpen && (
+          <div className="gb-row-popover" role="menu" aria-label={`${bot.name} actions`}>
+            {onEditBot && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onEditBot(bot.id)
+                }}
+              >
+                <Pencil size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Edit bot</span>
+              </button>
+            )}
+            {onDuplicateBot && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  void onDuplicateBot(bot.id)
+                }}
+              >
+                <Copy size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Duplicate</span>
+              </button>
             )}
             {onTogglePinBot && (
               <button
                 type="button"
-                className="gb-row-action-btn"
-                aria-label={isPinned ? `Unpin ${bot.name}` : `Pin ${bot.name}`}
-                aria-pressed={isPinned}
-                title={isPinned ? 'Unpin bot' : 'Pin bot'}
-                onClick={() => onTogglePinBot(bot.id)}
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onTogglePinBot(bot.id)
+                }}
               >
-                <Pin size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                {isPinned ? (
+                  <PinOff size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                ) : (
+                  <Pin size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                )}
+                <span>{isPinned ? 'Unpin bot' : 'Pin bot'}</span>
               </button>
+            )}
+            {canMoveUp && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onMoveBot?.(bot.id, 'up')
+                }}
+              >
+                <ChevronUp size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Move up</span>
+              </button>
+            )}
+            {canMoveDown && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onMoveBot?.(bot.id, 'down')
+                }}
+              >
+                <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Move down</span>
+              </button>
+            )}
+            {onDeleteBot && (
+              <>
+                <div className="gb-popover-sep" role="separator" />
+                {confirmDelete ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => {
+                      closeRowMenu()
+                      void onDeleteBot(bot.id)
+                    }}
+                  >
+                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span>Confirm delete</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => setConfirmDangerKey(dangerKey)}
+                  >
+                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span>Delete bot</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -240,84 +406,168 @@ export function LeftSidebar({
     )
   }
 
-  const renderTeamRow = (team: TeamRecordDto, idx: number, list: TeamRecordDto[], isProjectScoped = false) => {
+  const renderTeamRow = (
+    team: TeamRecordDto,
+    idx: number,
+    list: TeamRecordDto[],
+    isProjectScoped = false,
+  ) => {
     const isActive = team.id === activeTeamId
     const isPinned = pinnedTeamSet.has(team.id)
     const canReorder = !q && Boolean(onMoveTeam)
-    const groupSamePinnedPrev = idx > 0 && pinnedTeamSet.has(list[idx - 1].id) === isPinned
-    const groupSamePinnedNext = idx < list.length - 1 && pinnedTeamSet.has(list[idx + 1].id) === isPinned
+    const canMoveUp =
+      canReorder && idx > 0 && pinnedTeamSet.has(list[idx - 1].id) === isPinned
+    const canMoveDown =
+      canReorder && idx < list.length - 1 && pinnedTeamSet.has(list[idx + 1].id) === isPinned
+    const menuOpen = rowMenu?.kind === 'team' && rowMenu.id === team.id
+    const dangerKey = `team:${team.id}`
+    const confirmArchive = confirmDangerKey === dangerKey
 
     return (
       <div
         key={team.id}
-        className={`gb-sidebar-row${isPinned ? ' pinned' : ''}`}
+        className={`gb-sidebar-row${isPinned ? ' pinned' : ''}${menuOpen ? ' menu-open' : ''}`}
         data-team-id={team.id}
+        data-row-menu-root={menuOpen ? 'true' : undefined}
       >
         <button
           type="button"
-          className={`gb-team-item${isActive ? ' active' : ''}`}
-          style={{
-            width: '100%',
-            textAlign: 'left',
-            background: isActive ? 'var(--gb-surface-elevated)' : 'transparent',
-            border: isActive ? '1px solid var(--gb-border)' : '1px solid transparent',
-            cursor: 'pointer',
-            font: 'inherit',
-            color: 'inherit',
-          }}
+          className={`gb-team-item${isProjectScoped ? ' gb-team-item--compact' : ''}${isActive ? ' active' : ''}`}
           onClick={() => onSelectTeam(team.id)}
         >
           <span
             className="gb-icon-inline"
-            style={{ minWidth: 0, overflow: 'hidden', gap: '7px' }}
+            style={{ minWidth: 0, overflow: 'hidden', gap: '8px', flex: 1 }}
           >
             <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {team.name}
-            </span>
+            <span className="gb-bot-name">{team.name}</span>
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-            {isProjectScoped && <span className="gb-badge">Team</span>}
-            <small className="gb-muted gb-team-count">{team.memberBotIds.length}</small>
-          </span>
+          {isPinned && (
+            <Pin
+              size={11}
+              strokeWidth={ICON_STROKE}
+              className="gb-pinned-indicator"
+              aria-hidden="true"
+            />
+          )}
+          <small className="gb-muted gb-team-count">{team.memberBotIds.length}</small>
         </button>
-        {(onTogglePinTeam || onMoveTeam) && (
-          <div className="gb-row-actions">
-            {canReorder && (
-              <>
-                <button
-                  type="button"
-                  className="gb-row-action-btn"
-                  aria-label={`Move ${team.name} up`}
-                  title="Move up"
-                  disabled={!groupSamePinnedPrev}
-                  onClick={() => onMoveTeam?.(team.id, 'up')}
-                >
-                  <ChevronUp size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="gb-row-action-btn"
-                  aria-label={`Move ${team.name} down`}
-                  title="Move down"
-                  disabled={!groupSamePinnedNext}
-                  onClick={() => onMoveTeam?.(team.id, 'down')}
-                >
-                  <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </button>
-              </>
+
+        <div className="gb-row-actions">
+          {onTogglePinTeam && (
+            <button
+              type="button"
+              className={`gb-row-action-btn${isPinned ? ' is-pinned' : ''}`}
+              aria-label={isPinned ? `Unpin ${team.name}` : `Pin ${team.name}`}
+              aria-pressed={isPinned}
+              title={isPinned ? 'Unpin team' : 'Pin team'}
+              onClick={() => onTogglePinTeam(team.id)}
+            >
+              <Pin size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="gb-row-action-btn"
+            aria-label={`More actions for ${team.name}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title="More options"
+            onClick={() => {
+              setConfirmDangerKey(null)
+              setRowMenu(menuOpen ? null : { kind: 'team', id: team.id })
+            }}
+          >
+            <Ellipsis size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+        </div>
+
+        {menuOpen && (
+          <div className="gb-row-popover" role="menu" aria-label={`${team.name} actions`}>
+            {onEditTeam && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onEditTeam(team.id)
+                }}
+              >
+                <Pencil size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Edit team</span>
+              </button>
             )}
             {onTogglePinTeam && (
               <button
                 type="button"
-                className="gb-row-action-btn"
-                aria-label={isPinned ? `Unpin ${team.name}` : `Pin ${team.name}`}
-                aria-pressed={isPinned}
-                title={isPinned ? 'Unpin team' : 'Pin team'}
-                onClick={() => onTogglePinTeam(team.id)}
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onTogglePinTeam(team.id)
+                }}
               >
-                <Pin size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                {isPinned ? (
+                  <PinOff size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                ) : (
+                  <Pin size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                )}
+                <span>{isPinned ? 'Unpin team' : 'Pin team'}</span>
               </button>
+            )}
+            {canMoveUp && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onMoveTeam?.(team.id, 'up')
+                }}
+              >
+                <ChevronUp size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Move up</span>
+              </button>
+            )}
+            {canMoveDown && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeRowMenu()
+                  onMoveTeam?.(team.id, 'down')
+                }}
+              >
+                <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Move down</span>
+              </button>
+            )}
+            {onArchiveTeam && (
+              <>
+                <div className="gb-popover-sep" role="separator" />
+                {confirmArchive ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => {
+                      closeRowMenu()
+                      void onArchiveTeam(team.id)
+                    }}
+                  >
+                    <Archive size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span>Confirm archive</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="danger"
+                    onClick={() => setConfirmDangerKey(dangerKey)}
+                  >
+                    <Archive size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span>Archive team</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -327,6 +577,7 @@ export function LeftSidebar({
 
   return (
     <aside
+      ref={sidebarRef}
       className="gb-left-sidebar"
       style={{ width: `${width}px` }}
       aria-label="Conversations sidebar"
@@ -419,115 +670,231 @@ export function LeftSidebar({
         ))}
       </div>
 
-      {/* Tier 1: Projects (with Project Bots & Project Teams) */}
-      <div className="gb-project-section" data-testid="sidebar-projects">
-        <div className="gb-section-head-row">
-          <button
-            type="button"
-            className="gb-section-toggle"
-            aria-expanded={!collapsedSections.projects}
-            onClick={() => toggleSection('projects')}
-          >
-            {collapsedSections.projects && !q ? (
-              <ChevronRight size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            ) : (
-              <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            )}
-            <span>Projects</span>
-          </button>
-          {onAddProject && (
+      <div className="gb-sidebar-scroll">
+        {/* Tier 1: Projects */}
+        <section className="gb-sidebar-section" data-testid="sidebar-projects">
+          <div className="gb-section-head-row">
             <button
               type="button"
-              className="gb-row-action-btn"
-              onClick={onAddProject}
-              aria-label="Add project folder"
-              title="Add project folder"
+              className="gb-section-toggle"
+              aria-expanded={!collapsedSections.projects}
+              onClick={() => toggleSection('projects')}
             >
-              <FolderPlus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              {collapsedSections.projects && !q ? (
+                <ChevronRight size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              )}
+              <span>Projects</span>
             </button>
-          )}
-        </div>
+            {onAddProject && (
+              <button
+                type="button"
+                className="gb-row-action-btn"
+                onClick={onAddProject}
+                aria-label="Add project folder"
+                title="Add project folder"
+              >
+                <FolderPlus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
-        {(q || !collapsedSections.projects) && (
-          projects.length === 0 ? (
-            <div className="gb-muted" style={{ fontSize: 12, padding: '2px 6px 4px' }}>
-              {onAddProject ? 'No projects added yet' : 'No projects connected'}
-            </div>
-          ) : (
-            <div className="gb-project-list">
-              {projects.map((proj) => {
-                const projBots = filteredBots.filter((b) => b.projectId === proj.projectId)
-                const projTeams = filteredTeams.filter((t) => t.projectId === proj.projectId)
-                const projMatchesQuery =
-                  !q ||
-                  proj.name.toLowerCase().includes(q) ||
-                  projBots.length > 0 ||
-                  projTeams.length > 0
+          {(q || !collapsedSections.projects) && (
+            projects.length === 0 ? (
+              <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>
+                {onAddProject ? 'No projects added yet' : 'No projects connected'}
+              </div>
+            ) : (
+              <div className="gb-project-list">
+                {projects.map((proj) => {
+                  const projBots = filteredBots.filter((b) => b.projectId === proj.projectId)
+                  const projTeams = filteredTeams.filter((t) => t.projectId === proj.projectId)
+                  const projMatchesQuery =
+                    !q ||
+                    proj.name.toLowerCase().includes(q) ||
+                    projBots.length > 0 ||
+                    projTeams.length > 0
 
-                if (!projMatchesQuery) return null
+                  if (!projMatchesQuery) return null
 
-                const visibleChildCount =
-                  (filter !== 'groups' ? projBots.length : 0) +
-                  (filter !== 'bots' ? projTeams.length : 0)
-                const isCollapsed = !q && Boolean(collapsedProjects[proj.projectId])
-                const isSelectedProject = proj.projectId === selectedProjectId
+                  const visibleChildCount =
+                    (filter !== 'groups' ? projBots.length : 0) +
+                    (filter !== 'bots' ? projTeams.length : 0)
+                  const isCollapsed = !q && Boolean(collapsedProjects[proj.projectId])
+                  const isSelectedProject = proj.projectId === selectedProjectId
+                  const projMenuOpen = rowMenu?.kind === 'project' && rowMenu.id === proj.projectId
+                  const isRenaming = renamingProject?.id === proj.projectId
+                  const confirmRemove = confirmDangerKey === `project:${proj.projectId}`
 
-                return (
-                  <div
-                    key={proj.projectId}
-                    className={`gb-project-block${isSelectedProject ? ' selected' : ''}`}
-                    data-project-id={proj.projectId}
-                    data-collapsed={isCollapsed ? 'true' : 'false'}
-                  >
-                    <div className="gb-project-header">
-                      <button
-                        type="button"
-                        className="gb-project-toggle"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => toggleProjectCollapsed(proj.projectId)}
-                        title={isCollapsed ? `${proj.name} (${proj.path}) — Click to expand` : `${proj.path} — Click to collapse`}
-                      >
-                        {isCollapsed ? (
-                          <ChevronRight size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                  return (
+                    <div
+                      key={proj.projectId}
+                      className={`gb-project-block${isSelectedProject ? ' selected' : ''}${projMenuOpen ? ' menu-open' : ''}`}
+                      data-project-id={proj.projectId}
+                      data-collapsed={isCollapsed ? 'true' : 'false'}
+                      data-row-menu-root={projMenuOpen ? 'true' : undefined}
+                    >
+                      <div className="gb-project-header">
+                        {isRenaming ? (
+                          <div className="gb-project-rename-row">
+                            <input
+                              type="text"
+                              className="gb-project-rename-input"
+                              value={renamingProject.draft}
+                              autoFocus
+                              onChange={(e) =>
+                                setRenamingProject({ id: proj.projectId, draft: e.target.value })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  commitProjectRename()
+                                } else if (e.key === 'Escape') {
+                                  setRenamingProject(null)
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="gb-row-action-btn"
+                              aria-label="Save project name"
+                              onClick={commitProjectRename}
+                            >
+                              <Check size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="gb-row-action-btn"
+                              aria-label="Cancel rename"
+                              onClick={() => setRenamingProject(null)}
+                            >
+                              <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                            </button>
+                          </div>
                         ) : (
-                          <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                          <>
+                            <button
+                              type="button"
+                              className="gb-project-toggle"
+                              aria-expanded={!isCollapsed}
+                              onClick={() => toggleProjectCollapsed(proj.projectId)}
+                              title={isCollapsed ? `${proj.name} (${proj.path}) — Click to expand` : `${proj.path} — Click to collapse`}
+                            >
+                              {isCollapsed ? (
+                                <ChevronRight size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              )}
+                              <Folder size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              <span className="gb-project-name">{proj.name}</span>
+                              {isCollapsed && visibleChildCount > 0 && (
+                                <span className="gb-project-count">{visibleChildCount}</span>
+                              )}
+                            </button>
+                            <div className="gb-project-actions">
+                              <button
+                                type="button"
+                                className="gb-row-action-btn"
+                                aria-label={`Add bot to ${proj.name}`}
+                                title="Choose & create project bot"
+                                onClick={() => onCreateBot(proj.projectId)}
+                              >
+                                <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="gb-row-action-btn"
+                                aria-label={`Project options for ${proj.name}`}
+                                aria-haspopup="menu"
+                                aria-expanded={projMenuOpen}
+                                title="Project options"
+                                onClick={() => {
+                                  setConfirmDangerKey(null)
+                                  setRowMenu(projMenuOpen ? null : { kind: 'project', id: proj.projectId })
+                                }}
+                              >
+                                <Ellipsis size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </>
                         )}
-                        <Folder size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                        <span className="gb-project-name">{proj.name}</span>
-                        {isCollapsed && visibleChildCount > 0 && (
-                          <span className="gb-project-count">{visibleChildCount}</span>
-                        )}
-                      </button>
-                      <div className="gb-project-actions">
-                        <button
-                          type="button"
-                          className="gb-row-action-btn"
-                          aria-label={`Add bot to ${proj.name}`}
-                          title="Choose & create project bot"
-                          onClick={() => onCreateBot(proj.projectId)}
-                        >
-                          <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="gb-row-action-btn"
-                          aria-label={`Add team to ${proj.name}`}
-                          title="Create project team (Design, Dev, Test...)"
-                          onClick={() => onCreateTeam(proj.projectId)}
-                        >
-                          <Users size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
 
-                    {!isCollapsed && (
-                      <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
-                        {filter !== 'groups' && projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
-                        {filter !== 'bots' && projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
-                        {((filter === 'all' && projBots.length === 0 && projTeams.length === 0) ||
-                          (filter === 'bots' && projBots.length === 0) ||
-                          (filter === 'groups' && projTeams.length === 0)) &&
-                          !q && (
+                        {projMenuOpen && (
+                          <div className="gb-row-popover" role="menu" aria-label={`${proj.name} actions`}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu()
+                                onCreateBot(proj.projectId)
+                              }}
+                            >
+                              <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              <span>New bot in project</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu()
+                                onCreateTeam(proj.projectId)
+                              }}
+                            >
+                              <Users size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                              <span>New team in project</span>
+                            </button>
+                            {onRenameProject && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  closeRowMenu()
+                                  setRenamingProject({ id: proj.projectId, draft: proj.name })
+                                }}
+                              >
+                                <Pencil size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                                <span>Rename project</span>
+                              </button>
+                            )}
+                            {onRemoveProject && (
+                              <>
+                                <div className="gb-popover-sep" role="separator" />
+                                {confirmRemove ? (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="danger"
+                                    onClick={() => {
+                                      closeRowMenu()
+                                      void onRemoveProject(proj.projectId)
+                                    }}
+                                  >
+                                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                                    <span>Confirm remove</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="danger"
+                                    onClick={() => setConfirmDangerKey(`project:${proj.projectId}`)}
+                                  >
+                                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                                    <span>Remove project</span>
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {!isCollapsed && (
+                        <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
+                          {filter !== 'groups' && projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
+                          {filter !== 'bots' && projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
+                          {visibleChildCount === 0 && !q && (
                             <div className="gb-project-empty-actions">
                               {filter !== 'groups' && (
                                 <button
@@ -549,21 +916,19 @@ export function LeftSidebar({
                               )}
                             </div>
                           )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        )}
-      </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          )}
+        </section>
 
-      {/* Tier 2: Conversations (Personal Bots outside projects) */}
-      {filter !== 'groups' && (
-        <>
-          <hr className="gb-divider" />
-          <div>
+        {/* Tier 2: Conversations (Personal Bots outside projects) */}
+        {filter !== 'groups' && (
+          <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <button
                 type="button"
@@ -599,15 +964,12 @@ export function LeftSidebar({
                 )}
               </div>
             )}
-          </div>
-        </>
-      )}
+          </section>
+        )}
 
-      {/* Tier 3: Personal Teams (outside projects) */}
-      {filter !== 'bots' && (
-        <>
-          <hr className="gb-divider" />
-          <div>
+        {/* Tier 3: Personal Teams (outside projects) */}
+        {filter !== 'bots' && (
+          <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <button
                 type="button"
@@ -634,31 +996,32 @@ export function LeftSidebar({
             </div>
             {(q || !collapsedSections.teams) && (
               teamsLoading ? (
-                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
+                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>
                   Loading teams...
                 </div>
               ) : teamsError ? (
-                <div style={{ color: 'var(--gb-danger)', fontSize: 12, padding: '4px 8px' }}>
+                <div style={{ color: 'var(--gb-danger)', fontSize: 12, padding: '4px 6px' }}>
                   {teamsError}
                 </div>
               ) : personalTeams.length === 0 ? (
-                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 8px' }}>
+                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>
                   {q ? 'No matching personal teams' : 'No personal teams yet'}
                 </div>
               ) : (
-                personalTeams.map((team, idx) => renderTeamRow(team, idx, personalTeams, false))
+                <div className="gb-bot-list">
+                  {personalTeams.map((team, idx) => renderTeamRow(team, idx, personalTeams, false))}
+                </div>
               )
             )}
-          </div>
-        </>
-      )}
+          </section>
+        )}
 
-      {filter !== 'bots' && privateTasks.length > 0 && onSelectPrivateTask && (
-        <>
-          <hr className="gb-divider" />
-          <div>
-            <div className="gb-section-label">
-              <span>Private Tasks</span>
+        {filter !== 'bots' && privateTasks.length > 0 && onSelectPrivateTask && (
+          <section className="gb-sidebar-section">
+            <div className="gb-section-head-row">
+              <span className="gb-section-toggle" style={{ cursor: 'default' }}>
+                Private Tasks
+              </span>
             </div>
             {privateTasks.slice(0, 8).map((task) => {
               const bot = bots.find((b) => b.id === task.assignedBotId)
@@ -669,20 +1032,11 @@ export function LeftSidebar({
                   type="button"
                   data-sidebar-private-task={task.teamRunId}
                   className={`gb-team-item${isActive ? ' active' : ''}`}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    background: isActive ? 'var(--gb-surface-elevated)' : 'transparent',
-                    border: isActive ? '1px solid var(--gb-border)' : '1px solid transparent',
-                    cursor: 'pointer',
-                    font: 'inherit',
-                    color: 'inherit',
-                  }}
                   onClick={() => onSelectPrivateTask(task)}
                 >
-                  <span className="gb-icon-inline" style={{ minWidth: 0, overflow: 'hidden', gap: '6px' }}>
+                  <span className="gb-icon-inline" style={{ minWidth: 0, overflow: 'hidden', gap: '6px', flex: 1 }}>
                     {bot && <BotAvatar config={bot.avatar} status="idle" size={18} />}
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>
+                    <span className="gb-bot-name" style={{ fontSize: 12 }}>
                       {bot?.name ?? task.assignedBotId}: {task.objective}
                     </span>
                   </span>
@@ -690,11 +1044,9 @@ export function LeftSidebar({
                 </button>
               )
             })}
-          </div>
-        </>
-      )}
-
-      <div style={{ flex: 1 }} />
+          </section>
+        )}
+      </div>
 
       {showSettingsButton && (
         <button

@@ -307,133 +307,133 @@ export function RightPanel({
 
         {section === 'context' && (
           <div className="gb-context-section">
-            <div className="gb-section-label gb-icon-inline">
-              <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Tasks &amp; Delegation</span>
-            </div>
-            {activeTasks.length === 0 && botDelegatedTasks.length === 0 ? (
-              <p className="gb-muted" style={{ margin: '4px 0', fontSize: '12.5px' }}>
-                No active or delegated tasks in this conversation.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {activeTasks.map((t) => (
-                  <div key={t.id} className="gb-task-card">
-                    <div className="gb-task-card-row">
-                      <span
-                        className={t.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'}
-                        aria-hidden="true"
-                        style={{ display: 'inline-flex', alignItems: 'center' }}
-                      >
-                        {t.status === 'done' ? (
-                          <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
-                        ) : (
-                          <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />
-                        )}
-                      </span>
-                      <span className="gb-task-card-label">{t.label}</span>
-                    </div>
-                  </div>
-                ))}
-                {botDelegatedTasks.map((task) => (
-                  <div key={task.teamRunId} className="gb-context-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
-                      <strong style={{ fontSize: 12.5 }}>Delegated task</strong>
-                      <span className="gb-badge">{task.status}</span>
-                    </div>
-                    <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 6px' }}>
-                      {task.objective}
-                    </p>
-                    {task.errorMessage && (
-                      <p style={{ fontSize: 12, margin: '0 0 6px', color: 'var(--gb-danger)' }}>
-                        {task.errorMessage}
-                      </p>
-                    )}
-                    {onSelectPrivateTask && (
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        style={{ fontSize: 11.5, padding: '3px 8px' }}
-                        onClick={() => onSelectPrivateTask(task)}
-                      >
-                        Open task chat
-                      </button>
-                    )}
-                  </div>
-                ))}
+            <div className="gb-inspector-card">
+              <div className="gb-section-label gb-icon-inline" style={{ marginBottom: 6 }}>
+                <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Tasks &amp; Delegation</span>
               </div>
-            )}
-
-            <hr className="gb-divider" />
-
-            <div className="gb-section-label gb-icon-inline">
-              <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>Memory &amp; Knowledge</span>
-            </div>
-            {memoryLoading ? (
-              <p className="gb-muted" style={{ fontSize: 12 }}>Loading memory &amp; knowledge…</p>
-            ) : (
-              <>
-                {memories.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Memory ({memories.length})</small>
-                    {memories.map((m) => (
-                      <div key={m.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
-                        <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
-                          {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
+              {activeTasks.length === 0 && botDelegatedTasks.length === 0 ? (
+                <p className="gb-muted" style={{ margin: 0, fontSize: '12px' }}>
+                  No active or delegated tasks in this conversation.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {activeTasks.map((t) => (
+                    <div key={t.id} className="gb-task-card">
+                      <div className="gb-task-card-row">
+                        <span
+                          className={t.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'}
+                          aria-hidden="true"
+                          style={{ display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          {t.status === 'done' ? (
+                            <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
+                          ) : (
+                            <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />
+                          )}
+                        </span>
+                        <span className="gb-task-card-label">{t.label}</span>
+                      </div>
+                    </div>
+                  ))}
+                  {botDelegatedTasks.map((task) => (
+                    <div key={task.teamRunId} className="gb-context-card">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
+                        <strong style={{ fontSize: 12.5 }}>Delegated task</strong>
+                        <span className="gb-badge">{task.status}</span>
+                      </div>
+                      <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0 6px' }}>
+                        {task.objective}
+                      </p>
+                      {task.errorMessage && (
+                        <p style={{ fontSize: 12, margin: '0 0 6px', color: 'var(--gb-danger)' }}>
+                          {task.errorMessage}
                         </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {knowledgeDocs.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
-                    <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
-                    {knowledgeDocs.map((doc) => (
-                      <div key={doc.id} className="gb-context-card">
-                        <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
-                        <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {memories.length === 0 && knowledgeDocs.length === 0 && (
-                  <p className="gb-muted" style={{ fontSize: 12, margin: '2px 0 8px' }}>
-                    {isMockMode
-                      ? 'Persistent bot memory and knowledge documents appear here in live mode.'
-                      : 'No memory or knowledge documents attached yet.'}
-                  </p>
-                )}
-              </>
-            )}
-            <div style={{ display: 'flex', gap: '6px' }}>
-              {onOpenMemorySettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
-                  onClick={onOpenMemorySettings}
-                >
-                  Memory
-                </button>
-              )}
-              {onOpenKnowledgeSettings && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
-                  onClick={onOpenKnowledgeSettings}
-                >
-                  Knowledge
-                </button>
+                      )}
+                      {onSelectPrivateTask && (
+                        <button
+                          type="button"
+                          className="gb-btn-outline"
+                          style={{ fontSize: 11.5, padding: '3px 8px' }}
+                          onClick={() => onSelectPrivateTask(task)}
+                        >
+                          Open task chat
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
-            <hr className="gb-divider" />
+            <div className="gb-inspector-card">
+              <div className="gb-section-label gb-icon-inline" style={{ marginBottom: 6 }}>
+                <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Memory &amp; Knowledge</span>
+              </div>
+              {memoryLoading ? (
+                <p className="gb-muted" style={{ fontSize: 12, margin: '0 0 6px' }}>Loading memory &amp; knowledge…</p>
+              ) : (
+                <>
+                  {memories.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                      <small className="gb-muted">Memory ({memories.length})</small>
+                      {memories.map((m) => (
+                        <div key={m.id} className="gb-context-card">
+                          <div style={{ fontSize: 12, fontWeight: 500 }}>{m.category}</div>
+                          <p className="gb-muted" style={{ fontSize: 11.5, margin: '3px 0 0' }}>
+                            {m.content.length > 100 ? `${m.content.slice(0, 100)}…` : m.content}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {knowledgeDocs.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                      <small className="gb-muted">Knowledge documents ({knowledgeDocs.length})</small>
+                      {knowledgeDocs.map((doc) => (
+                        <div key={doc.id} className="gb-context-card">
+                          <div style={{ fontSize: 12, fontWeight: 500 }}>{doc.title}</div>
+                          <div className="gb-muted" style={{ fontSize: 11 }}>{doc.sourceType}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {memories.length === 0 && knowledgeDocs.length === 0 && (
+                    <p className="gb-muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
+                      {isMockMode
+                        ? 'Persistent memory & knowledge appear in live mode.'
+                        : 'No memory or knowledge documents attached yet.'}
+                    </p>
+                  )}
+                </>
+              )}
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {onOpenMemorySettings && (
+                  <button
+                    type="button"
+                    className="gb-btn-outline"
+                    style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
+                    onClick={onOpenMemorySettings}
+                  >
+                    Memory
+                  </button>
+                )}
+                {onOpenKnowledgeSettings && (
+                  <button
+                    type="button"
+                    className="gb-btn-outline"
+                    style={{ flex: 1, fontSize: 11.5, padding: '4px 8px' }}
+                    onClick={onOpenKnowledgeSettings}
+                  >
+                    Knowledge
+                  </button>
+                )}
+              </div>
+            </div>
 
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="gb-inspector-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                 <div className="gb-section-label gb-icon-inline" style={{ margin: 0 }}>
                   <CalendarClock size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <span>Routines</span>
@@ -454,7 +454,7 @@ export function RightPanel({
               </div>
               {routines ? (
                 routines.length === 0 ? (
-                  <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0' }}>No routines configured.</p>
+                  <p className="gb-muted" style={{ fontSize: 12, margin: 0 }}>No routines configured.</p>
                 ) : (
                   routines.slice(0, 4).map((r) => (
                     <div key={r.id} className="gb-kv">
@@ -473,10 +473,8 @@ export function RightPanel({
               )}
             </div>
 
-            <hr className="gb-divider" />
-
-            <div>
-              <div className="gb-section-label gb-icon-inline">
+            <div className="gb-inspector-card">
+              <div className="gb-section-label gb-icon-inline" style={{ marginBottom: 4 }}>
                 <Plug size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 <span>Connected tools</span>
               </div>
@@ -488,10 +486,8 @@ export function RightPanel({
               ))}
             </div>
 
-            <hr className="gb-divider" />
-
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="gb-inspector-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                 <div className="gb-section-label gb-icon-inline" style={{ margin: 0 }}>
                   <ChartNoAxesColumn size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <span>Account usage</span>
@@ -520,7 +516,7 @@ export function RightPanel({
                   )}
                 </>
               ) : (
-                <p className="gb-muted" style={{ fontSize: 12, margin: '4px 0' }}>
+                <p className="gb-muted" style={{ fontSize: 12, margin: 0 }}>
                   {isMockMode ? 'Mock quota preview' : 'Usage unknown'}
                 </p>
               )}
