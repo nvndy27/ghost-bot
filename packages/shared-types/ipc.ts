@@ -2668,6 +2668,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setClaudeCredential(input: SetClaudeCredentialInput): Promise<ClaudeStatusDto>
   deleteClaudeCredential(): Promise<ClaudeStatusDto>
   setClaudeExecutionAuthorized(input: SetClaudeAuthInput): Promise<ClaudeStatusDto>
+  openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>
   setGeminiCredential(input: SetGeminiCredentialInput): Promise<GeminiStatusDto>
   deleteGeminiCredential(): Promise<GeminiStatusDto>
