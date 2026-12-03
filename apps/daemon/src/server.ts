@@ -1694,18 +1694,28 @@ export class GhostBotDaemon {
         sendJson(res, 200, await this.antigravityRestore.restore(() => this.antigravity.getStatus()))
         return
       }
-      if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
-        const parsed = z.strictObject({ botId: z.string().uuid(), workspace: z.string().min(1).max(4096) }).parse(await readJsonBody(req))
+      if (req.method === 'POST' &&
+          (url.pathname === '/antigravity/authorize-workspace' || url.pathname === '/antigravity/check-workspace')) {
+        const input = z.strictObject({ botId: BotIdSchema, workspace: z.string().min(1).max(4096) }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid workspace request.', { statusCode: 400 })
+        const { botId, workspace } = input.data
+        if (!this.botRepo?.getBot(botId)) throw new DaemonError('BOT_NOT_FOUND', 'Bot not found.', { statusCode: 404 })
+        if (url.pathname === '/antigravity/check-workspace') {
+          sendJson(res, 200, await this.antigravity.hasWorkspaceGrant(botId, workspace))
+          return
+        }
         try {
-          sendJson(res, 200, await this.antigravity.authorizeWorkspace(parsed.botId, parsed.workspace))
+          sendJson(res, 200, await this.antigravity.authorizeWorkspace(botId, workspace))
         } catch (error) {
           throw new DaemonError('ANTIGRAVITY_WORKSPACE_REFUSED', error instanceof Error ? error.message : 'Workspace unavailable', { statusCode: 403 })
         }
         return
       }
+
       if (req.method === 'POST' && url.pathname === '/antigravity/revoke-workspace') {
-        const { botId } = z.strictObject({ botId: z.string().uuid() }).parse(await readJsonBody(req))
-        await this.antigravity.revokeWorkspace(botId)
+        const input = z.strictObject({ botId: BotIdSchema }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid bot identifier.', { statusCode: 400 })
+        await this.antigravity.revokeWorkspace(input.data.botId)
         sendJson(res, 200, true)
         return
       }

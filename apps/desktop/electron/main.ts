@@ -772,21 +772,27 @@ function registerIpcHandlers(): void {
         const workspace = patch.workspacePath ?? previous?.workspacePath
         if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
         const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
-        const win = BrowserWindow.fromWebContents(event.sender)
-        if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
-        const answer = await dialog.showMessageBox(win, {
-          type: 'warning',
-          title: 'Authorize Antigravity Workspace Auto',
-          message: `Allow automatic file edits in ${resolved}?`,
-          detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
-          buttons: ['Allow edits in this folder', 'Cancel'],
-          defaultId: 1, cancelId: 1,
+        const grant = { botId: id, workspace: resolved }
+        const alreadyAllowed = await queryDaemon('/antigravity/check-workspace', z.boolean(), {
+          method: 'POST', body: grant,
         })
-        if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
-        const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
-          method: 'POST', body: { botId: id, workspace: resolved }, timeoutMs: 35_000,
-        })
-        if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+        if (!alreadyAllowed) {
+          const win = BrowserWindow.fromWebContents(event.sender)
+          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+          const answer = await dialog.showMessageBox(win, {
+            type: 'warning',
+            title: 'Authorize Antigravity Workspace Auto',
+            message: `Allow automatic file edits in ${resolved}?`,
+            detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
+            buttons: ['Allow edits in this folder', 'Cancel'],
+            defaultId: 1, cancelId: 1,
+          })
+          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+          const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
+            method: 'POST', body: grant, timeoutMs: 35_000,
+          })
+          if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+        }
       } else if (previous?.runtimeId === 'antigravity-acp') {
         await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
           method: 'POST', body: { botId: id },

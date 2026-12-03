@@ -127,6 +127,15 @@ createInterface({ input: process.stdin }).on('line', line => {
       })
     try {
       await daemon.start()
+      const validSeed = (await json('GET', '/bots')).body.activeBotId
+      assert.equal(typeof validSeed, 'string')
+      assert.doesNotMatch(String(validSeed), /^[a-f0-9-]{36}$/)
+      const seedWorkspace = { botId: validSeed, workspace: workspacePath }
+      assert.deepEqual(await json('POST', '/antigravity/check-workspace', seedWorkspace), { status: 200, body: false })
+      assert.deepEqual(await json('POST', '/antigravity/authorize-workspace', seedWorkspace), { status: 200, body: false })
+      assert.deepEqual(await json('POST', '/antigravity/revoke-workspace', { botId: validSeed }), { status: 200, body: true })
+      assert.equal((await json('POST', '/antigravity/authorize-workspace', { ...seedWorkspace, botId: 'missing-bot' })).status, 404)
+      assert.equal((await json('POST', '/antigravity/check-workspace', { ...seedWorkspace, botId: '../outside' })).status, 400)
       assert.equal((await json('GET', '/antigravity/status')).body.ready, false)
       assert.equal((await json('POST', '/antigravity/connect')).body.ready, true)
       const bot = await json('POST', '/bots', { name: 'Antigravity fixture', runtimeId: 'antigravity-acp',
