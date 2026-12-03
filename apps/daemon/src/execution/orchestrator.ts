@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
-import { resolve } from 'node:path'
 import type {
   AgentRuntime,
   ConversationHistoryTurn,
@@ -8,6 +6,7 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
 import type { KnowledgeService, PreparedExecutionKnowledgeContext } from '../knowledge/service.ts'
@@ -74,6 +73,7 @@ export interface StartRunInput {
   sessionId: string
   idempotencyKey: string
   text: string
+  serviceTier?: string
 }
 
 export interface StartRunResult {
@@ -194,6 +194,7 @@ export interface RunOrchestratorOptions {
     runtimeId: string,
     permission: PermissionMode,
     canonicalWorkspace: string,
+    agentId?: string,
   ) => Promise<{
     policyInput: PolicyAuthorizationInput
     accountKey: string
@@ -207,11 +208,14 @@ const UNIFIED_PROVIDER_RUNTIMES = new Set([
   'ollama',
   'claude-api',
   'gemini-api',
+  'antigravity-acp',
   'kimi-acp',
   'lmstudio',
   'llamacpp',
   'openrouter',
 ])
+
+const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'gemini-api', 'antigravity-acp'])
 
 const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
 
@@ -228,6 +232,9 @@ export class RunOrchestrator {
   private readonly onBeforeTransactionInStartRun?: () => Promise<void> | void
   private readonly onBeforeDispatchInRun?: () => Promise<void> | void
   private readonly activeUnifiedProcessSessions = new Set<string>()
+  private readonly sessionCodexThreads = new Map<string, { externalSessionId: string; accountId: string }>()
+  private readonly sessionUnifiedAccounts = new Map<string, string>()
+  private readonly lastUnifiedConfigBySession = new Map<string, string>()
   private onRunTerminated?: (runId: string, reason: string) => void
 
   setOnRunTerminated(handler: (runId: string, reason: string) => void): void {
@@ -581,6 +588,18 @@ export class RunOrchestrator {
     }
   }
 
+  private async requireExecutionWorkspace(rawPath: string): Promise<string> {
+    try {
+      return await validateAndCanonicalizeWorkspace(rawPath)
+    } catch {
+      throw new DaemonError(
+        'INVALID_WORKSPACE',
+        `Bot workspace path "${rawPath}" is missing or not a directory`,
+        { statusCode: 400 },
+      )
+    }
+  }
+
   async startRun(input: StartRunInput, team?: OfflineTeamDispatch): Promise<StartRunResult> {
     if (this.stopping) {
       throw new DaemonError('DAEMON_STOPPING', 'Daemon is shutting down', {
@@ -712,7 +731,7 @@ export class RunOrchestrator {
           { statusCode: 501 },
         )
       }
-      if (preSession.runtime_id !== 'codex') {
+      if (preSession.runtime_id !== 'codex' && !CROSS_PROVIDER_CHAT_RUNTIMES.has(preSession.runtime_id)) {
         throw new DaemonError(
           'SESSION_RUNTIME_MISMATCH',
           'Cannot run live Codex inference in a historical mock session; start a New conversation.',
@@ -720,20 +739,7 @@ export class RunOrchestrator {
         )
       }
 
-      let canonicalWorkspace = ''
-      try {
-        canonicalWorkspace = await realpath(resolve(preBot.workspace_path))
-        const st = await stat(canonicalWorkspace)
-        if (!st.isDirectory()) {
-          throw new Error('Not a directory')
-        }
-      } catch {
-        throw new DaemonError(
-          'INVALID_WORKSPACE',
-          `Bot workspace path "${preBot.workspace_path}" is missing or not a directory`,
-          { statusCode: 400 },
-        )
-      }
+      const canonicalWorkspace = await this.requireExecutionWorkspace(preBot.workspace_path)
 
       const execInfo = await this.runtimeRegistry.getExecutionAdapter()
       const { adapter, generation, codexVersion, snapshot } = execInfo
@@ -766,7 +772,16 @@ export class RunOrchestrator {
       }
 
       const accountKey = `${snapshot.authMethod}:${snapshot.planType ?? ''}:${snapshot.workspaceName ?? ''}`
-      if (preSession.external_session_id && preSession.account_id !== accountKey) {
+      const savedCodexThread = this.sessionCodexThreads.get(input.sessionId)
+      const codexExternalSessionId =
+        preSession.runtime_id === 'codex' && preSession.external_session_id
+          ? preSession.external_session_id
+          : (savedCodexThread?.externalSessionId ?? null)
+      const codexAccountId =
+        preSession.runtime_id === 'codex' && preSession.external_session_id
+          ? preSession.account_id
+          : savedCodexThread?.accountId
+      if (codexExternalSessionId && codexAccountId && codexAccountId !== accountKey) {
         throw new DaemonError(
           'ACCOUNT_MISMATCH',
           'This conversation belongs to a different account; start a New conversation.',
@@ -793,30 +808,20 @@ export class RunOrchestrator {
         accountKey,
         canonicalWorkspace,
         effectiveInstructions: instructionParts.join('\n\n'),
-        externalSessionId: preSession.external_session_id,
+        externalSessionId: codexExternalSessionId,
       }
     } else if (isUnifiedProviderRuntime) {
-      if (preSession.runtime_id !== preBot.runtime_id) {
+      const supportsCrossProvider =
+        CROSS_PROVIDER_CHAT_RUNTIMES.has(preBot.runtime_id) &&
+        CROSS_PROVIDER_CHAT_RUNTIMES.has(preSession.runtime_id)
+      if (preSession.runtime_id !== preBot.runtime_id && !supportsCrossProvider) {
         throw new DaemonError(
           'SESSION_RUNTIME_MISMATCH',
           `Cannot run "${preBot.runtime_id}" in a "${preSession.runtime_id}" session; start a New conversation.`,
           { statusCode: 409 },
         )
       }
-      let canonicalWorkspace = ''
-      try {
-        canonicalWorkspace = await realpath(resolve(preBot.workspace_path))
-        const st = await stat(canonicalWorkspace)
-        if (!st.isDirectory()) {
-          throw new Error('Not a directory')
-        }
-      } catch {
-        throw new DaemonError(
-          'INVALID_WORKSPACE',
-          `Bot workspace path "${preBot.workspace_path}" is missing or not a directory`,
-          { statusCode: 400 },
-        )
-      }
+      const canonicalWorkspace = await this.requireExecutionWorkspace(preBot.workspace_path)
       if (!this.runtimeRegistry || !this.getProviderPolicyInput) {
         throw new DaemonError(
           'LIVE_INFERENCE_DISABLED',
@@ -827,14 +832,26 @@ export class RunOrchestrator {
       const { policyInput, accountKey } = await this.getProviderPolicyInput(
         preBot.runtime_id,
         preBot.permission_mode as PermissionMode,
-        canonicalWorkspace,
+        canonicalWorkspace, preBot.id,
       )
       const policyDecision = this.policyBroker.authorize(policyInput)
       if (!policyDecision.allowed) {
         throw new DaemonError('PERMISSION_DENIED', policyDecision.reason, { statusCode: 403 })
       }
       const execInfo = await this.runtimeRegistry.getUnifiedExecutionAdapter(preBot.runtime_id)
-      if (
+      if (CROSS_PROVIDER_CHAT_RUNTIMES.has(preBot.runtime_id)) {
+        const knownProviderAccount =
+          preSession.runtime_id === preBot.runtime_id && preSession.external_session_id
+            ? preSession.account_id
+            : this.sessionUnifiedAccounts.get(`${input.sessionId}:${preBot.runtime_id}`)
+        if (knownProviderAccount && knownProviderAccount !== accountKey) {
+          throw new DaemonError(
+            'ACCOUNT_MISMATCH',
+            'Conversation belongs to a different account, credential, or endpoint; start a New conversation.',
+            { statusCode: 409 },
+          )
+        }
+      } else if (
         preSession.external_session_id &&
         preSession.account_id &&
         preSession.account_id !== accountKey
@@ -845,7 +862,7 @@ export class RunOrchestrator {
           { statusCode: 409 },
         )
       }
-      if (preSession.external_session_id) {
+      if (!CROSS_PROVIDER_CHAT_RUNTIMES.has(preBot.runtime_id) && preSession.external_session_id) {
         const latestRun = this.dbHandle.sqlite
           .prepare(
             `SELECT model_id, effort, permission_mode FROM runs
@@ -1263,6 +1280,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           modelId: txResult.modelId,
           effort: txResult.effort,
+          ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
           permission: txResult.permissionMode,
           preflight,
           control,
@@ -1281,6 +1299,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           modelId: txResult.modelId,
           effort: txResult.effort,
+          ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
           permission: txResult.permissionMode,
           preflight,
           control,
@@ -1385,7 +1404,10 @@ export class RunOrchestrator {
     } else if (quarantined) {
       resumable = false
       reason = 'Previous cancellation stop is unconfirmed; reconnect runtime or start a New chat.'
-    } else if (sess.runtime_id !== bot.runtime_id) {
+    } else if (
+      sess.runtime_id !== bot.runtime_id &&
+      !(CROSS_PROVIDER_CHAT_RUNTIMES.has(sess.runtime_id) && CROSS_PROVIDER_CHAT_RUNTIMES.has(bot.runtime_id))
+    ) {
       resumable = false
       reason = `Session runtime "${sess.runtime_id}" differs from bot runtime "${bot.runtime_id}"; start a New chat.`
     }
@@ -1394,8 +1416,16 @@ export class RunOrchestrator {
 
     let providerThreadStatus: 'not_applicable' | 'accessible' | 'unavailable' | 'unknown' =
       'not_applicable'
-    if (sess.runtime_id === 'codex') {
-      if (!sess.external_session_id) {
+    const codexThreadId =
+      sess.runtime_id === 'codex'
+        ? sess.external_session_id
+        : (this.sessionCodexThreads.get(sessionId)?.externalSessionId ?? null)
+    if (bot?.runtime_id === 'codex' && codexThreadId) {
+      const codexAccountId =
+        sess.runtime_id === 'codex'
+          ? sess.account_id
+          : (this.sessionCodexThreads.get(sessionId)?.accountId ?? '')
+      if (!codexThreadId) {
         providerThreadStatus = 'unavailable'
       } else {
         let accountMismatch = false
@@ -1406,17 +1436,17 @@ export class RunOrchestrator {
               const exec = await this.runtimeRegistry.getExecutionAdapter()
               const currentAccountKey = `${snap.authMethod}:${snap.planType ?? ''}:${snap.workspaceName ?? ''}`
               if (
-                sess.account_id &&
-                sess.account_id !== 'local' &&
-                sess.account_id !== 'local-default' &&
-                sess.account_id !== currentAccountKey
+                codexAccountId &&
+                codexAccountId !== 'local' &&
+                codexAccountId !== 'local-default' &&
+                codexAccountId !== currentAccountKey
               ) {
                 accountMismatch = true
                 providerThreadStatus = 'unavailable'
                 resumable = false
                 reason = 'Session belongs to a different account; start a New chat.'
               } else if (typeof exec.adapter.readThread === 'function') {
-                const threadRead = await exec.adapter.readThread(sess.external_session_id)
+                const threadRead = await exec.adapter.readThread(codexThreadId)
                 providerThreadStatus = threadRead.accessible ? 'accessible' : 'unavailable'
                 if (!threadRead.accessible) {
                   resumable = false
@@ -2672,6 +2702,7 @@ export class RunOrchestrator {
     prompt: string
     modelId: string
     effort: string
+    serviceTier?: string
     permission: PermissionMode
     preflight: {
       adapter: CodexExecutionClient
@@ -2692,6 +2723,7 @@ export class RunOrchestrator {
       prompt,
       modelId,
       effort,
+      serviceTier,
       permission,
       preflight,
       control,
@@ -2762,8 +2794,8 @@ export class RunOrchestrator {
         await this.onBeforeDispatchInRun()
       }
       const dispatchSession = this.dbHandle.sqlite
-        .prepare('SELECT id, archived_at FROM sessions WHERE id = ?')
-        .get(sessionId) as { id: string; archived_at: string | null } | undefined
+        .prepare('SELECT id, runtime_id, archived_at FROM sessions WHERE id = ?')
+        .get(sessionId) as { id: string; runtime_id: string; archived_at: string | null } | undefined
       if (!dispatchSession || dispatchSession.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Session was archived before dispatch.', {
           statusCode: 409,
@@ -2810,42 +2842,71 @@ export class RunOrchestrator {
         instructions: effectiveInstructions,
       }
 
+      const prevCompletedRun = this.dbHandle.sqlite
+        .prepare(
+          `SELECT runtime_id FROM runs WHERE session_id = ? AND id != ? AND status = 'completed' ORDER BY created_at DESC LIMIT 1`,
+        )
+        .get(sessionId, runId) as { runtime_id: string } | undefined
+      const needsHistoryBridge =
+        (!preflight.externalSessionId &&
+          this.buildBoundedCanonicalHistory(sessionId, runId).length > 0) ||
+        Boolean(prevCompletedRun && prevCompletedRun.runtime_id !== 'codex')
+      const bridgedHistory = needsHistoryBridge
+        ? this.buildBoundedCanonicalHistory(sessionId, runId)
+        : []
+      const effectivePrompt =
+        bridgedHistory.length > 0
+          ? `[Conversation context from prior turns]\n${bridgedHistory
+              .map((h) => `${h.role === 'user' ? 'User' : 'Assistant'}: ${h.content}`)
+              .join('\n\n')}\n\nCurrent user message:\n${prompt}`
+          : prompt
+
       let providerSession
       if (preflight.externalSessionId) {
         providerSession = await adapter.resumeSession(preflight.externalSessionId, sessionConfig)
+        this.sessionCodexThreads.set(sessionId, {
+          externalSessionId: providerSession.externalId,
+          accountId: accountKey,
+        })
       } else {
         providerSession = await adapter.createSession(sessionConfig)
-        try {
-          const now = new Date().toISOString()
-          this.dbHandle.sqlite
-            .prepare(
-              `UPDATE sessions SET external_session_id = ?, account_id = ?, updated_at = ? WHERE id = ?`,
+        this.sessionCodexThreads.set(sessionId, {
+          externalSessionId: providerSession.externalId,
+          accountId: accountKey,
+        })
+        if (dispatchSession.runtime_id === 'codex') {
+          try {
+            const now = new Date().toISOString()
+            this.dbHandle.sqlite
+              .prepare(
+                `UPDATE sessions SET external_session_id = ?, account_id = ?, updated_at = ? WHERE id = ?`,
+              )
+              .run(providerSession.externalId, accountKey, now, sessionId)
+          } catch (persistErr) {
+            const msg = redactSecrets(
+              persistErr instanceof Error ? persistErr.message : String(persistErr),
             )
-            .run(providerSession.externalId, accountKey, now, sessionId)
-        } catch (persistErr) {
-          const msg = redactSecrets(
-            persistErr instanceof Error ? persistErr.message : String(persistErr),
-          )
-          this.finalizeRun({
-            runId,
-            sessionId,
-            assistantMessageId,
-            terminalStatus: 'failed',
-            messageStatus: 'failed',
-            accumulatedText: '',
-            error: {
-              code: 'THREAD_PERSIST_FAILED',
-              message: `Failed to persist provider thread identity: ${msg}`,
-              retryable: false,
-            },
-            eventKey: 'run.failed:thread_persist',
-            eventType: 'run.failed',
-            eventPayload: {
-              code: 'THREAD_PERSIST_FAILED',
-              orphanThreadId: providerSession.externalId,
-            },
-          })
-          return
+            this.finalizeRun({
+              runId,
+              sessionId,
+              assistantMessageId,
+              terminalStatus: 'failed',
+              messageStatus: 'failed',
+              accumulatedText: '',
+              error: {
+                code: 'THREAD_PERSIST_FAILED',
+                message: `Failed to persist provider thread identity: ${msg}`,
+                retryable: false,
+              },
+              eventKey: 'run.failed:thread_persist',
+              eventType: 'run.failed',
+              eventPayload: {
+                code: 'THREAD_PERSIST_FAILED',
+                orphanThreadId: providerSession.externalId,
+              },
+            })
+            return
+          }
         }
       }
 
@@ -2879,7 +2940,8 @@ export class RunOrchestrator {
       for await (const ev of adapter.run({
         runId,
         session: providerSession,
-        text: prompt,
+        text: effectivePrompt,
+        ...(serviceTier ? { serviceTier } : {}),
         prepareReferenceContext: async () => {
           if (signal.aborted || this.stopping) {
             throw new DaemonError('RUN_CANCELLED', 'Run cancelled before turn dispatch', {
@@ -3227,6 +3289,7 @@ export class RunOrchestrator {
     prompt: string
     modelId: string
     effort: string
+    serviceTier?: string
     permission: PermissionMode
     preflight: {
       runtimeId: string
@@ -3247,6 +3310,7 @@ export class RunOrchestrator {
       prompt,
       modelId,
       effort,
+      serviceTier,
       permission,
       preflight,
       control,
@@ -3316,8 +3380,8 @@ export class RunOrchestrator {
       }
 
       const dispatchSession = this.dbHandle.sqlite
-        .prepare('SELECT id, agent_id, archived_at FROM sessions WHERE id = ?')
-        .get(sessionId) as { id: string; agent_id: string; archived_at: string | null } | undefined
+        .prepare('SELECT id, agent_id, runtime_id, archived_at FROM sessions WHERE id = ?')
+        .get(sessionId) as { id: string; agent_id: string; runtime_id: string; archived_at: string | null } | undefined
       if (!dispatchSession || dispatchSession.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Session was archived before dispatch.', {
           statusCode: 409,
@@ -3363,7 +3427,7 @@ export class RunOrchestrator {
         )
       }
       const { policyInput: freshPolicyInput, accountKey: freshAccountKey } =
-        await this.getProviderPolicyInput(runtimeId, permission, canonicalWorkspace)
+        await this.getProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId)
       const freshDecision = this.policyBroker.authorize(freshPolicyInput)
       if (!freshDecision.allowed) {
         throw new DaemonError('PERMISSION_DENIED', freshDecision.reason, { statusCode: 403 })
@@ -3390,9 +3454,14 @@ export class RunOrchestrator {
         resumeSession?: (externalId: string, config: SessionConfig) => Promise<Session>
       }
 
+      const configKey = `${runtimeId}:${modelId}:${effort}:${permission}`
+      const isCrossProviderSession = CROSS_PROVIDER_CHAT_RUNTIMES.has(runtimeId)
+      const prevConfigMatch = this.lastUnifiedConfigBySession.get(sessionId) === configKey
+      const sameOwnerRuntime = dispatchSession.runtime_id === runtimeId
+
       let providerSession: Session
-      if (preflight.externalSessionId) {
-        if (this.activeUnifiedProcessSessions.has(sessionId)) {
+      if (preflight.externalSessionId && sameOwnerRuntime) {
+        if (this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
           if (typeof maybeResumable.resumeSession === 'function') {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,
@@ -3406,7 +3475,7 @@ export class RunOrchestrator {
             }
           }
         } else {
-          // Stateless HTTP / in-memory-session provider after daemon restart:
+          // Stateless HTTP / in-memory-session provider after daemon restart or model/provider switch:
           // recreate/reseed adapter session with structured canonical history
           // (preserving user/assistant role separation, never elevating into system instructions).
           const reconstructedHistory = this.buildBoundedCanonicalHistory(sessionId, runId)
@@ -3417,7 +3486,7 @@ export class RunOrchestrator {
                   history: reconstructedHistory,
                 }
               : sessionConfig
-          if (typeof maybeResumable.resumeSession === 'function') {
+          if (typeof maybeResumable.resumeSession === 'function' && (!isCrossProviderSession || prevConfigMatch)) {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,
               seededConfig,
@@ -3433,13 +3502,29 @@ export class RunOrchestrator {
           this.activeUnifiedProcessSessions.add(sessionId)
         }
       } else {
-        providerSession = await adapter.createSession(sessionConfig)
-        this.dbHandle.sqlite
-          .prepare(
-            `UPDATE sessions SET external_session_id = ?, account_id = ?, updated_at = ? WHERE id = ?`,
-          )
-          .run(providerSession.externalId, accountKey, new Date().toISOString(), sessionId)
+        const reconstructedHistory = isCrossProviderSession
+          ? this.buildBoundedCanonicalHistory(sessionId, runId)
+          : []
+        const seededConfig: SessionConfig =
+          reconstructedHistory.length > 0
+            ? {
+                ...sessionConfig,
+                history: reconstructedHistory,
+              }
+            : sessionConfig
+        providerSession = await adapter.createSession(seededConfig)
+        if (sameOwnerRuntime) {
+          this.dbHandle.sqlite
+            .prepare(
+              `UPDATE sessions SET external_session_id = ?, account_id = ?, updated_at = ? WHERE id = ?`,
+            )
+            .run(providerSession.externalId, accountKey, new Date().toISOString(), sessionId)
+        }
         this.activeUnifiedProcessSessions.add(sessionId)
+      }
+      if (isCrossProviderSession) {
+        this.sessionUnifiedAccounts.set(`${sessionId}:${runtimeId}`, accountKey)
+        this.lastUnifiedConfigBySession.set(sessionId, configKey)
       }
 
       if (signal.aborted || this.stopping) {
@@ -3520,6 +3605,7 @@ export class RunOrchestrator {
           runId,
           session: activeSession,
           text: prompt,
+          ...(serviceTier ? { serviceTier } : {}),
           prepareReferenceContext: buildPrepareReferenceContext(),
         })) {
           if (
@@ -3685,7 +3771,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
-      if (this.runtimeRegistry && !this.stopping) {
+      if (this.runtimeRegistry && !this.stopping && runtimeId !== 'antigravity-acp') {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }
     }

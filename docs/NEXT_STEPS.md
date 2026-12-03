@@ -1,5 +1,36 @@
 # Next steps
 
+## v0.2 candidate: terminal-first acceptance
+
+- [Issue #100](https://github.com/nvndy27/ghost-bot/issues/100): test the disposable checkout from the README on Fedora with physical keyboard input, a split pane and clean exit. Record the exact source SHA.
+- To qualify an embedded shell for real registered worktrees, use the separate [reviewed Fedora installation path](NATIVE_TERMINAL_ACTIVATION.md). The disposable PTY check and external terminal launcher do not close that gate.
+- Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
+
+
+## Issue #96 — Windows offline preview
+
+Validate the NSIS artifact via the manual CI target `windows-preview`. Compare checksums before later testing on a trusted Windows x64 machine. The preview cannot substitute for signed-production packaging or Windows provider/Terminal engineering.
+
+## Issue #87 — Browser release verification
+
+Integrate on the accepted v0.2 base and repeat the safe Browser checks against the exact distribution build. After building development sources, run `node scripts/verify-terminal-browser.mjs` on an isolated Linux Wayland display. Set `GHOST_BROWSER_PUBLIC_SMOKE=1` to include the live public HTTPS check.
+
+## Issue #76 — Review workspace removal
+
+Review the stacked change against #75, then retarget after the base lands. Use `node scripts/verify-workspace-remove-desktop.mjs` after building for an isolated Linux desktop smoke test. Qualify the exact integrated install and its embedded terminal separately before a public release.
+
+## Issue #64 — PR review & hosted CI acceptance
+
+Review PR for issue [#64](https://github.com/nvndy27/ghost-bot/issues/64) (`feat/64-provider-model-selector-polish` targeting `main`, stacked after [#63](https://github.com/nvndy27/ghost-bot/pull/63)). Maintainer retains merge authority.
+
+## Issue #62 — PR review & hosted CI acceptance
+
+Review PR for issue [#62](https://github.com/nvndy27/ghost-bot/issues/62) (`feat/62-responsive-panels-compact-composer` targeting `main`, stacked after [#61](https://github.com/nvndy27/ghost-bot/pull/61)). Maintainer retains merge authority.
+
+## Issue #60 — PR review & hosted CI acceptance
+
+Review PR for issue [#60](https://github.com/nvndy27/ghost-bot/issues/60) (`feat/60-prompt-queue-background-activity` targeting `main`). Maintainer retains merge authority. Live Codex/provider long-stream multi-turn queuing with paid/subscription inference can be exercised manually in the desktop window without automated quota spending.
+
 ## Unified Alpha.1 and Alpha.2 acceptance
 
 Review the exact unified Draft PR head and its integrated offline evidence. Agent 2 owns the focused independent verdict and the hosted Chromium sandbox prerequisite. The maintainer owns visual approval of the Group composer and Workspace tabs. Required CI must pass on the reviewed head. Keep the executable packaging harness for fresh Alpha.3 artifacts after scope is agreed.
@@ -144,3 +175,41 @@ Phase 1 (1A–1D) Desktop Foundation is **Verified** and ready for acceptance re
 4. Implement native OpenClaw Gateway WebSocket adapter and optional local Ollama adapter after live verification.
 
 Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matrix](PROVIDER_MATRIX.md).
+
+## Independent v0.2 handoff
+
+V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
+
+V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the V2.4 checkpoint for independent runtime and native authority review. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [V2.4 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## V2.5 through V2.7 checkpoints
+
+V2.5 is **Tested** within its isolated fixtures. Keep the frozen four-region Ghost Chat contract and the independent native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)
+
+To review the V2.5 Ghost Chat layout correction, run the sandboxed development Files fixture and inspect the complete desktop captures. [Reproduction and screenshot paths](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independent offline fixture review. A2 reviews native and runtime authority. A3 reviews the product, reliability and packaging. The maintainer supplies physical evidence. V2.8 is **Not Started** pending independent dispositions and separate authorization. R6-16 and R6-26 remain open. Production merge and public release remain HOLD. [A2 assignment](extensions/v2.7-a2-native-review.md) · [A3 assignment](extensions/v2.7-a3-alpha-review.md)
+
+- **#4:** For Google, explicitly test one live text reply from the Ghost Chat composer with the connected Google AI subscription. Then qualify same-conversation recovery, sustained stream/cancel behavior, and independent containment review before widening the model/tool surface. Do not reuse Claude.ai OAuth credentials; keep Claude Code interactive and vendor-owned. See [subscription routes](PROVIDER_MATRIX.md#subscription-routes-reviewed-2026-12-03).
+
+- **Ghost Terminal v0.2:** Start with the disposable in-app PTY preview, keep canonical project/worktree trust and launch controls in Terminal, and use Chat only for planning, approvals and links. Do not enable real-project PTYs before independent acceptance. See [workspace boundaries](ROADMAP.md#v02--ghost-chat-and-ghost-terminal-separate-jobs-one-project).
+
+- **Antigravity permissions:** Run one user-initiated edit in a disposable checkout to confirm the new file-only Workspace Auto end to end. Qualify end-to-end tool approval, cancellation, and revocation before exposing Ask Approval or enabling commands. Do not treat permission as a model selector preference.
+
+- **#68:** Next qualify exact-target stage/commit and a separate native push preview, using a disposable worktree and bare remote before any GitHub test. Reuse the registered project identity and shared Git service rather than introducing Git inside the Chat composer. The history PR is stacked on #67, itself dependent on #65.
+
+- **#72:** Follow [v0.2 release preflight](V02_RELEASE_PREFLIGHT.md). Obtain independent sign-off on the exact Fedora RPM and actual dependency/loader chain. Then run physical registered-project acceptance on the approved installation. Resolve the release CI gate and verify one live provider in the normal packaged profile before publishing v0.2.
+
+- **#74:** In the ordinary Linux app, re-select a changed folder from the Workspace and use the foreground-confirmed System Terminal action. Keep exact installed RPM and physical approval/cleanup tests separate from this fallback. Stage/Commit/Push remain the separate Git follow-up, not a workspace or AI side effect.
+
+- **#79 Project Files:** try a disposable registered checkout: read a nested text file, save with Ctrl+S and native confirmation, switch to a separately registered linked worktree, and verify each editor stays with its checkout. Packaged Fedora acceptance still follows the v0.2 preflight.
+
+- **#81:** continue from the large-checkout regression tests. Any future work to support full Changes for large repositories must keep the read-only Git sandbox, avoid falsely clean/partial counts, and qualify its own resource bounds.
+
+- **#83 layout:** launch the desktop source build, expand a project and folder on the left, open a text file in the center, then select Commit history on the right. External terminal and developer preview remain separate from the pending real embedded PTY.
+
+- **#85:** verify desktop mode and orderly profile handoff on the final packaged release. Do not ship fixture/mock launch flags in user-facing commands.
+
+- **#91:** repeat the browser keyword/homepage flow on the packaged candidate before claiming release acceptance. Do not treat a successful homepage load as proof of media playback or signed-in access.
+
+- **#93 compatibility:** repeat the safe public-site and local-preview checks on the packaged candidate. Do not claim full Chrome parity or authenticated/video/download support without testing each flow separately.

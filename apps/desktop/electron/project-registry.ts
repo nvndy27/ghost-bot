@@ -1,0 +1,169 @@
+import { createHash } from 'node:crypto'
+import {
+  GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
+  TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
+} from '@ghost-bot/shared-types/project-registry'
+import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
+import { z } from 'zod'
+import type { SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
+
+type MainEvent = IpcMainInvokeEvent
+type Query = <T>(path: string, schema: z.ZodType<T>, options: {
+  method: 'POST'; body: unknown; timeoutMs: number
+}) => Promise<T>
+
+interface ProjectMainDependencies {
+  handle: (channel: string, listener: (event: MainEvent, raw: unknown) => Promise<unknown>) => void
+  window: () => BrowserWindow | null
+  authorized: (event: MainEvent) => boolean
+  epoch: () => number
+  query: Query
+  choose: (window: BrowserWindow, defaultPath?: string) => Promise<Electron.OpenDialogReturnValue>
+  systemTerminal?: {
+    available: () => boolean
+    confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+    open: (directory: TerminalDirectory, guard: () => void) => Promise<void>
+  }
+  removal?: {
+    confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+    stopSessions: (projectId: string, remove: () => Promise<void>) => Promise<void>
+  }
+  confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
+  consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+}
+
+/** Main is the only component with both the native dialog and the authenticated daemon transport. */
+export function registerProjectHandlers(deps: ProjectMainDependencies) {
+  const empty = z.strictObject({})
+  const query = <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
+    deps.query('/project-registry/' + path, schema, { method: 'POST', body, timeoutMs: 6500 })
+  let dialogActive = false
+  const register = <T>(
+    suffix: string, schema: z.ZodType<T>,
+    action: (body: T, guard: () => void) => Promise<unknown>,
+  ) => {
+    deps.handle('ghost:project-registry:' + suffix, async (event, raw) => {
+      const epoch = deps.epoch()
+      const guard = () => {
+        if (!deps.authorized(event) || epoch !== deps.epoch()) throw new Error('Unauthorized or stale project request')
+      }
+      guard()
+      return await action(schema.parse(raw), guard)
+    })
+  }
+  const withDialog = async <T>(use: (window: BrowserWindow) => Promise<T>) => {
+    const window = deps.window()
+    if (!window || window.isDestroyed() || !window.isFocused() || dialogActive) {
+      throw new Error('An active application window is required for workspace authorization')
+    }
+    dialogActive = true
+    try { return await use(window) } finally { dialogActive = false }
+  }
+
+  register('list', empty, (body) => query('list', ProjectList, body))
+  register('add', empty, (_, guard) => withDialog(async (window) => {
+    const selection = await deps.choose(window)
+    guard()
+    if (selection.canceled || selection.filePaths.length !== 1) return null
+    return await query('register-selected', RegistrationResult, { path: selection.filePaths[0] })
+  }))
+  register('repair', ProjectKey, (body, guard) => withDialog(async window => {
+    const registry = await query('list', ProjectList, {})
+    const project = registry.projects.find(item => item.projectId === body.projectId)
+    if (!project) return false
+    guard()
+    const selection = await deps.choose(window, project.path)
+    guard()
+    if (selection.canceled || selection.filePaths.length !== 1) return false
+    if (selection.filePaths[0] !== project.path) {
+      throw new Error('Select the original folder to re-verify it. Use Add project for a different folder.')
+    }
+    const result = await query('register-selected', RegistrationResult, { path: project.path })
+    return result.projectId === project.projectId
+  }))
+  register('open-system-terminal', ProjectKey, (body, guard) => withDialog(async window => {
+    const system = deps.systemTerminal
+    if (!system?.available()) throw new Error('The system terminal is unavailable on this desktop.')
+    const pending = await query('system-terminal/challenge', SystemTerminalChallenge, body)
+    try {
+      guard()
+      if (!window.isFocused()) throw new Error('A foreground confirmation is required.')
+      const answer = await system.confirm(window, pending.path)
+      guard()
+      if (answer.response !== 1) return false
+      const directory = await query('system-terminal/consume', SystemTerminalDirectory, { id: pending.id })
+      guard()
+      if (directory.path !== pending.path) throw new Error('The project directory changed after confirmation.')
+      await system.open(directory, guard)
+      return true
+    } finally {
+      await query('system-terminal/cancel', z.null(), { id: pending.id }).catch(() => {})
+    }
+  }))
+  register('select', ProjectKey, (body) => query('select', z.null(), body))
+  register('rename', ProjectRename, (body) => query('rename', z.null(), body))
+  register('remove', ProjectKey, (body, guard) => withDialog(async window => {
+    const removal = deps.removal
+    if (!removal) throw new Error('Workspace removal is unavailable')
+    const project = await query('registration', ProjectRegistration, body)
+    guard()
+    if (!window.isFocused()) throw new Error('Workspace removal requires a foreground confirmation')
+    const decision = await removal.confirm(window, project.path)
+    guard()
+    if (decision.response !== 1) return false
+    await removal.stopSessions(body.projectId, async () => {
+      guard()
+      await query('remove', z.null(), body)
+    })
+    return true
+  }))
+  register('files:list', ProjectFileListInput, async (body, guard) => {
+    const result = await query('files/list', ProjectFileList, body)
+    guard()
+    return result
+  })
+  register('files:read', ProjectFileInput, async (body, guard) => {
+    const result = await query('files/read', ProjectFile, body)
+    guard()
+    return result
+  })
+  register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
+    const confirm = deps.confirmFileSave
+    if (!confirm) throw new Error('Project file editing is unavailable.')
+    const { content, ...target } = body
+    if (Buffer.byteLength(content, 'utf8') > projectFileLimit) throw new Error('Text exceeds the 1 MiB edit limit.')
+    const pending = await query('files/prepare-save', ProjectFileSaveTicket, {
+      ...target, digest: createHash('sha256').update(content, 'utf8').digest('hex'),
+    })
+    try {
+      guard()
+      if (!window.isFocused()) throw new Error('Saving requires a foreground confirmation.')
+      const decision = await confirm(window, pending.root, pending.relativePath)
+      guard()
+      if (decision.response !== 1) return { status: 'cancelled' as const }
+      return await query('files/commit-save', ProjectFileSaved, { id: pending.id, content })
+    } finally {
+      await query('files/cancel-save', z.null(), { id: pending.id }).catch(() => {})
+    }
+  }))
+  register('worktrees', ProjectKey, (body) => query('worktrees', WorktreeInventory, body))
+  register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))
+  register('cancel-inspection', GitInspection, (body) => query('git/cancel', z.boolean(), body))
+  register('revoke-shell', ProjectKey, (body) => query('trust/revoke', z.null(), body))
+  register('authorize-shell', ProjectTarget, (body, guard) => withDialog(async (window) => {
+    const challenge = await query('trust/challenge', TrustChallenge, body)
+    try {
+      guard()
+      if (!window.isFocused()) throw new Error('Workspace authorization requires a foreground application window')
+      const decision = await deps.consent(window, challenge.path)
+      guard()
+      if (decision.response !== 1 && decision.response !== 2) return false
+      await query('trust/confirm', z.null(), {
+        id: challenge.id, mode: decision.response === 2 ? 'remembered' : 'session',
+      })
+      return true
+    } finally {
+      await query('trust/cancel', z.null(), { id: challenge.id }).catch(() => undefined)
+    }
+  }))
+}

@@ -51,6 +51,7 @@ export interface JsonRpcClientOptions {
   args?: readonly string[]
   cwd?: string
   env?: NodeJS.ProcessEnv
+  extraFds?: readonly number[]
   defaultTimeoutMs?: number
   shutdownGraceMs?: number
   onNotification?: (notification: JsonRpcNotification) => void
@@ -108,8 +109,8 @@ export class JsonRpcStdioClient {
     const child = spawn(this.options.command, [...(this.options.args ?? [])], {
       cwd: this.options.cwd,
       env: this.options.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+      stdio: ['pipe', 'pipe', 'pipe', ...(this.options.extraFds ?? [])],
+    }) as ChildProcessWithoutNullStreams
     this.child = child
 
     this.stdoutReader = createInterface({ input: child.stdout, crlfDelay: Infinity })

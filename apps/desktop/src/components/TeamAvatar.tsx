@@ -3,7 +3,7 @@ import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 
-export function TeamAvatar({ appearance, memberIds, bots, size = 32 }: {
+export function TeamAvatar({ appearance, memberIds, bots, size = 34 }: {
   appearance?: TeamAppearance
   memberIds: readonly string[]
   bots: readonly WorkspaceBot[]

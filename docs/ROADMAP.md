@@ -2,6 +2,38 @@
 
 States are Not Started, In Progress, Implemented, Tested, Verified and Blocked. See [progress](PROGRESS.md) for test evidence.
 
+## v0.2 · Ghost Chat and Ghost Terminal: separate jobs, one project
+
+Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a reference for arranging worktrees and split terminals, not a feature list to copy.
+
+| Workspace | Owns | Does not duplicate |
+|---|---|---|
+| Ghost Chat | Personal or group conversations, bot instructions, selecting provider/model, asking for work, reviewing answers and approvals | No second terminal manager, PTY owner, worktree lifecycle or agent runtime launcher. Existing context views may show evidence and jump to Terminal. |
+| Ghost Terminal | Human shell panes, project/worktree context, manual CLI sessions, live output, and execution navigation | No second Chat composer, bot/team roster, conversation history, provider-login UI, or scheduler. Reuse existing file/Git/approval services rather than creating a second source of truth. |
+
+**Handoff:** Chat's existing “Open Ghost Terminal” navigates to the execution workspace. The next handoff binds only project/worktree/session identity; it does not paste the conversation, execute a command, or share credentials. Terminal links back to the originating chat/task when there is one. Provider and model configuration remains in Settings. No agent should own the same execution twice.
+
+1. **Tested · Disposable human PTY.** Open the development preview, authorize the disposable checkout, create a terminal, split, use input/resize, then close and confirm cleanup. The preview keeps a real PTY inside Ghost Terminal, not inside Ghost Chat. No production project, account, or prompt enters the preview.
+2. **Blocked · Human PTY for registered real projects.** Before enabling the existing New Terminal control for those projects, independently qualify project trust and revocation, checkout identity, exact executable ownership, renderer/navigation binding, shutdown/reload/replay, and packaged Linux behavior. Do not widen the fixture routes or reuse workspace write permission as shell consent.
+   - Issue #72 integrates the reviewed admission path into the current stack. Native Bash/Fish startup and current-worktree identity have a passing disposable harness. A gated Fedora RPM review profile is not normal production availability; do not treat it as closing R6-16 or R6-26.
+3. **Not Started · Manual CLI session handoff.** Once the human PTY gate passes, connect one detected official CLI to an explicit worktree-specific launch action. Validate stop, reconnect and account/permission separation. Ghost Chat text routing (including ACP) stays independent of user-operated shell sessions.
+4. **Not Started · Execution evidence back to Chat.** Link the session/diff/test result to the requesting chat without storing duplicate transcripts or adding an autonomous scheduler. Remote access, fleets and optional budgets are later decisions.
+
+### Workspace and project removal (#76)
+
+- **Tested · Workspace lifecycle.** Remove an added layout tab, confirm before stopping its panes, and unregister a project from Ghost without deleting the checkout, Git state or Ghost Chat history. Terminal trust is scoped to the registration and does not survive removal. This does not change the integrated real-project PTY release gate.
+
+### Files in Ghost Terminal (#79)
+
+- **Tested · Manual local Files.** Opening Terminal shows the selected registration’s own folder, including independently registered linked worktrees. Read supported text by default; save a specific edited file via native confirmation and revision checks. Registration and human edits do not authorize AI access. [Orca worktree model](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/model/worktrees.mdx) is the reference for following the selected checkout, not a feature parity claim.
+
+### Git in Ghost Terminal (#68)
+
+- **Implemented · Read-only Git history.** In a registered worktree, Changes shows its current branch, staged/unstaged/untracked counts, latest 25 commits and the selected commit’s message and changed files. An ahead/behind value is explicitly based on the cached matching `origin/<branch>` ref; it is not a remote or push-permission check.
+- **Not Started · Stage and commit.** Start with explicit file/hunk selection and a review of the exact index and destination worktree. Revalidate project identity, branch, index and HEAD immediately before the native-confirmed write. Specify the signing and hook policy. Prove cancellation, races and refusal of cross-worktree writes in disposable repos.
+- **Not Started · Push to GitHub.** Separate push from commit. Preview the explicit GitHub remote, branch, commit SHA and expected remote state. Require a fresh native confirmation per push, use supported Git credentials without exposing them to the renderer, and fail closed if branch/remote changed or histories diverge. No force push, deletes, implicit pull/merge, tags or default-branch publication in the first slice. Verify success or uncertainty by checking the exact remote ref; never retry an uncertain push automatically. First qualify against a disposable bare remote, then an explicitly approved test GitHub repository.
+- **Boundary:** Git mutation controls belong to Ghost Terminal. Ghost Chat can link to a commit or worktree; it does not gain a credential bridge or can-push tool. Publishing Ghost Bot development changes via the separate maintainer workflow does not enable Git mutation in the app.
+
 ## Product release track — v0.1 Personal & Friends Alpha
 
 Owner scope decision (2026-11-27): the first daily-use build for the maintainer and a small circle of friends is the existing Chat workspace foundation plus **exactly two new feature areas: Group Bot and the right-hand Workspace Panel**. Local-first, open-source-first direction, BYOK/local AI and supported subscription flows; no Ghost Bot account, payment, paid plan, central server or cloud dependency. The source repository is now public, with MIT OR Apache-2.0 selected for original project code and documentation. Asset-rights, dependency attribution and secret/history reviews remain required; public repository visibility does not imply release readiness.
@@ -110,3 +142,16 @@ Gate: restart/idempotency/approval handling and isolated browser tested.
 ## Phase 6 — Expansion
 - [ ] Consented meeting assistant, mobile companion, remote gateway, marketplace, Windows/macOS.
 Gate: threat model, consent, privacy and platform-specific tests reviewed.
+
+## Independent v0.2 integration
+
+- V2.0 **Verified**. Dedicated integration worktree at the accepted production base.
+- V2.1 **Tested**. Isolated supported Electron platform and development packages. [Acceptance](extensions/v2.1-platform-compatibility.md)
+- V2.2 **Tested**. Daemon-owned Project Registry, bounded Git inspection and revocable human-shell trust. [Acceptance](extensions/v2.2-project-registry-acceptance.md)
+- V2.2R **Tested**. Security self-review and scoped hardening. [Review](extensions/v2.2r-security-self-review.md)
+- V2.3 **Tested** in the native PTY fixture lane. [Acceptance and independent review handoff](extensions/v2.3-native-terminal-acceptance.md)
+- V2.4 **Tested** in the isolated CLI runtime fixture lane. [Acceptance and V2.5 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+- V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
+- V2.5 Ghost Chat Files contract and closeout **Tested** in sandboxed development and fresh extracted package payloads. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+- V2.6 **Tested** in isolated activity, native PTY and extract-only package fixtures. [Acceptance and Alpha handoff](extensions/v2.6-activity-acceptance.md)
+- V2.7 **Tested** for independent offline fixture review. R6-16, R6-26 and controlled use remain gated. [Alpha preparation](extensions/v2.7-alpha-preparation.md)

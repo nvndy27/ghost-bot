@@ -103,8 +103,8 @@ test('Alpha.1A sidebar organization and unread state persist across daemon resta
       const migRow = dbCheck.sqlite
         .prepare('SELECT COUNT(*) AS cnt, MAX(version) AS maxVer FROM schema_migrations')
         .get() as { cnt: number; maxVer: number }
-      assert.equal(migRow.cnt, 14)
-      assert.equal(migRow.maxVer, 14)
+      assert.equal(migRow.cnt, 16)
+      assert.equal(migRow.maxVer, 16)
     } finally {
       dbCheck.close()
     }

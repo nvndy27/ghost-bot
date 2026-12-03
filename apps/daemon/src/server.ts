@@ -1,3 +1,4 @@
+import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
 import { timingSafeEqual } from 'node:crypto'
 import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -149,6 +150,12 @@ import { LocalSkillsService } from './skills/service.ts'
 import { createDefaultSecretStore, type SecretStore } from './secrets/store.ts'
 import { LOCAL_USER_ID } from './memory/service.ts'
 import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.ts'
+import { ProjectRegistry } from './projects/registry.ts'
+import { handleProjectRequest } from './projects/routes.ts'
+import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
+import { discoverWorkspaceRuntimes } from './runtime/cli-fixture/discovery.ts'
+import { ActivityDemo } from './runtime/cli-fixture/activity-demo.ts'
+import { CliFixtureService } from './runtime/cli-fixture/service.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
 import { WorkspaceFilesService } from './workspace/files-service.ts'
@@ -159,6 +166,11 @@ export interface DaemonServerOptions {
   port?: number
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
+  terminalFixtureRoot?: string
+  workspaceTerminal?: { root: string; shells: Readonly<Record<'bash' | 'fish', string>> }
+  cliFixture?: { root: string; script: URL }
+  activityDemo?: { root: string; script: URL }
+  antigravityCommand?: string
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -239,6 +251,9 @@ export class GhostBotDaemon {
   private terminalService: ScopedTerminalService | null = null
   private skillsService: LocalSkillsService | null = null
   private workspaceDiscovery: WorkspaceDiscoveryOperations | null = null
+  private projectRegistry: ProjectRegistry | null = null
+  private terminalFixture: TerminalFixtureAuthority | null = null
+  private workspaceTerminal: TerminalFixtureAuthority | null = null
   private readonly workspaceReadGrants = new Map<string, { workspaceId: string; authGeneration: string }>()
   private readonly workspaceWriteGrants = new Map<string, { workspaceId: string; authGeneration: string; expiresAtMs: number }>()
   private workspaceGitService: WorkspaceGitService | null = null
@@ -249,7 +264,10 @@ export class GhostBotDaemon {
   private runOrchestrator: RunOrchestrator | null = null
   private lockFilePath: string | null = null
   private server: Server | null = null
+  private readonly antigravity: AntigravityAcpAdapter
   private readonly startedAt = Date.now()
+  private cliFixture: CliFixtureService | null = null
+  private activityDemo: ActivityDemo | null = null
 
   constructor(options: DaemonServerOptions) {
     if (!options.authToken || options.authToken.length < 16) {
@@ -257,6 +275,10 @@ export class GhostBotDaemon {
     }
     this.options = options
     this.runtimeMode = options.runtimeMode ?? 'codex'
+    this.antigravity = new AntigravityAcpAdapter(
+      options.antigravityCommand ?? null,
+      process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+    )
     this.runtimeRegistry = new RuntimeRegistry({
       runtimeMode: this.runtimeMode,
       codexVersionOverride: options.codexVersion,
@@ -315,12 +337,30 @@ export class GhostBotDaemon {
             )
           }
         }
-        await unlink(lockPath).catch(() => undefined)
+        if (attempt === 0) await unlink(lockPath).catch(() => undefined)
       }
     }
+    throw new DaemonError('DAEMON_ALREADY_RUNNING', 'Could not acquire the Ghost Bot profile lock.', { statusCode: 409 })
   }
 
   async start(): Promise<{ address: string }> {
+    const policyBroker = new RuntimePolicyBroker()
+    if (this.options.cliFixture) {
+      const { root, script } = this.options.cliFixture
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.terminalFixtureRoot ||
+          this.options.dataDir !== join(root, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'CLI fixture requires an exclusive disposable daemon profile.')
+      }
+      this.cliFixture = await CliFixtureService.create(root, script, policyBroker)
+    }
+    if (this.options.activityDemo) {
+      const { root, script } = this.options.activityDemo
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.cliFixture ||
+          !this.options.terminalFixtureRoot || this.options.dataDir !== join(this.options.terminalFixtureRoot, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'Activity demo requires a disposable Workspace profile.')
+      }
+      this.activityDemo = new ActivityDemo(await CliFixtureService.create(root, script, policyBroker))
+    }
     if (this.server) {
       throw new DaemonError('ALREADY_STARTED', 'Daemon server is already running')
     }
@@ -340,7 +380,6 @@ export class GhostBotDaemon {
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
-    const policyBroker = new RuntimePolicyBroker()
     this.mcpService = new McpService({
       db: dbHandle,
       settingsRepo: this.settingsRepo,
@@ -354,8 +393,8 @@ export class GhostBotDaemon {
       memoryService: this.memoryService,
       knowledgeService: this.knowledgeService,
       mcpService: this.mcpService,
-      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace) =>
-        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace),
+      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace, agentId) =>
+        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
     const memberRouting = new TeamMemberRoutingService(
@@ -417,6 +456,17 @@ export class GhostBotDaemon {
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
+    this.projectRegistry = process.platform === 'linux' ? new ProjectRegistry(dbHandle) : null
+    if (this.projectRegistry && this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
+        this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
+      this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
+    }
+    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
+        !this.options.terminalFixtureRoot && !this.options.cliFixture && !this.options.activityDemo) {
+      this.workspaceTerminal = new TerminalFixtureAuthority(
+        this.options.workspaceTerminal.root, this.projectRegistry, this.options.workspaceTerminal.shells,
+      )
+    }
     this.workspaceFilesService = new WorkspaceFilesService(dbHandle)
     this.workspaceFilesService.setWriteGrantChecker((auth) => {
       const grant = this.workspaceWriteGrants.get(auth.ownerId)
@@ -439,7 +489,7 @@ export class GhostBotDaemon {
     )
     this.workspaceOutputService = new WorkspaceOutputService(dbHandle)
     this.providerSecretStore = this.options.secretStore ?? createDefaultSecretStore()
-    this.registerPersistentProviderAdapters()
+    if (process.platform !== 'win32') this.registerPersistentProviderAdapters()
     this.runOrchestrator.setOnRunTerminated((runId, reason) => {
       void this.computerUseService?.revokeByRunId(runId, reason).catch(() => {})
       void this.terminalService?.revokeByRunId(runId, reason).catch(() => {})
@@ -515,6 +565,7 @@ export class GhostBotDaemon {
           getAccountRef: () => this.readGeminiProviderMeta().accountRef,
         }),
     )
+    this.runtimeRegistry.registerPersistentAdapter('antigravity-acp', this.antigravity)
     this.runtimeRegistry.registerPersistentAdapter(
       'kimi-acp',
       overrides['kimi-acp'] ?? new KimiAcpAdapter(),
@@ -554,10 +605,14 @@ export class GhostBotDaemon {
     runtimeId: string,
     permission: import('@ghost-bot/shared-types/runtime').PermissionMode,
     canonicalWorkspace: string,
+    agentId?: string,
   ): Promise<{
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
   }> {
+    if (this.options.workspaceTerminal) {
+      throw new DaemonError('PROVIDER_DISABLED', 'Live providers are not enabled in the native terminal review profile.', { statusCode: 403 })
+    }
     const storeStatus = this.providerSecretStore?.getStatus() ?? {
       available: false,
       locked: false,
@@ -613,6 +668,18 @@ export class GhostBotDaemon {
           geminiCredentialConfigured: configured,
           geminiKeyringAvailable: storeStatus.available,
           geminiEndpointVerified: true,
+        },
+      }
+    }
+    if (runtimeId === 'antigravity-acp') {
+      return {
+        accountKey: 'antigravity:personal',
+        policyInput: {
+          runtimeMode: 'antigravity-acp', codexVersion: null, authMethod: 'none',
+          requestedPermission: permission, canonicalWorkspace,
+          antigravityConnected: this.antigravity.getStatus().ready,
+          antigravityWorkspaceAuthorized: permission === 'workspace' && agentId !== undefined &&
+            await this.antigravity.hasWorkspaceGrant(agentId, canonicalWorkspace),
         },
       }
     }
@@ -1056,7 +1123,17 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.activityDemo?.stop()
+    this.activityDemo = null
+    await this.cliFixture?.stop()
+    this.cliFixture = null
     this.workspaceDiscovery?.abortAll()
+    this.projectRegistry?.stop()
+    this.workspaceTerminal?.stop()
+    this.workspaceTerminal = null
+    this.terminalFixture?.stop()
+    this.terminalFixture = null
+    this.projectRegistry = null
     this.workspaceDiscovery = null
     this.workspaceReadGrants.clear()
     this.workspaceWritesStopping = true
@@ -1089,7 +1166,10 @@ export class GhostBotDaemon {
     if (this.server) {
       const srv = this.server
       this.server = null
-      await new Promise<void>((resolve) => srv.close(() => resolve()))
+      await new Promise<void>(resolve => {
+        srv.close(() => resolve())
+        srv.closeIdleConnections()
+      })
     }
     this.botRepo = null
     this.settingsRepo = null
@@ -1129,6 +1209,65 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (process.platform === 'win32' &&
+          /^\/(?:antigravity|codex|openclaw|ollama|claude|gemini|kimi|lmstudio|llamacpp|openrouter|project-registry|workspace-terminal|terminal-fixture|terminal|computer-use|workspace|mcp|skills)(?:\/|$)/.test(url.pathname)) {
+        throw new DaemonError('WINDOWS_PREVIEW_UNAVAILABLE', 'This capability is unavailable in the Windows offline preview.', { statusCode: 404 })
+      }
+      if (this.options.cliFixture && url.pathname !== '/health') {
+        if (!this.cliFixture || req.method !== 'POST' || !url.pathname.startsWith('/cli-fixture/')) {
+          throw new DaemonError('CLI_FIXTURE_DENIED', 'Endpoint unavailable in the CLI fixture profile.', { statusCode: 404 })
+        }
+        const controller = new AbortController()
+        const disconnect = () => controller.abort()
+        res.once('close', disconnect)
+        try {
+          const body = await readJsonBody(req, 4096)
+          const result = await this.cliFixture.request(url.pathname, body, controller.signal)
+          if (!controller.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            if (error instanceof DaemonError) throw error
+            throw new DaemonError('CLI_FIXTURE_REFUSED', 'CLI fixture request could not be completed.', { statusCode: 400 })
+          }
+        } finally { res.off('close', disconnect) }
+        return
+      }
+      if (this.activityDemo && req.method === 'POST' && url.pathname.startsWith('/activity-demo/')) {
+        const action = url.pathname.slice('/activity-demo/'.length)
+        try {
+          const result = await this.activityDemo.request(action, await readJsonBody(req, 1024))
+          sendJson(res, 200, result)
+        } catch {
+          throw new DaemonError('ACTIVITY_DEMO_REFUSED', 'Activity demo request refused.', { statusCode: 400 })
+        }
+        return
+      }
+      const terminal = url.pathname.startsWith('/workspace-terminal/') ? this.workspaceTerminal
+        : url.pathname.startsWith('/terminal-fixture/') ? this.terminalFixture : null
+      if (terminal && req.method === 'POST') {
+        const operation = new AbortController()
+        const close = () => operation.abort()
+        res.once('close', close)
+        try {
+          const body = await readJsonBody(req)
+          operation.signal.throwIfAborted()
+          const result = await terminal.request(url.pathname, body, operation.signal)
+          if (!operation.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!operation.signal.aborted) throw error instanceof z.ZodError
+            ? new DaemonError('VALIDATION_ERROR', 'Invalid terminal fixture request.', { statusCode: 400 })
+            : error
+        } finally {
+          res.off('close', close)
+        }
+        return
+      }
+      if (this.options.socketPath && this.projectRegistry &&
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+      if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
+        sendJson(res, 200, await discoverWorkspaceRuntimes())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: DaemonHealthResponse = {
           ok: true,
@@ -1544,6 +1683,33 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'GET' && url.pathname === '/antigravity/status') {
+        sendJson(res, 200, this.antigravity.getStatus())
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
+        const parsed = z.strictObject({ botId: z.string().uuid(), workspace: z.string().min(1).max(4096) }).parse(await readJsonBody(req))
+        try {
+          sendJson(res, 200, await this.antigravity.authorizeWorkspace(parsed.botId, parsed.workspace))
+        } catch (error) {
+          throw new DaemonError('ANTIGRAVITY_WORKSPACE_REFUSED', error instanceof Error ? error.message : 'Workspace unavailable', { statusCode: 403 })
+        }
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/antigravity/revoke-workspace') {
+        const { botId } = z.strictObject({ botId: z.string().uuid() }).parse(await readJsonBody(req))
+        await this.antigravity.revokeWorkspace(botId)
+        sendJson(res, 200, true)
+        return
+      }
+
+      if (req.method === 'POST' && url.pathname === '/antigravity/connect') {
+        if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
+          throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })
+        }
+        sendJson(res, 200, await this.antigravity.connect())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/gemini/status') {
         sendJson(res, 200, await this.getGeminiStatusDto())
         return

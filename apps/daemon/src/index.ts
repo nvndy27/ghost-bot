@@ -1,3 +1,5 @@
+import type { DaemonStartupNotice } from '@ghost-bot/shared-types/ipc'
+import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { GhostBotDaemon } from './server.ts'
 
 const authToken = process.env.GHOST_BOT_DAEMON_TOKEN ?? ''
@@ -7,7 +9,25 @@ const port = portEnv ? Number(portEnv) : undefined
 const dataDir = process.env.GHOST_BOT_DATA_DIR || undefined
 const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
 
-const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode })
+const terminalFixtureRoot = process.env.GHOST_V23_PTY_ROOT || undefined
+const cliFixtureRoot = process.env.GHOST_V24_FIXTURE_ROOT || undefined
+const cliFixture = cliFixtureRoot ? { root: cliFixtureRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
+const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
+const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
+const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
+const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
+if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMode !== 'mock' ||
+    !/^[a-f0-9]{64}$/.test(authToken) || terminalFixtureRoot || cliFixture || activityDemo ||
+    antigravityCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
+  throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
+}
+const approvedNativeShells = workspaceTerminalRoot ? readNativeTerminalApproval() : null
+if (workspaceTerminalRoot && (!approvedNativeShells || !socketPath || portEnv !== undefined || runtimeMode !== 'mock' ||
+    terminalFixtureRoot || cliFixture || activityDemo || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
+  throw new Error('Workspace terminal review requires the approved installation and an isolated offline profile.')
+}
+const daemon = new GhostBotDaemon({ workspaceTerminal: workspaceTerminalRoot && approvedNativeShells
+  ? { root: workspaceTerminalRoot, shells: approvedNativeShells } : undefined, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {
@@ -23,6 +43,19 @@ process.stdin.on('end', () => void shutdown())
 process.stdin.on('close', () => void shutdown())
 process.stdin.resume()
 
-const { address } = await daemon.start()
-// Never log authToken; emit only listening address for parent process handshake.
-console.log(JSON.stringify({ event: 'daemon.ready', address }))
+try {
+  const { address } = await daemon.start()
+  // Never log authToken; emit only listening address for parent process handshake.
+  console.log(JSON.stringify({ event: 'daemon.ready', address } satisfies DaemonStartupNotice))
+} catch (error) {
+  const code = (error as { code?: string } | null)?.code
+  const reason = code === 'DAEMON_ALREADY_RUNNING' ? 'profile-in-use'
+    : ['DB_INIT_FAILED', 'UNSAFE_DATA_DIR', 'UNSAFE_DB_FILE'].includes(code ?? '') ? 'storage-unavailable'
+    : code === 'EADDRINUSE' || code === 'ENAMETOOLONG' ? 'socket-unavailable' : 'unknown'
+  // Flush the safe classification before exit; never echo the underlying exception.
+  await new Promise<void>(resolve => {
+    process.stdout.write(JSON.stringify({ event: 'daemon.failed', reason } satisfies DaemonStartupNotice) + '\n', () => resolve())
+  })
+  await daemon.stop().catch(() => {})
+  process.exit(1)
+}

@@ -9,6 +9,7 @@
     "./openclaw": "./openclaw/openclaw-gateway.ts",
     "./ollama": "./ollama/ollama-adapter.ts",
     "./claude": "./claude/anthropic-claude-api.ts",
+    "./antigravity": "./antigravity/antigravity-acp.ts",
     "./gemini": "./gemini/google-gemini-api.ts",
     "./kimi": "./kimi/kimi-acp.ts",
     "./openai-compat": "./openai-compat/openai-compatible-transport.ts",

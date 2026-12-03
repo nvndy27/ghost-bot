@@ -1,17 +1,30 @@
+import { openProjectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
+import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmod, constants as fsConstants, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { configureV02Profile } from './v02-profile.js'
+import { parseWindowsDaemonReady } from './daemon-transport.js'
+import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
+import { registerProjectHandlers } from './project-registry.js'
+import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
+import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
+import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
+import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
+  AntigravityStatusSchema,
   AppearanceSettingsSchema,
   AppInfoResponseSchema,
   AppSettingsPatchSchema,
@@ -26,6 +39,7 @@ import {
   CreateMemoryIpcInputSchema,
   CreateSessionInputSchema,
   DaemonHealthResponseSchema,
+  DaemonStartupNoticeSchema,
   EmptyParamsSchema,
   GetMcpPromptInputSchema,
   GetMcpPromptResponseSchema,
@@ -241,8 +255,30 @@ let workspaceBrowser: WorkspaceBrowserController | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
+let daemonPort: number | undefined
+const windowsOfflinePreview = process.platform === 'win32'
+let windowsSmokeRoot: string | undefined
 let daemonToken = ''
 let quitting = false
+const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
+const activityDemoRequested = process.argv.includes('--ghost-v26-activity-demo')
+const workspaceFixtureRequested = activityDemoRequested || process.argv.includes('--ghost-v25-workspace-fixture')
+if ((cliFixtureRequested || workspaceFixtureRequested) &&
+    (process.env.GHOST_BOT_DEV_URL || terminalFixtureEnabled() || (cliFixtureRequested && workspaceFixtureRequested))) {
+  throw new Error('Fixture requires its own local window')
+}
+if (windowsOfflinePreview && (cliFixtureRequested || workspaceFixtureRequested || terminalFixtureEnabled())) {
+  throw new Error('Linux-only workspace fixtures are not supported in the Windows offline preview.')
+}
+const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
+const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
+const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
+const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefined
+let terminalFixture: TerminalFixtureController | undefined
+const workspaceTerminalReviewRequested = process.argv.includes('--ghost-native-terminal-review')
+let workspaceTerminalRoot: string | undefined
+let terminalStopped = false
+let fixtureQuit: Promise<void> | undefined
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('gtk-version', '3')
@@ -290,78 +326,121 @@ function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
   )
 }
 
-async function startDaemon(): Promise<void> {
-  const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
-  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-bot-rt-'))
-  await chmod(runtimeDir, 0o700)
+const hostHome = process.env.HOME?.trim() || homedir()
+const hostXdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
+const hostCodexHome = process.env.CODEX_HOME?.trim()
+const hostCodexProfileDir = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
+const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
+const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
 
+async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
+  if (!windowsOfflinePreview) {
+    const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
+    runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
+    await chmod(runtimeDir, 0o700)
+    daemonSocketPath = join(runtimeDir, 'daemon.sock')
+  }
   daemonToken = randomBytes(32).toString('hex')
-  daemonSocketPath = join(runtimeDir, 'daemon.sock')
   const daemonEntry = app.isPackaged
     ? join(process.resourcesPath, 'daemon', 'daemon.mjs')
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
-  const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
+
+  const runtimeMode = windowsOfflinePreview || fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const secretStoreMode =
+    fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
+      ? 'unavailable'
+      : hostSecretStoreMode
+  const codexProfileDir =
+    hostCodexProfileDir ||
+    hostCodexHome ||
+    join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
 
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
-      GHOST_BOT_DATA_DIR: process.env.GHOST_BOT_DATA_DIR,
+      ...(windowsOfflinePreview ? {
+        SystemRoot: process.env.SystemRoot,
+        TEMP: tmpdir(),
+        TMP: tmpdir(),
+      } : { PATH: process.env.PATH }),
+      HOME: profile.home,
+      XDG_CONFIG_HOME: profile.config,
+      XDG_DATA_HOME: profile.data,
+      XDG_CACHE_HOME: profile.cache,
+      GHOST_BOT_DATA_DIR: profile.data,
       DISPLAY: process.env.DISPLAY,
       WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
       DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
       ELECTRON_RUN_AS_NODE: '1',
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
-      GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
+      ...(windowsOfflinePreview
+        ? { GHOST_BOT_DAEMON_PORT: '0' }
+        : { GHOST_BOT_DAEMON_SOCKET: daemonSocketPath }),
       GHOST_BOT_RUNTIME_MODE: runtimeMode,
-      ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
+      ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
+      ...(runtimeMode === 'codex'
+        ? {
+            GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
+            GHOST_BOT_HOST_HOME: hostHome,
+            GHOST_BOT_ANTIGRAVITY_CLI: join(hostHome, '.local', 'bin', 'agy'),
+          }
+        : {}),
+      ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
+      ...(workspaceTerminalRoot ? { GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot } : {}),
+      ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
+      ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
+      ...(!windowsOfflinePreview && process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
-        : {}),
-      ...(process.env.GHOST_SECRET_NAMESPACE
-        ? { GHOST_SECRET_NAMESPACE: process.env.GHOST_SECRET_NAMESPACE }
-        : {}),
-      ...(process.env.GHOST_SECRET_STORE_MODE
-        ? { GHOST_SECRET_STORE_MODE: process.env.GHOST_SECRET_STORE_MODE }
         : {}),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
   })
   daemonChild = child
+  // Only classified startup messages are relayed; drain legacy child diagnostics.
+  child.stderr.resume()
+  child.stdin.on('error', () => { /* child may exit before its IPC is closed */ })
 
   await new Promise<void>((resolveReady, rejectReady) => {
-    const timeout = setTimeout(() => {
-      rejectReady(new Error('Daemon startup timed out'))
-    }, 10_000)
-
+    const reasons = {
+      'profile-in-use': 'Another Ghost Bot process is using this profile. Close the other Ghost Bot window, then try again.',
+      'storage-unavailable': 'Ghost Bot could not open its local data. No profile reset was performed.',
+      'socket-unavailable': 'Ghost Bot could not connect to its local background process.',
+      unknown: 'The Ghost Bot background process could not initialize.',
+    }
     const rl = createInterface({ input: child.stdout })
-    rl.on('line', (line) => {
-      try {
-        const msg = JSON.parse(line) as { event?: string }
-        if (msg.event === 'daemon.ready') {
-          clearTimeout(timeout)
-          rl.close()
-          resolveReady()
-        }
-      } catch {
-        // Ignore non-JSON startup lines.
-      }
-    })
-
-    child.once('error', (err) => {
+    const cleanup = () => {
       clearTimeout(timeout)
       rl.close()
-      rejectReady(err)
-    })
-
-    child.once('exit', (code) => {
-      clearTimeout(timeout)
-      rl.close()
-      if (!quitting) {
-        rejectReady(new Error(`Daemon exited unexpectedly with code ${code ?? 'unknown'}`))
+      child.off('close', onClose)
+      child.off('error', onError)
+    }
+    const onError = (error: Error) => { cleanup(); rejectReady(error) }
+    const onClose = (code: number | null) => {
+      cleanup()
+      rejectReady(new Error(`Daemon exited before startup finished (code ${code ?? 'unknown'}).`))
+    }
+    const timeout = setTimeout(() => {
+      cleanup()
+      rejectReady(new Error('Daemon startup timed out.'))
+    }, 10_000)
+    child.once('close', onClose)
+    child.once('error', onError)
+    rl.on('line', line => {
+      let value: unknown
+      try { value = JSON.parse(line) } catch { return }
+      const parsed = DaemonStartupNoticeSchema.safeParse(value)
+      if (!parsed.success) return
+      cleanup()
+      if (parsed.data.event === 'daemon.failed') {
+        rejectReady(new Error(reasons[parsed.data.reason]))
+      } else if (windowsOfflinePreview && (daemonPort = parseWindowsDaemonReady(parsed.data.address))) {
+        resolveReady()
+      } else if (!windowsOfflinePreview && parsed.data.address === daemonSocketPath) {
+        resolveReady()
+      } else {
+        rejectReady(new Error('Daemon reported a different local endpoint.'))
       }
     })
   })
@@ -370,7 +449,13 @@ async function startDaemon(): Promise<void> {
     if (!quitting) {
       console.error(`Daemon exited unexpectedly (code=${code ?? 'unknown'}); shutting down.`)
       quitting = true
-      app.exit(1)
+      if (workspaceFixtureRequested) {
+        daemonChild = null
+        workspaceBrowser?.closeAll()
+        void stopFixture().finally(() => app.exit(1))
+      } else {
+        app.exit(1)
+      }
     }
   })
 }
@@ -378,7 +463,7 @@ async function startDaemon(): Promise<void> {
 async function stopDaemon(): Promise<void> {
   const child = daemonChild
   daemonChild = null
-  if (child) {
+  if (child && child.exitCode === null && child.signalCode === null) {
     await new Promise<void>((resolveStop) => {
       const killTimer = setTimeout(() => {
         try {
@@ -395,19 +480,36 @@ async function stopDaemon(): Promise<void> {
       })
 
       try {
+        // EOF is the daemon's graceful shutdown request; an immediate OS signal can
+        // race the Electron-as-Node teardown. The watchdog above still bounds exit.
         child.stdin.end()
-        child.kill('SIGTERM')
       } catch {
         clearTimeout(killTimer)
         resolveStop()
       }
     })
   }
+  if (activityDemoRoot) await rm(activityDemoRoot, { recursive: true, force: true }).catch(() => undefined)
   if (runtimeDir) {
     const dir = runtimeDir
     runtimeDir = ''
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
+}
+
+async function verifyWindowsDaemonFence() {
+  if (!windowsOfflinePreview || !daemonPort) return false
+  return await new Promise<boolean>((resolveFence) => {
+    const req = httpRequest({
+      hostname: '127.0.0.1', port: daemonPort, path: '/health', agent: false, timeout: 2000,
+    }, response => {
+      response.resume()
+      resolveFence(response.statusCode === 401)
+    })
+    req.on('error', () => resolveFence(false))
+    req.on('timeout', () => req.destroy())
+    req.end()
+  })
 }
 
 function queryDaemon<T>(
@@ -416,10 +518,16 @@ function queryDaemon<T>(
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; timeoutMs?: number },
 ): Promise<T> {
   return new Promise((resolveReq, rejectReq) => {
+    if (windowsOfflinePreview && !daemonPort) {
+      rejectReq(new Error('Windows offline daemon is not ready.'))
+      return
+    }
     const payload = options?.body !== undefined ? JSON.stringify(options.body) : undefined
     const req = httpRequest(
       {
-        socketPath: daemonSocketPath,
+        ...(windowsOfflinePreview ? { hostname: '127.0.0.1', port: daemonPort } : { socketPath: daemonSocketPath }),
+        // Desktop RPCs are short local calls; do not hold keep-alive sockets across quit.
+        agent: false,
         path,
         method: options?.method ?? 'GET',
         headers: {
@@ -467,7 +575,151 @@ function queryDaemon<T>(
   })
 }
 
+let projectNavigationEpoch = 0
+function systemTerminalAvailable() {
+  return !fixtureRoot && !workspaceTerminalRoot && !devOrigin && !quitting && systemTerminalInstalled()
+}
+
 function registerIpcHandlers(): void {
+  if (windowsOfflinePreview) {
+    ipcMain.handle('ghost:project-registry:list', (event, params) => {
+      if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+      EmptyParamsSchema.parse(params)
+      return { selectedProjectId: null, projects: [] }
+    })
+  } else registerProjectHandlers({
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    window: () => mainWindow,
+    authorized: event => !quitting && isAuthorizedSender(event),
+    epoch: () => projectNavigationEpoch,
+    query: queryDaemon,
+    choose: async (window, defaultPath) => {
+      if (workspaceFixtureRequested) {
+        const result = await dialog.showMessageBox(window, {
+          title: 'Register a Disposable Project', message: 'Select a disposable fixture checkout.',
+          buttons: ['Cancel', 'Primary checkout', 'Linked worktree'], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        const name = result.response === 1 ? 'checkout-a' : result.response === 2 ? 'checkout-b' : null
+        return name && terminalFixtureRoot
+          ? { canceled: false, filePaths: [join(terminalFixtureRoot, 'checkouts', name)] }
+          : { canceled: true, filePaths: [] }
+      }
+      return dialog.showOpenDialog(window, {
+        ...(defaultPath ? { defaultPath } : {}),
+        title: defaultPath ? 'Re-select the registered project folder' : 'Register a Project Directory',
+        properties: ['openDirectory'],
+      })
+    },
+    removal: {
+      confirm: (window, path) => dialog.showMessageBox(window, {
+        type: 'warning',
+        title: 'Remove project from Ghost?',
+        message: 'Remove this project from Ghost?',
+        detail: path + '\nEmbedded terminals for this project will close and terminal trust will be removed. Files, Git worktrees, chat history, and external terminal windows will not be deleted.',
+        buttons: ['Cancel', 'Remove project'], defaultId: 0, cancelId: 0, noLink: true,
+      }),
+      stopSessions: (projectId, remove) => terminalFixture
+        ? terminalFixture.withProjectClosed(projectId, remove)
+        : remove(),
+    },
+    systemTerminal: {
+      available: systemTerminalAvailable,
+      confirm: (window, path) => dialog.showMessageBox(window, {
+        type: 'question',
+        title: 'Open project in system terminal?',
+        message: `Open a separate terminal in ${path}?`,
+        detail: 'Ptyxis opens a separate window for you to type commands. This does not grant terminal or file access to Ghost Chat or an AI provider.',
+        buttons: ['Cancel', 'Open terminal'],
+        defaultId: 0, cancelId: 0,
+      }),
+      open: openProjectSystemTerminal,
+    },
+    confirmFileSave: (window, root, relativePath) => dialog.showMessageBox(window, {
+      type: 'question',
+      title: 'Save workspace file?',
+      message: 'Save changes to this file?',
+      detail: relativePath + '\nProject folder: ' + root + '\n\nThis saves this file only. It does not grant Ghost Chat or a provider any access.',
+      buttons: ['Cancel', 'Save file'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
+    consent: (window, path) => dialog.showMessageBox(window, {
+      type: 'warning',
+      title: 'Trust Workspace for Human Shells',
+      message: 'Allow human-operated shells to start in this workspace?',
+      detail: path + '\n\nA shell inherits your operating-system access. Workspace trust covers shell startup in this directory only. You can revoke it in Trusted Workspaces.',
+      buttons: ['Cancel', 'Trust for This Session', 'Remember Trust'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }),
+  })
+  ipcMain.handle('ghost:workspace:runtime-catalog', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Workspace request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/workspace/runtime-catalog', WorkspaceRuntimeCatalog)
+  })
+  ipcMain.handle('ghost:workspace:window-maximized', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Window request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return mainWindow?.isMaximized() ?? false
+  })
+  ipcMain.handle('ghost:workspace:window-action', (event, params) => {
+    const win = mainWindow
+    if (!win || !isAuthorizedSender(event) || quitting || !win.isFocused()) throw new Error('Window request unauthorized')
+    const { action } = z.strictObject({ action: z.enum(['minimize', 'toggle-maximize', 'close']) }).parse(params)
+    if (action === 'minimize') win.minimize()
+    else if (action === 'close') win.close()
+    else if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
+  let terminalPreviewPending = false
+  let terminalPreviewProcess: ReturnType<typeof spawn> | undefined
+  ipcMain.handle('ghost:workspace:terminal-preview', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (process.platform !== 'linux' || app.isPackaged || fixtureRoot || devOrigin || quitting) {
+      throw new Error('The disposable terminal preview is only available in the Linux development build.')
+    }
+    if (terminalPreviewPending || terminalPreviewProcess) return 'already-open'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    terminalPreviewPending = true
+    try {
+      const choice = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Ghost Terminal preview',
+        message: 'Open a disposable Ghost Terminal window?',
+        detail: 'This opens an integrated shell in a test checkout only. No real project, chat or account is passed. The shell still has your normal Linux user permissions.',
+        buttons: ['Cancel', 'Open preview'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (choice.response !== 1 || quitting || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      const child = spawn('/usr/bin/dbus-run-session', ['--', process.execPath, fileURLToPath(import.meta.url), '--ghost-v23-terminal-fixture'], {
+        cwd: appRoot,
+        env: {
+          PATH: '/usr/bin:/bin', HOME: hostHome, LANG: 'C.UTF-8',
+          XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
+          DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
+        },
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      })
+      terminalPreviewProcess = child
+      child.once('close', () => { if (terminalPreviewProcess === child) terminalPreviewProcess = undefined })
+      await new Promise<void>((resolve, reject) => {
+        child.once('error', () => {
+          if (terminalPreviewProcess === child) terminalPreviewProcess = undefined
+          reject(new Error('Could not start the disposable Ghost Terminal preview.'))
+        })
+        child.once('spawn', resolve)
+      })
+      child.unref()
+      return 'started'
+    } finally {
+      terminalPreviewPending = false
+    }
+  })
+
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -477,6 +729,9 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
+      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false } : {}),
+      systemTerminalAvailable: systemTerminalAvailable(),
+      terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })
 
@@ -507,9 +762,40 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.BOTS_UPDATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const input = UpdateBotInputSchema.parse(params)
-    return queryDaemon(`/bots/${encodeURIComponent(input.id)}`, BotRecordSchema, {
+    const { patch, id } = input
+    if (patch.permission !== undefined || patch.workspacePath !== undefined || patch.runtimeId !== undefined) {
+      const bots = await queryDaemon('/bots', BotsListResponseSchema)
+      const previous = bots.bots.find(bot => bot.id === id)
+      const targetRuntime = patch.runtimeId ?? previous?.runtimeId
+      const targetPermission = patch.permission ?? previous?.permission
+      if (targetRuntime === 'antigravity-acp' && targetPermission === 'workspace') {
+        const workspace = patch.workspacePath ?? previous?.workspacePath
+        if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
+        const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
+        const win = BrowserWindow.fromWebContents(event.sender)
+        if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+        const answer = await dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'Authorize Antigravity Workspace Auto',
+          message: `Allow automatic file edits in ${resolved}?`,
+          detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
+          buttons: ['Allow edits in this folder', 'Cancel'],
+          defaultId: 1, cancelId: 1,
+        })
+        if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+        const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
+          method: 'POST', body: { botId: id, workspace: resolved }, timeoutMs: 35_000,
+        })
+        if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+      } else if (previous?.runtimeId === 'antigravity-acp') {
+        await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
+          method: 'POST', body: { botId: id },
+        })
+      }
+    }
+    return queryDaemon(`/bots/${encodeURIComponent(id)}`, BotRecordSchema, {
       method: 'PATCH',
-      body: input.patch,
+      body: patch,
     })
   })
 
@@ -1535,6 +1821,43 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:antigravity:status', async (event) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema)
+  })
+  ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+  })
+  let antigravityLaunchPending = false
+  ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (fixtureRoot || process.env.GHOST_BOT_RUNTIME_MODE === 'mock') {
+      throw new Error('External Antigravity is disabled in mock and fixture modes.')
+    }
+    if (antigravityLaunchPending) return 'cancelled'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    antigravityLaunchPending = true
+    try {
+      const cli = await locateAntigravityCli()
+      const result = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Open Google Antigravity?',
+        message: 'Open the official Antigravity CLI in a separate terminal?',
+        detail: 'Use your personal Google subscription and check the account shown before sending a prompt. Google handles sign-in and its own tool permissions. No Ghost Bot project or prompt is passed.',
+        buttons: ['Cancel', 'Open Antigravity'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (result.response !== 1 || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      await openAntigravityTerminal(cli)
+      return 'started'
+    } finally {
+      antigravityLaunchPending = false
+    }
+  })
+
   ipcMain.handle(IPC_CHANNELS.GEMINI_STATUS, async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/gemini/status', GeminiStatusDtoSchema, { timeoutMs: 12_000 })
@@ -2300,10 +2623,11 @@ function createMainWindow(): BrowserWindow {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: 'Ghost Bot',
+    title: app.getName(),
+    frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : workspaceTerminalRoot ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2312,6 +2636,17 @@ function createMainWindow(): BrowserWindow {
     },
   })
 
+  const publishWindowState = () => {
+    if (!win.webContents.isDestroyed()) win.webContents.send('ghost:workspace:window-state', win.isMaximized())
+  }
+  win.on('maximize', publishWindowState)
+  win.on('unmaximize', publishWindowState)
+  win.webContents.on('before-input-event', (event, input) => {
+    const action = resolveZoomShortcutAction(input)
+    if (!action) return
+    event.preventDefault()
+    win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
+  })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedNavigationUrl(targetUrl, devOrigin, distIndexUrl)) {
@@ -2328,7 +2663,35 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
+// Keep native review isolated from everyday chat, saved providers and credentials.
+if (workspaceTerminalReviewRequested) {
+  if (!app.isPackaged || fixtureRoot || devOrigin || process.env.GHOST_BOT_SMOKE_EXIT === '1' || !readNativeTerminalApproval()) {
+    throw new Error('Native terminal review requires the approved system-owned Fedora RPM and no fixture or development flags.')
+  }
+  workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
+  mkdirSync(join(workspaceTerminalRoot, 'state'), { mode: 0o700 })
+}
+const isolatedTerminalProfile = fixtureRoot ?? workspaceTerminalRoot
+if (isolatedTerminalProfile) {
+  process.env.GHOST_BOT_DATA_DIR = join(isolatedTerminalProfile, 'state')
+  process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
+  app.setPath('appData', isolatedTerminalProfile)
+}
+if (windowsOfflinePreview && process.env.GHOST_BOT_SMOKE_EXIT === '1') {
+  windowsSmokeRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-win-preview-smoke-'))
+}
+const developmentProfile = configureV02Profile(windowsSmokeRoot)
+const ownsDesktopProfile = app.requestSingleInstanceLock()
+if (!ownsDesktopProfile) app.quit()
+else app.on('second-instance', () => {
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+})
+
 app.whenReady().then(async () => {
+  if (!ownsDesktopProfile) return
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -2339,19 +2702,62 @@ app.whenReady().then(async () => {
   })
 
   try {
-    await startDaemon()
+    await startDaemon(developmentProfile)
+    const terminalRoot = terminalFixtureRoot ?? workspaceTerminalRoot
+    if (terminalRoot) {
+      terminalFixture = new TerminalFixtureController({
+        root: terminalRoot, production: Boolean(workspaceTerminalRoot),
+        resources: app.isPackaged ? join(process.resourcesPath, 'native-pty') : join(appRoot, 'dist-native'),
+        assetManifest: join(__dirname, 'native-pty', 'asset-digests.json'),
+        authorized: isAuthorizedSender, epoch: () => projectNavigationEpoch, window: () => mainWindow,
+        query: queryDaemon,
+      })
+      await terminalFixture.initialize()
+    }
   } catch (err) {
-    console.error('Failed to start daemon:', err instanceof Error ? err.message : String(err))
+    const message = err instanceof Error ? err.message : 'The Ghost Bot background process did not start.'
+    console.error('Failed to start daemon:', message)
     await stopDaemon()
+    if (!quitting && !fixtureRoot && !workspaceTerminalRoot && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
+      dialog.showErrorBox('Ghost Bot could not start', message)
+    }
     app.exit(1)
     return
   }
 
-  registerIpcHandlers()
+  if (cliFixtureRoot) {
+    registerCliFixture(queryDaemon, isAuthorizedSender, () => projectNavigationEpoch,
+      () => !quitting && mainWindow?.isFocused() === true)
+  } else {
+    registerIpcHandlers()
+    if (activityDemoRoot) {
+      for (const action of ['read', 'reset', 'next'] as const) {
+        ipcMain.handle('v26:activity-demo:' + action, async (event, raw) => {
+          const authorized = () => !quitting && isAuthorizedSender(event) &&
+            (action === 'read' || mainWindow?.isFocused() === true)
+          if (!authorized()) throw Error('Activity demo request unauthorized')
+          const epoch = projectNavigationEpoch
+          const body = (action === 'reset' ? ActivityReset : action === 'next' ? ActivityAdvance : ActivityLane).parse(raw)
+          const result = await queryDaemon('/activity-demo/' + action,
+            action === 'read' ? ActivityProjection.nullable() : ActivityProjection, { method: 'POST', body, timeoutMs: 9000 })
+          if (!authorized() || epoch !== projectNavigationEpoch) throw Error('Activity demo request stale')
+          return result
+        })
+      }
+    }
+  }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
   mainWindow.webContents.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) workspaceBrowser?.closeAll()
+    if (event.isMainFrame && !event.isSameDocument) {
+      projectNavigationEpoch++
+      terminalFixture?.detachAll()
+      workspaceBrowser?.closeAll()
+    }
+  })
+  mainWindow.webContents.on('render-process-gone', () => {
+    projectNavigationEpoch++
+    terminalFixture?.detachAll()
   })
 
   if (process.env.GHOST_BOT_SMOKE_EXIT === '1') {
@@ -2368,10 +2774,22 @@ app.whenReady().then(async () => {
             const health = await window.ghostBot.getDaemonHealth();
             const providers = await window.ghostBot.listProviders();
             const rootText = document.getElementById('root')?.innerText ?? '';
-            return { info, health, providersCount: providers.length, hasRoot: rootText.length > 0 };
+            const windowsChecks = info.platform !== 'win32' || (
+              info.windowsOfflinePreview === true && info.projectRegistryAvailable === false &&
+              info.systemTerminalAvailable === false && info.terminalPreviewAvailable === false &&
+              health.runtimeMode === 'mock' && providers.length > 0 && providers.every(provider => provider.kind === 'mock') &&
+              !window.workspaceTerminal && !window.terminalFixture &&
+              typeof process === 'undefined' && typeof require === 'undefined' &&
+              rootText.includes('Windows offline preview') &&
+              (await window.ghostBot.listProjects()).projects.length === 0 &&
+              await window.ghostBot.addProject().then(() => false, () => true) &&
+              await window.ghostBot.getOpenClawStatus().then(() => false, () => true)
+            );
+            return { info, health, providersCount: providers.length, hasRoot: rootText.length > 0, windowsChecks };
           })()`)
-          .then((res: { info: { sandboxed: boolean }; health: { ok: boolean }; providersCount: number; hasRoot: boolean }) => {
-            if (!res.info.sandboxed || !res.health.ok || res.providersCount < 1 || !res.hasRoot || consoleErrors.length > 0) {
+          .then(async (res: { info: { sandboxed: boolean }; health: { ok: boolean }; providersCount: number; hasRoot: boolean; windowsChecks: boolean }) => {
+            if (!res.info.sandboxed || !res.health.ok || res.providersCount < 1 || !res.hasRoot || !res.windowsChecks ||
+                (windowsOfflinePreview && !await verifyWindowsDaemonFence()) || consoleErrors.length > 0) {
               console.error('Smoke verification failed:', JSON.stringify({ res, consoleErrors }))
               quitting = true
               void stopDaemon().finally(() => app.exit(1))
@@ -2391,12 +2809,46 @@ app.whenReady().then(async () => {
   }
 })
 
-app.on('before-quit', () => {
+function stopFixture() {
+  fixtureQuit ??= (terminalFixture?.stop() ?? Promise.resolve(true)).then(clean => {
+    if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
+    return clean
+  }).catch(() => {
+    console.error('Terminal shutdown failed')
+    return false
+  }).then(async clean => {
+    await stopDaemon()
+    if (clean && workspaceTerminalRoot) await rm(workspaceTerminalRoot, { recursive: true, force: true })
+  }).finally(() => {
+    terminalStopped = true
+  })
+  return fixtureQuit
+}
+
+function quitWithFixture() {
+  if ((!terminalFixture && !cliFixtureRoot) || terminalStopped) return false
+  quitting = true
+  if (!fixtureQuit) void stopFixture().then(() => app.quit())
+  return true
+}
+
+let daemonQuit: Promise<void> | undefined
+let retiredDaemonOnQuit = false
+app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
   quitting = true
+  if (quitWithFixture()) { event.preventDefault(); return }
+  if (!retiredDaemonOnQuit && (daemonQuit || daemonChild || runtimeDir)) {
+    event.preventDefault()
+    daemonQuit ??= stopDaemon().finally(() => {
+      retiredDaemonOnQuit = true
+      app.quit()
+    })
+  }
 })
 
 app.on('window-all-closed', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => {
     app.quit()
@@ -2404,11 +2856,13 @@ app.on('window-all-closed', () => {
 })
 
 process.on('SIGINT', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })
 
 process.on('SIGTERM', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })

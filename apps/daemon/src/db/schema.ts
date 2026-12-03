@@ -36,6 +36,7 @@ export const agents = sqliteTable(
     modelId: text('model_id').notNull(),
     effort: text('effort').notNull(),
     workspacePath: text('workspace_path').notNull(),
+    projectId: text('project_id'),
     permissionMode: text('permission_mode').notNull(),
     archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull(),
@@ -47,6 +48,7 @@ export const agents = sqliteTable(
 export const teams = sqliteTable('teams', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  projectId: text('project_id'),
   leaderAgentId: text('leader_agent_id').references(() => agents.id, {
     onDelete: 'set null',
   }),

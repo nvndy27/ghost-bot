@@ -11,6 +11,11 @@
     "./workspace-git": "./workspace-git.ts",
     "./workspace-browser": "./workspace-browser.ts",
     "./workspace-output": "./workspace-output.ts",
+    "./project-registry": "./project-registry.ts",
+    "./native-terminal-policy": "./native-terminal-policy.ts",
+    "./terminal-fixture": "./terminal-fixture.ts",
+    "./activity": "./activity.ts",
+    "./cli-fixture": "./cli-fixture.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

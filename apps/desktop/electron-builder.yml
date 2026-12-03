@@ -1,7 +1,7 @@
-appId: dev.ghostbot.desktop
-productName: Ghost Bot
+appId: dev.ghostbot.desktop.v02dev
+productName: Ghost Bot v0.2 Development
 directories:
-  output: release
+  output: release/v02-development
   buildResources: build
 files:
   - dist/**/*
@@ -10,23 +10,27 @@ files:
 extraResources:
   - from: dist-daemon
     to: daemon
+  - from: dist-native
+    to: native-pty
+    filter:
+      - '*.cjs'
+      - pty-linux.node
+      - launch
 linux:
+  executableName: ghost-bot-v02-dev
   target:
     - AppImage
-    - rpm
   category: Utility
   icon: build/icon.svg
   desktop:
     entry:
-      Name: Ghost Bot
+      Name: Ghost Bot v0.2 Development
       Comment: Local-first AI assistant workspace
       Categories: Utility;Development;
-      StartupWMClass: ghost-bot
-  executableArgs:
-    - --ozone-platform-hint=auto
+      StartupWMClass: ghost-bot-v02-dev
 rpm:
-  packageName: ghost-bot
-  artifactName: ghost-bot-${version}.${arch}.rpm
+  packageName: ghost-bot-v02-dev
+  artifactName: ghost-bot-v02-dev-${version}.${arch}.rpm
   synopsis: Ghost Bot Desktop Workspace
   depends:
     - gtk3
@@ -34,4 +38,4 @@ rpm:
     - nss
     - libXScrnSaver
 appImage:
-  artifactName: GhostBot-${version}-${arch}.AppImage
+  artifactName: GhostBot-v02-development-${version}-${arch}.AppImage

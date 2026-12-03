@@ -1,5 +1,78 @@
 # Progress log
 
+## Issue #100 — v0.2 main integration candidate
+
+**In Progress.** The draft consolidates the v0.2 stack at `9dd7095` against `main` at `bae6304`. Verified the built baseline on Fedora 45 GNOME/Wayland with an isolated Electron profile and the real embedded PTY in a disposable checkout: matching `pwd`, shell output, local write/read and Split Right. Native dialog interaction was automated for that test. The maintainer’s manual check and hosted checks on the final candidate remain open. The system-installed native admission prerequisites are not present; no regular-project shell or Windows live provider is claimed.
+
+## Issue #58 — v0.2 Chat UX polish, themed composer popovers, cross-provider continuity & dynamic effort
+
+**Tested** (local interactive Electron + live Codex subscription metadata **Verified**) on branch `feat/58-v02-chat-ux-multi-provider` (issue [#58](https://github.com/nvndy27/ghost-bot/issues/58), stacked cleanly on `53f39116836f909264c93548e99417df4ded661e` without touching uncommitted parallel Agent 2 workspace-browser changes).
+
+Implemented changes included on this stack (`480b76d..HEAD`):
+- `480b76d`: Compact 6-section Settings UI (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), quota window bars (`5h`, `Weekly`), expandable provider accordions, unified row switches/toggles.
+- `37119db`: Fixed `useModalDialog` keystroke focus stealing (`onClose` ref + `initKeyRef`) in `BotEditorModal` and `TeamEditorModal`.
+- `91fbd0f`: Enlarged `BotAvatar` and `TeamAvatar` sizing across desktop surfaces and aligned `.gb-assistant-prose` padding.
+- `0f665d4`: Added `Ctrl+=`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` (and numpad) zoom shortcut handling (`apps/desktop/electron/zoom.ts`, `tests/zoom-shortcuts.test.ts`).
+- `32a4397`: Replaced native `<select>` composer controls with upward-opening themed popovers (`ComposerMenuSelect.tsx`) and narrowed inline composer providers to `Codex`, `Claude`, `Gemini`.
+- `e35cd13`: Preserved canonical `sessionId` history across cross-provider/multi-model switches (`codex` <-> `claude-api` <-> `gemini-api`) without erasing chat history, updating per-turn history provenance/model attribution in `apps/daemon/src/sessions/orchestrator.ts` (`tests/cross-provider-chat.test.ts`).
+- `53f3911`: Flattened sidebar `.gb-project-block` / `.gb-project-toggle` / `.gb-bot-item.active` borders so project trees render seamlessly without nested box outlines, added `BotEffortSchema` across `packages/shared-types/ipc.ts`, `apps/daemon/src/bots/repository.ts`, `apps/desktop/src/state/providerCatalog.ts`, `BotEditorModal.tsx`, `ChatComposer.tsx`, and `App.tsx` so Codex exposes all discovered efforts (`Low`, `Med`, `High`, `XHigh`, `Max`, `Ultra`) while providers without efforts (`Claude`, `Gemini`) hide/disable effort controls cleanly (`tests/provider-effort-levels.test.ts`).
+
+Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
+
+## Issue #96 — Windows x64 offline preview lane
+
+**Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS_OFFLINE_PREVIEW.md) for evidence and limits.
+
+## Issue #87 — In-app Browser in Ghost Terminal
+
+**Tested** on provisional base `a9c728b`. The Browser tab in Ghost Terminal and Chat’s Browser inspector host the same app-window session. Only a visible surface owns the embedded viewport. Switch tabs or modes without another browser login, keep terminal panes running, and hide the native view while a modal is open. Public hostname shorthand defaults to HTTPS; supported loopback shorthand defaults to HTTP. Existing Browser proxy, scope, request policies and renderer sandbox are unchanged.
+
+Validated in a private Fedora Weston/Wayland Electron session with separate app data and unavailable secret store: localhost, cross-origin-request refusal, switching modes and dialogs, back/forward, mobile width, screenshot, console redaction, view disposal, and public `https://example.com/`. This was a development build, not the exact v0.2 release install.
+
+## Issue #76 — Remove Ghost Terminal workspaces
+
+**Tested** on provisional base `f71d072` (#75). The added workspace tabs can be removed; a tab with embedded sessions asks before stopping them. The default workspace remains. Project removal asks in a native dialog, stops only its owned embedded sessions, then unregisters the project and retires trust and pending permits. The checkout, Git metadata and Ghost Chat are untouched. A missing or changed checkout can be unregistered without opening it.
+
+- Shared one list refresh per project-change event across Chat, Terminal and Settings. Independent duplicate reads could exhaust the daemon’s two I/O lanes, leaving one view stale.
+- Focused checks: `node --test tests/v22-project-registry.test.ts` (20 passing), including native cancellation and refusal when cleanup is uncertain.
+- Desktop acceptance: `node scripts/verify-workspace-remove-desktop.mjs`. Normal app uses a disposable Git checkout; live embedded cleanup uses the explicit disposable PTY fixture, not the release install.
+
+## Issue #64 — Redesigned Provider & Model chips and popovers
+
+**Verified** (live Codex subscription discovery + Electron dark/compact UI inspection) on branch `feat/64-provider-model-selector-polish` (issue [#64](https://github.com/nvndy27/ghost-bot/issues/64), stacked on `208ad32`).
+
+- Redesigned `ComposerMenuSelect.tsx`, `ChatComposer.tsx`, and `tokens.css` so `Provider`, `Model`, and `Reasoning effort` render as clean, separated chips (replacing the single bullet-joined pill).
+- Enriched `Provider` popover with connection dots (`Ready` / `Opt-in` / `Offline`), provider subtitles (`ChatGPT subscription`, `Anthropic API`, `Google Gemini API`), and an `Accounts` header shortcut; enriched `Model` popover with quick search filtering (`>= 5` models), capability hints (`Low – Ultra`), and `Fast` badges.
+- Eliminated stale cross-provider model fallback (`GPT-*` no longer stays displayed on `Claude`/`Gemini` when no provider models are loaded; the Model chip shows `Connect account` / `No models` and opens an explanatory popover with an `Open Accounts & Models` action).
+- Maintained single-row alignment on compact `1080×720` windows (`provTop=674`, `modTop=674`, `permTop=674`) with both sidebars open.
+
+## Issue #62 — Responsive left/right panels & single-row composer on compact screens
+
+**Verified** (built Electron multi-panel compact capture at `1080×720`) on branch `feat/62-responsive-panels-compact-composer` (issue [#62](https://github.com/nvndy27/ghost-bot/issues/62), stacked cleanly on `181909b`).
+
+- Added `@container` responsive queries (`gb-shell`, `gb-right-panel`, `gb-center`) in `apps/desktop/src/styles/tokens.css` so compact or zoomed windows proportionally constrain `.gb-left-sidebar` (`<= 240px` below `1240px`) and `.gb-workspace-slot` / `.gb-right-panel` (`<= 290px` below `1240px`), widening the center chat column cleanly while preserving RightPanel tab/card readability.
+- Tightened `.gb-composer-footer`, `.gb-composer-runtime-pill`, `.gb-composer-fast-pill`, and `.gb-composer-menu-trigger` spacing below `640px` and `580px` container width (compacting `Fast` to its icon with tooltip and adding `margin-left: auto` on `.gb-composer-inline-controls`), keeping all composer controls aligned on one row at `1080×720` (`leftW=206px`, `centerW=545.9px`, `rightW=278.1px`, `providerY=676.5`, `permY=673.5`, `sendY=673`, single-row tabs `Preview | Browser | Context`).
+
+## Issue #60 — Prompt queue during streaming and background task/terminal indicator
+
+**Tested** (Electron mock-daemon + built renderer E2E & unit tests) on branch `feat/60-prompt-queue-background-activity` (issue [#60](https://github.com/nvndy27/ghost-bot/issues/60), stacked on `a289b57`).
+
+- Added per-session / per-bot follow-up prompt queue helpers (`apps/desktop/src/state/promptQueue.ts`) and kept `<textarea>` enabled in `ChatComposer.tsx` during streaming (`isStreaming`) with a live `Queued (N)` preview strip (`Edit`, `Remove`, `Clear`) plus side-by-side `Queue next prompt` (`ArrowUp`) and `Stop generation` (`Square`) actions in `ComposerSendButton.tsx`.
+- Refactored `dispatchBridgePrompt` and `dispatchMockTurnForBot` in `apps/desktop/src/App.tsx` so queued prompts auto-dispatch sequentially only on normal `completed` completion of the prior run for that `(botId, sessionId)` (including migrating `pending:<botId>` items into created `session:<id>`), while pausing safely without data loss on `cancelled` / `failed` / `interrupted`.
+- Added live background activity aggregation (`collectBackgroundActivity`) combining active chat runs (`activeRunBySession`, `sessionsByBot`), active `PrivateTaskChatRecord` tasks, polling `WorkspaceOutput` running non-chat commands (`listWorkspaceOutput`), and active Ghost Terminal PTYs (`Workspace.tsx` `onTerminalSessionsChange` -> `DesktopShell.tsx`), surfacing a rail status dot on `Ghost Terminal` and a clickable `ChatHeader.tsx` `background-activity-pill` + popover jumping directly to the running chat, task, Output tab, or Terminal.
+
+Evidence: `pnpm lint`, recursive `pnpm typecheck` (`11/12` including `tsconfig.electron.json`), `pnpm build`, `node --experimental-strip-types --test` (10/10 across `prompt-queue-background-activity`, `provider-effort-levels`, `cross-provider-chat`, `ui-preferences`, `zoom-shortcuts`), and interactive Electron/renderer verification (`verify-v18-queue.mjs` + visual inspection of `ghost-chat-v18-queue-and-activity.png`) passed. Zero live paid inference was consumed.
+
+## Modal Focus Preservation Fix (v0.2 branch)
+
+**Tested** on `feat/v0.2-workspace-separation` after `480b76d292e9a7eaae9f8f4ebc88d795ee2cb570`. Fixed the focus-stealing regression where typing one character in `Bot name *` inside `BotEditorModal` triggered `useModalDialog`'s `useEffect([open, containerRef, onClose])` via un-memoized `attemptClose`, pulling focus back onto `Close bot editor`. Updated `apps/desktop/src/hooks/useModalDialog.ts` to track `onClose` via `useRef`, honor `[data-autofocus]` when `container` does not yet contain focus, and only run open/close focus effects on `[open, containerRef]`. Added `initKeyRef` guards in `apps/desktop/src/components/BotEditorModal.tsx` and `apps/desktop/src/components/TeamEditorModal.tsx` so parent background updates do not reset form fields mid-edit.
+
+## Desktop Settings Complete Redesign (v0.2 branch)
+
+**Tested** on `feat/v0.2-workspace-separation` (following `8c989fac01c55addd9b1a0c6a86e75dca0be06d4`). Rebuilt the Settings dialog into a compact ChatGPT-like 6-section layout (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`) with segmented sub-tabs (`Connections | Usage | Models`, `Memory | Knowledge | Privacy`, `MCP & Skills | Routines | Browser | Terminal`), extracting `apps/desktop/src/components/SettingsAccountsSection.tsx` for primary subscription/quota status (`5h` and `Weekly`) plus single-line collapsible accordions for optional API/local runtimes. Fixed `.gb-setting-row` checkbox collapsing, styled row toggles as crisp pill switches, unified embedded settings controls (`McpSettingsSection`, `KnowledgeSettingsSection`, `MemorySettingsSection`, `RoutinesSettingsSection`, `ComputerUseSettingsSection`, `ProjectSettings`) under `apps/desktop/src/styles/tokens.css`, and preserved all `App.tsx` `initialSection` deep-link routes and existing security/consent gates.
+
+Verification after final edits: recursive `pnpm typecheck` (`11/12` workspace projects with typecheck scripts), `pnpm lint`, and `pnpm --filter @ghost-bot/desktop build` passed; interactive Electron E2E (`verify-settings-e2e.mjs`) passed across Theme switching (`dark`/`light`), `reducedMotion`, all 6 tabs/sub-tabs, provider accordion expansion, Knowledge toggle bounding boxes, and `Escape` dismissal; live ChatGPT/Codex Electron capture verified connected `Plus` status with `5h`/`Weekly` quota bars. On the broader legacy `node --test` run of 16 test files, 52/56 tests passed; 4 pre-existing `feat/v0.2-workspace-separation` mismatches unrelated to Settings remain (`alpha1a` & `phase-3d3-mcp` asserting 15 migrations vs 16 on branch; `alpha2a-workspace-panel-shell` asserting legacy `rightWidth === 285` and initially open Workspace panel vs default `340`/`rightCollapsed: true`).
+
 ## Unified Alpha.1 and Alpha.2
 
 The integration candidate preserves main `815023b7dc134fe5fc4037ccf434db2ae3d34b1f`, Alpha.1 PR #44 at `c9d332d39d1df4a2429d52c7dbba94bb5444db34` (including PR #42 at `bdb6c75d37fcab1d38473cdd77f7f5d55d969acf`) and coordinated Workspace PR #45 successor `871190743d8a35735cfb895c0a4a85629a2fe228`, which contains the pinned icon refinement `c174875bcfa9fded3f08fbec09f9eacdba6ec541`. Branding PR #38 stays separate.
@@ -389,3 +462,129 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 | Verified | Initialized `main` and pushed starter commit `4af838c` to the authorized private repository. |
 | Verified | Node 24.22.3, Codex 0.172.0 and OpenClaw CLI 2026.11.8 (2d4ab29). |
 | Tested | `npm test` passed four offline tests. Strict TypeScript check and JavaScript syntax checks passed. |
+
+## V2.1 — Independent v0.2 platform
+
+**Tested.** Pinned Electron 45.5.0 on the isolated integration branch and verified development profile/daemon coexistence, offline suites, native ABI and extracted package launches. See [results and acceptance](extensions/v2.1-platform-compatibility.md).
+
+## V2.2 — Project Registry and Trusted Workspace
+
+**Tested.** The daemon owns project enrollment, read-only worktree inventory and revocable human-shell trust in the existing private SQLite profile. Migration 0015 passed fresh, upgraded and failed-transaction fixtures. Electron Main owns directory selection and native consent. Verification covered 196 root tests, 93 workspace-package tests, and a sandboxed Fedora Wayland startup. Native shell launch, physical maintainer acceptance and independent review remain gated. [Acceptance and evidence](extensions/v2.2-project-registry-acceptance.md)
+
+## V2.2R — Security self-review
+
+**Tested.** A4 reproduced and corrected six defects covering Unix transport scope, stale worktree trust, concurrent revocation, database initialization cleanup, descriptor path drift and late cancelled observations. The expanded matrix is 32 PASS and 3 PARTIAL. Reauthorization remains required after boot or mount namespace changes. [Self-review and evidence](extensions/v2.2r-security-self-review.md)
+
+## V2.3 — Native PTY fixture integration
+
+**Tested.** Dedicated supervisor, descriptor-bound trust release, scoped lifecycle cleanup, bounded streaming and fixture UI verified through nine simultaneous real PTYs on Fedora GNOME Wayland. Development, AppImage extraction and unpacked RPM ran the isolated fixture. The matrix records 39 PASS and 3 PARTIAL. R6-16, R6-26, ordinary native shell launch, production merge and public release remain gated. [Acceptance and evidence](extensions/v2.3-native-terminal-acceptance.md)
+
+## V2.4 — CLI runtime fixture integration
+
+**Tested.** Metadata-only discovery distinguishes six CLI identities. Codex and OpenCode protocol fixtures support bounded structured runs and isolated typed interactive stdio. Consent stays deny-only and activity is fixture-provenanced. V2.3 native launch gates stay in place. [Acceptance, reproduction and independent handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## Independent v0.2 V2.5 — Workspace Terminal
+
+V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested** in development and extract-only packaging fixtures. The integrated Workspace preserves the existing Chat, project registry, consent, terminal lifecycle and metadata-only runtime contracts. Verification included 222 root and 93 package tests, strict TypeScript, lint, build, Fedora GNOME startup, and nine native fixture panes with development, AppImage and RPM payloads. Physical input and independent native review remain open. [Acceptance and evidence](extensions/v2.5-workspace-ui-acceptance.md)
+
+## V2.5 Ghost Chat Files layout correction
+
+**Tested** in a sandboxed Electron fixture at 1440 × 900 and 960 × 700 CSS px. Navigation, Chat, Explorer, and Editor/Preview stay horizontal. Both dividers resize, Explorer and Editor scroll independently, and closing Workspace preserves the conversation draft and file edits. [Evidence and reproduction](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+## Final V2.5 closeout
+
+V2.5 is **Tested** in sandboxed development and extract-only package fixtures. The closeout preserves the accepted four-region Chat Files contract, completes the compact project rail and verifies daemon-loss cleanup and fresh packages. [Acceptance and closeout evidence](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+
+## V2.6 Activity Engine and Living Pixel Ghost
+
+**Tested** in isolated offline fixtures. The daemon projects bounded, scoped runtime activity and the Workspace renders the six approved expressions. Human PTY observations remain neutral. The closeout verifies reload, daemon loss, motion preferences, the frozen Ghost Chat layout and extract-only packages. Both full V2.6 root suites passed with the original Electron startup deadline. Physical acceptance, independent review and rendering cost qualification remain open. [Acceptance and evidence](extensions/v2.6-activity-acceptance.md)
+
+## V2.7 independent Alpha preparation
+
+**Tested** in isolated offline fixtures. Bounded native saturation and replay, a nine-PTY soak, process-level rendering profiles, supervisor and daemon fault cleanup, and the final regressions and extracted packages passed within their recorded scopes. The exact candidate and open gates are ready for independent fixture review. [Preparation and evidence](extensions/v2.7-alpha-preparation.md)
+
+## Ghost Chat 3-tier Sidebar & 3-tab Inspector (`feat/v0.2-workspace-separation`)
+
+**Tested** (UI/build, Codex ChatGPT subscription metadata handshake & targeted unit suites passed; 12 pre-v0.2 legacy E2E alignment items open) in local SQLite, Codex CLI `0.172.0` ChatGPT `plus` profile (`~/.config/ghost-bot/codex-profile`), and Chromium/Electron window verification (1440×900). Added additive SQLite migration `0016_project_scoped_bots_teams`, project-scoped bots/teams (`LeftSidebar` 3 tiers, `BotEditorModal`/`TeamEditorModal`), `RightPanel` 3 tabs (`Preview | Browser | Context` showing live policy & `5h`/`Weekly` ChatGPT quota windows without mock strings), centered `ChatHeader` inside `<main className="gb-center">` with unified 46px 3-column chrome, and bottom `ChatComposer` controls (`Provider`, `Model`, `Effort`, `Fast`, `Permission`) with `reconcileBotSessionForRuntime` and quick workspace recovery. Wired live `codex` mode in `apps/desktop/electron/main.ts` for normal non-fixture runs (`GHOST_BOT_CODEX_PROFILE_DIR` / `GHOST_BOT_HOST_HOME`), unified tilde-aware workspace resolution between `BotRepository` and `RunOrchestrator`, and constrained Codex efforts to schema-supported values. Added pure React `SafeMarkdown` (zero `dangerouslySetInnerHTML`) in `MessageList` plus `\n\n` paragraph breaks across multi-step tool deltas in `CodexAppServerAdapter` so `**xxx**` asterisks and glued paragraphs no longer appear; compacted `SettingsModal` into 4 clean sidebar groups without noisy dev badges, added missing `.gb-btn`/`.gb-btn-primary`/`.gb-input`/`.gb-select`/`.gb-settings-card` styles, fixed `.gb-setting-row` checkbox flexing, and tidied `KnowledgeSettingsSection`. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm --filter @ghost-bot/desktop build`, targeted `node --test` suites, and Electron visual screenshots.
+
+### 2026-12-03 · Claude and Google subscription routes (#4)
+
+Implemented external-terminal handoff in Settings › Accounts & Usage › Connections. Claude has a labelled offline transcript. The Google card opens vendor-owned Antigravity CLI via a fixed-argument Ptyxis launch on Linux with native user confirmation, or provides commands for manual use. It does not read credentials or enable either API adapter. The ordinary Ghost Terminal PTY remains gated. In an isolated temporary profile, Antigravity CLI 1.5.22 responded to the ACP v1 initialize request; no session or prompt was sent. A separate Ptyxis transport smoke launched the installed binary with `--version` and returned 1.5.22. Provider credentials and live inference were not tested.
+
+Evidence: desktop build, lint, strict TypeScript, three focused unit tests, and `node scripts/verify-subscription-routes-desktop.mjs` passed. The desktop test checks Claude's offline preview and verifies that the Google launcher fails closed in mock mode without API authorization. The native confirmation dialog and the user's subscription were not exercised by the desktop test.
+
+### 2026-12-03 · Antigravity in the Ghost Chat composer (#4)
+
+Built on the current composer UI from #65 (`0246f11`) plus the earlier Claude demo. Settings separates subscriptions/demos, API keys and local runtimes, provides inline Antigravity account/model status, and uses a compact horizontal settings navigation at narrow widths. Ghost Chat now routes Antigravity through the daemon and official ACP, not a terminal window. Electron live metadata verified personal Google AI Pro, discovered Gemini, and configured plan mode without sending a model prompt. Local ACP fixture checks a successful text turn, forbidden permission callbacks, and failed tool attempts, including the daemon run and saved-message path. No production terminal ports or launch permissions were enabled.
+
+### 2026-12-03 · Ghost Terminal opening path and workspace boundary
+
+The development build now exposes an opt-in disposable Ghost Terminal window from the Terminal empty state. Main uses a fixed fixture command, a separate session bus, no renderer-supplied project/command, and a native confirmation. The existing trust dialog still gates the shell and normal project PTY remains disabled. Production packages do not advertise the preview. The terminal test verifies the new button's cancel/confirm route and starts a separate fixture process. The existing native/Wayland suite passed startup, real shell input/output, split panes, resize, replay and owned-scope cleanup. The roadmap assigns Chat the conversation/approval surface and Terminal the execution workspace, sharing the existing project/file/Git services.
+
+### 2026-12-03 · Provider model names and Antigravity thinking level (#4)
+
+The composer and Bot Editor show human-readable model names while preserving routing IDs. Antigravity reads the separate ACP Model and Thinking Level option groups rather than representing each effort as a new Gemini model. The daemon checks that the chosen effort, model and protected plan mode remain active before submitting a prompt; legacy effort-suffixed selections remain compatible. The installed CLI 1.5.23 confirmed Low, Medium, High and Extra for Gemini 4 Hydrogen with no model prompt. Seven focused tests, lint, strict typecheck, desktop build, and the desktop account/composer smoke passed. The desktop smoke selected Low and confirmed persistence; the fixture verifies that requested effort reaches ACP before prompt dispatch. Permissions remain limited to the modes the provider runtime actually enforces.
+
+### 2026-12-03 · Antigravity Workspace Auto for file edits (#4)
+
+The Linux composer enables Workspace Auto when its Bubblewrap/keyring and official ACP accept-edits probe succeeds. Electron asks for native per-bot approval of the canonical path; the daemon rechecks the grant and checkout identity, pins a descriptor into the mount, uses a fresh profile and a filtered Secret Service connection, and keeps commands, web tools, and MCP denied. Git metadata, common environment files, and local dependency trees are masked. Shared writable files, linked protected metadata, nested mounts, hard-linked files and replacement checkouts fail closed. Grant switches or restarts require a new consent. Tests cover actual mount-limited writes, protected paths, outside symlink rejection, grant isolation, and native cancel/allow UI with a real Google account. The real CLI opened an authorized workspace in accept-edits mode; no real user prompt, edits by the live model, or spend were performed.
+
+### 2026-12-03 · GitHub checkpoint and Ghost Terminal commit history
+
+Published the Antigravity/Workspace Auto/terminal preview checkpoint (Issue #66, draft PR #67, head `efd0af5`; stacked on #65). Tracked the next Git slice in #68. Ghost Terminal Changes can inspect the selected registered worktree's 25 recent commits, selected message and changed files, plus local cached origin comparison. The metadata-only snapshot uses the existing network-disabled Git sandbox and does not consume repository config or scan working files for history. No change to push/commit gates. The roadmap defines distinct confirmation and verification for future Git mutation.
+
+Verification: lint, strict TypeScript, build, 17 project-registry tests, and Electron Git history on a registered disposable checkout all passed. Verified empty and detached history, commit membership, sensitive-file omission, cached comparison, refresh, and unchanged checkout bytes/mtime. No GitHub repository was mutated by the feature tests.
+
+### 2026-12-03 · Native Ghost Terminal admission, current v0.2 stack (#72)
+
+Integrated the previously prepared native terminal admission, sealed Bash/Fish image, digest-checked packaged PTY assets, per-worktree consent and supervised cleanup without replacing PR #71's Git History or PR #67's subscription UI. The exact system-owned install and independent receipt are still required; the opt-in review profile is temporary and does not load live providers. Native harness and fixture acceptance passed, including registered-workspace cwd, split/resize/replay and owned process cleanup. No production approval was created. No app or release was published.
+
+### 2026-12-03 · Ghost Terminal recovery and human shell UX (#74)
+
+Reorganized the workspace header, current branch/context, action hierarchy and Terminal, Git, Files, Output and runtime empty states without changing Ghost Chat or the integrated PTY gate. A folder whose identity changed now has a native re-selection action; confirming the original folder preserves its project ID and invalidates stale shell trust. Unrelated bot context is not silently shown. Linux builds with Ptyxis can open the selected real registered checkout in a separate human-operated system terminal, after a one-time foreground confirmation and descriptor identity revalidation. A disposable Electron test reproduced the missing identity state, repaired it, proved Cancel never starts a process, started actual Ptyxis in the repaired checkout, and rechecked Git History. Read-only Git and provider separation remain in place.
+
+### 2026-12-03 · Files and manual editing in the registered checkout (#79)
+
+**Tested.** Base: provisional `3574529` (#78). Ghost Terminal opens its own local Files panel on the selected registered project/worktree. It needs no bot link, second folder chooser, or human-shell grant. The daemon revalidates the directory registration and Linux descriptor/mount identity, reuses the bounded text containment routines and validates one-use save tickets against the draft, revision, generation and expiry. Main confirms each save with the exact folder and relative filename, and the editor retains independent in-memory drafts on cancellation or conflict. This does not change Ghost Chat grants, provider execution, Git writes or native PTY release gates.
+
+Evidence: lint, strict typecheck and build; 29 targeted registry/chat-files tests; sandboxed Electron with two disposable Git checkouts using the ordinary desktop route. Verified project-root browsing and nested reads, confirmation cancellation, editing a linked checkout without changing the primary one, keeping the primary draft across the switch, and rejecting an external edit conflict without touching disk. No live provider calls, actual user workspace edits, or packaged-release acceptance.
+
+### 2026-12-03 · Large Git worktree inventory (#81)
+
+**Tested.** Base: provisional `3cf6e7d` (#80). The actual Ghost Bot checkout has more than 90 linked worktrees; the former 64-entry hard failure rejected the entire inventory. Scan at most 256 administrative entries, show at most 64 linked entries, prioritize the selected and registered checkouts, and report partial inventory. An unrelated invalid administrative record is omitted; the opened checkout still requires exact identity, backlink and mount checks. Keep working-change inspection bounded at 48 MiB. The metadata-only history view has a separate 64 MiB limit and returned 25 commits from the actual checkout. No Git operations mutate the repository. Lint, strict typecheck, build and 24 focused tests passed. The installed native terminal and v0.2 release gates are unchanged.
+
+Electron verification: actual checkout in an isolated profile showed the capped inventory rather than “Git layout unsupported,” reported the working-changes budget explicitly, and opened 25 commit summaries and selected commit details. The disposable Git-history desktop regression also passed. Busy read-only inventory and Files requests now share a bounded renderer retry rather than dropping the inventory when both panels load together.
+
+### 2026-12-03 · Ghost Terminal three-column layout (#83)
+
+Base: provisional `b515e0a` (#82). Projects and lazily expandable file trees now share the left sidebar. A file opens the center Editor beside the Terminal tab, and project-specific edits are retained while the explorer is collapsed or the work area changes. The resizable, collapsible right Worktree inspector owns Changes and Commit history, Output, Runtimes and Details. Project removal lives in Details. Developer preview is no longer a primary action, and the external terminal is explicitly named. Ghost Chat, file-save authorization and the real-project embedded PTY gate are unchanged.
+
+**Tested:** lint, strict typecheck and build; Electron files/editor, sidebar conceal/restore, inspector collapse, keyboard tabs, cancel and native-confirmed saves, per-checkout drafts and stale edits; real-checkout worktree inventory and Git history; workspace registration and PTY cleanup in the disposable fixture; and the existing reconnect/external launch test. Inspected dark 1440px and light 990px screenshots. No release or installed embedded acceptance.
+
+### 2026-12-03 · Desktop startup with an existing profile owner (#85)
+
+Base: provisional `a9c728b` (#84). Reproduced the generic exit-code failure and confirmed its cause on the development host: a living Codex-mode Ghost Bot daemon already held the profile lock. The separate Chromium GPU cache line was not the daemon rejection. BrowserWindow now uses Electron's documented profile-scoped singleton to focus an existing window, and a living legacy daemon yields a fixed, readable startup error. The daemon emits only a classified notice, refuses to start if it cannot acquire the lock, and the desktop closes local HTTP connections and requests orderly daemon stop on quit. Real provider mode and saved accounts are unchanged. Isolated Electron tests confirmed duplicate launch, a living legacy holder, retained lock, orderly close, and restart. The real profile's schema check passed; no live provider prompt was sent and the running user window was left open.
+
+[Electron app singleton contract](https://www.electronjs.org/docs/latest/api/app/#apprequestsingleinstancelockadditionaldata)
+
+### 2026-12-03 · Compact Ghost Terminal header (#86)
+
+**Tested.** Replaced the repeated project banner and separate workspace toolbar with a 34px combined row, plus a 28px desktop window strip. Project path is available in the title and Details without occupying another line. Lower dismissible notices avoid moving the upper work area. The sandboxed Electron Files and Git flow checked the height and one-row structure, and visual checks covered dark and compact light layouts. No provider or file-grant changes.
+
+Integrated startup/header/Browser stack: the existing normal desktop reported Codex mode with a connected ChatGPT Plus account and eight discovered models, not Mock. This was a status read, not a provider prompt. The running user window was left untouched. On the integrated build, isolated Electron verified a duplicate desktop, a live legacy holder, recovery of a stale PID record, and display of public HTTPS and loopback pages; compact dark/light layout and Files regression also passed.
+
+### 2026-12-03 · Browser search and YouTube shortcut (#91)
+
+**Tested.** Base: provisional `6d345ad` (#90). Reproduced the address bar treating `youtube` as an unsupported single-label host. The same field now opens the official YouTube homepage for that shortcut and sends other keywords to Google only when submitted. Explicit URLs, local preview origins, sandbox/proxy restrictions, and existing Codex profile behavior are unchanged. Lint, strict typecheck, build and three address tests passed. Sandboxed Electron on isolated Wayland verified an actual Google search URL, the live YouTube page title/visible HTTPS view, example.com, and loopback isolation. No playback, sign-in, or provider prompt tested.
+
+### 2026-12-03 · Everyday Browser navigation (#93)
+
+Base: provisional `0e03dd5` (#92). Added explicit user-operated keyboard shortcuts for the address field, tabs and reload, plus a native right-click menu for permitted links. A separate system-browser button hands off only a visible committed public URL, not the embedded storage, cookies or provider profile. The isolated proxy, sandbox, redirect/loopback policies, download/popup blocking and credential restrictions are unchanged. Verified lint, strict typecheck, desktop build, four focused network/address tests, and isolated Wayland with real Wikipedia, GitHub and example.com HTTPS pages. The maintained Electron test exercised same-origin link opening, cross-origin denial, editor/settings hiding, Chat/Terminal handoff, keyboard actions, and the OS handoff API with an inert spy. The legacy Alpha desktop test still addresses the retired `workspace-tab-browser` selector; it is not release evidence.
+
+### 2026-12-03 · Friends-alpha preflight (#95)
+
+The obsolete Alpha Browser E2E used the retired `workspace-tab-browser` navigation and viewport button text. It now targets the actual Terminal Browser tab, the accessible mobile toggle, and verifies that the isolated browser is hidden while the Editor is active before closing the native view. The sandboxed Electron/Wayland test passed (2/2). Added a separate [friends-alpha checklist](V02_FRIENDS_ALPHA.md) covering a Windows-first Chat pilot, a real packaged subscription response, safe artifact handoff, and explicit platform/feature limits.
+
+The hosted Ubuntu 22.04 CI for `7fdeb63` failed compiling the Linux launcher because its headers lack `MFD_EXEC` and `F_SEAL_EXEC`. The source now supplies the stable [memfd](https://github.com/torvalds/linux/blob/master/include/uapi/linux/memfd.h) and [seal](https://github.com/torvalds/linux/blob/master/include/uapi/linux/fcntl.h) numbers only when the headers do not define them; the kernel still has to accept both and the launcher still fails closed otherwise. Verified compilation with an older-header shim. This is a build fix, not a new activation path.
+
+The UI audit reproduced the Chat context Browser address field collapsing at 960×640 and an explicit Chat-to-Terminal handoff retaining an unrelated selected project. The Browser toolbar now preserves a useful address field in both workspaces, and handoff selects the requested registered project before opening Terminal. Isolated Wayland Electron covered both light/dark, the linked project and editor, and Browser input at minimum window size. Focused lint/typecheck/build passed; no live inference.

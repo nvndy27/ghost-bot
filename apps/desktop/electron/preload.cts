@@ -2,6 +2,15 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 
 const bridge: GhostBotBridge = {
+  listWorkspaceRuntimes: () => ipcRenderer.invoke('ghost:workspace:runtime-catalog', {}),
+  workspaceWindowAction: (action) => ipcRenderer.invoke('ghost:workspace:window-action', { action }),
+  workspaceWindowMaximized: () => ipcRenderer.invoke('ghost:workspace:window-maximized', {}),
+  onWorkspaceWindowMaximized: (listener) => {
+    const channel = 'ghost:workspace:window-state'
+    const receive = (_event: Electron.IpcRendererEvent, value: boolean) => listener(value)
+    ipcRenderer.on(channel, receive)
+    return () => ipcRenderer.removeListener(channel, receive)
+  },
   getAppInfo: () => ipcRenderer.invoke('ghost:app:info', {}),
   getDaemonHealth: () => ipcRenderer.invoke('ghost:daemon:health', {}),
   listProviders: () => ipcRenderer.invoke('ghost:providers:list', {}),
@@ -14,6 +23,21 @@ const bridge: GhostBotBridge = {
   importAvatarSvg: (rawSvg, label) =>
     ipcRenderer.invoke('ghost:avatar:import-svg', { rawSvg, label }),
   pickWorkspace: () => ipcRenderer.invoke('ghost:workspace:pick', {}),
+  listProjects: () => ipcRenderer.invoke('ghost:project-registry:list', {}),
+  addProject: () => ipcRenderer.invoke('ghost:project-registry:add', {}),
+  repairProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:repair', { projectId }),
+  openProjectSystemTerminal: (projectId) => ipcRenderer.invoke('ghost:project-registry:open-system-terminal', { projectId }),
+  selectProject: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:select', { projectId }) },
+  renameProject: async (input) => { await ipcRenderer.invoke('ghost:project-registry:rename', input) },
+  removeProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:remove', { projectId }),
+  listProjectFiles: (input) => ipcRenderer.invoke('ghost:project-registry:files:list', input),
+  readProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:read', input),
+  saveProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:save', input),
+  listProjectWorktrees: (projectId) => ipcRenderer.invoke('ghost:project-registry:worktrees', { projectId }),
+  inspectProjectGit: (input) => ipcRenderer.invoke('ghost:project-registry:inspect', input),
+  cancelProjectGit: (input) => ipcRenderer.invoke('ghost:project-registry:cancel-inspection', input),
+  authorizeProjectShell: (input) => ipcRenderer.invoke('ghost:project-registry:authorize-shell', input),
+  revokeProjectShell: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:revoke-shell', { projectId }) },
   authorizeWorkspaceRead: (botId) =>
     ipcRenderer.invoke('ghost:workspace:authorize-read', { botId }),
   resolveWorkspaceContext: (selector) =>
@@ -133,6 +157,10 @@ const bridge: GhostBotBridge = {
   setClaudeCredential: (input) => ipcRenderer.invoke('ghost:claude:credential:set', input),
   deleteClaudeCredential: () => ipcRenderer.invoke('ghost:claude:credential:delete'),
   setClaudeExecutionAuthorized: (input) => ipcRenderer.invoke('ghost:claude:auth:set', input),
+  openTerminalPreview: () => ipcRenderer.invoke('ghost:workspace:terminal-preview'),
+  getAntigravityStatus: () => ipcRenderer.invoke('ghost:antigravity:status'),
+  connectAntigravity: () => ipcRenderer.invoke('ghost:antigravity:connect'),
+  openAntigravityTerminal: () => ipcRenderer.invoke('ghost:antigravity:open-terminal'),
   getGeminiStatus: () => ipcRenderer.invoke('ghost:gemini:status'),
   setGeminiCredential: (input) => ipcRenderer.invoke('ghost:gemini:credential:set', input),
   deleteGeminiCredential: () => ipcRenderer.invoke('ghost:gemini:credential:delete'),
