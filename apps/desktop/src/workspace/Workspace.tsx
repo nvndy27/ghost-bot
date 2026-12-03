@@ -95,7 +95,7 @@ function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   )
 }
 
-export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onIdentity, onTerminalSessionsChange }: {
+export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   terminal?: WorkspaceTerminalBridge
@@ -103,7 +103,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   sidebarCollapsed: boolean
   openSettings: (section: WorkspaceSettingsSection) => void
   openChatPanel?: (panel: unknown) => void
-  onIdentity: (name: string) => void
   onTerminalSessionsChange?: (sessions: TerminalSession[]) => void
 }) {
   const [projects, setProjects] = useState<ProjectEntry[]>()
@@ -141,6 +140,19 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [focus, setFocus] = useState<string>()
   const [maximize, setMaximize] = useState<string>()
   const [message, setMessage] = useState('')
+  const [transient, setTransient] = useState<{ message: string }>()
+  useEffect(() => {
+    if (!transient || message !== transient.message) return
+    const timer = setTimeout(() => {
+      setMessage(current => current === transient.message ? '' : current)
+      setTransient(undefined)
+    }, 6500)
+    return () => clearTimeout(timer)
+  }, [message, transient])
+  function announce(message: string) {
+    setTransient({ message })
+    setMessage(message)
+  }
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const [prefs, setPrefs] = useState(readTerminalPreferences)
@@ -186,7 +198,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
 
   const trusted = project?.trust === 'remembered' || project?.trust === 'session'
 
-  useEffect(() => { onIdentity(project?.name ?? '') }, [onIdentity, project?.name])
   useEffect(() => { onTerminalSessionsChange?.(sessions) }, [onTerminalSessionsChange, sessions])
   useEffect(() => {
     let active = true
@@ -408,7 +419,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       setWorkspaceId(defaultWorkspace)
       setMaximize(undefined)
       setCenterTab('Terminal')
-      setMessage('Project removed from Ghost. Your files and chat history were kept.')
+      announce('Project removed. Files and chats kept.')
       window.dispatchEvent(new Event(projectsChanged))
     })
   }
@@ -439,22 +450,20 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (!await bridge.repairProject?.(project.projectId)) return
       setInventory({ projectId: project.projectId })
       window.dispatchEvent(new Event(projectsChanged))
-      setMessage('Folder reconnected. Embedded terminal trust must be granted again separately.')
+      announce('Folder reconnected. Review embedded terminal trust before use.')
     })
   }
   const openSystemTerminal = () => {
     if (!project || !canOpenSystemTerminal) return
     void run(async () => {
       const opened = await bridge.openProjectSystemTerminal?.(project.projectId)
-      setMessage(opened
-        ? 'Opening the selected folder in a separate system terminal…'
-        : 'System terminal was not opened.')
+      announce(opened ? 'Opening System Terminal…' : 'System Terminal was not opened.')
     })
   }
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
-    if (result === 'started') setMessage('Opening the disposable Ghost Terminal preview…')
-    if (result === 'already-open') setMessage('The disposable Ghost Terminal preview is already open in a separate window.')
+    if (result === 'started') announce('Opening the disposable terminal preview…')
+    if (result === 'already-open') announce('The disposable terminal preview is already open.')
   })
   const registerTitle = registryError ? 'Project registry unavailable' : projects ? 'Open a local project' : 'Loading local projects…'
   const registerDescription = registryError ? 'Retry loading your registered folders.' : projects
@@ -530,25 +539,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <button value="remove" onClick={() => closeWorkspace(workspaceToClose)}>Remove workspace</button>
         </form>
       </dialog>}
-      <header className="wt-project-bar">
-        <div className="wt-project-icon"><TerminalSquare size={19} aria-hidden="true" /></div>
-        <div className="wt-project-heading">
-          <span className="wt-eyebrow">Ghost Terminal</span>
-          <div className="wt-project-heading-line">
-            <h1>{project?.name ?? 'Local workspace'}</h1>
-            {branch && <span className="wt-branch"><GitBranch size={13} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}</span>}
-          </div>
-          {project && <p title={project.path}>{project.path}</p>}
+      <header className="wt-project-bar wt-workbar">
+        <div className="wt-project-heading" title={project ? project.path : undefined}>
+          <h1>{project?.name ?? 'Local workspace'}</h1>
+          {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
+            <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
+          </span>}
         </div>
-        <div className="wt-project-actions">
-          {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
-          {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
-          {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
-            <Plus size={14} aria-hidden="true" /> New terminal
-          </button>}
-        </div>
-      </header>
-      <div className="wt-workbar">
         <div className="wt-workspaces" aria-label="Workspaces">
           {project && [{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
             <div key={item.id} className="wt-workspace-tab">
@@ -563,11 +560,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </div>)}
           {project && <button className="wt-icon" disabled={busy || !restored} aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
         </div>
+        <div className="wt-project-actions">
+          {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
+          {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
+          {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+            <Plus size={14} aria-hidden="true" /> New terminal
+          </button>}
+        </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
           onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
-      </div>
-      {message && <div className="wt-notice" role="status">{message}</div>}
+      </header>
       <div className="wt-content wt-content--split">
         <div className="wt-content-primary wt-center">
           <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
@@ -710,6 +713,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </section>
         </aside>
       </div>
+      {message && <div className="wt-notice">
+        <span role="status">{message}</span>
+        <button type="button" className="wt-icon" aria-label="Dismiss workspace notice" title="Dismiss workspace notice"
+          onClick={() => { setMessage(''); setTransient(undefined) }}><X size={13} aria-hidden="true" /></button>
+      </div>}
     </main>
   </div>
 }

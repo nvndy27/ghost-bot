@@ -138,6 +138,16 @@ try {
     await inspector.getByRole('tab', { name: 'Changes', exact: true }).click()
     await inspector.getByRole('button', { name: 'Commit history', exact: true }).click()
     await inspector.getByRole('button', { name: /First checkout/ }).waitFor()
+    const chrome = await page.evaluate(() => {
+      const height = selector => document.querySelector(selector)?.getBoundingClientRect().height
+      const name = document.querySelector('.wt-project-heading')
+      return { native: height('.wt-top'), combined: height('.wt-project-bar.wt-workbar'),
+        tabs: height('.wt-center-tabs'), rows: document.querySelectorAll('.wt-project-bar, .wt-workbar').length,
+        pathTooltip: name?.getAttribute('title') }
+    })
+    assert.equal(chrome.rows, 1)
+    assert(chrome.native + chrome.combined + chrome.tabs <= 100)
+    assert.equal(chrome.pathTooltip, primary)
     await page.screenshot({ path: process.env.GHOST_LAYOUT_CAPTURE })
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(990, 740))
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })

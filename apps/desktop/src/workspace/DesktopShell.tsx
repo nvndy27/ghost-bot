@@ -18,7 +18,6 @@ function initialMode(): Mode {
 
 export function DesktopShell() {
   const [mode, setMode] = useState(initialMode)
-  const [project, setProject] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('ghost-workspace-projects-collapsed') === 'true' }
     catch { return false }
@@ -126,7 +125,6 @@ export function DesktopShell() {
             aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
             onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
           {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
-          {project && <span className="wt-crumb" title={project}>{project}</span>}
           {windowControls}
         </header>
       ) : (
@@ -143,7 +141,7 @@ export function DesktopShell() {
           onOpenTerminal={() => choose('terminal')}
         />
       </div>
-      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
+      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} />
