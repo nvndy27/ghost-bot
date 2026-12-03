@@ -37,6 +37,7 @@ export class WorkspaceBrowserController {
     window.on('show', () => this.layout())
     window.on('minimize', () => this.layout())
     window.on('restore', () => this.layout())
+    window.webContents.on('render-process-gone', () => this.closeAll())
     window.once('closed', () => this.closeAll())
   }
 
@@ -98,9 +99,16 @@ export class WorkspaceBrowserController {
   private layout() {
     if (this.window.isDestroyed()) return
     const [width, height] = this.window.getContentSize()
+    const zoom = this.window.webContents.getZoomFactor()
+    const css = this.bounds
+    // Renderer bounds use CSS pixels, whereas WebContentsView uses device-independent pixels.
+    const bound = css && {
+      x: Math.ceil(css.x * zoom), y: Math.ceil(css.y * zoom),
+      width: Math.max(1, Math.min(1600, Math.floor(css.width * zoom))),
+      height: Math.max(1, Math.min(1200, Math.floor(css.height * zoom))),
+    }
     for (const tab of this.tabs.values()) {
       if (!tab.view) continue
-      const bound = this.bounds
       const visible = Boolean(
         bound && this.active === tab.id && this.window.isVisible() && !this.window.isMinimized() &&
         bound.y >= 40 && bound.y < height && bound.x < width,
@@ -333,6 +341,9 @@ export class WorkspaceBrowserController {
       throw new Error('Screenshot exceeds the preview dimensions.')
     }
     let image = await view.webContents.capturePage({ x: 0, y: 0, width, height })
+    if (this.tabs.get(id)?.view !== view || this.active !== id || !this.bounds || !view.getVisible()) {
+      throw new Error('The browser tab changed before the screenshot finished.')
+    }
     const size = image.getSize()
     if (size.width > 1600 || size.height > 1200) {
       image = image.resize({ width, height })

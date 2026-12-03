@@ -1,5 +1,11 @@
 # Progress log
 
+## Issue #87 — In-app Browser in Ghost Terminal
+
+**Tested** on provisional base `a9c728b`. The Browser tab in Ghost Terminal and Chat’s Browser inspector host the same app-window session. Only a visible surface owns the embedded viewport. Switch tabs or modes without another browser login, keep terminal panes running, and hide the native view while a modal is open. Public hostname shorthand defaults to HTTPS; supported loopback shorthand defaults to HTTP. Existing Browser proxy, scope, request policies and renderer sandbox are unchanged.
+
+Validated in a private Fedora Weston/Wayland Electron session with separate app data and unavailable secret store: localhost, cross-origin-request refusal, switching modes and dialogs, back/forward, mobile width, screenshot, console redaction, view disposal, and public `https://example.com/`. This was a development build, not the exact v0.2 release install.
+
 ## Issue #76 — Remove Ghost Terminal workspaces
 
 **Tested** on provisional base `f71d072` (#75). The added workspace tabs can be removed; a tab with embedded sessions asks before stopping them. The default workspace remains. Project removal asks in a native dialog, stops only its owned embedded sessions, then unregisters the project and retires trust and pending permits. The checkout, Git metadata and Ghost Chat are untouched. A missing or changed checkout can be unregistered without opening it.

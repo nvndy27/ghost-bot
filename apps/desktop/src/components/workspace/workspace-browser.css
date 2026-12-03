@@ -65,6 +65,8 @@
 
 .gb-browser-empty-home {
   display: flex;
+  max-height: 100%;
+  overflow-y: auto;
   flex-direction: column;
   align-items: center;
   text-align: center;
@@ -168,7 +170,7 @@
 
 .gb-browser-viewport {
   flex: 1;
-  min-height: 220px;
+  min-height: 0;
   background: var(--gb-canvas);
   display: flex;
   align-items: center;
