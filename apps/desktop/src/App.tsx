@@ -15,7 +15,6 @@ import type {
   PersistedMessage,
   PrivateTaskChatRecord,
   ProviderSummary,
-  RoutineRecordDto,
   RunRecord,
   RuntimeSnapshot,
   SessionInspectionResponse,
@@ -227,8 +226,6 @@ export function App({
   const [settingsInitialSection, setSettingsInitialSection] = useState<
     WorkspaceSettingsSection | 'routines' | 'memory' | 'knowledge' | 'accounts'
   >('appearance')
-  const [routines, setRoutines] = useState<RoutineRecordDto[]>([])
-  const [unreadRoutineNotifications, setUnreadRoutineNotifications] = useState(0)
   const [botEditor, setBotEditor] = useState<{
     open: boolean
     mode: 'create' | 'edit'
@@ -434,12 +431,6 @@ export function App({
             setTeamsError(err instanceof Error ? err.message : 'Failed to load teams')
             setTeamsLoaded(true)
           })
-        bridge
-          .listRoutines({ includeArchived: false })
-          .then((res) => {
-            setRoutines(res.routines as RoutineRecordDto[])
-          })
-          .catch(() => {})
         bridge
           .listPrivateTaskChats({})
           .then((res) => {
@@ -868,21 +859,6 @@ export function App({
         updateAppearance({ rightWidth: Math.min(800, Math.max(240, prefs.rightWidth - step)) })
       }
     }
-
-  const refreshRoutines = async () => {
-    const bridge = window.ghostBot
-    if (!bridge) return
-    try {
-      const res = await bridge.listRoutines({ includeArchived: false })
-      setRoutines(res.routines as RoutineRecordDto[])
-      if (activeBotId) {
-        const cnt = await bridge.getRoutineUnreadNotificationCount({ botId: activeBotId })
-        setUnreadRoutineNotifications(cnt.unreadCount)
-      }
-    } catch {
-      // ignore background refresh error
-    }
-  }
 
   const refreshTeams = async () => {
     const bridge = window.ghostBot
@@ -2643,18 +2619,9 @@ export function App({
                   activeTasks={latestTools}
                   delegatedTasks={privateTasks}
                   messages={activeMessages}
-                  runtimeSnapshot={runtimeSnapshot}
                   isMockMode={isMockMode}
-                  routines={hasBridge ? routines : undefined}
-                  unreadRoutineNotifications={unreadRoutineNotifications}
-                  onOpenRoutines={
-                    hasBridge
-                      ? () => {
-                          setSettingsInitialSection('routines')
-                          setSettingsOpen(true)
-                        }
-                      : undefined
-                  }
+                  projectName={projects.find((project) => project.projectId === activeBot?.projectId)?.name}
+                  conversationTitle={activeBot && sessionsByBot[activeBot.id]?.find((session) => session.id === activeSessionId)?.title}
                   onOpenMemorySettings={() => {
                     setSettingsInitialSection('memory')
                     setSettingsOpen(true)
@@ -2671,8 +2638,6 @@ export function App({
                   onReviewDiff={(approval) => setDiffApproval(approval)}
                   onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
                   onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-                  onRefreshUsage={() => void handleRefreshRuntime()}
-                  onReconnectRuntime={() => void handleReconnectRuntime()}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
                 />
               </div>
@@ -2694,7 +2659,6 @@ export function App({
         onUpdateSettings={handleUpdateSettings}
         onResetSettings={handleResetSettings}
         onRefreshRuntime={handleRefreshRuntime}
-        onRefreshWorkspaceRoutines={() => void refreshRoutines()}
         onNavigateToBot={handleSelectBot}
         onNavigateToTeam={handleSelectTeam}
         onOpenComputerUseLiveViewer={(sId) => {
