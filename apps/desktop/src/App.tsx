@@ -43,7 +43,7 @@ import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
-import { projectsChanged, refreshProjects } from './workspace/projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
 import {
   INITIAL_MOCK_BOTS,
   INITIAL_MOCK_MESSAGES,
@@ -1094,10 +1094,10 @@ export function App({
         .selectProject(targetProjectId)
         .then(() => {
           setSelectedProjectId(targetProjectId)
-          window.dispatchEvent(new Event(projectsChanged))
+          window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId))
+          onOpenTerminal?.()
         })
-        .catch(() => {})
-        .finally(() => onOpenTerminal?.())
+        .catch(() => setBannerError('Could not open the linked project in Ghost Terminal. Check that it is still registered.'))
       return
     }
     onOpenTerminal?.()

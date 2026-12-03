@@ -13,7 +13,7 @@ import { ProjectFilesPanel } from './ProjectFilesPanel.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { WorkspaceOutputTab } from '../components/workspace/WorkspaceOutputTab.tsx'
 import { trustLabel } from './ProjectSettings.tsx'
-import { projectsChanged, refreshProjects, retryInspection } from './projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
 import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
@@ -220,7 +220,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         }
       }
     }
-    const update = (event: Event) => { void refresh(event) }
+    const update = (event: Event) => {
+      if (event instanceof TerminalProjectSelectedEvent) {
+        setProjectId(event.projectId)
+        setWorkspaceId(defaultWorkspace)
+        setMaximize(undefined)
+        setExpanded(true)
+        setCenterTab('Terminal')
+      }
+      void refresh(event)
+    }
     void refresh()
     window.addEventListener(projectsChanged, update)
     return () => { active = false; window.removeEventListener(projectsChanged, update) }
