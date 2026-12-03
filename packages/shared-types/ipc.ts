@@ -219,6 +219,7 @@ export const AppInfoResponseSchema = z.object({
   version: z.string().min(1),
   platform: z.string().min(1),
   arch: z.string().min(1),
+  terminalPreviewAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })
 
@@ -2674,6 +2675,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setClaudeCredential(input: SetClaudeCredentialInput): Promise<ClaudeStatusDto>
   deleteClaudeCredential(): Promise<ClaudeStatusDto>
   setClaudeExecutionAuthorized(input: SetClaudeAuthInput): Promise<ClaudeStatusDto>
+  openTerminalPreview?(): Promise<'started' | 'cancelled' | 'already-open'>
   getAntigravityStatus?(): Promise<AntigravityStatusDto>
   connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>

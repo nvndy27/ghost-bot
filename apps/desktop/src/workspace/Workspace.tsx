@@ -152,6 +152,15 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState<Tab>('Terminal')
+  const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
+  useEffect(() => {
+    if (fixture || !bridge.openTerminalPreview) return
+    let active = true
+    void bridge.getAppInfo().then(info => {
+      if (active) setTerminalPreviewAvailable(info.terminalPreviewAvailable === true)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [bridge, fixture])
   const [workspaceId, setWorkspaceId] = useState(() => getStored(workspaceSelection, Boolean(fixture)) ?? defaultWorkspace)
   const [layouts, setLayouts] = useState<WorkspaceLayout[]>(() => fixture ? [] : restoreLayouts(getStored(layoutKey, false), []))
   const [sessions, setSessions] = useState<TerminalSession[]>([])
@@ -465,7 +474,16 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
             <h2>{project ? 'No open terminals' : 'Select a project'}</h2>
             <p>{!project ? 'Register a local directory to view its worktrees and Workspace details.'
               : fixture ? (trusted ? 'Open a terminal in this disposable workspace.' : 'Authorize this disposable workspace before opening a terminal.')
-                : 'Native terminal launch is unavailable in this build.'}</p>
+                : 'Opening a native shell in this project is not enabled yet.'}</p>
+            {!fixture && terminalPreviewAvailable && bridge.openTerminalPreview && (
+              <button type="button" disabled={busy} onClick={() => void run(async () => {
+                const result = await bridge.openTerminalPreview?.()
+                if (result === 'started') setMessage('Opening the disposable Ghost Terminal preview…')
+                if (result === 'already-open') setMessage('The disposable Ghost Terminal preview is already open.')
+              })}>
+                Open disposable terminal preview
+              </button>
+            )}
             {fixture && project && (trusted
               ? <button disabled={!canCreate} onClick={() => create()}>New terminal</button>
               : <button disabled={!target || busy} onClick={() => openSettings('security')}>Review workspace trust</button>)}

@@ -573,6 +573,55 @@ function registerIpcHandlers(): void {
     else if (win.isMaximized()) win.unmaximize()
     else win.maximize()
   })
+  let terminalPreviewPending = false
+  let terminalPreviewProcess: ReturnType<typeof spawn> | undefined
+  ipcMain.handle('ghost:workspace:terminal-preview', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (process.platform !== 'linux' || app.isPackaged || fixtureRoot || devOrigin || quitting) {
+      throw new Error('The disposable terminal preview is only available in the Linux development build.')
+    }
+    if (terminalPreviewPending || terminalPreviewProcess) return 'already-open'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    terminalPreviewPending = true
+    try {
+      const choice = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Ghost Terminal preview',
+        message: 'Open a disposable Ghost Terminal window?',
+        detail: 'This opens an integrated shell in a test checkout only. No real project, chat or account is passed. The shell still has your normal Linux user permissions.',
+        buttons: ['Cancel', 'Open preview'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (choice.response !== 1 || quitting || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      const child = spawn('/usr/bin/dbus-run-session', ['--', process.execPath, fileURLToPath(import.meta.url), '--ghost-v23-terminal-fixture'], {
+        cwd: appRoot,
+        env: {
+          PATH: '/usr/bin:/bin', HOME: hostHome, LANG: 'C.UTF-8',
+          XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
+          DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
+        },
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      })
+      terminalPreviewProcess = child
+      child.once('close', () => { if (terminalPreviewProcess === child) terminalPreviewProcess = undefined })
+      await new Promise<void>((resolve, reject) => {
+        child.once('error', () => {
+          if (terminalPreviewProcess === child) terminalPreviewProcess = undefined
+          reject(new Error('Could not start the disposable Ghost Terminal preview.'))
+        })
+        child.once('spawn', resolve)
+      })
+      child.unref()
+      return 'started'
+    } finally {
+      terminalPreviewPending = false
+    }
+  })
+
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -582,6 +631,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
+      terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })
 

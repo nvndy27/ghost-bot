@@ -2,6 +2,22 @@
 
 States are Not Started, In Progress, Implemented, Tested, Verified and Blocked. See [progress](PROGRESS.md) for test evidence.
 
+## v0.2 · Ghost Chat and Ghost Terminal: separate jobs, one project
+
+Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a reference for arranging worktrees and split terminals, not a feature list to copy.
+
+| Workspace | Owns | Does not duplicate |
+|---|---|---|
+| Ghost Chat | Personal or group conversations, bot instructions, selecting provider/model, asking for work, reviewing answers and approvals | No second terminal manager, PTY owner, worktree lifecycle or agent runtime launcher. Existing context views may show evidence and jump to Terminal. |
+| Ghost Terminal | Human shell panes, project/worktree context, manual CLI sessions, live output, and execution navigation | No second Chat composer, bot/team roster, conversation history, provider-login UI, or scheduler. Reuse existing file/Git/approval services rather than creating a second source of truth. |
+
+**Handoff:** Chat's existing “Open Ghost Terminal” navigates to the execution workspace. The next handoff binds only project/worktree/session identity; it does not paste the conversation, execute a command, or share credentials. Terminal links back to the originating chat/task when there is one. Provider and model configuration remains in Settings. No agent should own the same execution twice.
+
+1. **Tested · Disposable human PTY.** Open the development preview, authorize the disposable checkout, create a terminal, split, use input/resize, then close and confirm cleanup. The preview keeps a real PTY inside Ghost Terminal, not inside Ghost Chat. No production project, account, or prompt enters the preview.
+2. **Blocked · Human PTY for registered real projects.** Before enabling the existing New Terminal control for those projects, independently qualify project trust and revocation, checkout identity, exact executable ownership, renderer/navigation binding, shutdown/reload/replay, and packaged Linux behavior. Do not widen the fixture routes or reuse workspace write permission as shell consent.
+3. **Not Started · Manual CLI session handoff.** Once the human PTY gate passes, connect one detected official CLI to an explicit worktree-specific launch action. Validate stop, reconnect and account/permission separation. Ghost Chat text routing (including ACP) stays independent of user-operated shell sessions.
+4. **Not Started · Execution evidence back to Chat.** Link the session/diff/test result to the requesting chat without storing duplicate transcripts or adding an autonomous scheduler. Remote access, fleets and optional budgets are later decisions.
+
 ## Product release track — v0.1 Personal & Friends Alpha
 
 Owner scope decision (2026-11-27): the first daily-use build for the maintainer and a small circle of friends is the existing Chat workspace foundation plus **exactly two new feature areas: Group Bot and the right-hand Workspace Panel**. Local-first, open-source-first direction, BYOK/local AI and supported subscription flows; no Ghost Bot account, payment, paid plan, central server or cloud dependency. The source repository is now public, with MIT OR Apache-2.0 selected for original project code and documentation. Asset-rights, dependency attribution and secret/history reviews remain required; public repository visibility does not imply release readiness.
