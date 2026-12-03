@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #105 — restore Antigravity account availability
+
+**Tested** on Fedora. The ordinary app restored the existing Codex ChatGPT session and discovered models. In a separate ordinary Electron profile, an explicit Antigravity connect used the existing official CLI login; after a full exit and restart, the first status read verified the same subscription tier without another connect. The profile stores only a boolean opt-in, not account secrets or workspace write grants. No prompts or billed inference were sent. Disposable terminal windows now identify themselves as offline and do not offer a misleading provider connect action.
+
 ## Issue #102 — shell picker in Ghost Terminal
 
 **Tested** in the Fedora disposable workspace. Selected Fish from the toolbar and opened an embedded pane, checked the real working directory and file IO, then selected Bash and split. The first pane stayed Fish and the new pane ran Bash. OS default maps the login-shell entry to a reviewed Bash/Fish profile, never to an arbitrary executable. This does not change native admission or the external terminal launcher.

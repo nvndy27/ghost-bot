@@ -68,6 +68,8 @@ export function DesktopShell() {
   const windowControls = (
     <div className="wt-window" aria-label="Window controls">
       {windowsOfflinePreview && <small title="Demo chat only. Live providers and project shells are unavailable.">Windows offline preview</small>}
+      {!windowsOfflinePreview && window.terminalFixture && <small title="This uses disposable data and mock AI. Open the normal app for Codex or Antigravity.">Offline terminal test</small>}
+      {!windowsOfflinePreview && !window.terminalFixture && window.workspaceTerminal && <small title="This review profile is offline. Open the normal app for Codex or Antigravity.">Offline terminal review</small>}
       {windowError && <span role="status">{windowError}</span>}
       <button className="wt-icon" title="Minimize window" aria-label="Minimize window" onClick={() => windowAction('minimize')}><Minus size={15} /></button>
       <button className="wt-icon" title={maximized ? 'Restore window' : 'Maximize window'}

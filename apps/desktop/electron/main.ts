@@ -1823,7 +1823,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/antigravity/status', AntigravityStatusSchema)
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })
   })
   ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
