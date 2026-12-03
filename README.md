@@ -6,6 +6,65 @@
 
 <p align="center"><strong>Your AI team, in one local-first workspace.</strong></p>
 
+## Install Ghost Bot
+
+**Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
+
+> No public stable installer is available on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet. The Windows offline preview comes from a separate build; the Linux development instructions build from `main`.
+
+## Windows
+
+**Cài trên Windows x64:** Tải bản thử, giải nén ZIP, kiểm tra SHA-256 rồi chạy Setup. Bản này chỉ để thử giao diện; chưa có đăng nhập AI hoặc terminal nhúng.
+
+1. Sign in to GitHub and open the [verified Windows preview build](https://github.com/nvndy27/ghost-bot/actions/runs/47095543822).
+2. Under **Artifacts**, download **ghost-bot-windows-x64-offline-preview**, then extract the ZIP. This build is from commit [`9dd7095`](https://github.com/nvndy27/ghost-bot/commit/9dd70957b3a07b4d3659f83d51f1937743207677), expires **10 December 2026 at 11:25 UTC**, and installs per user without administrator access.
+3. For this exact ZIP, check the extracted installer before opening it. In PowerShell, from the extracted folder:
+
+   ```powershell
+   Get-FileHash .\GhostBot-v02-Windows-Preview-*-x64-Setup.exe -Algorithm SHA256
+   ```
+
+   Expected SHA-256: `1b8dcc76c16f08a3d66b12db8338453fda815c0072cccae55b6a57e6bc5f0877`.
+
+4. If the checksum matches and your Windows policy allows the unsigned preview, open the extracted **Setup.exe**, finish setup and launch **Ghost Bot v0.2 Windows Preview** from Start. Do not disable SmartScreen or bypass an organization’s policy. If the artifact has expired or Windows blocks it, ask the maintainer for a verified replacement rather than downloading from an unofficial mirror.
+
+Installer and startup smoke tests passed on hosted Windows Server 2022. This is for trying the interface, not for signing into a provider or using Ghost Terminal on Windows.
+
+## Linux
+
+**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn, tự build RPM hoặc dùng AppImage. Chưa có bộ cài Linux phát hành công khai.
+
+Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)). In a regular desktop terminal:
+
+```bash
+git clone --branch main https://github.com/nvndy27/ghost-bot.git
+cd ghost-bot
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm --filter @ghost-bot/desktop exec electron .
+```
+
+If you prefer a local installer, run **one** of the following from the same checkout after installing dependencies:
+
+- **Fedora RPM:** install `rpm-build` first. Build and install the RPM you just built, then open **Ghost Bot** from the application menu.
+
+  ```bash
+  corepack pnpm package:rpm
+  sudo dnf install ./apps/desktop/release/ghost-bot-0.1.0-1.x86_64.rpm
+  ```
+
+- **AppImage:** build and run without installing. If the host cannot launch it through FUSE, use the extract-and-run command.
+
+  ```bash
+  corepack pnpm package:appimage
+  chmod +x ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
+  APPIMAGE_EXTRACT_AND_RUN=1 ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
+  ```
+
+These are local development builds. Run the app as a normal user, with Electron’s sandbox enabled. See the [Fedora packaging evidence](docs/PHASE2_RELEASE_REPORT.md) for prerequisites, and [report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error. Do not attach credentials.
+
+---
+
 <p align="center">
   <a href="LICENSE"><img src="docs/badges/apache.svg" alt="License: Apache 2.0" /></a>
   <a href="LICENSE-MIT"><img src="docs/badges/mit.svg" alt="License: MIT" /></a>
@@ -39,8 +98,6 @@ Ghost Bot is a desktop AI workspace for personal agents, multi-model collaborati
 > **Development preview — targeting v0.1 Personal & Friends Alpha.** The application has a working Electron/daemon foundation and a verified Codex MVP. The complete Alpha is not yet released. The source repository is public; the application remains a development preview, not a stable or completed Alpha release.
 
 [Roadmap](docs/ROADMAP.md) · [Development progress](docs/PROGRESS.md) · [Provider matrix](docs/PROVIDER_MATRIX.md) · [Known issues](docs/KNOWN_ISSUES.md)
-
-[Install on Windows or Fedora Linux](#install-ghost-bot)
 
 ## What Ghost Bot is building
 
@@ -82,63 +139,7 @@ The integrated offline release-candidate baseline is Alpha.0B (`integration/alph
 
 Ghost Bot does not include AI subscription access or API credits. Use only supported authentication routes. Model discovery, tools, usage reporting and permission modes are capability-dependent; unavailable features stay disabled and unknown quota is never fabricated. See the [provider matrix](docs/PROVIDER_MATRIX.md) and individual [integration reports](docs/extensions/) for exact evidence.
 
-## Install Ghost Bot
-
-> **Developer previews only.** There is no public stable installer on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet. The Windows preview is not built from `main`; the Fedora steps below build from `main`. Neither option below provides an embedded shell for regular projects.
-
-| Your computer | What to use now |
-| --- | --- |
-| Windows x64 | [Try the offline UI preview](#windows-x64-preview). No real AI accounts, project files, Git, or embedded terminal. |
-| Fedora Linux x86_64 | [Build the developer app from source](#fedora-linux-x86_64). RPM and AppImage are optional local packages. Other Linux distributions and ARM are not covered here. |
-
-### Windows x64 preview
-
-1. Sign in to GitHub and open the [verified Windows preview build](https://github.com/nvndy27/ghost-bot/actions/runs/47095543822).
-2. Under **Artifacts**, download **ghost-bot-windows-x64-offline-preview**, then extract the ZIP. This build is from commit [`9dd7095`](https://github.com/nvndy27/ghost-bot/commit/9dd70957b3a07b4d3659f83d51f1937743207677), expires **10 December 2026 at 11:25 UTC**, and installs per user without administrator access.
-3. For this exact ZIP, check the extracted installer before opening it. In PowerShell, from the extracted folder:
-
-   ```powershell
-   Get-FileHash .\GhostBot-v02-Windows-Preview-*-x64-Setup.exe -Algorithm SHA256
-   ```
-
-   Expected SHA-256: `1b8dcc76c16f08a3d66b12db8338453fda815c0072cccae55b6a57e6bc5f0877`.
-
-4. If the checksum matches and your Windows policy allows the unsigned preview, open the extracted **Setup.exe**, finish setup and launch **Ghost Bot v0.2 Windows Preview** from Start. Do not disable SmartScreen or bypass an organization’s policy. If the artifact has expired or Windows blocks it, ask the maintainer for a verified replacement rather than downloading from an unofficial mirror.
-
-Installer and startup smoke tests passed on hosted Windows Server 2022. This is for trying the interface, not for signing into a provider or using Ghost Terminal on Windows.
-
-### Fedora Linux x86_64
-
-Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)). In a regular desktop terminal:
-
-```bash
-git clone --branch main https://github.com/nvndy27/ghost-bot.git
-cd ghost-bot
-corepack pnpm install --frozen-lockfile
-corepack pnpm build
-corepack pnpm --filter @ghost-bot/desktop exec electron .
-```
-
-If you prefer a local installer, run **one** of the following from the same checkout after installing dependencies:
-
-- **Fedora RPM:** install `rpm-build` first. Build and install the RPM you just built, then open **Ghost Bot** from the application menu.
-
-  ```bash
-  corepack pnpm package:rpm
-  sudo dnf install ./apps/desktop/release/ghost-bot-0.1.0-1.x86_64.rpm
-  ```
-
-- **AppImage:** build and run without installing. If the host cannot launch it through FUSE, use the extract-and-run command.
-
-  ```bash
-  corepack pnpm package:appimage
-  chmod +x ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
-  APPIMAGE_EXTRACT_AND_RUN=1 ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
-  ```
-
-These are local development builds. Run the app as a normal user, with Electron’s sandbox enabled. See the [Fedora packaging evidence](docs/PHASE2_RELEASE_REPORT.md) for prerequisites, and [report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error. Do not attach credentials.
-
-### First launch and development checks
+## Developer setup
 
 For renderer development, `corepack pnpm dev` starts the Vite development server on loopback. The legacy `prototype/index.html` is an offline mock UI, not the actual desktop application.
 
