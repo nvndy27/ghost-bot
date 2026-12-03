@@ -133,3 +133,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
 
 - **Windows Codex pilot (#122):** the packaged account review proves only signed-out and cancellation behavior. Text-only containment, real sign-in, one authorized real response, and signed-in restart are not yet verified on Windows. The existing offline installer stays unchanged.
+
+- The Windows text review is intentionally separate from the ordinary Chat composer. The staged review still needs independent acceptance and a tester-authorized real sign-in, reply, cancellation and restart check before a usable build can be shared.

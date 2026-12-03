@@ -1,13 +1,15 @@
 name: Windows Codex Settings review
 on:
   pull_request:
-    branches: [feat/122-windows-codex-auth, main]
+    branches: [feat/122-windows-codex-auth, test/122-windows-codex-text-boundary, main]
     paths:
       - '.github/workflows/windows-codex-settings.yml'
       - 'apps/desktop/electron/**'
       - 'apps/desktop/src/components/WindowsCodexAccountReview.tsx'
       - 'apps/desktop/src/components/SettingsAccountsSection.tsx'
       - 'packages/shared-types/ipc.ts'
+      - 'packages/runtime-adapters/codex/windows-codex-*.ts'
+      - 'tests/windows-codex-text.test.ts'
       - 'scripts/verify-windows-codex-settings.mjs'
 permissions:
   contents: read
@@ -25,7 +27,7 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --test tests/windows-codex-auth.test.ts
+      - run: node --test tests/windows-codex-auth.test.ts tests/windows-codex-text.test.ts
       - run: pnpm --filter @ghost-bot/desktop typecheck
       - name: Build packaged Windows app for CI only
         run: pnpm --filter @ghost-bot/desktop build:portable

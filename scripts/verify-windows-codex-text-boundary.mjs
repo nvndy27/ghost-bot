@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { JsonRpcStdioClient } from '../packages/runtime-adapters/json-rpc-client.ts'
+import { windowsCodexTextConfig, windowsCodexTextThread, windowsCodexTextTurn } from '../packages/runtime-adapters/codex/windows-codex-text.ts'
 import { windowsCodexAuthEnvironment, windowsCodexSha256 } from '../packages/runtime-adapters/codex/windows-codex-auth.ts'
 
 const native = process.platform === 'win32' && process.arch === 'x64'
@@ -64,29 +65,7 @@ try {
     'model_providers.fixture.request_max_retries=0',
     'model_providers.fixture.stream_max_retries=0',
     'model_providers.fixture.supports_websockets=false',
-    'features.shell_tool=false',
-    'features.apps=false',
-    'features.plugins=false',
-    'features.multi_agent=false',
-    'features.multi_agent_v2=false',
-    'features.image_generation=false',
-    'features.browser_use=false',
-    'features.computer_use=false',
-    'features.hooks=false',
-    'features.goals=false',
-    'features.view_image=false',
-    'features.default_mode_request_user_input=false',
-    'tools.experimental_request_user_input.enabled=false',
-    'features.memories=false',
-    'features.tool_search=false',
-    'tools.update_plan.enabled=false',
-    'project_doc_max_bytes=0',
-    'include_environment_context=false',
-    'include_permissions_instructions=false',
-    'allow_login_shell=false',
-    'web_search="disabled"',
-    'approval_policy="never"',
-    'sandbox_mode="read-only"',
+    ...windowsCodexTextConfig,
   ]
   const env = native ? windowsCodexAuthEnvironment(home, process.env.SystemRoot)
     : { PATH: '/usr/bin:/bin', HOME: home, CODEX_HOME: home, TMPDIR: join(home, 'tmp') }
@@ -108,13 +87,11 @@ try {
   })
   client.notify('initialized')
   const result = await client.request('thread/start', {
-    cwd, modelProvider: 'fixture', model: 'gpt-5.4', ephemeral: true,
-    approvalPolicy: 'never', sandbox: 'read-only', environments: [],
+    ...windowsCodexTextThread(cwd), modelProvider: 'fixture', model: 'gpt-5.4',
   })
   assert.equal(typeof result?.thread?.id, 'string')
   await client.request('turn/start', {
-    threadId: result.thread.id, input: [{ type: 'text', text: 'Test message, no external context.' }],
-    environments: [], approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly', networkAccess: false },
+    ...windowsCodexTextTurn(result.thread.id, 'Test message, no external context.'),
   })
   const envelope = await Promise.race([captured, new Promise((_, reject) => {
     timeout = setTimeout(() => reject(new Error('No request reached the loopback fixture')), 15_000)

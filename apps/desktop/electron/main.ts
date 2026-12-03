@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { registerWindowsCodexAccountReview, windowsCodexAccountReviewAvailable } from './windows-codex-account-review.js'
+import { registerWindowsCodexAccountReview, windowsCodexAccountReviewAvailable, windowsCodexTextReviewAvailable } from './windows-codex-account-review.js'
 import { parseWindowsDaemonReady } from './daemon-transport.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { registerProjectHandlers } from './project-registry.js'
@@ -737,7 +737,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
-      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false, windowsCodexAccountReview: Boolean(stopWindowsCodexReview) } : {}),
+      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false, windowsCodexAccountReview: Boolean(stopWindowsCodexReview), windowsCodexTextReview: Boolean(stopWindowsCodexReview) && windowsCodexTextReviewAvailable() } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })

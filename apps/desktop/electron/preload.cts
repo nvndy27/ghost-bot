@@ -12,6 +12,7 @@ const bridge: GhostBotBridge = {
     return () => ipcRenderer.removeListener(channel, receive)
   },
   getAppInfo: () => ipcRenderer.invoke('ghost:app:info', {}),
+  windowsCodexTextReview: request => ipcRenderer.invoke('ghost:windows-codex-text-review', request),
   windowsCodexAccountReview: action => ipcRenderer.invoke('ghost:windows-codex-account-review', { action }),
   getDaemonHealth: () => ipcRenderer.invoke('ghost:daemon:health', {}),
   listProviders: () => ipcRenderer.invoke('ghost:providers:list', {}),

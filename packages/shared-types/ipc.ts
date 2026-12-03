@@ -230,6 +230,7 @@ export const AppInfoResponseSchema = z.object({
   projectRegistryAvailable: z.boolean().optional(),
   windowsOfflinePreview: z.boolean().optional(),
   windowsCodexAccountReview: z.boolean().optional(),
+  windowsCodexTextReview: z.boolean().optional(),
   systemTerminalAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })
@@ -239,6 +240,19 @@ export const WindowsCodexAccountStateSchema = z.strictObject({
   state: z.enum(['signed-out', 'awaiting-browser', 'chatgpt', 'unsupported-account', 'cancelled', 'unavailable']),
 })
 export type WindowsCodexAccountState = z.infer<typeof WindowsCodexAccountStateSchema>
+
+export const WindowsCodexTextRequestSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('send'), text: z.string().trim().min(1).max(1500).refine(text => !/\p{Cc}/u.test(text.replace(/[\t\n\r]/g, ''))) }),
+  z.strictObject({ action: z.literal('cancel') }),
+])
+export type WindowsCodexTextRequest = z.infer<typeof WindowsCodexTextRequestSchema>
+export const WindowsCodexTextResultSchema = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('reply'), text: z.string().min(1).max(16 * 1024) }),
+  z.strictObject({ state: z.literal('cancelled') }),
+  z.strictObject({ state: z.literal('signed-out') }),
+  z.strictObject({ state: z.literal('unavailable') }),
+])
+export type WindowsCodexTextResult = z.infer<typeof WindowsCodexTextResultSchema>
 
 export type AppInfoResponse = z.infer<typeof AppInfoResponseSchema>
 
@@ -2589,6 +2603,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   windowsCodexAccountReview(action: WindowsCodexAccountAction): Promise<WindowsCodexAccountState>
+  windowsCodexTextReview(request: WindowsCodexTextRequest): Promise<WindowsCodexTextResult>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
   listBots(): Promise<BotsListResponse>

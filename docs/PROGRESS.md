@@ -582,3 +582,5 @@ The UI audit reproduced the Chat context Browser address field collapsing at 960
 
 - Signed-out and native-dialog cancellation passed in [packaged Windows Settings CI](https://github.com/nvndy27/ghost-bot/actions/runs/47142665237) for draft #124 at `bf272344e6c0e7dc99274758a16b33f58f31cf8c`. No installer was published.
 - A new signed-out loopback fixture tests the tool inventory and user-text envelope with an empty environment. Local diagnostic passed on Linux Codex `0.172.0-alpha.2`; Windows CI must independently test the pinned `0.172.0` x64 executable. The fixture cannot log in, return a model response, or exercise an app user account.
+
+- Windows text review (#122): #125 passed the exact hosted Windows zero-tool envelope test (47144776680). The next draft adds a separately gated one-message review from Settings, with native consent, cancellation and no workspace tools. See [Windows review acceptance](WINDOWS_CODEX_TEXT_REVIEW.md); there is no signed-in test or new installer yet.

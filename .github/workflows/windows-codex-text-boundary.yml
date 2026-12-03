@@ -1,10 +1,10 @@
 name: Windows Codex text boundary
 on:
   pull_request:
-    branches: [feat/122-windows-codex-settings, main]
+    branches: [feat/122-windows-codex-settings, test/122-windows-codex-text-boundary, main]
     paths:
       - '.github/workflows/windows-codex-text-boundary.yml'
-      - 'packages/runtime-adapters/codex/windows-codex-auth.ts'
+      - 'packages/runtime-adapters/codex/windows-codex-*.ts'
       - 'packages/runtime-adapters/json-rpc-client.ts'
       - 'scripts/verify-windows-codex-text-boundary.mjs'
   workflow_dispatch:
