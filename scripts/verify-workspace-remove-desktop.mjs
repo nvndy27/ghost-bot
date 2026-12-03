@@ -71,6 +71,7 @@ try {
   git('init', '-q', '-b', 'main')
   await start(false)
   await button('Register project').click()
+  await page.getByRole('tab', { name: 'Details', exact: true }).click()
   await button('Remove project').waitFor()
   const first = (await projects()).projects[0].projectId
   await button('Add workspace').click()
@@ -81,9 +82,10 @@ try {
   await button('Workspace 2').waitFor()
   await page.reload()
   await button('Workspace 2').waitFor()
+  await page.getByRole('tab', { name: 'Details', exact: true }).click()
   await foreground()
   await button('Remove project').click()
-  await page.waitForFunction(() => !document.querySelector('.wt-project-actions button')?.disabled)
+  await page.waitForFunction(() => [...document.querySelectorAll('.wt-project-detail-actions button')].some(node => node.textContent === 'Remove project' && !node.disabled))
   assert.equal((await projects()).projects[0].projectId, first)
   let decision = await app.evaluate(() => globalThis.removalDialog)
   assert.match(decision.detail, /Git worktrees, chat history/)
@@ -133,6 +135,7 @@ try {
   const marker = await readFile(join(registered.path, '.git', 'HEAD'), 'utf8')
   await foreground()
   await app.evaluate(() => { globalThis.allowRemoval = true })
+  await page.getByRole('tab', { name: 'Details', exact: true }).click()
   await button('Remove project').click()
   await page.getByRole('heading', { name: 'checkout-b', exact: true }).waitFor().catch(async error => {
     console.error(await page.locator('.wt-notice').allTextContents(), await projects(), await sessions())

@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, FileText, Folder, RefreshCw, Save } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw, Save } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { retryInspection } from './projectRegistryEvents.ts'
+import './project-files-layout.css'
 
 type Listing = Awaited<ReturnType<NonNullable<GhostBotBridge['listProjectFiles']>>>
 type Document = Awaited<ReturnType<NonNullable<GhostBotBridge['readProjectFile']>>>
-type Selection = { directory: string; file?: string }
 type Draft = { original: Document; text: string }
 type Load<T> = { key: string; value?: T; error?: boolean }
-const rootDirectory: Selection = { directory: '' }
 
 function entryName(path: string) { return path.split('/').at(-1) ?? path }
-function parentDirectory(path: string) { return path.split('/').slice(0, -1).join('/') }
 function editorText(content: string) { return content.replace(/\r\n?/g, '\n') }
 function serializeText(text: string, original: string) {
   if (original.includes('\r\n') && !/[\r\n]/.test(original.replace(/\r\n/g, ''))) return text.replace(/\n/g, '\r\n')
@@ -20,18 +19,78 @@ function serializeText(text: string, original: string) {
   return text
 }
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }: {
+type TreeProps = {
+  list: NonNullable<GhostBotBridge['listProjectFiles']>
+  projectId: string
+  path: string
+  revision: number
+  selectedFile?: string
+  drafts: Record<string, Draft>
+  expanded: ReadonlySet<string>
+  toggle: (path: string) => void
+  openFile: (path: string, keyboard: boolean) => void
+}
+
+function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProps) {
+  const [listing, setListing] = useState<Load<Listing>>()
+  const [attempt, setAttempt] = useState(0)
+  const key = JSON.stringify([projectId, path, revision, attempt])
+  const current = listing?.key === key ? listing : undefined
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void retryInspection(() => list({ projectId, relativePath: path }), signal)
+      .then(value => { if (!signal.aborted) setListing({ key, value }) })
+      .catch(() => { if (!signal.aborted) setListing({ key, error: true }) })
+    return () => controller.abort()
+  }, [key, list, path, projectId])
+
+  if (!current) return <p className="wt-inline-file-note" role="status">Loading files…</p>
+  if (current.error) return <div className="wt-inline-file-note">
+    <p role="status">Could not list this folder.</p>
+    <button className="wt-action" type="button" onClick={() => setAttempt(value => value + 1)}>Retry folder</button>
+  </div>
+  return <>
+    {current.value?.entries.length ? <ul className="wt-folder-entries" aria-label={path ? 'Contents of ' + entryName(path) : 'Files and folders'}>
+      {current.value.entries.map(entry => {
+        const id = JSON.stringify([projectId, entry.relativePath])
+        const isDirectory = entry.kind === 'directory'
+        const open = isDirectory && rows.expanded.has(id)
+        return <li key={entry.relativePath}>
+          <button className="wt-inline-file-row" type="button" title={entry.relativePath}
+            aria-expanded={isDirectory ? open : undefined}
+            aria-current={!isDirectory && entry.relativePath === rows.selectedFile ? 'true' : undefined}
+            onClick={event => isDirectory ? rows.toggle(entry.relativePath) : rows.openFile(entry.relativePath, event.detail === 0)}>
+            {isDirectory ? <>
+              {open ? <ChevronDown size={11} aria-hidden="true" /> : <ChevronRight size={11} aria-hidden="true" />}
+              {open ? <FolderOpen size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
+            </> : <FileText size={14} aria-hidden="true" />}
+            <span>{entry.name}</span>{rows.drafts[id] && <small>Unsaved</small>}
+          </button>
+          {open && <DirectoryEntries list={list} projectId={projectId} path={entry.relativePath} revision={revision} {...rows} />}
+        </li>
+      })}
+    </ul> : <p className="wt-inline-file-note">No visible files in this folder.</p>}
+    {current.value?.truncated && <p className="wt-inline-file-note" role="status">Only the first supported entries are shown.</p>}
+  </>
+}
+
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, onOpenFile }: {
   bridge: GhostBotBridge
   project?: ProjectEntry
   visible: boolean
   reconnect?: () => void
   busy: boolean
+  explorerHost: HTMLElement | null
+  explorerVisible: boolean
+  editorVisible: boolean
+  onOpenFile: () => void
 }) {
   const projectId = project?.projectId
   const canRead = project?.availability === 'available' && Boolean(bridge.listProjectFiles && bridge.readProjectFile)
-  const [selections, setSelections] = useState<Record<string, Selection>>({})
+  const [files, setFiles] = useState<Record<string, string>>({})
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
-  const [listing, setListing] = useState<Load<Listing>>()
   const [document, setDocument] = useState<Load<Document>>()
   const [listRevision, setListRevision] = useState(0)
   const [fileRevision, setFileRevision] = useState(0)
@@ -41,12 +100,9 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }:
   const saveLock = useRef(false)
   const editor = useRef<HTMLTextAreaElement>(null)
   const keyboardTarget = useRef<string | undefined>(undefined)
-  const selection = (projectId && selections[projectId]) || rootDirectory
-  const { directory, file } = selection
+  const file = projectId ? files[projectId] : undefined
   const fileKey = JSON.stringify([projectId, file])
-  const listKey = JSON.stringify([projectId, directory, listRevision])
   const readKey = JSON.stringify([fileKey, fileRevision])
-  const currentList = listing?.key === listKey ? listing : undefined
   const currentFile = document?.key === readKey ? document : undefined
   const draft = drafts[fileKey]
   const original = draft?.original ?? currentFile?.value
@@ -55,41 +111,47 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }:
   const saving = savingFile === fileKey
 
   useEffect(() => {
-    const list = bridge.listProjectFiles
-    if (!visible || !canRead || !projectId || !list) return
-    const controller = new AbortController()
-    const { signal } = controller
-    void retryInspection(() => list({ projectId, relativePath: directory }), signal)
-      .then(value => { if (!signal.aborted) setListing({ key: listKey, value }) })
-      .catch(() => { if (!signal.aborted) setListing({ key: listKey, error: true }) })
-    return () => controller.abort()
-  }, [bridge, canRead, directory, listKey, projectId, visible])
-
-  useEffect(() => {
     const read = bridge.readProjectFile
-    if (!visible || !canRead || !projectId || !file || !read) return
+    if (!visible || !editorVisible || !canRead || !projectId || !file || !read) return
     const controller = new AbortController()
     const { signal } = controller
     void retryInspection(() => read({ projectId, relativePath: file }), signal)
       .then(value => { if (!signal.aborted) setDocument({ key: readKey, value }) })
       .catch(() => { if (!signal.aborted) setDocument({ key: readKey, error: true }) })
     return () => controller.abort()
-  }, [bridge, canRead, file, projectId, readKey, visible])
+  }, [bridge, canRead, editorVisible, file, projectId, readKey, visible])
 
   useEffect(() => {
     keyboardTarget.current = undefined
   }, [projectId, visible])
 
   useEffect(() => {
-    if (visible && original && keyboardTarget.current === fileKey) {
+    if (visible && editorVisible && original && keyboardTarget.current === fileKey) {
       keyboardTarget.current = undefined
       editor.current?.focus()
     }
-  }, [fileKey, original, visible])
+  }, [editorVisible, fileKey, original, visible])
 
-  function browse(next: Selection) {
+  function toggleDirectory(path: string) {
+    const key = JSON.stringify([projectId, path])
+    setExpanded(previous => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function openFile(path: string, keyboard: boolean) {
+    if (!projectId) return
+    keyboardTarget.current = keyboard ? JSON.stringify([projectId, path]) : undefined
+    if (keyboard && editorVisible && path === file && editor.current) {
+      keyboardTarget.current = undefined
+      editor.current.focus()
+    }
     setDiscardFile(undefined)
-    if (projectId) setSelections(all => ({ ...all, [projectId]: next }))
+    setFiles(all => ({ ...all, [projectId]: path }))
+    onOpenFile()
   }
 
   function clearDraft() {
@@ -116,7 +178,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }:
         setFeedback({ key: fileKey, message: 'Save cancelled. Your draft is still here.' })
         return
       }
-      setDocument({ key: readKey, value: { ...draft.original, content, revision: result.revision } })
+      setDocument({ key: JSON.stringify([fileKey, fileRevision + 1]), value: { ...draft.original, content, revision: result.revision } })
       clearDraft()
       setFileRevision(revision => revision + 1)
       setListRevision(revision => revision + 1)
@@ -143,62 +205,39 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }:
     setFeedback(undefined)
   }
 
-  return <section className="wt-project-files" onKeyDown={event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && file) {
-      event.preventDefault()
-      event.stopPropagation()
-      void saveFile()
-    }
-  }}>
-    <header className="wt-project-files-bar">
-      <div><h2>Project Files</h2><small title={project?.path}>{project?.name ?? 'No project selected'}</small></div>
-      <button className="wt-icon" type="button" aria-label="Reload files" title="Reload files" disabled={!canRead} onClick={() => setListRevision(value => value + 1)}>
-        <RefreshCw size={15} aria-hidden="true" />
-      </button>
-    </header>
-    {!project ? <p className="wt-project-files-note">Register or select a project to see its files.</p>
-      : project.availability !== 'available' ? <div className="wt-project-files-note">
-        <p>Ghost Terminal cannot currently verify this folder. {reconnect ? 'Reconnect it before opening files.' : 'Check the folder location and try again.'}</p>
-        {reconnect && <button className="wt-action" type="button" disabled={busy} onClick={reconnect}>Reconnect project for files</button>}
+  const explorer = visible && explorerVisible && explorerHost && project && createPortal(
+    <section className="wt-inline-file-explorer" aria-label="Project file explorer">
+      <div className="wt-inline-file-header">
+        <h2>Project Files</h2>
+        <button className="wt-icon" type="button" aria-label="Reload files" title="Reload files" disabled={!canRead}
+          onClick={() => setListRevision(value => value + 1)}><RefreshCw size={13} aria-hidden="true" /></button>
       </div>
-      : !canRead ? <p className="wt-project-files-note">Project file browsing is unavailable in this build.</p>
-      : <div className="wt-project-files-body" data-has-file={Boolean(file)}>
-        <div className="wt-file-browser">
-          <div className="wt-file-directory">
-            <button className="wt-icon" type="button" aria-label="Parent folder" title="Parent folder" disabled={!directory}
-              onClick={() => browse({ directory: parentDirectory(directory), file })}>
-              <ArrowUp size={15} aria-hidden="true" />
-            </button>
-            <code title={directory || 'Project root'}>{directory || 'Project root'}</code>
-          </div>
-          <div className="wt-file-list">
-            {!currentList ? <p role="status">Loading files…</p>
-              : currentList.error ? <p role="status">Could not list this folder. Go up a level or reload files.</p>
-              : currentList.value?.entries.length ? <ul aria-label="Files and folders">
-                {currentList.value.entries.map(entry => {
-                  const entryDraft = drafts[JSON.stringify([projectId, entry.relativePath])]
-                  return <li key={entry.relativePath}><button type="button" title={entry.relativePath}
-                    aria-current={entry.relativePath === file ? 'true' : undefined}
-                    onClick={event => {
-                      keyboardTarget.current = undefined
-                      if (entry.kind === 'directory') browse({ directory: entry.relativePath, file })
-                      else {
-                        if (event.detail === 0) {
-                          if (entry.relativePath === file && editor.current) editor.current.focus()
-                          else keyboardTarget.current = JSON.stringify([projectId, entry.relativePath])
-                        }
-                        browse({ directory, file: entry.relativePath })
-                      }
-                    }}>
-                    {entry.kind === 'directory' ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-                    <span>{entry.name}</span>{entryDraft && <small>Unsaved</small>}
-                  </button></li>
-                })}
-              </ul> : <p>No visible files in this folder.</p>}
-            {currentList?.value?.truncated && <p role="status">Only the first supported entries are shown.</p>}
-          </div>
+      {project.availability !== 'available' ? <div className="wt-inline-file-note">
+        <p>This folder cannot be verified.</p>
+        {reconnect && <button className="wt-action" type="button" disabled={busy} onClick={reconnect}>Reconnect project for files</button>}
+      </div> : canRead && bridge.listProjectFiles
+        ? <DirectoryEntries key={project.projectId} list={bridge.listProjectFiles} projectId={project.projectId} path=""
+          revision={listRevision} selectedFile={file} drafts={drafts} expanded={expanded} toggle={toggleDirectory} openFile={openFile} />
+        : <p className="wt-inline-file-note">Project file browsing is unavailable in this build.</p>}
+    </section>, explorerHost,
+  )
+
+  return <>
+    {explorer}
+    <div className="wt-project-files wt-center-file-editor" hidden={!editorVisible} onKeyDown={event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && file) {
+        event.preventDefault()
+        event.stopPropagation()
+        void saveFile()
+      }
+    }}>
+      {!project ? <p className="wt-project-files-note">Register or select a project to see its files.</p>
+        : project.availability !== 'available' ? <div className="wt-project-files-note">
+          <p>Ghost Terminal cannot currently verify this folder. {reconnect ? 'Reconnect it before opening files.' : 'Check the folder location and try again.'}</p>
+          {reconnect && <button className="wt-action" type="button" disabled={busy} onClick={reconnect}>Reconnect folder to edit</button>}
         </div>
-        {file && <section className="wt-file-editor" aria-label="File editor">
+        : !canRead ? <p className="wt-project-files-note">Project file editing is unavailable in this build.</p>
+        : file ? <section className="wt-file-editor" aria-label="File editor">
           <header>
             <strong title={file}>{entryName(file)}</strong>
             {draft ? <small>Unsaved</small> : original && !editable ? <small>Read only</small> : null}
@@ -227,8 +266,12 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy }:
                 setFeedback(undefined)
               }} />}
           {feedback?.key === fileKey && <p className="wt-file-feedback" role="status">{feedback.message}</p>}
-        </section>}
-        {!file && <p className="wt-project-files-note">Select a text file to open it. Changes stay local and save only after you approve.</p>}
-      </div>}
-  </section>
+        </section>
+        : <div className="wt-center-file-empty">
+          <FileText size={24} aria-hidden="true" />
+          <h2>No file open</h2>
+          <p>Choose a text file in the project explorer. Edits are saved only after you approve.</p>
+        </div>}
+    </div>
+  </>
 }

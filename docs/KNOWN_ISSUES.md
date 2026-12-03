@@ -110,3 +110,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly. Reading and human-confirmed saves stay independent of the blocked real embedded shell.
 
 - **#81 large Git repositories:** a limited worktree list is not an invalid Git layout. Register a missing checkout directly if necessary. The actual Ghost Bot checkout still exceeds the 48 MiB working-changes snapshot budget; the separate read-only Commit history works within its higher metadata-only budget. File browsing and editing are independent of Git inspection.
+
+- **#83 layout is not an activation:** real-project embedded shells are still pending the independent installed-Fedora acceptance. The Changes budget from #81 remains, while Commit history is available for the tested checkout.

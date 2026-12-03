@@ -1,6 +1,6 @@
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -25,8 +25,18 @@ import kimi from './runtime/kimi.svg'
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
 const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
-const tabs = ['Terminal', 'Overview', 'Changes', 'Output', 'Agents'] as const
-type Tab = typeof tabs[number]
+const inspectorTabs = ['Changes', 'Output', 'Runtimes', 'Details'] as const
+type InspectorTab = typeof inspectorTabs[number]
+const centerTabs = ['Terminal', 'Editor'] as const
+type CenterTab = typeof centerTabs[number]
+
+function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: readonly T[], selected: T, prefix: string, select: (item: T) => void) {
+  const index = items.indexOf(selected)
+  const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1)
+    : event.key === 'ArrowRight' ? items[(index + 1) % items.length]
+    : event.key === 'ArrowLeft' ? items[(index + items.length - 1) % items.length] : undefined
+  if (next) { event.preventDefault(); select(next); document.getElementById(prefix + next)?.focus() }
+}
 const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
 }
@@ -51,38 +61,6 @@ export function PixelGhost() {
   </svg>
 }
 
-function RuntimePicker({ bridge }: { bridge: GhostBotBridge }) {
-  const [catalog, setCatalog] = useState<WorkspaceRuntimeCatalog>()
-  const [failed, setFailed] = useState(false)
-  const [selection, setSelection] = useState('codex')
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    let active = true
-    setFailed(false)
-    void bridge.listWorkspaceRuntimes().then(result => { if (active) setCatalog(result) })
-      .catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
-  }, [bridge, open])
-  const selected = catalog?.find(item => item.id === selection)
-  return <div className="wt-runtime" onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}>
-    <button aria-expanded={open} onClick={() => setOpen(value => !value)}>Runtimes <ChevronDown size={13} /></button>
-    {open && <section className="wt-runtime-card" aria-label="Runtime capabilities">
-      {failed ? <p role="status">Runtime discovery unavailable.</p> : !catalog ? <p role="status">Checking system locations…</p> : <>
-        <label>Runtime <select value={selection} onChange={event => setSelection(event.currentTarget.value)}>
-          {catalog.map(runtime => <option key={runtime.id} value={runtime.id}>{runtime.name}</option>)}
-        </select></label>
-        {selected && <><h2>{marks[selected.id] && <img alt="" src={marks[selected.id]} />} {selected.name}</h2>
-          <dl><dt>Installation</dt><dd>{installation[selected.installation]}</dd>
-            <dt>Version</dt><dd>Unknown</dd><dt>Authentication</dt><dd>Unverified</dd>
-            <dt>Models</dt><dd>{selected.models}</dd><dt>Usage</dt><dd>Unknown</dd>
-            <dt>Interactive</dt><dd>{selected.interactive}</dd><dt>Structured</dt><dd>{selected.structured}</dd></dl>
-          <p>Login and verification are unavailable here.</p></>}
-      </>}
-    </section>}
-  </div>
-}
-
 function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   const [catalog, setCatalog] = useState<WorkspaceRuntimeCatalog>()
   const [failed, setFailed] = useState(false)
@@ -97,10 +75,10 @@ function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   if (failed) return <p role="status">Coding agent discovery unavailable.</p>
   if (!catalog) return <p role="status">Checking system locations…</p>
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10, marginTop: 10 }}>
+    <div className="wt-runtime-list" aria-label="Runtime capabilities">
       {catalog.map(runtime => (
-        <div key={runtime.id} style={{ border: '1px solid var(--wt-line)', borderRadius: 7, padding: 12, background: 'var(--wt-surface)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <div key={runtime.id} className="wt-runtime-item">
+          <div className="wt-runtime-item-name">
             {marks[runtime.id] && <img alt="" src={marks[runtime.id]} width={18} height={18} />}
             <strong>{runtime.name}</strong>
           </div>
@@ -133,11 +111,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [projectId, setProjectId] = useState<string | null>(null)
   const [inventory, setInventory] = useState<{ projectId: string; value?: WorktreeInventory }>()
   const [bots, setBots] = useState<BotRecord[]>([])
-  const [filesPanelOpen, setFilesPanelOpen] = useState(true)
-  const [filesPanelWidth, setFilesPanelWidth] = useState(360)
+  const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [inspectorWidth, setInspectorWidth] = useState(326)
+  const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
   const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
-  const [tab, setTab] = useState<Tab>('Terminal')
+  const [centerTab, setCenterTab] = useState<CenterTab>('Terminal')
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
   const [systemTerminalAvailable, setSystemTerminalAvailable] = useState(false)
   useEffect(() => {
@@ -178,7 +158,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     projectLayouts.find(item => item.id === defaultWorkspace)
   const tree = workspace?.tree ?? null
   const activeWorkspaceId = workspace?.id ?? defaultWorkspace
-  const showing = visible && tab === 'Terminal'
+  const showing = visible && centerTab === 'Terminal'
   const maximized = maximize && panes(tree).some(pane => pane.id === maximize) ? maximize : undefined
   const layout = geometry(maximized ? leaf(maximized) : tree, dimensions.width, dimensions.height)
   const focusedTerminal = sessions.find(item => item.id === focus && layout.leaves.has(item.id))
@@ -364,7 +344,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       update(current => current && from && edge
         ? withLeaf(current, from, leaf(session.id), edge, next)
         : arrange([...panes(current), leaf(session.id)], () => ids.shift()!))
-      setTab('Terminal')
+      setCenterTab('Terminal')
       setFocus(session.id)
       setMaximize(undefined)
     })
@@ -394,7 +374,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     while (titles.has('Workspace ' + suffix)) suffix++
     setLayouts(current => [...current, { id, projectId, title: 'Workspace ' + suffix, tree: null }])
     setWorkspaceId(id)
-    setTab('Terminal')
+    setCenterTab('Terminal')
     setMaximize(undefined)
   }
 
@@ -427,7 +407,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       setInventory(undefined)
       setWorkspaceId(defaultWorkspace)
       setMaximize(undefined)
-      setTab('Terminal')
+      setCenterTab('Terminal')
       setMessage('Project removed from Ghost. Your files and chat history were kept.')
       window.dispatchEvent(new Event(projectsChanged))
     })
@@ -450,7 +430,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setWorkspaceId(defaultWorkspace)
     setMaximize(undefined)
     setExpanded(true)
-    setTab('Terminal')
+    setCenterTab('Terminal')
     window.dispatchEvent(new Event(projectsChanged))
   })
   const repairProject = () => {
@@ -483,15 +463,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const terminalTitle = !project ? registerTitle
     : !available ? directoryLabel[project.availability]
     : terminal ? 'No open terminals'
-    : canOpenSystemTerminal ? 'Open a shell in this folder' : 'Embedded terminal unavailable'
+    : 'Embedded terminal unavailable'
   const terminalDescription = !project ? registerDescription
     : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
     : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
     : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
     : terminal && !trusted ? 'Authorize this folder for manual commands. This does not grant permission to Ghost Chat.'
     : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
-    : canOpenSystemTerminal ? 'Commands run in a separate terminal window. Embedded panes and splits are not enabled in this build.'
-    : 'This build cannot start an embedded shell for your project.'
+    : 'This build cannot start a shell inside Ghost Bot for this project.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
@@ -508,19 +487,24 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <Folder size={15} /><span>{item.name}<small>{directoryLabel[item.availability]}</small></span>
             </button>
-            {active && expanded && projectInventory?.kind === 'git' && projectInventory.incomplete &&
-              <small className="wt-project-note" title="Registered worktrees found during the scan are shown first.">Showing a limited worktree list</small>}
-            {active && expanded && projectInventory?.kind === 'git' && projectInventory.worktrees.map(entry =>
-              <button className="wt-worktree" key={entry.worktreeId} title={entry.path}
-                aria-label={sidebarCollapsed ? (entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree') : undefined}
-                aria-current={entry.worktreeId === projectInventory.worktreeId ? 'true' : undefined}
-                onClick={() => {
-                  if (entry.projectId) select(entry.projectId)
-                  else setMessage('Register this worktree through the native project chooser first.')
-                }}>
-                <GitBranch size={15} /><span>{entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree'}
-                  <small>{entry.detached ? 'Detached HEAD' : entry.branch ?? 'Worktree'}{!entry.projectId ? ' · Not registered' : ''}{entry.locked ? ' · Locked' : ''}</small></span>
-              </button>)}
+            {active && expanded && !sidebarCollapsed && <div className="wt-project-sections">
+              <div ref={setExplorerHost} className="wt-explorer-host" />
+              {projectInventory?.kind === 'git' && <details className="wt-project-worktrees" key={projectId}>
+                <summary>Worktrees <span>{projectInventory.incomplete ? 'Limited' : projectInventory.worktrees.length}</span></summary>
+                {projectInventory.incomplete && <small className="wt-project-note">Showing a limited worktree list</small>}
+                {projectInventory.worktrees.map(entry =>
+                  <button className="wt-worktree" key={entry.worktreeId} title={entry.path}
+                    aria-current={entry.worktreeId === projectInventory.worktreeId ? 'true' : undefined}
+                    onClick={() => {
+                      if (entry.projectId) select(entry.projectId)
+                      else setMessage('Register this worktree through the native project chooser first.')
+                    }}>
+                    <GitBranch size={15} /><span>{entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree'}
+                      <small>{entry.detached ? 'Detached HEAD' : entry.branch ?? 'Worktree'}{!entry.projectId ? ' · Not registered' : ''}{entry.locked ? ' · Locked' : ''}</small></span>
+                  </button>)}
+
+              </details>}
+            </div>}
             {active && expanded && projectInventory?.kind === 'non-git' && <small className="wt-project-note">Non-Git directory</small>}
             {active && expanded && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
           </div>
@@ -557,12 +541,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {project && <p title={project.path}>{project.path}</p>}
         </div>
         <div className="wt-project-actions">
-          {project && <button className="wt-action" disabled={busy} onClick={removeProject}>Remove project</button>}
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
-          {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal} title="Open a separate window in your system terminal">
-            <ArrowUpRight size={15} aria-hidden="true" /> System Terminal
-          </button>}
           {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
           </button>}
@@ -573,7 +553,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {project && [{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
             <div key={item.id} className="wt-workspace-tab">
               <button aria-pressed={activeWorkspaceId === item.id} onClick={() => {
-                setWorkspaceId(item.id); setTab('Terminal'); setMaximize(undefined)
+                setWorkspaceId(item.id); setCenterTab('Terminal'); setMaximize(undefined)
               }}>{item.title}</button>
               {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
                 aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
@@ -583,38 +563,23 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </div>)}
           {project && <button className="wt-icon" disabled={busy || !restored} aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
         </div>
-        <RuntimePicker bridge={bridge} />
-        <button
-          type="button"
-          className="wt-icon"
-          aria-label="Toggle files and editor panel"
-          title="Toggle files & editor panel"
-          aria-pressed={filesPanelOpen}
-          aria-controls="wt-project-files"
-          onClick={() => setFilesPanelOpen(value => !value)}
-        >
-          <Files size={15} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="wt-tabs">
-        <nav className="wt-tab-list" role="tablist" aria-label="Workspace panels" onKeyDown={event => {
-          const index = tabs.indexOf(tab)
-          const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1]
-            : event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length]
-            : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : null
-          if (next) { event.preventDefault(); setTab(next); document.getElementById('wt-tab-' + next)?.focus() }
-        }}>
-          {tabs.map(item => <button key={item} id={'wt-tab-' + item} role="tab" aria-selected={item === tab}
-            aria-controls="wt-active-panel" tabIndex={item === tab ? 0 : -1} onClick={() => setTab(item)}>{item}</button>)}
-        </nav>
-        {project && <button className="wt-trust" onClick={openProjectSettings} title="Manage manual terminal trust">
-          <ShieldCheck size={14} aria-hidden="true" /> {project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}
-        </button>}
+        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
+          title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
+          onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
       </div>
       {message && <div className="wt-notice" role="status">{message}</div>}
-      <div id="wt-active-panel" className="wt-content wt-content--split" role="tabpanel" aria-labelledby={'wt-tab-' + tab}>
-        <div className="wt-content-primary">
-          <div className="wt-viewport" ref={area} hidden={tab !== 'Terminal'}>
+      <div className="wt-content wt-content--split">
+        <div className="wt-content-primary wt-center">
+          <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
+            onKeyDown={event => moveTab(event, centerTabs, centerTab, 'wt-center-tab-', setCenterTab)}>
+            {centerTabs.map(item => <button key={item} id={'wt-center-tab-' + item} role="tab"
+              aria-selected={item === centerTab} aria-controls={'wt-center-panel-' + item}
+              tabIndex={item === centerTab ? 0 : -1} onClick={() => setCenterTab(item)}>
+              {item === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />} {item}
+            </button>)}
+          </nav>
+          <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
+          <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty">
             <div className="wt-empty-card">
               <div className="wt-empty-icon" data-warning={Boolean(project && !available)}>
@@ -629,11 +594,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
                   : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openProjectSettings}>Review workspace trust</button>
                   : terminal && canCreate ? <button className="wt-action wt-action-primary" onClick={() => create()}>Start embedded shell</button>
-                  : canOpenSystemTerminal ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open System Terminal</button> : null}
-                {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview &&
-                  <button type="button" className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>}
+                  : canOpenSystemTerminal ? <button className="wt-action" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button> : null}
               </div>
-              {!terminal && terminalPreviewAvailable && <small>Preview opens separately with a test folder, not your project files.</small>}
+              {!terminal && canOpenSystemTerminal && <small>Opens a separate system window. Files and Git are available here.</small>}
             </div>
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
@@ -656,23 +619,72 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(divider, event)
               }} onKeyDown={event => resize(divider, event)} />)}
           </div>}
+          </div>
+          </section>
+          <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" role="tabpanel" aria-labelledby="wt-center-tab-Editor" hidden={centerTab !== 'Editor'}>
+            <ProjectFilesPanel bridge={bridge} project={project} visible={visible} explorerHost={explorerHost}
+              explorerVisible={Boolean(expanded && !sidebarCollapsed)} editorVisible={centerTab === 'Editor'}
+              onOpenFile={() => setCenterTab('Editor')} reconnect={canRepair ? repairProject : undefined} busy={busy} />
+          </section>
         </div>
-        {tab !== 'Terminal' && <section className="wt-panel">
+        {inspectorOpen && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"
+          aria-label="Resize worktree inspector" tabIndex={0}
+          onPointerDown={event => {
+            event.preventDefault()
+            if (event.button !== 0) return
+            const startingX = event.clientX
+            const startingWidth = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? inspectorWidth
+            const handle = event.currentTarget
+            const move = (next: globalThis.PointerEvent) => setInspectorWidth(Math.min(580, Math.max(248, startingWidth + startingX - next.clientX)))
+            const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('lostpointercapture', stop) }
+            handle.setPointerCapture(event.pointerId)
+            handle.addEventListener('pointermove', move)
+            handle.addEventListener('lostpointercapture', stop)
+          }}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            setInspectorWidth(width => Math.min(580, Math.max(248, width + (event.key === 'ArrowLeft' ? 16 : -16))))
+          }} />}
+        <aside className="wt-inspector" id="wt-inspector" style={{ width: inspectorWidth }} hidden={!inspectorOpen} aria-label="Worktree inspector">
+          <header className="wt-inspector-bar"><strong>Worktree</strong>
+            {project && <button className="wt-trust" onClick={openProjectSettings} title="Manage manual terminal trust">
+              <ShieldCheck size={14} aria-hidden="true" /> {project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}
+            </button>}
+          </header>
+          <nav className="wt-tab-list wt-inspector-tabs" role="tablist" aria-label="Worktree tools"
+            onKeyDown={event => moveTab(event, inspectorTabs, inspectorTab, 'wt-inspector-tab-', setInspectorTab)}>
+            {inspectorTabs.map(item => <button key={item} id={'wt-inspector-tab-' + item} role="tab"
+              aria-selected={item === inspectorTab} aria-controls="wt-inspector-panel"
+              tabIndex={item === inspectorTab ? 0 : -1} onClick={() => setInspectorTab(item)}>{item}</button>)}
+          </nav>
+          <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
+            aria-labelledby={'wt-inspector-tab-' + inspectorTab}>
           <div className="wt-panel-heading">
             <span className="wt-eyebrow">Workspace</span>
-            <h2>{tab === 'Agents' ? 'Installed runtimes' : tab === 'Changes' ? 'Git changes & history' : tab}</h2>
-            <p>{tab === 'Changes' ? 'Inspect the selected worktree without modifying the repository.'
-              : tab === 'Agents' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
-              : tab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
+            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes & history' : inspectorTab}</h2>
+            <p>{inspectorTab === 'Changes' ? 'Inspect the selected worktree without modifying the repository.'
+              : inspectorTab === 'Runtimes' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
+              : inspectorTab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
               : 'Review the registered directory and its manual shell trust.'}</p>
           </div>
-          {tab === 'Overview' && (project ? <>
+          {inspectorTab === 'Details' && (project ? <>
             <dl><dt>Project</dt><dd>{project.name}</dd><dt>Directory</dt><dd>{project.path}</dd>
               <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
             <button disabled={busy} onClick={() => openSettings('security')}>Manage trust</button>
-            <button disabled={busy} onClick={removeProject}>Remove registration</button>
+            <div className="wt-project-detail-actions">
+              <button className="wt-action" disabled={busy} onClick={removeProject}>Remove project</button>
+              {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal}>
+                <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal
+              </button>}
+            </div>
+            {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
+              <summary>Developer tools</summary>
+              <p>Opens a separate test window, not this project.</p>
+              <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
+            </details>}
           </> : <p>Select a registered project.</p>)}
-          {tab === 'Changes' && (
+          {visible && inspectorOpen && inspectorTab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
@@ -682,7 +694,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
               : 'Select an available Git worktree.'}</p>
           )}
-          {tab === 'Output' && (
+          {visible && inspectorOpen && inspectorTab === 'Output' && (
             linkedBot ? (
               <WorkspaceOutputTab
                 contextKey={`bot:${linkedBot.id}`}
@@ -694,47 +706,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               <p>No linked bot for this folder. Set a Ghost Chat bot’s workspace to this directory to see its run output here.</p>
             )
           )}
-          {tab === 'Agents' && <AgentsPanel bridge={bridge} />}
-        </section>}
-        </div>
-        {filesPanelOpen && (
-          <div
-            className="wt-files-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize files panel"
-            tabIndex={0}
-            onPointerDown={(event) => {
-              event.preventDefault()
-              const startX = event.clientX
-              const startWidth = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? filesPanelWidth
-              const onMove = (ev: globalThis.PointerEvent) => {
-                const delta = startX - ev.clientX
-                setFilesPanelWidth(Math.min(720, Math.max(240, startWidth + delta)))
-              }
-              event.currentTarget.setPointerCapture(event.pointerId)
-              const target = event.currentTarget
-              const onEnd = () => {
-                target.removeEventListener('pointermove', onMove)
-                target.removeEventListener('lostpointercapture', onEnd)
-              }
-              target.addEventListener('pointermove', onMove)
-              target.addEventListener('lostpointercapture', onEnd)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft') {
-                event.preventDefault()
-                setFilesPanelWidth(w => Math.min(720, w + 16))
-              } else if (event.key === 'ArrowRight') {
-                event.preventDefault()
-                setFilesPanelWidth(w => Math.max(240, w - 16))
-              }
-            }}
-          />
-        )}
-        <aside id="wt-project-files" className="wt-files-panel" style={{ width: `${filesPanelWidth}px` }} aria-label="Files and editor" hidden={!filesPanelOpen}>
-          <ProjectFilesPanel bridge={bridge} project={project} visible={visible && filesPanelOpen}
-            reconnect={canRepair ? repairProject : undefined} busy={busy} />
+          {visible && inspectorOpen && inspectorTab === 'Runtimes' && <AgentsPanel bridge={bridge} />}
+          </section>
         </aside>
       </div>
     </main>
