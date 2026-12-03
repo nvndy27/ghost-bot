@@ -2561,7 +2561,7 @@ export type WorkspaceSaveFileIpcResponse = z.infer<typeof WorkspaceSaveFileIpcRe
 
 export const AntigravityStatusSchema = z.object({
   ready: z.boolean(), detail: z.string(), tier: z.string().nullable(),
-  models: z.array(z.object({ id: z.string(), label: z.string() })).max(1),
+  models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()).min(1), defaultEffort: z.string() })).max(1),
 })
 export type AntigravityStatusDto = z.infer<typeof AntigravityStatusSchema>
 

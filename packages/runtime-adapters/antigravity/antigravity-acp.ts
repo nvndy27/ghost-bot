@@ -24,7 +24,7 @@ export interface AntigravityStatus {
   ready: boolean
   detail: string
   tier: string | null
-  models: { id: string; label: string }[]
+  models: { id: string; label: string; efforts: string[]; defaultEffort: string }[]
 }
 
 const disconnected = (): AntigravityStatus => ({
@@ -44,23 +44,43 @@ class AntigravityGateError extends Error {}
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
-export function inspectAntigravitySession(value: unknown): { id: string; tier: string; model: { id: string; label: string } } {
+const validThoughtLevels = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
+
+function selectedOption(value: unknown, id: string): Record<string, unknown> {
+  const options = object(value).configOptions
+  return Array.isArray(options) ? options.map(object).find(o => o.id === id) ?? {} : {}
+}
+
+export function inspectAntigravitySession(value: unknown): { id: string; tier: string; model: AntigravityStatus['models'][number] } {
   const data = object(value)
   const tier = object(object(object(data._meta).antigravity).tier)
   if (typeof tier.id !== 'string' || !personalTier.test(tier.id)) {
     throw new AntigravityGateError('A personal Google AI Pro or Ultra plan was not verified. API key and enterprise fallback are disabled.')
   }
-  const models = object(data.models)
+  const modelOption = selectedOption(data, 'model')
+  const thought = selectedOption(data, 'thought_level')
+  const model = Array.isArray(modelOption.options)
+    ? modelOption.options.map(object).find(m => m.value === modelOption.currentValue)
+    : undefined
   const id = data.sessionId
-  const modelId = models.currentModelId
+  const modelId = model?.value
   if (typeof id !== 'string' || !id || id.length > 256 || typeof modelId !== 'string' ||
-      !/^gemini-[a-z0-9][a-z0-9.-]{0,95}$/.test(modelId) || !Array.isArray(models.availableModels)) {
+      !/^gemini-[a-z0-9][a-z0-9.-]{0,95}$/.test(modelId)) {
     throw new AntigravityGateError('Antigravity did not report a verified Gemini model.')
   }
-  const model = models.availableModels.map(object).find(m => m.modelId === modelId)
-  if (!model) throw new AntigravityGateError('The active Gemini model was not in the provider catalog.')
-  const safeLabel = typeof model.name === 'string' && /^[a-z0-9 ._-]{1,100}$/i.test(model.name) ? model.name : modelId
-  return { id, tier: tier.id.startsWith('g1-pro-') ? 'Google AI Pro' : 'Google AI Ultra', model: { id: modelId, label: safeLabel } }
+  const efforts = Array.isArray(thought.options) ? [...new Set(thought.options.map(object)
+    .map(o => o.value).filter((v): v is string => typeof v === 'string' && validThoughtLevels.has(v)))] : []
+  const defaultEffort = thought.currentValue
+  if (typeof defaultEffort !== 'string' || !efforts.includes(defaultEffort)) {
+    throw new AntigravityGateError('Antigravity did not report the current model’s thinking levels.')
+  }
+  const label = typeof model?.name === 'string' && /^[a-z0-9 ._()-]{1,100}$/i.test(model.name) ? model.name : modelId
+  return { id, tier: tier.id.startsWith('g1-pro-') ? 'Google AI Pro' : 'Google AI Ultra',
+    model: { id: modelId, label, efforts, defaultEffort } }
+}
+
+function matchesModel(requested: string, known: AntigravityStatus['models'][number]): boolean {
+  return requested === known.id || known.efforts.some(effort => requested === `${known.id}-${effort}`)
 }
 
 function isolatedEnv(root: string): NodeJS.ProcessEnv {
@@ -183,7 +203,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }
   async getAuthStatus(): Promise<AuthState> { return { status: this.status.ready ? 'connected' : 'disconnected', detail: this.status.detail } }
   async listModels(): Promise<ModelInfo[]> {
-    return this.status.models.map(model => ({ ...model, efforts: [], permissionModes: ['read-only'], supportsTools: false, supportsAttachments: false }))
+    return this.status.models.map(model => ({ ...model, permissionModes: ['read-only'], supportsTools: false, supportsAttachments: false }))
   }
   async capabilities() {
     return { streaming: false, cancellation: true, resume: false, approvals: false, usage: false, sandbox: true, models: await this.listModels() }
@@ -208,7 +228,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
 
   async createSession(config: SessionConfig): Promise<Session> {
     if (config.permission !== 'read-only' || !this.status.ready) throw new Error('Antigravity subscription text chat is not authorized.')
-    if (!this.status.models.some(m => m.id === config.modelId)) throw new Error('Select the Gemini model reported by Antigravity.')
+    const model = this.status.models.find(m => matchesModel(config.modelId, m))
+    if (!model) throw new Error('Select the Gemini model reported by Antigravity.')
+    if (config.effort && !model.efforts.includes(config.effort)) {
+      throw new Error('Select a thinking level supported by the connected Antigravity model.')
+    }
     const id = randomUUID()
     if (this.sessions.size >= 32) throw new Error('Antigravity session limit reached. Restart Ghost Bot before creating more conversations.')
     this.sessions.set(id, { config, history: (config.history ?? []).slice(-12) })
@@ -240,8 +264,20 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           abort.abort()
         } else answer += text
       }, () => { toolAttempt = true; abort.abort() })
-      if (lease.current.model.id !== state.config.modelId || lease.current.tier !== this.status.tier) {
+      if (!matchesModel(state.config.modelId, lease.current.model) || lease.current.tier !== this.status.tier) {
         throw new AntigravityGateError('The active subscription or model changed. Reconnect before sending another prompt.')
+      }
+      const chosenEffort = state.config.effort ?? lease.current.model.defaultEffort
+      if (!lease.current.model.efforts.includes(chosenEffort)) {
+        throw new AntigravityGateError('This thinking level is no longer offered. Reconnect and select an available level.')
+      }
+      const selection = await lease.rpc.request('session/set_config_option', {
+        sessionId: lease.current.id, configId: 'thought_level', value: chosenEffort,
+      }, { signal: abort.signal })
+      if (selectedOption(selection, 'thought_level').currentValue !== chosenEffort ||
+          selectedOption(selection, 'model').currentValue !== lease.current.model.id ||
+          selectedOption(selection, 'mode').currentValue !== 'plan') {
+        throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
       }
       const history: Turn[] = []
       let bytes = 0

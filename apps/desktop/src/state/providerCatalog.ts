@@ -1,3 +1,4 @@
+import { formatModelDisplayName } from './modelDisplayName.ts'
 import type {
   AntigravityStatusDto,
   ClaudeStatusDto,
@@ -17,6 +18,7 @@ export interface DiscoveredModelOption {
   id: string
   label: string
   efforts: string[]
+  defaultEffort?: string
   serviceTiers?: string[]
 }
 
@@ -87,6 +89,16 @@ export function resolveProviderEntry(
   runtimeSnapshot: RuntimeSnapshot | null,
   catalog: LiveProviderCatalog,
 ): ProviderLiveEntry {
+  const entry = resolveProviderEntryRaw(runtimeId, isMockMode, runtimeSnapshot, catalog)
+  return { ...entry, models: entry.models.map(m => ({ ...m, label: formatModelDisplayName(m.id, m.label) })) }
+}
+
+function resolveProviderEntryRaw(
+  runtimeId: string | undefined,
+  isMockMode: boolean,
+  runtimeSnapshot: RuntimeSnapshot | null,
+  catalog: LiveProviderCatalog,
+): ProviderLiveEntry {
   const effectiveRuntimeId = runtimeId ?? 'mock-offline'
   if (isMockMode || effectiveRuntimeId === 'mock-offline' || effectiveRuntimeId === 'mock') {
     return {
@@ -146,7 +158,7 @@ export function resolveProviderEntry(
         runtimeId: effectiveRuntimeId, label: 'Antigravity', ready: Boolean(s?.ready),
         statusText: s?.ready ? s.tier ?? 'Connected' : 'Connect in Settings',
         detail: s?.detail ?? 'Connect Antigravity in Settings → Accounts.',
-        models: (s?.models ?? []).map(m => ({ ...m, efforts: [] })),
+        models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
         allowedPermissions: ['read-only'],
       }
     }

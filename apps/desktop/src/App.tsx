@@ -1354,7 +1354,7 @@ export function App({
         ? activeBot.effort
         : nextEfforts.includes(activeBot.effort)
           ? activeBot.effort
-          : (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0])
+          : (modelMeta?.defaultEffort ?? (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0]))
     const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(activeBot.permission)
       ? activeBot.permission
       : (nextEntry.allowedPermissions[0] ?? 'read-only')
@@ -2714,6 +2714,7 @@ export function App({
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
         isMockMode={isMockMode}
         runtimeSnapshot={runtimeSnapshot}
+        providerCatalog={providerCatalog}
         canPickWorkspace={hasBridge}
         canImportSvg={true}
         onSaveCreate={handleCreateBot}

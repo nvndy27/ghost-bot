@@ -1,3 +1,4 @@
+import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
@@ -902,7 +903,7 @@ export function SettingsAccountsSection({
               filteredCodexModels.map((m) => (
                 <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                   <div>
-                    <div className="gb-row-title">{m.label}</div>
+                    <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
                     <div className="gb-row-desc">{m.id}</div>
                   </div>
                   <div className="gb-muted" style={{ fontSize: '12px', textAlign: 'right' }}>
@@ -922,7 +923,7 @@ export function SettingsAccountsSection({
                 {openClawStatus.models.slice(0, 20).map((m) => (
                   <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                     <div>
-                      <div className="gb-row-title">{m.label}</div>
+                      <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
                       <div className="gb-row-desc">{m.id}</div>
                     </div>
                     <div className="gb-muted" style={{ fontSize: '12px' }}>
@@ -957,7 +958,7 @@ export function SettingsAccountsSection({
                       <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                         <div>
                           <div className="gb-row-title">
-                            {m.label} {running && <span className="gb-status-pill gb-status-ok">running</span>}
+                            {formatModelDisplayName(m.id, m.label)} {running && <span className="gb-status-pill gb-status-ok">running</span>}
                           </div>
                           <div className="gb-row-desc">
                             {m.parameterSize ?? 'unknown params'} · {m.quantizationLevel ?? 'unknown'} ·{' '}

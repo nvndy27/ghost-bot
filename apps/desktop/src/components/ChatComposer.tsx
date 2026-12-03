@@ -102,11 +102,11 @@ function formatEffortLabel(effort: string): string {
     case 'low':
       return 'Low'
     case 'medium':
-      return 'Med'
+      return 'Medium'
     case 'high':
       return 'High'
     case 'xhigh':
-      return 'XHigh'
+      return 'Extra'
     case 'max':
       return 'Max'
     case 'ultra':
@@ -469,12 +469,16 @@ export function ChatComposer({
 
   const currentEffort = activeModel.efforts.includes(bot.effort)
     ? bot.effort
-    : (activeModel.efforts[0] ?? bot.effort)
+    : (matchedModel?.defaultEffort ?? activeModel.efforts[0] ?? bot.effort)
   const effortOptions: ComposerMenuOption[] = activeModel.efforts.map((eff) => ({
     value: eff,
     label: formatEffortLabel(eff),
+    ...(eff === matchedModel?.defaultEffort ? { detail: 'Provider default' } : {}),
   }))
 
+  const unsupportedPermission = bot.runtimeId === 'antigravity-acp'
+    ? 'This Antigravity preview accepts text only'
+    : 'Not enforced by this runtime'
   const permissionOptions: ComposerMenuOption[] = [
     {
       value: 'read-only',
@@ -484,18 +488,19 @@ export function ChatComposer({
     {
       value: 'ask-approval',
       label: 'Ask Approval',
+      detail: allowedPermissions.includes('ask-approval') ? 'Review tool actions' : unsupportedPermission,
       disabled: !allowedPermissions.includes('ask-approval'),
     },
     {
       value: 'workspace',
       label: 'Workspace Auto',
-      detail: 'Turbo',
+      detail: allowedPermissions.includes('workspace') ? 'Scoped to workspace' : unsupportedPermission,
       disabled: !allowedPermissions.includes('workspace'),
     },
     {
       value: 'full-access',
       label: 'Full Access',
-      detail: 'Policy Gated',
+      detail: 'Requires verified host access controls',
       disabled: true,
     },
   ]
@@ -793,7 +798,9 @@ export function ChatComposer({
             <div className="gb-composer-inline-controls">
               <ComposerMenuSelect
                 ariaLabel="Permission mode"
-                title="Local execution permission mode"
+                title={`Permission modes for ${providerEntry.label}`}
+                headerLabel="Permission mode"
+                searchable={false}
                 value={bot.permission}
                 displayLabel={formatPermissionLabel(bot.permission)}
                 options={permissionOptions}

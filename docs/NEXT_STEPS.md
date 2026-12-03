@@ -174,3 +174,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#4:** For Google, explicitly test one live text reply from the Ghost Chat composer with the connected Google AI subscription. Then qualify same-conversation recovery, sustained stream/cancel behavior, and independent containment review before widening the model/tool surface. Do not reuse Claude.ai OAuth credentials; keep Claude Code interactive and vendor-owned. See [subscription routes](PROVIDER_MATRIX.md#subscription-routes-reviewed-2026-12-03).
 
 - **Ghost Terminal v0.2:** Start with the disposable in-app PTY preview, keep canonical project/worktree trust and launch controls in Terminal, and use Chat only for planning, approvals and links. Do not enable real-project PTYs before independent acceptance. See [workspace boundaries](ROADMAP.md#v02--ghost-chat-and-ghost-terminal-separate-jobs-one-project).
+
+- **Antigravity permissions:** Qualify end-to-end permission mediation (forced tool approval, denial with no side effect, scoped workspace, cancellation, and revocation) before enabling Ask Approval or Workspace mode. Do not treat permission as a model selector preference.

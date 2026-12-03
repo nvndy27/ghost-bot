@@ -14,10 +14,16 @@ test('Only allowlisted personal tier and provider-discovered Gemini model qualif
   const session = {
     sessionId: 'my-session',
     _meta: { antigravity: { tier: { id: 'g1-pro-tier' } } },
-    models: { currentModelId: 'gemini-4-test', availableModels: [{ modelId: 'gemini-4-test', name: 'Gemini fixture' }] },
+    configOptions: [
+      { id: 'model', currentValue: 'gemini-4-test', options: [{ value: 'gemini-4-test', name: 'Gemini Fixture' }] },
+      { id: 'thought_level', currentValue: 'high', options: [{ value: 'low' }, { value: 'high' }, { value: 'nonsense' }] },
+    ],
   }
   assert.equal(inspectAntigravitySession(session).tier, 'Google AI Pro')
-  assert.throws(() => inspectAntigravitySession({ ...session, models: { currentModelId: 'claude-test', availableModels: [] } }), /Gemini/)
+  assert.deepEqual(inspectAntigravitySession(session).model, {
+    id: 'gemini-4-test', label: 'Gemini Fixture', efforts: ['low', 'high'], defaultEffort: 'high',
+  })
+  assert.throws(() => inspectAntigravitySession({ ...session, configOptions: [] }), /Gemini/)
 })
 
 test('Antigravity authorization is opt-in and read-only', () => {
@@ -46,6 +52,13 @@ assert.equal(process.env.GEMINI_API_KEY, undefined)
 const emit = x => console.log(JSON.stringify({jsonrpc:'2.0',...x}))
 const update = update => emit({method:'session/update', params:{sessionId:'fixture', update}})
 let waiting = null
+let effort = 'high'
+let mode = 'default'
+const opts = () => [
+  { id: 'model', currentValue: 'gemini-4-test', options: [{value: 'gemini-4-test', name: 'Gemini Test'}] },
+  { id: 'mode', currentValue: mode },
+  { id: 'thought_level', currentValue: effort, options: ['low','medium','high','xhigh'].map(value => ({value})) },
+]
 createInterface({ input: process.stdin }).on('line', line => {
   const msg = JSON.parse(line), p=msg.params
   const reply = result => emit({id:msg.id,result})
@@ -63,12 +76,16 @@ createInterface({ input: process.stdin }).on('line', line => {
     assert.deepEqual(p.mcpServers,[])
     assert.ok(p.cwd.endsWith('/empty-workspace'))
     reply({sessionId:'fixture',_meta:{antigravity:{tier:{id:'g1-pro-tier'}}},
-      models:{currentModelId:'gemini-4-test',availableModels:[{modelId:'gemini-4-test',name:'Gemini Test'}]}})
+      configOptions:opts()})
   } else if (msg.method === 'session/set_config_option') {
-    assert.equal(p.value,'plan')
-    reply({configOptions:[{id:'mode',currentValue:'plan'}]})
+    if (p.configId === 'mode') mode = p.value
+    if (p.configId === 'thought_level') effort = p.value
+    reply({configOptions:opts()})
   } else if (msg.method === 'session/prompt') {
     assert.equal(p.prompt.length, 1)
+    assert.equal(mode,'plan')
+    const latest = JSON.parse(p.prompt[0].text).latestUserMessage
+    assert.equal(effort, latest === 'fixture route' ? 'medium' : 'low')
     if (JSON.parse(p.prompt[0].text).latestUserMessage === 'try tool') {
       update({sessionUpdate:'tool_call',toolCallId:'fixture-tool'})
       return
@@ -82,7 +99,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   try {
     assert.equal((await adapter.connect()).ready, true)
     const session = await adapter.createSession({
-      accountId: 'fixture', agentId: 'fixture', modelId: 'gemini-4-test',
+      accountId: 'fixture', agentId: 'fixture', modelId: 'gemini-4-test-high', effort: 'low',
       workspace: '/not-forwarded', permission: 'read-only', instructions: '',
     })
     const events = await Array.fromAsync(adapter.run({ runId: 'one', session, text: 'say hello' }))

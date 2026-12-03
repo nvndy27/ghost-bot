@@ -46,6 +46,33 @@ try {
   assert.equal(api.billingMode, 'api-key')
   assert.equal(api.executionAuthorized, false)
 
+  if (metadataOnly) {
+    const bot = await win.evaluate(async workspacePath => {
+      const status = await window.ghostBot.getAntigravityStatus()
+      const profile = await window.ghostBot.createBot({
+        name: 'Antigravity composer smoke', instructions: '', runtimeId: 'antigravity-acp',
+        modelId: status.models[0].id, effort: status.models[0].defaultEffort, permission: 'read-only', workspacePath,
+        avatar: { kind: 'preset', shape: 'assistant', color: '#2563eb', eyes: 'classic', rotation: 0, animation: false },
+      })
+      await window.ghostBot.setActiveBot(profile.id)
+      return profile
+    }, root)
+    await win.reload()
+    await win.getByText('Antigravity composer smoke', { exact: true }).first().waitFor({ timeout: 15_000 })
+    const effort = win.getByRole('button', { name: 'Reasoning effort', exact: true })
+    await effort.click({ timeout: 15_000 })
+    await win.getByRole('option', { name: 'Low', exact: true }).click()
+    await win.waitForFunction(async id => {
+      const bots = await window.ghostBot.listBots()
+      return bots.bots.find(b => b.id === id)?.effort === 'low'
+    }, bot.id, { timeout: 7_000 })
+    assert.match(await win.getByRole('button', { name: 'Model', exact: true }).textContent(), /Gemini 4 Hydrogen/)
+    await win.getByRole('button', { name: 'Permission mode', exact: true }).click()
+    assert.equal(await win.getByRole('option', { name: /Ask Approval/ }).isDisabled(), true)
+    assert.equal(await win.getByRole('option', { name: /Read Only/ }).isEnabled(), true)
+    console.log('ANTIGRAVITY_COMPOSER_EFFORT_PASSED_WITHOUT_PROMPT')
+  }
+
   console.log('SUBSCRIPTION_ROUTES_DESKTOP_PASSED')
 } finally {
   await app?.close()
