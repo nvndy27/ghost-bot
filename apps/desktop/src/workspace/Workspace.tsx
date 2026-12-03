@@ -96,7 +96,7 @@ function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   )
 }
 
-export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange }: {
+export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, windowsOfflinePreview = false }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   terminal?: WorkspaceTerminalBridge
@@ -105,6 +105,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   openSettings: (section: WorkspaceSettingsSection) => void
   openChatPanel?: (panel: unknown) => void
   onTerminalSessionsChange?: (sessions: TerminalSession[]) => void
+  windowsOfflinePreview?: boolean
 }) {
   const [projects, setProjects] = useState<ProjectEntry[]>()
   const [registryError, setRegistryError] = useState(false)
@@ -475,8 +476,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (result === 'started') announce('Opening the disposable terminal preview…')
     if (result === 'already-open') announce('The disposable terminal preview is already open.')
   })
-  const registerTitle = registryError ? 'Project registry unavailable' : projects ? 'Open a local project' : 'Loading local projects…'
-  const registerDescription = registryError ? 'Retry loading your registered folders.' : projects
+  const registerTitle = windowsOfflinePreview ? 'Windows offline preview' : registryError ? 'Project registry unavailable' : projects ? 'Open a local project' : 'Loading local projects…'
+  const registerDescription = windowsOfflinePreview ? 'Project folders, Git inspection and terminal shells are unavailable. Use the Browser tab to preview a page.' : registryError ? 'Retry loading your registered folders.' : projects
     ? 'Register a folder to browse its worktrees, inspect Git history, and use local shells.'
     : 'Checking your local project registry.'
   const terminalTitle = !project ? registerTitle
@@ -492,8 +493,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     : 'This build cannot start a shell inside Ghost Bot for this project.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
-      <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
-        <Plus size={16} /></button></header>
+      <header><strong>Projects</strong>{!windowsOfflinePreview && <button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
+        <Plus size={16} /></button>}</header>
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
       <div className="wt-projects">
@@ -529,7 +530,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>
         })}
         {!projects && <p>{registryError ? 'Registry unavailable.' : 'Loading projects…'}</p>}
-        {projects?.length === 0 && <p>No projects registered.</p>}
+        {projects?.length === 0 && <p>{windowsOfflinePreview ? 'Project folders unavailable in this preview.' : 'No projects registered.'}</p>}
         {Boolean(projects?.length) && !visibleProjects?.length && <p>No matching projects.</p>}
       </div>
       {window.ghostActivityDemo && <Suspense fallback={null}>
@@ -572,7 +573,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         </div>
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
-          {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
+          {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
           {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
           </button>}
@@ -602,7 +603,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               <h2>{terminalTitle}</h2>
               <p>{terminalDescription}</p>
               <div className="wt-empty-actions">
-                {!project && registryError
+                {windowsOfflinePreview ? null : !project && registryError
                   ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
                   : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
                   : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>

@@ -16,6 +16,11 @@ const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
 const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
 const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
 const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
+if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMode !== 'mock' ||
+    !/^[a-f0-9]{64}$/.test(authToken) || terminalFixtureRoot || cliFixture || activityDemo ||
+    antigravityCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
+  throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
+}
 const approvedNativeShells = workspaceTerminalRoot ? readNativeTerminalApproval() : null
 if (workspaceTerminalRoot && (!approvedNativeShells || !socketPath || portEnv !== undefined || runtimeMode !== 'mock' ||
     terminalFixtureRoot || cliFixture || activityDemo || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {

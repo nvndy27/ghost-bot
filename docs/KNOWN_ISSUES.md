@@ -1,3 +1,7 @@
+## Windows x64 offline preview (#96)
+
+The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
+
 ## Ghost Terminal Browser (#87)
 
 - Browser sessions are ephemeral and shared between Ghost Chat and Ghost Terminal in the same app window. They are not a persistent system browser profile, AI browser automation, or a mechanism for borrowing provider login sessions.

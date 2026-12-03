@@ -6,8 +6,9 @@ import { app } from 'electron'
 function privateDirectory(path: string): string {
   mkdirSync(path, { recursive: true, mode: 0o700 })
   const info = lstatSync(path)
-  if (!info.isDirectory() || info.uid !== process.getuid?.() ||
-      (info.mode & 0o077) !== 0 || realpathSync(path) !== path) {
+  const unsafePosix = process.platform !== 'win32' &&
+    (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)
+  if (!info.isDirectory() || info.isSymbolicLink() || unsafePosix || realpathSync(path) !== path) {
     throw new Error('v0.2 development profile requires an owned private directory')
   }
   return path
@@ -34,11 +35,19 @@ function fixtureDirectory(): string | undefined {
   return path
 }
 
-export function configureV02Profile() {
-  const fixture = fixtureDirectory()
-  const appData = app.getPath('appData')
-  mkdirSync(appData, { recursive: true, mode: 0o700 })
-  const root = privateDirectory(fixture ? join(fixture, 'v02-profile') : join(realpathSync(appData), 'ghost-bot-v02-dev'))
+export function configureV02Profile(windowsSmokeRoot?: string) {
+  // Windows uses the ACL of the OS per-user appData directory; POSIX chmod/getuid
+  // do not represent permissions there. No supplied Linux fixture path is admitted.
+  const fixture = process.platform === 'win32' ? undefined : fixtureDirectory()
+  const root = windowsSmokeRoot ? privateDirectory(realpathSync(windowsSmokeRoot)) : (() => {
+    const appData = app.getPath('appData')
+    mkdirSync(appData, { recursive: true, mode: 0o700 })
+    const canonical = realpathSync(appData)
+    if (process.platform === 'win32' && !/^[a-z]:\\/i.test(canonical)) {
+      throw new Error('Windows offline preview requires a local per-user application profile')
+    }
+    return privateDirectory(fixture ? join(fixture, 'v02-profile') : join(canonical, process.platform === 'win32' ? 'ghost-bot-v02-win-preview' : 'ghost-bot-v02-dev'))
+  })()
   const electron = privateDirectory(join(root, 'electron'))
   const logs = privateDirectory(join(root, 'logs'))
   app.setName('Ghost Bot v0.2 Development')
