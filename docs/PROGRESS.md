@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #106 — one confirmation for starting a shell
+
+**Tested** on Fedora with the real disposable PTY. The first **New terminal** opens the existing folder-specific native dialog directly. Cancel opens nothing; **Remember This Folder** opens the pane and skips additional dialogs for the same still-trusted directory. Another checkout remains untrusted. No AI or provider permission is inferred from shell trust; the review gate for real projects is unchanged.
+
 ## Issue #105 — restore Antigravity account availability
 
 **Tested** on Fedora. The ordinary app restored the existing Codex ChatGPT session and discovered models. In a separate ordinary Electron profile, an explicit Antigravity connect used the existing official CLI login; after a full exit and restart, the first status read verified the same subscription tier without another connect. The profile stores only a boolean opt-in, not account secrets or workspace write grants. No prompts or billed inference were sent. Disposable terminal windows now identify themselves as offline and do not offer a misleading provider connect action.
