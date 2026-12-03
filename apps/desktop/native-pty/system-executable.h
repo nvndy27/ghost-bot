@@ -3,6 +3,15 @@
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 
+/* Stable Linux UAPI values for builders with older headers. Keep both flags
+ * mandatory at runtime: a kernel that rejects either still aborts the launch. */
+#ifndef MFD_EXEC
+#define MFD_EXEC 0x0010U
+#endif
+#ifndef F_SEAL_EXEC
+#define F_SEAL_EXEC 0x0020
+#endif
+
 static int seal_shell_image(int source) {
     struct stat st;
     if (fstat(source, &st) || st.st_size <= 0 || st.st_size > 32 * 1024 * 1024)
