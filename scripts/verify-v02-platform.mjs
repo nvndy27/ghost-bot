@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron } from 'playwright-core'
+import { MIGRATIONS } from '../apps/daemon/src/db/migrations.ts'
 
 const work = await mkdtemp(join(tmpdir(), 'ghost-v02-platform-'))
 const launch = async (label, { executablePath, args, legacy }) => {
@@ -68,6 +69,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
         settings: Boolean(await bridge.getSettings()),
         node: typeof window.require,
         terminalFixture: typeof window.terminalFixture,
+        workspaceTerminal: typeof window.workspaceTerminal,
         cliFixture: typeof window.cliFixture,
         electronProcess: typeof window.process,
         csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
@@ -80,6 +82,7 @@ const launch = async (label, { executablePath, args, legacy }) => {
     assert(renderer.bots > 0 && renderer.teams && renderer.settings && renderer.navigated)
     assert.equal(renderer.node, 'undefined')
     assert.equal(renderer.terminalFixture, 'undefined')
+    assert.equal(renderer.workspaceTerminal, 'undefined')
     assert.equal(renderer.cliFixture, 'undefined')
     assert.equal(renderer.electronProcess, 'undefined')
     assert.match(renderer.csp ?? '', /default-src 'self'/)
@@ -104,7 +107,9 @@ const launch = async (label, { executablePath, args, legacy }) => {
     assert.equal(dbInfo.mode & 0o077, 0)
     const db = new DatabaseSync(database, { readOnly: true })
     try {
-      assert.equal(db.prepare('SELECT max(version) AS version FROM schema_migrations').get().version, legacy ? 14 : 15)
+      const actual = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version)
+      const expected = legacy ? Array.from({ length: 14 }, (_, i) => i + 1) : MIGRATIONS.map(migration => migration.version)
+      assert.deepEqual(actual, expected)
     } finally {
       db.close()
     }

@@ -63,7 +63,7 @@ export function TerminalSettings() {
   const [savingShell, setSavingShell] = useState(false)
   useEffect(() => {
     let active = true
-    const fixture = window.terminalFixture
+    const fixture = window.workspaceTerminal ?? window.terminalFixture
     if (fixture) void fixture.profile().then(shell => {
       if (active) setPrefs(current => ({ ...current, shell }))
     }).catch(() => { if (active) setError('Fixture shell preferences unavailable.') })
@@ -78,7 +78,7 @@ export function TerminalSettings() {
   async function selectShell(shell: TerminalPreferences['shell']) {
     setSavingShell(true)
     try {
-      await window.terminalFixture?.setProfile(shell)
+      await (window.workspaceTerminal ?? window.terminalFixture)?.setProfile(shell)
       save({ shell })
     } catch { setError('Default shell could not be changed.') }
     finally { setSavingShell(false) }

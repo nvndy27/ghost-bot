@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
@@ -34,4 +34,9 @@ if (process.platform === 'linux') {
     copyFileSync('dist-electron/native-pty/' + source + '.cjs', destination)
     chmodSync(destination, 0o644)
   }
+  const { nativeAssets } = await import('../dist-electron/native-pty/assets.cjs')
+  const manifest = Object.fromEntries(nativeAssets.map(name => [
+    name, createHash('sha256').update(readFileSync(join(output, name))).digest('hex'),
+  ]))
+  writeFileSync('dist-electron/native-pty/asset-digests.json', JSON.stringify(manifest) + '\n', { mode: 0o644 })
 }

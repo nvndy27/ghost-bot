@@ -7,7 +7,7 @@ import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } fro
 import { z } from 'zod'
 import { ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import {
-  FixtureAdmission, Geometry, LeaseKey, SessionId, ShellProfile, Target, type FixtureTargets, type TerminalSession,
+  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellProfile, Target, type FixtureTargets, type TerminalSession,
 } from '@ghost-bot/shared-types/terminal-fixture'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
@@ -48,7 +48,9 @@ type Query = <T>(route: string, schema: z.ZodType<T>, options: {
 }) => Promise<T>
 type Owner = {
   root: string
+  production?: boolean
   resources: string
+  assetManifest: string
   window: () => BrowserWindow | null
   authorized: (event: IpcMainInvokeEvent) => boolean
   epoch: () => number
@@ -83,10 +85,12 @@ export class TerminalFixtureController {
   }
 
   private post<T>(path: string, schema: z.ZodType<T>, body: unknown) {
-    return this.owner.query(path, schema, { method: 'POST', body, timeoutMs: 6500 })
+    const route = this.owner.production ? path.replace('/terminal-fixture/', '/workspace-terminal/') : path
+    return this.owner.query(route, schema, { method: 'POST', body, timeoutMs: 6500 })
   }
 
   async initialize() {
+    if (this.owner.production) { this.register(); return }
     const registered: FixtureTargets = []
     for (const [index, checkout] of names.entries()) {
       const { projectId } = await this.post('/project-registry/register-selected', RegistrationResult,
@@ -111,6 +115,7 @@ export class TerminalFixtureController {
   }
 
   private checkTarget(target: Target) {
+    if (this.owner.production) return
     if (!this.targets.some(({ target: known }) =>
       known.projectId === target.projectId && known.worktreeId === target.worktreeId)) {
       throw new Error('Terminal target is outside the disposable fixture')
@@ -119,7 +124,7 @@ export class TerminalFixtureController {
 
   private native() {
     if (!this.supervisor) {
-      const supervisor = new Supervisor(process.execPath, this.owner.resources, this.owner.root)
+      const supervisor = new Supervisor(process.execPath, this.owner.resources, this.owner.root, this.owner.assetManifest, this.owner.production)
       this.supervisor = supervisor
       supervisor.on('frame', (frame: Frame) => {
         const entry = this.entries.get(frame.session)
@@ -160,17 +165,18 @@ export class TerminalFixtureController {
   private async create(target: Target, size: Geometry, guard: () => void) {
     this.checkTarget(target)
     if (this.entries.size >= limits.sessions) throw new Error('Close a terminal before opening another')
+    const supervisor = this.native()
     const profile = this.selectedShell
     const id = opaque()
     const entry: Entry = { view: { id, target, title: 'Terminal ' + (++this.sessionCount), profile, state: 'live' },
       starting: true, admitted: false }
     this.entries.set(id, entry)
-    const supervisor = this.native()
     try {
       await supervisor.ready
       guard()
-      const admission = await this.post('/terminal-fixture/prepare', FixtureAdmission, { session: id, target, profile })
+      const admission = await this.post('/terminal-fixture/prepare', this.owner.production ? WorkspaceTerminalAdmission.or(FixtureAdmission) : FixtureAdmission, { session: id, target, profile })
       guard()
+      if (Boolean(this.owner.production) !== ('workspacePath' in admission)) throw new Error('Terminal admission mode refused')
       // Keep the starting session discoverable for cleanup even when scope admission fails.
       entry.admitted = true
       const scope = scopeResult.parse(await supervisor.call({ op: 'start', session: id, size, profile, ...admission }))
@@ -283,12 +289,14 @@ export class TerminalFixtureController {
         return await action(schema.parse(raw), guard)
       })
     }
-    register('targets', empty, () => this.targets)
-    register('trust', Target, (target, guard) => this.trust(target, guard), true)
-    register('revoke', Target, (target) => {
-      this.checkTarget(target)
-      return this.post('/project-registry/trust/revoke', z.null(), ProjectKey.parse({ projectId: target.projectId }))
-    })
+    if (!this.owner.production) {
+      register('targets', empty, () => this.targets)
+      register('trust', Target, (target, guard) => this.trust(target, guard), true)
+      register('revoke', Target, (target) => {
+        this.checkTarget(target)
+        return this.post('/project-registry/trust/revoke', z.null(), ProjectKey.parse({ projectId: target.projectId }))
+      })
+    }
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('profile', empty, () => this.selectedShell)
     register('set-profile', ShellProfile, (profile) => { this.selectedShell = profile })
@@ -309,7 +317,8 @@ export class TerminalFixtureController {
     register('close', sessionKey, async ({ session }) => {
       const entry = this.entry(session)
       if (entry.lease) await this.detach(entry, entry.lease)
-      if (await this.supervisor?.call({ op: 'terminate', session }) !== 'confirmed') {
+      const cleanup = await this.supervisor?.call({ op: 'terminate', session }).catch(() => 'uncertain')
+      if (cleanup !== 'confirmed') {
         entry.view.state = 'disconnected'
         entry.view.detail = 'Scope cleanup unconfirmed'
       } else this.entries.delete(session)
@@ -339,7 +348,7 @@ export class TerminalFixtureController {
       let clean = await (this.reconciliation ?? Promise.resolve(true))
       try {
         const result = await this.supervisor?.shutdown()
-        clean &&= result?.every(value => value === 'confirmed') ?? true
+        if (result?.some(value => value !== 'confirmed')) clean = await this.reconcile()
       } catch {
         this.supervisor?.child.kill('SIGKILL')
         clean = await this.reconcile()

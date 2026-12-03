@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import type { FixtureTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bot/shared-types/terminal-fixture'
+import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bot/shared-types/terminal-fixture'
 import '@xterm/xterm/css/xterm.css'
 
 type Appearance = Pick<ITerminalOptions, 'fontSize' | 'cursorStyle' | 'theme'>
 
-export function useTerminalSurface(bridge: FixtureTerminalBridge, id: string, interactive: boolean, options: Appearance) {
+export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, interactive: boolean, options: Appearance) {
   const host = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal>(undefined)
   const resizeRef = useRef<() => void>(undefined)

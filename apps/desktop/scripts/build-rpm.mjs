@@ -7,7 +7,9 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const artifactDirectory = process.argv.includes('--activity-fixture') ? 'v26-activity'
+const nativeReview = process.argv.includes('--native-review')
+const artifactDirectory = nativeReview ? 'v02-native-review'
+  : process.argv.includes('--activity-fixture') ? 'v26-activity'
   : process.argv.includes('--workspace-closeout') ? 'v25-closeout'
   : process.argv.includes('--workspace-fixture') ? 'v25-workspace'
   : process.argv.includes('--runtime-fixture') ? 'v24-fixture'
@@ -78,6 +80,7 @@ try {
     'License: MIT OR Apache-2.0',
     'BuildArch: x86_64',
     'Requires: gtk3, nss, alsa-lib, libXScrnSaver, libXtst',
+    ...(nativeReview ? ['Requires: bash, fish, systemd, coreutils'] : []),
     '',
     '%description',
     'Ghost Bot is a local-first multi-agent AI desktop workspace.',

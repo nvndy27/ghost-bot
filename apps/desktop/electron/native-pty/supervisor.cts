@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, realpath, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { LinuxPty } from './pty.cjs';
 import { encode, limits, uint, validRequest, type Frame, type Notice, type Request, type Scope } from './protocol.cjs';
 import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor } from './scopes.cjs';
@@ -19,12 +19,13 @@ type Session = {
   input: { bytes: Buffer; offset: number }[]; inputBytes: number; inputPeak: number; kernelBytes: number;
   inputTimer?: NodeJS.Timeout; inputStalls: number; inputCancelled: number; outputIncomplete: boolean;
 };
-const profiles = { bash: ['/usr/bin/bash', '--noprofile', '--norc', '-i'], fish: ['/usr/bin/fish', '--no-config', '-i'] } as const;
+const profiles = { bash: '/usr/bin/bash', fish: '/usr/bin/fish' } as const;
 const sessions = new Map<string, Session>();
 const usedLeases = new Set<string>();
 const work = process.env.GHOST_V23_PTY_ROOT;
 if (!work || !process.send || !process.getuid?.()) throw Error('supervisor requires parent and unprivileged user');
 const root = work;
+const production = process.env.GHOST_WORKSPACE_PTY === '1';
 let shuttingDown = false;
 let outputBlocked = false;
 let scheduled = false;
@@ -216,11 +217,12 @@ async function waitAdmission(s: Session): Promise<Scope> {
 async function start(req: Extract<Request, { op: 'start' }>) {
   if (shuttingDown || sessions.has(req.session)) throw Error('session unavailable');
   const shell = profiles[req.profile];
-  const project = join(root, 'checkouts', req.checkout);
-  const exe = await realpath(shell[0]);
+  if (production !== ('workspacePath' in req)) throw Error('terminal admission mode refused');
+  const project = 'workspacePath' in req ? req.workspacePath : join(root, 'checkouts', req.checkout);
+  const exe = await realpath(shell);
   if (realpathSync(project) !== project) throw Error('fixture root changed');
   const exeId = await identity(exe);
-  if (exe !== shell[0] || exeId.dev !== req.exeId.dev || exeId.ino !== req.exeId.ino) {
+  if (exe !== shell || exeId.dev !== req.exeId.dev || exeId.ino !== req.exeId.ino) {
     throw Error('fixture executable changed');
   }
   const current = req.rootId;
@@ -241,11 +243,9 @@ async function start(req: Extract<Request, { op: 'start' }>) {
   let pty: LinuxPty;
   const launcher = join(__dirname, 'launch');
   try {
-    pty = new LinuxPty(launcher, ['systemd-run',
-      '--user', '--scope', '--quiet', '--collect', '--unit=' + unit, '--property=TasksMax=64',
-      '--property=MemoryMax=128M', '--property=TimeoutStopSec=2s', '--',
-      launcher, unit, gate, join(gate, 'home'), project, current.dev, current.ino,
-      exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, basename(exe), ...shell.slice(1),
+    pty = new LinuxPty(launcher, [
+      unit, gate, join(gate, 'home'), project, current.dev, current.ino,
+      exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, req.exeId.sha256,
     ], root, req.size, managerEnv());
   } catch {
     await rm(gate, { recursive: true });
@@ -300,11 +300,17 @@ function close(s: Session, reason: string): Promise<string> {
   pause(s, false);
   s.cleanup = (async () => {
     const scope = s.scope ?? await s.admittedBy.catch(() => undefined) ?? await scopeFor(unitFor(s.id));
+    s.scope = scope;
     const cleanup = scope ? await stopScope(scope) : 'uncertain';
     s.pty.sealInput();
     await rm(s.gate, { recursive: true, force: true }).catch(() => {});
-    s.state = 'closed';
-    s.detachedAt = Date.now();
+    if (cleanup === 'confirmed') {
+      s.state = 'closed';
+      s.detachedAt = Date.now();
+    } else {
+      // Keep ownership and capacity reserved until an explicit cleanup attempt confirms it.
+      s.cleanup = undefined;
+    }
     notice({ kind: 'closed', session: s.id, cleanup, reason });
     return cleanup;
   })();

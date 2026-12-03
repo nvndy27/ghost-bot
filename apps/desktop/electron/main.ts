@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -264,6 +266,8 @@ const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequest
 const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
 const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefined
 let terminalFixture: TerminalFixtureController | undefined
+const workspaceTerminalReviewRequested = process.argv.includes('--ghost-native-terminal-review')
+let workspaceTerminalRoot: string | undefined
 let terminalStopped = false
 let fixtureQuit: Promise<void> | undefined
 
@@ -332,7 +336,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
 
-  const runtimeMode = fixtureRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const runtimeMode = fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
   const secretStoreMode =
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
@@ -367,6 +371,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
+      ...(workspaceTerminalRoot ? { GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot } : {}),
       ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
@@ -2527,7 +2532,7 @@ function createMainWindow(): BrowserWindow {
     frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : workspaceTerminalRoot ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2563,11 +2568,19 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
-// Set all Chromium profile paths before the default session is created.
-if (fixtureRoot) {
-  process.env.GHOST_BOT_DATA_DIR = join(fixtureRoot, 'state')
+// Keep native review isolated from everyday chat, saved providers and credentials.
+if (workspaceTerminalReviewRequested) {
+  if (!app.isPackaged || fixtureRoot || devOrigin || process.env.GHOST_BOT_SMOKE_EXIT === '1' || !readNativeTerminalApproval()) {
+    throw new Error('Native terminal review requires the approved system-owned Fedora RPM and no fixture or development flags.')
+  }
+  workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
+  mkdirSync(join(workspaceTerminalRoot, 'state'), { mode: 0o700 })
+}
+const isolatedTerminalProfile = fixtureRoot ?? workspaceTerminalRoot
+if (isolatedTerminalProfile) {
+  process.env.GHOST_BOT_DATA_DIR = join(isolatedTerminalProfile, 'state')
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
-  app.setPath('appData', fixtureRoot)
+  app.setPath('appData', isolatedTerminalProfile)
 }
 const developmentProfile = configureV02Profile()
 
@@ -2583,10 +2596,12 @@ app.whenReady().then(async () => {
 
   try {
     await startDaemon(developmentProfile)
-    if (terminalFixtureRoot) {
+    const terminalRoot = terminalFixtureRoot ?? workspaceTerminalRoot
+    if (terminalRoot) {
       terminalFixture = new TerminalFixtureController({
-        root: terminalFixtureRoot,
+        root: terminalRoot, production: Boolean(workspaceTerminalRoot),
         resources: app.isPackaged ? join(process.resourcesPath, 'native-pty') : join(appRoot, 'dist-native'),
+        assetManifest: join(__dirname, 'native-pty', 'asset-digests.json'),
         authorized: isAuthorizedSender, epoch: () => projectNavigationEpoch, window: () => mainWindow,
         query: queryDaemon,
       })
@@ -2674,10 +2689,14 @@ app.whenReady().then(async () => {
 function stopFixture() {
   fixtureQuit ??= (terminalFixture?.stop() ?? Promise.resolve(true)).then(clean => {
     if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
+    return clean
   }).catch(() => {
-    console.error('Terminal fixture shutdown failed')
-  }).finally(async () => {
+    console.error('Terminal shutdown failed')
+    return false
+  }).then(async clean => {
     await stopDaemon()
+    if (clean && workspaceTerminalRoot) await rm(workspaceTerminalRoot, { recursive: true, force: true })
+  }).finally(() => {
     terminalStopped = true
   })
   return fixtureQuit

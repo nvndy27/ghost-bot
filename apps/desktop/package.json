@@ -17,6 +17,7 @@
     "build": "vite build && tsc -p tsconfig.electron.json && node scripts/bundle-daemon.mjs && node scripts/build-native-pty.mjs",
     "package:linux": "pnpm package:appimage && pnpm package:rpm",
     "package:appimage": "pnpm build && electron-builder --linux AppImage --config electron-builder.yml --publish never",
+    "package:rpm:terminal-review": "pnpm build && electron-builder --linux dir --config electron-builder.yml -c.directories.output=release/v02-native-review --publish never && node scripts/build-rpm.mjs --native-review",
     "package:rpm": "pnpm build && electron-builder --linux dir --config electron-builder.yml --publish never && node scripts/build-rpm.mjs"
   },
   "dependencies": {

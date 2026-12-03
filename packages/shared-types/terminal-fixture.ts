@@ -11,7 +11,10 @@ const decimal = z.string().regex(/^[0-9]{1,22}$/)
 export const FixtureAdmission = z.strictObject({
   checkout: z.enum(['checkout-a', 'checkout-b']),
   rootId: z.strictObject({ dev: decimal, ino: decimal, birth: decimal, mount: decimal }),
-  exeId: z.strictObject({ dev: decimal, ino: decimal }),
+  exeId: z.strictObject({ dev: decimal, ino: decimal, sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+})
+export const WorkspaceTerminalAdmission = FixtureAdmission.omit({ checkout: true }).extend({
+  workspacePath: z.string().max(4095).startsWith('/').refine(path => !/\p{Cc}/u.test(path)),
 })
 export const FixtureTargets = z.array(z.strictObject({ label: z.string(), target: Target })).length(2)
 export type Target = z.infer<typeof Target>
@@ -24,10 +27,7 @@ export type TerminalFrame = LeaseKey & { seq: number } & (
   { kind: 'data'; bytes: Uint8Array } | { kind: 'size'; size: Geometry } | { kind: 'exit'; code: number; signal: number }
 )
 export type TerminalNotice = LeaseKey & { kind: 'gap' | 'detached' }
-export interface FixtureTerminalBridge {
-  targets(): Promise<FixtureTargets>
-  trust(target: Target): Promise<boolean>
-  revoke(target: Target): Promise<void>
+export interface WorkspaceTerminalBridge {
   profile(): Promise<ShellProfile>
   setProfile(profile: ShellProfile): Promise<void>
   sessions(): Promise<TerminalSession[]>
@@ -42,4 +42,10 @@ export interface FixtureTerminalBridge {
   frames(listener: (frame: TerminalFrame) => void): () => void
   notices(listener: (notice: TerminalNotice) => void): () => void
   changes(listener: () => void): () => void
+}
+
+export interface FixtureTerminalBridge extends WorkspaceTerminalBridge {
+  targets(): Promise<FixtureTargets>
+  trust(target: Target): Promise<boolean>
+  revoke(target: Target): Promise<void>
 }

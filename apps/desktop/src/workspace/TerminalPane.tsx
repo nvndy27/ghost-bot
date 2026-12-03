@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight, GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
-import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
+import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { useTerminalSurface } from './useTerminalSurface.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import type { TerminalPreferences } from './terminalPreferences.ts'
@@ -26,7 +26,7 @@ function zoneFor(event: DragEvent<HTMLElement>): Drop {
 
 export function TerminalPane({ bridge, session, rect, active, maximized, dark, prefs, pending, canSplit, focus, split,
   close, toggleMaximize, move, report }: {
-  bridge: FixtureTerminalBridge
+  bridge: WorkspaceTerminalBridge
   session: TerminalSession
   rect?: Rect
   active: boolean
