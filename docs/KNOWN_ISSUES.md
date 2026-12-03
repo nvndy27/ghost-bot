@@ -1,5 +1,9 @@
 ## Windows x64 offline preview (#96)
 
+## Windows Codex pilot (#122)
+
+The installed Windows offline preview still cannot sign in or generate live responses. The account-only preflight is not an application release or proof of login persistence. No shell or provider scope was opened.
+
 The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
 
 ## Ghost Terminal Browser (#87)
