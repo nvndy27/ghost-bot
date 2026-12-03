@@ -3,12 +3,19 @@ import { createReadStream } from 'node:fs'
 import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
-import type { JsonRpcClientOptions } from '../json-rpc-client.ts'
+import type { JsonRpcClientOptions, JsonRpcNotification } from '../json-rpc-client.ts'
 import { runWindowsCodexText, windowsCodexTextConfig } from './windows-codex-text.ts'
 
 // Exact native x64 asset from the official rust-v0.172.0 release, not a PATH shim.
 export const windowsCodexVersion = '0.172.0'
 export const windowsCodexSha256 = '3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6'
+// Pin the official encrypted secrets backend instead of storing a whole OAuth
+// payload in one Windows Credential Manager entry. Never fall back to auth.json.
+export const windowsCodexCredentialConfig = Object.freeze([
+  'features.secret_auth_storage=true',
+  'cli_auth_credentials_store="keyring"',
+  'forced_login_method="chatgpt"',
+])
 const identity = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 function record(value: unknown): Record<string, unknown> {
@@ -50,6 +57,7 @@ type AuthRpc = Pick<JsonRpcStdioClient, 'request' | 'close'>
 export class WindowsCodexAuth {
   private activeLogin: string | undefined
   private starting = false
+  private browserOutcome: 'pending' | 'succeeded' | 'failed' = 'pending'
   private readonly rpc: AuthRpc
   constructor(rpc: AuthRpc) { this.rpc = rpc }
 
@@ -67,6 +75,7 @@ export class WindowsCodexAuth {
 
   async beginBrowserLogin() {
     if (this.starting || this.activeLogin) throw new Error('A ChatGPT sign-in is already pending')
+    this.browserOutcome = 'pending'
     this.starting = true
     try {
       const result = await this.rpc.request('account/login/start', { type: 'chatgpt' })
@@ -83,6 +92,17 @@ export class WindowsCodexAuth {
       this.starting = false
     }
   }
+
+  observeBrowserLogin(notification: JsonRpcNotification) {
+    if (notification.method !== 'account/login/completed' || !this.activeLogin) return
+    const { loginId, success } = record(notification.params)
+    if (loginId === this.activeLogin && typeof success === 'boolean' && this.browserOutcome === 'pending') {
+      // Never retain or relay the provider's raw error or login payload.
+      this.browserOutcome = success ? 'succeeded' : 'failed'
+    }
+  }
+
+  get browserLoginFailed() { return this.browserOutcome === 'failed' }
 
   async cancelBrowserLogin() {
     if (!this.activeLogin) return
@@ -137,15 +157,18 @@ async function initializeWindowsCodex(rpc: JsonRpcStdioClient, name: string, exp
 // Development acceptance only until Windows profile ACL and signed-in persistence are qualified.
 export async function openWindowsCodexAuth(executable: string, directory: string) {
   const { binary, profile, systemRoot } = await verifiedWindowsCodexPaths(executable, directory)
+  let auth: WindowsCodexAuth | undefined
   const rpc = new JsonRpcStdioClient({
     command: binary,
-    args: ['-c', 'cli_auth_credentials_store="keyring"', 'app-server', '--listen', 'stdio://'],
+    args: windowsCodexCredentialConfig.flatMap(option => ['-c', option]).concat(['app-server', '--listen', 'stdio://']),
+    onNotification: notification => auth?.observeBrowserLogin(notification),
     cwd: profile, env: windowsCodexAuthEnvironment(profile, systemRoot),
     defaultTimeoutMs: 12_000,
   })
   try {
     await initializeWindowsCodex(rpc, 'ghost-bot-windows-auth')
-    return new WindowsCodexAuth(rpc)
+    auth = new WindowsCodexAuth(rpc)
+    return auth
   } catch (error) {
     await rpc.close()
     if (error instanceof JsonRpcClientError && error.code === 'TIMEOUT') {
@@ -178,7 +201,7 @@ export async function sendWindowsCodexReviewText(
   if (signal.aborted) abort()
   const rpc = new JsonRpcStdioClient({
     command: binary,
-    args: [...windowsCodexTextConfig, 'cli_auth_credentials_store="keyring"', 'forced_login_method="chatgpt"']
+    args: [...windowsCodexTextConfig, ...windowsCodexCredentialConfig]
       .flatMap(option => ['-c', option]).concat(['app-server', '--listen', 'stdio://']),
     cwd, env: windowsCodexAuthEnvironment(profile, systemRoot),
     defaultTimeoutMs: 12_000,

@@ -99,6 +99,7 @@ export function registerWindowsCodexAccountReview(
       }
       if (status.state === 'unsupported-account') { await cleanup(); return { state: 'unsupported-account' } }
       if (action === 'status') {
+        if (auth.browserLoginFailed) { await cleanup(); return { state: 'login-failed' } }
         if (deadline) return { state: 'awaiting-browser' }
         await cleanup()
         return { state: 'signed-out' }

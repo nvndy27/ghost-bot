@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WindowsCodexAccountAction, WindowsCodexAccountState, WindowsCodexTextResult } from '@ghost-bot/shared-types/ipc'
 
 const statusLabels: Record<WindowsCodexAccountState['state'], string> = {
   'signed-out': 'No ChatGPT account signed in.',
-  'awaiting-browser': 'Finish sign-in in your browser, then check the account here.',
+  'awaiting-browser': 'Finish sign-in in your browser, then return to Ghost Bot.',
+  'login-failed': 'ChatGPT sign-in did not complete in Ghost Bot. You can retry without changing your browser account.',
   chatgpt: 'ChatGPT account detected.',
   'unsupported-account': 'This review only accepts ChatGPT sign-in, not API keys.',
   cancelled: 'Sign-in cancelled.',
@@ -12,6 +13,8 @@ const statusLabels: Record<WindowsCodexAccountState['state'], string> = {
 
 export function WindowsCodexAccountReview() {
   const [available, setAvailable] = useState(false)
+  const [checkOnOpen, setCheckOnOpen] = useState(false)
+  const operation = useRef(false)
   const [textAvailable, setTextAvailable] = useState(false)
   const [text, setText] = useState('')
   const [reply, setReply] = useState<WindowsCodexTextResult>()
@@ -24,18 +27,42 @@ export function WindowsCodexAccountReview() {
       if (mounted) {
         setAvailable(info.windowsCodexAccountReview === true)
         setTextAvailable(info.windowsCodexTextReview === true)
+        setCheckOnOpen(info.windowsCodexInstalledReview === true)
       }
     }).catch(() => undefined)
     return () => { mounted = false }
   }, [])
-  if (!available) return null
-
-  const run = async (action: WindowsCodexAccountAction) => {
+  const run = useCallback(async (action: WindowsCodexAccountAction, background = false) => {
+    if (operation.current || sending) return
+    operation.current = true
     setBusy(true)
     try { setState((await window.ghostBot!.windowsCodexAccountReview(action)).state) }
-    catch { setState('unavailable') }
-    finally { setBusy(false) }
-  }
+    catch { if (!background) setState('unavailable') }
+    finally { operation.current = false; setBusy(false) }
+  }, [sending])
+  useEffect(() => {
+    if (!available || sending || (state !== 'awaiting-browser' && !(checkOnOpen && state === undefined))) return
+    const check = () => {
+      if (!document.hidden && document.hasFocus()) void run('status', true)
+    }
+    // Retry while the browser callback is pending, without probing while the app is unfocused.
+    let focusTimer: number | undefined
+    const focus = () => {
+      window.clearTimeout(focusTimer)
+      focusTimer = window.setTimeout(check, 100)
+    }
+    const timer = window.setInterval(check, 2200)
+    window.addEventListener('focus', focus)
+    check()
+    return () => {
+      window.clearInterval(timer)
+      window.clearTimeout(focusTimer)
+      window.removeEventListener('focus', focus)
+    }
+  }, [available, checkOnOpen, state, sending, run])
+
+  if (!available) return null
+
   const send = async () => {
     setSending(true)
     setReply(undefined)

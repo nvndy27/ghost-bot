@@ -238,7 +238,7 @@ export const AppInfoResponseSchema = z.object({
 
 export type WindowsCodexAccountAction = 'status' | 'sign-in' | 'cancel'
 export const WindowsCodexAccountStateSchema = z.strictObject({
-  state: z.enum(['signed-out', 'awaiting-browser', 'chatgpt', 'unsupported-account', 'cancelled', 'unavailable']),
+  state: z.enum(['signed-out', 'awaiting-browser', 'chatgpt', 'unsupported-account', 'cancelled', 'unavailable', 'login-failed']),
 })
 export type WindowsCodexAccountState = z.infer<typeof WindowsCodexAccountStateSchema>
 

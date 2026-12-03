@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { verifiedCodexBrowserLogin, WindowsCodexAuth, windowsCodexAuthEnvironment } from '../packages/runtime-adapters/codex/windows-codex-auth.ts'
+import { verifiedCodexBrowserLogin, WindowsCodexAuth, windowsCodexAuthEnvironment, windowsCodexCredentialConfig } from '../packages/runtime-adapters/codex/windows-codex-auth.ts'
 
 const loginId = '2521cc96-afbc-4a9a-aa46-18cf55d148fb'
 const makeUrl = (origin: string, callback = 'http://localhost:1455/auth/callback') =>
@@ -44,4 +44,33 @@ test('Codex child environment only uses dedicated profile and system paths', () 
   for (const name of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'GHOST_BOT_DAEMON_TOKEN', 'HTTPS_PROXY']) {
     assert.equal(Object.hasOwn(env, name), false)
   }
+})
+
+
+test('windows review pins encrypted credentials with no plaintext fallback', () => {
+  assert(windowsCodexCredentialConfig.includes('features.secret_auth_storage=true'))
+  assert(windowsCodexCredentialConfig.includes('cli_auth_credentials_store="keyring"'))
+  assert(windowsCodexCredentialConfig.includes('forced_login_method="chatgpt"'))
+})
+
+test('browser failure is reported only for the active login and without the raw error', async () => {
+  const rpc = {
+    async request<T>() { return valid as T },
+    async close() {},
+  }
+  const client = new WindowsCodexAuth(rpc)
+  const rawError = 'private text returned by provider'
+  await client.beginBrowserLogin()
+  client.observeBrowserLogin({ method: 'account/login/completed',
+    params: { loginId: 'stale-login', success: false, error: rawError } })
+  assert.equal(client.browserLoginFailed, false)
+  client.observeBrowserLogin({ method: 'account/login/completed',
+    params: { loginId, success: false, error: rawError } })
+  assert.equal(client.browserLoginFailed, true)
+  assert.equal(JSON.stringify(client).includes(rawError), false)
+  await client.cancelBrowserLogin()
+  await client.beginBrowserLogin()
+  assert.equal(client.browserLoginFailed, false)
+  client.observeBrowserLogin({ method: 'account/login/completed', params: { loginId, success: true } })
+  assert.equal(client.browserLoginFailed, false)
 })

@@ -50,3 +50,13 @@ runner, starts it twice, checks the packaged executable hash and exercises
 signed-out and cancellation safeguards. It does not upload the installer
 or use a ChatGPT account. A signed-out restart is not proof of retained
 sign-in; that requires the attended live acceptance above.
+
+## Browser-return recovery
+
+The Windows pilot checks account status when the installed app opens and when
+the browser hands focus back. A matched failed login event produces a retry
+message rather than an indefinite waiting message; no provider error text is
+forwarded. Both native launch paths select the pinned Codex encrypted secrets
+backend with a Windows keyring and no plaintext fallback. Existing direct-store
+sessions may need one fresh sign-in in this review app. This change needs a real
+Windows account test; signed-out CI does not verify retention or a reply.
