@@ -1,5 +1,24 @@
 # Progress log
 
+## Issue #100 — v0.2 main integration candidate
+
+**In Progress.** The draft consolidates the v0.2 stack at `9dd7095` against `main` at `bae6304`. Verified the built baseline on Fedora 45 GNOME/Wayland with an isolated Electron profile and the real embedded PTY in a disposable checkout: matching `pwd`, shell output, local write/read and Split Right. Native dialog interaction was automated for that test. The maintainer’s manual check and hosted checks on the final candidate remain open. The system-installed native admission prerequisites are not present; no regular-project shell or Windows live provider is claimed.
+
+## Issue #58 — v0.2 Chat UX polish, themed composer popovers, cross-provider continuity & dynamic effort
+
+**Tested** (local interactive Electron + live Codex subscription metadata **Verified**) on branch `feat/58-v02-chat-ux-multi-provider` (issue [#58](https://github.com/nvndy27/ghost-bot/issues/58), stacked cleanly on `53f39116836f909264c93548e99417df4ded661e` without touching uncommitted parallel Agent 2 workspace-browser changes).
+
+Implemented changes included on this stack (`480b76d..HEAD`):
+- `480b76d`: Compact 6-section Settings UI (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), quota window bars (`5h`, `Weekly`), expandable provider accordions, unified row switches/toggles.
+- `37119db`: Fixed `useModalDialog` keystroke focus stealing (`onClose` ref + `initKeyRef`) in `BotEditorModal` and `TeamEditorModal`.
+- `91fbd0f`: Enlarged `BotAvatar` and `TeamAvatar` sizing across desktop surfaces and aligned `.gb-assistant-prose` padding.
+- `0f665d4`: Added `Ctrl+=`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` (and numpad) zoom shortcut handling (`apps/desktop/electron/zoom.ts`, `tests/zoom-shortcuts.test.ts`).
+- `32a4397`: Replaced native `<select>` composer controls with upward-opening themed popovers (`ComposerMenuSelect.tsx`) and narrowed inline composer providers to `Codex`, `Claude`, `Gemini`.
+- `e35cd13`: Preserved canonical `sessionId` history across cross-provider/multi-model switches (`codex` <-> `claude-api` <-> `gemini-api`) without erasing chat history, updating per-turn history provenance/model attribution in `apps/daemon/src/sessions/orchestrator.ts` (`tests/cross-provider-chat.test.ts`).
+- `53f3911`: Flattened sidebar `.gb-project-block` / `.gb-project-toggle` / `.gb-bot-item.active` borders so project trees render seamlessly without nested box outlines, added `BotEffortSchema` across `packages/shared-types/ipc.ts`, `apps/daemon/src/bots/repository.ts`, `apps/desktop/src/state/providerCatalog.ts`, `BotEditorModal.tsx`, `ChatComposer.tsx`, and `App.tsx` so Codex exposes all discovered efforts (`Low`, `Med`, `High`, `XHigh`, `Max`, `Ultra`) while providers without efforts (`Claude`, `Gemini`) hide/disable effort controls cleanly (`tests/provider-effort-levels.test.ts`).
+
+Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
+
 ## Issue #96 — Windows x64 offline preview lane
 
 **Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS_OFFLINE_PREVIEW.md) for evidence and limits.

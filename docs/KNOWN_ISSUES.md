@@ -1,5 +1,11 @@
 ## Windows x64 offline preview (#96)
 
+## v0.2 release-candidate scope
+
+- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
+- **Blocked — live Windows qualification.** Hosted Windows CI can prove install and offline Mock startup, not subscription inference, Windows 11 hardware compatibility or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
+
+
 The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
 
 ## Ghost Terminal Browser (#87)

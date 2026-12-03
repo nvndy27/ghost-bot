@@ -1,5 +1,12 @@
 # Next steps
 
+## v0.2 candidate: terminal-first acceptance
+
+- [Issue #100](https://github.com/nvndy27/ghost-bot/issues/100): test the disposable checkout from the README on Fedora with physical keyboard input, a split pane and clean exit. Record the exact source SHA.
+- To qualify an embedded shell for real registered worktrees, use the separate [reviewed Fedora installation path](NATIVE_TERMINAL_ACTIVATION.md). The disposable PTY check and external terminal launcher do not close that gate.
+- Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
+
+
 ## Issue #96 — Windows offline preview
 
 Validate the NSIS artifact via the manual CI target `windows-preview`. Compare checksums before later testing on a trusted Windows x64 machine. The preview cannot substitute for signed-production packaging or Windows provider/Terminal engineering.
