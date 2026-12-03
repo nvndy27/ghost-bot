@@ -83,6 +83,28 @@ test('registry deduplicates canonical roots, preserves selection and rename, and
   assert.equal((await lstat(f.path)).isDirectory(), true)
 })
 
+test('unregistering a missing checkout retires outstanding launch authorities and does not touch the filesystem', async t => {
+  const f = await fixture(t)
+  await writeFile(join(f.path, 'keep'), 'project file')
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'remembered')
+  const permit = await f.registry.prepareShellPolicy(target)
+  const system = await f.registry.beginSystemTerminal(projectId)
+  const parked = join(f.root, 'parked')
+  await rename(f.path, parked)
+  assert.equal((await f.registry.list()).projects[0]?.availability, 'missing')
+  assert.deepEqual(f.registry.registration(projectId), { projectId, path: f.path })
+  f.registry.remove(projectId)
+  await assert.rejects(async () => f.registry.consumeSystemTerminal(system.id), /authorization/)
+  await assert.rejects(async () => f.registry.consumeShellPolicy(permit, target), /authorization/)
+  assert.equal(await readFile(join(parked, 'keep'), 'utf8'), 'project file')
+  await rename(parked, f.path)
+  const next = await f.registry.register(f.path)
+  assert.notEqual(next.projectId, projectId)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'untrusted')
+})
+
 test('an observed worktree transition permanently invalidates trust for the old worktree', async (t) => {
   const f = await fixture(t)
   git(f.path, 'init', '-q', '-b', 'main', '--object-format=sha1')
@@ -537,6 +559,53 @@ test('Main requires native chooser and consent results and rejects a forged or s
   assert.deepEqual(outcomes, ['session', 'remembered'])
   assert.equal(channels.has('ghost:project-registry:trust/confirm'), false)
   assert.equal(channels.has('ghost:project-registry:launch'), false)
+})
+
+test('project removal is bound to native confirmation and fails closed if cleanup is uncertain', async () => {
+  const channels = new Map<string, (event: never, payload: unknown) => Promise<unknown>>()
+  const key = { projectId: randomUUID() }
+  let epoch = 0, decision = 0, stale = false, clean = true, removed = false
+  registerProjectHandlers({
+    handle: (channel, handler) => channels.set(channel, handler),
+    authorized: () => true,
+    epoch: () => epoch,
+    window: () => ({ isDestroyed: () => false, isFocused: () => true }) as never,
+    choose: async () => ({ canceled: true, filePaths: [] }),
+    consent: async () => ({ response: 0, checkboxChecked: false }),
+    removal: {
+      confirm: async (_window, path) => {
+        assert.equal(path, '/missing-project')
+        if (stale) epoch++
+        return { response: decision, checkboxChecked: false }
+      },
+      stopSessions: async (id, remove) => {
+        assert.equal(id, key.projectId)
+        if (!clean) throw new Error('cleanup unconfirmed')
+        await remove()
+      },
+    },
+    query: async (path, schema, options) => {
+      assert.deepEqual(options.body, key)
+      if (path.endsWith('/registration')) return schema.parse({ ...key, path: '/missing-project' })
+      assert.equal(path, '/project-registry/remove')
+      removed = true
+      return schema.parse(null)
+    },
+  })
+  const remove = channels.get('ghost:project-registry:remove')!
+  assert.equal(await remove(undefined as never, key), false)
+  assert.equal(removed, false)
+  await assert.rejects(remove(undefined as never, { ...key, path: '/other', confirmed: true }))
+  decision = 1
+  stale = true
+  await assert.rejects(remove(undefined as never, key), /stale/)
+  stale = false
+  clean = false
+  await assert.rejects(remove(undefined as never, key), /cleanup unconfirmed/)
+  assert.equal(removed, false)
+  clean = true
+  assert.equal(await remove(undefined as never, key), true)
+  assert.equal(removed, true)
 })
 
 test('Terminal commit history is bounded, exact-ref compared, read-only and worktree-scoped', async t => {

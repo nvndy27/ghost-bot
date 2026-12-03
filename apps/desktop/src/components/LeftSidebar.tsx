@@ -680,7 +680,6 @@ export function LeftSidebar({
                   const isSelectedProject = proj.projectId === selectedProjectId
                   const projMenuOpen = rowMenu?.kind === 'project' && rowMenu.id === proj.projectId
                   const isRenaming = renamingProject?.id === proj.projectId
-                  const confirmRemove = confirmDangerKey === `project:${proj.projectId}`
 
                   return (
                     <div
@@ -815,30 +814,18 @@ export function LeftSidebar({
                             {onRemoveProject && (
                               <>
                                 <div className="gb-popover-sep" role="separator" />
-                                {confirmRemove ? (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="danger"
-                                    onClick={() => {
-                                      closeRowMenu()
-                                      void onRemoveProject(proj.projectId)
-                                    }}
-                                  >
-                                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                    <span>Confirm remove</span>
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="danger"
-                                    onClick={() => setConfirmDangerKey(`project:${proj.projectId}`)}
-                                  >
-                                    <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                    <span>Remove project</span>
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  onClick={() => {
+                                    closeRowMenu()
+                                    void onRemoveProject(proj.projectId)
+                                  }}
+                                >
+                                  <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                                  <span>Remove project</span>
+                                </button>
                               </>
                             )}
                           </div>

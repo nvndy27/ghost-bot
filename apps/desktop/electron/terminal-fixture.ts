@@ -72,6 +72,9 @@ export class TerminalFixtureController {
     { label: 'Linked worktree', target: { projectId: '', worktreeId: null } },
   ]
   private readonly entries = new Map<string, Entry>()
+  private readonly closingProjects = new Set<string>()
+  private readonly closing = new Map<string, Promise<boolean>>()
+  private readonly launches = new Map<Promise<unknown>, string>()
   private supervisor?: Supervisor
   private selectedShell: ShellProfile = 'bash'
   private sessionCount = 0
@@ -300,7 +303,13 @@ export class TerminalFixtureController {
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('profile', empty, () => this.selectedShell)
     register('set-profile', ShellProfile, (profile) => { this.selectedShell = profile })
-    register('create', z.strictObject({ target: Target, size: Geometry }), ({ target, size }, guard) => this.create(target, size, guard), true)
+    register('create', z.strictObject({ target: Target, size: Geometry }), async ({ target, size }, guard) => {
+      const projectId = target.projectId
+      if (this.closingProjects.has(projectId)) throw new Error('Project removal in progress')
+      const launch = this.create(target, size, guard)
+      this.launches.set(launch, projectId)
+      try { return await launch } finally { this.launches.delete(launch) }
+    }, true)
     register('attach', sessionKey, ({ session }, guard) => this.attach(session, guard))
     register('detach', LeaseKey, ({ session, lease }) => {
       const entry = this.entries.get(session)
@@ -314,16 +323,45 @@ export class TerminalFixtureController {
       ({ session, lease, seq }) => this.native().call({ op: 'ack', ...this.bound({ session, lease }), seq }))
     register('rename', sessionKey.extend({ title: z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u) }),
       ({ session, title }) => { this.entry(session).view.title = title; this.publish('changes') })
-    register('close', sessionKey, async ({ session }) => {
-      const entry = this.entry(session)
-      if (entry.lease) await this.detach(entry, entry.lease)
-      const cleanup = await this.supervisor?.call({ op: 'terminate', session }).catch(() => 'uncertain')
-      if (cleanup !== 'confirmed') {
-        entry.view.state = 'disconnected'
-        entry.view.detail = 'Scope cleanup unconfirmed'
-      } else this.entries.delete(session)
-      this.publish('changes')
-    })
+    register('close', sessionKey, async ({ session }) => { await this.closeSession(session) })
+  }
+
+  private closeSession(session: string) {
+    const existing = this.closing.get(session)
+    if (existing) return existing
+    const cleanup = this.stopSession(session).finally(() => this.closing.delete(session))
+    this.closing.set(session, cleanup)
+    return cleanup
+  }
+
+  private async stopSession(session: string) {
+    const entry = this.entries.get(session)
+    if (!entry) return true
+    if (entry.starting) return false
+    if (entry.lease) await this.detach(entry, entry.lease)
+    const cleanup = await this.supervisor?.call({ op: 'terminate', session }).catch(() => 'uncertain')
+    if (cleanup !== 'confirmed') {
+      entry.view.state = 'disconnected'
+      entry.view.detail = 'Scope cleanup unconfirmed'
+    } else this.entries.delete(session)
+    this.publish('changes')
+    return cleanup === 'confirmed'
+  }
+
+  async withProjectClosed(projectId: string, remove: () => Promise<void>) {
+    if (this.closingProjects.has(projectId)) throw new Error('Project removal in progress')
+    this.closingProjects.add(projectId)
+    try {
+      await Promise.allSettled([...this.launches].filter(([, id]) => id === projectId).map(([promise]) => promise))
+      const owned = [...this.entries.values()].filter(entry => entry.view.target.projectId === projectId)
+      // Clean up only sessions belonging to this registration, never external terminals or sibling worktrees.
+      for (const entry of owned) {
+        if (!await this.closeSession(entry.view.id)) throw new Error('Could not confirm embedded terminal cleanup for the project')
+      }
+      await remove()
+    } finally {
+      this.closingProjects.delete(projectId)
+    }
   }
 
   private async reconcile() {

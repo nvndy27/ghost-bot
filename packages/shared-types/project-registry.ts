@@ -25,6 +25,8 @@ export const ProjectEntry = ProjectKey.extend({
   scope: z.literal('human-shell'),
 })
 
+export const ProjectRegistration = ProjectKey.extend({ path: z.string().max(4096) })
+
 export const ProjectList = z.object({ selectedProjectId: ProjectId.nullable(), projects: z.array(ProjectEntry) }).strict()
 export const WorktreeEntry = z.object({
   worktreeId: WorktreeId,
@@ -99,7 +101,7 @@ export interface ProjectRegistryBridge {
   addProject(): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
-  removeProject(projectId: string): Promise<void>
+  removeProject(projectId: string): Promise<boolean>
   listProjectWorktrees(projectId: string): Promise<WorktreeInventory>
   inspectProjectGit(input: z.infer<typeof GitInspection>): Promise<z.infer<typeof ProjectGitStatus>>
   cancelProjectGit(input: z.infer<typeof GitInspection>): Promise<boolean>

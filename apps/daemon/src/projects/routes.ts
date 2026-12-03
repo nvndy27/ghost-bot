@@ -47,6 +47,9 @@ export async function handleProjectRequest(
         registry.rename(projectId, name)
         break
       }
+      case '/project-registry/registration':
+        respond(registry.registration((await input(ProjectKey)).projectId))
+        return true
       case '/project-registry/remove':
         registry.remove((await input(ProjectKey)).projectId)
         break
