@@ -359,8 +359,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   function create(from?: string, edge?: Edge) {
-    if (!terminal || !target || !trusted || project?.availability !== 'available' || !restored || sessions.length >= maxPanes) return
+    if (!terminal || !target || project?.availability !== 'available' || !restored || shellSaving ||
+        sessions.length >= maxPanes || (from && !trusted)) return
     void run(async () => {
+      if (!trusted) {
+        const authorized = await bridge.authorizeProjectShell(target)
+        if (!authorized) return
+      }
+      // Main and the daemon still revalidate the selected target and permission at launch.
       const session = await terminal.create(target, { cols: 80, rows: 24 })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
@@ -372,6 +378,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       setCenterTab('Terminal')
       setFocus(session.id)
       setMaximize(undefined)
+      if (!trusted) {
+        const event = new Event(projectsChanged)
+        window.dispatchEvent(event)
+        await refreshProjects(bridge, event).catch(() => undefined)
+      }
     })
   }
   function resize(divider: Divider, event: PointerEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) {
@@ -439,7 +450,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
 
   const available = project?.availability === 'available'
-  const canCreate = Boolean(terminal && target && trusted && available && restored && sessions.length < maxPanes && !busy && !shellSaving)
+  const canStart = Boolean(terminal && target && available && restored && sessions.length < maxPanes && !busy && !shellSaving)
+  const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
   const canOpenSystemTerminal = Boolean(available && systemTerminalAvailable && bridge.openProjectSystemTerminal && !fixture)
   const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -491,7 +503,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
     : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
     : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
-    : terminal && !trusted ? 'Authorize this folder for manual commands. This does not grant permission to Ghost Chat.'
+    : terminal && !trusted ? 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.'
     : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
     : 'This build cannot start a shell inside Ghost Bot for this project.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
@@ -594,7 +606,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               }}>
               <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
             </select>
-            <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+            <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
             </button></>}
         </div>
@@ -627,8 +639,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
                   : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
                   : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
-                  : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openProjectSettings}>Review workspace trust</button>
-                  : terminal && canCreate ? <button className="wt-action wt-action-primary" onClick={() => create()}>Start embedded shell</button>
+                  : terminal && target ? <button className="wt-action wt-action-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
                   : canOpenSystemTerminal ? <button className="wt-action" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button> : null}
               </div>
               {!terminal && canOpenSystemTerminal && <small>Opens a separate system window. Files and Git are available here.</small>}
@@ -637,7 +648,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
               rect={showing ? layout.leaves.get(session.id) : undefined} active={focus === session.id} maximized={maximized === session.id}
-              prefs={prefs} dark={dark} pending={busy} canSplit={canCreate} focus={() => setFocus(session.id)}
+              prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}
               split={edge => create(session.id, edge)} close={() => void run(() => terminal.close(session.id))}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}
               move={(from, zone) => {

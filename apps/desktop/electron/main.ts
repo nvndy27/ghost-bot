@@ -644,9 +644,9 @@ function registerIpcHandlers(): void {
     consent: (window, path) => dialog.showMessageBox(window, {
       type: 'warning',
       title: 'Trust Workspace for Human Shells',
-      message: 'Allow human-operated shells to start in this workspace?',
-      detail: path + '\n\nA shell inherits your operating-system access. Workspace trust covers shell startup in this directory only. You can revoke it in Trusted Workspaces.',
-      buttons: ['Cancel', 'Trust for This Session', 'Remember Trust'],
+      message: 'Allow manual terminals to start in this folder?',
+      detail: path + '\n\nA terminal runs with your operating-system access. This permits manual shell startup in this folder only, not AI access. Remembering your choice applies while the folder identity can be verified; revoke it in Trusted Workspaces.',
+      buttons: ['Cancel', 'Allow for This Session', 'Remember This Folder'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
