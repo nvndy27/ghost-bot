@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openWindowsCodexAuth, sendWindowsCodexReviewText } from '@ghost-bot/runtime-adapters/windows-codex-auth'
 import { WindowsCodexAccountStateSchema, WindowsCodexTextRequestSchema, WindowsCodexTextResultSchema } from '@ghost-bot/shared-types/ipc'
@@ -11,15 +11,27 @@ type Auth = Awaited<ReturnType<typeof openWindowsCodexAuth>>
 const packagedExecutable = join(process.resourcesPath, 'windows-codex', 'codex.exe')
 const params = z.strictObject({ action: z.enum(['status', 'sign-in', 'cancel']) })
 
+export function windowsCodexInstalledReview() {
+  if (process.platform !== 'win32' || process.arch !== 'x64' || !app.isPackaged ||
+      process.env.GHOST_BOT_SMOKE_EXIT === '1' || app.commandLine.hasSwitch('no-sandbox')) return false
+  try {
+    const marker = join(process.resourcesPath, 'windows-codex', 'edition.txt')
+    const info = lstatSync(marker)
+    return info.isFile() && !info.isSymbolicLink() && info.size <= 64 &&
+      readFileSync(marker, 'utf8') === 'ghost-bot-windows-codex-review-v1\n'
+  } catch { return false }
+}
+
 export function windowsCodexAccountReviewAvailable() {
   return process.platform === 'win32' && process.arch === 'x64' && app.isPackaged &&
-    process.argv.includes('--ghost-windows-codex-account-review') &&
+    (windowsCodexInstalledReview() || process.argv.includes('--ghost-windows-codex-account-review')) &&
     !app.commandLine.hasSwitch('no-sandbox') && process.env.GHOST_BOT_SMOKE_EXIT !== '1' &&
     existsSync(packagedExecutable)
 }
 
 export function windowsCodexTextReviewAvailable() {
-  return windowsCodexAccountReviewAvailable() && process.argv.includes('--ghost-windows-codex-text-review')
+  return windowsCodexAccountReviewAvailable() &&
+    (windowsCodexInstalledReview() || process.argv.includes('--ghost-windows-codex-text-review'))
 }
 
 export function registerWindowsCodexAccountReview(

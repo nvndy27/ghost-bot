@@ -36,3 +36,17 @@ payloads. No API-key or Mock fallback exists on this route.
 
 Protocol: [OpenAI Codex App Server](https://developers.openai.com/codex/app-server/)
 and the [pinned 0.172.0 schema and runtime](https://github.com/openai/codex/tree/rust-v0.172.0).
+
+## Separate x64 installer
+
+The dedicated review build uses `electron-builder.windows-codex-review.yml`.
+A resource marker enables the review panel at ordinary startup without
+command-line flags. It has a separate app ID, Start-menu name and per-user
+profile so it does not replace the offline preview. The setup remains unsigned
+and requires no administrator privileges. Do not disable SmartScreen.
+
+The native install job makes and installs the setup in a disposable Windows
+runner, starts it twice, checks the packaged executable hash and exercises
+signed-out and cancellation safeguards. It does not upload the installer
+or use a ChatGPT account. A signed-out restart is not proof of retained
+sign-in; that requires the attended live acceptance above.

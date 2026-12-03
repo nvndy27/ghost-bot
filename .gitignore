@@ -20,3 +20,5 @@ dist-native/
 
 .v2.6/
 .v2.7/
+
+apps/desktop/build/.windows-codex-review/

@@ -231,6 +231,7 @@ export const AppInfoResponseSchema = z.object({
   windowsOfflinePreview: z.boolean().optional(),
   windowsCodexAccountReview: z.boolean().optional(),
   windowsCodexTextReview: z.boolean().optional(),
+  windowsCodexInstalledReview: z.boolean().optional(),
   systemTerminalAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })

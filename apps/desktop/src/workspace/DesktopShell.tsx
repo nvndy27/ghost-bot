@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Minus, Square, Copy, X, PanelLeft, Settings } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
+import { WindowsCodexAccountReview } from '../components/WindowsCodexAccountReview.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import logo from './ghost-bot-logo.svg'
 import { PixelGhost, Workspace } from './Workspace.tsx'
@@ -24,6 +25,8 @@ export function DesktopShell() {
   })
 
   const [windowsOfflinePreview, setWindowsOfflinePreview] = useState(false)
+  const [installedCodexReview, setInstalledCodexReview] = useState(false)
+  const [installedReviewReady, setInstalledReviewReady] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const [windowError, setWindowError] = useState('')
   const [terminalSessions, setTerminalSessions] = useState<TerminalSession[]>([])
@@ -45,7 +48,13 @@ export function DesktopShell() {
     if (!bridge) return
     let active = true
     const release = bridge.onWorkspaceWindowMaximized?.(setMaximized)
-    void bridge.getAppInfo().then(info => { if (active) setWindowsOfflinePreview(info.windowsOfflinePreview === true) }).catch(() => undefined)
+    void bridge.getAppInfo().then(info => {
+      if (active) {
+        setWindowsOfflinePreview(info.windowsOfflinePreview === true)
+        setInstalledCodexReview(info.windowsCodexInstalledReview === true)
+        setInstalledReviewReady(info.windowsCodexTextReview === true)
+      }
+    }).catch(() => undefined)
     void bridge.workspaceWindowMaximized?.().then(value => { if (active) setMaximized(value) }).catch(() => undefined)
     return () => { active = false; release?.() }
   }, [bridge])
@@ -67,7 +76,7 @@ export function DesktopShell() {
 
   const windowControls = (
     <div className="wt-window" aria-label="Window controls">
-      {windowsOfflinePreview && <small title="Demo chat only. Live providers and project shells are unavailable.">Windows offline preview</small>}
+      {windowsOfflinePreview && !installedCodexReview && <small title="Demo chat only. Live providers and project shells are unavailable.">Windows offline preview</small>}
       {windowError && <span role="status">{windowError}</span>}
       <button className="wt-icon" title="Minimize window" aria-label="Minimize window" onClick={() => windowAction('minimize')}><Minus size={15} /></button>
       <button className="wt-icon" title={maximized ? 'Restore window' : 'Maximize window'}
@@ -76,6 +85,18 @@ export function DesktopShell() {
       <button className="wt-icon wt-close-window" title="Close window" aria-label="Close window" onClick={() => windowAction('close')}><X size={16} /></button>
     </div>
   )
+
+  if (installedCodexReview) return <div className="wt-desktop" data-workspace-mode="codex-review">
+    <div className="wt-stage">
+      <div className="wt-chat-window-bar">{windowControls}</div>
+      <main className="wt-codex-review">
+        <h1>Ghost Bot Codex Review</h1>
+        <p>Sign in with ChatGPT to send one text message at a time. This Windows preview does not open project files or run commands.</p>
+        {installedReviewReady ? <WindowsCodexAccountReview /> :
+          <p role="alert">Codex could not start. Reinstall the verified Windows review package.</p>}
+      </main>
+    </div>
+  </div>
 
   return <div className="wt-desktop" data-workspace-mode={mode}>
     <nav className="wt-nav-rail" aria-label="Global navigation">

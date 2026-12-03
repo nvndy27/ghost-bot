@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { registerWindowsCodexAccountReview, windowsCodexAccountReviewAvailable, windowsCodexTextReviewAvailable } from './windows-codex-account-review.js'
+import { registerWindowsCodexAccountReview, windowsCodexAccountReviewAvailable, windowsCodexTextReviewAvailable, windowsCodexInstalledReview } from './windows-codex-account-review.js'
 import { parseWindowsDaemonReady } from './daemon-transport.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { registerProjectHandlers } from './project-registry.js'
@@ -737,7 +737,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
-      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false, windowsCodexAccountReview: Boolean(stopWindowsCodexReview), windowsCodexTextReview: Boolean(stopWindowsCodexReview) && windowsCodexTextReviewAvailable() } : {}),
+      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false, windowsCodexAccountReview: Boolean(stopWindowsCodexReview), windowsCodexTextReview: Boolean(stopWindowsCodexReview) && windowsCodexTextReviewAvailable(), windowsCodexInstalledReview: windowsCodexInstalledReview() } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
@@ -2688,7 +2688,7 @@ if (isolatedTerminalProfile) {
 if (windowsOfflinePreview && process.env.GHOST_BOT_SMOKE_EXIT === '1') {
   windowsSmokeRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-win-preview-smoke-'))
 }
-const developmentProfile = configureV02Profile(windowsSmokeRoot)
+const developmentProfile = configureV02Profile(windowsSmokeRoot, windowsCodexInstalledReview())
 const ownsDesktopProfile = app.requestSingleInstanceLock()
 if (!ownsDesktopProfile) app.quit()
 else app.on('second-instance', () => {
