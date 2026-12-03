@@ -164,6 +164,7 @@ export function SettingsAccountsSection({
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
   const [antigravityLaunching, setAntigravityLaunching] = useState(false)
   const [antigravityNote, setAntigravityNote] = useState('')
+  const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminal)
 
   const [claudeKeyInput, setClaudeKeyInput] = useState('')
   const [claudeBusy, setClaudeBusy] = useState(false)
@@ -453,6 +454,7 @@ export function SettingsAccountsSection({
 
           <div>
             <div className="gb-section-caption">Subscriptions &amp; demos</div>
+            {terminalTestProfile && <p className="gb-muted gb-provider-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
             <div className="gb-provider-list">
               {[...subscriptionRoutes].reverse().map((route) => (
                 <ProviderAccordion
@@ -470,7 +472,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">{route.detail}</p>
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
-                      ? 'Connect a personal Google account already signed in to agy. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
+                      ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
                       : 'Claude subscription sign-in stays in the official Claude Code CLI. The demo does not connect an account.'}
                   </p>
                   {route.id === 'claude-code' ? (
@@ -490,7 +492,7 @@ export function SettingsAccountsSection({
                     </>
                   ) : (
                     <>
-                      {window.ghostBot?.connectAntigravity && (
+                      {!terminalTestProfile && window.ghostBot?.connectAntigravity && (
                         <div className="gb-provider-actions">
                           <button type="button" className="gb-btn gb-btn-primary gb-btn-sm" disabled={antigravityConnecting}
                             onClick={() => {
@@ -518,7 +520,7 @@ export function SettingsAccountsSection({
                   )}
                   <details className="gb-provider-note gb-settings-help">
                   <summary>{route.id === 'claude-code' ? 'Official CLI setup' : 'Sign-in help'}</summary>
-                  {route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
+                  {!terminalTestProfile && route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
                     <>
                       <button type="button" className="gb-btn gb-btn-sm" disabled={antigravityLaunching}
                         onClick={() => {

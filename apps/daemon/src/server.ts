@@ -1,4 +1,5 @@
 import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
+import { AntigravityRestore, mayRestoreAntigravity, rememberAntigravityConnection } from './runtime/antigravity-restore.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -265,6 +266,7 @@ export class GhostBotDaemon {
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly antigravity: AntigravityAcpAdapter
+  private readonly antigravityRestore: AntigravityRestore<ReturnType<AntigravityAcpAdapter['getStatus']>>
   private readonly startedAt = Date.now()
   private cliFixture: CliFixtureService | null = null
   private activityDemo: ActivityDemo | null = null
@@ -278,6 +280,11 @@ export class GhostBotDaemon {
     this.antigravity = new AntigravityAcpAdapter(
       options.antigravityCommand ?? null,
       process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+    )
+    this.antigravityRestore = new AntigravityRestore(
+      () => process.platform === 'linux' && this.runtimeMode === 'codex' &&
+        Boolean(this.options.socketPath && this.options.antigravityCommand) && mayRestoreAntigravity(this.dbHandle),
+      () => this.antigravity.connect(),
     )
     this.runtimeRegistry = new RuntimeRegistry({
       runtimeMode: this.runtimeMode,
@@ -1684,7 +1691,7 @@ export class GhostBotDaemon {
       }
 
       if (req.method === 'GET' && url.pathname === '/antigravity/status') {
-        sendJson(res, 200, this.antigravity.getStatus())
+        sendJson(res, 200, await this.antigravityRestore.restore(() => this.antigravity.getStatus()))
         return
       }
       if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
@@ -1707,7 +1714,10 @@ export class GhostBotDaemon {
         if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
           throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })
         }
-        sendJson(res, 200, await this.antigravity.connect())
+        this.antigravityRestore.markExplicitConnection()
+        const status = await this.antigravity.connect()
+        if (status.ready) rememberAntigravityConnection(this.dbHandle)
+        sendJson(res, 200, status)
         return
       }
       if (req.method === 'GET' && url.pathname === '/gemini/status') {
