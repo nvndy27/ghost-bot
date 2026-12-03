@@ -43,7 +43,7 @@ export const WorktreeInventory = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('non-git'), worktreeId: z.null() }).strict(),
   z.object({ kind: z.literal('unsupported') }).strict(),
   z.object({
-    kind: z.literal('git'), repositoryId: WorktreeId, worktreeId: WorktreeId, worktrees: z.array(WorktreeEntry).max(65),
+    kind: z.literal('git'), repositoryId: WorktreeId, worktreeId: WorktreeId, worktrees: z.array(WorktreeEntry).max(65), incomplete: z.literal(true).optional(),
   }).strict(),
 ])
 
@@ -53,7 +53,7 @@ export const ProjectCommitSummary = z.strictObject({
 export type ProjectCommitSummary = z.infer<typeof ProjectCommitSummary>
 
 export const ProjectGitStatus = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('unavailable') }).strict(),
+  z.object({ kind: z.literal('unavailable'), reason: z.literal('snapshot-budget').optional() }).strict(),
   z.strictObject({
     kind: z.literal('history'), branch: z.string().max(512).nullable(), head: ProjectCommitId.nullable(),
     commits: z.array(ProjectCommitSummary).max(25), truncated: z.boolean(),

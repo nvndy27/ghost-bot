@@ -361,9 +361,11 @@ export class ProjectRegistry {
         let result
         try {
           result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
-        } catch {
+        } catch (error) {
           deadline.throwIfAborted()
-          result = { kind: 'unavailable' as const }
+          result = code(error) === 'GIT_INSPECTION_BUDGET'
+            ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
+            : { kind: 'unavailable' as const }
         }
         await this.target(input, deadline)
         this.requireGeneration(row.id, row.generation)

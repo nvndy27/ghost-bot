@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, FileText, Folder, RefreshCw, Save } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
+import { retryInspection } from './projectRegistryEvents.ts'
 
 type Listing = Awaited<ReturnType<NonNullable<GhostBotBridge['listProjectFiles']>>>
 type Document = Awaited<ReturnType<NonNullable<GhostBotBridge['readProjectFile']>>>
@@ -9,29 +10,6 @@ type Selection = { directory: string; file?: string }
 type Draft = { original: Document; text: string }
 type Load<T> = { key: string; value?: T; error?: boolean }
 const rootDirectory: Selection = { directory: '' }
-
-async function retryInspection<T>(operation: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  const delays = [150, 400]
-  for (;;) {
-    signal.throwIfAborted()
-    try {
-      return await operation()
-    } catch (error) {
-      const delay = delays.shift()
-      if (signal.aborted || delay === undefined || !(error instanceof Error) ||
-        !error.message.includes('Project inspection is busy')) throw error
-      await new Promise<void>(resolve => {
-        const done = () => {
-          clearTimeout(timer)
-          signal.removeEventListener('abort', done)
-          resolve()
-        }
-        const timer = setTimeout(done, delay)
-        signal.addEventListener('abort', done, { once: true })
-      })
-    }
-  }
-}
 
 function entryName(path: string) { return path.split('/').at(-1) ?? path }
 function parentDirectory(path: string) { return path.split('/').slice(0, -1).join('/') }

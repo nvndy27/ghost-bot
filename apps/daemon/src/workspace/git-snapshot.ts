@@ -10,6 +10,7 @@ const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O
 const TOP_LEVEL_GIT = new Set(['HEAD', 'index', 'packed-refs', 'shallow', 'refs', 'objects'])
 const childPath = (fd: FileHandle, name: string) => `/proc/self/fd/${fd.fd}/${name}`
 const unavailable = (message: string) => new DaemonError('GIT_UNAVAILABLE', message, { statusCode: 422 })
+const overBudget = (message: string) => new DaemonError('GIT_INSPECTION_BUDGET', message, { statusCode: 422 })
 
 /** The subprocess sees a private copy, never the workspace mount or a user-controlled Git configuration. */
 export async function snapshotGitWorkspace(workspace: AuthorizedWorkspace, target: string, signal: AbortSignal) {
@@ -34,7 +35,9 @@ export async function snapshotPinnedGit(
   root: FileHandle, common: FileHandle, admin: FileHandle, target: string, signal: AbortSignal, options?: { metadataOnly?: boolean },
 ) {
   const omitted = new Set<string>()
-  let bytesRemaining = 48 * 1024 * 1024
+  // History reads Git metadata only. Keep the working-file snapshot and its
+  // existing budget unchanged, while allowing a larger bounded commit store.
+  let bytesRemaining = (options?.metadataOnly ? 64 : 48) * 1024 * 1024
   let entriesRemaining = 4000
   const rootMount = await mountId(root)
   if (!rootMount) throw unavailable('Cannot establish the workspace mount boundary.')
@@ -44,11 +47,11 @@ export async function snapshotPinnedGit(
   if (!await sameMount(common) || !await sameMount(admin)) throw unavailable('Git metadata is on another mount.')
 
   async function copy(directory: FileHandle, parts: string[], metadata: boolean, overlay = false): Promise<void> {
-    if (parts.length > 14) throw unavailable('Repository exceeds the inspection depth limit.')
+    if (parts.length > 14) throw overBudget('Repository exceeds the inspection depth limit.')
     const dir = await opendir(`/proc/self/fd/${directory.fd}`)
     for await (const entry of dir) {
       signal.throwIfAborted()
-      if (--entriesRemaining < 0) throw unavailable('Repository exceeds the inspection entry limit.')
+      if (--entriesRemaining < 0) throw overBudget('Repository exceeds the inspection entry limit.')
       const name = entry.name
       const path = [...parts, name].join('/')
       if (name.includes('\ufffd') || name.includes('\\') || path.length > 512) {
@@ -103,7 +106,7 @@ export async function snapshotPinnedGit(
           omitted.add(path)
           continue
         }
-        if (st.size > bytesRemaining) throw unavailable('Repository exceeds the inspection byte limit.')
+        if (st.size > bytesRemaining) throw overBudget('Repository exceeds the inspection byte limit.')
         const readable = await open(fdPath(handle), constants.O_RDONLY | constants.O_NONBLOCK)
         try {
           const bytes = Buffer.alloc(st.size)

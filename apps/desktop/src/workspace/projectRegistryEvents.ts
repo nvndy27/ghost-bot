@@ -13,3 +13,26 @@ export function refreshProjects(bridge: ProjectRegistryBridge, event?: Event) {
   refreshes.set(event, refresh)
   return refresh
 }
+
+export async function retryInspection<T>(operation: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  const delays = [150, 400, 900]
+  for (;;) {
+    signal.throwIfAborted()
+    try {
+      return await operation()
+    } catch (error) {
+      const delay = delays.shift()
+      if (signal.aborted || delay === undefined || !(error instanceof Error) ||
+        !error.message.includes('Project inspection is busy')) throw error
+      await new Promise<void>(resolve => {
+        const done = () => {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', done)
+          resolve()
+        }
+        const timer = setTimeout(done, delay)
+        signal.addEventListener('abort', done, { once: true })
+      })
+    }
+  }
+}

@@ -96,15 +96,28 @@ async function requireSameMount(handle: FileHandle, root: RegisteredRoot) {
   return identity
 }
 
-async function entries(fd: FileHandle, signal: AbortSignal) {
-  const out: string[] = []
+const maxLinkedWorktrees = 64
+const maxAdminScan = 256
+
+async function entries(fd: FileHandle, signal: AbortSignal, selected: string | null) {
+  // Keep the current checkout eligible even if ordinary enumeration hits the scan cap.
+  const names = new Set<string>(selected ? [selected] : [])
   const iterator = await opendir(fdPath(fd))
+  let scanned = 0
+  let incomplete = false
   for await (const entry of iterator) {
     signal.throwIfAborted()
-    if (out.length >= 64 || !entry.isDirectory() || entry.name.includes('\ufffd')) throw unsupported()
-    out.push(entry.name)
+    if (++scanned > maxAdminScan) {
+      incomplete = true
+      break
+    }
+    if (!entry.isDirectory() || /[\p{Cc}\p{Bidi_Control}\ufffd]/u.test(entry.name)) {
+      incomplete = true
+      continue
+    }
+    names.add(entry.name)
   }
-  return out.sort()
+  return { names: [...names].sort(), incomplete }
 }
 
 interface GitLayout {
@@ -114,7 +127,7 @@ interface GitLayout {
   checkout: FileHandle
   common: FileHandle
   admin: FileHandle
-  inventory: () => Promise<WorktreeEntry[]>
+  inventory: () => Promise<{ worktrees: WorktreeEntry[]; incomplete?: true }>
 }
 
 /** Repository pointers are comparisons against enrolled roots or inventory labels. They are never opened as paths. */
@@ -171,39 +184,55 @@ async function withGit<T>(
         kind: 'primary', worktreeId: rootId, path: primary.path, ...await branchInfo(common, signal),
         locked: false, availability: 'available', projectId: primary.projectId,
       }]
-      if (!admins) return worktrees
-      for (const name of await entries(admins, signal)) {
-        const childAdmin = await directory(admins, name)
+      if (!admins) return { worktrees }
+      const selected = pointerPath ? basename(pointerPath) : null
+      const candidates = await entries(admins, signal, selected)
+      const linked: WorktreeEntry[] = []
+      let { incomplete } = candidates
+      for (const name of candidates.names) {
         try {
-          const administrativePath = join(commonPath, 'worktrees', name)
-          const identity = await requireSameMount(childAdmin, primary)
-          const path = await pointer(childAdmin, 'gitdir', administrativePath, signal)
-          if (basename(path) !== '.git' || await pointer(childAdmin, 'commondir', administrativePath, signal) !== commonPath) {
-            throw unsupported()
-          }
-          const checkoutPath = dirname(path)
-          const enrolled = lookup(checkoutPath)
-          let availability: WorktreeEntry['availability'] = 'not-registered'
-          if (enrolled) {
-            try {
-              const enrolledFd = await checkedRoot(enrolled, signal)
-              try {
-                availability = await pointer(enrolledFd, '.git', checkoutPath, signal, 'gitdir: ') === administrativePath
-                  ? 'available' : 'changed'
-              } finally { await enrolledFd.close() }
-            } catch (error) {
-              signal.throwIfAborted()
-              availability = code(error) === 'ENOENT' ? 'missing' : 'unavailable'
+          const childAdmin = await directory(admins, name)
+          try {
+            const administrativePath = join(commonPath, 'worktrees', name)
+            const identity = await requireSameMount(childAdmin, primary)
+            const path = await pointer(childAdmin, 'gitdir', administrativePath, signal)
+            if (basename(path) !== '.git' || (name === selected && path !== join(root.path, '.git')) ||
+              await pointer(childAdmin, 'commondir', administrativePath, signal) !== commonPath) {
+              throw unsupported()
             }
-          }
-          worktrees.push({
-            kind: 'linked', path: checkoutPath, worktreeId: metadataId(rootId + ':' + administrativePath, identity),
-            ...await branchInfo(childAdmin, signal), locked: Boolean(await present(childAdmin, 'locked')),
-            availability, projectId: enrolled?.projectId ?? null,
-          })
-        } finally { await childAdmin.close() }
+            const checkoutPath = dirname(path)
+            const enrolled = lookup(checkoutPath)
+            let availability: WorktreeEntry['availability'] = 'not-registered'
+            if (enrolled) {
+              try {
+                const enrolledFd = await checkedRoot(enrolled, signal)
+                try {
+                  availability = await pointer(enrolledFd, '.git', checkoutPath, signal, 'gitdir: ') === administrativePath
+                    ? 'available' : 'changed'
+                } finally { await enrolledFd.close() }
+              } catch (error) {
+                signal.throwIfAborted()
+                availability = code(error) === 'ENOENT' ? 'missing' : 'unavailable'
+              }
+            }
+            linked.push({
+              kind: 'linked', path: checkoutPath, worktreeId: metadataId(rootId + ':' + administrativePath, identity),
+              ...await branchInfo(childAdmin, signal), locked: Boolean(await present(childAdmin, 'locked')),
+              availability, projectId: enrolled?.projectId ?? null,
+            })
+          } finally { await childAdmin.close() }
+        } catch (error) {
+          signal.throwIfAborted()
+          if (name === selected) throw error
+          // A stale or malformed unrelated record cannot invalidate the selected checkout.
+          incomplete = true
+        }
       }
-      return worktrees
+      linked.sort((a, b) =>
+        Number(b.worktreeId === worktreeId) - Number(a.worktreeId === worktreeId) ||
+        Number(Boolean(b.projectId)) - Number(Boolean(a.projectId)) || a.path.localeCompare(b.path))
+      if (linked.length > maxLinkedWorktrees) incomplete = true
+      return { worktrees: [...worktrees, ...linked.slice(0, maxLinkedWorktrees)], ...(incomplete ? { incomplete: true as const } : {}) }
     }
     return await use({ repositoryId: rootId, worktreeId, checkout, common, admin, primary, inventory })
   } finally {
@@ -217,7 +246,7 @@ export async function projectWorktreeInventory(
   try {
     return await withGit(root, lookup, signal, async (layout): Promise<WorktreeInventory> => layout === null
       ? { kind: 'non-git', worktreeId: null }
-      : { kind: 'git', repositoryId: layout.repositoryId, worktreeId: layout.worktreeId, worktrees: await layout.inventory() })
+      : { kind: 'git', repositoryId: layout.repositoryId, worktreeId: layout.worktreeId, ...await layout.inventory() })
   } catch {
     signal.throwIfAborted()
     return { kind: 'unsupported' }
