@@ -3,13 +3,15 @@ import { basename, join } from 'node:path'
 import { readlink } from 'node:fs/promises'
 import {
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type ProjectTarget, type TrustMode, type TrustState,
+  type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, fdPath, identify, mountId, readDirectoryIdentity, sameDirectory } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
+import { inspectGitPush, applyGitPush } from './git-push.ts'
 import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
 
 const rowSchema = directoryIdentity.extend({
@@ -53,6 +55,8 @@ export class ProjectRegistry {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
   }>()
   private readonly projectSaves = new Set<string>()
+  private readonly gitWrites = new Map<string, Ticket & { action: GitWriteRequest['action']; revision: string }>()
+  private readonly activeGitWrites = new Map<string, AbortController>()
   private readonly permits = new Map<string, Ticket>()
   private readonly inspections = new Map<string, AbortController>()
   private readonly active = new Set<AbortController>()
@@ -72,15 +76,16 @@ export class ProjectRegistry {
     this.systemChallenges.clear()
     this.permits.clear()
     this.fileSaves.clear()
+    this.gitWrites.clear()
     for (const operation of this.active) operation.abort(stale())
   }
 
-  private bounded<T>(work: (signal: AbortSignal) => Promise<T>, caller?: AbortSignal): Promise<T> {
+  private bounded<T>(work: (signal: AbortSignal) => Promise<T>, caller?: AbortSignal, timeoutMs = 5000): Promise<T> {
     caller?.throwIfAborted()
     if (this.stopped) throw stale()
     if (this.active.size >= 2) throw busy()
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(unavailable()), 5000)
+    const timer = setTimeout(() => controller.abort(unavailable()), timeoutMs)
     const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
     this.active.add(controller)
     return new Promise<T>((resolve, reject) => {
@@ -152,7 +157,8 @@ export class ProjectRegistry {
 
   private retire(projectId: string) {
     this.sessions.delete(projectId)
-    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves]) {
+    this.activeGitWrites.get(projectId)?.abort(stale())
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.gitWrites]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -379,6 +385,83 @@ export class ProjectRegistry {
     if (!controller || controller.signal.aborted) return false
     controller.abort(stale())
     return true
+  }
+
+  inspectGitWrite(input: ProjectTarget, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = await this.target(input, signal)
+      try {
+        const value = await inspectLocalGit(this.root(row), signal)
+        this.requireGeneration(row.id, row.generation)
+        return GitWriteState.parse({ kind: 'ready', ...value })
+      } catch {
+        signal.throwIfAborted()
+        return { kind: 'unavailable' as const }
+      }
+    }, caller, 12_000)
+  }
+
+  prepareGitWrite(input: GitWriteRequest, caller?: AbortSignal) {
+    return this.bounded(async (signal): Promise<GitWriteTicket> => {
+      const row = await this.target(input, signal)
+      const { action } = input
+      let preview: Omit<GitWriteTicket, 'id' | 'folder' | 'operation'>
+      let revision: string
+      if (action.kind === 'push') {
+        const current = await inspectGitPush(this.root(row), signal)
+        revision = current.revision
+        preview = { branch: current.branch, head: current.head, remote: current.remote, remoteHead: current.remoteHead,
+          description: 'Update only the destination branch shown. No force push, merge, or tags.' }
+      } else {
+        const current = GitWriteState.parse({ kind: 'ready', ...await inspectLocalGit(this.root(row), signal) })
+        if (current.kind !== 'ready' || !current.branch || current.revision !== action.revision) throw stale()
+        revision = current.revision
+        let description: string
+        if (action.kind === 'commit') {
+          const staged = current.files.filter(file => file.staged).map(file => file.path)
+          if (!staged.length) throw new DaemonError('GIT_NOTHING_STAGED', 'Stage at least one file first.', { statusCode: 409 })
+          const list = staged.slice(0, 6).join('\n').slice(0, 3000)
+          description = `Message: ${action.message}\n\n${staged.length} staged file(s):\n${list}${staged.length > 6 ? '\n…' : ''}`
+        } else {
+          if (!current.files.some(file => file.path === action.path && (action.kind === 'stage' ? file.unstaged : file.staged))) throw stale()
+          description = action.path
+        }
+        preview = { branch: current.branch, head: current.head, description }
+      }
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      const now = this.now()
+      for (const [id, pending] of this.gitWrites) if (pending.expires <= now) this.gitWrites.delete(id)
+      if (this.gitWrites.size >= ticketLimit) throw busy()
+      const id = randomUUID()
+      this.gitWrites.set(id, { projectId: row.id, worktreeId: input.worktreeId, generation: row.generation,
+        action, revision, expires: now + 90_000 })
+      return { id, folder: row.path, operation: action.kind, ...preview }
+    }, caller, input.action.kind === 'push' ? 45_000 : 12_000)
+  }
+
+  cancelGitWrite(id: string) {
+    this.gitWrites.delete(id)
+  }
+
+  applyGitWrite(id: string, caller?: AbortSignal) {
+    const ticket = this.gitWrites.get(id)
+    this.gitWrites.delete(id)
+    if (!ticket || ticket.expires <= this.now()) throw denied()
+    if (this.activeGitWrites.has(ticket.projectId)) throw busy()
+    const operation = new AbortController()
+    const signal = caller ? AbortSignal.any([caller, operation.signal]) : operation.signal
+    return this.bounded(async deadline => {
+      const row = await this.target(ticket, deadline)
+      this.requireGeneration(row.id, ticket.generation)
+      if (ticket.expires <= this.now() || this.activeGitWrites.has(row.id)) throw stale()
+      this.activeGitWrites.set(row.id, operation)
+      try {
+        if (ticket.action.kind === 'push') await applyGitPush(this.root(row), ticket.revision, deadline)
+        else await applyLocalGit(this.root(row), ticket.revision, ticket.action, deadline)
+        return 'done' as const
+      } finally { this.activeGitWrites.delete(row.id) }
+    }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000)
   }
 
   private issue(tickets: Map<string, Ticket>, match: Match, lifetime: number) {

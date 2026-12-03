@@ -7,6 +7,7 @@ import type { AuthorizedWorkspace } from './files-service.ts'
 import { fdPath, mountId, O_PATH } from '../projects/directory.ts'
 
 const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
+const GENERATED_DIRECTORIES = new Set(['node_modules', 'release', 'dist', 'dist-daemon', 'dist-electron', 'dist-native', '.v2.1'])
 const TOP_LEVEL_GIT = new Set(['HEAD', 'index', 'packed-refs', 'shallow', 'refs', 'objects'])
 const childPath = (fd: FileHandle, name: string) => `/proc/self/fd/${fd.fd}/${name}`
 const unavailable = (message: string) => new DaemonError('GIT_UNAVAILABLE', message, { statusCode: 422 })
@@ -32,13 +33,13 @@ export async function snapshotGitWorkspace(workspace: AuthorizedWorkspace, targe
 
 /** Parents are already pinned and validated by the caller. No Git pointers are copied. */
 export async function snapshotPinnedGit(
-  root: FileHandle, common: FileHandle, admin: FileHandle, target: string, signal: AbortSignal, options?: { metadataOnly?: boolean },
+  root: FileHandle, common: FileHandle, admin: FileHandle, target: string, signal: AbortSignal, options?: { metadataOnly?: boolean; writePreview?: boolean },
 ) {
   const omitted = new Set<string>()
-  // History reads Git metadata only. Keep the working-file snapshot and its
-  // existing budget unchanged, while allowing a larger bounded commit store.
-  let bytesRemaining = (options?.metadataOnly ? 64 : 48) * 1024 * 1024
-  let entriesRemaining = 4000
+  // Preserve the read-only route limits. User-initiated local Git flow has a
+  // separate, bounded snapshot budget for common packed/loose repositories.
+  let bytesRemaining = (options?.writePreview ? 112 : options?.metadataOnly ? 64 : 48) * 1024 * 1024
+  let entriesRemaining = options?.writePreview ? 8000 : 4000
   const rootMount = await mountId(root)
   if (!rootMount) throw unavailable('Cannot establish the workspace mount boundary.')
   const rootDev = (await root.stat({ bigint: true })).dev
@@ -75,7 +76,7 @@ export async function snapshotPinnedGit(
           throw unavailable('Partial clone repositories are unavailable.')
         }
         if (path === '.git/refs/replace') continue
-      } else if (isSensitiveSegment(name)) {
+      } else if (isSensitiveSegment(name) || (options?.writePreview && entry.isDirectory() && GENERATED_DIRECTORIES.has(name))) {
         omitted.add(path)
         continue
       }

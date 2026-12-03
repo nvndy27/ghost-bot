@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #68 — Ghost Terminal Git actions
+
+**Tested**. The Fedora disposable Electron flow verified native cancellation, stage and unstage of a named file, exact commit content and history, a protected main-branch push button, and unchanged neighboring worktree. The Git transport suite verified a real write to a disposable bare repository, refusal of a negotiation-time remote race, unsupported upstream/config rejection, and an anonymous, read-only GitHub HTTPS probe. A read-only eligibility check also succeeded on the large maintainer checkout after excluding generated artifacts. No real checkout mutation or authenticated GitHub write was performed. See [Git actions](V02_GIT_ACTIONS.md) for scope and remaining platform/credential limits.
+
 ## Issue #111 — Invalid UUID when saving an Antigravity bot
 
 **Tested** in a disposable Fedora Electron profile. The same bot-update IPC returned `Invalid UUID` before the change and successfully saved the seeded bot afterward. Check, authorize, and revoke use the shared bounded BotId schema; grant checks still require an existing active bot and a previously authorized directory identity. A valid grant for the same folder can be reused for the current session only. Untrusted folders still require native consent. Daemon protocol, focused restored-account tests, and the Context Electron test also passed. No live prompt or grant to a user's real project was sent.

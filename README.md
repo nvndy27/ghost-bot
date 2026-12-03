@@ -11,7 +11,7 @@
 ## Two workspaces, one app
 
 - **Ghost Chat** is for talking to AI, organizing conversations by project, and reviewing results and permission requests. Switch provider or model without starting a new chat; available models and effort levels depend on the runtime. Queue another prompt while a response is streaming.
-- **Ghost Terminal** is for hands-on work. The project tree is on the left, the editor and terminal panes are in the center, and Git and output are on the right. On the Fedora development build you can inspect registered projects and linked worktrees, browse recent commits, and edit supported text files with explicit confirmation. In-app stage, commit, and push are not available.
+- **Ghost Terminal** is for hands-on work. The project tree is on the left, the editor and terminal panes are in the center, and Git and output are on the right. On the Fedora development build you can inspect registered projects and linked worktrees, browse recent commits, and edit supported text files with explicit confirmation. You can [stage, unstage and commit](docs/V02_GIT_ACTIONS.md) in a supported primary checkout. Guarded GitHub push is implemented for eligible feature branches, but an authenticated push to GitHub is not yet verified.
 
 The built-in Browser is for manual navigation to supported sites and local previews. It has isolated sessions, not the cookies or signed-in profile of your usual browser.
 

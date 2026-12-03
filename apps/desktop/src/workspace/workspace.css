@@ -439,3 +439,14 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   color: var(--wt-text); background: var(--wt-surface); font: inherit; font-size: 11px;
 }
 .wt-project-actions .wt-shell-picker:focus-visible { outline: 2px solid var(--wt-focus); outline-offset: 1px; }
+
+.wt-git-write > div { flex: 1; min-width: 0; }
+.wt-git-write p { margin: 4px 0; }
+.wt-git-action-files { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
+.wt-git-action-files li { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--wt-line); padding-block: 4px; }
+.wt-git-action-files li > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-git-commit-form { display: grid; gap: 6px; margin: 8px 0; }
+.wt-git-commit-form label { display: grid; gap: 4px; }
+.wt-git-commit-form input { min-width: 0; width: 100%; padding: 6px; color: var(--wt-text); background: var(--wt-surface);
+  border: 1px solid var(--wt-line); border-radius: 5px; font: inherit; }
+.wt-git-commit-form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }

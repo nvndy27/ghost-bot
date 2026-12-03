@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { GitInspection, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, TrustMode } from '@ghost-bot/shared-types/project-registry'
+import { GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, TrustMode } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
 import { directoryPath } from './directory.ts'
@@ -76,6 +76,18 @@ export async function handleProjectRequest(
       }
       case '/project-registry/files/cancel-save':
         registry.cancelFileSave((await input(challenge)).id)
+        break
+      case '/project-registry/git/write-status':
+        respond(await registry.inspectGitWrite(await input(GitWriteTarget), signal))
+        return true
+      case '/project-registry/git/prepare-write':
+        respond(await registry.prepareGitWrite(await input(GitWriteRequest), signal))
+        return true
+      case '/project-registry/git/apply-write':
+        respond(await registry.applyGitWrite((await input(challenge)).id, signal))
+        return true
+      case '/project-registry/git/cancel-write':
+        registry.cancelGitWrite((await input(challenge)).id)
         break
       case '/project-registry/git/inspect':
         respond(await registry.inspect(await input(GitInspection), signal))

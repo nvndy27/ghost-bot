@@ -634,6 +634,19 @@ function registerIpcHandlers(): void {
       }),
       open: openProjectSystemTerminal,
     },
+    confirmGitWrite: (window, ticket) => {
+      const verb = { stage: 'Stage', unstage: 'Unstage', commit: 'Commit', push: 'Push' }[ticket.operation]
+      const destination = ticket.remote
+        ? `\nRemote: ${ticket.remote}\nRemote branch: ${ticket.branch}\nCurrent remote commit: ${ticket.remoteHead ?? 'Branch does not exist'}`
+        : ''
+      return dialog.showMessageBox(window, {
+        type: ticket.operation === 'push' ? 'warning' : 'question',
+        title: `Confirm Git ${verb.toLowerCase()}`,
+        message: ticket.operation === 'push' ? 'Publish this commit to GitHub?' : `${verb} in this checkout?`,
+        detail: `Folder: ${ticket.folder}\nBranch: ${ticket.branch ?? 'Detached HEAD'}\nLocal commit: ${ticket.head ?? 'No commits'}${destination}\n\n${ticket.description}`,
+        buttons: ['Cancel', verb], defaultId: 0, cancelId: 0, noLink: true,
+      })
+    },
     confirmFileSave: (window, root, relativePath) => dialog.showMessageBox(window, {
       type: 'question',
       title: 'Save workspace file?',
