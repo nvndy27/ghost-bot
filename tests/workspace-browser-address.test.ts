@@ -24,3 +24,17 @@ test('Completing a Browser address grants no scheme, local-origin, private-IP, o
   assert.equal(urlInScope(preview, browserScope(publicSite)), false)
   assert.equal(urlInScope(lan, browserScope(publicSite)), false)
 })
+
+test('Browser opens YouTube by name and searches submitted keywords', () => {
+  assert.equal(browserAddress(' YouTube '), 'https://www.youtube.com/')
+  assert.equal(browserAddress('youtube.com'), 'https://youtube.com')
+  assert.equal(browserAddress('youtube.com/results?search_query=music'), 'https://youtube.com/results?search_query=music')
+  const search = new URL(browserAddress('nhạc trên YouTube & podcast'))
+  assert.equal(search.origin, 'https://www.google.com')
+  assert.equal(search.pathname, '/search')
+  assert.equal(search.searchParams.get('q'), 'nhạc trên YouTube & podcast')
+  assert.equal(urlInScope(search, browserScope(search)), true)
+  for (const invalid of ['/private/path', 'file:///sensitive.txt', 'C:\\private\\file', 'custom:secret', 'user:pass@example.com']) {
+    assert.equal(browserAddress(invalid), invalid)
+  }
+})

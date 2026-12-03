@@ -210,17 +210,17 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
         <form className="gb-browser-url-form" onSubmit={(e) => void handleNavigate(e)}>
           <input
             type="text"
-            inputMode="url"
+            inputMode="search"
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
             maxLength={2048}
             className="gb-browser-url-input"
-            aria-label="Browser URL"
+            aria-label="Search or enter a URL"
             data-testid="browser-url-input"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Enter a website or localhost URL"
+            placeholder="Search Google or enter a URL"
           />
           <button
             type="submit"
@@ -294,7 +294,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
           <div className="gb-browser-empty-home">
             <Globe size={20} strokeWidth={1.6} aria-hidden="true" />
             <p className="gb-muted">
-              Enter a localhost or HTTP/HTTPS URL to preview inside an isolated browser tab.
+              Search by keyword or open an HTTP/HTTPS address. For a local preview, enter its localhost URL.
             </p>
             <div className="gb-browser-quick-links">
               {['http://127.0.0.1:3000', 'http://127.0.0.1:5173', 'http://localhost:8080'].map((quickUrl) => (

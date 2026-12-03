@@ -119,3 +119,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#83 layout is not an activation:** real-project embedded shells are still pending the independent installed-Fedora acceptance. The Changes budget from #81 remains, while Commit history is available for the tested checkout.
 
 - **#85 cross-version launch:** if an older open build owns the shared local profile, close that Ghost Bot window normally before opening the new build. Do not delete the database or lock file to switch versions.
+
+- **#91:** YouTube homepage and Google search navigation are verified. Video playback and site sign-in are not part of the checked scope; Chromium and the browser isolation policy remain unchanged.
