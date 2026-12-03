@@ -346,7 +346,7 @@ export class ProjectRegistry {
         const row = await this.target(input, deadline)
         let result
         try {
-          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline)
+          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
         } catch {
           deadline.throwIfAborted()
           result = { kind: 'unavailable' as const }

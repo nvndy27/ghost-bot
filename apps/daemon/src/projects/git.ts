@@ -3,7 +3,9 @@ import { constants as C } from 'node:fs'
 import { lstat, mkdtemp, open, opendir, rm, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import type { WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import type { ProjectCommitSummary, WorktreeEntry, WorktreeInventory, GitInspection, ProjectGitStatus } from '@ghost-bot/shared-types/project-registry'
+import type { z } from 'zod'
+import { isSensitiveSegment } from '../workspace/containment.ts'
 import { runGit } from '../workspace/git-process.ts'
 import { snapshotPinnedGit } from '../workspace/git-snapshot.ts'
 import { code, directoryPath, fdPath, identify, mountId, O_PATH, pinDirectory, sameDirectory, type DirectoryIdentity } from './directory.ts'
@@ -228,16 +230,94 @@ export async function resolveWorktree(
   return await withGit(root, lookup, signal, async (layout) => layout?.worktreeId ?? null)
 }
 
+const commitFormat = '%H%x00%an%x00%aI%x00%s'
+const sha = /^[a-f0-9]{40}$/
+type GitView = NonNullable<z.infer<typeof GitInspection>['view']>
+type GitResult = z.infer<typeof ProjectGitStatus>
+type ReadGit = (args: readonly string[]) => ReturnType<typeof runGit>
+
+function cleanGitText(text: string, limit: number, multiline = false): string {
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, char =>
+    multiline && (char === '\n' || char === '\t') ? char : '',
+  ).slice(0, limit)
+}
+
+async function hasExactRef(read: ReadGit, ref: string): Promise<boolean> {
+  const { output, truncated } = await read(['for-each-ref', '--count=2', '--format=%(refname)', '--', ref])
+  return !truncated && output.split('\n').includes(ref)
+}
+
+async function readHistory(read: ReadGit, branch: string | null) {
+  if (branch && !await hasExactRef(read, 'refs/heads/' + branch)) return { commits: [], truncated: false }
+  const { output, truncated } = await read(['log', '-26', '-z', `--format=${commitFormat}`, 'HEAD', '--'])
+  const fields = output.split('\0').slice(0, -1)
+  const commits: ProjectCommitSummary[] = []
+  for (let i = 0; i + 3 < fields.length && commits.length < 25; i += 4) {
+    const [id, author, date, subject] = fields.slice(i, i + 4)
+    if (sha.test(id)) commits.push({
+      id, author: cleanGitText(author, 256), date: cleanGitText(date, 64), subject: cleanGitText(subject, 512),
+    })
+  }
+  return { commits, truncated: truncated || fields.length > 100 }
+}
+
+async function inspectProjectHistory(view: GitView, snapshot: string, branch: string | null, signal: AbortSignal): Promise<GitResult> {
+  const read: ReadGit = args => runGit(snapshot, args, signal)
+  const { commits, truncated } = await readHistory(read, branch)
+  if (view.kind === 'commit') {
+    const commit = commits.find(c => c.id === view.id)
+    if (!commit) return { kind: 'unavailable' }
+    const body = await read(['show', '--no-notes', '--no-show-signature', '-s', '--format=%B', commit.id, '--'])
+    const diff = await read(['diff-tree', '--first-parent', '-m', '--root', '-r', '--no-commit-id',
+      '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=all',
+      '--name-status', '-z', commit.id, '--'])
+    const fields = diff.output.split('\0').slice(0, -1)
+    const files: { path: string; status: string }[] = []
+    for (let i = 0; i + 1 < fields.length && files.length < 250; i += 2) {
+      const [status, path] = fields.slice(i, i + 2)
+      const segments = path.split('/')
+      if (/^[ACDMTUXB]$/.test(status) && path.length <= 512 &&
+          !/[\p{Cc}\p{Cf}\ufffd]/u.test(path) &&
+          segments.every(p => p && p !== '.' && p !== '..' && !isSensitiveSegment(p))) {
+        files.push({ status, path })
+      }
+    }
+    return { kind: 'commit', commit, message: cleanGitText(body.output, 8192, true).trim(), files,
+      truncated: truncated || diff.truncated || body.truncated || body.output.length > 8192 || files.length === 250 }
+  }
+
+  let comparison: Extract<GitResult, { kind: 'history' }>['comparison'] = null
+  if (branch && commits.length > 0) {
+    // Compare only an already cached local ref. Never parse a repository remote URL, fetch, or infer push access.
+    const ref = `refs/remotes/origin/${branch}`
+    if (await hasExactRef(read, ref)) {
+      const counts = await read(['rev-list', '--left-right', '--count', `HEAD...${ref}`, '--'])
+      const match = counts.output.trim().match(/^(\d+)\s+(\d+)$/)
+      if (!counts.truncated && match) {
+        const [ahead, behind] = match.slice(1).map(Number)
+        if (Number.isSafeInteger(ahead) && Number.isSafeInteger(behind)) comparison = { ref: `origin/${branch}`, ahead, behind }
+      }
+    }
+  }
+  return { kind: 'history', branch, head: commits[0]?.id ?? null, commits, truncated, comparison }
+}
+
 export async function inspectProjectStatus(
-  root: RegisteredRoot, lookup: Parameters<typeof withGit>[1], worktreeId: string, signal: AbortSignal,
-) {
+  root: RegisteredRoot, lookup: Parameters<typeof withGit>[1], worktreeId: string, signal: AbortSignal, view?: GitView,
+): Promise<GitResult> {
   if (process.getuid?.() === 0) throw unsupported()
   return await withGit(root, lookup, signal, async (layout) => {
     if (!layout || layout.worktreeId !== worktreeId) throw unsupported()
     const temporary = await mkdtemp(join(tmpdir(), 'ghost-project-git-'))
     try {
       const before = await head(layout.admin, signal)
-      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal)
+      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal, { metadataOnly: Boolean(view) })
+      if (view) {
+        const result = await inspectProjectHistory(view, temporary, before.branch, signal)
+        const after = await head(layout.admin, signal)
+        if (before.ref !== after.ref) throw unsupported()
+        return result
+      }
       const { output, truncated } = await runGit(temporary, [
         'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=all',
       ], signal)

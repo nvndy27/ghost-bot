@@ -95,3 +95,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **Ghost Terminal real-project shell:** The Linux development preview can launch and exercise an integrated PTY only in its disposable checkout. Independent trust, executable identity, shutdown and package checks still gate launching a native shell in a registered real project. The human-operated preview is not a filesystem sandbox.
 
 - **Provider permissions:** Antigravity now offers Linux Workspace Auto for file edits after explicit per-bot consent. A user-initiated live edit is still pending. Shell, web tools, MCP, Ask Approval and Full Access remain blocked. The API adapters do not gain tool mediation by switching models.
+
+- **#68 · Ghost Terminal Git publishing:** Worktree history, commit details and cached origin comparison are read-only. No fetch, stage, commit, push, remote credential handling or GitHub PR creation is available from the Terminal UI. Retain the existing mutation gates until the separate acceptance steps in the roadmap pass.
