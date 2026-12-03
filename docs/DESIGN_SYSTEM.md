@@ -15,3 +15,7 @@ Context answers what the selected conversation is configured to use: its working
 
 ## Avatar system
 Original SVG shape library: Ghost, Chief, Developer, Researcher, Creative, Assistant, Automation, Observer, Writer, Security, Analyst, Personal. Two eyes are shared identity; choose shape, palette, eye style, tilt, animation. Store JSON config; use SVG and CSS rather than generated PNG per combination. States: idle blink, thinking sway, working bounce, approval pulse, sleeping narrow eyes, completed happy, error stable warning; never use animation as sole status. Custom PNG/WebP/SVG uploads must be validated and SVG sanitized/re-encoded. Use 24–40px avatars in sidebar and 80–128px in editor. Keep own identity, do not copy Grok original assets. Production component (`apps/desktop/src/components/BotAvatar.tsx`) supports accessible labels, `prefers-reduced-motion`, and manual reduced-motion toggle. Review screenshots from Phase 1B are stored in `design/reviews/phase-1b/`.
+
+## Ghost Terminal Git inspector
+
+Keep the branch and mode switch compact. Separate unstaged and staged files into **To stage** and **Staged**, with fixed action columns. Show file names first, folder paths second, and the exact full path on hover and in accessible action names. Long paths must not cause horizontal scrolling or push buttons past the inspector edge. Keep Commit and Review push separate from file actions and preserve native confirmation.

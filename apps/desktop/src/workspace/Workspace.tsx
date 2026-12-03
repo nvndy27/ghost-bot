@@ -498,14 +498,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const terminalTitle = !project ? registerTitle
     : !available ? directoryLabel[project.availability]
     : terminal ? 'No open terminals'
-    : 'Embedded terminal unavailable'
+    : 'External terminal only'
   const terminalDescription = !project ? registerDescription
     : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
     : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
     : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
     : terminal && !trusted ? 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.'
     : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
-    : 'This build cannot start a shell inside Ghost Bot for this project.'
+    : 'Embedded shells aren’t enabled for this checkout.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong>{!windowsOfflinePreview && <button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
@@ -628,7 +628,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty">
-            <div className="wt-empty-card">
+            <div className="wt-empty-card" data-embedded-unavailable={Boolean(project && available && !terminal)}>
               <div className="wt-empty-icon" data-warning={Boolean(project && !available)}>
                 {project && !available ? <AlertCircle size={25} aria-hidden="true" /> : <TerminalSquare size={25} aria-hidden="true" />}
               </div>
@@ -642,7 +642,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   : terminal && target ? <button className="wt-action wt-action-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
                   : canOpenSystemTerminal ? <button className="wt-action" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button> : null}
               </div>
-              {!terminal && canOpenSystemTerminal && <small>Opens a separate system window. Files and Git are available here.</small>}
+              {!terminal && canOpenSystemTerminal && <small>Files and Git stay in this workspace.</small>}
             </div>
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
@@ -710,10 +710,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </nav>
           <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
             aria-labelledby={'wt-inspector-tab-' + inspectorTab}>
-          <div className="wt-panel-heading">
-            <span className="wt-eyebrow">Workspace</span>
-            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes & history' : inspectorTab}</h2>
-            <p>{inspectorTab === 'Changes' ? 'Inspect the selected worktree without modifying the repository.'
+          <div className="wt-panel-heading" data-compact={inspectorTab === 'Changes'}>
+            {inspectorTab !== 'Changes' && <span className="wt-eyebrow">Workspace</span>}
+            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes' : inspectorTab}</h2>
+            <p>{inspectorTab === 'Changes' ? 'Review files and commit staged changes.'
               : inspectorTab === 'Runtimes' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
               : inspectorTab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
               : 'Review the registered directory and its manual shell trust.'}</p>

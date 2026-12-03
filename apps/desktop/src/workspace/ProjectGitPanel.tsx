@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowUpRight, GitBranch, GitCommitHorizontal, GitPullRequest, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { retryInspection } from './projectRegistryEvents.ts'
@@ -31,6 +31,9 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const [pending, setPending] = useState(false)
   const [resultNote, setResultNote] = useState('')
 
+  const staged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.staged) : []
+  const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
+  const branch = listing?.kind === 'status' ? listing.branch : writeState?.kind === 'ready' ? writeState.branch : undefined
   const listingReady = Boolean(listing)
   useEffect(() => {
     const inspect = bridge.inspectProjectGitWrite
@@ -109,8 +112,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       ? mode === 'changes' ? 'Working changes exceed the safe inspection limit. Try Commit history instead.'
         : 'Repository history exceeds the safe inspection limit.'
       : 'Git inspection is unavailable for this worktree.'}</p>}
-    {listing?.kind === 'status' && mode === 'changes' && <>
-      <p className="wt-git-branch"><GitBranch size={15} aria-hidden="true" /> {listing.branch ?? 'Detached HEAD'}</p>
+    {mode === 'changes' && branch !== undefined && <p className="wt-git-branch" title={branch ?? undefined}>
+      <GitBranch size={14} aria-hidden="true" /><span>{branch ?? 'Detached HEAD'}</span>
+    </p>}
+    {listing?.kind === 'status' && mode === 'changes' && writeState?.kind !== 'ready' && <>
       <dl className="wt-git-counts">
         <div><dt>Staged</dt><dd>{listing.staged}</dd></div>
         <div><dt>Unstaged</dt><dd>{listing.unstaged}</dd></div>
@@ -118,10 +123,6 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       </dl>
       {!listing.staged && !listing.unstaged && !listing.untracked && !listing.truncated && <p>Working tree is clean.</p>}
       {listing.truncated && <p>Git status is truncated.</p>}
-    </>}
-    {mode === 'changes' && listing?.kind === 'unavailable' && writeState?.kind === 'ready' && <>
-      <p className="wt-git-branch"><GitBranch size={15} aria-hidden="true" /> {writeState.branch ?? 'Detached HEAD'}</p>
-      <p>{writeState.files.filter(file => file.staged).length} staged · {writeState.files.filter(file => file.unstaged).length} to stage</p>
     </>}
     {mode === 'changes' && listing?.kind === 'status' && linkedChanges}
     {listing?.kind === 'history' && mode === 'history' && <>
@@ -160,45 +161,57 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         {detail.truncated && <p>Details are truncated.</p>}
       </section>}
     </>}
-    {mode === 'changes' && <div className="wt-git-publish wt-git-write">
-      <GitPullRequest size={16} aria-hidden="true" />
-      <div>
-        <strong>Commit &amp; push</strong>
-        {!writeState && bridge.inspectProjectGitWrite && <p role="status">Checking available Git actions…</p>}
-        {writeState?.kind === 'unavailable' && <p>Git actions are unavailable for this checkout. You can still inspect it here.</p>}
-        {writeState?.kind === 'ready' && !writeState.branch && <p>Switch to a branch before editing Git state.</p>}
-        {writeState?.kind === 'ready' && writeState.branch && <>
-          {writeState.files.length > 0 && <ul className="wt-git-action-files" aria-label="Files available to stage or unstage">
-            {writeState.files.map(file => <li key={file.path}>
-              <span title={file.path}>{file.path}</span>
-              {file.staged && <button type="button" className="wt-action" disabled={pending || busy}
-                aria-label={`Unstage ${file.path}`} onClick={() => void mutate({ kind: 'unstage', path: file.path, revision: writeState.revision })}>Unstage</button>}
-              {file.unstaged && <button type="button" className="wt-action" disabled={pending || busy}
-                aria-label={`Stage ${file.path}`} onClick={() => void mutate({ kind: 'stage', path: file.path, revision: writeState.revision })}>Stage</button>}
-            </li>)}
-          </ul>}
-          <form className="wt-git-commit-form" onSubmit={event => {
-            event.preventDefault()
-            if (commitMessage.trim() && writeState.files.some(file => file.staged)) {
-              void mutate({ kind: 'commit', message: commitMessage.trim(), revision: writeState.revision })
-            }
-          }}>
-            <label>Commit message<input type="text" maxLength={240} value={commitMessage} disabled={pending || busy}
-              placeholder="Describe the staged changes" onChange={event => setCommitMessage(event.currentTarget.value)} /></label>
-            <div>
-              <button className="wt-action wt-action-primary" disabled={pending || busy || !commitMessage.trim() || !writeState.files.some(file => file.staged)}>Commit</button>
-              <button type="button" className="wt-action" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
-                onClick={() => void mutate({ kind: 'push' })}>Review push</button>
-            </div>
-          </form>
-          {/^(main|master)$/i.test(writeState.branch) && <p>Commit locally here. Switch to a feature branch before pushing.</p>}
-        </>}
-        {resultNote && <p role="status">{resultNote}</p>}
-        {pending && <p role="status">Waiting for Git action…</p>}
-        {openSystemTerminal && <button className="wt-action" type="button" disabled={busy || pending} onClick={openSystemTerminal}>
-          <ArrowUpRight size={14} aria-hidden="true" /> System Terminal
-        </button>}
-      </div>
+    {mode === 'changes' && <div className="wt-git-write">
+      {!writeState && bridge.inspectProjectGitWrite && listingReady && <p role="status">Checking available Git actions…</p>}
+      {writeState?.kind === 'unavailable' && <p>Git actions are unavailable for this checkout. You can still inspect it here.</p>}
+      {writeState?.kind === 'ready' && !writeState.branch && <p>Switch to a branch before editing Git state.</p>}
+      {writeState?.kind === 'ready' && writeState.branch && <>
+        {([
+          { heading: 'To stage', files: unstaged, action: 'stage', label: 'Stage', Icon: Plus },
+          { heading: 'Staged', files: staged, action: 'unstage', label: 'Unstage', Icon: Minus },
+        ] as const).map(({ heading, files, action, label, Icon }) => (
+          <section className="wt-git-files-group" key={heading} aria-label={heading}>
+            <h3>{heading} <span>{files.length}</span></h3>
+            {files.length ? <ul className="wt-git-action-files">
+              {files.map(file => {
+                const separator = file.path.lastIndexOf('/')
+                return <li key={file.path}>
+                  <FileText size={15} aria-hidden="true" />
+                  <span className="wt-git-file-name" title={file.path}>
+                    <strong>{file.path.slice(separator + 1)}</strong>
+                    {separator >= 0 && <small>{file.path.slice(0, separator)}</small>}
+                  </span>
+                  <button type="button" className="wt-action wt-git-file-action" disabled={pending || busy}
+                    aria-label={`${label} ${file.path}`} title={label}
+                    onClick={() => void mutate({ kind: action, path: file.path, revision: writeState.revision })}>
+                    <Icon size={13} aria-hidden="true" /><span>{label}</span>
+                  </button>
+                </li>
+              })}
+            </ul> : <p className="wt-git-quiet">{action === 'stage' ? 'No files to stage.' : 'Stage files to include them in a commit.'}</p>}
+          </section>
+        ))}
+        <form className="wt-git-commit-form" onSubmit={event => {
+          event.preventDefault()
+          if (commitMessage.trim() && staged.length) {
+            void mutate({ kind: 'commit', message: commitMessage.trim(), revision: writeState.revision })
+          }
+        }}>
+          <label>Commit message<input type="text" maxLength={240} value={commitMessage} disabled={pending || busy}
+            placeholder="Describe the staged changes" onChange={event => setCommitMessage(event.currentTarget.value)} /></label>
+          <div>
+            <button className="wt-action wt-action-primary" disabled={pending || busy || !commitMessage.trim() || !staged.length}>Commit</button>
+            <button type="button" className="wt-action" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
+              onClick={() => void mutate({ kind: 'push' })}>Review push</button>
+          </div>
+          {/^(main|master)$/i.test(writeState.branch) && <p className="wt-git-quiet">Switch to a feature branch before pushing.</p>}
+        </form>
+      </>}
+      {resultNote && <p role="status">{resultNote}</p>}
+      {pending && <p role="status">Waiting for Git action…</p>}
+      {openSystemTerminal && <button className="wt-action wt-git-terminal-link" type="button" disabled={busy || pending} onClick={openSystemTerminal}>
+        <ArrowUpRight size={14} aria-hidden="true" /> System Terminal
+      </button>}
     </div>}
   </section>
 }

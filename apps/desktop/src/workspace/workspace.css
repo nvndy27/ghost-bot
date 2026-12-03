@@ -101,7 +101,7 @@
 .wt-tabs button { white-space: nowrap; height: 27px; padding: 0 7px; color: var(--wt-muted); }
 .wt-tabs [aria-selected="true"] { color: var(--wt-text); background: var(--wt-surface); }
 .wt-tabs .wt-trust { margin-left: auto; }
-.wt-workspaces { flex: 1; display: flex; min-width: 0; align-items: center; overflow: auto hidden; gap: 2px; scrollbar-width: thin; }
+.wt-workspaces { flex: 1; display: flex; min-width: 0; align-items: center; overflow: hidden auto; gap: 2px; scrollbar-width: thin; }
 .wt-workspaces button { padding: 0 8px; height: 30px; white-space: nowrap; }
 .wt-workspace-tab { display: flex; align-items: center; flex: none; }
 .wt-workspaces .wt-workspace-tab-close { display: grid; place-items: center; width: 26px; padding: 0; color: var(--wt-muted); }
@@ -440,13 +440,49 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-project-actions .wt-shell-picker:focus-visible { outline: 2px solid var(--wt-focus); outline-offset: 1px; }
 
-.wt-git-write > div { flex: 1; min-width: 0; }
-.wt-git-write p { margin: 4px 0; }
-.wt-git-action-files { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
-.wt-git-action-files li { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--wt-line); padding-block: 4px; }
-.wt-git-action-files li > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-git-commit-form { display: grid; gap: 6px; margin: 8px 0; }
-.wt-git-commit-form label { display: grid; gap: 4px; }
-.wt-git-commit-form input { min-width: 0; width: 100%; padding: 6px; color: var(--wt-text); background: var(--wt-surface);
-  border: 1px solid var(--wt-line); border-radius: 5px; font: inherit; }
+/* Keep long paths out of intrinsic grid sizing, not just visually clipped. */
+.wt-inspector-body { overflow-x: hidden; }
+.wt-git-panel, .wt-git-write, .wt-git-commit-form { grid-template-columns: minmax(0, 1fr); }
+.wt-git-panel > *, .wt-git-write > *, .wt-git-commit-form label { min-width: 0; }
+.wt-inspector-body .wt-panel-heading[data-compact="true"] { padding-bottom: 8px; margin-bottom: 8px; }
+.wt-inspector-body .wt-panel-heading[data-compact="true"] h2 { font-size: 15px; }
+.wt-inspector-body .wt-panel-heading[data-compact="true"] p { font-size: 11px; }
+.wt-git-branch > svg { flex: none; }
+.wt-git-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-git-summary > * { min-width: 0; overflow-wrap: anywhere; }
+.wt-git-write { display: grid; gap: 8px; }
+.wt-git-write p { margin: 0; overflow-wrap: anywhere; }
+.wt-git-files-group, .wt-git-commit-form {
+  border: 1px solid var(--wt-line); border-radius: 7px; background: var(--wt-surface);
+}
+.wt-git-files-group h3 {
+  display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 6px 8px;
+  font-size: 11px; font-weight: 650;
+}
+.wt-git-files-group h3 > span { color: var(--wt-muted); font-variant-numeric: tabular-nums; }
+.wt-git-write .wt-git-quiet { color: var(--wt-muted); padding: 3px 8px 7px; font-size: 11px; }
+.wt-git-action-files {
+  list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: hidden auto;
+}
+.wt-git-action-files li {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 6px;
+  padding: 5px 7px; border-top: 1px solid var(--wt-line);
+}
+.wt-git-action-files li > svg { color: var(--wt-muted); }
+.wt-git-file-name { display: grid; min-width: 0; gap: 1px; }
+.wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-git-file-name strong { font-size: 11px; font-weight: 600; }
+.wt-git-file-name small { font-size: 10px; color: var(--wt-muted); }
+.wt-inspector-body .wt-git-file-action { margin: 0; padding-inline: 5px; min-height: 26px; font-size: 11px; white-space: nowrap; }
+.wt-git-commit-form { display: grid; gap: 7px; padding: 8px; }
+.wt-git-commit-form label { display: grid; gap: 4px; font-size: 11px; }
+.wt-git-commit-form input { box-sizing: border-box; min-width: 0; width: 100%; padding: 6px;
+  color: var(--wt-text); background: var(--wt-side); border: 1px solid var(--wt-line); border-radius: 5px; font: inherit;
+}
 .wt-git-commit-form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.wt-inspector-body .wt-git-commit-form button, .wt-inspector-body .wt-git-terminal-link { margin: 0; }
+.wt-git-commit-form .wt-git-quiet { padding: 0; }
+.wt-git-terminal-link { justify-self: start; }
+.wt-empty-card[data-embedded-unavailable="true"] { max-width: 360px; padding: 16px; gap: 7px; }
+.wt-empty-card[data-embedded-unavailable="true"] .wt-empty-icon { width: 32px; height: 32px; }
+.wt-empty-card[data-embedded-unavailable="true"] h2 { font-size: 15px; }

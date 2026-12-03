@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 
 const home = await mkdtemp(join(tmpdir(), 'ghost-git-write-ui-'))
@@ -50,54 +50,77 @@ try {
     PATH: '/usr/bin:/bin', HOME: home, LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
   }, encoding: 'utf8' }).trim()
   const otherBefore = git(other, 'rev-parse', 'HEAD')
+  const longPath = 'src/components/inspector/git/worktree-history-and-actions/' + 'extremely-long-name-'.repeat(6) + 'proof.txt'
+  await mkdir(join(checkout, dirname(longPath)), { recursive: true })
   git(checkout, 'config', 'user.name', 'UI Test')
   git(checkout, 'config', 'user.email', 'ui-test@example.invalid')
-  await writeFile(join(checkout, 'git-ui-proof.txt'), 'content staged by user\n')
+  await writeFile(join(checkout, longPath), 'content staged by user\n')
   const button = name => page.getByRole('button', { name, exact: true })
   if (await button('Ghost Terminal').getAttribute('aria-pressed') === 'false') await button('Ghost Terminal').click()
   const inspector = page.getByRole('tab', { name: 'Changes', exact: true })
   if (!await inspector.isVisible()) await button('Toggle worktree inspector').click()
   await inspector.click()
+  const selectedRow = page.locator('.wt-project-row').filter({ hasText: 'checkout-a' })
+  if (await selectedRow.getAttribute('aria-current') !== 'true') await selectedRow.click()
   const dialogs = () => app.evaluate(() => globalThis.gitDialogs)
-  const stage = button('Stage git-ui-proof.txt')
-  try { await stage.click() } catch (error) {
+  const stage = button('Stage ' + longPath)
+  const unstage = button('Unstage ' + longPath)
+  const verifyWidth = async (action, width, height) => {
+    await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0].setSize(...bounds), [width, height])
+    await page.waitForFunction(expected => window.innerWidth === expected, width)
+    const panel = page.locator('.wt-inspector-body')
+    await action.scrollIntoViewIfNeeded()
+    const panelBox = await panel.boundingBox()
+    const actionBox = await action.boundingBox()
+    const overflow = await panel.evaluate(node => node.scrollWidth - node.clientWidth)
+    assert(panelBox && actionBox && actionBox.x >= panelBox.x && actionBox.x + actionBox.width <= panelBox.x + panelBox.width,
+      'The file action must remain within the inspector')
+    assert(overflow <= 1, 'Inspector must not scroll horizontally')
+  }
+  try {
+    await stage.waitFor()
+    await verifyWidth(stage, 960, 640)
+    await verifyWidth(stage, 1550, 900)
+    await stage.click()
+  } catch (error) {
     console.error('Git fixture UI:', await page.getByRole('region', { name: 'Worktree Git' }).innerText().catch(() => '(panel not rendered)'))
     console.error('Selected fixture:', await page.evaluate(async () => {
       const bridge = window.ghostBot
-      const selected = (await bridge.listProjects()).selectedProjectId
+      const selected = (await bridge.listProjects()).projects.find(value => value.name === 'checkout-a').projectId
       const tree = await bridge.listProjectWorktrees(selected)
       return { tree, write: tree.kind === 'git' ? await bridge.inspectProjectGitWrite({ projectId: selected, worktreeId: tree.worktreeId }) : null }
     }).catch(err => String(err)))
     throw error
   }
-  await page.waitForFunction(() => !document.querySelector('[aria-label="Stage git-ui-proof.txt"]')?.disabled)
+  await page.waitForFunction(() => !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label')?.startsWith('Stage src/components/'))?.disabled)
   await stage.waitFor()
   assert.equal(git(checkout, 'diff', '--cached', '--name-only'), '')
   assert.equal((await dialogs()).length, 1)
 
   await stage.click()
-  await button('Unstage git-ui-proof.txt').waitFor()
-  assert.equal(git(checkout, 'diff', '--cached', '--name-only'), 'git-ui-proof.txt')
-  await button('Unstage git-ui-proof.txt').click()
+  await unstage.waitFor()
+  await verifyWidth(unstage, 960, 640)
+  assert.equal(git(checkout, 'diff', '--cached', '--name-only'), longPath)
+  await unstage.click()
   await stage.waitFor()
   assert.equal(git(checkout, 'diff', '--cached', '--name-only'), '')
 
   await stage.click()
-  await button('Unstage git-ui-proof.txt').waitFor()
+  await unstage.waitFor()
   await page.getByRole('textbox', { name: 'Commit message' }).fill('Verify in-app commit')
   await button('Commit').click()
   await page.getByText('Commit created locally.', { exact: true }).waitFor()
   assert.equal(git(checkout, 'log', '-1', '--format=%s'), 'Verify in-app commit')
-  assert.equal(git(checkout, 'show', 'HEAD:git-ui-proof.txt'), 'content staged by user')
+  assert.equal(git(checkout, 'show', 'HEAD:' + longPath), 'content staged by user')
   assert.equal(git(other, 'rev-parse', 'HEAD'), otherBefore)
   const native = await dialogs()
   assert.equal(native.length, 5)
   assert(native.every(item => item.buttons[item.defaultId] === 'Cancel' && item.detail.includes(checkout)))
-  assert.match(native.at(-1).detail, /git-ui-proof.txt/)
+  assert(native.at(-1).detail.includes(longPath))
   assert(await button('Review push').isDisabled())
   await button('Commit history').click()
   await page.getByText('Verify in-app commit', { exact: true }).waitFor()
-  console.log('PASS: native cancel, stage, unstage, commit and history; neighboring worktree unchanged and main push disabled.')
+  console.log('PASS: long-path actions fit narrow and wide layouts; native cancel, stage, unstage, commit and history; neighboring worktree unchanged and main push disabled.')
 } finally {
   await app?.close()
   await rm(home, { recursive: true, force: true })
