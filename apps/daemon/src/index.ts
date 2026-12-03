@@ -7,7 +7,12 @@ const port = portEnv ? Number(portEnv) : undefined
 const dataDir = process.env.GHOST_BOT_DATA_DIR || undefined
 const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
 
-const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode })
+const terminalFixtureRoot = process.env.GHOST_V23_PTY_ROOT || undefined
+const cliFixtureRoot = process.env.GHOST_V24_FIXTURE_ROOT || undefined
+const cliFixture = cliFixtureRoot ? { root: cliFixtureRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
+const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
+const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
+const daemon = new GhostBotDaemon({ authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {

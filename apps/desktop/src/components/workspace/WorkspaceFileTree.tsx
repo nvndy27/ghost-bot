@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FilePlus, FolderPlus, RefreshCw } from 'lucide-react'
 import type { WorkspaceDirectoryEntryItem } from './workspaceFilesClient.ts'
 
 export interface DirectoryNodeState {
@@ -9,6 +10,8 @@ export interface DirectoryNodeState {
 }
 
 export interface WorkspaceFileTreeProps {
+  id: string
+  hidden: boolean
   rootPath: string
   directories: Record<string, DirectoryNodeState>
   expandedDirs: ReadonlySet<string>
@@ -21,6 +24,8 @@ export interface WorkspaceFileTreeProps {
 }
 
 export function WorkspaceFileTree({
+  id,
+  hidden,
   rootPath,
   directories,
   expandedDirs,
@@ -132,47 +137,51 @@ export function WorkspaceFileTree({
   }
 
   return (
-    <div className="gb-tree-pane" data-testid="workspace-file-tree">
+    <div id={id} className="gb-tree-pane" data-testid="workspace-file-tree" hidden={hidden}>
       <div className="gb-tree-header">
         <span className="gb-section-label" style={{ margin: 0 }}>
-          Files
+          Explorer
         </span>
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div className="gb-tree-actions">
           {canWrite && onCreateEntry && (
             <>
               <button
                 type="button"
-                className="gb-workspace-icon-btn"
+                className="gb-workspace-icon-btn gb-tree-action"
+                aria-label="New file"
+                title="New file"
                 onClick={() => {
                   setCreatingKind('file')
                   setCreatePath('')
                 }}
                 data-testid="workspace-new-file-btn"
               >
-                + File
+                <FilePlus size={14} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="gb-workspace-icon-btn"
+                className="gb-workspace-icon-btn gb-tree-action"
+                aria-label="New folder"
+                title="New folder"
                 onClick={() => {
                   setCreatingKind('directory')
                   setCreatePath('')
                 }}
                 data-testid="workspace-new-dir-btn"
               >
-                + Dir
+                <FolderPlus size={14} aria-hidden="true" />
               </button>
             </>
           )}
           <button
             type="button"
-            className="gb-workspace-icon-btn"
+            className="gb-workspace-icon-btn gb-tree-action"
             onClick={onRefresh}
             aria-label="Refresh workspace files"
-            title={rootPath}
+            title="Refresh workspace files"
             data-testid="workspace-files-refresh-btn"
           >
-            Refresh
+            <RefreshCw size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -180,6 +189,7 @@ export function WorkspaceFileTree({
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             gap: 4,
             padding: '4px 6px',
             borderBottom: '1px solid var(--gb-border)',
@@ -193,7 +203,7 @@ export function WorkspaceFileTree({
             placeholder={creatingKind === 'file' ? 'relative/file.txt' : 'relative/dir'}
             aria-label={`New ${creatingKind} relative path`}
             data-testid="workspace-create-input"
-            style={{ flex: 1, minWidth: 0, fontSize: 11.5, padding: '2px 6px' }}
+            style={{ flex: '1 0 100%', minWidth: 0, fontSize: 11.5, padding: '2px 6px' }}
           />
           <button
             type="button"
@@ -217,7 +227,7 @@ export function WorkspaceFileTree({
           </button>
         </div>
       )}
-      <div className="gb-tree-scroll" role="tree" aria-label="Authorized workspace files">
+      <div className="gb-tree-scroll" role="tree" aria-label="Authorized workspace files" title={rootPath}>
         {rootState.loading && rootState.entries.length === 0 ? (
           <div className="gb-muted" style={{ padding: '8px', fontSize: '12px' }}>
             Loading workspace files...

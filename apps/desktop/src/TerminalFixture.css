@@ -1,0 +1,12 @@
+.pty-fixture { display: flex; flex-direction: column; height: 100dvh; background: #171717; color: #e5e5e5; font: 13px system-ui, sans-serif; }
+.pty-fixture-bar, .pty-fixture-pane header { display: flex; align-items: center; gap: 7px; background: #222; padding: 4px 7px; }
+.pty-fixture-bar { flex-wrap: wrap; }
+.pty-fixture button, .pty-fixture select, .pty-fixture input { background: #2d2d2d; color: inherit; border: 1px solid #515151; border-radius: 4px; padding: 2px 6px; }
+.pty-fixture button:disabled { opacity: .55; }
+.pty-fixture-layout { position: relative; flex: 1; min-height: 0; }
+.pty-fixture-pane { position: absolute; display: flex; flex-direction: column; border-right: 2px solid #424242; border-bottom: 2px solid #424242; box-sizing: border-box; overflow: hidden; }
+.pty-fixture-pane header { flex: 0 0 auto; flex-wrap: wrap; white-space: nowrap; }
+.pty-fixture-pane header > span { text-overflow: ellipsis; overflow: hidden; }
+.pty-fixture-status { margin-right: auto; min-width: 0; color: #b4b4b4; }
+.pty-fixture-screen { flex: 1; min-height: 0; width: 100%; overflow: hidden; }
+.pty-fixture-screen > .xterm { height: 100%; }

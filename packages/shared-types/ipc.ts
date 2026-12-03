@@ -4,6 +4,8 @@ import {
 } from '@ghost-bot/shared-types/workspace-discovery'
 export * from '@ghost-bot/shared-types/workspace-discovery'
 import { z } from 'zod'
+import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
+import type { ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/workspace-browser'
 import type {
   WorkspaceOutputCancelInput,
@@ -264,6 +266,16 @@ export const CustomAvatarSchema = z.object({
 
 export const BotAvatarConfigSchema = z.union([PresetAvatarSchema, CustomAvatarSchema])
 
+export const ProjectScopeIdSchema = z.string().min(1).max(128).nullable().optional()
+
+export const BotEffortSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[a-zA-Z0-9_-]+$/)
+export type BotEffort = z.infer<typeof BotEffortSchema>
+
 export const BotRecordSchema = z.object({
   id: BotIdSchema,
   name: z.string().trim().min(1).max(60),
@@ -272,8 +284,9 @@ export const BotRecordSchema = z.object({
   avatar: BotAvatarConfigSchema,
   runtimeId: z.string().min(1).max(64),
   modelId: z.string().min(1).max(128),
-  effort: z.enum(['low', 'medium', 'high']),
+  effort: BotEffortSchema,
   workspacePath: z.string().min(1).max(512),
+  projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema,
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -295,8 +308,9 @@ export const CreateBotInputSchema = z.object({
   avatar: BotAvatarConfigSchema,
   runtimeId: z.string().min(1).max(64).default('mock-offline'),
   modelId: z.string().min(1).max(128).default('gpt-6.2-mock'),
-  effort: z.enum(['low', 'medium', 'high']).default('medium'),
+  effort: BotEffortSchema.default('medium'),
   workspacePath: z.string().trim().min(1).max(512).default('~'),
+  projectId: ProjectScopeIdSchema,
   permission: BotPermissionSchema.default('ask-approval'),
 })
 
@@ -312,8 +326,9 @@ export const UpdateBotInputSchema = z.object({
       avatar: BotAvatarConfigSchema.optional(),
       runtimeId: z.string().min(1).max(64).optional(),
       modelId: z.string().min(1).max(128).optional(),
-      effort: z.enum(['low', 'medium', 'high']).optional(),
+      effort: BotEffortSchema.optional(),
       workspacePath: z.string().trim().min(1).max(512).optional(),
+      projectId: ProjectScopeIdSchema,
       permission: BotPermissionSchema.optional(),
     })
     .strict(),
@@ -362,9 +377,9 @@ export const AppearanceSettingsSchema = z.object({
   theme: z.enum(['system', 'dark', 'light']).default('dark'),
   reducedMotion: z.boolean().default(false),
   leftWidth: z.number().min(180).max(380).default(240),
-  rightWidth: z.number().min(220).max(420).default(285),
+  rightWidth: z.number().min(220).max(800).default(340),
   leftCollapsed: z.boolean().default(false),
-  rightCollapsed: z.boolean().default(false),
+  rightCollapsed: z.boolean().default(true),
   workspaceTab: WorkspaceTabIdSchema.default('overview'),
 })
 
@@ -487,6 +502,7 @@ export const RuntimeModelSummarySchema = z.object({
   id: z.string(),
   label: z.string(),
   efforts: z.array(z.string()),
+  serviceTiers: z.array(z.string()).optional(),
 })
 
 export const RuntimeLifecycleStateSchema = z.enum([
@@ -724,6 +740,7 @@ export const StartRunInputSchema = z
     sessionId: SessionIdSchema,
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
+    serviceTier: z.string().trim().min(1).max(32).optional(),
   })
   .strict()
 
@@ -1450,6 +1467,7 @@ export const CreateTeamIpcInputSchema = z
     memberBotIds: z.array(BotIdSchema).min(1).max(12),
     bounds: TeamBoundsInputSchema.optional(),
     appearance: TeamAppearanceSchema.optional(),
+    projectId: ProjectScopeIdSchema,
   })
   .strict()
 
@@ -1462,6 +1480,7 @@ export const UpdateTeamIpcInputSchema = z
     memberBotIds: z.array(BotIdSchema).min(1).max(12).optional(),
     bounds: TeamBoundsInputSchema.optional(),
     appearance: TeamAppearanceSchema.optional(),
+    projectId: ProjectScopeIdSchema,
   })
   .strict()
 
@@ -1676,6 +1695,7 @@ export const ListTeamMessagesIpcInputSchema = z
 
 export const TeamRecordDtoSchema = z.object({
   appearance: TeamAppearanceSchema.optional(),
+  projectId: ProjectScopeIdSchema,
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -2538,7 +2558,11 @@ export const WorkspaceSaveFileIpcResponseSchema = z.object({
 
 export type WorkspaceSaveFileIpcResponse = z.infer<typeof WorkspaceSaveFileIpcResponseSchema>
 
-export interface GhostBotBridge {
+export interface GhostBotBridge extends ProjectRegistryBridge {
+  listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
+  workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
+  workspaceWindowMaximized(): Promise<boolean>
+  onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>

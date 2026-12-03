@@ -1,5 +1,21 @@
 # Next steps
 
+## Issue #69 — PR review & v0.2 roadmap rollout
+
+Review PR for issue [#69](https://github.com/nvndy27/ghost-bot/issues/69) (`docs/69-align-v02-roadmap` targeting `main`, stacked after [#65](https://github.com/nvndy27/ghost-bot/pull/65)). Once aligned, prioritize next implementation tasks directly off the updated `docs/ROADMAP.md`: (1) Ghost Terminal production PTY bridge via `ProjectRegistry`, or (2) official Antigravity (`agy acp`) provider adapter.
+
+## Issue #64 — PR review & hosted CI acceptance
+
+Review PR for issue [#64](https://github.com/nvndy27/ghost-bot/issues/64) (`feat/64-provider-model-selector-polish` targeting `main`, stacked after [#63](https://github.com/nvndy27/ghost-bot/pull/63)). Maintainer retains merge authority.
+
+## Issue #62 — PR review & hosted CI acceptance
+
+Review PR for issue [#62](https://github.com/nvndy27/ghost-bot/issues/62) (`feat/62-responsive-panels-compact-composer` targeting `main`, stacked after [#61](https://github.com/nvndy27/ghost-bot/pull/61)). Maintainer retains merge authority.
+
+## Issue #60 — PR review & hosted CI acceptance
+
+Review PR for issue [#60](https://github.com/nvndy27/ghost-bot/issues/60) (`feat/60-prompt-queue-background-activity` targeting `main`). Maintainer retains merge authority. Live Codex/provider long-stream multi-turn queuing with paid/subscription inference can be exercised manually in the desktop window without automated quota spending.
+
 ## Unified Alpha.1 and Alpha.2 acceptance
 
 Review the exact unified Draft PR head and its integrated offline evidence. Agent 2 owns the focused independent verdict and the hosted Chromium sandbox prerequisite. The maintainer owns visual approval of the Group composer and Workspace tabs. Required CI must pass on the reviewed head. Keep the executable packaging harness for fresh Alpha.3 artifacts after scope is agreed.
@@ -144,3 +160,17 @@ Phase 1 (1A–1D) Desktop Foundation is **Verified** and ready for acceptance re
 4. Implement native OpenClaw Gateway WebSocket adapter and optional local Ollama adapter after live verification.
 
 Start with [progress](PROGRESS.md), [protocol](PROTOCOL.md), and [provider matrix](PROVIDER_MATRIX.md).
+
+## Independent v0.2 handoff
+
+V2.1 and V2.2 are **Tested**. V2.3 is **Not Started** and needs separate authorization. [V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md) · [Proposed V2.3 assignment](extensions/v2.3-native-terminal-assignment.md)
+
+V2.2R, V2.3 and V2.4 are **Tested** in their isolated fixture scopes. Submit the V2.4 checkpoint for independent runtime and native authority review. [V2.3 evidence](extensions/v2.3-native-terminal-acceptance.md) · [V2.4 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## V2.5 through V2.7 checkpoints
+
+V2.5 is **Tested** within its isolated fixtures. Keep the frozen four-region Ghost Chat contract and the independent native and runtime authority gates. [Verification, rollback and review scope](extensions/v2.5-workspace-ui-acceptance.md)
+
+To review the V2.5 Ghost Chat layout correction, run the sandboxed development Files fixture and inspect the complete desktop captures. [Reproduction and screenshot paths](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independent offline fixture review. A2 reviews native and runtime authority. A3 reviews the product, reliability and packaging. The maintainer supplies physical evidence. V2.8 is **Not Started** pending independent dispositions and separate authorization. R6-16 and R6-26 remain open. Production merge and public release remain HOLD. [A2 assignment](extensions/v2.7-a2-native-review.md) · [A3 assignment](extensions/v2.7-a3-alpha-review.md)

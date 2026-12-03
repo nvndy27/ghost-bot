@@ -74,6 +74,16 @@ test('daemon rejects weak authToken and unauthenticated requests', async () => {
   try {
     const unauth = await requestSocket(socketPath, '/health')
     assert.equal(unauth.status, 401)
+    assert.equal((await requestSocket(socketPath, '/project-registry/list', undefined, {})).status, 401)
+    assert.deepEqual((await requestSocket(socketPath, '/project-registry/list', token, {})).body,
+      { projects: [], selectedProjectId: null })
+    assert.equal((await requestSocket(socketPath, '/project-registry/trust/confirm', token,
+      { id: randomUUID(), mode: 'remembered' })).status, 403)
+    assert.equal((await requestSocket(socketPath, '/project-registry/trust/challenge', token,
+      { projectId: randomUUID(), worktreeId: null, path: dir })).status, 400)
+    assert.equal((await requestSocket(socketPath, '/project-registry/launch', token, {})).status, 404)
+    assert.equal((await requestSocket(socketPath, '/terminal-fixture/prepare', token, {})).status, 404)
+    assert.equal((await requestSocket(socketPath, '/cli-fixture/list', token, {})).status, 404)
 
     const badToken = await requestSocket(socketPath, '/health', 'wrong-token-value-1234567890')
     assert.equal(badToken.status, 401)
@@ -105,6 +115,26 @@ test('daemon rejects weak authToken and unauthenticated requests', async () => {
   } finally {
     await daemon.stop()
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('project registry is unavailable on the daemon TCP listener even with its fixture bearer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-project-transport-'))
+  const token = randomUUID()
+  const daemon = new GhostBotDaemon({ authToken: token, dataDir: root, runtimeMode: 'mock' })
+  try {
+    const { address } = await daemon.start()
+    const health = await fetch(address + '/health', { headers: { Authorization: 'Bearer ' + token } })
+    assert.equal(health.status, 200)
+    await health.json()
+    const registry = await fetch(address + '/project-registry/list', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}',
+    })
+    assert.equal(registry.status, 404)
+    await registry.json()
+  } finally {
+    await daemon.stop()
+    await rm(root, { recursive: true, force: true })
   }
 })
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowLeft, ArrowRight, Camera, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import './workspace-browser.css'
 
@@ -26,6 +27,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [showConsole, setShowConsole] = useState(false)
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const initializedTabRef = useRef(false)
 
   const activeTab =
     browserState.tabs.find((t) => t.id === browserState.active) ?? browserState.tabs[0] ?? null
@@ -37,7 +39,13 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     })
     void bridge
       .workspaceBrowserCommand({ kind: 'state' })
-      .then((initial) => setBrowserState(initial))
+      .then((initial) => {
+        if (initial.tabs.length === 0 && !initializedTabRef.current) {
+          initializedTabRef.current = true
+          return bridge.workspaceBrowserCommand({ kind: 'new' }).then(setBrowserState)
+        }
+        setBrowserState(initial)
+      })
       .catch((err: unknown) => {
         setLocalError(err instanceof Error ? err.message : 'Browser state unavailable.')
       })
@@ -164,6 +172,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
               className={`gb-browser-tab-pill${isActive ? ' active' : ''}`}
               data-testid={`browser-tab-${idx}`}
             >
+              <Globe size={11} aria-hidden="true" style={{ flexShrink: 0, opacity: 0.7 }} />
               <button
                 type="button"
                 role="tab"
@@ -173,12 +182,12 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
                 onClick={() => void runCommand({ kind: 'select', tabId: tab.id })}
                 title={tab.url || 'New tab'}
               >
-                {tab.title || tab.url || `Tab ${idx + 1}`}
+                {tab.title || tab.url || `New Tab ${idx + 1}`}
               </button>
               <button
                 type="button"
                 aria-label={`Close browser tab ${idx + 1}`}
-                style={{ padding: '0 2px', border: 0, fontSize: 11 }}
+                className="gb-browser-tab-close"
                 onClick={() => void runCommand({ kind: 'close', tabId: tab.id })}
               >
                 ×
@@ -188,39 +197,44 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
         })}
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
+          style={browserState.tabs.length === 0 ? { width: 'auto', padding: '0 8px', gap: 4, fontSize: 11.5 } : undefined}
           onClick={() => void runCommand({ kind: 'new' })}
           aria-label="New browser tab"
+          title="New tab"
           data-testid="browser-new-tab-btn"
         >
-          + Tab
+          <Plus size={13} aria-hidden="true" />
+          {browserState.tabs.length === 0 && <span>New tab</span>}
         </button>
       </div>
 
       <div className="gb-browser-toolbar">
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.back}
           onClick={() => activeTab && void runCommand({ kind: 'back', tabId: activeTab.id })}
           aria-label="Browser back"
+          title="Back"
           data-testid="browser-back-btn"
         >
-          ←
+          <ArrowLeft size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.forward}
           onClick={() => activeTab && void runCommand({ kind: 'forward', tabId: activeTab.id })}
           aria-label="Browser forward"
+          title="Forward"
           data-testid="browser-forward-btn"
         >
-          →
+          <ArrowRight size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab}
           onClick={() =>
             activeTab &&
@@ -230,9 +244,10 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             })
           }
           aria-label={activeTab?.loading ? 'Stop loading' : 'Reload page'}
+          title={activeTab?.loading ? 'Stop' : 'Reload'}
           data-testid="browser-reload-btn"
         >
-          {activeTab?.loading ? 'Stop' : 'Reload'}
+          {activeTab?.loading ? <X size={14} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
         </button>
 
         <form className="gb-browser-url-form" onSubmit={(e) => void handleNavigate(e)}>
@@ -247,7 +262,8 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
           />
           <button
             type="submit"
-            className="gb-workspace-icon-btn"
+            className="gb-browser-go-btn"
+            aria-label="Go"
             data-testid="browser-go-btn"
           >
             Go
@@ -256,7 +272,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
 
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab}
           aria-pressed={activeTab?.preset === 'mobile'}
           onClick={() =>
@@ -268,29 +284,33 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             })
           }
           aria-label="Toggle desktop or mobile viewport"
+          title={activeTab?.preset === 'mobile' ? 'Mobile viewport (switch to Desktop)' : 'Desktop viewport (switch to Mobile)'}
           data-testid="browser-viewport-btn"
         >
-          {activeTab?.preset === 'mobile' ? 'Mobile' : 'Desktop'}
+          {activeTab?.preset === 'mobile' ? <Smartphone size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn"
           disabled={!activeTab?.url}
           onClick={() => void handleScreenshot()}
           aria-label="Capture browser screenshot"
+          title="Capture screenshot"
           data-testid="browser-screenshot-btn"
         >
-          Shot
+          <Camera size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="gb-workspace-icon-btn"
+          className="gb-browser-icon-btn gb-browser-console-toggle"
           aria-pressed={showConsole}
           onClick={() => setShowConsole((prev) => !prev)}
           aria-label="Toggle browser console"
+          title={`Console (${activeTab?.console.length ?? 0})`}
           data-testid="browser-console-btn"
         >
-          Console ({activeTab?.console.length ?? 0})
+          <TerminalSquare size={14} aria-hidden="true" />
+          {(activeTab?.console.length ?? 0) > 0 && <span>{activeTab?.console.length}</span>}
         </button>
       </div>
 
@@ -308,9 +328,39 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
 
       <div ref={viewportRef} className="gb-browser-viewport" data-testid="browser-viewport">
         {!activeTab?.url && (
-          <span className="gb-muted" style={{ fontSize: 12, textAlign: 'center', padding: 12 }}>
-            Enter a localhost or HTTP/HTTPS URL to preview inside an isolated browser session.
-          </span>
+          <div className="gb-browser-empty-home">
+            <Globe size={20} strokeWidth={1.6} aria-hidden="true" />
+            <p className="gb-muted">
+              Enter a localhost or HTTP/HTTPS URL to preview inside an isolated browser tab.
+            </p>
+            <div className="gb-browser-quick-links">
+              {['http://127.0.0.1:3000', 'http://127.0.0.1:5173', 'http://localhost:8080'].map((quickUrl) => (
+                <button
+                  key={quickUrl}
+                  type="button"
+                  className="gb-btn-outline"
+                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 999 }}
+                  onClick={() => {
+                    setUrlInput(quickUrl)
+                    const id = activeTab?.id
+                    if (id) {
+                      void runCommand({ kind: 'navigate', tabId: id, url: quickUrl })
+                    } else {
+                      void bridge.workspaceBrowserCommand({ kind: 'new' }).then((created) => {
+                        setBrowserState(created)
+                        const createdId = created.active ?? created.tabs[0]?.id
+                        if (createdId) {
+                          return runCommand({ kind: 'navigate', tabId: createdId, url: quickUrl })
+                        }
+                      })
+                    }
+                  }}
+                >
+                  {quickUrl.replace(/^https?:\/\//, '')}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 

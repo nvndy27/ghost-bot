@@ -149,6 +149,12 @@ import { LocalSkillsService } from './skills/service.ts'
 import { createDefaultSecretStore, type SecretStore } from './secrets/store.ts'
 import { LOCAL_USER_ID } from './memory/service.ts'
 import { WorkspaceDiscoveryOperations } from './workspace/discovery-operations.ts'
+import { ProjectRegistry } from './projects/registry.ts'
+import { handleProjectRequest } from './projects/routes.ts'
+import { TerminalFixtureAuthority } from './projects/terminal-fixture.ts'
+import { discoverWorkspaceRuntimes } from './runtime/cli-fixture/discovery.ts'
+import { ActivityDemo } from './runtime/cli-fixture/activity-demo.ts'
+import { CliFixtureService } from './runtime/cli-fixture/service.ts'
 import { WorkspaceGitService } from './workspace/git-service.ts'
 import { WorkspaceOutputService } from './workspace/output-service.ts'
 import { WorkspaceFilesService } from './workspace/files-service.ts'
@@ -159,6 +165,9 @@ export interface DaemonServerOptions {
   port?: number
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
+  terminalFixtureRoot?: string
+  cliFixture?: { root: string; script: URL }
+  activityDemo?: { root: string; script: URL }
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -239,6 +248,8 @@ export class GhostBotDaemon {
   private terminalService: ScopedTerminalService | null = null
   private skillsService: LocalSkillsService | null = null
   private workspaceDiscovery: WorkspaceDiscoveryOperations | null = null
+  private projectRegistry: ProjectRegistry | null = null
+  private terminalFixture: TerminalFixtureAuthority | null = null
   private readonly workspaceReadGrants = new Map<string, { workspaceId: string; authGeneration: string }>()
   private readonly workspaceWriteGrants = new Map<string, { workspaceId: string; authGeneration: string; expiresAtMs: number }>()
   private workspaceGitService: WorkspaceGitService | null = null
@@ -250,6 +261,8 @@ export class GhostBotDaemon {
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly startedAt = Date.now()
+  private cliFixture: CliFixtureService | null = null
+  private activityDemo: ActivityDemo | null = null
 
   constructor(options: DaemonServerOptions) {
     if (!options.authToken || options.authToken.length < 16) {
@@ -321,6 +334,23 @@ export class GhostBotDaemon {
   }
 
   async start(): Promise<{ address: string }> {
+    const policyBroker = new RuntimePolicyBroker()
+    if (this.options.cliFixture) {
+      const { root, script } = this.options.cliFixture
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.terminalFixtureRoot ||
+          this.options.dataDir !== join(root, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'CLI fixture requires an exclusive disposable daemon profile.')
+      }
+      this.cliFixture = await CliFixtureService.create(root, script, policyBroker)
+    }
+    if (this.options.activityDemo) {
+      const { root, script } = this.options.activityDemo
+      if (this.runtimeMode !== 'mock' || !this.options.socketPath || this.options.cliFixture ||
+          !this.options.terminalFixtureRoot || this.options.dataDir !== join(this.options.terminalFixtureRoot, 'state')) {
+        throw new DaemonError('CLI_FIXTURE_DENIED', 'Activity demo requires a disposable Workspace profile.')
+      }
+      this.activityDemo = new ActivityDemo(await CliFixtureService.create(root, script, policyBroker))
+    }
     if (this.server) {
       throw new DaemonError('ALREADY_STARTED', 'Daemon server is already running')
     }
@@ -340,7 +370,6 @@ export class GhostBotDaemon {
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
-    const policyBroker = new RuntimePolicyBroker()
     this.mcpService = new McpService({
       db: dbHandle,
       settingsRepo: this.settingsRepo,
@@ -417,6 +446,11 @@ export class GhostBotDaemon {
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
+    this.projectRegistry = new ProjectRegistry(dbHandle)
+    if (this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
+        this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
+      this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
+    }
     this.workspaceFilesService = new WorkspaceFilesService(dbHandle)
     this.workspaceFilesService.setWriteGrantChecker((auth) => {
       const grant = this.workspaceWriteGrants.get(auth.ownerId)
@@ -1056,7 +1090,15 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.activityDemo?.stop()
+    this.activityDemo = null
+    await this.cliFixture?.stop()
+    this.cliFixture = null
     this.workspaceDiscovery?.abortAll()
+    this.projectRegistry?.stop()
+    this.terminalFixture?.stop()
+    this.terminalFixture = null
+    this.projectRegistry = null
     this.workspaceDiscovery = null
     this.workspaceReadGrants.clear()
     this.workspaceWritesStopping = true
@@ -1129,6 +1171,60 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (this.options.cliFixture && url.pathname !== '/health') {
+        if (!this.cliFixture || req.method !== 'POST' || !url.pathname.startsWith('/cli-fixture/')) {
+          throw new DaemonError('CLI_FIXTURE_DENIED', 'Endpoint unavailable in the CLI fixture profile.', { statusCode: 404 })
+        }
+        const controller = new AbortController()
+        const disconnect = () => controller.abort()
+        res.once('close', disconnect)
+        try {
+          const body = await readJsonBody(req, 4096)
+          const result = await this.cliFixture.request(url.pathname, body, controller.signal)
+          if (!controller.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            if (error instanceof DaemonError) throw error
+            throw new DaemonError('CLI_FIXTURE_REFUSED', 'CLI fixture request could not be completed.', { statusCode: 400 })
+          }
+        } finally { res.off('close', disconnect) }
+        return
+      }
+      if (this.activityDemo && req.method === 'POST' && url.pathname.startsWith('/activity-demo/')) {
+        const action = url.pathname.slice('/activity-demo/'.length)
+        try {
+          const result = await this.activityDemo.request(action, await readJsonBody(req, 1024))
+          sendJson(res, 200, result)
+        } catch {
+          throw new DaemonError('ACTIVITY_DEMO_REFUSED', 'Activity demo request refused.', { statusCode: 400 })
+        }
+        return
+      }
+      if (this.terminalFixture && req.method === 'POST' && url.pathname.startsWith('/terminal-fixture/')) {
+        const fixture = this.terminalFixture
+        const operation = new AbortController()
+        const close = () => operation.abort()
+        res.once('close', close)
+        try {
+          const body = await readJsonBody(req)
+          operation.signal.throwIfAborted()
+          const result = await fixture.request(url.pathname, body, operation.signal)
+          if (!operation.signal.aborted) sendJson(res, 200, result)
+        } catch (error) {
+          if (!operation.signal.aborted) throw error instanceof z.ZodError
+            ? new DaemonError('VALIDATION_ERROR', 'Invalid terminal fixture request.', { statusCode: 400 })
+            : error
+        } finally {
+          res.off('close', close)
+        }
+        return
+      }
+      if (this.options.socketPath && this.projectRegistry &&
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+      if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
+        sendJson(res, 200, await discoverWorkspaceRuntimes())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         const body: DaemonHealthResponse = {
           ok: true,

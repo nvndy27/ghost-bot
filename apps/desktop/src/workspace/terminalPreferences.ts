@@ -1,0 +1,21 @@
+import { z } from 'zod'
+
+const Preferences = z.strictObject({
+  fontSize: z.number().int().min(10).max(24),
+  cursorStyle: z.enum(['block', 'bar', 'underline']),
+  shell: z.enum(['bash', 'fish']),
+})
+export type TerminalPreferences = z.infer<typeof Preferences>
+const key = 'ghost-bot.terminal-preferences.v1'
+export const terminalPreferencesChanged = 'ghost-workspace-terminal-preferences'
+const defaults: TerminalPreferences = { fontSize: 13, cursorStyle: 'block', shell: 'bash' }
+
+export function readTerminalPreferences(): TerminalPreferences {
+  try { return Preferences.parse(JSON.parse(localStorage.getItem(key) ?? 'null')) }
+  catch { return defaults }
+}
+
+export function writeTerminalPreferences(preferences: TerminalPreferences) {
+  localStorage.setItem(key, JSON.stringify(Preferences.parse(preferences)))
+  window.dispatchEvent(new Event(terminalPreferencesChanged))
+}
