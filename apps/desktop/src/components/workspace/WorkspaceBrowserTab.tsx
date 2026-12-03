@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Camera, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { browserAddress } from './browserAddress.ts'
 import { useBrowserViewport } from './workspaceBrowserViewport.ts'
@@ -28,6 +28,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
   const [localError, setLocalError] = useState<string | null>(null)
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [showConsole, setShowConsole] = useState(false)
+  const addressRef = useRef<HTMLInputElement>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const navigationPending = useRef(false)
   const [opening, setOpening] = useState(false)
@@ -42,6 +43,10 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     const unsub = bridge.onWorkspaceBrowserState((next) => {
       receivedUpdate = true
       setBrowserState(next)
+      if (next.focusAddress) {
+        addressRef.current?.focus()
+        addressRef.current?.select()
+      }
     })
     void bridge.workspaceBrowserCommand({ kind: 'state' }).then(initial => {
       if (current && !receivedUpdate) setBrowserState(initial)
@@ -119,7 +124,15 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
   }
 
   return (
-    <div className="gb-browser-tab" data-testid="workspace-browser-tab">
+    <div className="gb-browser-tab" data-testid="workspace-browser-tab" onKeyDown={event => {
+      const key = event.key.toLowerCase()
+      if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return
+      if (key !== 'f5' && (!(event.ctrlKey || event.metaKey) || !['l', 't', 'w', 'r'].includes(key))) return
+      event.preventDefault()
+      if (key === 'l') { addressRef.current?.focus(); addressRef.current?.select() }
+      else if (key === 't') void runCommand({ kind: 'new' }).then(() => addressRef.current?.focus())
+      else if (activeTab) void runCommand({ kind: key === 'w' ? 'close' : 'reload', tabId: activeTab.id })
+    }}>
       <div className="gb-browser-tabs-bar" role="tablist" aria-label="Browser tabs">
         {browserState.tabs.map((tab, idx) => {
           const isActive = tab.id === activeTab?.id
@@ -210,6 +223,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
         <form className="gb-browser-url-form" onSubmit={(e) => void handleNavigate(e)}>
           <input
             type="text"
+            ref={addressRef}
             inputMode="search"
             autoCapitalize="none"
             autoComplete="off"
@@ -251,6 +265,17 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
           data-testid="browser-viewport-btn"
         >
           {activeTab?.preset === 'mobile' ? <Smartphone size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          className="gb-browser-icon-btn"
+          disabled={!activeTab?.url || activeTab.loading || Boolean(activeTab.error) || /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(activeTab.url)}
+          onClick={() => activeTab && void runCommand({ kind: 'open-system', tabId: activeTab.id })}
+          aria-label="Open current page in system browser"
+          title="Open public page in your system browser (separate session)"
+          data-testid="browser-open-system-btn"
+        >
+          <ExternalLink size={14} aria-hidden="true" />
         </button>
         <button
           type="button"

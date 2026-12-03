@@ -78,6 +78,54 @@ try {
   }, browserView.id)
   assert.deepEqual(browserFacts, { sandbox: true, isolated: true, node: false, webRTC: 'disable_non_proxied_udp', exposed: false })
 
+  // In the isolated display, substitute only popup/OS handoff, not browser
+  // routing, menu callbacks, proxy, sandbox, or navigation.
+  const navigationActions = await app.evaluate(({ BrowserWindow, Menu, shell }, { id, origin, otherOrigin }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    const guest = window.contentView.children.find(c => c.webContents?.id === id).webContents
+    const focused = window.isFocused
+    const build = Menu.buildFromTemplate
+    window.isFocused = () => true
+    let captured = []
+    Menu.buildFromTemplate = items => {
+      captured = items
+      return { popup() {} }
+    }
+    const emitMenu = linkURL => guest.emit('context-menu', {}, { linkURL, selectionText: '', frame: guest.mainFrame })
+    emitMenu(otherOrigin + '/')
+    const blocked = !captured.some(item => item.label === 'Open link in new tab')
+    emitMenu(origin + '/next')
+    const openLink = captured.find(item => item.label === 'Open link in new tab')
+    openLink?.click()
+    Menu.buildFromTemplate = build
+    window.isFocused = focused
+    // Let the UI exercise the real confirmation path without opening the tester's browser.
+    globalThis.ghostOpenedExternal = []
+    shell.openExternal = async raw => { globalThis.ghostOpenedExternal.push(raw) }
+    return { blocked, actionable: Boolean(openLink) }
+  }, { id: browserView.id, origin, otherOrigin: 'http://127.0.0.1:' + other.address().port })
+  assert.deepEqual(navigationActions, { blocked: true, actionable: true })
+  await chrome('browser-tab-1').getByRole('tab', { name: 'Ghost Browser Next' }).waitFor()
+  assert.equal(await chrome('browser-open-system-btn').isDisabled(), true)
+  // Shortcut handling in the active isolated content keeps the window open.
+  await app.evaluate(({ BrowserWindow }, id) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    const guest = window.contentView.children.find(c => c.getVisible() && c.webContents?.id !== id).webContents
+    const focused = window.isFocused
+    window.isFocused = () => true
+    guest.emit('before-input-event', { preventDefault() {} },
+      { key: 'l', type: 'keyDown', control: true, meta: false, alt: false, shift: false, isAutoRepeat: false })
+    window.isFocused = focused
+  }, browserView.id)
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'browser-url-input')
+  await chrome('browser-url-input').press('Control+w')
+  await chrome('browser-tab-1').waitFor({ state: 'detached' })
+  await chrome('browser-url-input').press('Control+t')
+  await chrome('browser-tab-1').waitFor()
+  await browser().getByRole('button', { name: 'Close browser tab 2' }).click()
+  await chrome('browser-tab-1').waitFor({ state: 'detached' })
+  console.log('BROWSER_ACTIONS_PASSED: same-origin native-link menu, cross-origin denial, address focus, and tab shortcuts.')
+
   await open(origin + '/next')
   await tab().getByText('Ghost Browser Next', { exact: true }).waitFor()
   await chrome('browser-back-btn').click()
@@ -134,6 +182,32 @@ try {
     })
     await until(async () => (await view()).some(x => x.visible && x.url === 'https://example.com/'), 'Public HTTPS page was not shown')
     console.log('BROWSER_PUBLIC_PASSED: example.com opened over HTTPS through the same isolated proxy.')
+  }
+  if (process.env.GHOST_BROWSER_SITE) {
+    const sites = {
+      wikipedia: { address: 'en.wikipedia.org/wiki/Web_browser', host: 'en.wikipedia.org', title: /Web browser/i },
+      github: { address: 'github.com/openai', host: 'github.com', title: /OpenAI/i },
+      example: { address: 'example.com', host: 'example.com', title: /Example Domain/i },
+    }
+    const site = sites[process.env.GHOST_BROWSER_SITE]
+    assert(site, 'Choose wikipedia, github, or example for GHOST_BROWSER_SITE')
+    await open(site.address)
+    await tab().getByText(site.title).waitFor({ timeout: 18_000 })
+    await until(async () => (await view()).some(item => item.visible && item.url && new URL(item.url).hostname === site.host),
+      'Public document did not render from ' + site.host)
+    console.log('BROWSER_SITE_PASSED:', site.host)
+    if (process.env.GHOST_BROWSER_SITE === 'example') {
+      await app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0]
+        window.isFocused = () => true
+      })
+      await chrome('browser-open-system-btn').click()
+      await until(async () => (await app.evaluate(() => globalThis.ghostOpenedExternal.length)) === 1, 'External system handoff was not requested')
+      const external = await app.evaluate(() => globalThis.ghostOpenedExternal)
+      assert.equal(new URL(external[0]).hostname, site.host)
+      assert.equal(new URL(external[0]).protocol, 'https:')
+      console.log('BROWSER_HANDOFF_PASSED: an explicit click sends only the current public URL to the OS.')
+    }
   }
   if (process.env.GHOST_BROWSER_SEARCH_SMOKE === '1') {
     const addressInput = () => chrome('browser-url-input')

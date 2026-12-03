@@ -200,3 +200,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#85:** verify desktop mode and orderly profile handoff on the final packaged release. Do not ship fixture/mock launch flags in user-facing commands.
 
 - **#91:** repeat the browser keyword/homepage flow on the packaged candidate before claiming release acceptance. Do not treat a successful homepage load as proof of media playback or signed-in access.
+
+- **#93 compatibility:** repeat the safe public-site and local-preview checks on the packaged candidate. Do not claim full Chrome parity or authenticated/video/download support without testing each flow separately.
