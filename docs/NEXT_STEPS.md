@@ -1,5 +1,9 @@
 # Next steps
 
+## Windows real-account pilot (#122)
+
+Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.
+
 ## Issue #96 — Windows offline preview
 
 Validate the NSIS artifact via the manual CI target `windows-preview`. Compare checksums before later testing on a trusted Windows x64 machine. The preview cannot substitute for signed-production packaging or Windows provider/Terminal engineering.
