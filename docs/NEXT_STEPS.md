@@ -1,5 +1,9 @@
 # Next steps
 
+## Installed terminal acceptance (#72)
+
+Obtain independent review for the exact Fedora RPM, then run the [installed verification](NATIVE_TERMINAL_ACTIVATION.md#installed-verification-entry-points). Record physical input separately and qualify the ordinary profile before offering a replacement install.
+
 ## v0.2 candidate: terminal-first acceptance
 
 - [Issue #100](https://github.com/nvndy27/ghost-bot/issues/100): test the disposable checkout from the README on Fedora with physical keyboard input, a split pane and clean exit. Record the exact source SHA.
