@@ -6,11 +6,6 @@ directories:
   output: release/v02-windows-codex-review
   buildResources: build
 extraResources:
-  - from: dist-daemon
-    to: daemon
-    filter:
-      - daemon.mjs
-      - xhr-sync-worker.js
   - from: build/.windows-codex-review
     to: windows-codex
     filter:
