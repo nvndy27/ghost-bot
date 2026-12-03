@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import {
-  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellProfile, Target, type FixtureTargets, type TerminalSession,
+  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, type FixtureTargets, type TerminalSession,
 } from '@ghost-bot/shared-types/terminal-fixture'
+import { resolveShellPreference } from './terminal-shell-preference.js'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
 import { scopeFor, stopScope, unitFor } from './native-pty/scopes.cjs'
@@ -76,7 +77,14 @@ export class TerminalFixtureController {
   private readonly closing = new Map<string, Promise<boolean>>()
   private readonly launches = new Map<Promise<unknown>, string>()
   private supervisor?: Supervisor
-  private selectedShell: ShellProfile = 'bash'
+  private selectedShell: ShellPreference = 'bash'
+  private get activeShell() {
+    let loginShell: string | null = null
+    if (this.selectedShell === 'system') {
+      try { loginShell = userInfo().shell } catch { /* no OS account lookup available */ }
+    }
+    return resolveShellPreference(this.selectedShell, loginShell)
+  }
   private sessionCount = 0
   private consentPending = false
   private stopping = false
@@ -169,7 +177,7 @@ export class TerminalFixtureController {
     this.checkTarget(target)
     if (this.entries.size >= limits.sessions) throw new Error('Close a terminal before opening another')
     const supervisor = this.native()
-    const profile = this.selectedShell
+    const profile = this.activeShell
     const id = opaque()
     const entry: Entry = { view: { id, target, title: 'Terminal ' + (++this.sessionCount), profile, state: 'live' },
       starting: true, admitted: false }
@@ -301,8 +309,8 @@ export class TerminalFixtureController {
       })
     }
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
-    register('profile', empty, () => this.selectedShell)
-    register('set-profile', ShellProfile, (profile) => { this.selectedShell = profile })
+    register('profile', empty, () => this.activeShell)
+    register('set-profile', ShellPreference, (profile) => { this.selectedShell = profile })
     register('create', z.strictObject({ target: Target, size: Geometry }), async ({ target, size }, guard) => {
       const projectId = target.projectId
       if (this.closingProjects.has(projectId)) throw new Error('Project removal in progress')

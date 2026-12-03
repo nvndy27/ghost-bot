@@ -3,6 +3,8 @@ import { ProjectTarget } from '@ghost-bot/shared-types/project-registry'
 
 export const SessionId = z.string().regex(/^[a-f0-9]{32}$/)
 export const ShellProfile = z.enum(['bash', 'fish'])
+export const ShellPreference = z.enum(['system', 'bash', 'fish'])
+export type ShellPreference = z.infer<typeof ShellPreference>
 export const Geometry = z.strictObject({ cols: z.number().int().min(2).max(300), rows: z.number().int().min(2).max(120) })
 export const LeaseKey = z.strictObject({ session: SessionId, lease: SessionId })
 export const Target = ProjectTarget
@@ -29,7 +31,7 @@ export type TerminalFrame = LeaseKey & { seq: number } & (
 export type TerminalNotice = LeaseKey & { kind: 'gap' | 'detached' }
 export interface WorkspaceTerminalBridge {
   profile(): Promise<ShellProfile>
-  setProfile(profile: ShellProfile): Promise<void>
+  setProfile(profile: ShellPreference): Promise<void>
   sessions(): Promise<TerminalSession[]>
   create(target: Target, size: Geometry): Promise<TerminalSession>
   attach(session: string): Promise<{ lease: string; gap: boolean }>

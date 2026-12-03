@@ -40,7 +40,7 @@ For a real, human-operated terminal **inside** Ghost Terminal without touching a
 ./scripts/v02-platform workspace-fixture
 ```
 
-Open **Ghost Terminal**, select the disposable checkout under **Register folder**, use **Review workspace trust → Authorize shell access → Trust for This Session**, close the settings dialog, and choose **Start embedded shell**. Type `pwd` and `echo ghost-ok` in the pane; then right-click it and choose **Split Right**. The shell is real; the checkout and app profile are test-only. Do not register a personal directory in this walkthrough. See the [installed native-terminal gate](docs/NATIVE_TERMINAL_ACTIVATION.md) for the separate regular-project path.
+Open **Ghost Terminal**, select the disposable checkout under **Register folder**, use **Review workspace trust → Authorize shell access → Trust for This Session**, close the settings dialog, and choose **Start embedded shell**. Pick **System shell**, **Fish**, or **Bash** beside **New terminal**. Your choice applies to new panes only. **System shell** uses the Linux login shell when supported (Bash or Fish); otherwise it uses Bash. Ghostty is a separate terminal app, not an embedded shell. Type `pwd` and `echo ghost-ok` in the pane; then right-click it and choose **Split Right**. The shell is real; the checkout and app profile are test-only. Do not register a personal directory in this walkthrough. See the [installed native-terminal gate](docs/NATIVE_TERMINAL_ACTIVATION.md) for the separate regular-project path.
 
 ## Providers and privacy
 
