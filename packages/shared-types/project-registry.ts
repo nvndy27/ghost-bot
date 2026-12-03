@@ -69,6 +69,16 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   }).strict(),
 ])
 
+export const SystemTerminalChallenge = z.strictObject({
+  id: z.uuid(), path: z.string().max(4096), name: ProjectName,
+})
+export const SystemTerminalDirectory = z.strictObject({
+  path: z.string().max(4096), device: z.string().regex(/^\d{1,24}$/),
+  inode: z.string().regex(/^[1-9]\d{0,23}$/), mount: z.string().regex(/^[1-9]\d{0,23}$/),
+  birth: z.string().regex(/^[1-9]\d{0,23}$/),
+})
+export type SystemTerminalDirectory = z.infer<typeof SystemTerminalDirectory>
+
 export const RegistrationResult = z.object({ projectId: ProjectId, duplicate: z.boolean() }).strict()
 export const TrustChallenge = z.object({
   id: z.uuid(), path: z.string().max(4096), name: ProjectName, scope: z.literal('human-shell'),
@@ -84,6 +94,8 @@ export type ProjectEntry = z.infer<typeof ProjectEntry>
 
 export interface ProjectRegistryBridge {
   listProjects(): Promise<z.infer<typeof ProjectList>>
+  repairProject?(projectId: string): Promise<boolean>
+  openProjectSystemTerminal?(projectId: string): Promise<boolean>
   addProject(): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>

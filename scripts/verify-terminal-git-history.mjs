@@ -61,7 +61,7 @@ try {
   await panel.getByRole('button', { name: 'Refresh Git', exact: true }).click()
   await row.waitFor()
   assert.equal(await details.count(), 0)
-  await panel.getByText('Publishing from this panel is not enabled.', { exact: false }).waitFor()
+  await panel.getByText('This view is read-only.', { exact: false }).waitFor()
   assert.equal(await fingerprint(checkout), baseline)
   console.log('TERMINAL_GIT_HISTORY_ELECTRON_PASSED_READ_ONLY')
 } finally {

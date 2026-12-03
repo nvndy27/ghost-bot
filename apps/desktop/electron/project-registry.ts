@@ -1,9 +1,10 @@
 import {
   GitInspection, ProjectGitStatus, ProjectKey, ProjectList, ProjectRename, ProjectTarget, RegistrationResult,
-  TrustChallenge, WorktreeInventory,
+  TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
 } from '@ghost-bot/shared-types/project-registry'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
+import type { SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -16,7 +17,12 @@ interface ProjectMainDependencies {
   authorized: (event: MainEvent) => boolean
   epoch: () => number
   query: Query
-  choose: (window: BrowserWindow) => Promise<Electron.OpenDialogReturnValue>
+  choose: (window: BrowserWindow, defaultPath?: string) => Promise<Electron.OpenDialogReturnValue>
+  systemTerminal?: {
+    available: () => boolean
+    confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+    open: (directory: TerminalDirectory, guard: () => void) => Promise<void>
+  }
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
 }
 
@@ -54,6 +60,39 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     guard()
     if (selection.canceled || selection.filePaths.length !== 1) return null
     return await query('register-selected', RegistrationResult, { path: selection.filePaths[0] })
+  }))
+  register('repair', ProjectKey, (body, guard) => withDialog(async window => {
+    const registry = await query('list', ProjectList, {})
+    const project = registry.projects.find(item => item.projectId === body.projectId)
+    if (!project) return false
+    guard()
+    const selection = await deps.choose(window, project.path)
+    guard()
+    if (selection.canceled || selection.filePaths.length !== 1) return false
+    if (selection.filePaths[0] !== project.path) {
+      throw new Error('Select the original folder to re-verify it. Use Add project for a different folder.')
+    }
+    const result = await query('register-selected', RegistrationResult, { path: project.path })
+    return result.projectId === project.projectId
+  }))
+  register('open-system-terminal', ProjectKey, (body, guard) => withDialog(async window => {
+    const system = deps.systemTerminal
+    if (!system?.available()) throw new Error('The system terminal is unavailable on this desktop.')
+    const pending = await query('system-terminal/challenge', SystemTerminalChallenge, body)
+    try {
+      guard()
+      if (!window.isFocused()) throw new Error('A foreground confirmation is required.')
+      const answer = await system.confirm(window, pending.path)
+      guard()
+      if (answer.response !== 1) return false
+      const directory = await query('system-terminal/consume', SystemTerminalDirectory, { id: pending.id })
+      guard()
+      if (directory.path !== pending.path) throw new Error('The project directory changed after confirmation.')
+      await system.open(directory, guard)
+      return true
+    } finally {
+      await query('system-terminal/cancel', z.null(), { id: pending.id }).catch(() => {})
+    }
   }))
   register('select', ProjectKey, (body) => query('select', z.null(), body))
   register('rename', ProjectRename, (body) => query('rename', z.null(), body))

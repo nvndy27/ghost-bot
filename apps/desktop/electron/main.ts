@@ -1,3 +1,4 @@
+import { openProjectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
@@ -525,6 +526,10 @@ function queryDaemon<T>(
 }
 
 let projectNavigationEpoch = 0
+function systemTerminalAvailable() {
+  return !fixtureRoot && !workspaceTerminalRoot && !devOrigin && !quitting && systemTerminalInstalled()
+}
+
 function registerIpcHandlers(): void {
   registerProjectHandlers({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
@@ -532,7 +537,7 @@ function registerIpcHandlers(): void {
     authorized: isAuthorizedSender,
     epoch: () => projectNavigationEpoch,
     query: queryDaemon,
-    choose: async (window) => {
+    choose: async (window, defaultPath) => {
       if (workspaceFixtureRequested) {
         const result = await dialog.showMessageBox(window, {
           title: 'Register a Disposable Project', message: 'Select a disposable fixture checkout.',
@@ -544,9 +549,22 @@ function registerIpcHandlers(): void {
           : { canceled: true, filePaths: [] }
       }
       return dialog.showOpenDialog(window, {
-        title: 'Register a Project Directory',
+        ...(defaultPath ? { defaultPath } : {}),
+        title: defaultPath ? 'Re-select the registered project folder' : 'Register a Project Directory',
         properties: ['openDirectory'],
       })
+    },
+    systemTerminal: {
+      available: systemTerminalAvailable,
+      confirm: (window, path) => dialog.showMessageBox(window, {
+        type: 'question',
+        title: 'Open project in system terminal?',
+        message: `Open a separate terminal in ${path}?`,
+        detail: 'Ptyxis opens a separate window for you to type commands. This does not grant terminal or file access to Ghost Chat or an AI provider.',
+        buttons: ['Cancel', 'Open terminal'],
+        defaultId: 0, cancelId: 0,
+      }),
+      open: openProjectSystemTerminal,
     },
     consent: (window, path) => dialog.showMessageBox(window, {
       type: 'warning',
@@ -636,6 +654,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
+      systemTerminalAvailable: systemTerminalAvailable(),
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })

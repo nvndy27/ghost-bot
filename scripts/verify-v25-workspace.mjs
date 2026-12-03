@@ -307,7 +307,7 @@ try {
 
   await sample(0)
   if (activityDemo || staticOnly) await sampleCpu(0, staticOnly ? 'static-idle' : 'idle')
-  const createButton = button('New terminal', page.locator('.wt-workbar'))
+  const createButton = button('New terminal', page.locator('.wt-project-bar'))
   const first = await addTerminal(createButton, 1)
   await input(first, "printf 'Chào %s\\n' 'Việt Nam'")
   await terminalHas(first, 'Chào Việt Nam')

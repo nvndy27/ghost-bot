@@ -180,3 +180,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#68:** Next qualify exact-target stage/commit and a separate native push preview, using a disposable worktree and bare remote before any GitHub test. Reuse the registered project identity and shared Git service rather than introducing Git inside the Chat composer. The history PR is stacked on #67, itself dependent on #65.
 
 - **#72:** Follow [v0.2 release preflight](V02_RELEASE_PREFLIGHT.md). Obtain independent sign-off on the exact Fedora RPM and actual dependency/loader chain. Then run physical registered-project acceptance on the approved installation. Resolve the release CI gate and verify one live provider in the normal packaged profile before publishing v0.2.
+
+- **#74:** In the ordinary Linux app, re-select a changed folder from the Workspace and use the foreground-confirmed System Terminal action. Keep exact installed RPM and physical approval/cleanup tests separate from this fallback. Stage/Commit/Push remain the separate Git follow-up, not a workspace or AI side effect.
