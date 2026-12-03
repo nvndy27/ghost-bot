@@ -188,3 +188,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#74:** In the ordinary Linux app, re-select a changed folder from the Workspace and use the foreground-confirmed System Terminal action. Keep exact installed RPM and physical approval/cleanup tests separate from this fallback. Stage/Commit/Push remain the separate Git follow-up, not a workspace or AI side effect.
 
 - **#79 Project Files:** try a disposable registered checkout: read a nested text file, save with Ctrl+S and native confirmation, switch to a separately registered linked worktree, and verify each editor stays with its checkout. Packaged Fedora acceptance still follows the v0.2 preflight.
+
+- **#81:** continue from the large-checkout regression tests. Any future work to support full Changes for large repositories must keep the read-only Git sandbox, avoid falsely clean/partial counts, and qualify its own resource bounds.

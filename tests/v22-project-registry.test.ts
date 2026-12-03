@@ -465,7 +465,7 @@ test('Git refuses linked metadata files and oversized snapshots without reading 
   await writeFile(large, '')
   await truncate(large, 49 * 1024 * 1024)
   assert.deepEqual(await f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() }),
-    { kind: 'unavailable' })
+    { kind: 'unavailable', reason: 'snapshot-budget' })
   assert.equal((await lstat(large)).size, 49 * 1024 * 1024)
 })
 
@@ -755,4 +755,62 @@ test('project save is one-use and bound to content, revision and directory ident
   await assert.rejects(f.registry.commitFileSave(wrongFolder.id, 'must not land'))
   assert.equal(await readFile(file, 'utf8'), 'replacement folder')
   assert.equal(await readFile(join(f.root, 'old', relativePath), 'utf8'), 'edited outside')
+})
+
+test('a large worktree inventory stays usable and prioritizes enrolled and selected checkouts', async t => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-qb', 'main', '--object-format=sha1')
+  git(f.path, 'commit', '--allow-empty', '-qm', 'base commit')
+  const linked = join(f.root, 'zz-enrolled')
+  const other = join(f.root, 'zz-other-enrolled')
+  for (let index = 0; index < 66; index++) {
+    git(f.path, 'worktree', 'add', '--quiet', '--detach', join(f.root, 'a-' + String(index).padStart(2, '0')))
+  }
+  git(f.path, 'worktree', 'add', '--quiet', '--detach', linked)
+  git(f.path, 'worktree', 'add', '--quiet', '--detach', other)
+  // An unrelated, malformed administrative entry must not hide the selected checkout.
+  await mkdir(join(f.path, '.git', 'worktrees', 'broken-sibling'))
+  await writeFile(join(f.path, '.git', 'worktrees', 'broken-sibling', 'gitdir'), 'not a valid pointer')
+  const roots = await Promise.all([f.registry.register(f.path), f.registry.register(linked)])
+  const [primary, selected] = roots
+  const secondary = await f.registry.register(other)
+  const before = await integrity(join(f.path, '.git'))
+  const inv = await f.registry.inventory(primary!.projectId)
+  assert(inv.kind === 'git' && inv.incomplete)
+  assert.equal(inv.worktrees.length, 65)
+  assert.deepEqual(inv.worktrees.slice(0, 3).map(item => item.projectId),
+    [primary!.projectId, selected!.projectId, secondary.projectId])
+  const current = await f.registry.inventory(selected!.projectId)
+  assert(current.kind === 'git' && current.incomplete)
+  assert.equal(current.worktrees[1]?.worktreeId, current.worktreeId)
+  assert.equal(current.worktrees[1]?.projectId, selected!.projectId)
+  const history = await f.registry.inspect({ projectId: selected!.projectId, worktreeId: current.worktreeId,
+    operationId: randomUUID(), view: { kind: 'history' } })
+  assert(history.kind === 'history')
+  assert.equal(history.commits[0]?.subject, 'base commit')
+  assert.equal(await integrity(join(f.path, '.git')), before)
+  // The selected linked record still fails closed when its backlink changes.
+  await writeFile(join(f.path, '.git', 'worktrees', 'zz-enrolled', 'gitdir'), other + '/.git\n')
+  assert.deepEqual(await f.registry.inventory(selected!.projectId), { kind: 'unsupported' })
+})
+
+test('metadata-only history has a separate bounded budget from working changes', async t => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-qb', 'main', '--object-format=sha1')
+  git(f.path, 'commit', '--allow-empty', '-qm', 'metadata budget')
+  const { projectId } = await f.registry.register(f.path)
+  const inv = await f.registry.inventory(projectId)
+  assert(inv.kind === 'git')
+  const largeMetadata = join(f.path, '.git', 'objects', 'large-test-entry')
+  await writeFile(largeMetadata, '')
+  await truncate(largeMetadata, 49 * 1024 * 1024)
+  const target = { projectId, worktreeId: inv.worktreeId }
+  assert.deepEqual(await f.registry.inspect({ ...target, operationId: randomUUID() }),
+    { kind: 'unavailable', reason: 'snapshot-budget' })
+  const history = await f.registry.inspect({ ...target, operationId: randomUUID(), view: { kind: 'history' } })
+  assert(history.kind === 'history')
+  assert.equal(history.commits[0]?.subject, 'metadata budget')
+  await truncate(largeMetadata, 65 * 1024 * 1024)
+  assert.deepEqual(await f.registry.inspect({ ...target, operationId: randomUUID(), view: { kind: 'history' } }),
+    { kind: 'unavailable', reason: 'snapshot-budget' })
 })

@@ -12,7 +12,7 @@ import { ProjectFilesPanel } from './ProjectFilesPanel.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { WorkspaceOutputTab } from '../components/workspace/WorkspaceOutputTab.tsx'
 import { trustLabel } from './ProjectSettings.tsx'
-import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, retryInspection } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
 import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
@@ -236,13 +236,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
 
   useEffect(() => {
     if (!projectId) return
-    let active = true
-    void bridge.listProjectWorktrees(projectId).then(value => {
-      if (active) setInventory({ projectId, value })
+    const request = new AbortController()
+    const { signal } = request
+    void retryInspection(() => bridge.listProjectWorktrees(projectId), signal).then(value => {
+      if (signal.aborted) return
+      setInventory({ projectId, value })
+      setMessage(message => message === 'Worktree inventory unavailable.' ? '' : message)
     }).catch(() => {
-      if (active) { setInventory({ projectId }); setMessage('Worktree inventory unavailable.') }
+      if (!signal.aborted) { setInventory({ projectId }); setMessage('Worktree inventory unavailable.') }
     })
-    return () => { active = false }
+    return () => { request.abort() }
   }, [bridge, projectId, projects])
 
   useEffect(() => {
@@ -505,6 +508,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <Folder size={15} /><span>{item.name}<small>{directoryLabel[item.availability]}</small></span>
             </button>
+            {active && expanded && projectInventory?.kind === 'git' && projectInventory.incomplete &&
+              <small className="wt-project-note" title="Registered worktrees found during the scan are shown first.">Showing a limited worktree list</small>}
             {active && expanded && projectInventory?.kind === 'git' && projectInventory.worktrees.map(entry =>
               <button className="wt-worktree" key={entry.worktreeId} title={entry.path}
                 aria-label={sidebarCollapsed ? (entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree') : undefined}
