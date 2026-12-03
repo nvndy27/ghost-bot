@@ -24,7 +24,7 @@ for (let launch = 0; launch < 2; launch++) {
     })
     assert(profile.toLowerCase().endsWith(['', 'ghost-bot-v02-win-codex-review', 'electron'].join(sep)))
     await page.getByRole('button', { name: 'Check account' }).click()
-    await page.getByText('No ChatGPT account signed in.', { exact: true }).waitFor()
+    await page.getByText('No ChatGPT account signed in.', { exact: true }).waitFor({ timeout: 55_000 })
     assert.equal(await page.getByRole('button', { name: 'Review and send' }).count(), 0)
     assert.deepEqual(await page.evaluate(() => window.ghostBot.windowsCodexTextReview({
       action: 'send', text: 'A signed-out CI run must not send this',

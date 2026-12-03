@@ -434,6 +434,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-developer-tools summary { cursor: pointer; }
 
 
+.wt-desktop[data-workspace-mode="codex-review"] { grid-template-columns: minmax(0, 1fr); }
+
 .wt-codex-review {
   width: min(100% - 32px, 680px);
   margin: 24px auto;

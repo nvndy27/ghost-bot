@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import { JsonRpcStdioClient } from '../json-rpc-client.ts'
+import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 import type { JsonRpcClientOptions } from '../json-rpc-client.ts'
 import { runWindowsCodexText, windowsCodexTextConfig } from './windows-codex-text.ts'
 
@@ -129,7 +129,7 @@ async function initializeWindowsCodex(rpc: JsonRpcStdioClient, name: string, exp
   const answer = record(await rpc.request('initialize', {
     clientInfo: { name, version: '0.2.0' },
     ...(experimentalApi ? { capabilities: { experimentalApi: true } } : {}),
-  }))
+  }, { timeoutMs: 35_000 }))
   if (typeof answer.userAgent !== 'string' || !answer.userAgent) throw new Error('Invalid Codex handshake')
   rpc.notify('initialized')
 }
@@ -146,8 +146,11 @@ export async function openWindowsCodexAuth(executable: string, directory: string
   try {
     await initializeWindowsCodex(rpc, 'ghost-bot-windows-auth')
     return new WindowsCodexAuth(rpc)
-  } catch {
+  } catch (error) {
     await rpc.close()
+    if (error instanceof JsonRpcClientError && error.code === 'TIMEOUT') {
+      throw new Error('Official Codex startup timed out')
+    }
     throw new Error('Official Codex app-server did not initialize')
   }
 }

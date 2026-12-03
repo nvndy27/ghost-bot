@@ -111,7 +111,11 @@ export function registerWindowsCodexAccountReview(
       if (stopped) { await cleanup(); return { state: 'cancelled' } }
       deadline = setTimeout(() => { void cleanup().catch(() => undefined) }, 5 * 60_000)
       return WindowsCodexAccountStateSchema.parse({ state: 'awaiting-browser' })
-    } catch {
+    } catch (error) {
+      // Do not log raw provider responses, credentials or local paths.
+      const reason = error instanceof Error && error.message === 'Official Codex startup timed out'
+        ? 'startup timed out' : 'account operation failed'
+      console.warn('Windows Codex review:', reason)
       await cleanup().catch(() => undefined)
       return { state: 'unavailable' }
     } finally {
