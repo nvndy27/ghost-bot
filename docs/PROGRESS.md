@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #111 — Invalid UUID when saving an Antigravity bot
+
+**Tested** in a disposable Fedora Electron profile. The same bot-update IPC returned `Invalid UUID` before the change and successfully saved the seeded bot afterward. Check, authorize, and revoke use the shared bounded BotId schema; grant checks still require an existing active bot and a previously authorized directory identity. A valid grant for the same folder can be reused for the current session only. Untrusted folders still require native consent. Daemon protocol, focused restored-account tests, and the Context Electron test also passed. No live prompt or grant to a user's real project was sent.
+
 ## Issue #106 — one confirmation for starting a shell
 
 **Tested** on Fedora with the real disposable PTY. The first **New terminal** opens the existing folder-specific native dialog directly. Cancel opens nothing; **Remember This Folder** opens the pane and skips additional dialogs for the same still-trusted directory. Another checkout remains untrusted. No AI or provider permission is inferred from shell trust; the review gate for real projects is unchanged.
