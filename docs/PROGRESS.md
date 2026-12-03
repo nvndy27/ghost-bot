@@ -495,3 +495,5 @@ The Linux composer enables Workspace Auto when its Bubblewrap/keyring and offici
 ### 2026-12-03 · GitHub checkpoint and Ghost Terminal commit history
 
 Published the Antigravity/Workspace Auto/terminal preview checkpoint (Issue #66, draft PR #67, head `efd0af5`; stacked on #65). Tracked the next Git slice in #68. Ghost Terminal Changes can inspect the selected registered worktree's 25 recent commits, selected message and changed files, plus local cached origin comparison. The metadata-only snapshot uses the existing network-disabled Git sandbox and does not consume repository config or scan working files for history. No change to push/commit gates. The roadmap defines distinct confirmation and verification for future Git mutation.
+
+Verification: lint, strict TypeScript, build, 17 project-registry tests, and Electron Git history on a registered disposable checkout all passed. Verified empty and detached history, commit membership, sensitive-file omission, cached comparison, refresh, and unchanged checkout bytes/mtime. No GitHub repository was mutated by the feature tests.
