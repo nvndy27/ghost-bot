@@ -1,5 +1,11 @@
 # Progress log
 
+## Issue #87 — In-app Browser in Ghost Terminal
+
+**Tested** on provisional base `a9c728b`. The Browser tab in Ghost Terminal and Chat’s Browser inspector host the same app-window session. Only a visible surface owns the embedded viewport. Switch tabs or modes without another browser login, keep terminal panes running, and hide the native view while a modal is open. Public hostname shorthand defaults to HTTPS; supported loopback shorthand defaults to HTTP. Existing Browser proxy, scope, request policies and renderer sandbox are unchanged.
+
+Validated in a private Fedora Weston/Wayland Electron session with separate app data and unavailable secret store: localhost, cross-origin-request refusal, switching modes and dialogs, back/forward, mobile width, screenshot, console redaction, view disposal, and public `https://example.com/`. This was a development build, not the exact v0.2 release install.
+
 ## Issue #76 — Remove Ghost Terminal workspaces
 
 **Tested** on provisional base `f71d072` (#75). The added workspace tabs can be removed; a tab with embedded sessions asks before stopping them. The default workspace remains. Project removal asks in a native dialog, stops only its owned embedded sessions, then unregisters the project and retires trust and pending permits. The checkout, Git metadata and Ghost Chat are untouched. A missing or changed checkout can be unregistered without opening it.
@@ -541,3 +547,5 @@ Base: provisional `a9c728b` (#84). Reproduced the generic exit-code failure and 
 ### 2026-12-03 · Compact Ghost Terminal header (#86)
 
 **Tested.** Replaced the repeated project banner and separate workspace toolbar with a 34px combined row, plus a 28px desktop window strip. Project path is available in the title and Details without occupying another line. Lower dismissible notices avoid moving the upper work area. The sandboxed Electron Files and Git flow checked the height and one-row structure, and visual checks covered dark and compact light layouts. No provider or file-grant changes.
+
+Integrated startup/header/Browser stack: the existing normal desktop reported Codex mode with a connected ChatGPT Plus account and eight discovered models, not Mock. This was a status read, not a provider prompt. The running user window was left untouched. On the integrated build, isolated Electron verified a duplicate desktop, a live legacy holder, recovery of a stale PID record, and display of public HTTPS and loopback pages; compact dark/light layout and Files regression also passed.

@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #87 — Browser release verification
+
+Integrate on the accepted v0.2 base and repeat the safe Browser checks against the exact distribution build. After building development sources, run `node scripts/verify-terminal-browser.mjs` on an isolated Linux Wayland display. Set `GHOST_BROWSER_PUBLIC_SMOKE=1` to include the live public HTTPS check.
+
 ## Issue #76 — Review workspace removal
 
 Review the stacked change against #75, then retarget after the base lands. Use `node scripts/verify-workspace-remove-desktop.mjs` after building for an isolated Linux desktop smoke test. Qualify the exact integrated install and its embedded terminal separately before a public release.

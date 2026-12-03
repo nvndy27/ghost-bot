@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { once } from 'node:events'
@@ -80,16 +80,27 @@ try {
   assert.match(refused.stderr, /Another Ghost Bot process is using this profile/)
   assert.doesNotMatch(refused.stderr, /offline-test-token|DatabaseSync/)
   assert.equal(JSON.parse(await readFile(lock, 'utf8')).pid, legacy.pid)
+  const legacyPid = legacy.pid
   const ended = once(legacy, 'close')
   legacy.stdin.end()
   await ended
   legacy = undefined
   await assert.rejects(access(lock), { code: 'ENOENT' })
 
-  const restarted = await runDesktop({ GHOST_BOT_SMOKE_EXIT: '1' })
-  assert.equal(restarted.code, 0, restarted.stderr)
-  await assert.rejects(access(lock), { code: 'ENOENT' })
-  console.log('PASS: one desktop per profile, explicit legacy-holder error, no lock replacement, clean restart')
+  // After an interrupted teardown the PID record may genuinely be stale; test
+  // automatic recovery, not removal of a live lock or arbitrary PID termination.
+  await writeFile(lock, JSON.stringify({ pid: legacyPid }), { mode: 0o600, flag: 'wx' })
+  app = await _electron.launch({ executablePath: executable, args: [main], env, chromiumSandbox: true })
+  const restartedPage = await app.firstWindow()
+  await restartedPage.getByRole('button', { name: 'Ghost Terminal', exact: true }).waitFor()
+  const restarted = await restartedPage.evaluate(async () => (await window.ghostBot.getDaemonHealth()).pid)
+  assert.notEqual(restarted, legacyPid)
+  assert.equal(JSON.parse(await readFile(lock, 'utf8')).pid, restarted)
+  const restartedClosed = once(app.process(), 'close')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  assert.equal((await restartedClosed)[0], 0)
+  app = undefined
+  console.log('PASS: one desktop per profile, explicit legacy-holder error, live lock kept, and dead lock recovered')
 } finally {
   await app?.close()
   if (legacy?.exitCode === null) {

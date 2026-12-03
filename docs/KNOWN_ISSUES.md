@@ -1,3 +1,8 @@
+## Ghost Terminal Browser (#87)
+
+- Browser sessions are ephemeral and shared between Ghost Chat and Ghost Terminal in the same app window. They are not a persistent system browser profile, AI browser automation, or a mechanism for borrowing provider login sessions.
+- Keep HTTP loopback previews on their chosen origin. The existing bounded proxy does not support LAN or private-network access, non-default public ports, HTTP authentication prompts, popups, downloads, or development WebSocket hot reload in a loopback preview.
+
 ## Desktop Settings v0.2 redesign selector notes
 
 - Legacy standalone verification scripts under `scripts/verify-*.mjs` (and older pre-refactor E2E checks such as `tests/alpha2a-workspace-panel-shell.test.ts`, which expects the legacy `rightWidth === 285` and initially uncollapsed Workspace panel, plus `tests/alpha1a-bot-conversation-management.test.ts` / `tests/phase-3d3-mcp.test.ts` expecting `15` migrations instead of `16`) reflect pre-consolidation UI selectors (`Accounts & Providers`, `Appearance`, uncollapsed provider cards) or pre-v0.2 defaults; Settings controls should now be targeted by the 6 top-level `Settings sections` tabs (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), segmented sub-tabs, and expandable provider accordions (see `verify-settings-e2e.mjs`).

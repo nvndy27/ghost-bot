@@ -1,6 +1,7 @@
+import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -27,7 +28,7 @@ const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ d
 const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
 const inspectorTabs = ['Changes', 'Output', 'Runtimes', 'Details'] as const
 type InspectorTab = typeof inspectorTabs[number]
-const centerTabs = ['Terminal', 'Editor'] as const
+const centerTabs = ['Terminal', 'Editor', 'Browser'] as const
 type CenterTab = typeof centerTabs[number]
 
 function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: readonly T[], selected: T, prefix: string, select: (item: T) => void) {
@@ -578,7 +579,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             {centerTabs.map(item => <button key={item} id={'wt-center-tab-' + item} role="tab"
               aria-selected={item === centerTab} aria-controls={'wt-center-panel-' + item}
               tabIndex={item === centerTab ? 0 : -1} onClick={() => setCenterTab(item)}>
-              {item === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />} {item}
+              {item === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : item === 'Editor'
+                ? <FileText size={15} aria-hidden="true" /> : <Globe size={15} aria-hidden="true" />} {item}
             </button>)}
           </nav>
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
@@ -628,6 +630,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             <ProjectFilesPanel bridge={bridge} project={project} visible={visible} explorerHost={explorerHost}
               explorerVisible={Boolean(expanded && !sidebarCollapsed)} editorVisible={centerTab === 'Editor'}
               onOpenFile={() => setCenterTab('Editor')} reconnect={canRepair ? repairProject : undefined} busy={busy} />
+          </section>
+          <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Browser" role="tabpanel"
+            aria-labelledby="wt-center-tab-Browser" hidden={centerTab !== 'Browser'}>
+            {centerTab === 'Browser' && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
           </section>
         </div>
         {inspectorOpen && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"
