@@ -32,7 +32,9 @@ Installer and startup smoke tests passed on hosted Windows Server 2022. This is 
 
 ## Linux
 
-**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn, tự build RPM hoặc dùng AppImage. Chưa có bộ cài Linux phát hành công khai.
+**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn, tự build RPM hoặc dùng AppImage. Chưa có bộ cài Linux phát hành công khai và bản `main` chưa có terminal nhúng cho dự án thật.
+
+These steps cover Fedora x86_64 only. Other Linux distributions and ARM are not verified here.
 
 Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)). In a regular desktop terminal:
 
