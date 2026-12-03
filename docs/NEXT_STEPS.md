@@ -1,5 +1,9 @@
 # Next steps
 
+## Daily-profile terminal verification (#72)
+
+Independently review the exact Fedora daily candidate for concurrent provider/PTY isolation and file provenance. After administrator approval, run `node scripts/verify-installed-embedded-terminal.mjs --daily-check` and record physical Bash/Fish input plus regular-profile provider continuity. Preserve the current install until those checks qualify a replacement.
+
 ## Installed terminal acceptance (#72)
 
 Obtain independent review for the exact Fedora RPM, then run the [installed verification](NATIVE_TERMINAL_ACTIVATION.md#installed-verification-entry-points). Record physical input separately and qualify the ordinary profile before offering a replacement install.

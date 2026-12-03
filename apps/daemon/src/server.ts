@@ -168,7 +168,7 @@ export interface DaemonServerOptions {
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
-  workspaceTerminal?: { root: string; shells: Readonly<Record<'bash' | 'fish', string>> }
+  workspaceTerminal?: { root: string; mode: 'review' | 'daily'; shells: Readonly<Record<'bash' | 'fish', string>> }
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
   antigravityCommand?: string
@@ -468,7 +468,8 @@ export class GhostBotDaemon {
         this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
       this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
     }
-    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
+    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath &&
+        this.runtimeMode === (this.options.workspaceTerminal.mode === 'review' ? 'mock' : 'codex') &&
         !this.options.terminalFixtureRoot && !this.options.cliFixture && !this.options.activityDemo) {
       this.workspaceTerminal = new TerminalFixtureAuthority(
         this.options.workspaceTerminal.root, this.projectRegistry, this.options.workspaceTerminal.shells,
@@ -617,7 +618,7 @@ export class GhostBotDaemon {
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
   }> {
-    if (this.options.workspaceTerminal) {
+    if (this.options.workspaceTerminal?.mode === 'review') {
       throw new DaemonError('PROVIDER_DISABLED', 'Live providers are not enabled in the native terminal review profile.', { statusCode: 403 })
     }
     const storeStatus = this.providerSecretStore?.getStatus() ?? {

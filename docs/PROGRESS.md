@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #72 — reviewed daily-profile PTY candidate
+
+**Implemented; installed acceptance blocked.** On provisional base `0ed95aa` (#116), the normal packaged profile may host the existing human PTY without changing provider configuration, only after separate exact-package daily-profile approval. The offline review mode stays isolated. Focused mode/authority tests, the disposable real Bash/Fish admission harness and a sandboxed unpacked normal-launch denial check passed. This is not an installed PTY or provider coexistence pass.
+
 ## Issue #72 — refresh installed terminal acceptance
 
 **Tested (negative lane); Blocked (installed PTY).** On provisional stack base `70e1ac7` (#115), ported the installed test from the older #77 checkpoint to the current one-click consent, split layout, and shell picker. The exact installed Fedora RPM starts with no native or fixture bridge in a fresh normal-launch test profile; the positive installed lane returns exit code 2 without independent approval. No runtime code, approval, installed package or user profile was changed.

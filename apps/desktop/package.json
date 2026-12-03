@@ -17,6 +17,7 @@
     "build": "pnpm build:portable && node scripts/build-native-pty.mjs",
     "package:linux": "pnpm package:appimage && pnpm package:rpm",
     "package:appimage": "pnpm build && electron-builder --linux AppImage --config electron-builder.yml --publish never",
+    "package:rpm:terminal-daily-review": "pnpm build && electron-builder --linux dir --config electron-builder.yml -c.directories.output=release/v02-native-daily-review --publish never && node scripts/build-rpm.mjs --native-daily-review",
     "package:rpm:terminal-review": "pnpm build && electron-builder --linux dir --config electron-builder.yml -c.directories.output=release/v02-native-review --publish never && node scripts/build-rpm.mjs --native-review",
     "package:rpm": "pnpm build && electron-builder --linux dir --config electron-builder.yml --publish never && node scripts/build-rpm.mjs",
     "package:windows": "pnpm build:portable && electron-builder --win nsis --x64 --config electron-builder.windows.yml --publish never",

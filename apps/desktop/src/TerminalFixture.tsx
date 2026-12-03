@@ -9,6 +9,7 @@ declare global {
   interface Window {
     terminalFixture?: FixtureTerminalBridge
     workspaceTerminal?: WorkspaceTerminalBridge
+    workspaceTerminalReview?: true
   }
 }
 
