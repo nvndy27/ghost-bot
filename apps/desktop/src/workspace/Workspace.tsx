@@ -385,6 +385,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
   const openProjectSettings = () => openSettings('security')
+  const authorizeShell = () => {
+    if (!terminal || !target || !available || trusted) return
+    void run(async () => {
+      const granted = await bridge.authorizeProjectShell(target)
+      if (!granted) return
+      window.dispatchEvent(new Event(projectsChanged))
+      setMessage('Terminal access granted. Select New terminal to open a shell in this checkout.')
+    })
+  }
   const registerProject = () => void run(async () => {
     const registration = await bridge.addProject()
     if (!registration) return
@@ -550,7 +559,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
                   : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
                   : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
-                  : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openProjectSettings}>Review workspace trust</button>
+                  : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={authorizeShell}>Authorize embedded terminal</button>
                   : terminal && canCreate ? <button className="wt-action wt-action-primary" onClick={() => create()}>Start embedded shell</button>
                   : canOpenSystemTerminal ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open System Terminal</button> : null}
                 {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview &&
