@@ -29,6 +29,7 @@ export interface PolicyAuthorizationInput {
     | 'ollama'
     | 'claude-api'
     | 'gemini-api'
+    | 'antigravity-acp'
     | 'kimi-acp'
     | 'lmstudio'
     | 'llamacpp'
@@ -50,6 +51,7 @@ export interface PolicyAuthorizationInput {
   claudeCredentialConfigured?: boolean
   claudeKeyringAvailable?: boolean
   claudeEndpointVerified?: boolean
+  antigravityConnected?: boolean
   geminiExecutionAuthorized?: boolean
   geminiCredentialConfigured?: boolean
   geminiKeyringAvailable?: boolean
@@ -142,6 +144,11 @@ export class RuntimePolicyBroker {
       })
     }
 
+    if (input.runtimeMode === 'antigravity-acp') {
+      return input.requestedPermission === 'read-only' && input.antigravityConnected && input.canonicalWorkspace
+        ? { allowed: true, reason: 'Personal Antigravity text-only preview', verifiedModes: ['read-only'] }
+        : { allowed: false, reason: 'Connect Antigravity in Settings and select read-only permission.', verifiedModes: [] }
+    }
     if (input.runtimeMode === 'gemini-api') {
       return this.authorizeGeminiApiExecution({
         requestedPermission: input.requestedPermission,

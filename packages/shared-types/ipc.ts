@@ -2558,6 +2558,12 @@ export const WorkspaceSaveFileIpcResponseSchema = z.object({
 
 export type WorkspaceSaveFileIpcResponse = z.infer<typeof WorkspaceSaveFileIpcResponseSchema>
 
+export const AntigravityStatusSchema = z.object({
+  ready: z.boolean(), detail: z.string(), tier: z.string().nullable(),
+  models: z.array(z.object({ id: z.string(), label: z.string() })).max(1),
+})
+export type AntigravityStatusDto = z.infer<typeof AntigravityStatusSchema>
+
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
   workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
@@ -2668,6 +2674,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setClaudeCredential(input: SetClaudeCredentialInput): Promise<ClaudeStatusDto>
   deleteClaudeCredential(): Promise<ClaudeStatusDto>
   setClaudeExecutionAuthorized(input: SetClaudeAuthInput): Promise<ClaudeStatusDto>
+  getAntigravityStatus?(): Promise<AntigravityStatusDto>
+  connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>
   setGeminiCredential(input: SetGeminiCredentialInput): Promise<GeminiStatusDto>

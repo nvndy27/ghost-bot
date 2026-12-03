@@ -1319,7 +1319,7 @@ export function App({
     const current = currentId ? botSessions.find((s) => s.id === currentId) : null
     if (!current || current.runtimeId === nextRuntimeId) return
     const currentMessages = messagesBySession[current.id] ?? []
-    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api'])
+    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api', 'antigravity-acp'])
     if (
       (crossProviderChatRuntimes.has(current.runtimeId) &&
         crossProviderChatRuntimes.has(nextRuntimeId)) ||

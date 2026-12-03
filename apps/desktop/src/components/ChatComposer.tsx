@@ -61,6 +61,7 @@ const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
   { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'Google Gemini API' },
+  { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription · Text only' },
 ]
 
 function formatProviderBadge(statusText: string, ready: boolean): {
@@ -438,7 +439,7 @@ export function ChatComposer({
           },
         ]
       : []),
-    ...COMPOSER_PROVIDERS.map((p) => {
+    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || p.id !== 'antigravity-acp').map((p) => {
       const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
       const status = formatProviderBadge(entry.statusText, entry.ready)
       return {

@@ -20,6 +20,7 @@ import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from
 import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
+  AntigravityStatusSchema,
   AppearanceSettingsSchema,
   AppInfoResponseSchema,
   AppSettingsPatchSchema,
@@ -362,6 +363,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
         ? {
             GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
             GHOST_BOT_HOST_HOME: hostHome,
+            GHOST_BOT_ANTIGRAVITY_CLI: join(hostHome, '.local', 'bin', 'agy'),
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
@@ -1638,6 +1640,14 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:antigravity:status', async (event) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema)
+  })
+  ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+  })
   let antigravityLaunchPending = false
   ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
