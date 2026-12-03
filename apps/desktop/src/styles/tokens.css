@@ -181,6 +181,8 @@ hr.gb-divider {
   height: 100dvh;
   width: 100vw;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: gb-shell;
 }
 
 .gb-left-sidebar {
@@ -247,6 +249,8 @@ hr.gb-divider {
   overflow-x: hidden;
   border-left: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
   font-size: 13px;
+  container-type: inline-size;
+  container-name: gb-right-panel;
 }
 
 .gb-resize-handle {
@@ -274,6 +278,8 @@ hr.gb-divider {
   display: flex;
   flex-direction: column;
   background: var(--gb-canvas);
+  container-type: inline-size;
+  container-name: gb-center;
 }
 
 .gb-sidebar-head {
@@ -839,7 +845,7 @@ textarea.gb-input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 8px;
   margin-top: 8px;
   flex-wrap: wrap;
 }
@@ -848,6 +854,7 @@ textarea.gb-input {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -919,6 +926,8 @@ textarea.gb-input {
   background: color-mix(in srgb, var(--gb-canvas) 45%, transparent);
   color: var(--gb-text);
   font-size: 12.5px;
+  min-width: 0;
+  max-width: 100%;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 
@@ -959,12 +968,15 @@ textarea.gb-input {
   position: relative;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
 }
 
 .gb-composer-menu-trigger {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--gb-text);
@@ -2708,6 +2720,7 @@ select option {
   align-items: center;
   gap: 8px;
   flex: none;
+  margin-left: auto;
 }
 
 .gb-context-panel {
@@ -3260,4 +3273,204 @@ select option {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Responsive three-panel balance & compact chat composer for smaller windows or zoomed scales */
+@container gb-shell (max-width: 1240px) {
+  .gb-left-sidebar {
+    max-width: clamp(185px, 20cqi, 240px);
+    padding: 0 8px 8px;
+  }
+
+  .gb-sidebar-top-search {
+    margin: 0 -8px;
+    padding: 0 8px;
+  }
+
+  .gb-workspace-slot {
+    max-width: clamp(220px, 27cqi, 290px);
+  }
+
+  .gb-workspace-slot > .gb-right-panel {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@container gb-shell (max-width: 980px) {
+  .gb-left-sidebar {
+    max-width: clamp(172px, 19cqi, 210px);
+  }
+
+  .gb-workspace-slot {
+    max-width: clamp(210px, 25cqi, 258px);
+  }
+}
+
+@container gb-right-panel (max-width: 290px) {
+  .gb-right-panel-topbar {
+    padding: 0 6px 0 8px;
+    gap: 4px;
+  }
+
+  .gb-context-tab {
+    min-width: 0;
+    padding: 0 4px;
+    gap: 3px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .gb-context-tab svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  .gb-context-body {
+    padding: 10px;
+  }
+
+  .gb-context-card {
+    padding: 8px 9px;
+  }
+}
+
+@container gb-center (max-width: 640px) {
+  .gb-messages {
+    padding: 16px 16px;
+    gap: 14px;
+  }
+
+  .gb-msg-user {
+    max-width: 86%;
+  }
+
+  .gb-composer-wrap {
+    padding: 0 14px 12px;
+  }
+
+  .gb-composer--floating {
+    padding: 10px 11px 8px;
+    border-radius: 16px;
+  }
+
+  .gb-composer--floating textarea {
+    font-size: 13.5px;
+  }
+
+  .gb-composer-selectors {
+    gap: 4px;
+  }
+
+  .gb-composer-plus-wrap .gb-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .gb-composer-runtime-pill {
+    height: 28px;
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 12px;
+  }
+
+  .gb-composer-menu-trigger {
+    font-size: 12px;
+    gap: 3px;
+  }
+
+  .gb-composer-menu-trigger--inline {
+    height: 22px;
+    padding: 0 4px;
+  }
+
+  .gb-composer-menu-label {
+    max-width: 112px;
+  }
+
+  .gb-composer-fast-pill {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
+  .gb-composer-menu-trigger--pill {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
+  .gb-composer-inline-controls {
+    gap: 6px;
+  }
+
+  .gb-send-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@container gb-center (max-width: 580px) {
+  .gb-messages {
+    padding: 14px 14px;
+  }
+
+  .gb-composer-wrap {
+    padding: 0 12px 10px;
+  }
+
+  .gb-composer-divider {
+    display: none;
+  }
+
+  .gb-composer-fast-pill {
+    height: 27px;
+    padding: 0 6px;
+  }
+
+  .gb-composer-fast-pill span {
+    display: none;
+  }
+
+  .gb-composer-plus-wrap .gb-icon-btn {
+    width: 27px;
+    height: 27px;
+  }
+
+  .gb-composer-runtime-pill {
+    height: 27px;
+    padding: 0 6px;
+    gap: 2px;
+    font-size: 11.5px;
+  }
+
+  .gb-composer-menu-trigger {
+    font-size: 11.5px;
+    gap: 2px;
+  }
+
+  .gb-composer-menu-trigger--inline {
+    height: 21px;
+    padding: 0 3px;
+  }
+
+  .gb-composer-menu-label {
+    max-width: 96px;
+  }
+
+  .gb-composer-menu-trigger--pill {
+    height: 27px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  .gb-composer-menu-trigger--pill .gb-composer-menu-label {
+    max-width: 92px;
+  }
+
+  .gb-send-btn {
+    width: 28px;
+    height: 28px;
+  }
 }

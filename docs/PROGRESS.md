@@ -1,5 +1,12 @@
 # Progress log
 
+## Issue #62 — Responsive left/right panels & single-row composer on compact screens
+
+**Verified** (built Electron multi-panel compact capture at `1080×720`) on branch `feat/62-responsive-panels-compact-composer` (issue [#62](https://github.com/nvndy27/ghost-bot/issues/62), stacked cleanly on `181909b`).
+
+- Added `@container` responsive queries (`gb-shell`, `gb-right-panel`, `gb-center`) in `apps/desktop/src/styles/tokens.css` so compact or zoomed windows proportionally constrain `.gb-left-sidebar` (`<= 240px` below `1240px`) and `.gb-workspace-slot` / `.gb-right-panel` (`<= 290px` below `1240px`), widening the center chat column cleanly while preserving RightPanel tab/card readability.
+- Tightened `.gb-composer-footer`, `.gb-composer-runtime-pill`, `.gb-composer-fast-pill`, and `.gb-composer-menu-trigger` spacing below `640px` and `580px` container width (compacting `Fast` to its icon with tooltip and adding `margin-left: auto` on `.gb-composer-inline-controls`), keeping all composer controls aligned on one row at `1080×720` (`leftW=206px`, `centerW=545.9px`, `rightW=278.1px`, `providerY=676.5`, `permY=673.5`, `sendY=673`, single-row tabs `Preview | Browser | Context`).
+
 ## Issue #60 — Prompt queue during streaming and background task/terminal indicator
 
 **Tested** (Electron mock-daemon + built renderer E2E & unit tests) on branch `feat/60-prompt-queue-background-activity` (issue [#60](https://github.com/nvndy27/ghost-bot/issues/60), stacked on `a289b57`).

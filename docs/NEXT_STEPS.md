@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #62 — PR review & hosted CI acceptance
+
+Review PR for issue [#62](https://github.com/nvndy27/ghost-bot/issues/62) (`feat/62-responsive-panels-compact-composer` targeting `main`, stacked after [#61](https://github.com/nvndy27/ghost-bot/pull/61)). Maintainer retains merge authority.
+
 ## Issue #60 — PR review & hosted CI acceptance
 
 Review PR for issue [#60](https://github.com/nvndy27/ghost-bot/issues/60) (`feat/60-prompt-queue-background-activity` targeting `main`). Maintainer retains merge authority. Live Codex/provider long-stream multi-turn queuing with paid/subscription inference can be exercised manually in the desktop window without automated quota spending.
