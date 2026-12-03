@@ -1,12 +1,21 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, mkdir, realpath } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import { JsonRpcStdioClient } from '../json-rpc-client.ts'
+import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
+import type { JsonRpcClientOptions, JsonRpcNotification } from '../json-rpc-client.ts'
+import { runWindowsCodexText, windowsCodexTextConfig } from './windows-codex-text.ts'
 
 // Exact native x64 asset from the official rust-v0.172.0 release, not a PATH shim.
 export const windowsCodexVersion = '0.172.0'
 export const windowsCodexSha256 = '3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6'
+// Pin the official encrypted secrets backend instead of storing a whole OAuth
+// payload in one Windows Credential Manager entry. Never fall back to auth.json.
+export const windowsCodexCredentialConfig = Object.freeze([
+  'features.secret_auth_storage=true',
+  'cli_auth_credentials_store="keyring"',
+  'forced_login_method="chatgpt"',
+])
 const identity = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 function record(value: unknown): Record<string, unknown> {
@@ -48,6 +57,7 @@ type AuthRpc = Pick<JsonRpcStdioClient, 'request' | 'close'>
 export class WindowsCodexAuth {
   private activeLogin: string | undefined
   private starting = false
+  private browserOutcome: 'pending' | 'succeeded' | 'failed' = 'pending'
   private readonly rpc: AuthRpc
   constructor(rpc: AuthRpc) { this.rpc = rpc }
 
@@ -65,6 +75,7 @@ export class WindowsCodexAuth {
 
   async beginBrowserLogin() {
     if (this.starting || this.activeLogin) throw new Error('A ChatGPT sign-in is already pending')
+    this.browserOutcome = 'pending'
     this.starting = true
     try {
       const result = await this.rpc.request('account/login/start', { type: 'chatgpt' })
@@ -82,6 +93,17 @@ export class WindowsCodexAuth {
     }
   }
 
+  observeBrowserLogin(notification: JsonRpcNotification) {
+    if (notification.method !== 'account/login/completed' || !this.activeLogin) return
+    const { loginId, success } = record(notification.params)
+    if (loginId === this.activeLogin && typeof success === 'boolean' && this.browserOutcome === 'pending') {
+      // Never retain or relay the provider's raw error or login payload.
+      this.browserOutcome = success ? 'succeeded' : 'failed'
+    }
+  }
+
+  get browserLoginFailed() { return this.browserOutcome === 'failed' }
+
   async cancelBrowserLogin() {
     if (!this.activeLogin) return
     const loginId = this.activeLogin
@@ -96,8 +118,7 @@ export class WindowsCodexAuth {
   }
 }
 
-// Development acceptance only until Windows profile ACL, sign-in persistence and execution are qualified.
-export async function openWindowsCodexAuth(executable: string, directory: string) {
+async function verifiedWindowsCodexPaths(executable: string, directory: string) {
   if (process.platform !== 'win32' || process.arch !== 'x64' ||
       !isAbsolute(executable) || !isAbsolute(directory) || !/^[a-z]:\\/i.test(executable) ||
       !/^[a-z]:\\/i.test(directory) || !/\.exe$/i.test(executable)) throw new Error('Native Windows x64 Codex is required')
@@ -120,21 +141,85 @@ export async function openWindowsCodexAuth(executable: string, directory: string
     await mkdir(path, { recursive: true })
     if ((await realpath(path)).toLowerCase() !== path.toLowerCase()) throw new Error('Redirected Codex profile folder')
   }
+  return { binary, profile, systemRoot }
+}
+
+async function initializeWindowsCodex(rpc: JsonRpcStdioClient, name: string, experimentalApi = false) {
+  rpc.start()
+  const answer = record(await rpc.request('initialize', {
+    clientInfo: { name, version: '0.2.0' },
+    ...(experimentalApi ? { capabilities: { experimentalApi: true } } : {}),
+  }, { timeoutMs: 35_000 }))
+  if (typeof answer.userAgent !== 'string' || !answer.userAgent) throw new Error('Invalid Codex handshake')
+  rpc.notify('initialized')
+}
+
+// Development acceptance only until Windows profile ACL and signed-in persistence are qualified.
+export async function openWindowsCodexAuth(executable: string, directory: string) {
+  const { binary, profile, systemRoot } = await verifiedWindowsCodexPaths(executable, directory)
+  let auth: WindowsCodexAuth | undefined
   const rpc = new JsonRpcStdioClient({
     command: binary,
-    args: ['-c', 'cli_auth_credentials_store="keyring"', 'app-server', '--listen', 'stdio://'],
-    cwd: profile,
-    env: windowsCodexAuthEnvironment(profile, systemRoot),
+    args: windowsCodexCredentialConfig.flatMap(option => ['-c', option]).concat(['app-server', '--listen', 'stdio://']),
+    onNotification: notification => auth?.observeBrowserLogin(notification),
+    cwd: profile, env: windowsCodexAuthEnvironment(profile, systemRoot),
     defaultTimeoutMs: 12_000,
   })
   try {
-    rpc.start()
-    const answer = record(await rpc.request('initialize', { clientInfo: { name: 'ghost-bot-windows-auth', version: '0.2.0' } }))
-    if (typeof answer.userAgent !== 'string' || !answer.userAgent) throw new Error('Invalid Codex handshake')
-    rpc.notify('initialized')
-    return new WindowsCodexAuth(rpc)
-  } catch {
+    await initializeWindowsCodex(rpc, 'ghost-bot-windows-auth')
+    auth = new WindowsCodexAuth(rpc)
+    return auth
+  } catch (error) {
     await rpc.close()
+    if (error instanceof JsonRpcClientError && error.code === 'TIMEOUT') {
+      throw new Error('Official Codex startup timed out')
+    }
     throw new Error('Official Codex app-server did not initialize')
+  }
+}
+
+/** Windows review only. A one-shot isolated text turn with no API-key or tool surface. */
+export async function sendWindowsCodexReviewText(
+  executable: string, directory: string, text: string, signal: AbortSignal,
+): Promise<string> {
+  const { binary, profile, systemRoot } = await verifiedWindowsCodexPaths(executable, directory)
+  signal.throwIfAborted()
+  // This is an app-owned keyring profile, not a general Codex configuration directory.
+  for (const name of ['config.toml', '.codex', 'AGENTS.md', 'AGENTS.override.md', 'rules', 'skills', 'plugins', 'auth.json']) {
+    try {
+      await lstat(join(profile, name))
+      throw new Error('Unexpected Codex profile override')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error
+    }
+  }
+  const cwd = await mkdtemp(join(profile, 'text-review-'))
+  let notify: JsonRpcClientOptions['onNotification']
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  signal.addEventListener('abort', abort, { once: true })
+  if (signal.aborted) abort()
+  const rpc = new JsonRpcStdioClient({
+    command: binary,
+    args: [...windowsCodexTextConfig, ...windowsCodexCredentialConfig]
+      .flatMap(option => ['-c', option]).concat(['app-server', '--listen', 'stdio://']),
+    cwd, env: windowsCodexAuthEnvironment(profile, systemRoot),
+    defaultTimeoutMs: 12_000,
+    onNotification: event => notify?.(event),
+    onServerRequest: () => { abort(); throw new Error('No delegated operation is allowed') },
+    onMalformedPayload: abort,
+    onExit: abort,
+  })
+  try {
+    controller.signal.throwIfAborted()
+    await initializeWindowsCodex(rpc, 'ghost-bot-windows-text-review', true)
+    return await runWindowsCodexText((method, params, options) => rpc.request(method, params, options), listener => {
+      notify = listener
+      return () => { notify = undefined }
+    }, cwd, text, controller.signal)
+  } finally {
+    signal.removeEventListener('abort', abort)
+    try { await rpc.close() }
+    finally { await rm(cwd, { recursive: true, force: true }) }
   }
 }

@@ -35,7 +35,7 @@ function fixtureDirectory(): string | undefined {
   return path
 }
 
-export function configureV02Profile(windowsSmokeRoot?: string) {
+export function configureV02Profile(windowsSmokeRoot?: string, windowsCodexReview = false) {
   // Windows uses the ACL of the OS per-user appData directory; POSIX chmod/getuid
   // do not represent permissions there. No supplied Linux fixture path is admitted.
   const fixture = process.platform === 'win32' ? undefined : fixtureDirectory()
@@ -46,11 +46,13 @@ export function configureV02Profile(windowsSmokeRoot?: string) {
     if (process.platform === 'win32' && !/^[a-z]:\\/i.test(canonical)) {
       throw new Error('Windows offline preview requires a local per-user application profile')
     }
-    return privateDirectory(fixture ? join(fixture, 'v02-profile') : join(canonical, process.platform === 'win32' ? 'ghost-bot-v02-win-preview' : 'ghost-bot-v02-dev'))
+    const base = process.platform === 'win32'
+      ? (windowsCodexReview ? 'ghost-bot-v02-win-codex-review' : 'ghost-bot-v02-win-preview') : 'ghost-bot-v02-dev'
+    return privateDirectory(fixture ? join(fixture, 'v02-profile') : join(canonical, base))
   })()
   const electron = privateDirectory(join(root, 'electron'))
   const logs = privateDirectory(join(root, 'logs'))
-  app.setName('Ghost Bot v0.2 Development')
+  app.setName(windowsCodexReview ? 'Ghost Bot Codex Review' : 'Ghost Bot v0.2 Development')
   app.setPath('userData', electron)
   app.setPath('sessionData', electron)
   app.setAppLogsPath(logs)
