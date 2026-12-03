@@ -316,8 +316,11 @@ export function BotEditorModal({
   }
 
   const antigravityModel = providerCatalog.antigravity?.models[0]
-  const allowedPermissions = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null,
+  const permissionOptions = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null,
     providerCatalog).allowedPermissions
+  const allowedPermissions = mode === 'create' && runtimeId === 'antigravity-acp'
+    ? permissionOptions.filter(p => p !== 'workspace')
+    : permissionOptions
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()

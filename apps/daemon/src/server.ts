@@ -390,8 +390,8 @@ export class GhostBotDaemon {
       memoryService: this.memoryService,
       knowledgeService: this.knowledgeService,
       mcpService: this.mcpService,
-      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace) =>
-        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace),
+      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace, agentId) =>
+        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
     const memberRouting = new TeamMemberRoutingService(
@@ -596,6 +596,7 @@ export class GhostBotDaemon {
     runtimeId: string,
     permission: import('@ghost-bot/shared-types/runtime').PermissionMode,
     canonicalWorkspace: string,
+    agentId?: string,
   ): Promise<{
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
@@ -665,6 +666,8 @@ export class GhostBotDaemon {
           runtimeMode: 'antigravity-acp', codexVersion: null, authMethod: 'none',
           requestedPermission: permission, canonicalWorkspace,
           antigravityConnected: this.antigravity.getStatus().ready,
+          antigravityWorkspaceAuthorized: permission === 'workspace' && agentId !== undefined &&
+            await this.antigravity.hasWorkspaceGrant(agentId, canonicalWorkspace),
         },
       }
     }
@@ -1662,6 +1665,22 @@ export class GhostBotDaemon {
         sendJson(res, 200, this.antigravity.getStatus())
         return
       }
+      if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
+        const parsed = z.strictObject({ botId: z.string().uuid(), workspace: z.string().min(1).max(4096) }).parse(await readJsonBody(req))
+        try {
+          sendJson(res, 200, await this.antigravity.authorizeWorkspace(parsed.botId, parsed.workspace))
+        } catch (error) {
+          throw new DaemonError('ANTIGRAVITY_WORKSPACE_REFUSED', error instanceof Error ? error.message : 'Workspace unavailable', { statusCode: 403 })
+        }
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/antigravity/revoke-workspace') {
+        const { botId } = z.strictObject({ botId: z.string().uuid() }).parse(await readJsonBody(req))
+        await this.antigravity.revokeWorkspace(botId)
+        sendJson(res, 200, true)
+        return
+      }
+
       if (req.method === 'POST' && url.pathname === '/antigravity/connect') {
         if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
           throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })

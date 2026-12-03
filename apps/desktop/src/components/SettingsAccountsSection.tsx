@@ -470,7 +470,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">{route.detail}</p>
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
-                      ? 'Connect a personal Google account already signed in to agy. This preview sends text only; API-key fallback, extra AI credits, and workspace tools are disabled.'
+                      ? 'Connect a personal Google account already signed in to agy. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
                       : 'Claude subscription sign-in stays in the official Claude Code CLI. The demo does not connect an account.'}
                   </p>
                   {route.id === 'claude-code' ? (

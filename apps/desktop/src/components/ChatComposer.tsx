@@ -61,7 +61,7 @@ const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
   { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'Google Gemini API' },
-  { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription · Text only' },
+  { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
 ]
 
 function formatProviderBadge(statusText: string, ready: boolean): {
@@ -477,7 +477,7 @@ export function ChatComposer({
   }))
 
   const unsupportedPermission = bot.runtimeId === 'antigravity-acp'
-    ? 'This Antigravity preview accepts text only'
+    ? 'Not available in Antigravity’s current permission mode'
     : 'Not enforced by this runtime'
   const permissionOptions: ComposerMenuOption[] = [
     {
@@ -494,7 +494,9 @@ export function ChatComposer({
     {
       value: 'workspace',
       label: 'Workspace Auto',
-      detail: allowedPermissions.includes('workspace') ? 'Scoped to workspace' : unsupportedPermission,
+      detail: allowedPermissions.includes('workspace')
+        ? bot.runtimeId === 'antigravity-acp' ? 'File edits only · no shell' : 'Scoped to workspace'
+        : unsupportedPermission,
       disabled: !allowedPermissions.includes('workspace'),
     },
     {

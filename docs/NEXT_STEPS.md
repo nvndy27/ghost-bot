@@ -175,4 +175,4 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 
 - **Ghost Terminal v0.2:** Start with the disposable in-app PTY preview, keep canonical project/worktree trust and launch controls in Terminal, and use Chat only for planning, approvals and links. Do not enable real-project PTYs before independent acceptance. See [workspace boundaries](ROADMAP.md#v02--ghost-chat-and-ghost-terminal-separate-jobs-one-project).
 
-- **Antigravity permissions:** Qualify end-to-end permission mediation (forced tool approval, denial with no side effect, scoped workspace, cancellation, and revocation) before enabling Ask Approval or Workspace mode. Do not treat permission as a model selector preference.
+- **Antigravity permissions:** Run one user-initiated edit in a disposable checkout to confirm the new file-only Workspace Auto end to end. Qualify end-to-end tool approval, cancellation, and revocation before exposing Ask Approval or enabling commands. Do not treat permission as a model selector preference.

@@ -159,7 +159,7 @@ function resolveProviderEntryRaw(
         statusText: s?.ready ? s.tier ?? 'Connected' : 'Connect in Settings',
         detail: s?.detail ?? 'Connect Antigravity in Settings → Accounts.',
         models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
-        allowedPermissions: ['read-only'],
+        allowedPermissions: s?.workspaceAuto ? ['read-only', 'workspace'] : ['read-only'],
       }
     }
     case 'gemini-api': {

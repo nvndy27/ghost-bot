@@ -6,6 +6,8 @@ import { _electron } from 'playwright-core'
 
 const root = mkdtempSync(join(tmpdir(), 'ghost-subscriptions-e2e-'))
 const metadataOnly = process.argv.includes('--live-metadata')
+const checkout = join(root, 'checkout')
+mkdirSync(checkout, { mode: 0o700 })
 const dataDir = join(root, 'data')
 mkdirSync(dataDir, { mode: 0o700 })
 let app
@@ -56,7 +58,7 @@ try {
       })
       await window.ghostBot.setActiveBot(profile.id)
       return profile
-    }, root)
+    }, checkout)
     await win.reload()
     await win.getByText('Antigravity composer smoke', { exact: true }).first().waitFor({ timeout: 15_000 })
     const effort = win.getByRole('button', { name: 'Reasoning effort', exact: true })
@@ -71,6 +73,25 @@ try {
     assert.equal(await win.getByRole('option', { name: /Ask Approval/ }).isDisabled(), true)
     assert.equal(await win.getByRole('option', { name: /Read Only/ }).isEnabled(), true)
     console.log('ANTIGRAVITY_COMPOSER_EFFORT_PASSED_WITHOUT_PROMPT')
+    const capability = await win.evaluate(() => window.ghostBot.getAntigravityStatus())
+    if (capability.workspaceAuto) {
+      await app.evaluate(({ dialog, BrowserWindow }) => {
+        const show = dialog.showMessageBox.bind(dialog)
+        dialog.showMessageBox = (window, options) => options.title === 'Authorize Antigravity Workspace Auto'
+          ? Promise.resolve({ response: globalThis.ghostTestWorkspaceDecision ?? 1 })
+          : show(window, options)
+        BrowserWindow.getAllWindows()[0].focus()
+      })
+      await win.getByRole('option', { name: /Workspace Auto/ }).click()
+      await win.getByText(/Workspace Auto was not authorized/).first().waitFor({ timeout: 9000 })
+      const permission = async () => win.evaluate(async id => (await window.ghostBot.listBots()).bots.find(b => b.id === id).permission, bot.id)
+      assert.equal(await permission(), 'read-only')
+      await app.evaluate(() => { globalThis.ghostTestWorkspaceDecision = 0 })
+      await win.getByRole('button', { name: 'Permission mode', exact: true }).click()
+      await win.getByRole('option', { name: /Workspace Auto/ }).click()
+      await win.waitForFunction(async id => (await window.ghostBot.listBots()).bots.find(b => b.id === id)?.permission === 'workspace', bot.id, { timeout: 9000 })
+      console.log('ANTIGRAVITY_WORKSPACE_CONSENT_PASSED_WITHOUT_PROMPT')
+    }
   }
 
   console.log('SUBSCRIPTION_ROUTES_DESKTOP_PASSED')

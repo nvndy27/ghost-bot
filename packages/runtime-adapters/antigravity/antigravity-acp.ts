@@ -1,3 +1,4 @@
+import { identifyAntigravityWorkspace, prepareWorkspaceMount, sandboxWorkspaceArgs, startAntigravityKeyringProxy, type WorkspaceIdentity } from './workspace-sandbox.ts'
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -22,13 +23,14 @@ export const antigravityReadOnlySettings = {
 
 export interface AntigravityStatus {
   ready: boolean
+  workspaceAuto: boolean
   detail: string
   tier: string | null
   models: { id: string; label: string; efforts: string[]; defaultEffort: string }[]
 }
 
 const disconnected = (): AntigravityStatus => ({
-  ready: false, detail: 'Connect the personal Google account in Settings → Accounts.', tier: null, models: [],
+  ready: false, workspaceAuto: false, detail: 'Connect the personal Google account in Settings → Accounts.', tier: null, models: [],
 })
 
 function safeFailure(error: unknown): string {
@@ -95,12 +97,13 @@ function isolatedEnv(root: string): NodeJS.ProcessEnv {
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 type StoredSession = { config: SessionConfig; history: Turn[] }
-type ActiveTurn = { id: string; abort: AbortController; done: Promise<void> }
-type AcpLease = { rpc: JsonRpcStdioClient; root: string; current: ReturnType<typeof inspectAntigravitySession> }
+type ActiveTurn = { id: string; agentId: string; abort: AbortController; done: Promise<void> }
+type AcpLease = { rpc: JsonRpcStdioClient; root: string; current: ReturnType<typeof inspectAntigravitySession>; stopProxy?: () => void }
 
 export class AntigravityAcpAdapter implements AgentRuntime {
   readonly id = 'antigravity-acp'
   private status = disconnected()
+  private readonly workspaceGrants = new Map<string, WorkspaceIdentity>()
   private readonly sessions = new Map<string, StoredSession>()
   private active?: ActiveTurn
   private probe?: Promise<AntigravityStatus>
@@ -110,6 +113,32 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   constructor(command: string | null, allow = process.platform === 'linux') { this.command = command; this.allow = allow }
 
   getStatus(): AntigravityStatus { return this.status }
+
+  async authorizeWorkspace(agentId: string, path: string): Promise<boolean> {
+    if (!this.status.workspaceAuto || this.stopped) return false
+    const identity = await identifyAntigravityWorkspace(path)
+    const mount = await prepareWorkspaceMount(identity)
+    await mount.dir.close()
+    this.workspaceGrants.set(agentId, identity)
+    return true
+  }
+
+  async hasWorkspaceGrant(agentId: string, path: string): Promise<boolean> {
+    if (!this.status.workspaceAuto || this.stopped) return false
+    const grant = this.workspaceGrants.get(agentId)
+    if (!grant || grant.path !== path) return false
+    const actual = await identifyAntigravityWorkspace(path).catch(() => null)
+    return actual !== null && actual.dev === grant.dev && actual.ino === grant.ino
+  }
+
+  async revokeWorkspace(agentId: string): Promise<void> {
+    this.workspaceGrants.delete(agentId)
+    const current = this.active
+    if (current?.agentId === agentId) {
+      current.abort.abort()
+      await current.done
+    }
+  }
 
   connect(): Promise<AntigravityStatus> {
     if (!this.allow || this.stopped || this.active) return Promise.resolve(this.status)
@@ -121,42 +150,63 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     let lease: AcpLease | undefined
     try {
       lease = await this.open()
+      const preview = await this.open(undefined, undefined, undefined, 'probe').catch(() => undefined)
+      if (preview) await this.release(preview.rpc, preview.root, preview.stopProxy)
       if (!this.stopped) {
-        this.status = { ready: true, detail: 'Personal subscription verified by Antigravity. Text only; extra AI credits disabled.',
+        this.status = { ready: true, workspaceAuto: Boolean(preview), detail: preview ? 'Personal subscription verified. Workspace Auto can be authorized per bot; extra AI credits disabled.' : 'Personal subscription verified. Text only; Workspace Auto isolation unavailable.',
           tier: lease.current.tier, models: [lease.current.model] }
       }
     } catch (error) {
       this.status = { ...disconnected(), detail: safeFailure(error) }
     } finally {
-      if (lease) await this.release(lease.rpc, lease.root)
+      if (lease) await this.release(lease.rpc, lease.root, lease.stopProxy)
     }
     return this.status
   }
 
-  private async release(rpc: JsonRpcStdioClient, root: string): Promise<void> {
-    await rpc.close()
+  private async release(rpc: JsonRpcStdioClient, root: string, stopProxy?: () => void): Promise<void> {
+    try { await rpc.close() } finally { stopProxy?.() }
     await rm(root, { recursive: true, force: true }).catch(() => {})
   }
 
-  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void): Promise<AcpLease> {
+  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe'): Promise<AcpLease> {
     if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install official Antigravity CLI in ~/.local/bin/agy on Linux.')
     const { stdout } = await exec(this.command, ['--version'], {
       timeout: 3000, maxBuffer: 1024, env: { PATH: '/usr/bin:/bin' }, signal,
     })
     if (stdout.trim() !== VERIFIED_VERSION) throw new AntigravityGateError('This preview only supports the verified Antigravity CLI version 1.5.23.')
     const root = await mkdtemp(join(tmpdir(), 'ghost-agy-chat-'))
-    const profile = join(root, 'google')
+    const scratch = workspace ? join(root, 'profile') : root
+    const profile = join(scratch, 'google')
     const cwd = join(root, 'empty-workspace')
     const settingsDir = join(profile, 'antigravity-cli')
     let rpc: JsonRpcStdioClient | undefined
+    let stopProxy: (() => void) | undefined
+    let mount: Awaited<ReturnType<typeof prepareWorkspaceMount>> | undefined
     try {
       await mkdir(settingsDir, { recursive: true, mode: 0o700 })
       await mkdir(cwd, { mode: 0o700 })
-      await writeFile(join(settingsDir, 'settings.json'), JSON.stringify(antigravityReadOnlySettings), { mode: 0o600, flag: 'wx' })
+      const policy = join(settingsDir, 'settings.json')
+      const mode = workspace ? 'accept-edits' : 'plan'
+      const settings = workspace ? {
+        useG1Credits: false, toolPermission: 'request-review', agentMode: mode, allowNonWorkspaceAccess: false,
+        permissions: { allow: ['read_file(/workspace)', 'write_file(/workspace)'],
+          deny: ['command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)', 'read_file(/profile)', 'read_file(/dbus-keyring)', 'write_file(/profile)', 'write_file(/tmp)'] },
+      } : antigravityReadOnlySettings
+      await writeFile(policy, JSON.stringify(settings), { mode: 0o600, flag: 'wx' })
+      const cliArgs = ['acp', '--gemini-dir', workspace ? '/profile/google' : profile, '--sandbox', '--disable-telemetry', '--include-default-customizations=false']
+      const proxy = workspace ? await startAntigravityKeyringProxy(root) : undefined
+      stopProxy = proxy?.close
+      if (workspace && workspace !== 'probe') mount = await prepareWorkspaceMount(workspace)
+      const argv = proxy ? sandboxWorkspaceArgs({
+        workspaceMount: mount ? ['--bind-fd', '3', '/workspace'] : ['--bind', cwd, '/workspace'],
+        profile: scratch, policy, proxySocket: proxy.socket, executable: this.command, cliArgs, masks: mount?.masks,
+      }) : cliArgs
       let sessionId = ''
       rpc = new JsonRpcStdioClient({
-        command: this.command, cwd, env: isolatedEnv(root),
-        args: ['acp', '--gemini-dir', profile, '--sandbox', '--disable-telemetry', '--include-default-customizations=false'],
+        command: proxy?.command ?? this.command, cwd,
+        env: workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root),
+        args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
         defaultTimeoutMs: 14_000, shutdownGraceMs: 1000,
         onServerRequest: ({ method }) => {
           if (method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } }
@@ -167,7 +217,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           const p = object(params)
           if (!sessionId || p.sessionId !== sessionId) return
           const u = object(p.update)
-          if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') onTool?.()
+          if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') {
+            if (!workspace || ['execute', 'fetch', 'switch_mode'].includes(String(u.kind))) onTool?.()
+          }
           const content = object(u.content)
           if (u.sessionUpdate === 'agent_message_chunk' && content.type === 'text' && typeof content.text === 'string') {
             onText?.(content.text)
@@ -182,28 +234,33 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           !init.authMethods.some(m => object(m).id === 'oauth-personal')) {
         throw new AntigravityGateError('Antigravity ACP v1 personal sign-in is unavailable.')
       }
-      const session = object(await rpc.request('session/new', { cwd, mcpServers: [] }, { signal }))
+      const session = object(await rpc.request('session/new', { cwd: workspace ? '/workspace' : cwd, mcpServers: [] }, { signal }))
       const current = inspectAntigravitySession(session)
       const plan = object(await rpc.request('session/set_config_option', {
-        sessionId: current.id, configId: 'mode', value: 'plan',
+        sessionId: current.id, configId: 'mode', value: mode,
       }, { signal }))
       if (!Array.isArray(plan.configOptions) ||
-          !plan.configOptions.some(o => object(o).id === 'mode' && object(o).currentValue === 'plan')) {
-        throw new AntigravityGateError('Antigravity did not confirm the isolated plan-mode configuration.')
+          !plan.configOptions.some(o => object(o).id === 'mode' && object(o).currentValue === mode)) {
+        throw new AntigravityGateError('Antigravity did not confirm the required isolated permission mode.')
       }
       sessionId = current.id
-      return { rpc, root, current }
+      return { rpc, root, current, stopProxy }
     } catch (error) {
-      if (rpc) await this.release(rpc, root)
-      else await rm(root, { recursive: true, force: true }).catch(() => {})
+      if (rpc) await this.release(rpc, root, stopProxy)
+      else {
+        stopProxy?.()
+        await rm(root, { recursive: true, force: true }).catch(() => {})
+      }
       throw error
+    } finally {
+      await mount?.dir.close()
     }
   }
 
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }
   async getAuthStatus(): Promise<AuthState> { return { status: this.status.ready ? 'connected' : 'disconnected', detail: this.status.detail } }
   async listModels(): Promise<ModelInfo[]> {
-    return this.status.models.map(model => ({ ...model, permissionModes: ['read-only'], supportsTools: false, supportsAttachments: false }))
+    return this.status.models.map(model => ({ ...model, permissionModes: this.status.workspaceAuto ? ['read-only', 'workspace'] : ['read-only'], supportsTools: this.status.workspaceAuto, supportsAttachments: false }))
   }
   async capabilities() {
     return { streaming: false, cancellation: true, resume: false, approvals: false, usage: false, sandbox: true, models: await this.listModels() }
@@ -216,6 +273,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     await current?.done
     await this.probe
     this.sessions.clear()
+    this.workspaceGrants.clear()
     this.status = disconnected()
   }
   async resolveApproval(): Promise<void> { throw new Error('Tool approvals are unsupported for Antigravity text chat.') }
@@ -227,7 +285,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   }
 
   async createSession(config: SessionConfig): Promise<Session> {
-    if (config.permission !== 'read-only' || !this.status.ready) throw new Error('Antigravity subscription text chat is not authorized.')
+    if (!this.status.ready || (config.permission !== 'read-only' &&
+      (config.permission !== 'workspace' || !await this.hasWorkspaceGrant(config.agentId, config.workspace)))) throw new Error('Antigravity subscription text chat is not authorized.')
     const model = this.status.models.find(m => matchesModel(config.modelId, m))
     if (!model) throw new Error('Select the Gemini model reported by Antigravity.')
     if (config.effort && !model.efforts.includes(config.effort)) {
@@ -251,19 +310,23 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const abort = new AbortController()
     let settle = () => {}
     const done = new Promise<void>(resolve => { settle = resolve })
-    this.active = { id: request.runId, abort, done }
+    this.active = { id: request.runId, agentId: state.config.agentId, abort, done }
     let lease: AcpLease | undefined
     let answer = ''
     let overflow = false
     let toolAttempt = false
     let outcome: EventPayload = { type: 'run.completed' }
     try {
+      const workspace = state.config.permission === 'workspace' ? this.workspaceGrants.get(state.config.agentId) : undefined
+      if (state.config.permission === 'workspace' && (!workspace || !await this.hasWorkspaceGrant(state.config.agentId, state.config.workspace))) {
+        throw new AntigravityGateError('Authorize this bot’s workspace before sending edits.')
+      }
       lease = await this.open(abort.signal, text => {
         if (Buffer.byteLength(answer) + Buffer.byteLength(text) > MAX_REPLY) {
           overflow = true
           abort.abort()
         } else answer += text
-      }, () => { toolAttempt = true; abort.abort() })
+      }, () => { toolAttempt = true; abort.abort() }, workspace)
       if (!matchesModel(state.config.modelId, lease.current.model) || lease.current.tier !== this.status.tier) {
         throw new AntigravityGateError('The active subscription or model changed. Reconnect before sending another prompt.')
       }
@@ -276,7 +339,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       }, { signal: abort.signal })
       if (selectedOption(selection, 'thought_level').currentValue !== chosenEffort ||
           selectedOption(selection, 'model').currentValue !== lease.current.model.id ||
-          selectedOption(selection, 'mode').currentValue !== 'plan') {
+          selectedOption(selection, 'mode').currentValue !== (workspace ? 'accept-edits' : 'plan')) {
         throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
       }
       const history: Turn[] = []
@@ -306,7 +369,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           if (outcome.type !== 'run.completed') {
             try { lease.rpc.notify('session/cancel', { sessionId: lease.current.id }) } catch { /* process might have exited */ }
           }
-          await this.release(lease.rpc, lease.root)
+          await this.release(lease.rpc, lease.root, lease.stopProxy)
         }
       } finally {
         this.active = undefined

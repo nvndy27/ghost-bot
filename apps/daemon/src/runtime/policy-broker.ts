@@ -52,6 +52,7 @@ export interface PolicyAuthorizationInput {
   claudeKeyringAvailable?: boolean
   claudeEndpointVerified?: boolean
   antigravityConnected?: boolean
+  antigravityWorkspaceAuthorized?: boolean
   geminiExecutionAuthorized?: boolean
   geminiCredentialConfigured?: boolean
   geminiKeyringAvailable?: boolean
@@ -145,9 +146,13 @@ export class RuntimePolicyBroker {
     }
 
     if (input.runtimeMode === 'antigravity-acp') {
-      return input.requestedPermission === 'read-only' && input.antigravityConnected && input.canonicalWorkspace
+      const connected = input.antigravityConnected && input.canonicalWorkspace
+      if (connected && input.requestedPermission === 'workspace' && input.antigravityWorkspaceAuthorized) {
+        return { allowed: true, reason: 'Antigravity workspace file edits authorized in the verified sandbox', verifiedModes: ['read-only', 'workspace'] }
+      }
+      return connected && input.requestedPermission === 'read-only'
         ? { allowed: true, reason: 'Personal Antigravity text-only preview', verifiedModes: ['read-only'] }
-        : { allowed: false, reason: 'Connect Antigravity in Settings and select read-only permission.', verifiedModes: [] }
+        : { allowed: false, reason: 'Connect Antigravity, then authorize this bot by selecting Workspace Auto again, or select Read Only.', verifiedModes: [] }
     }
     if (input.runtimeMode === 'gemini-api') {
       return this.authorizeGeminiApiExecution({

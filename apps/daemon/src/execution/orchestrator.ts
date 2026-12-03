@@ -194,6 +194,7 @@ export interface RunOrchestratorOptions {
     runtimeId: string,
     permission: PermissionMode,
     canonicalWorkspace: string,
+    agentId?: string,
   ) => Promise<{
     policyInput: PolicyAuthorizationInput
     accountKey: string
@@ -831,7 +832,7 @@ export class RunOrchestrator {
       const { policyInput, accountKey } = await this.getProviderPolicyInput(
         preBot.runtime_id,
         preBot.permission_mode as PermissionMode,
-        canonicalWorkspace,
+        canonicalWorkspace, preBot.id,
       )
       const policyDecision = this.policyBroker.authorize(policyInput)
       if (!policyDecision.allowed) {
@@ -3426,7 +3427,7 @@ export class RunOrchestrator {
         )
       }
       const { policyInput: freshPolicyInput, accountKey: freshAccountKey } =
-        await this.getProviderPolicyInput(runtimeId, permission, canonicalWorkspace)
+        await this.getProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId)
       const freshDecision = this.policyBroker.authorize(freshPolicyInput)
       if (!freshDecision.allowed) {
         throw new DaemonError('PERMISSION_DENIED', freshDecision.reason, { statusCode: 403 })
