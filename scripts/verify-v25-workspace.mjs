@@ -277,10 +277,10 @@ try {
   await page.reload()
   await page.getByRole('button', { name: 'Toggle projects sidebar', expanded: false }).waitFor()
   await projectsToggle.click()
-  await button('Review workspace trust').waitFor()
+  await button('Start embedded shell').waitFor()
   record('The WT.03.3 compact project rail retains navigation, fixture labeling and its state across reload')
 
-  await button('Review workspace trust').click()
+  await page.getByRole('button', { name: 'Untrusted', exact: true }).click()
   await page.getByRole('heading', { name: 'Trusted Workspaces' }).waitFor()
   const primary = page.locator('.gb-trusted-row').filter({ hasText: 'checkout-a' })
   await foreground()
