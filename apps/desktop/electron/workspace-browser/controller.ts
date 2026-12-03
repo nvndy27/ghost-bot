@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { session, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { clipboard, Menu, session, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { browserScope, createBrowserProxy, parseBrowserUrl, urlInScope, type BrowserScope } from './network.js'
 
@@ -49,9 +49,9 @@ export class WorkspaceBrowserController {
     }
   }
 
-  private emit() {
+  private emit(focusAddress = false) {
     if (!this.window.isDestroyed() && !this.window.webContents.isDestroyed()) {
-      this.window.webContents.send(eventName, this.state())
+      this.window.webContents.send(eventName, { ...this.state(), ...(focusAddress ? { focusAddress: true } : {}) })
     }
   }
 
@@ -125,6 +125,23 @@ export class WorkspaceBrowserController {
     }
   }
 
+  private createTab() {
+    if (this.tabs.size >= 4) throw new Error('Close a tab before opening another.')
+    const tab: Tab = {
+      id: randomUUID(), url: '', title: '', loading: false, back: false, forward: false,
+      error: null, preset: 'desktop', console: [], redirects: 0, nextConsoleAt: 0, epoch: 0,
+    }
+    this.tabs.set(tab.id, tab)
+    this.active = tab.id
+    return tab
+  }
+
+  private addressFocus() {
+    if (this.window.isDestroyed() || !this.window.isFocused()) return
+    this.window.webContents.focus()
+    this.emit(true)
+  }
+
   private install(tab: Tab, view: WebContentsView, scope: BrowserScope) {
     const web = view.webContents
     const current = () => tab.view === view && this.tabs.has(tab.id)
@@ -134,6 +151,52 @@ export class WorkspaceBrowserController {
     web.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     if (web.getWebRTCIPHandlingPolicy() !== 'disable_non_proxied_udp') throw new Error('Browser network isolation unavailable.')
     web.setWindowOpenHandler(() => ({ action: 'deny' }))
+    const foreground = () => current() && this.active === tab.id && view.getVisible() &&
+      !this.window.isDestroyed() && this.window.isFocused()
+    web.on('before-input-event', (event, input) => {
+      if (!foreground() || input.type !== 'keyDown' || input.isAutoRepeat || input.alt || input.shift) return
+      const key = input.key.toLowerCase()
+      const shortcut = (input.control || input.meta) && ['l', 't', 'w', 'r'].includes(key)
+      if (!shortcut && key !== 'f5') return
+      event.preventDefault()
+      if (key === 'l') this.addressFocus()
+      else if (key === 't') void this.command({ kind: 'new' }).then(() => this.addressFocus()).catch(() => {})
+      else if (key === 'w') void this.command({ kind: 'close', tabId: tab.id }).then(() => this.addressFocus()).catch(() => {})
+      else web.reload()
+    })
+    web.on('context-menu', (_event, params) => {
+      if (!foreground()) return
+      const documentUrl = web.getURL()
+      const stillHere = () => foreground() && web.getURL() === documentUrl
+      const items: MenuItemConstructorOptions[] = []
+      if (params.linkURL && allowed(params.linkURL)) {
+        const url = params.linkURL
+        items.push({
+          label: 'Open link in new tab', enabled: this.tabs.size < 4,
+          click: () => {
+            // Only a user selection from this native menu may open a linked tab.
+            // Never re-use this for window.open, and keep the existing scope guard.
+            if (!stillHere() || !allowed(url) || this.tabs.size >= 4) return
+            const next = this.createTab()
+            this.layout()
+            this.emit()
+            void this.navigate(next, url).then(() => this.emit(), () => {
+              if (!this.tabs.has(next.id)) return
+              next.error = 'The link could not be opened in the isolated browser.'
+              next.loading = false
+              this.emit()
+            })
+          },
+        }, { label: 'Copy link address', click: () => { if (stillHere()) clipboard.writeText(url) } }, { type: 'separator' })
+      }
+      if (params.selectionText) items.push({ label: 'Copy selection', click: () => { if (stillHere()) web.copy() } })
+      items.push(
+        { label: 'Back', enabled: tab.back, click: () => { if (stillHere()) web.navigationHistory.goBack() } },
+        { label: 'Forward', enabled: tab.forward, click: () => { if (stillHere()) web.navigationHistory.goForward() } },
+        { label: 'Reload', click: () => { if (stillHere()) web.reload() } },
+      )
+      Menu.buildFromTemplate(items).popup({ window: this.window, frame: params.frame ?? undefined })
+    })
     web.on('will-attach-webview', (event) => event.preventDefault())
     web.on('login', (event) => event.preventDefault())
     web.on('select-bluetooth-device', (event, _devices, callback) => { event.preventDefault(); callback('') })
@@ -281,7 +344,8 @@ export class WorkspaceBrowserController {
     if (!tab.view) return
     tab.url = url.href
     tab.error = null
-    tab.view.webContents.stop()
+    // Chromium supersedes an in-flight navigation itself. A separate stop here
+    // can race the new navigation and its load events.
     void tab.view.webContents.loadURL(url.href).catch((err: unknown) => {
       if (tab.epoch !== epoch || !this.tabs.has(tab.id) || String(err).includes('ERR_ABORTED')) return
       tab.error = 'The page could not be loaded in the isolated browser.'
@@ -292,13 +356,7 @@ export class WorkspaceBrowserController {
 
   async command(command: WorkspaceBrowserCommand) {
     if (command.kind === 'new') {
-      if (this.tabs.size >= 4) throw new Error('Close a tab before opening another.')
-      const tab: Tab = {
-        id: randomUUID(), url: '', title: '', loading: false, back: false, forward: false,
-        error: null, preset: 'desktop', console: [], redirects: 0, nextConsoleAt: 0, epoch: 0,
-      }
-      this.tabs.set(tab.id, tab)
-      this.active = tab.id
+      this.createTab()
     } else if (command.kind === 'close-all') {
       this.closeAll()
     } else if (command.kind !== 'state') {
@@ -318,6 +376,17 @@ export class WorkspaceBrowserController {
         case 'back': if (web?.navigationHistory.canGoBack()) web.navigationHistory.goBack(); break
         case 'forward': if (web?.navigationHistory.canGoForward()) web.navigationHistory.goForward(); break
         case 'reload': web?.reload(); break
+        case 'open-system': {
+          if (!web || this.active !== tab.id || !tab.view?.getVisible() || !this.window.isFocused()) {
+            throw new Error('Open a visible public page before using the system browser.')
+          }
+          const url = parseBrowserUrl(web.getURL())
+          if (url.href !== tab.url || tab.error || tab.scope?.kind !== 'public' || !urlInScope(url, tab.scope)) {
+            throw new Error('The current page cannot be opened in the system browser.')
+          }
+          await shell.openExternal(url.href)
+          break
+        }
         case 'stop':
           if (!web && tab.loading) { tab.epoch += 1; this.detach(tab) }
           web?.stop()
