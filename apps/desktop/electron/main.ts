@@ -4,12 +4,19 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmod, constants as fsConstants, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { configureV02Profile } from './v02-profile.js'
+import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
+import { registerProjectHandlers } from './project-registry.js'
+import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
+import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
+import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
+import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AppearanceSettingsSchema,
@@ -243,6 +250,20 @@ let runtimeDir = ''
 let daemonSocketPath = ''
 let daemonToken = ''
 let quitting = false
+const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
+const activityDemoRequested = process.argv.includes('--ghost-v26-activity-demo')
+const workspaceFixtureRequested = activityDemoRequested || process.argv.includes('--ghost-v25-workspace-fixture')
+if ((cliFixtureRequested || workspaceFixtureRequested) &&
+    (process.env.GHOST_BOT_DEV_URL || terminalFixtureEnabled() || (cliFixtureRequested && workspaceFixtureRequested))) {
+  throw new Error('Fixture requires its own local window')
+}
+const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
+const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
+const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
+const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefined
+let terminalFixture: TerminalFixtureController | undefined
+let terminalStopped = false
+let fixtureQuit: Promise<void> | undefined
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('gtk-version', '3')
@@ -290,9 +311,16 @@ function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
   )
 }
 
-async function startDaemon(): Promise<void> {
+const hostHome = process.env.HOME?.trim() || homedir()
+const hostXdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
+const hostCodexHome = process.env.CODEX_HOME?.trim()
+const hostCodexProfileDir = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
+const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
+const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
+
+async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
   const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
-  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-bot-rt-'))
+  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
   await chmod(runtimeDir, 0o700)
 
   daemonToken = randomBytes(32).toString('hex')
@@ -301,16 +329,26 @@ async function startDaemon(): Promise<void> {
     ? join(process.resourcesPath, 'daemon', 'daemon.mjs')
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
-  const runtimeMode = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? 'mock' : 'codex'
+
+  const runtimeMode = fixtureRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const secretStoreMode =
+    fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
+      ? 'unavailable'
+      : hostSecretStoreMode
+  const codexProfileDir =
+    hostCodexProfileDir ||
+    hostCodexHome ||
+    join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
 
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
       PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
-      GHOST_BOT_DATA_DIR: process.env.GHOST_BOT_DATA_DIR,
+      HOME: profile.home,
+      XDG_CONFIG_HOME: profile.config,
+      XDG_DATA_HOME: profile.data,
+      XDG_CACHE_HOME: profile.cache,
+      GHOST_BOT_DATA_DIR: profile.data,
       DISPLAY: process.env.DISPLAY,
       WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
       DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
@@ -318,14 +356,18 @@ async function startDaemon(): Promise<void> {
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
       GHOST_BOT_RUNTIME_MODE: runtimeMode,
+      ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
+      ...(runtimeMode === 'codex'
+        ? {
+            GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
+            GHOST_BOT_HOST_HOME: hostHome,
+          }
+        : {}),
+      ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
+      ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
+      ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
-        : {}),
-      ...(process.env.GHOST_SECRET_NAMESPACE
-        ? { GHOST_SECRET_NAMESPACE: process.env.GHOST_SECRET_NAMESPACE }
-        : {}),
-      ...(process.env.GHOST_SECRET_STORE_MODE
-        ? { GHOST_SECRET_STORE_MODE: process.env.GHOST_SECRET_STORE_MODE }
         : {}),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -370,7 +412,13 @@ async function startDaemon(): Promise<void> {
     if (!quitting) {
       console.error(`Daemon exited unexpectedly (code=${code ?? 'unknown'}); shutting down.`)
       quitting = true
-      app.exit(1)
+      if (workspaceFixtureRequested) {
+        daemonChild = null
+        workspaceBrowser?.closeAll()
+        void stopFixture().finally(() => app.exit(1))
+      } else {
+        app.exit(1)
+      }
     }
   })
 }
@@ -403,6 +451,7 @@ async function stopDaemon(): Promise<void> {
       }
     })
   }
+  if (activityDemoRoot) await rm(activityDemoRoot, { recursive: true, force: true }).catch(() => undefined)
   if (runtimeDir) {
     const dir = runtimeDir
     runtimeDir = ''
@@ -467,7 +516,60 @@ function queryDaemon<T>(
   })
 }
 
+let projectNavigationEpoch = 0
 function registerIpcHandlers(): void {
+  registerProjectHandlers({
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    window: () => mainWindow,
+    authorized: isAuthorizedSender,
+    epoch: () => projectNavigationEpoch,
+    query: queryDaemon,
+    choose: async (window) => {
+      if (workspaceFixtureRequested) {
+        const result = await dialog.showMessageBox(window, {
+          title: 'Register a Disposable Project', message: 'Select a disposable fixture checkout.',
+          buttons: ['Cancel', 'Primary checkout', 'Linked worktree'], defaultId: 0, cancelId: 0, noLink: true,
+        })
+        const name = result.response === 1 ? 'checkout-a' : result.response === 2 ? 'checkout-b' : null
+        return name && terminalFixtureRoot
+          ? { canceled: false, filePaths: [join(terminalFixtureRoot, 'checkouts', name)] }
+          : { canceled: true, filePaths: [] }
+      }
+      return dialog.showOpenDialog(window, {
+        title: 'Register a Project Directory',
+        properties: ['openDirectory'],
+      })
+    },
+    consent: (window, path) => dialog.showMessageBox(window, {
+      type: 'warning',
+      title: 'Trust Workspace for Human Shells',
+      message: 'Allow human-operated shells to start in this workspace?',
+      detail: path + '\n\nA shell inherits your operating-system access. Workspace trust covers shell startup in this directory only. You can revoke it in Trusted Workspaces.',
+      buttons: ['Cancel', 'Trust for This Session', 'Remember Trust'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }),
+  })
+  ipcMain.handle('ghost:workspace:runtime-catalog', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Workspace request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/workspace/runtime-catalog', WorkspaceRuntimeCatalog)
+  })
+  ipcMain.handle('ghost:workspace:window-maximized', (event, params) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Window request unauthorized')
+    EmptyParamsSchema.parse(params)
+    return mainWindow?.isMaximized() ?? false
+  })
+  ipcMain.handle('ghost:workspace:window-action', (event, params) => {
+    const win = mainWindow
+    if (!win || !isAuthorizedSender(event) || quitting || !win.isFocused()) throw new Error('Window request unauthorized')
+    const { action } = z.strictObject({ action: z.enum(['minimize', 'toggle-maximize', 'close']) }).parse(params)
+    if (action === 'minimize') win.minimize()
+    else if (action === 'close') win.close()
+    else if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -2300,10 +2402,11 @@ function createMainWindow(): BrowserWindow {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: 'Ghost Bot',
+    title: app.getName(),
+    frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2312,6 +2415,17 @@ function createMainWindow(): BrowserWindow {
     },
   })
 
+  const publishWindowState = () => {
+    if (!win.webContents.isDestroyed()) win.webContents.send('ghost:workspace:window-state', win.isMaximized())
+  }
+  win.on('maximize', publishWindowState)
+  win.on('unmaximize', publishWindowState)
+  win.webContents.on('before-input-event', (event, input) => {
+    const action = resolveZoomShortcutAction(input)
+    if (!action) return
+    event.preventDefault()
+    win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
+  })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedNavigationUrl(targetUrl, devOrigin, distIndexUrl)) {
@@ -2328,6 +2442,14 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
+// Set all Chromium profile paths before the default session is created.
+if (fixtureRoot) {
+  process.env.GHOST_BOT_DATA_DIR = join(fixtureRoot, 'state')
+  process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
+  app.setPath('appData', fixtureRoot)
+}
+const developmentProfile = configureV02Profile()
+
 app.whenReady().then(async () => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
@@ -2339,7 +2461,16 @@ app.whenReady().then(async () => {
   })
 
   try {
-    await startDaemon()
+    await startDaemon(developmentProfile)
+    if (terminalFixtureRoot) {
+      terminalFixture = new TerminalFixtureController({
+        root: terminalFixtureRoot,
+        resources: app.isPackaged ? join(process.resourcesPath, 'native-pty') : join(appRoot, 'dist-native'),
+        authorized: isAuthorizedSender, epoch: () => projectNavigationEpoch, window: () => mainWindow,
+        query: queryDaemon,
+      })
+      await terminalFixture.initialize()
+    }
   } catch (err) {
     console.error('Failed to start daemon:', err instanceof Error ? err.message : String(err))
     await stopDaemon()
@@ -2347,11 +2478,39 @@ app.whenReady().then(async () => {
     return
   }
 
-  registerIpcHandlers()
+  if (cliFixtureRoot) {
+    registerCliFixture(queryDaemon, isAuthorizedSender, () => projectNavigationEpoch,
+      () => !quitting && mainWindow?.isFocused() === true)
+  } else {
+    registerIpcHandlers()
+    if (activityDemoRoot) {
+      for (const action of ['read', 'reset', 'next'] as const) {
+        ipcMain.handle('v26:activity-demo:' + action, async (event, raw) => {
+          const authorized = () => !quitting && isAuthorizedSender(event) &&
+            (action === 'read' || mainWindow?.isFocused() === true)
+          if (!authorized()) throw Error('Activity demo request unauthorized')
+          const epoch = projectNavigationEpoch
+          const body = (action === 'reset' ? ActivityReset : action === 'next' ? ActivityAdvance : ActivityLane).parse(raw)
+          const result = await queryDaemon('/activity-demo/' + action,
+            action === 'read' ? ActivityProjection.nullable() : ActivityProjection, { method: 'POST', body, timeoutMs: 9000 })
+          if (!authorized() || epoch !== projectNavigationEpoch) throw Error('Activity demo request stale')
+          return result
+        })
+      }
+    }
+  }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
   mainWindow.webContents.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) workspaceBrowser?.closeAll()
+    if (event.isMainFrame && !event.isSameDocument) {
+      projectNavigationEpoch++
+      terminalFixture?.detachAll()
+      workspaceBrowser?.closeAll()
+    }
+  })
+  mainWindow.webContents.on('render-process-gone', () => {
+    projectNavigationEpoch++
+    terminalFixture?.detachAll()
   })
 
   if (process.env.GHOST_BOT_SMOKE_EXIT === '1') {
@@ -2391,12 +2550,33 @@ app.whenReady().then(async () => {
   }
 })
 
-app.on('before-quit', () => {
+function stopFixture() {
+  fixtureQuit ??= (terminalFixture?.stop() ?? Promise.resolve(true)).then(clean => {
+    if (!clean) console.error('Terminal fixture shutdown could not confirm every process scope')
+  }).catch(() => {
+    console.error('Terminal fixture shutdown failed')
+  }).finally(async () => {
+    await stopDaemon()
+    terminalStopped = true
+  })
+  return fixtureQuit
+}
+
+function quitWithFixture() {
+  if ((!terminalFixture && !cliFixtureRoot) || terminalStopped) return false
+  quitting = true
+  if (!fixtureQuit) void stopFixture().then(() => app.quit())
+  return true
+}
+
+app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
   quitting = true
+  if (quitWithFixture()) event.preventDefault()
 })
 
 app.on('window-all-closed', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => {
     app.quit()
@@ -2404,11 +2584,13 @@ app.on('window-all-closed', () => {
 })
 
 process.on('SIGINT', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })
 
 process.on('SIGTERM', () => {
+  if (quitWithFixture()) return
   quitting = true
   void stopDaemon().finally(() => app.quit())
 })

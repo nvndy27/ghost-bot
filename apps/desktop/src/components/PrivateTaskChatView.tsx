@@ -117,7 +117,7 @@ export function PrivateTaskChatView({
         <IconButton label="Back to group" title="Back to group" onClick={onBackToGroup}>
           <ArrowLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>
-        {bot && <BotAvatar config={bot.avatar} status={isActive ? 'working' : 'idle'} size={30} />}
+        {bot && <BotAvatar config={bot.avatar} status={isActive ? 'working' : 'idle'} size={34} />}
         <div style={{ minWidth: 0, display: 'grid' }}>
           <strong className="gb-chat-header-title">{bot?.name ?? task.assignedBotId}</strong>
           <span className="gb-muted" style={{ fontSize: 11.5 }}>

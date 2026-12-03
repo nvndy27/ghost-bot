@@ -11,6 +11,8 @@ const desktopDir = resolve(__dirname, '..')
 const repoRoot = resolve(desktopDir, '..', '..')
 const daemonOutDir = join(desktopDir, 'dist-daemon')
 await mkdir(daemonOutDir, { recursive: true })
+await copyFile(join(repoRoot, 'apps', 'daemon', 'src', 'runtime-fixture-peer.mjs'),
+  join(daemonOutDir, 'runtime-fixture-peer.mjs'))
 
 // Copy jsdom's xhr-sync-worker.js next to daemon.mjs so isomorphic-dompurify/jsdom resolves it at runtime.
 const requireFromAvatar = createRequire(join(repoRoot, 'packages', 'avatar', 'svg-sanitizer.ts'))
@@ -73,8 +75,9 @@ await build({
 })
 
 await build({
-  entryPoints: [join(desktopDir, 'electron', 'preload.cts')],
-  outfile: join(desktopDir, 'dist-electron', 'preload.cjs'),
+  entryPoints: ['preload', 'workspace-fixture-preload', 'activity-demo-preload'].map(name => join(desktopDir, 'electron', name + '.cts')),
+  outdir: join(desktopDir, 'dist-electron'),
+  outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
   target: 'node22',

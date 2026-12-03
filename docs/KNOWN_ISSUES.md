@@ -1,3 +1,7 @@
+## Desktop Settings v0.2 redesign selector notes
+
+- Legacy standalone verification scripts under `scripts/verify-*.mjs` (and older pre-refactor E2E checks such as `tests/alpha2a-workspace-panel-shell.test.ts`, which expects the legacy `rightWidth === 285` and initially uncollapsed Workspace panel, plus `tests/alpha1a-bot-conversation-management.test.ts` / `tests/phase-3d3-mcp.test.ts` expecting `15` migrations instead of `16`) reflect pre-consolidation UI selectors (`Accounts & Providers`, `Appearance`, uncollapsed provider cards) or pre-v0.2 defaults; Settings controls should now be targeted by the 6 top-level `Settings sections` tabs (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), segmented sub-tabs, and expandable provider accordions (see `verify-settings-e2e.mjs`).
+
 ## Licensing and public source distribution
 
 ## Alpha.1B routing limits
@@ -55,3 +59,33 @@
 ## Open-source automation acceptance
 
 CI, CodeQL, Scorecard, Dependabot and dependency-graph SBOM export are configured; first successful runs and repository settings are pending verification. OpenSSF Best Practices and REUSE compliance have not been achieved. A graph SBOM is not a complete packaged-binary SBOM or legal attribution inventory.
+
+## V2.1 platform follow-up
+
+R6-16 and R6-26 remain open. Ubuntu GNOME, installed Fedora RPM and broader Linux compatibility still require independent package acceptance. v0.2 development mode uses mock providers and separate profiles. See [V2.1 scope](extensions/v2.1-platform-compatibility.md).
+
+## V2.2 registry and trust follow-up
+
+Physical native dialogs, broader Git layouts and adversarial fixtures, kernel-stalled filesystem recovery and native mount/birth qualification remain open. Policy tickets have no launch endpoint. Context changes such as a reboot or mount namespace change require re-enrollment and new trust, and moved directories carry no authorization to the new path. Final Settings surface and native release/cleanup require later milestones. Production merge and release remain HOLD. [V2.2 disposition](extensions/v2.2-project-registry-acceptance.md)
+
+V2.2R covers the expanded adversarial Git fixture set and logical cancellation. Broader Git compatibility, actual kernel-stall recovery, cross-boot identity qualification, native launch validation and independent review remain open. [Self-review disposition](extensions/v2.2r-security-self-review.md)
+
+V2.3 verifies native PTYs in an explicit disposable fixture. Independent executable substitution, sustained input saturation, long-running resource stability, native dialogs and physical input, installed RPM and AppImage FUSE remain open. The Fedora-built launcher references GLIBC 2.38. [V2.3 disposition](extensions/v2.3-native-terminal-acceptance.md)
+
+V2.4 verifies synthetic stdio and structured lifecycle only. Real CLI version, credential and quota observations, interactive provider PTY attachment, runtime-specific containment, and independent executable substitution and native saturation remain open. [V2.4 disposition](extensions/v2.4-cli-runtime-acceptance.md)
+
+## V2.5 Workspace UI
+
+GNOME foreground acquisition remains intermittent during injected desktop tests. The fixture launch gate rejects background requests. A private Wayland seat exercised the full flow. One legacy V2.3 run observed an unconfirmed natural-exit cleanup, with later baseline and V2.5 runs passing. The historical V2.3 screenshot checksum mismatch predates V2.5. Physical dialogs and input, direct IME and paste, native runtime attachment, cross-boot trust, sustained saturation, executable substitution and R6-16/R6-26 remain open. [Details and independent review handoff](extensions/v2.5-workspace-ui-acceptance.md)
+
+The Ghost Chat Files layout correction passed the development Electron fixture. Its captures use a disposable project and injected consent. Extracted-package acceptance remains attached to the original V2.5 checkpoint. [Correction evidence](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+Final V2.5 extract-only packages include the Ghost Chat Files correction. The closeout confirmed daemon-loss scope and socket cleanup. The legacy offline Electron window timeout passed in isolation. Physical and independent qualification remain open. [Closeout dispositions](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+
+## V2.6 Activity Engine
+
+The earlier Electron `firstWindow` timeout did not recur in baseline startup repetition or V2.6 full regressions. Its cause remains unknown. The Working animation incurred measurable CPU cost on private Weston with software rendering. Incremental engine PSS remains unresolved amid process-sharing variation. Combined Activity Demo and PTY-Supervisor fault injection remains untested. All inherited native, live-runtime, physical and package gates remain open. [Measurements and dispositions](extensions/v2.6-activity-acceptance.md)
+
+## V2.7 Alpha qualification
+
+The bounded PTY input probe verified safe saturation and queue disposal. Long-duration accepted throughput, physical paste and slow-filesystem recovery remain open. Short software profiles attribute the visible animation work chiefly to Chromium's GPU process. Chromium's visibility API continued to report visible after the native window was hidden in the controlled run. Executable bytes after descriptor pinning, cross-boot trust and provider attachment remain independent review gates. [Consolidated inventory](extensions/v2.7-open-gates.md)

@@ -21,6 +21,7 @@ export interface WorkspaceCodeEditorProps {
   loadError: string | null
   jumpTo?: { relativePath: string; lineNumber: number } | null
   onSendSelection?: (relativePath: string, text: string) => Promise<void>
+  onOpenPreview?: (relativePath: string) => void
   onSelectTab: (relativePath: string) => void
   onChangeContent: (relativePath: string, nextContent: string) => void
   onSaveFile: (relativePath: string) => void
@@ -36,6 +37,7 @@ export function WorkspaceCodeEditor({
   loadError,
   jumpTo,
   onSendSelection,
+  onOpenPreview,
   onSelectTab,
   onChangeContent,
   onSaveFile,
@@ -216,7 +218,13 @@ export function WorkspaceCodeEditor({
               {activeTab.relativePath} · {activeTab.language}
               {activeTab.readOnly ? ' · Read-only' : ''}
             </span>
-            <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            <div className="gb-editor-tools">
+              {onOpenPreview && (
+                <button type="button" className="gb-workspace-icon-btn"
+                  onClick={() => onOpenPreview(activeTab.relativePath)}>
+                  Preview opened file
+                </button>
+              )}
               <button
                 type="button"
                 className="gb-workspace-icon-btn"

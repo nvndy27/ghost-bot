@@ -110,3 +110,16 @@ Gate: restart/idempotency/approval handling and isolated browser tested.
 ## Phase 6 — Expansion
 - [ ] Consented meeting assistant, mobile companion, remote gateway, marketplace, Windows/macOS.
 Gate: threat model, consent, privacy and platform-specific tests reviewed.
+
+## Independent v0.2 integration
+
+- V2.0 **Verified**. Dedicated integration worktree at the accepted production base.
+- V2.1 **Tested**. Isolated supported Electron platform and development packages. [Acceptance](extensions/v2.1-platform-compatibility.md)
+- V2.2 **Tested**. Daemon-owned Project Registry, bounded Git inspection and revocable human-shell trust. [Acceptance](extensions/v2.2-project-registry-acceptance.md)
+- V2.2R **Tested**. Security self-review and scoped hardening. [Review](extensions/v2.2r-security-self-review.md)
+- V2.3 **Tested** in the native PTY fixture lane. [Acceptance and independent review handoff](extensions/v2.3-native-terminal-acceptance.md)
+- V2.4 **Tested** in the isolated CLI runtime fixture lane. [Acceptance and V2.5 handoff](extensions/v2.4-cli-runtime-acceptance.md)
+- V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
+- V2.5 Ghost Chat Files contract and closeout **Tested** in sandboxed development and fresh extracted package payloads. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+- V2.6 **Tested** in isolated activity, native PTY and extract-only package fixtures. [Acceptance and Alpha handoff](extensions/v2.6-activity-acceptance.md)
+- V2.7 **Tested** for independent offline fixture review. R6-16, R6-26 and controlled use remain gated. [Alpha preparation](extensions/v2.7-alpha-preparation.md)

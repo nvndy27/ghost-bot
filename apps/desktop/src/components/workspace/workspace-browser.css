@@ -1,7 +1,7 @@
 .gb-browser-tab {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   min-height: 0;
   flex: 1;
 }
@@ -11,27 +11,35 @@
   align-items: center;
   gap: 4px;
   overflow-x: auto;
-  padding: 2px 0;
+  padding: 5px 8px;
+  background: var(--gb-sidebar);
+  border-bottom: 1px solid var(--gb-border);
 }
 
 .gb-browser-tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
+  gap: 5px;
+  padding: 3px 8px;
   font-size: 11.5px;
-  border: 1px solid var(--gb-border);
-  border-radius: var(--gb-radius-sm);
-  background: var(--gb-surface);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: var(--gb-muted);
-  max-width: 150px;
+  max-width: 145px;
+  height: 24px;
+}
+
+.gb-browser-tab-pill:hover {
+  background: var(--gb-surface-hover);
+  color: var(--gb-text);
 }
 
 .gb-browser-tab-pill.active {
-  background: var(--gb-panel);
-  border-color: var(--gb-accent);
+  background: var(--gb-surface);
+  border-color: var(--gb-border);
   color: var(--gb-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .gb-browser-tab-title {
@@ -40,34 +48,128 @@
   white-space: nowrap;
 }
 
-.gb-browser-toolbar {
+.gb-browser-tab-close {
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--gb-muted);
+  margin-left: auto;
+}
+
+.gb-browser-tab-close:hover:not(:disabled) {
+  background: var(--gb-surface-active);
+  color: var(--gb-text);
+}
+
+.gb-browser-empty-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 18px;
+  color: var(--gb-muted);
+}
+
+.gb-browser-empty-home p {
+  margin: 0;
+  font-size: 12px;
+  max-width: 240px;
+}
+
+.gb-browser-quick-links {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.gb-browser-toolbar {
+  display: flex;
   align-items: center;
   gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--gb-border);
+  background: var(--gb-panel);
+}
+
+.gb-browser-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gb-muted);
+  flex: none;
+}
+
+.gb-browser-icon-btn:hover:not(:disabled) {
+  background: var(--gb-surface-hover);
+  color: var(--gb-text);
+}
+
+.gb-browser-icon-btn[aria-pressed='true'] {
+  background: var(--gb-surface-active);
+  color: var(--gb-text);
+}
+
+.gb-browser-console-toggle {
+  width: auto;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 11px;
 }
 
 .gb-browser-url-form {
   display: flex;
-  flex: 1 1 160px;
-  gap: 4px;
+  align-items: center;
+  flex: 1;
   min-width: 0;
+  background: var(--gb-canvas);
+  border: 1px solid var(--gb-border);
+  border-radius: 999px;
+  padding: 0 4px 0 10px;
+  height: 28px;
+}
+
+.gb-browser-url-form:focus-within {
+  border-color: var(--gb-accent);
 }
 
 .gb-browser-url-input {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 11.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  outline: none !important;
+}
+
+.gb-browser-go-btn {
+  padding: 2px 8px;
+  height: 20px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 0;
+  color: var(--gb-muted);
+}
+
+.gb-browser-go-btn:hover:not(:disabled) {
+  background: var(--gb-surface-active);
+  color: var(--gb-text);
 }
 
 .gb-browser-viewport {
   flex: 1;
   min-height: 220px;
-  border: 1px solid var(--gb-border);
-  border-radius: var(--gb-radius-sm);
-  background: var(--gb-panel);
+  background: var(--gb-canvas);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -76,20 +178,20 @@
 }
 
 .gb-browser-error {
-  padding: 8px 10px;
+  margin: 6px 8px 0;
+  padding: 7px 10px;
   border: 1px solid var(--gb-danger);
   border-radius: var(--gb-radius-sm);
   background: var(--gb-surface);
   color: var(--gb-danger);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .gb-browser-console {
   max-height: 110px;
   overflow-y: auto;
-  padding: 6px 8px;
-  border: 1px solid var(--gb-border);
-  border-radius: var(--gb-radius-sm);
+  padding: 6px 10px;
+  border-top: 1px solid var(--gb-border);
   background: var(--gb-surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -101,8 +203,7 @@
   display: grid;
   gap: 6px;
   padding: 8px;
-  border: 1px solid var(--gb-border);
-  border-radius: var(--gb-radius-sm);
+  border-top: 1px solid var(--gb-border);
   background: var(--gb-surface);
 }
 

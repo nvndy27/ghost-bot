@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -7,9 +7,14 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const unpackedDir = join(desktopDir, 'release', 'linux-unpacked')
+const artifactDirectory = process.argv.includes('--activity-fixture') ? 'v26-activity'
+  : process.argv.includes('--workspace-closeout') ? 'v25-closeout'
+  : process.argv.includes('--workspace-fixture') ? 'v25-workspace'
+  : process.argv.includes('--runtime-fixture') ? 'v24-fixture'
+  : process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
+const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpacked')
 const iconPath = join(desktopDir, 'build', 'icon.svg')
-const outRpmPath = join(desktopDir, 'release', 'ghost-bot-0.1.0-1.x86_64.rpm')
+const outRpmPath = join(desktopDir, 'release', artifactDirectory, 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
 try {
@@ -18,35 +23,42 @@ try {
   }
 
   const stageDir = join(topdir, 'SOURCES', 'payload')
-  await mkdir(join(stageDir, 'opt', 'GhostBot'), { recursive: true })
+  await mkdir(join(stageDir, 'opt', 'GhostBotV02Development'), { recursive: true })
   await mkdir(join(stageDir, 'usr', 'bin'), { recursive: true })
   await mkdir(join(stageDir, 'usr', 'share', 'applications'), { recursive: true })
   await mkdir(join(stageDir, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps'), {
     recursive: true,
   })
 
-  await cp(unpackedDir, join(stageDir, 'opt', 'GhostBot'), { recursive: true })
+  const stagedApp = join(stageDir, 'opt', 'GhostBotV02Development')
+  await cp(unpackedDir, stagedApp, { recursive: true })
+  if (artifactDirectory !== 'v02-development') {
+    // Packaged resources become root-owned. The local build umask must not restrict traversal.
+    for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
+      await chmod(directory, 0o755)
+    }
+  }
   await cp(
     iconPath,
-    join(stageDir, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'ghost-bot.svg'),
+    join(stageDir, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'ghost-bot-v02-dev.svg'),
   )
   await writeFile(
-    join(stageDir, 'usr', 'bin', 'ghost-bot'),
-    '#!/usr/bin/sh\nexec /opt/GhostBot/@ghost-botdesktop "$@"\n',
+    join(stageDir, 'usr', 'bin', 'ghost-bot-v02-dev'),
+    '#!/usr/bin/sh\nexec /opt/GhostBotV02Development/ghost-bot-v02-dev "$@"\n',
     { mode: 0o755 },
   )
   await writeFile(
-    join(stageDir, 'usr', 'share', 'applications', 'ghost-bot.desktop'),
+    join(stageDir, 'usr', 'share', 'applications', 'ghost-bot-v02-dev.desktop'),
     [
       '[Desktop Entry]',
-      'Name=Ghost Bot',
+      'Name=Ghost Bot v0.2 Development',
       'Comment=Local-first multi-agent AI desktop workspace',
-      'Exec=/usr/bin/ghost-bot %U',
+      'Exec=/usr/bin/ghost-bot-v02-dev %U',
       'Terminal=false',
       'Type=Application',
-      'Icon=ghost-bot',
+      'Icon=ghost-bot-v02-dev',
       'Categories=Development;Utility;',
-      'StartupWMClass=Ghost Bot',
+      'StartupWMClass=ghost-bot-v02-dev',
       '',
     ].join('\n'),
     'utf8',
@@ -59,9 +71,9 @@ try {
     '%global __strip /bin/true',
     '%global __objdump /bin/true',
     'AutoReqProv: no',
-    'Name: ghost-bot',
-    'Version: 0.1.0',
-    'Release: 1',
+    'Name: ghost-bot-v02-dev',
+    'Version: 0.2.0',
+    'Release: 0.1',
     'Summary: Ghost Bot local-first multi-agent desktop workspace',
     'License: MIT OR Apache-2.0',
     'BuildArch: x86_64',
@@ -76,10 +88,10 @@ try {
     '',
     '%files',
     '%defattr(-,root,root,-)',
-    '/opt/GhostBot',
-    '/usr/bin/ghost-bot',
-    '/usr/share/applications/ghost-bot.desktop',
-    '/usr/share/icons/hicolor/scalable/apps/ghost-bot.svg',
+    '/opt/GhostBotV02Development',
+    '/usr/bin/ghost-bot-v02-dev',
+    '/usr/share/applications/ghost-bot-v02-dev.desktop',
+    '/usr/share/icons/hicolor/scalable/apps/ghost-bot-v02-dev.svg',
     '',
   ].join('\n')
   await writeFile(specPath, spec, 'utf8')
@@ -89,7 +101,7 @@ try {
     maxBuffer: 8 * 1024 * 1024,
   })
 
-  const builtRpm = join(topdir, 'RPMS', 'x86_64', 'ghost-bot-0.1.0-1.x86_64.rpm')
+  const builtRpm = join(topdir, 'RPMS', 'x86_64', 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
   await cp(builtRpm, outRpmPath)
   process.stdout.write(`Built native RPM: ${outRpmPath}\n`)
 } finally {

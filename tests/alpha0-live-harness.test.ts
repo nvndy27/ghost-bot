@@ -367,7 +367,8 @@ test('Offline Electron/daemon IPC smoke check confirms SessionInspectionResponse
   mkdirSync(dataDir, { recursive: true })
 
   const app = await electron.launch({
-    args: [resolve('apps/desktop/dist-electron/main.js'), '--no-sandbox'],
+    args: [resolve('apps/desktop/dist-electron/main.js')],
+    chromiumSandbox: true,
     env: {
       ...process.env,
       GHOST_BOT_DATA_DIR: dataDir,

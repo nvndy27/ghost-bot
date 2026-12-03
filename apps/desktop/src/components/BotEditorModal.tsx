@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
 import type { AvatarConfig, AvatarEyeStyle, PresetAvatarConfig } from '@ghost-bot/avatar/presets'
-import type { CreateBotInput, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
+import type { CreateBotInput, RuntimeSnapshot, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
+import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { X } from 'lucide-react'
 import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
@@ -33,6 +34,10 @@ export interface BotEditorModalProps {
   open: boolean
   mode: 'create' | 'edit'
   initialBot: WorkspaceBot | null
+  projects?: ProjectEntry[]
+  initialProjectId?: string | null
+  isMockMode?: boolean
+  runtimeSnapshot?: RuntimeSnapshot | null
   canPickWorkspace: boolean
   canImportSvg: boolean
   onSaveCreate: (input: CreateBotInput) => Promise<void>
@@ -44,10 +49,71 @@ export interface BotEditorModalProps {
   onClose: () => void
 }
 
+const PROJECT_BOT_TEMPLATES: readonly {
+  label: string
+  name: string
+  description: string
+  instructions: string
+  shape: PresetAvatarConfig['shape']
+  color: string
+}[] = [
+  {
+    label: 'Dev',
+    name: 'Developer',
+    description: 'Implement features, debug, and keep tests green',
+    instructions: 'Inspect the repository, write clean minimal diffs, and verify changes with targeted tests.',
+    shape: 'developer',
+    color: '#7765CF',
+  },
+  {
+    label: 'Design',
+    name: 'UI Designer',
+    description: 'Refine layout, interaction polish, and accessibility',
+    instructions: 'Focus on visual hierarchy, consistent tokens, keyboard navigation, and responsive UI.',
+    shape: 'creative',
+    color: '#E89042',
+  },
+  {
+    label: 'Test',
+    name: 'QA & Test',
+    description: 'Verify flows, edge cases, and regression coverage',
+    instructions: 'Design targeted test cases, check boundary conditions, and summarize real vs offline evidence.',
+    shape: 'security',
+    color: '#418D79',
+  },
+]
+
+function formatEffortOptionLabel(effort: string): string {
+  switch (effort.toLowerCase()) {
+    case 'none':
+      return 'None'
+    case 'minimal':
+      return 'Minimal'
+    case 'low':
+      return 'Low'
+    case 'medium':
+      return 'Medium'
+    case 'high':
+      return 'High'
+    case 'xhigh':
+      return 'XHigh'
+    case 'max':
+      return 'Max'
+    case 'ultra':
+      return 'Ultra'
+    default:
+      return effort.charAt(0).toUpperCase() + effort.slice(1)
+  }
+}
+
 export function BotEditorModal({
   open,
   mode,
   initialBot,
+  projects = [],
+  initialProjectId = null,
+  isMockMode = false,
+  runtimeSnapshot = null,
   canPickWorkspace,
   canImportSvg,
   onSaveCreate,
@@ -59,6 +125,7 @@ export function BotEditorModal({
   onClose,
 }: BotEditorModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null)
+  const initKeyRef = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -84,12 +151,14 @@ export function BotEditorModal({
     import('@ghost-bot/shared-types/ipc').GeminiStatusDto | null
   >(null)
   const [modelId, setModelId] = useState<string>(MOCK_MODELS[0].id)
-  const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('medium')
+  const [effort, setEffort] = useState<string>('medium')
   const [permission, setPermission] = useState<'read-only' | 'ask-approval' | 'workspace'>(
     'ask-approval',
   )
   const [workspacePath, setWorkspacePath] = useState('~')
+  const [projectId, setProjectId] = useState<string | null>(null)
   const [avatar, setAvatar] = useState<AvatarConfig>(DEFAULT_PRESET_AVATAR)
+  const [avatarCustomizeOpen, setAvatarCustomizeOpen] = useState(false)
   const [previewState, setPreviewState] = useState<AvatarStatus>('idle')
   const [dirty, setDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -98,7 +167,14 @@ export function BotEditorModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initKeyRef.current = null
+      return
+    }
+    const nextInitKey = `${mode}:${initialBot?.id ?? 'new'}:${initialProjectId ?? ''}`
+    if (initKeyRef.current === nextInitKey) return
+    initKeyRef.current = nextInitKey
+
     if (window.ghostBot?.getOllamaStatus) {
       void window.ghostBot
         .getOllamaStatus()
@@ -135,31 +211,40 @@ export function BotEditorModal({
           : 'mock-offline',
       )
       setModelId(initialBot.modelId)
-      setEffort(
-        initialBot.effort === 'low' || initialBot.effort === 'high' ? initialBot.effort : 'medium',
-      )
+      setEffort(initialBot.effort?.trim() || 'medium')
       setPermission(
         initialBot.permission === 'full-access' ? 'ask-approval' : initialBot.permission,
       )
       setWorkspacePath(initialBot.workspacePath)
+      setProjectId(initialBot.projectId ?? null)
       setAvatar(initialBot.avatar)
     } else {
+      const targetProject = initialProjectId
+        ? projects.find((p) => p.projectId === initialProjectId)
+        : undefined
+      const preferCodex =
+        !isMockMode &&
+        runtimeSnapshot?.runtimeMode === 'codex' &&
+        runtimeSnapshot.models.length > 0
       setName('')
       setDescription('')
       setInstructions('')
-      setModelId(MOCK_MODELS[0].id)
+      setRuntimeId(preferCodex ? 'codex' : 'mock-offline')
+      setModelId(preferCodex ? runtimeSnapshot.models[0].id : MOCK_MODELS[0].id)
       setEffort('medium')
       setPermission('ask-approval')
-      setWorkspacePath('~')
+      setProjectId(targetProject?.projectId ?? null)
+      setWorkspacePath(targetProject?.path ?? '~')
       setAvatar(DEFAULT_PRESET_AVATAR)
     }
+    setAvatarCustomizeOpen(false)
     setPreviewState('idle')
-    setDirty(false)
-    setConfirmDiscard(false)
-    setConfirmDelete(false)
-    setSubmitting(false)
-    setErrorMsg(null)
-  }, [open, mode, initialBot])
+      setDirty(false)
+      setConfirmDiscard(false)
+      setConfirmDelete(false)
+      setSubmitting(false)
+      setErrorMsg(null)
+    }, [open, mode, initialBot, initialProjectId])
 
   const attemptClose = () => {
     if (submitting) return
@@ -248,6 +333,7 @@ export function BotEditorModal({
           modelId,
           effort,
           workspacePath: workspacePath.trim(),
+          projectId,
           permission,
         })
       } else if (initialBot) {
@@ -264,6 +350,7 @@ export function BotEditorModal({
             ...(workspacePath.trim() === initialBot.workspacePath
               ? {}
               : { workspacePath: workspacePath.trim() }),
+            ...(projectId === (initialBot.projectId ?? null) ? {} : { projectId }),
             permission,
           },
         })
@@ -282,7 +369,7 @@ export function BotEditorModal({
         ref={modalRef}
         tabIndex={-1}
         className="gb-modal"
-        style={{ maxWidth: '640px' }}
+        style={{ maxWidth: '560px' }}
       >
         <div className="gb-modal-head">
           <strong>{mode === 'create' ? 'Create bot' : `Edit ${initialBot?.name ?? 'bot'}`}</strong>
@@ -293,17 +380,17 @@ export function BotEditorModal({
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          style={{ padding: '16px 20px', overflowY: 'auto', display: 'grid', gap: '12px' }}
+          style={{ padding: '14px 18px', overflowY: 'auto', display: 'grid', gap: '10px' }}
         >
           {errorMsg && (
             <div
               role="alert"
               style={{
-                padding: '8px 12px',
+                padding: '7px 10px',
                 borderRadius: '8px',
                 border: '1px solid var(--gb-danger)',
                 color: 'var(--gb-danger)',
-                fontSize: '13px',
+                fontSize: '12.5px',
               }}
             >
               {errorMsg}
@@ -314,7 +401,7 @@ export function BotEditorModal({
             <div
               role="alert"
               style={{
-                padding: '10px 12px',
+                padding: '8px 10px',
                 borderRadius: '8px',
                 border: '1px solid var(--gb-border)',
                 background: 'var(--gb-surface)',
@@ -322,7 +409,7 @@ export function BotEditorModal({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '8px',
-                fontSize: '13px',
+                fontSize: '12.5px',
               }}
             >
               <span>Discard unsaved changes?</span>
@@ -341,217 +428,267 @@ export function BotEditorModal({
             </div>
           )}
 
-          {/* Avatar Editor */}
+          {/* Compact Identity + Avatar Header */}
           <div
             style={{
               background: 'var(--gb-surface)',
               borderRadius: '10px',
-              padding: '14px',
+              padding: '10px 12px',
               display: 'grid',
-              gap: '10px',
+              gap: '9px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <BotAvatar
                 config={avatar}
                 status={previewState}
-                size={76}
+                size={60}
                 label="Bot avatar live preview"
               />
-              <div style={{ flex: 1, display: 'grid', gap: '8px' }}>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className={avatar.kind !== 'custom' ? 'gb-btn-accent' : 'gb-btn-outline'}
-                    onClick={() => updatePreset({})}
-                  >
-                    Preset Avatar
-                  </button>
-                  <label
-                    className="gb-btn-outline"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      cursor: canImportSvg ? 'pointer' : 'not-allowed',
-                      opacity: canImportSvg ? 1 : 0.5,
-                    }}
-                  >
-                    <span>Import SVG</span>
+              <div style={{ flex: 1, display: 'grid', gap: '7px', minWidth: 0 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: '8px' }}>
+                  <label style={{ display: 'grid', gap: '3px', fontSize: '12px' }}>
+                    <span>Bot name *</span>
                     <input
-                      type="file"
-                      accept=".svg,image/svg+xml"
-                      disabled={!canImportSvg}
-                      onChange={(e) => void handleSvgFileChange(e)}
-                      style={{ display: 'none' }}
-                      aria-label="Import custom SVG avatar"
+                      type="text"
+                      data-autofocus
+                      required
+                      maxLength={60}
+                      value={name}
+                      onChange={(e) => {
+                        setDirty(true)
+                        setName(e.target.value)
+                      }}
+                      placeholder="e.g. Security Auditor"
                     />
                   </label>
-                  {avatar.kind !== 'custom' && (
-                    <>
-                      <button type="button" className="gb-btn-outline" onClick={handleRandomize}>
-                        Randomize
-                      </button>
-                      <button type="button" className="gb-btn-outline" onClick={handleResetAvatar}>
-                        Reset
-                      </button>
-                    </>
-                  )}
+                  <label style={{ display: 'grid', gap: '3px', fontSize: '12px' }}>
+                    <span>Short description</span>
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={description}
+                      onChange={(e) => {
+                        setDirty(true)
+                        setDescription(e.target.value)
+                      }}
+                      placeholder="Role summary"
+                    />
+                  </label>
                 </div>
 
-                {avatar.kind === 'custom' ? (
-                  <small className="gb-muted">
-                    Custom SVG renders as a static sandboxed image (7-state eye animations apply to
-                    native presets only).
-                  </small>
-                ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <small className="gb-muted">State preview:</small>
-                    {AVATAR_STATES.map((st) => (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  {avatar.kind !== 'custom' ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                      {AVATAR_COLOR_PALETTE.slice(0, 8).map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          aria-label={`Color ${hex}`}
+                          aria-pressed={presetAvatar.color.toLowerCase() === hex.toLowerCase()}
+                          onClick={() => updatePreset({ color: hex })}
+                          style={{
+                            width: '16px',
+                            height: '16px',
+                            borderRadius: '50%',
+                            padding: 0,
+                            background: hex,
+                            border:
+                              presetAvatar.color.toLowerCase() === hex.toLowerCase()
+                                ? '2px solid var(--gb-text)'
+                                : '1px solid var(--gb-border)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <small className="gb-muted" style={{ fontSize: '11px' }}>
+                      Custom SVG active
+                    </small>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    {avatar.kind !== 'custom' && (
                       <button
-                        key={st}
                         type="button"
-                        className={previewState === st ? 'gb-btn-accent' : 'gb-btn-outline'}
-                        style={{ padding: '2px 7px', fontSize: '11px' }}
-                        onClick={() => setPreviewState(st)}
+                        className="gb-btn-outline"
+                        style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                        onClick={handleRandomize}
                       >
-                        {st}
+                        Randomize
                       </button>
-                    ))}
+                    )}
+                    <label
+                      className="gb-btn-outline"
+                      style={{
+                        padding: '2px 8px',
+                        fontSize: '11.5px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        cursor: canImportSvg ? 'pointer' : 'not-allowed',
+                        opacity: canImportSvg ? 1 : 0.5,
+                      }}
+                    >
+                      <span>Import SVG</span>
+                      <input
+                        type="file"
+                        accept=".svg,image/svg+xml"
+                        disabled={!canImportSvg}
+                        onChange={(e) => void handleSvgFileChange(e)}
+                        style={{ display: 'none' }}
+                        aria-label="Import custom SVG avatar"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className={avatarCustomizeOpen ? 'gb-btn-accent' : 'gb-btn-outline'}
+                      style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                      aria-expanded={avatarCustomizeOpen}
+                      onClick={() => setAvatarCustomizeOpen((prev) => !prev)}
+                    >
+                      {avatarCustomizeOpen ? 'Hide avatar' : 'Customize'}
+                    </button>
                   </div>
-                )}
+                </div>
               </div>
             </div>
 
-            {avatar.kind !== 'custom' && (
-              <>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-                    gap: '6px',
-                  }}
-                >
-                  {avatarPresets.map((p) => {
-                    const selected = presetAvatar.shape === p.id
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        aria-label={`Shape ${p.name}`}
-                        aria-pressed={selected}
-                        onClick={() => updatePreset({ shape: p.id })}
-                        style={{
-                          border: selected
-                            ? '2px solid var(--gb-accent)'
-                            : '1px solid var(--gb-border)',
-                          padding: '6px',
-                          display: 'flex',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <BotAvatar
-                          config={{ ...presetAvatar, shape: p.id, animation: false }}
-                          size={28}
-                        />
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  {AVATAR_COLOR_PALETTE.map((hex) => (
+            {avatarCustomizeOpen && (
+              <div
+                style={{
+                  paddingTop: '8px',
+                  borderTop: '1px solid var(--gb-border)',
+                  display: 'grid',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
-                      key={hex}
                       type="button"
-                      aria-label={`Color ${hex}`}
-                      aria-pressed={presetAvatar.color.toLowerCase() === hex.toLowerCase()}
-                      onClick={() => updatePreset({ color: hex })}
-                      style={{
-                        width: '22px',
-                        height: '22px',
-                        borderRadius: '50%',
-                        padding: 0,
-                        background: hex,
-                        border:
-                          presetAvatar.color.toLowerCase() === hex.toLowerCase()
-                            ? '2px solid var(--gb-text)'
-                            : '1px solid var(--gb-border)',
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
-                    <span>Eyes</span>
-                    <select
-                      aria-label="Avatar eyes"
-                      value={presetAvatar.eyes}
-                      onChange={(e) => updatePreset({ eyes: e.target.value as AvatarEyeStyle })}
+                      className={avatar.kind !== 'custom' ? 'gb-btn-accent' : 'gb-btn-outline'}
+                      style={{ padding: '2px 8px', fontSize: '11px' }}
+                      onClick={() => updatePreset({})}
                     >
-                      <option value="classic">Classic</option>
-                      <option value="round">Round</option>
-                      <option value="happy">Happy</option>
-                      <option value="sleepy">Sleepy</option>
-                    </select>
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
-                    <span>Tilt ({presetAvatar.rotation}°)</span>
-                    <input
-                      type="range"
-                      aria-label="Avatar rotation"
-                      min={-20}
-                      max={20}
-                      value={presetAvatar.rotation}
-                      onChange={(e) => updatePreset({ rotation: Number(e.target.value) })}
-                    />
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
-                    <input
-                      type="checkbox"
-                      checked={presetAvatar.animation}
-                      onChange={(e) => updatePreset({ animation: e.target.checked })}
-                    />
-                    <span>Animate</span>
-                  </label>
+                      Preset
+                    </button>
+                    {avatar.kind !== 'custom' && (
+                      <button
+                        type="button"
+                        className="gb-btn-outline"
+                        style={{ padding: '2px 8px', fontSize: '11px' }}
+                        onClick={handleResetAvatar}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  {avatar.kind !== 'custom' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                      <small className="gb-muted" style={{ fontSize: '11px' }}>State:</small>
+                      {AVATAR_STATES.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          className={previewState === st ? 'gb-btn-accent' : 'gb-btn-outline'}
+                          style={{ padding: '1px 6px', fontSize: '10.5px' }}
+                          onClick={() => setPreviewState(st)}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </>
+
+                {avatar.kind !== 'custom' && (
+                  <>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+                        gap: '5px',
+                      }}
+                    >
+                      {avatarPresets.map((p) => {
+                        const selected = presetAvatar.shape === p.id
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            aria-label={`Shape ${p.name}`}
+                            aria-pressed={selected}
+                            onClick={() => updatePreset({ shape: p.id })}
+                            style={{
+                              border: selected
+                                ? '2px solid var(--gb-accent)'
+                                : '1px solid var(--gb-border)',
+                              padding: '4px',
+                              display: 'flex',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <BotAvatar
+                              config={{ ...presetAvatar, shape: p.id, animation: false }}
+                              size={26}
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', fontSize: '12px' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <span>Eyes</span>
+                        <select
+                          aria-label="Avatar eyes"
+                          value={presetAvatar.eyes}
+                          onChange={(e) => updatePreset({ eyes: e.target.value as AvatarEyeStyle })}
+                        >
+                          <option value="classic">Classic</option>
+                          <option value="round">Round</option>
+                          <option value="happy">Happy</option>
+                          <option value="sleepy">Sleepy</option>
+                        </select>
+                      </label>
+
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <span>Tilt ({presetAvatar.rotation}°)</span>
+                        <input
+                          type="range"
+                          aria-label="Avatar rotation"
+                          min={-20}
+                          max={20}
+                          value={presetAvatar.rotation}
+                          onChange={(e) => updatePreset({ rotation: Number(e.target.value) })}
+                        />
+                      </label>
+
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <input
+                          type="checkbox"
+                          checked={presetAvatar.animation}
+                          onChange={(e) => updatePreset({ animation: e.target.checked })}
+                        />
+                        <span>Animate</span>
+                      </label>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
 
-          <label style={{ display: 'grid', gap: '4px', fontSize: '13px' }}>
-            <span>Bot name *</span>
-            <input
-              type="text"
-              required
-              maxLength={60}
-              value={name}
-              onChange={(e) => {
-                setDirty(true)
-                setName(e.target.value)
-              }}
-              placeholder="e.g. Security Auditor"
-            />
-          </label>
-
-          <label style={{ display: 'grid', gap: '4px', fontSize: '13px' }}>
-            <span>Short description</span>
-            <input
-              type="text"
-              maxLength={160}
-              value={description}
-              onChange={(e) => {
-                setDirty(true)
-                setDescription(e.target.value)
-              }}
-              placeholder="Role summary shown in configuration"
-            />
-          </label>
-
-          <label style={{ display: 'grid', gap: '4px', fontSize: '13px' }}>
+          <label style={{ display: 'grid', gap: '3px', fontSize: '12.5px' }}>
             <span>Instructions</span>
             <textarea
               rows={2}
@@ -565,7 +702,7 @@ export function BotEditorModal({
             />
           </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
               <span>Runtime</span>
               <select
@@ -585,7 +722,14 @@ export function BotEditorModal({
                     | 'openrouter'
                   setDirty(true)
                   setRuntimeId(next)
-                  if (next === 'ollama') {
+                  if (next === 'codex') {
+                    if (
+                      runtimeSnapshot?.models.length &&
+                      !runtimeSnapshot.models.some((m) => m.id === modelId)
+                    ) {
+                      setModelId(runtimeSnapshot.models[0].id)
+                    }
+                  } else if (next === 'ollama') {
                     setPermission('read-only')
                     if (ollamaStatus && ollamaStatus.models.length > 0) {
                       setModelId(ollamaStatus.models[0].id)
@@ -610,7 +754,7 @@ export function BotEditorModal({
                   }
                 }}
               >
-                <option value="mock-offline">Mock Offline</option>
+                <option value="mock-offline">Local Sandbox (Offline)</option>
                 <option value="codex">Codex (ChatGPT)</option>
                 <option value="openclaw">OpenClaw Gateway</option>
                 <option value="ollama">Ollama Local</option>
@@ -631,7 +775,7 @@ export function BotEditorModal({
                     ? 'Model (Claude API)'
                     : runtimeId === 'gemini-api'
                       ? 'Model (Gemini API)'
-                      : 'Model (mock)'}
+                      : 'Model'}
               </span>
               <select
                 data-testid="bot-model-select"
@@ -641,7 +785,19 @@ export function BotEditorModal({
                   setModelId(e.target.value)
                 }}
               >
-                {runtimeId === 'ollama' ? (
+                {runtimeId === 'codex' ? (
+                  runtimeSnapshot?.runtimeMode === 'codex' && runtimeSnapshot.models.length > 0 ? (
+                    runtimeSnapshot.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={modelId}>
+                      {runtimeSnapshot?.detail ?? 'Connect ChatGPT subscription in Settings'}
+                    </option>
+                  )
+                ) : runtimeId === 'ollama' ? (
                   ollamaStatus && ollamaStatus.models.length > 0 ? (
                     ollamaStatus.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -697,15 +853,33 @@ export function BotEditorModal({
             <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
               <span>Effort</span>
               {(() => {
-                const supportedEfforts =
-                  runtimeId === 'mock-offline' || runtimeId === 'codex'
-                    ? ['low', 'medium', 'high']
-                    : []
+                const supportedEfforts: string[] =
+                  runtimeId === 'codex'
+                    ? [
+                        ...(runtimeSnapshot?.models.find((m) => m.id === modelId)?.efforts ??
+                          runtimeSnapshot?.models[0]?.efforts ??
+                          []),
+                      ]
+                    : runtimeId === 'mock-offline'
+                      ? [
+                          ...(MOCK_MODELS.find((m) => m.id === modelId)?.efforts ?? [
+                            'low',
+                            'medium',
+                            'high',
+                          ]),
+                        ]
+                      : []
                 const effortDisabled = supportedEfforts.length === 0
+                const selectedEffort =
+                  supportedEfforts.length === 0 || supportedEfforts.includes(effort)
+                    ? effort
+                    : supportedEfforts.includes('medium')
+                      ? 'medium'
+                      : supportedEfforts[0]
                 return (
                   <select
                     data-testid="bot-effort-select"
-                    value={effort}
+                    value={selectedEffort}
                     disabled={effortDisabled}
                     title={
                       effortDisabled
@@ -714,19 +888,17 @@ export function BotEditorModal({
                     }
                     onChange={(e) => {
                       setDirty(true)
-                      setEffort(e.target.value as 'low' | 'medium' | 'high')
+                      setEffort(e.target.value)
                     }}
                   >
                     {effortDisabled ? (
                       <option value={effort}>Not supported by provider</option>
                     ) : (
-                      <>
-                        {supportedEfforts.includes('low') && <option value="low">Low</option>}
-                        {supportedEfforts.includes('medium') && (
-                          <option value="medium">Medium</option>
-                        )}
-                        {supportedEfforts.includes('high') && <option value="high">High</option>}
-                      </>
+                      supportedEfforts.map((eff) => (
+                        <option key={eff} value={eff}>
+                          {formatEffortOptionLabel(eff)}
+                        </option>
+                      ))
                     )}
                   </select>
                 )
@@ -743,44 +915,106 @@ export function BotEditorModal({
                 }}
               >
                 <option value="read-only">Read Only</option>
-                <option value="ask-approval">Ask approval</option>
-                <option value="workspace">Workspace Access</option>
+                <option value="ask-approval">Ask Approval</option>
+                <option value="workspace">Workspace Auto (Turbo)</option>
                 <option value="full-access" disabled>
-                  Full Access (Disabled)
+                  Full Access (Policy Gated)
                 </option>
               </select>
             </label>
           </div>
 
-          <div style={{ display: 'grid', gap: '4px', fontSize: '13px' }}>
-            <span>Workspace path</span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="text"
-                style={{ flex: 1 }}
-                value={workspacePath}
-                onChange={(e) => {
-                  setDirty(true)
-                  setWorkspacePath(e.target.value)
-                }}
-              />
-              {canPickWorkspace && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  onClick={() => {
-                    void onPickWorkspace().then((chosen) => {
-                      if (chosen) {
-                        setDirty(true)
-                        setWorkspacePath(chosen)
+          <div style={{ display: 'grid', gap: '6px', fontSize: '12.5px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: projects.length > 0 ? '180px 1fr' : '1fr',
+                gap: '8px',
+                alignItems: 'end',
+              }}
+            >
+              {projects.length > 0 && (
+                <label style={{ display: 'grid', gap: '3px' }}>
+                  <span>Project scope</span>
+                  <select
+                    value={projectId ?? ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value || null
+                      setDirty(true)
+                      setProjectId(nextId)
+                      if (nextId) {
+                        const target = projects.find((p) => p.projectId === nextId)
+                        if (target) setWorkspacePath(target.path)
                       }
-                    })
-                  }}
-                >
-                  Choose folder
-                </button>
+                    }}
+                  >
+                    <option value="">Personal (No project)</option>
+                    {projects.map((proj) => (
+                      <option key={proj.projectId} value={proj.projectId}>
+                        {proj.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
+
+              <div style={{ display: 'grid', gap: '3px' }}>
+                <span>Workspace path</span>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="text"
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={workspacePath}
+                    onChange={(e) => {
+                      setDirty(true)
+                      setWorkspacePath(e.target.value)
+                    }}
+                  />
+                  {canPickWorkspace && (
+                    <button
+                      type="button"
+                      className="gb-btn-outline"
+                      style={{ padding: '0 10px', whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        void onPickWorkspace().then((chosen) => {
+                          if (chosen) {
+                            setDirty(true)
+                            setWorkspacePath(chosen)
+                          }
+                        })
+                      }}
+                    >
+                      Choose
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
+
+            {mode === 'create' && projectId && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="gb-muted" style={{ fontSize: '11.5px' }}>
+                  Quick-fill role (optional):
+                </span>
+                {PROJECT_BOT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    className="gb-btn-outline"
+                    style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                    onClick={() => {
+                      setDirty(true)
+                      setName(tpl.name)
+                      setDescription(tpl.description)
+                      setInstructions(tpl.instructions)
+                      updatePreset({ shape: tpl.shape, color: tpl.color })
+                    }}
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div

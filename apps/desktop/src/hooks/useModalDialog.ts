@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
 const FOCUSABLE_SELECTOR =
@@ -12,21 +12,26 @@ export function useModalDialog(
   containerRef: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
+  // Keep latest close handler without re-running focus initialization on parent re-renders.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
     if (!open) return
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     const container = containerRef.current
 
-    if (container) {
+    if (container && !container.contains(document.activeElement)) {
+      const autoTarget = container.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
       const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
-      ;(firstFocusable ?? container).focus()
+      ;(autoTarget ?? firstFocusable ?? container).focus()
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (e.key !== 'Tab' || !container) return
@@ -54,5 +59,5 @@ export function useModalDialog(
       window.removeEventListener('keydown', handleKeyDown)
       previousFocus?.focus()
     }
-  }, [open, containerRef, onClose])
+  }, [open, containerRef])
 }

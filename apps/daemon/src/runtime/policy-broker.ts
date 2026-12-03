@@ -1,3 +1,4 @@
+import { grantFixture } from './cli-fixture/session.ts'
 import type { HostMcpPolicyAdapter } from '@ghost-bot/mcp'
 import { canEnablePermission } from '@ghost-bot/shared-types/permissions'
 import type { RuntimePermissionEvidence } from '@ghost-bot/shared-types/permissions'
@@ -78,6 +79,10 @@ export interface PolicyAuthorizationDecision {
  * A persisted bot configuration alone never grants execution authorization.
  */
 export class RuntimePolicyBroker {
+  /** Daemon-internal capability. The fixture service verifies and owns both local arguments. */
+  authorizeCliFixture(config: unknown, root: string, source: string) {
+    return grantFixture(config, root, source)
+  }
   authorize(input: PolicyAuthorizationInput): PolicyAuthorizationDecision {
     const evidence =
       input.runtimeMode === 'codex'

@@ -1,0 +1,83 @@
+#!/bin/bash -p
+set -euo pipefail
+cd -- "${0%/*}/.."
+umask 077
+state="$PWD/.v2.1"
+test ! -L "$state"
+mkdir -p "$state"
+profile="$state/dev"
+# A private HOME and independent session bus keep provider and desktop fixture data separate.
+for dir in "$profile" "$profile/home" "$profile/config" "$profile/data" "$profile/cache"; do
+  test ! -L "$dir"
+  mkdir -p "$dir"
+done
+toolbin="$state/tools"
+test ! -L "$toolbin"
+mkdir -p "$toolbin"
+clean=(/usr/bin/env -i "PATH=$toolbin:/usr/bin:/bin" "HOME=$profile/home" "XDG_CONFIG_HOME=$profile/config"
+  "XDG_DATA_HOME=$profile/data" "XDG_CACHE_HOME=$profile/cache" LANG=C.UTF-8 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+  "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}"
+  "DISPLAY=${DISPLAY:-}" "XAUTHORITY=${XAUTHORITY:-}"
+  GHOST_BOT_RUNTIME_MODE=mock GHOST_SECRET_STORE_MODE=unavailable)
+bus=(/usr/bin/dbus-run-session --)
+electron=apps/desktop/node_modules/electron/dist/electron
+main=apps/desktop/dist-electron/main.js
+if ! test -x "$toolbin/pnpm"; then
+  "${clean[@]}" /usr/bin/corepack enable --install-directory "$toolbin" pnpm || test -x "$toolbin/pnpm"
+fi
+case "${1:-launch}" in
+  install)
+    "${clean[@]}" /usr/bin/env CI=true pnpm install --frozen-lockfile --ignore-scripts
+    exec "${clean[@]}" /usr/bin/node apps/desktop/node_modules/electron/install.js ;;
+  launch) exec "${clean[@]}" "${bus[@]}" "$electron" "$main" ;;
+  smoke) exec "${clean[@]}" "${bus[@]}" /usr/bin/env GHOST_BOT_SMOKE_EXIT=1 "$electron" "$main" ;;
+  verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v02-platform.mjs "${@:2}" ;;
+  terminal-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v23-terminal-fixture ;;
+  terminal-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-terminal.mjs "${@:2}" ;;
+  terminal-native-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v23-native-pty.mjs "${@:2}" ;;
+  workspace-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v25-workspace-fixture ;;
+  workspace-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v25-workspace.mjs "${@:2}" ;;
+  chat-files-verify)
+    packaged=()
+    if [ -n "${2:-}" ]; then packaged=("GHOST_BOT_WORKSPACE_TEST_BINARY=$(realpath -- "$2")"); fi
+    exec "${clean[@]}" "${bus[@]}" /usr/bin/env "${packaged[@]}" "GHOST_BOT_CAPTURE_CHAT_FILES=${3:-.v2.5/chat-files-layout}" /usr/bin/node --test tests/v25-chat-files-layout.test.ts ;;
+  workspace-package)
+    output=v25-workspace
+    variant=--workspace-fixture
+    if [ "${2:-}" = --activity ]; then
+      output=v26-activity
+      variant=--activity-fixture
+    elif [ "${2:-}" = --closeout ]; then
+      output=v25-closeout
+      variant=--workspace-closeout
+    fi
+    "${clean[@]}" pnpm build
+    cd apps/desktop
+    "${clean[@]}" pnpm exec electron-builder --linux AppImage --config electron-builder.yml "-c.directories.output=release/$output" --publish never
+    exec "${clean[@]}" /usr/bin/node scripts/build-rpm.mjs "$variant" ;;
+  runtime-fixture) exec "${clean[@]}" "${bus[@]}" "$electron" --ozone-platform=wayland "$main" --ghost-v24-runtime-fixture ;;
+  runtime-verify) exec "${clean[@]}" "${bus[@]}" /usr/bin/node scripts/verify-v24-cli.mjs "${@:2}" ;;
+  runtime-package)
+    "${clean[@]}" pnpm build
+    cd apps/desktop
+    "${clean[@]}" pnpm exec electron-builder --linux AppImage --config electron-builder.yml -c.directories.output=release/v24-fixture --publish never
+    exec "${clean[@]}" /usr/bin/node scripts/build-rpm.mjs --runtime-fixture ;;
+  terminal-package)
+    "${clean[@]}" pnpm build
+    cd apps/desktop
+    "${clean[@]}" pnpm exec electron-builder --linux AppImage --config electron-builder.yml -c.directories.output=release/v23-fixture --publish never
+    exec "${clean[@]}" /usr/bin/node scripts/build-rpm.mjs --terminal-fixture ;;
+  lint|typecheck|build|package:appimage|package:rpm) exec "${clean[@]}" pnpm "$1" ;;
+  native) exec "${clean[@]}" /usr/bin/node scripts/verify-v02-native.mjs ;;
+  project-performance) exec "${clean[@]}" /usr/bin/node scripts/verify-v22-performance.mjs ;;
+  test)
+    # Use the ordinary umask expected by file-mode fixtures. Profile roots remain private.
+    umask 022
+    shift
+    if [ "$#" -eq 0 ]; then set -- tests/*.test.ts; fi
+    exec "${clean[@]}" "${bus[@]}" /usr/bin/node --test --test-timeout=120000 --test-concurrency=1 "$@" ;;
+  workspace-tests)
+    umask 022
+    exec "${clean[@]}" "${bus[@]}" pnpm -r --no-bail --workspace-concurrency=2 --if-present test ;;
+  *) printf "Usage: %s [install|lint|typecheck|build|test|workspace-tests|smoke|launch|verify|native|project-performance|terminal-fixture|terminal-verify|terminal-native-verify|terminal-package|workspace-fixture|workspace-verify|chat-files-verify|workspace-package|runtime-fixture|runtime-verify|runtime-package|package:appimage|package:rpm]\n" "$0" >&2; exit 2 ;;
+esac

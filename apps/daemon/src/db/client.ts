@@ -69,7 +69,7 @@ export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHa
   await assertSafeRegularFileIfExists(`${dbPath}-wal`)
   await assertSafeRegularFileIfExists(`${dbPath}-shm`)
 
-  let sqlite: DatabaseSync
+  let sqlite: DatabaseSync | undefined
   try {
     sqlite = new DatabaseSync(dbPath)
     sqlite.exec('PRAGMA foreign_keys = ON;')
@@ -80,6 +80,11 @@ export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHa
     await assertSafeRegularFileIfExists(`${dbPath}-wal`)
     await assertSafeRegularFileIfExists(`${dbPath}-shm`)
   } catch (err) {
+    try {
+      sqlite?.close()
+    } catch {
+      // Preserve the initialization error.
+    }
     if (err instanceof DaemonError) throw err
     throw new DaemonError(
       'DB_INIT_FAILED',

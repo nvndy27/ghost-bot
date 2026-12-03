@@ -1,5 +1,41 @@
 # Progress log
 
+## Issue #64 — Redesigned Provider & Model chips and popovers
+
+**Verified** (live Codex subscription discovery + Electron dark/compact UI inspection) on branch `feat/64-provider-model-selector-polish` (issue [#64](https://github.com/nvndy27/ghost-bot/issues/64), stacked on `208ad32`).
+
+- Redesigned `ComposerMenuSelect.tsx`, `ChatComposer.tsx`, and `tokens.css` so `Provider`, `Model`, and `Reasoning effort` render as clean, separated chips (replacing the single bullet-joined pill).
+- Enriched `Provider` popover with connection dots (`Ready` / `Opt-in` / `Offline`), provider subtitles (`ChatGPT subscription`, `Anthropic API`, `Google Gemini API`), and an `Accounts` header shortcut; enriched `Model` popover with quick search filtering (`>= 5` models), capability hints (`Low – Ultra`), and `Fast` badges.
+- Eliminated stale cross-provider model fallback (`GPT-*` no longer stays displayed on `Claude`/`Gemini` when no provider models are loaded; the Model chip shows `Connect account` / `No models` and opens an explanatory popover with an `Open Accounts & Models` action).
+- Maintained single-row alignment on compact `1080×720` windows (`provTop=674`, `modTop=674`, `permTop=674`) with both sidebars open.
+
+## Issue #62 — Responsive left/right panels & single-row composer on compact screens
+
+**Verified** (built Electron multi-panel compact capture at `1080×720`) on branch `feat/62-responsive-panels-compact-composer` (issue [#62](https://github.com/nvndy27/ghost-bot/issues/62), stacked cleanly on `181909b`).
+
+- Added `@container` responsive queries (`gb-shell`, `gb-right-panel`, `gb-center`) in `apps/desktop/src/styles/tokens.css` so compact or zoomed windows proportionally constrain `.gb-left-sidebar` (`<= 240px` below `1240px`) and `.gb-workspace-slot` / `.gb-right-panel` (`<= 290px` below `1240px`), widening the center chat column cleanly while preserving RightPanel tab/card readability.
+- Tightened `.gb-composer-footer`, `.gb-composer-runtime-pill`, `.gb-composer-fast-pill`, and `.gb-composer-menu-trigger` spacing below `640px` and `580px` container width (compacting `Fast` to its icon with tooltip and adding `margin-left: auto` on `.gb-composer-inline-controls`), keeping all composer controls aligned on one row at `1080×720` (`leftW=206px`, `centerW=545.9px`, `rightW=278.1px`, `providerY=676.5`, `permY=673.5`, `sendY=673`, single-row tabs `Preview | Browser | Context`).
+
+## Issue #60 — Prompt queue during streaming and background task/terminal indicator
+
+**Tested** (Electron mock-daemon + built renderer E2E & unit tests) on branch `feat/60-prompt-queue-background-activity` (issue [#60](https://github.com/nvndy27/ghost-bot/issues/60), stacked on `a289b57`).
+
+- Added per-session / per-bot follow-up prompt queue helpers (`apps/desktop/src/state/promptQueue.ts`) and kept `<textarea>` enabled in `ChatComposer.tsx` during streaming (`isStreaming`) with a live `Queued (N)` preview strip (`Edit`, `Remove`, `Clear`) plus side-by-side `Queue next prompt` (`ArrowUp`) and `Stop generation` (`Square`) actions in `ComposerSendButton.tsx`.
+- Refactored `dispatchBridgePrompt` and `dispatchMockTurnForBot` in `apps/desktop/src/App.tsx` so queued prompts auto-dispatch sequentially only on normal `completed` completion of the prior run for that `(botId, sessionId)` (including migrating `pending:<botId>` items into created `session:<id>`), while pausing safely without data loss on `cancelled` / `failed` / `interrupted`.
+- Added live background activity aggregation (`collectBackgroundActivity`) combining active chat runs (`activeRunBySession`, `sessionsByBot`), active `PrivateTaskChatRecord` tasks, polling `WorkspaceOutput` running non-chat commands (`listWorkspaceOutput`), and active Ghost Terminal PTYs (`Workspace.tsx` `onTerminalSessionsChange` -> `DesktopShell.tsx`), surfacing a rail status dot on `Ghost Terminal` and a clickable `ChatHeader.tsx` `background-activity-pill` + popover jumping directly to the running chat, task, Output tab, or Terminal.
+
+Evidence: `pnpm lint`, recursive `pnpm typecheck` (`11/12` including `tsconfig.electron.json`), `pnpm build`, `node --experimental-strip-types --test` (10/10 across `prompt-queue-background-activity`, `provider-effort-levels`, `cross-provider-chat`, `ui-preferences`, `zoom-shortcuts`), and interactive Electron/renderer verification (`verify-v18-queue.mjs` + visual inspection of `ghost-chat-v18-queue-and-activity.png`) passed. Zero live paid inference was consumed.
+
+## Modal Focus Preservation Fix (v0.2 branch)
+
+**Tested** on `feat/v0.2-workspace-separation` after `480b76d292e9a7eaae9f8f4ebc88d795ee2cb570`. Fixed the focus-stealing regression where typing one character in `Bot name *` inside `BotEditorModal` triggered `useModalDialog`'s `useEffect([open, containerRef, onClose])` via un-memoized `attemptClose`, pulling focus back onto `Close bot editor`. Updated `apps/desktop/src/hooks/useModalDialog.ts` to track `onClose` via `useRef`, honor `[data-autofocus]` when `container` does not yet contain focus, and only run open/close focus effects on `[open, containerRef]`. Added `initKeyRef` guards in `apps/desktop/src/components/BotEditorModal.tsx` and `apps/desktop/src/components/TeamEditorModal.tsx` so parent background updates do not reset form fields mid-edit.
+
+## Desktop Settings Complete Redesign (v0.2 branch)
+
+**Tested** on `feat/v0.2-workspace-separation` (following `8c989fac01c55addd9b1a0c6a86e75dca0be06d4`). Rebuilt the Settings dialog into a compact ChatGPT-like 6-section layout (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`) with segmented sub-tabs (`Connections | Usage | Models`, `Memory | Knowledge | Privacy`, `MCP & Skills | Routines | Browser | Terminal`), extracting `apps/desktop/src/components/SettingsAccountsSection.tsx` for primary subscription/quota status (`5h` and `Weekly`) plus single-line collapsible accordions for optional API/local runtimes. Fixed `.gb-setting-row` checkbox collapsing, styled row toggles as crisp pill switches, unified embedded settings controls (`McpSettingsSection`, `KnowledgeSettingsSection`, `MemorySettingsSection`, `RoutinesSettingsSection`, `ComputerUseSettingsSection`, `ProjectSettings`) under `apps/desktop/src/styles/tokens.css`, and preserved all `App.tsx` `initialSection` deep-link routes and existing security/consent gates.
+
+Verification after final edits: recursive `pnpm typecheck` (`11/12` workspace projects with typecheck scripts), `pnpm lint`, and `pnpm --filter @ghost-bot/desktop build` passed; interactive Electron E2E (`verify-settings-e2e.mjs`) passed across Theme switching (`dark`/`light`), `reducedMotion`, all 6 tabs/sub-tabs, provider accordion expansion, Knowledge toggle bounding boxes, and `Escape` dismissal; live ChatGPT/Codex Electron capture verified connected `Plus` status with `5h`/`Weekly` quota bars. On the broader legacy `node --test` run of 16 test files, 52/56 tests passed; 4 pre-existing `feat/v0.2-workspace-separation` mismatches unrelated to Settings remain (`alpha1a` & `phase-3d3-mcp` asserting 15 migrations vs 16 on branch; `alpha2a-workspace-panel-shell` asserting legacy `rightWidth === 285` and initially open Workspace panel vs default `340`/`rightCollapsed: true`).
+
 ## Unified Alpha.1 and Alpha.2
 
 The integration candidate preserves main `815023b7dc134fe5fc4037ccf434db2ae3d34b1f`, Alpha.1 PR #44 at `c9d332d39d1df4a2429d52c7dbba94bb5444db34` (including PR #42 at `bdb6c75d37fcab1d38473cdd77f7f5d55d969acf`) and coordinated Workspace PR #45 successor `871190743d8a35735cfb895c0a4a85629a2fe228`, which contains the pinned icon refinement `c174875bcfa9fded3f08fbec09f9eacdba6ec541`. Branding PR #38 stays separate.
@@ -389,3 +425,47 @@ Phase 2D is **Verified** (**PASS** with authorized RPM packaging deferral to Pha
 | Verified | Initialized `main` and pushed starter commit `4af838c` to the authorized private repository. |
 | Verified | Node 24.22.3, Codex 0.172.0 and OpenClaw CLI 2026.11.8 (2d4ab29). |
 | Tested | `npm test` passed four offline tests. Strict TypeScript check and JavaScript syntax checks passed. |
+
+## V2.1 — Independent v0.2 platform
+
+**Tested.** Pinned Electron 45.5.0 on the isolated integration branch and verified development profile/daemon coexistence, offline suites, native ABI and extracted package launches. See [results and acceptance](extensions/v2.1-platform-compatibility.md).
+
+## V2.2 — Project Registry and Trusted Workspace
+
+**Tested.** The daemon owns project enrollment, read-only worktree inventory and revocable human-shell trust in the existing private SQLite profile. Migration 0015 passed fresh, upgraded and failed-transaction fixtures. Electron Main owns directory selection and native consent. Verification covered 196 root tests, 93 workspace-package tests, and a sandboxed Fedora Wayland startup. Native shell launch, physical maintainer acceptance and independent review remain gated. [Acceptance and evidence](extensions/v2.2-project-registry-acceptance.md)
+
+## V2.2R — Security self-review
+
+**Tested.** A4 reproduced and corrected six defects covering Unix transport scope, stale worktree trust, concurrent revocation, database initialization cleanup, descriptor path drift and late cancelled observations. The expanded matrix is 32 PASS and 3 PARTIAL. Reauthorization remains required after boot or mount namespace changes. [Self-review and evidence](extensions/v2.2r-security-self-review.md)
+
+## V2.3 — Native PTY fixture integration
+
+**Tested.** Dedicated supervisor, descriptor-bound trust release, scoped lifecycle cleanup, bounded streaming and fixture UI verified through nine simultaneous real PTYs on Fedora GNOME Wayland. Development, AppImage extraction and unpacked RPM ran the isolated fixture. The matrix records 39 PASS and 3 PARTIAL. R6-16, R6-26, ordinary native shell launch, production merge and public release remain gated. [Acceptance and evidence](extensions/v2.3-native-terminal-acceptance.md)
+
+## V2.4 — CLI runtime fixture integration
+
+**Tested.** Metadata-only discovery distinguishes six CLI identities. Codex and OpenCode protocol fixtures support bounded structured runs and isolated typed interactive stdio. Consent stays deny-only and activity is fixture-provenanced. V2.3 native launch gates stay in place. [Acceptance, reproduction and independent handoff](extensions/v2.4-cli-runtime-acceptance.md)
+
+## Independent v0.2 V2.5 — Workspace Terminal
+
+V2.4 is sealed at `377abd13457415eedf15e4d6cafc331c5a968173`. V2.5 is **Tested** in development and extract-only packaging fixtures. The integrated Workspace preserves the existing Chat, project registry, consent, terminal lifecycle and metadata-only runtime contracts. Verification included 222 root and 93 package tests, strict TypeScript, lint, build, Fedora GNOME startup, and nine native fixture panes with development, AppImage and RPM payloads. Physical input and independent native review remain open. [Acceptance and evidence](extensions/v2.5-workspace-ui-acceptance.md)
+
+## V2.5 Ghost Chat Files layout correction
+
+**Tested** in a sandboxed Electron fixture at 1440 × 900 and 960 × 700 CSS px. Navigation, Chat, Explorer, and Editor/Preview stay horizontal. Both dividers resize, Explorer and Editor scroll independently, and closing Workspace preserves the conversation draft and file edits. [Evidence and reproduction](extensions/v2.5-workspace-ui-acceptance.md#ghost-chat-files-layout-correction)
+
+## Final V2.5 closeout
+
+V2.5 is **Tested** in sandboxed development and extract-only package fixtures. The closeout preserves the accepted four-region Chat Files contract, completes the compact project rail and verifies daemon-loss cleanup and fresh packages. [Acceptance and closeout evidence](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
+
+## V2.6 Activity Engine and Living Pixel Ghost
+
+**Tested** in isolated offline fixtures. The daemon projects bounded, scoped runtime activity and the Workspace renders the six approved expressions. Human PTY observations remain neutral. The closeout verifies reload, daemon loss, motion preferences, the frozen Ghost Chat layout and extract-only packages. Both full V2.6 root suites passed with the original Electron startup deadline. Physical acceptance, independent review and rendering cost qualification remain open. [Acceptance and evidence](extensions/v2.6-activity-acceptance.md)
+
+## V2.7 independent Alpha preparation
+
+**Tested** in isolated offline fixtures. Bounded native saturation and replay, a nine-PTY soak, process-level rendering profiles, supervisor and daemon fault cleanup, and the final regressions and extracted packages passed within their recorded scopes. The exact candidate and open gates are ready for independent fixture review. [Preparation and evidence](extensions/v2.7-alpha-preparation.md)
+
+## Ghost Chat 3-tier Sidebar & 3-tab Inspector (`feat/v0.2-workspace-separation`)
+
+**Tested** (UI/build, Codex ChatGPT subscription metadata handshake & targeted unit suites passed; 12 pre-v0.2 legacy E2E alignment items open) in local SQLite, Codex CLI `0.172.0` ChatGPT `plus` profile (`~/.config/ghost-bot/codex-profile`), and Chromium/Electron window verification (1440×900). Added additive SQLite migration `0016_project_scoped_bots_teams`, project-scoped bots/teams (`LeftSidebar` 3 tiers, `BotEditorModal`/`TeamEditorModal`), `RightPanel` 3 tabs (`Preview | Browser | Context` showing live policy & `5h`/`Weekly` ChatGPT quota windows without mock strings), centered `ChatHeader` inside `<main className="gb-center">` with unified 46px 3-column chrome, and bottom `ChatComposer` controls (`Provider`, `Model`, `Effort`, `Fast`, `Permission`) with `reconcileBotSessionForRuntime` and quick workspace recovery. Wired live `codex` mode in `apps/desktop/electron/main.ts` for normal non-fixture runs (`GHOST_BOT_CODEX_PROFILE_DIR` / `GHOST_BOT_HOST_HOME`), unified tilde-aware workspace resolution between `BotRepository` and `RunOrchestrator`, and constrained Codex efforts to schema-supported values. Added pure React `SafeMarkdown` (zero `dangerouslySetInnerHTML`) in `MessageList` plus `\n\n` paragraph breaks across multi-step tool deltas in `CodexAppServerAdapter` so `**xxx**` asterisks and glued paragraphs no longer appear; compacted `SettingsModal` into 4 clean sidebar groups without noisy dev badges, added missing `.gb-btn`/`.gb-btn-primary`/`.gb-input`/`.gb-select`/`.gb-settings-card` styles, fixed `.gb-setting-row` checkbox flexing, and tidied `KnowledgeSettingsSection`. Verified with `pnpm typecheck`, `pnpm lint`, `pnpm --filter @ghost-bot/desktop build`, targeted `node --test` suites, and Electron visual screenshots.
