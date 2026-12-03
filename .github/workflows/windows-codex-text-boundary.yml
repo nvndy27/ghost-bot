@@ -1,0 +1,35 @@
+name: Windows Codex text boundary
+on:
+  pull_request:
+    branches: [feat/122-windows-codex-settings, main]
+    paths:
+      - '.github/workflows/windows-codex-text-boundary.yml'
+      - 'packages/runtime-adapters/codex/windows-codex-auth.ts'
+      - 'packages/runtime-adapters/json-rpc-client.ts'
+      - 'scripts/verify-windows-codex-text-boundary.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  text-envelope:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Capture the tool inventory without live inference
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'codex-text-review-x64.exe'
+          Invoke-WebRequest 'https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-x86_64-pc-windows-msvc.exe' -OutFile $exe
+          try {
+            node ./scripts/verify-windows-codex-text-boundary.mjs $exe
+            if ($LASTEXITCODE -ne 0) { throw 'Text boundary preflight failed' }
+          } finally {
+            Remove-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+          }
