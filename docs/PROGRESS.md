@@ -1,5 +1,14 @@
 # Progress log
 
+## Issue #64 — Redesigned Provider & Model chips and popovers
+
+**Verified** (live Codex subscription discovery + Electron dark/compact UI inspection) on branch `feat/64-provider-model-selector-polish` (issue [#64](https://github.com/nvndy27/ghost-bot/issues/64), stacked on `208ad32`).
+
+- Redesigned `ComposerMenuSelect.tsx`, `ChatComposer.tsx`, and `tokens.css` so `Provider`, `Model`, and `Reasoning effort` render as clean, separated chips (replacing the single bullet-joined pill).
+- Enriched `Provider` popover with connection dots (`Ready` / `Opt-in` / `Offline`), provider subtitles (`ChatGPT subscription`, `Anthropic API`, `Google Gemini API`), and an `Accounts` header shortcut; enriched `Model` popover with quick search filtering (`>= 5` models), capability hints (`Low – Ultra`), and `Fast` badges.
+- Eliminated stale cross-provider model fallback (`GPT-*` no longer stays displayed on `Claude`/`Gemini` when no provider models are loaded; the Model chip shows `Connect account` / `No models` and opens an explanatory popover with an `Open Accounts & Models` action).
+- Maintained single-row alignment on compact `1080×720` windows (`provTop=674`, `modTop=674`, `permTop=674`) with both sidebars open.
+
 ## Issue #62 — Responsive left/right panels & single-row composer on compact screens
 
 **Verified** (built Electron multi-panel compact capture at `1080×720`) on branch `feat/62-responsive-panels-compact-composer` (issue [#62](https://github.com/nvndy27/ghost-bot/issues/62), stacked cleanly on `181909b`).

@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #64 — PR review & hosted CI acceptance
+
+Review PR for issue [#64](https://github.com/nvndy27/ghost-bot/issues/64) (`feat/64-provider-model-selector-polish` targeting `main`, stacked after [#63](https://github.com/nvndy27/ghost-bot/pull/63)). Maintainer retains merge authority.
+
 ## Issue #62 — PR review & hosted CI acceptance
 
 Review PR for issue [#62](https://github.com/nvndy27/ghost-bot/issues/62) (`feat/62-responsive-panels-compact-composer` targeting `main`, stacked after [#61](https://github.com/nvndy27/ghost-bot/pull/61)). Maintainer retains merge authority.

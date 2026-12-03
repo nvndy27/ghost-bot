@@ -57,11 +57,26 @@ export interface ChatComposerProps {
   onStop: () => void
 }
 
-const COMPOSER_PROVIDERS: readonly { id: string; label: string }[] = [
-  { id: 'codex', label: 'Codex' },
-  { id: 'claude-api', label: 'Claude' },
-  { id: 'gemini-api', label: 'Gemini' },
+const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
+  { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
+  { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API' },
+  { id: 'gemini-api', label: 'Gemini', subtitle: 'Google Gemini API' },
 ]
+
+function formatProviderBadge(statusText: string, ready: boolean): {
+  badge: string
+  dotState: 'ready' | 'pending' | 'off'
+} {
+  if (ready) return { badge: 'Ready', dotState: 'ready' }
+  if (/opt-in/i.test(statusText)) return { badge: 'Opt-in', dotState: 'pending' }
+  return { badge: 'Offline', dotState: 'off' }
+}
+
+function formatEffortRange(efforts: readonly string[]): string | undefined {
+  if (efforts.length === 0) return undefined
+  if (efforts.length === 1) return formatEffortLabel(efforts[0])
+  return `${formatEffortLabel(efforts[0])} – ${formatEffortLabel(efforts[efforts.length - 1])}`
+}
 
 function formatPermissionLabel(mode: PermissionMode): string {
   switch (mode) {
@@ -160,10 +175,11 @@ export function ChatComposer({
   const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText
   const canSubmit = canSend || canQueue
 
-  const activeModel =
+  const matchedModel =
     providerEntry.models.find((m) => m.id === bot.modelId) ??
     providerEntry.models[0] ??
-    { id: bot.modelId, label: bot.modelId, efforts: [] }
+    null
+  const activeModel = matchedModel ?? { id: '', label: '', efforts: [] as string[], serviceTiers: [] as string[] }
   const supportsFast = Boolean(
     (isMockMode || bot.runtimeId === 'codex') &&
       activeModel.serviceTiers?.includes('fast'),
@@ -243,7 +259,9 @@ export function ChatComposer({
             {
               id: 'cmd-model',
               label: '/model',
-              detail: `Switch model (${cleanModelLabel(activeModel.label)})`,
+              detail: matchedModel
+                ? `Switch model (${cleanModelLabel(matchedModel.label)})`
+                : providerEntry.statusText,
               kind: 'command' as const,
               onSelect: () => onDraftChange('/model '),
             },
@@ -410,33 +428,43 @@ export function ChatComposer({
     isMockMode && (activeRuntimeId === 'mock-offline' || activeRuntimeId === 'mock')
   const providerOptions: ComposerMenuOption[] = [
     ...(showLocalOption
-      ? [{ value: activeRuntimeId === 'mock' ? 'mock' : 'mock-offline', label: 'Local' }]
+      ? [
+          {
+            value: activeRuntimeId === 'mock' ? 'mock' : 'mock-offline',
+            label: 'Local',
+            detail: 'Offline sandbox',
+            badge: 'Mock',
+            dotState: 'ready' as const,
+          },
+        ]
       : []),
-    ...COMPOSER_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
+    ...COMPOSER_PROVIDERS.map((p) => {
+      const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
+      const status = formatProviderBadge(entry.statusText, entry.ready)
+      return {
+        value: p.id,
+        label: p.label,
+        detail: p.subtitle,
+        badge: status.badge,
+        dotState: status.dotState,
+      }
+    }),
   ]
   const currentProviderLabel =
     providerOptions.find((p) => p.value === activeRuntimeId)?.label ?? providerEntry.label
 
-  const modelOptions: ComposerMenuOption[] =
-    providerEntry.models.length === 0
-      ? [
-          {
-            value: bot.modelId,
-            label: cleanModelLabel(bot.modelId),
-            detail: providerEntry.statusText,
-          },
-        ]
-      : [
-          ...(!providerEntry.models.some((m) => m.id === bot.modelId)
-            ? [{ value: bot.modelId, label: cleanModelLabel(bot.modelId), detail: 'Unavailable' }]
-            : []),
-          ...providerEntry.models.map((m) => ({
-            value: m.id,
-            label: cleanModelLabel(m.label),
-          })),
-        ]
-  const currentModelLabel =
-    modelOptions.find((m) => m.value === bot.modelId)?.label ?? cleanModelLabel(bot.modelId)
+  const modelOptions: ComposerMenuOption[] = providerEntry.models.map((m) => ({
+    value: m.id,
+    label: cleanModelLabel(m.label),
+    detail: formatEffortRange(m.efforts),
+    ...(m.serviceTiers?.includes('fast') ? { badge: 'Fast' } : {}),
+  }))
+  const currentModelValue = matchedModel?.id ?? ''
+  const currentModelLabel = matchedModel
+    ? cleanModelLabel(matchedModel.label)
+    : providerEntry.ready
+      ? 'No models'
+      : 'Connect account'
 
   const currentEffort = activeModel.efforts.includes(bot.effort)
     ? bot.effort
@@ -672,19 +700,28 @@ export function ChatComposer({
               {hasMenuActions && <span className="gb-composer-divider" aria-hidden="true" />}
 
               {(onProviderChange || (onModelChange && onEffortChange)) && (
-                <div className="gb-composer-runtime-pill" aria-label="Provider, model and reasoning">
-                  <span
-                    className={`gb-provider-status-dot${providerEntry.ready ? ' ready' : ''}`}
-                    title={`${providerEntry.label}: ${providerEntry.detail}`}
-                    aria-hidden="true"
-                  />
+                <div className="gb-composer-runtime-group" aria-label="Provider, model and reasoning">
                   {onProviderChange ? (
                     <ComposerMenuSelect
                       ariaLabel="Provider"
+                      title={`${providerEntry.label}: ${providerEntry.detail}`}
                       value={activeRuntimeId}
                       displayLabel={currentProviderLabel}
                       options={providerOptions}
                       disabled={isStreaming}
+                      variant="chip"
+                      headerLabel="Provider"
+                      headerAction={
+                        onOpenAccountsSettings
+                          ? { label: 'Accounts', onClick: onOpenAccountsSettings }
+                          : undefined
+                      }
+                      prefix={
+                        <span
+                          className={`gb-provider-status-dot${providerEntry.ready ? ' ready' : ''}`}
+                          aria-hidden="true"
+                        />
+                      }
                       onChange={onProviderChange}
                     />
                   ) : (
@@ -692,31 +729,47 @@ export function ChatComposer({
                   )}
 
                   {onModelChange && (
-                    <>
-                      <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
-                      <ComposerMenuSelect
-                        ariaLabel="Model"
-                        value={bot.modelId}
-                        displayLabel={currentModelLabel}
-                        options={modelOptions}
-                        disabled={isStreaming || providerEntry.models.length === 0}
-                        onChange={onModelChange}
-                      />
-                    </>
+                    <ComposerMenuSelect
+                      ariaLabel="Model"
+                      title={matchedModel ? matchedModel.label : providerEntry.detail}
+                      value={currentModelValue}
+                      displayLabel={currentModelLabel}
+                      options={modelOptions}
+                      disabled={isStreaming}
+                      mutedTrigger={!matchedModel}
+                      variant="chip"
+                      headerLabel={`${providerEntry.label} models`}
+                      headerAction={
+                        onOpenAccountsSettings
+                          ? { label: 'Accounts', onClick: onOpenAccountsSettings }
+                          : undefined
+                      }
+                      searchable={modelOptions.length >= 5}
+                      searchPlaceholder={`Filter ${providerEntry.label} models...`}
+                      emptyMessage={providerEntry.detail}
+                      emptyAction={
+                        onOpenAccountsSettings
+                          ? { label: 'Open Accounts & Models', onClick: onOpenAccountsSettings }
+                          : undefined
+                      }
+                      prefix={<Sparkles size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                      onChange={onModelChange}
+                    />
                   )}
 
                   {onEffortChange && activeModel.efforts.length > 0 && (
-                    <>
-                      <span className="gb-composer-runtime-sep" aria-hidden="true">·</span>
-                      <ComposerMenuSelect
-                        ariaLabel="Reasoning effort"
-                        value={currentEffort}
-                        displayLabel={formatEffortLabel(currentEffort)}
-                        options={effortOptions}
-                        disabled={isStreaming}
-                        onChange={onEffortChange}
-                      />
-                    </>
+                    <ComposerMenuSelect
+                      ariaLabel="Reasoning effort"
+                      title="Reasoning effort"
+                      value={currentEffort}
+                      displayLabel={formatEffortLabel(currentEffort)}
+                      options={effortOptions}
+                      disabled={isStreaming}
+                      variant="chip"
+                      headerLabel="Reasoning effort"
+                      prefix={<BrainCircuit size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                      onChange={onEffortChange}
+                    />
                   )}
                 </div>
               )}
@@ -737,26 +790,6 @@ export function ChatComposer({
             </div>
 
             <div className="gb-composer-inline-controls">
-              {!isMockMode && !providerReady && (
-                onOpenAccountsSettings ? (
-                  <button
-                    type="button"
-                    className="gb-composer-status-btn"
-                    title={`${providerEntry.detail} — Click to open Accounts & Providers`}
-                    onClick={onOpenAccountsSettings}
-                  >
-                    {providerEntry.statusText}
-                  </button>
-                ) : (
-                  <small
-                    className="gb-muted"
-                    style={{ fontSize: '11.5px' }}
-                    title={providerEntry.detail}
-                  >
-                    {providerEntry.statusText}
-                  </small>
-                )
-              )}
               <ComposerMenuSelect
                 ariaLabel="Permission mode"
                 title="Local execution permission mode"

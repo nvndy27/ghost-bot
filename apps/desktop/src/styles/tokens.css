@@ -993,14 +993,43 @@ textarea.gb-input {
   border-radius: 6px;
 }
 
+.gb-composer-runtime-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .gb-composer-menu-trigger--inline:hover:not(:disabled),
 .gb-composer-menu-trigger--inline.open {
   background: var(--gb-surface-hover);
   border-color: transparent;
 }
 
+.gb-composer-menu-trigger--chip {
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--gb-text);
+  border: 1px solid color-mix(in srgb, var(--gb-border) 80%, transparent);
+  background: color-mix(in srgb, var(--gb-canvas) 48%, transparent);
+}
+
+.gb-composer-menu-trigger--chip.muted {
+  color: var(--gb-muted);
+}
+
+.gb-composer-menu-trigger--chip:hover:not(:disabled),
+.gb-composer-menu-trigger--chip.open {
+  border-color: var(--gb-border);
+  background: var(--gb-surface-hover);
+  color: var(--gb-text);
+}
+
 .gb-composer-menu-trigger--pill {
-  height: 30px;
+  height: 29px;
   padding: 0 9px;
   border-radius: 9px;
   font-size: 12px;
@@ -1036,18 +1065,17 @@ textarea.gb-input {
   position: absolute;
   bottom: calc(100% + 8px);
   z-index: 60;
-  min-width: 144px;
+  min-width: 215px;
   width: max-content;
-  max-width: 260px;
-  max-height: 268px;
-  overflow-y: auto;
-  padding: 5px;
+  max-width: 290px;
+  padding: 6px;
   border-radius: 12px;
   border: 1px solid var(--gb-border);
   background: var(--gb-panel);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .gb-composer-menu-popover--left {
@@ -1058,6 +1086,67 @@ textarea.gb-input {
   right: 0;
 }
 
+.gb-composer-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 70%, transparent);
+}
+
+.gb-composer-menu-header-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gb-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gb-composer-menu-header-action {
+  border: 0;
+  background: transparent;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--gb-accent);
+}
+
+.gb-composer-menu-header-action:hover:not(:disabled) {
+  background: var(--gb-surface-hover);
+  border-color: transparent;
+}
+
+.gb-composer-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
+  background: var(--gb-canvas);
+  color: var(--gb-muted);
+}
+
+.gb-composer-menu-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--gb-text);
+  outline: none;
+}
+
+.gb-composer-menu-options {
+  max-height: 236px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+
 .gb-composer-menu-option {
   display: flex;
   align-items: center;
@@ -1065,7 +1154,7 @@ textarea.gb-input {
   gap: 10px;
   width: 100%;
   text-align: left;
-  padding: 7px 9px;
+  padding: 7px 8px;
   border-radius: 8px;
   border: 0;
   background: transparent;
@@ -1095,6 +1184,33 @@ textarea.gb-input {
   min-width: 0;
 }
 
+.gb-composer-menu-option-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gb-composer-menu-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--gb-muted) 55%, transparent);
+}
+
+.gb-composer-menu-dot--ready {
+  background: var(--gb-success);
+}
+
+.gb-composer-menu-dot--pending {
+  background: #f59e0b;
+}
+
+.gb-composer-menu-dot--off {
+  background: color-mix(in srgb, var(--gb-muted) 55%, transparent);
+}
+
 .gb-composer-menu-option-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1106,6 +1222,22 @@ textarea.gb-input {
   color: var(--gb-muted);
 }
 
+.gb-composer-menu-option-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gb-composer-menu-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gb-border) 80%, transparent);
+  background: var(--gb-canvas);
+  color: var(--gb-muted);
+}
+
 .gb-composer-menu-check {
   width: 14px;
   height: 14px;
@@ -1114,6 +1246,37 @@ textarea.gb-input {
   justify-content: center;
   flex-shrink: 0;
   color: var(--gb-accent);
+}
+
+.gb-composer-menu-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 6px 4px;
+}
+
+.gb-composer-menu-empty p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--gb-muted);
+}
+
+.gb-composer-menu-empty-btn {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-surface);
+  color: var(--gb-text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.gb-composer-menu-empty-btn:hover:not(:disabled) {
+  background: var(--gb-surface-hover);
+  border-color: var(--gb-border);
 }
 
 select option {
@@ -3368,16 +3531,19 @@ select option {
     height: 28px;
   }
 
-  .gb-composer-runtime-pill {
-    height: 28px;
-    padding: 0 7px;
-    gap: 3px;
-    font-size: 12px;
+  .gb-composer-runtime-group {
+    gap: 4px;
   }
 
   .gb-composer-menu-trigger {
     font-size: 12px;
     gap: 3px;
+  }
+
+  .gb-composer-menu-trigger--chip {
+    height: 27px;
+    padding: 0 7px;
+    font-size: 11.5px;
   }
 
   .gb-composer-menu-trigger--inline {
@@ -3390,13 +3556,13 @@ select option {
   }
 
   .gb-composer-fast-pill {
-    height: 28px;
+    height: 27px;
     padding: 0 7px;
     font-size: 11.5px;
   }
 
   .gb-composer-menu-trigger--pill {
-    height: 28px;
+    height: 27px;
     padding: 0 7px;
     font-size: 11.5px;
   }
@@ -3424,8 +3590,12 @@ select option {
     display: none;
   }
 
+  .gb-composer-runtime-group {
+    gap: 3px;
+  }
+
   .gb-composer-fast-pill {
-    height: 27px;
+    height: 26px;
     padding: 0 6px;
   }
 
@@ -3434,20 +3604,19 @@ select option {
   }
 
   .gb-composer-plus-wrap .gb-icon-btn {
-    width: 27px;
-    height: 27px;
-  }
-
-  .gb-composer-runtime-pill {
-    height: 27px;
-    padding: 0 6px;
-    gap: 2px;
-    font-size: 11.5px;
+    width: 26px;
+    height: 26px;
   }
 
   .gb-composer-menu-trigger {
     font-size: 11.5px;
-    gap: 2px;
+    gap: 3px;
+  }
+
+  .gb-composer-menu-trigger--chip {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11.5px;
   }
 
   .gb-composer-menu-trigger--inline {
@@ -3456,17 +3625,17 @@ select option {
   }
 
   .gb-composer-menu-label {
-    max-width: 96px;
+    max-width: 92px;
   }
 
   .gb-composer-menu-trigger--pill {
-    height: 27px;
+    height: 26px;
     padding: 0 6px;
     font-size: 11.5px;
   }
 
   .gb-composer-menu-trigger--pill .gb-composer-menu-label {
-    max-width: 92px;
+    max-width: 88px;
   }
 
   .gb-send-btn {
