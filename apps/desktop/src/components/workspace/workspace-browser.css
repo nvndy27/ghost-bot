@@ -90,11 +90,21 @@
 
 .gb-browser-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--gb-border);
   background: var(--gb-panel);
+}
+
+.gb-browser-tools {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
 }
 
 .gb-browser-icon-btn {
@@ -130,7 +140,7 @@
 .gb-browser-url-form {
   display: flex;
   align-items: center;
-  flex: 1;
+  flex: 1 0 min(180px, 100%);
   min-width: 0;
   background: var(--gb-canvas);
   border: 1px solid var(--gb-border);

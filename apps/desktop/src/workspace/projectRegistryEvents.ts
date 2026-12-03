@@ -2,6 +2,11 @@ import type { ProjectRegistryBridge } from '@ghost-bot/shared-types/project-regi
 
 export const projectsChanged = 'ghost-workspace-projects-changed'
 
+/** Chat explicitly requested a different terminal checkout; ordinary refreshes do not change it. */
+export class TerminalProjectSelectedEvent extends Event {
+  constructor(readonly projectId: string) { super(projectsChanged) }
+}
+
 const refreshes = new WeakMap<Event, ReturnType<ProjectRegistryBridge['listProjects']>>()
 
 /** Share one project listing per renderer notification across Chat, Terminal and Settings. */

@@ -180,46 +180,6 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
       </div>
 
       <div className="gb-browser-toolbar">
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab?.back}
-          onClick={() => activeTab && void runCommand({ kind: 'back', tabId: activeTab.id })}
-          aria-label="Browser back"
-          title="Back"
-          data-testid="browser-back-btn"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab?.forward}
-          onClick={() => activeTab && void runCommand({ kind: 'forward', tabId: activeTab.id })}
-          aria-label="Browser forward"
-          title="Forward"
-          data-testid="browser-forward-btn"
-        >
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab}
-          onClick={() =>
-            activeTab &&
-            void runCommand({
-              kind: activeTab.loading ? 'stop' : 'reload',
-              tabId: activeTab.id,
-            })
-          }
-          aria-label={activeTab?.loading ? 'Stop loading' : 'Reload page'}
-          title={activeTab?.loading ? 'Stop' : 'Reload'}
-          data-testid="browser-reload-btn"
-        >
-          {activeTab?.loading ? <X size={14} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
-        </button>
-
         <form className="gb-browser-url-form" onSubmit={(e) => void handleNavigate(e)}>
           <input
             type="text"
@@ -246,60 +206,100 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             Go
           </button>
         </form>
-
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab}
-          aria-pressed={activeTab?.preset === 'mobile'}
-          onClick={() =>
-            activeTab &&
-            void runCommand({
-              kind: 'viewport',
-              tabId: activeTab.id,
-              preset: activeTab.preset === 'desktop' ? 'mobile' : 'desktop',
-            })
-          }
-          aria-label="Toggle desktop or mobile viewport"
-          title={activeTab?.preset === 'mobile' ? 'Mobile viewport (switch to Desktop)' : 'Desktop viewport (switch to Mobile)'}
-          data-testid="browser-viewport-btn"
-        >
-          {activeTab?.preset === 'mobile' ? <Smartphone size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab?.url || activeTab.loading || Boolean(activeTab.error) || /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(activeTab.url)}
-          onClick={() => activeTab && void runCommand({ kind: 'open-system', tabId: activeTab.id })}
-          aria-label="Open current page in system browser"
-          title="Open public page in your system browser (separate session)"
-          data-testid="browser-open-system-btn"
-        >
-          <ExternalLink size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="gb-browser-icon-btn"
-          disabled={!activeTab?.url}
-          onClick={() => void handleScreenshot()}
-          aria-label="Capture browser screenshot"
-          title="Capture screenshot"
-          data-testid="browser-screenshot-btn"
-        >
-          <Camera size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="gb-browser-icon-btn gb-browser-console-toggle"
-          aria-pressed={showConsole}
-          onClick={() => setShowConsole((prev) => !prev)}
-          aria-label="Toggle browser console"
-          title={`Console (${activeTab?.console.length ?? 0})`}
-          data-testid="browser-console-btn"
-        >
-          <TerminalSquare size={14} aria-hidden="true" />
-          {(activeTab?.console.length ?? 0) > 0 && <span>{activeTab?.console.length}</span>}
-        </button>
+        <div className="gb-browser-tools" role="group" aria-label="Browser controls">
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab?.back}
+            onClick={() => activeTab && void runCommand({ kind: 'back', tabId: activeTab.id })}
+            aria-label="Browser back"
+            title="Back"
+            data-testid="browser-back-btn"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab?.forward}
+            onClick={() => activeTab && void runCommand({ kind: 'forward', tabId: activeTab.id })}
+            aria-label="Browser forward"
+            title="Forward"
+            data-testid="browser-forward-btn"
+          >
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab}
+            onClick={() =>
+              activeTab &&
+              void runCommand({
+                kind: activeTab.loading ? 'stop' : 'reload',
+                tabId: activeTab.id,
+              })
+            }
+            aria-label={activeTab?.loading ? 'Stop loading' : 'Reload page'}
+            title={activeTab?.loading ? 'Stop' : 'Reload'}
+            data-testid="browser-reload-btn"
+          >
+            {activeTab?.loading ? <X size={14} aria-hidden="true" /> : <RotateCw size={13} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab}
+            aria-pressed={activeTab?.preset === 'mobile'}
+            onClick={() =>
+              activeTab &&
+              void runCommand({
+                kind: 'viewport',
+                tabId: activeTab.id,
+                preset: activeTab.preset === 'desktop' ? 'mobile' : 'desktop',
+              })
+            }
+            aria-label="Toggle desktop or mobile viewport"
+            title={activeTab?.preset === 'mobile' ? 'Mobile viewport (switch to Desktop)' : 'Desktop viewport (switch to Mobile)'}
+            data-testid="browser-viewport-btn"
+          >
+            {activeTab?.preset === 'mobile' ? <Smartphone size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab?.url || activeTab.loading || Boolean(activeTab.error) || /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(activeTab.url)}
+            onClick={() => activeTab && void runCommand({ kind: 'open-system', tabId: activeTab.id })}
+            aria-label="Open current page in system browser"
+            title="Open public page in your system browser (separate session)"
+            data-testid="browser-open-system-btn"
+          >
+            <ExternalLink size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn"
+            disabled={!activeTab?.url}
+            onClick={() => void handleScreenshot()}
+            aria-label="Capture browser screenshot"
+            title="Capture screenshot"
+            data-testid="browser-screenshot-btn"
+          >
+            <Camera size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gb-browser-icon-btn gb-browser-console-toggle"
+            aria-pressed={showConsole}
+            onClick={() => setShowConsole((prev) => !prev)}
+            aria-label="Toggle browser console"
+            title={`Console (${activeTab?.console.length ?? 0})`}
+            data-testid="browser-console-btn"
+          >
+            <TerminalSquare size={14} aria-hidden="true" />
+            {(activeTab?.console.length ?? 0) > 0 && <span>{activeTab?.console.length}</span>}
+          </button>
+        </div>
       </div>
 
       {(localError || activeTab?.error) && (
