@@ -1,3 +1,4 @@
+import { WindowsCodexAccountReview } from './WindowsCodexAccountReview.tsx'
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -350,6 +351,8 @@ export function SettingsAccountsSection({
           {refreshing ? 'Refreshing' : 'Refresh'}
         </button>
       </div>
+
+      {activeSubTab === 'connections' && <WindowsCodexAccountReview />}
 
       <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views">
         {(

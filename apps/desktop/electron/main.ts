@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { registerWindowsCodexAccountReview, windowsCodexAccountReviewAvailable } from './windows-codex-account-review.js'
 import { parseWindowsDaemonReady } from './daemon-transport.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { registerProjectHandlers } from './project-registry.js'
@@ -251,6 +252,7 @@ const distIndexPath = join(appRoot, 'dist', 'index.html')
 const distIndexUrl = pathToFileURL(distIndexPath).href
 
 let mainWindow: BrowserWindow | null = null
+let stopWindowsCodexReview: (() => Promise<void>) | undefined
 let workspaceBrowser: WorkspaceBrowserController | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
@@ -461,6 +463,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
 }
 
 async function stopDaemon(): Promise<void> {
+  await stopWindowsCodexReview?.()
   const child = daemonChild
   daemonChild = null
   if (child && child.exitCode === null && child.signalCode === null) {
@@ -582,6 +585,11 @@ function systemTerminalAvailable() {
 
 function registerIpcHandlers(): void {
   if (windowsOfflinePreview) {
+    if (windowsCodexAccountReviewAvailable() && !devOrigin) {
+      stopWindowsCodexReview = registerWindowsCodexAccountReview(
+        () => mainWindow, event => !quitting && isAuthorizedSender(event), () => projectNavigationEpoch,
+      )
+    }
     ipcMain.handle('ghost:project-registry:list', (event, params) => {
       if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
       EmptyParamsSchema.parse(params)
@@ -729,7 +737,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
-      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false } : {}),
+      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false, windowsCodexAccountReview: Boolean(stopWindowsCodexReview) } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })

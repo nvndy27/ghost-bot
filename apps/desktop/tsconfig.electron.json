@@ -4,6 +4,7 @@
     "outDir": "dist-electron",
     "rootDir": "electron",
     "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
     "types": ["node"]
   },
   "include": ["electron/**/*.ts", "electron/**/*.cts"]
