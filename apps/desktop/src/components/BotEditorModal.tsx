@@ -1,3 +1,5 @@
+import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import { EMPTY_PROVIDER_CATALOG, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
@@ -38,6 +40,7 @@ export interface BotEditorModalProps {
   initialProjectId?: string | null
   isMockMode?: boolean
   runtimeSnapshot?: RuntimeSnapshot | null
+  providerCatalog?: LiveProviderCatalog
   canPickWorkspace: boolean
   canImportSvg: boolean
   onSaveCreate: (input: CreateBotInput) => Promise<void>
@@ -114,6 +117,7 @@ export function BotEditorModal({
   initialProjectId = null,
   isMockMode = false,
   runtimeSnapshot = null,
+  providerCatalog = EMPTY_PROVIDER_CATALOG,
   canPickWorkspace,
   canImportSvg,
   onSaveCreate,
@@ -136,6 +140,7 @@ export function BotEditorModal({
     | 'ollama'
     | 'claude-api'
     | 'gemini-api'
+    | 'antigravity-acp'
     | 'kimi-acp'
     | 'lmstudio'
     | 'llamacpp'
@@ -203,6 +208,7 @@ export function BotEditorModal({
           initialBot.runtimeId === 'ollama' ||
           initialBot.runtimeId === 'claude-api' ||
           initialBot.runtimeId === 'gemini-api' ||
+          initialBot.runtimeId === 'antigravity-acp' ||
           initialBot.runtimeId === 'kimi-acp' ||
           initialBot.runtimeId === 'lmstudio' ||
           initialBot.runtimeId === 'llamacpp' ||
@@ -309,6 +315,13 @@ export function BotEditorModal({
     }
   }
 
+  const antigravityModel = providerCatalog.antigravity?.models[0]
+  const permissionOptions = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null,
+    providerCatalog).allowedPermissions
+  const allowedPermissions = mode === 'create' && runtimeId === 'antigravity-acp'
+    ? permissionOptions.filter(p => p !== 'workspace')
+    : permissionOptions
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmedName = name.trim()
@@ -320,6 +333,14 @@ export function BotEditorModal({
       setErrorMsg('Workspace path is required.')
       return
     }
+    if (runtimeId === 'antigravity-acp' && !antigravityModel) {
+      setErrorMsg('Connect Antigravity in Settings before saving this runtime.')
+      return
+    }
+    const effectiveModel = runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId
+    const effectiveEffort = runtimeId === 'antigravity-acp' && antigravityModel && !antigravityModel.efforts.includes(effort)
+      ? antigravityModel.defaultEffort : effort
+    const effectivePermission = allowedPermissions.includes(permission) ? permission : 'read-only'
     setSubmitting(true)
     setErrorMsg(null)
     try {
@@ -330,11 +351,11 @@ export function BotEditorModal({
           instructions: instructions.trim(),
           avatar,
           runtimeId,
-          modelId,
-          effort,
+          modelId: effectiveModel,
+          effort: effectiveEffort,
           workspacePath: workspacePath.trim(),
           projectId,
-          permission,
+          permission: effectivePermission,
         })
       } else if (initialBot) {
         await onSaveEdit({
@@ -345,13 +366,13 @@ export function BotEditorModal({
             instructions: instructions.trim(),
             avatar,
             runtimeId,
-            modelId,
-            effort,
+            modelId: effectiveModel,
+            effort: effectiveEffort,
             ...(workspacePath.trim() === initialBot.workspacePath
               ? {}
               : { workspacePath: workspacePath.trim() }),
             ...(projectId === (initialBot.projectId ?? null) ? {} : { projectId }),
-            permission,
+            permission: effectivePermission,
           },
         })
       }
@@ -716,6 +737,7 @@ export function BotEditorModal({
                     | 'ollama'
                     | 'claude-api'
                     | 'gemini-api'
+                    | 'antigravity-acp'
                     | 'kimi-acp'
                     | 'lmstudio'
                     | 'llamacpp'
@@ -739,6 +761,12 @@ export function BotEditorModal({
                     if (claudeStatus && claudeStatus.models.length > 0) {
                       setModelId(claudeStatus.models[0].id)
                     }
+                  } else if (next === 'antigravity-acp') {
+                    setPermission('read-only')
+                    if (antigravityModel) {
+                      setModelId(antigravityModel.id)
+                      setEffort(antigravityModel.defaultEffort)
+                    }
                   } else if (next === 'gemini-api') {
                     setPermission('read-only')
                     if (geminiStatus && geminiStatus.models.length > 0) {
@@ -760,6 +788,7 @@ export function BotEditorModal({
                 <option value="ollama">Ollama Local</option>
                 <option value="claude-api">Anthropic Claude API (API-key billed)</option>
                 <option value="gemini-api">Google Gemini API (API key)</option>
+                {!isMockMode && <option value="antigravity-acp">Antigravity (Google AI subscription)</option>}
                 <option value="kimi-acp">Kimi Code ACP</option>
                 <option value="lmstudio">LM Studio (Local)</option>
                 <option value="llamacpp">llama.cpp Server (Local)</option>
@@ -779,7 +808,7 @@ export function BotEditorModal({
               </span>
               <select
                 data-testid="bot-model-select"
-                value={modelId}
+                value={runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId}
                 onChange={(e) => {
                   setDirty(true)
                   setModelId(e.target.value)
@@ -789,7 +818,7 @@ export function BotEditorModal({
                   runtimeSnapshot?.runtimeMode === 'codex' && runtimeSnapshot.models.length > 0 ? (
                     runtimeSnapshot.models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label}
+                        {formatModelDisplayName(m.id, m.label)}
                       </option>
                     ))
                   ) : (
@@ -801,7 +830,7 @@ export function BotEditorModal({
                   ollamaStatus && ollamaStatus.models.length > 0 ? (
                     ollamaStatus.models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label}
+                        {formatModelDisplayName(m.id, m.label)}
                         {m.parameterSize ? ` (${m.parameterSize})` : ''}
                       </option>
                     ))
@@ -816,7 +845,7 @@ export function BotEditorModal({
                   claudeStatus && claudeStatus.models.length > 0 ? (
                     claudeStatus.models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label}
+                        {formatModelDisplayName(m.id, m.label)}
                       </option>
                     ))
                   ) : (
@@ -826,11 +855,15 @@ export function BotEditorModal({
                         : 'Configure Anthropic API key in Settings'}
                     </option>
                   )
+                ) : runtimeId === 'antigravity-acp' ? (
+                  <option value={antigravityModel?.id ?? modelId}>{antigravityModel
+                    ? formatModelDisplayName(antigravityModel.id, antigravityModel.label)
+                    : 'Connect Antigravity in Settings'}</option>
                 ) : runtimeId === 'gemini-api' ? (
                   geminiStatus && geminiStatus.models.length > 0 ? (
                     geminiStatus.models.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label}
+                        {formatModelDisplayName(m.id, m.label)}
                       </option>
                     ))
                   ) : (
@@ -843,7 +876,7 @@ export function BotEditorModal({
                 ) : (
                   MOCK_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}
+                      {formatModelDisplayName(m.id, m.label)}
                     </option>
                   ))
                 )}
@@ -854,7 +887,7 @@ export function BotEditorModal({
               <span>Effort</span>
               {(() => {
                 const supportedEfforts: string[] =
-                  runtimeId === 'codex'
+                  runtimeId === 'antigravity-acp' ? antigravityModel?.efforts ?? [] : runtimeId === 'codex'
                     ? [
                         ...(runtimeSnapshot?.models.find((m) => m.id === modelId)?.efforts ??
                           runtimeSnapshot?.models[0]?.efforts ??
@@ -873,7 +906,9 @@ export function BotEditorModal({
                 const selectedEffort =
                   supportedEfforts.length === 0 || supportedEfforts.includes(effort)
                     ? effort
-                    : supportedEfforts.includes('medium')
+                    : runtimeId === 'antigravity-acp' && antigravityModel
+                      ? antigravityModel.defaultEffort
+                      : supportedEfforts.includes('medium')
                       ? 'medium'
                       : supportedEfforts[0]
                 return (
@@ -908,15 +943,15 @@ export function BotEditorModal({
             <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
               <span>Permission</span>
               <select
-                value={permission}
+                value={allowedPermissions.includes(permission) ? permission : 'read-only'}
                 onChange={(e) => {
                   setDirty(true)
                   setPermission(e.target.value as 'read-only' | 'ask-approval' | 'workspace')
                 }}
               >
                 <option value="read-only">Read Only</option>
-                <option value="ask-approval">Ask Approval</option>
-                <option value="workspace">Workspace Auto (Turbo)</option>
+                <option value="ask-approval" disabled={!allowedPermissions.includes('ask-approval')}>Ask Approval{!allowedPermissions.includes('ask-approval') ? ' (Unavailable)' : ''}</option>
+                <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
                 <option value="full-access" disabled>
                   Full Access (Policy Gated)
                 </option>

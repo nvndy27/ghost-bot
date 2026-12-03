@@ -1,3 +1,4 @@
+import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
 import { timingSafeEqual } from 'node:crypto'
 import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -168,6 +169,7 @@ export interface DaemonServerOptions {
   terminalFixtureRoot?: string
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
+  antigravityCommand?: string
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -260,6 +262,7 @@ export class GhostBotDaemon {
   private runOrchestrator: RunOrchestrator | null = null
   private lockFilePath: string | null = null
   private server: Server | null = null
+  private readonly antigravity: AntigravityAcpAdapter
   private readonly startedAt = Date.now()
   private cliFixture: CliFixtureService | null = null
   private activityDemo: ActivityDemo | null = null
@@ -270,6 +273,10 @@ export class GhostBotDaemon {
     }
     this.options = options
     this.runtimeMode = options.runtimeMode ?? 'codex'
+    this.antigravity = new AntigravityAcpAdapter(
+      options.antigravityCommand ?? null,
+      process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+    )
     this.runtimeRegistry = new RuntimeRegistry({
       runtimeMode: this.runtimeMode,
       codexVersionOverride: options.codexVersion,
@@ -383,8 +390,8 @@ export class GhostBotDaemon {
       memoryService: this.memoryService,
       knowledgeService: this.knowledgeService,
       mcpService: this.mcpService,
-      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace) =>
-        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace),
+      getProviderPolicyInput: (runtimeId, permission, canonicalWorkspace, agentId) =>
+        this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
     const memberRouting = new TeamMemberRoutingService(
@@ -549,6 +556,7 @@ export class GhostBotDaemon {
           getAccountRef: () => this.readGeminiProviderMeta().accountRef,
         }),
     )
+    this.runtimeRegistry.registerPersistentAdapter('antigravity-acp', this.antigravity)
     this.runtimeRegistry.registerPersistentAdapter(
       'kimi-acp',
       overrides['kimi-acp'] ?? new KimiAcpAdapter(),
@@ -588,6 +596,7 @@ export class GhostBotDaemon {
     runtimeId: string,
     permission: import('@ghost-bot/shared-types/runtime').PermissionMode,
     canonicalWorkspace: string,
+    agentId?: string,
   ): Promise<{
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
@@ -647,6 +656,18 @@ export class GhostBotDaemon {
           geminiCredentialConfigured: configured,
           geminiKeyringAvailable: storeStatus.available,
           geminiEndpointVerified: true,
+        },
+      }
+    }
+    if (runtimeId === 'antigravity-acp') {
+      return {
+        accountKey: 'antigravity:personal',
+        policyInput: {
+          runtimeMode: 'antigravity-acp', codexVersion: null, authMethod: 'none',
+          requestedPermission: permission, canonicalWorkspace,
+          antigravityConnected: this.antigravity.getStatus().ready,
+          antigravityWorkspaceAuthorized: permission === 'workspace' && agentId !== undefined &&
+            await this.antigravity.hasWorkspaceGrant(agentId, canonicalWorkspace),
         },
       }
     }
@@ -1640,6 +1661,33 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'GET' && url.pathname === '/antigravity/status') {
+        sendJson(res, 200, this.antigravity.getStatus())
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
+        const parsed = z.strictObject({ botId: z.string().uuid(), workspace: z.string().min(1).max(4096) }).parse(await readJsonBody(req))
+        try {
+          sendJson(res, 200, await this.antigravity.authorizeWorkspace(parsed.botId, parsed.workspace))
+        } catch (error) {
+          throw new DaemonError('ANTIGRAVITY_WORKSPACE_REFUSED', error instanceof Error ? error.message : 'Workspace unavailable', { statusCode: 403 })
+        }
+        return
+      }
+      if (req.method === 'POST' && url.pathname === '/antigravity/revoke-workspace') {
+        const { botId } = z.strictObject({ botId: z.string().uuid() }).parse(await readJsonBody(req))
+        await this.antigravity.revokeWorkspace(botId)
+        sendJson(res, 200, true)
+        return
+      }
+
+      if (req.method === 'POST' && url.pathname === '/antigravity/connect') {
+        if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
+          throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })
+        }
+        sendJson(res, 200, await this.antigravity.connect())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/gemini/status') {
         sendJson(res, 200, await this.getGeminiStatusDto())
         return

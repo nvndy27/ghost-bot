@@ -1,6 +1,8 @@
+import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
+  AntigravityStatusDto,
   ClaudeStatusDto,
   GeminiStatusDto,
   KimiStatusDto,
@@ -14,6 +16,7 @@ import type {
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
+import { claudeCodeDemo, subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 
 export type AccountsSubTab = 'connections' | 'usage' | 'models'
 
@@ -156,6 +159,11 @@ export function SettingsAccountsSection({
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [modelSearch, setModelSearch] = useState('')
+  const [claudeDemoOpen, setClaudeDemoOpen] = useState(false)
+  const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
+  const [antigravityConnecting, setAntigravityConnecting] = useState(false)
+  const [antigravityLaunching, setAntigravityLaunching] = useState(false)
+  const [antigravityNote, setAntigravityNote] = useState('')
 
   const [claudeKeyInput, setClaudeKeyInput] = useState('')
   const [claudeBusy, setClaudeBusy] = useState(false)
@@ -179,6 +187,7 @@ export function SettingsAccountsSection({
     if (!bridge) return
     bridge.getOpenClawStatus?.().then(setOpenClawStatus).catch(() => {})
     bridge.getOllamaStatus?.().then(setOllamaStatus).catch(() => {})
+    bridge.getAntigravityStatus?.().then(setAntigravityStatus).catch(() => {})
     bridge.getClaudeStatus?.().then(setClaudeStatus).catch(() => {})
     bridge.getGeminiStatus?.().then(setGeminiStatus).catch(() => {})
     bridge.getKimiStatus?.().then(setKimiStatus).catch(() => {})
@@ -211,7 +220,7 @@ export function SettingsAccountsSection({
       id: 'claude',
       title: 'Anthropic Claude API',
       subtitle: 'Claude models via API key (not Pro/Max)',
-      note: 'API-key billed only. Read-only chat; Claude Code CLI remains disabled.',
+      note: 'API-key billed only. For Claude Pro or Max, see the Claude demo and official CLI setup above.',
       placeholder: 'Anthropic API key (sk-ant-...)',
       authorizeLabel: 'Authorize API-billed chat',
       revokeLabel: 'Revoke API opt-in',
@@ -237,7 +246,7 @@ export function SettingsAccountsSection({
       id: 'gemini',
       title: 'Google Gemini API',
       subtitle: 'Gemini models via API key (not AI Pro/Ultra)',
-      note: 'API-key billed only. Read-only chat; Google subscription OAuth is unavailable.',
+      note: 'API-key billed only. For Google AI Pro or Ultra, use Google AI subscription above.',
       placeholder: 'Gemini API key (AIza...)',
       authorizeLabel: 'Authorize Gemini API',
       revokeLabel: 'Revoke API opt-in',
@@ -328,7 +337,7 @@ export function SettingsAccountsSection({
         <div>
           <h2 className="gb-settings-heading">Accounts &amp; Usage</h2>
           <p className="gb-settings-subheading">
-            Subscription connection, rate-limit windows, and optional model providers.
+            Connect subscriptions, manage separate API access, and check usage.
           </p>
         </div>
         <button
@@ -443,7 +452,121 @@ export function SettingsAccountsSection({
           )}
 
           <div>
-            <div className="gb-section-caption">Optional Providers</div>
+            <div className="gb-section-caption">Subscriptions &amp; demos</div>
+            <div className="gb-provider-list">
+              {[...subscriptionRoutes].reverse().map((route) => (
+                <ProviderAccordion
+                  key={route.id}
+                  testId={`${route.id}-subscription-card`}
+                  title={route.title}
+                  subtitle={route.id === 'google-antigravity'
+                    ? 'Use Antigravity in the Ghost Chat composer'
+                    : 'Offline simulation · no account required'}
+                  badgeLabel={route.id === 'claude-code' ? 'Demo' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
+                  tone={route.id === 'google-antigravity' && antigravityStatus?.ready ? 'ok' : 'muted'}
+                  expanded={expandedId === route.id}
+                  onToggle={() => toggleExpanded(route.id)}
+                >
+                  <p className="gb-muted gb-provider-note">{route.detail}</p>
+                  <p className="gb-muted gb-provider-note">
+                    {route.id === 'google-antigravity'
+                      ? 'Connect a personal Google account already signed in to agy. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
+                      : 'Claude subscription sign-in stays in the official Claude Code CLI. The demo does not connect an account.'}
+                  </p>
+                  {route.id === 'claude-code' ? (
+                    <>
+                      <button type="button" className="gb-btn gb-btn-sm" aria-expanded={claudeDemoOpen}
+                        onClick={() => setClaudeDemoOpen((open) => !open)}>
+                        {claudeDemoOpen ? 'Hide Claude Code demo' : 'Preview Claude Code demo'}
+                      </button>
+                      {claudeDemoOpen && (
+                        <div data-testid="claude-code-demo">
+                          <p className="gb-provider-note">Local demo only. No account, CLI or network used.</p>
+                          {claudeCodeDemo.map((entry) => (
+                            <p key={entry.label}><strong>{entry.label}:</strong> {entry.text}</p>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {window.ghostBot?.connectAntigravity && (
+                        <div className="gb-provider-actions">
+                          <button type="button" className="gb-btn gb-btn-primary gb-btn-sm" disabled={antigravityConnecting}
+                            onClick={() => {
+                              const bridge = window.ghostBot
+                              if (!bridge?.connectAntigravity) return
+                              setAntigravityConnecting(true)
+                              setAntigravityNote('')
+                              void bridge.connectAntigravity()
+                                .then(status => {
+                                  setAntigravityStatus(status)
+                                  setAntigravityNote(status.detail)
+                                  if (status.ready) onRefresh()
+                                })
+                                .catch((error: unknown) => setAntigravityNote(error instanceof Error ? error.message : 'Could not connect Antigravity.'))
+                                .finally(() => setAntigravityConnecting(false))
+                            }}>
+                            {antigravityConnecting ? 'Connecting…' : antigravityStatus?.ready ? 'Reconnect Antigravity' : 'Connect Antigravity'}
+                          </button>
+                          {antigravityStatus?.ready && <small>{antigravityStatus.tier} · {antigravityStatus.models[0]?.label}</small>}
+                        </div>
+                      )}
+                      {antigravityStatus?.ready && <p className="gb-muted gb-provider-note">In Ghost Chat, select Antigravity under Provider, then send a message as usual.</p>}
+                      {antigravityNote && <p role="status">{antigravityNote}</p>}
+                    </>
+                  )}
+                  <details className="gb-provider-note gb-settings-help">
+                  <summary>{route.id === 'claude-code' ? 'Official CLI setup' : 'Sign-in help'}</summary>
+                  {route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
+                    <>
+                      <button type="button" className="gb-btn gb-btn-sm" disabled={antigravityLaunching}
+                        onClick={() => {
+                          setAntigravityLaunching(true)
+                          setAntigravityNote('')
+                          void window.ghostBot?.openAntigravityTerminal?.()
+                            .then((outcome) => {
+                              if (outcome === 'started') setAntigravityNote('Launch requested. Finish sign-in and check your account in the Antigravity terminal.')
+                            })
+                            .catch((error: unknown) => {
+                              setAntigravityNote(error instanceof Error ? error.message : 'Could not open Antigravity.')
+                            })
+                            .finally(() => setAntigravityLaunching(false))
+                        }}>
+                        Open Antigravity CLI for sign-in
+                      </button>
+                    </>
+                  )}
+                  {([['Sign-in', route.signIn], ['Launch', route.launch]] as const).map(([label, command]) => (
+                    <div className="gb-provider-actions" key={label}>
+                      <code className="gb-code-hint">{command}</code>
+                      <button
+                        type="button"
+                        className="gb-btn gb-btn-sm"
+                        onClick={() => {
+                          onError(null)
+                          void (async () => {
+                            try {
+                              await navigator.clipboard.writeText(command)
+                            } catch {
+                              onError('Could not copy. Select the command and copy it manually.')
+                            }
+                          })()
+                        }}
+                      >
+                        Copy {label.toLowerCase()} command
+                      </button>
+                    </div>
+                  ))}
+                  <small className="gb-muted">{route.verify}</small>
+                  </details>
+                </ProviderAccordion>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="gb-section-caption">API keys &amp; local providers</div>
             <div className="gb-provider-list">
               {apiKeyProviders.map((item) => {
                 if (!item.status) return null
@@ -780,7 +903,7 @@ export function SettingsAccountsSection({
               filteredCodexModels.map((m) => (
                 <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                   <div>
-                    <div className="gb-row-title">{m.label}</div>
+                    <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
                     <div className="gb-row-desc">{m.id}</div>
                   </div>
                   <div className="gb-muted" style={{ fontSize: '12px', textAlign: 'right' }}>
@@ -800,7 +923,7 @@ export function SettingsAccountsSection({
                 {openClawStatus.models.slice(0, 20).map((m) => (
                   <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                     <div>
-                      <div className="gb-row-title">{m.label}</div>
+                      <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
                       <div className="gb-row-desc">{m.id}</div>
                     </div>
                     <div className="gb-muted" style={{ fontSize: '12px' }}>
@@ -835,7 +958,7 @@ export function SettingsAccountsSection({
                       <div key={m.id} className="gb-setting-row gb-setting-row-padded">
                         <div>
                           <div className="gb-row-title">
-                            {m.label} {running && <span className="gb-status-pill gb-status-ok">running</span>}
+                            {formatModelDisplayName(m.id, m.label)} {running && <span className="gb-status-pill gb-status-ok">running</span>}
                           </div>
                           <div className="gb-row-desc">
                             {m.parameterSize ?? 'unknown params'} · {m.quantizationLevel ?? 'unknown'} ·{' '}

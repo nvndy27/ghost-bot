@@ -61,6 +61,7 @@ const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
   { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'Google Gemini API' },
+  { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
 ]
 
 function formatProviderBadge(statusText: string, ready: boolean): {
@@ -101,11 +102,11 @@ function formatEffortLabel(effort: string): string {
     case 'low':
       return 'Low'
     case 'medium':
-      return 'Med'
+      return 'Medium'
     case 'high':
       return 'High'
     case 'xhigh':
-      return 'XHigh'
+      return 'Extra'
     case 'max':
       return 'Max'
     case 'ultra':
@@ -438,7 +439,7 @@ export function ChatComposer({
           },
         ]
       : []),
-    ...COMPOSER_PROVIDERS.map((p) => {
+    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || p.id !== 'antigravity-acp').map((p) => {
       const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
       const status = formatProviderBadge(entry.statusText, entry.ready)
       return {
@@ -468,12 +469,16 @@ export function ChatComposer({
 
   const currentEffort = activeModel.efforts.includes(bot.effort)
     ? bot.effort
-    : (activeModel.efforts[0] ?? bot.effort)
+    : (matchedModel?.defaultEffort ?? activeModel.efforts[0] ?? bot.effort)
   const effortOptions: ComposerMenuOption[] = activeModel.efforts.map((eff) => ({
     value: eff,
     label: formatEffortLabel(eff),
+    ...(eff === matchedModel?.defaultEffort ? { detail: 'Provider default' } : {}),
   }))
 
+  const unsupportedPermission = bot.runtimeId === 'antigravity-acp'
+    ? 'Not available in Antigravity’s current permission mode'
+    : 'Not enforced by this runtime'
   const permissionOptions: ComposerMenuOption[] = [
     {
       value: 'read-only',
@@ -483,18 +488,21 @@ export function ChatComposer({
     {
       value: 'ask-approval',
       label: 'Ask Approval',
+      detail: allowedPermissions.includes('ask-approval') ? 'Review tool actions' : unsupportedPermission,
       disabled: !allowedPermissions.includes('ask-approval'),
     },
     {
       value: 'workspace',
       label: 'Workspace Auto',
-      detail: 'Turbo',
+      detail: allowedPermissions.includes('workspace')
+        ? bot.runtimeId === 'antigravity-acp' ? 'File edits only · no shell' : 'Scoped to workspace'
+        : unsupportedPermission,
       disabled: !allowedPermissions.includes('workspace'),
     },
     {
       value: 'full-access',
       label: 'Full Access',
-      detail: 'Policy Gated',
+      detail: 'Requires verified host access controls',
       disabled: true,
     },
   ]
@@ -792,7 +800,9 @@ export function ChatComposer({
             <div className="gb-composer-inline-controls">
               <ComposerMenuSelect
                 ariaLabel="Permission mode"
-                title="Local execution permission mode"
+                title={`Permission modes for ${providerEntry.label}`}
+                headerLabel="Permission mode"
+                searchable={false}
                 value={bot.permission}
                 displayLabel={formatPermissionLabel(bot.permission)}
                 options={permissionOptions}

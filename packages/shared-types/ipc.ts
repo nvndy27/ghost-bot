@@ -219,6 +219,7 @@ export const AppInfoResponseSchema = z.object({
   version: z.string().min(1),
   platform: z.string().min(1),
   arch: z.string().min(1),
+  terminalPreviewAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })
 
@@ -2558,6 +2559,12 @@ export const WorkspaceSaveFileIpcResponseSchema = z.object({
 
 export type WorkspaceSaveFileIpcResponse = z.infer<typeof WorkspaceSaveFileIpcResponseSchema>
 
+export const AntigravityStatusSchema = z.object({
+  ready: z.boolean(), workspaceAuto: z.boolean(), detail: z.string(), tier: z.string().nullable(),
+  models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()).min(1), defaultEffort: z.string() })).max(1),
+})
+export type AntigravityStatusDto = z.infer<typeof AntigravityStatusSchema>
+
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
   workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
@@ -2668,6 +2675,10 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setClaudeCredential(input: SetClaudeCredentialInput): Promise<ClaudeStatusDto>
   deleteClaudeCredential(): Promise<ClaudeStatusDto>
   setClaudeExecutionAuthorized(input: SetClaudeAuthInput): Promise<ClaudeStatusDto>
+  openTerminalPreview?(): Promise<'started' | 'cancelled' | 'already-open'>
+  getAntigravityStatus?(): Promise<AntigravityStatusDto>
+  connectAntigravity?(): Promise<AntigravityStatusDto>
+  openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>
   setGeminiCredential(input: SetGeminiCredentialInput): Promise<GeminiStatusDto>
   deleteGeminiCredential(): Promise<GeminiStatusDto>

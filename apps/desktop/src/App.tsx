@@ -1305,6 +1305,16 @@ export function App({
             )
           })
           .catch((err: unknown) => {
+            if (patch.permission !== undefined) {
+              setBots(prev => prev.map(bot => bot.id === targetId && bot.permission === patch.permission
+                ? {
+                    ...bot, permission: activeBot.permission,
+                    ...(patch.runtimeId !== undefined && bot.runtimeId === patch.runtimeId ? { runtimeId: activeBot.runtimeId } : {}),
+                    ...(patch.modelId !== undefined && bot.modelId === patch.modelId ? { modelId: activeBot.modelId } : {}),
+                    ...(patch.effort !== undefined && bot.effort === patch.effort ? { effort: activeBot.effort } : {}),
+                  }
+                : bot))
+            }
             setBannerError(err instanceof Error ? err.message : 'Failed to save bot setting')
           })
         pendingBotUpdateRef.current = updatePromise
@@ -1319,7 +1329,7 @@ export function App({
     const current = currentId ? botSessions.find((s) => s.id === currentId) : null
     if (!current || current.runtimeId === nextRuntimeId) return
     const currentMessages = messagesBySession[current.id] ?? []
-    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api'])
+    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api', 'antigravity-acp'])
     if (
       (crossProviderChatRuntimes.has(current.runtimeId) &&
         crossProviderChatRuntimes.has(nextRuntimeId)) ||
@@ -1354,7 +1364,7 @@ export function App({
         ? activeBot.effort
         : nextEfforts.includes(activeBot.effort)
           ? activeBot.effort
-          : (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0])
+          : (modelMeta?.defaultEffort ?? (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0]))
     const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(activeBot.permission)
       ? activeBot.permission
       : (nextEntry.allowedPermissions[0] ?? 'read-only')
@@ -2714,6 +2724,7 @@ export function App({
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
         isMockMode={isMockMode}
         runtimeSnapshot={runtimeSnapshot}
+        providerCatalog={providerCatalog}
         canPickWorkspace={hasBridge}
         canImportSvg={true}
         onSaveCreate={handleCreateBot}

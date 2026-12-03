@@ -1535,6 +1535,51 @@ select option {
   overflow-y: auto;
 }
 
+/* Keep settings usable beside the responsive Ghost Chat composer. */
+@media (max-width: 700px) {
+  .gb-settings-modal {
+    width: min(96vw, 780px);
+    height: min(700px, 90dvh);
+  }
+
+  .gb-settings-body {
+    flex-direction: column;
+  }
+
+  .gb-settings-nav {
+    width: auto;
+    padding: 6px 10px;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--gb-border);
+  }
+
+  .gb-settings-nav button {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 7px 9px;
+  }
+
+  .gb-settings-content {
+    padding: 14px 16px 18px;
+  }
+}
+
+.gb-settings-help > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--gb-muted);
+  padding-block: 4px;
+}
+
+.gb-settings-help[open] > summary {
+  color: var(--gb-text);
+  margin-bottom: 8px;
+}
+
 .gb-settings-content h2 {
   font-size: 15.5px;
   font-weight: 600;

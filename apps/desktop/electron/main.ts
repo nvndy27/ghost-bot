@@ -1,3 +1,4 @@
+import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -19,6 +20,7 @@ import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from
 import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
+  AntigravityStatusSchema,
   AppearanceSettingsSchema,
   AppInfoResponseSchema,
   AppSettingsPatchSchema,
@@ -361,6 +363,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
         ? {
             GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
             GHOST_BOT_HOST_HOME: hostHome,
+            GHOST_BOT_ANTIGRAVITY_CLI: join(hostHome, '.local', 'bin', 'agy'),
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
@@ -570,6 +573,55 @@ function registerIpcHandlers(): void {
     else if (win.isMaximized()) win.unmaximize()
     else win.maximize()
   })
+  let terminalPreviewPending = false
+  let terminalPreviewProcess: ReturnType<typeof spawn> | undefined
+  ipcMain.handle('ghost:workspace:terminal-preview', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (process.platform !== 'linux' || app.isPackaged || fixtureRoot || devOrigin || quitting) {
+      throw new Error('The disposable terminal preview is only available in the Linux development build.')
+    }
+    if (terminalPreviewPending || terminalPreviewProcess) return 'already-open'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    terminalPreviewPending = true
+    try {
+      const choice = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Ghost Terminal preview',
+        message: 'Open a disposable Ghost Terminal window?',
+        detail: 'This opens an integrated shell in a test checkout only. No real project, chat or account is passed. The shell still has your normal Linux user permissions.',
+        buttons: ['Cancel', 'Open preview'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (choice.response !== 1 || quitting || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      const child = spawn('/usr/bin/dbus-run-session', ['--', process.execPath, fileURLToPath(import.meta.url), '--ghost-v23-terminal-fixture'], {
+        cwd: appRoot,
+        env: {
+          PATH: '/usr/bin:/bin', HOME: hostHome, LANG: 'C.UTF-8',
+          XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
+          DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
+        },
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      })
+      terminalPreviewProcess = child
+      child.once('close', () => { if (terminalPreviewProcess === child) terminalPreviewProcess = undefined })
+      await new Promise<void>((resolve, reject) => {
+        child.once('error', () => {
+          if (terminalPreviewProcess === child) terminalPreviewProcess = undefined
+          reject(new Error('Could not start the disposable Ghost Terminal preview.'))
+        })
+        child.once('spawn', resolve)
+      })
+      child.unref()
+      return 'started'
+    } finally {
+      terminalPreviewPending = false
+    }
+  })
+
   ipcMain.handle(IPC_CHANNELS.APP_INFO, (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -579,6 +631,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
+      terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })
 
@@ -609,9 +662,40 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.BOTS_UPDATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const input = UpdateBotInputSchema.parse(params)
-    return queryDaemon(`/bots/${encodeURIComponent(input.id)}`, BotRecordSchema, {
+    const { patch, id } = input
+    if (patch.permission !== undefined || patch.workspacePath !== undefined || patch.runtimeId !== undefined) {
+      const bots = await queryDaemon('/bots', BotsListResponseSchema)
+      const previous = bots.bots.find(bot => bot.id === id)
+      const targetRuntime = patch.runtimeId ?? previous?.runtimeId
+      const targetPermission = patch.permission ?? previous?.permission
+      if (targetRuntime === 'antigravity-acp' && targetPermission === 'workspace') {
+        const workspace = patch.workspacePath ?? previous?.workspacePath
+        if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
+        const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
+        const win = BrowserWindow.fromWebContents(event.sender)
+        if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+        const answer = await dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'Authorize Antigravity Workspace Auto',
+          message: `Allow automatic file edits in ${resolved}?`,
+          detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
+          buttons: ['Allow edits in this folder', 'Cancel'],
+          defaultId: 1, cancelId: 1,
+        })
+        if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+        const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
+          method: 'POST', body: { botId: id, workspace: resolved }, timeoutMs: 35_000,
+        })
+        if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+      } else if (previous?.runtimeId === 'antigravity-acp') {
+        await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
+          method: 'POST', body: { botId: id },
+        })
+      }
+    }
+    return queryDaemon(`/bots/${encodeURIComponent(id)}`, BotRecordSchema, {
       method: 'PATCH',
-      body: input.patch,
+      body: patch,
     })
   })
 
@@ -1635,6 +1719,43 @@ function registerIpcHandlers(): void {
       body: parsed,
       timeoutMs: 12_000,
     })
+  })
+
+  ipcMain.handle('ghost:antigravity:status', async (event) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema)
+  })
+  ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+  })
+  let antigravityLaunchPending = false
+  ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (fixtureRoot || process.env.GHOST_BOT_RUNTIME_MODE === 'mock') {
+      throw new Error('External Antigravity is disabled in mock and fixture modes.')
+    }
+    if (antigravityLaunchPending) return 'cancelled'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    antigravityLaunchPending = true
+    try {
+      const cli = await locateAntigravityCli()
+      const result = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Open Google Antigravity?',
+        message: 'Open the official Antigravity CLI in a separate terminal?',
+        detail: 'Use your personal Google subscription and check the account shown before sending a prompt. Google handles sign-in and its own tool permissions. No Ghost Bot project or prompt is passed.',
+        buttons: ['Cancel', 'Open Antigravity'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (result.response !== 1 || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      await openAntigravityTerminal(cli)
+      return 'started'
+    } finally {
+      antigravityLaunchPending = false
+    }
   })
 
   ipcMain.handle(IPC_CHANNELS.GEMINI_STATUS, async (event) => {

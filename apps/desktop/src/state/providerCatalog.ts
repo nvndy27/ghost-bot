@@ -1,4 +1,6 @@
+import { formatModelDisplayName } from './modelDisplayName.ts'
 import type {
+  AntigravityStatusDto,
   ClaudeStatusDto,
   GeminiStatusDto,
   GhostBotBridge,
@@ -16,6 +18,7 @@ export interface DiscoveredModelOption {
   id: string
   label: string
   efforts: string[]
+  defaultEffort?: string
   serviceTiers?: string[]
 }
 
@@ -30,6 +33,7 @@ export interface ProviderLiveEntry {
 }
 
 export interface LiveProviderCatalog {
+  antigravity?: AntigravityStatusDto | null
   openClaw: OpenClawStatusDto | null
   ollama: OllamaStatusDto | null
   claude: ClaudeStatusDto | null
@@ -52,7 +56,7 @@ export const EMPTY_PROVIDER_CATALOG: LiveProviderCatalog = {
 }
 
 export async function fetchLiveProviderCatalog(bridge: GhostBotBridge): Promise<LiveProviderCatalog> {
-  const [openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter] = await Promise.all([
+  const [openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity] = await Promise.all([
     bridge.getOpenClawStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getOllamaStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getClaudeStatus?.().catch(() => null) ?? Promise.resolve(null),
@@ -61,8 +65,9 @@ export async function fetchLiveProviderCatalog(bridge: GhostBotBridge): Promise<
     bridge.getLmStudioStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getLlamaCppStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getOpenRouterStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getAntigravityStatus?.().catch(() => null) ?? Promise.resolve(null),
   ])
-  return { openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter }
+  return { openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity }
 }
 
 function fromCompatPolicy(policy?: {
@@ -79,6 +84,16 @@ function fromCompatPolicy(policy?: {
 }
 
 export function resolveProviderEntry(
+  runtimeId: string | undefined,
+  isMockMode: boolean,
+  runtimeSnapshot: RuntimeSnapshot | null,
+  catalog: LiveProviderCatalog,
+): ProviderLiveEntry {
+  const entry = resolveProviderEntryRaw(runtimeId, isMockMode, runtimeSnapshot, catalog)
+  return { ...entry, models: entry.models.map(m => ({ ...m, label: formatModelDisplayName(m.id, m.label) })) }
+}
+
+function resolveProviderEntryRaw(
   runtimeId: string | undefined,
   isMockMode: boolean,
   runtimeSnapshot: RuntimeSnapshot | null,
@@ -135,6 +150,16 @@ export function resolveProviderEntry(
         detail: s?.detail ?? 'Configure Anthropic API key in Settings',
         models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
         allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'antigravity-acp': {
+      const s = catalog.antigravity
+      return {
+        runtimeId: effectiveRuntimeId, label: 'Antigravity', ready: Boolean(s?.ready),
+        statusText: s?.ready ? s.tier ?? 'Connected' : 'Connect in Settings',
+        detail: s?.detail ?? 'Connect Antigravity in Settings → Accounts.',
+        models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
+        allowedPermissions: s?.workspaceAuto ? ['read-only', 'workspace'] : ['read-only'],
       }
     }
     case 'gemini-api': {
@@ -250,6 +275,7 @@ export function listProviderNotifications(
     'codex',
     'claude-api',
     'gemini-api',
+    'antigravity-acp',
     'ollama',
     'openclaw',
     'kimi-acp',

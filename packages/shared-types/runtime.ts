@@ -57,6 +57,7 @@ export const RUNTIME_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   codex: 'Codex',
   'claude-api': 'Claude',
   'gemini-api': 'Gemini',
+  'antigravity-acp': 'Antigravity',
   ollama: 'Ollama',
   openclaw: 'OpenClaw',
   'kimi-acp': 'Kimi',
