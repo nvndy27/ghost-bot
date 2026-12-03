@@ -686,3 +686,73 @@ test('System terminal grant is one-shot, preserves trust boundaries and stops on
   f.advance(90_001)
   await assert.rejects(async () => f.registry.consumeSystemTerminal(expiring.id), /authorization/)
 })
+
+test('manual file access follows registered roots and never grants shell or chat access', async (t) => {
+  const f = await fixture(t)
+  await mkdir(join(f.path, 'src'))
+  await writeFile(join(f.path, 'src', 'readme.txt'), 'project one')
+  await writeFile(join(f.path, '.env'), 'private')
+  await writeFile(join(f.path, '.git'), 'gitdir: /not/registered')
+  const outside = join(f.root, 'outside')
+  await writeFile(outside, 'keep outside')
+  await symlink(outside, join(f.path, 'follow'))
+  await link(outside, join(f.path, 'hard'))
+  const { projectId } = await f.registry.register(f.path)
+  const { entries } = await f.registry.listFiles(projectId, '')
+  assert.deepEqual(entries.map(item => item.name), ['src'])
+  assert.equal((await f.registry.listFiles(projectId, 'src')).entries[0]?.relativePath, 'src/readme.txt')
+  assert.equal((await f.registry.readFile(projectId, 'src/readme.txt')).content, 'project one')
+  for (const path of ['../outside', outside, 'follow', 'hard', '.env', '.git']) {
+    await assert.rejects(f.registry.readFile(projectId, path))
+  }
+  await assert.rejects(f.registry.listFiles(randomUUID(), ''), /not registered/)
+  assert.equal((await f.registry.list()).projects[0]?.trust, 'untrusted')
+  await assert.rejects(f.registry.prepareShellPolicy({ projectId, worktreeId: null }), /authorization/)
+  assert.equal(await readFile(outside, 'utf8'), 'keep outside')
+})
+
+test('project save is one-use and bound to content, revision and directory identity', async (t) => {
+  const f = await fixture(t)
+  const relativePath = 'notes.txt'
+  const file = join(f.path, relativePath)
+  await writeFile(file, 'before')
+  const { projectId } = await f.registry.register(f.path)
+  const prepare = async (content: string) => {
+    const { revision, generation } = await f.registry.readFile(projectId, relativePath)
+    return f.registry.prepareFileSave({
+      projectId, relativePath, expectedRevision: revision, generation,
+      digest: createHash('sha256').update(content).digest('hex'),
+    })
+  }
+  const cancelled = await prepare('cancelled')
+  f.registry.cancelFileSave(cancelled.id)
+  await assert.rejects(async () => f.registry.commitFileSave(cancelled.id, 'cancelled'))
+  const binding = await prepare('expected payload')
+  await assert.rejects(async () => f.registry.commitFileSave(binding.id, 'other payload'))
+  await assert.rejects(async () => f.registry.commitFileSave(binding.id, 'expected payload'))
+  assert.equal(await readFile(file, 'utf8'), 'before')
+
+  const approved = await prepare('nội dung đã sửa\n')
+  assert.equal(approved.root, f.path)
+  const saved = await f.registry.commitFileSave(approved.id, 'nội dung đã sửa\n')
+  assert.equal(saved.status, 'saved')
+  assert.equal(saved.revision, (await f.registry.readFile(projectId, relativePath)).revision)
+  assert.equal(await readFile(file, 'utf8'), 'nội dung đã sửa\n')
+  await assert.rejects(async () => f.registry.commitFileSave(approved.id, 'nội dung đã sửa\n'))
+
+  const conflicting = await prepare('my draft')
+  await writeFile(file, 'edited outside')
+  await assert.rejects(f.registry.commitFileSave(conflicting.id, 'my draft'), /modified on disk/)
+  assert.equal(await readFile(file, 'utf8'), 'edited outside')
+
+  const expired = await prepare('expired save')
+  f.advance(100_000)
+  await assert.rejects(async () => f.registry.commitFileSave(expired.id, 'expired save'))
+  const wrongFolder = await prepare('must not land')
+  await rename(f.path, join(f.root, 'old'))
+  await mkdir(f.path)
+  await writeFile(file, 'replacement folder')
+  await assert.rejects(f.registry.commitFileSave(wrongFolder.id, 'must not land'))
+  assert.equal(await readFile(file, 'utf8'), 'replacement folder')
+  assert.equal(await readFile(join(f.root, 'old', relativePath), 'utf8'), 'edited outside')
+})

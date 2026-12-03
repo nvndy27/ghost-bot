@@ -8,7 +8,7 @@ import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixtur
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
 import { ActivityMascot } from './ActivityMascot.tsx'
-import { WorkspaceFilesTab } from '../components/workspace/WorkspaceFilesTab.tsx'
+import { ProjectFilesPanel } from './ProjectFilesPanel.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { WorkspaceOutputTab } from '../components/workspace/WorkspaceOutputTab.tsx'
 import { trustLabel } from './ProjectSettings.tsx'
@@ -133,7 +133,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [projectId, setProjectId] = useState<string | null>(null)
   const [inventory, setInventory] = useState<{ projectId: string; value?: WorktreeInventory }>()
   const [bots, setBots] = useState<BotRecord[]>([])
-  const [filesPanelOpen, setFilesPanelOpen] = useState(false)
+  const [filesPanelOpen, setFilesPanelOpen] = useState(true)
   const [filesPanelWidth, setFilesPanelWidth] = useState(360)
   const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
@@ -585,6 +585,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           aria-label="Toggle files and editor panel"
           title="Toggle files & editor panel"
           aria-pressed={filesPanelOpen}
+          aria-controls="wt-project-files"
           onClick={() => setFilesPanelOpen(value => !value)}
         >
           <Files size={15} aria-hidden="true" />
@@ -692,60 +693,44 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         </section>}
         </div>
         {filesPanelOpen && (
-          <>
-            <div
-              className="wt-files-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize files panel"
-              tabIndex={0}
-              onPointerDown={(event) => {
+          <div
+            className="wt-files-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize files panel"
+            tabIndex={0}
+            onPointerDown={(event) => {
+              event.preventDefault()
+              const startX = event.clientX
+              const startWidth = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? filesPanelWidth
+              const onMove = (ev: globalThis.PointerEvent) => {
+                const delta = startX - ev.clientX
+                setFilesPanelWidth(Math.min(720, Math.max(240, startWidth + delta)))
+              }
+              event.currentTarget.setPointerCapture(event.pointerId)
+              const target = event.currentTarget
+              const onEnd = () => {
+                target.removeEventListener('pointermove', onMove)
+                target.removeEventListener('lostpointercapture', onEnd)
+              }
+              target.addEventListener('pointermove', onMove)
+              target.addEventListener('lostpointercapture', onEnd)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft') {
                 event.preventDefault()
-                const startX = event.clientX
-                const startWidth = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? filesPanelWidth
-                const onMove = (ev: globalThis.PointerEvent) => {
-                  const delta = startX - ev.clientX
-                  setFilesPanelWidth(Math.min(720, Math.max(240, startWidth + delta)))
-                }
-                event.currentTarget.setPointerCapture(event.pointerId)
-                const target = event.currentTarget
-                const onEnd = () => {
-                  target.removeEventListener('pointermove', onMove)
-                  target.removeEventListener('lostpointercapture', onEnd)
-                }
-                target.addEventListener('pointermove', onMove)
-                target.addEventListener('lostpointercapture', onEnd)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowLeft') {
-                  event.preventDefault()
-                  setFilesPanelWidth(w => Math.min(720, w + 16))
-                } else if (event.key === 'ArrowRight') {
-                  event.preventDefault()
-                  setFilesPanelWidth(w => Math.max(240, w - 16))
-                }
-              }}
-            />
-            <aside className="wt-files-panel" style={{ width: `${filesPanelWidth}px` }} aria-label="Files and editor">
-              {linkedBot ? (
-                <WorkspaceFilesTab
-                  contextKey={`bot:${linkedBot.id}`}
-                  contextKind="bot"
-                  ownerId={linkedBot.id}
-                  contextLabel={project?.name ?? linkedBot.name}
-                  workspacePath={project?.path ?? linkedBot.workspacePath}
-                  isMockMode={false}
-                  visible={visible && filesPanelOpen}
-                />
-              ) : (
-                <div className="wt-panel">
-                  <h2>Files &amp; Editor</h2>
-                  <p className="gb-muted">Select or link a bot workspace to browse and edit project files here.</p>
-                </div>
-              )}
-            </aside>
-          </>
+                setFilesPanelWidth(w => Math.min(720, w + 16))
+              } else if (event.key === 'ArrowRight') {
+                event.preventDefault()
+                setFilesPanelWidth(w => Math.max(240, w - 16))
+              }
+            }}
+          />
         )}
+        <aside id="wt-project-files" className="wt-files-panel" style={{ width: `${filesPanelWidth}px` }} aria-label="Files and editor" hidden={!filesPanelOpen}>
+          <ProjectFilesPanel bridge={bridge} project={project} visible={visible && filesPanelOpen}
+            reconnect={canRepair ? repairProject : undefined} busy={busy} />
+        </aside>
       </div>
     </main>
   </div>

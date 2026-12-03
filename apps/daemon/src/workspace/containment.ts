@@ -73,7 +73,10 @@ export interface SaveHookOptions {
   injectWriteError?: () => void
 }
 
+export type WorkspaceDescriptorCheck = (handle: FileHandle, segments: readonly string[]) => Promise<void>
+
 interface MutationHooks extends SaveHookOptions {
+  checkDescriptor?: WorkspaceDescriptorCheck
   commit?: <T>(validate: () => Promise<void>, operation: () => Promise<T>) => Promise<T>
 }
 
@@ -87,14 +90,33 @@ async function commitMutation<T>(
   return operation()
 }
 
+// Keep the final revision check + replacement serialized even when the same physical
+// file is open both in the human project editor and in an already authorized bot workspace.
+const writesByEntry = new Map<string, Promise<void>>()
+
+async function serializeEntryWrite<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = writesByEntry.get(key)
+  let release!: () => void
+  const done = new Promise<void>(resolve => { release = resolve })
+  writesByEntry.set(key, done)
+  try {
+    await previous
+    return await work()
+  } finally {
+    release()
+    if (writesByEntry.get(key) === done) writesByEntry.delete(key)
+  }
+}
+
 async function assertCurrentParent(
   root: string,
   dev: number,
   ino: number,
   segments: string[],
   pinned: FileHandle,
+  checkDescriptor?: WorkspaceDescriptorCheck,
 ): Promise<void> {
-  const current = await walkContainedDirectoryFd(root, dev, ino, segments)
+  const current = await walkContainedDirectoryFd(root, dev, ino, segments, checkDescriptor)
   try {
     const [expected, found] = await Promise.all([pinned.stat(), current.stat()])
     if (expected.dev !== found.dev || expected.ino !== found.ino) {
@@ -419,13 +441,16 @@ export async function walkContainedDirectoryFd(
   rootDev: number,
   rootIno: number,
   segments: string[],
+  checkDescriptor?: WorkspaceDescriptorCheck,
 ): Promise<FileHandle> {
   let current = await openRootDirectoryFd(canonicalRoot, rootDev, rootIno)
   try {
-    for (const seg of segments) {
+    await checkDescriptor?.(current, [])
+    for (const [i, seg] of segments.entries()) {
       const next = await openChildDirectoryFd(current, seg, rootDev)
       await current.close().catch(() => {})
       current = next
+      await checkDescriptor?.(current, segments.slice(0, i + 1))
     }
     return current
   } catch (err) {
@@ -440,6 +465,7 @@ export async function listContainedDirectory(
   rootIno: number,
   relativePath: string,
   limits?: { maxScan: number; shouldStop: () => boolean },
+  checkDescriptor?: WorkspaceDescriptorCheck,
 ): Promise<{
   entries: WorkspaceDirectoryEntry[]
   truncated: boolean
@@ -447,7 +473,7 @@ export async function listContainedDirectory(
   normalizedRelativePath: string
 }> {
   const segments = normalizeWorkspaceRelativePath(relativePath, true)
-  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, segments)
+  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, segments, checkDescriptor)
 
   try {
     const dir = await opendir(`/proc/self/fd/${dirHandle.fd}`)
@@ -468,6 +494,7 @@ export async function listContainedDirectory(
         if (entry.isSymbolicLink()) continue
         if (!entry.isDirectory() && !entry.isFile()) continue
         if (isSensitiveSegment(entry.name)) continue
+        if (checkDescriptor && /[\p{Cc}\p{Bidi_Control}\ufffd\\]/u.test(entry.name)) continue
 
         if (entries.length >= WORKSPACE_LIMITS.maxDirectoryEntries) {
           truncated = true
@@ -494,6 +521,7 @@ export async function listContainedDirectory(
       await dir.close().catch(() => {})
     }
 
+    await checkDescriptor?.(dirHandle, segments)
     entries.sort((a, b) => {
       if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1
       return a.name.localeCompare(b.name)
@@ -528,6 +556,7 @@ export async function readContainedTextFile(
   rootIno: number,
   relativePath: string,
   maxBytes: number = WORKSPACE_LIMITS.maxFileBytes,
+  checkDescriptor?: WorkspaceDescriptorCheck,
 ) {
   const fileName = normalizeWorkspaceRelativePath(relativePath, false).at(-1)!
   if (isBlockedBinaryExtension(fileName)) {
@@ -536,7 +565,7 @@ export async function readContainedTextFile(
     })
   }
 
-  const { bytes, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes)
+  const { bytes, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes, checkDescriptor)
   return { ...file, content: assertValidUtf8Text(bytes, file.normalizedRelativePath) }
 }
 
@@ -546,12 +575,13 @@ export async function readContainedFileBytes(
   rootIno: number,
   relativePath: string,
   maxBytes: number,
+  checkDescriptor?: WorkspaceDescriptorCheck,
 ) {
   const segments = normalizeWorkspaceRelativePath(relativePath, false)
   const fileName = segments[segments.length - 1]
 
   const parentSegments = segments.slice(0, -1)
-  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments)
+  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments, checkDescriptor)
   const childPath = procFdChildPath(dirHandle.fd, fileName)
 
   const oNoFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
@@ -575,6 +605,7 @@ export async function readContainedFileBytes(
       })
     }
 
+    await checkDescriptor?.(fileHandle, segments)
     const st = await fileHandle.stat()
     assertRegularFileStats(st, fileName)
     if (st.dev !== rootDev) {
@@ -591,11 +622,13 @@ export async function readContainedFileBytes(
     }
 
     const exactBuf = await readExactFromHandle(fileHandle, st.size)
+    await checkDescriptor?.(fileHandle, segments)
     const revision = computeRevisionToken(st, exactBuf)
 
     return {
       bytes: exactBuf,
       revision,
+      readOnly: (st.mode & 0o222) === 0,
       sizeBytes: exactBuf.length,
       name: fileName,
       normalizedRelativePath: segments.join('/'),
@@ -641,7 +674,7 @@ export async function saveContainedTextFile(
   assertValidUtf8Text(nextBytes, segments.join('/'))
 
   const parentSegments = segments.slice(0, -1)
-  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments)
+  const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments, hooks?.checkDescriptor)
   const targetChildPath = procFdChildPath(dirHandle.fd, fileName)
 
   const oNoFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
@@ -668,6 +701,7 @@ export async function saveContainedTextFile(
       })
     }
 
+    await hooks?.checkDescriptor?.(readHandle, segments)
     const st = await readHandle.stat()
     assertRegularFileStats(st, fileName)
     if (st.dev !== rootDev) {
@@ -739,9 +773,10 @@ export async function saveContainedTextFile(
 
     const stage = tmpHandle
     const stageName = tmpName
+    const parentId = await dirHandle.stat({ bigint: true })
     await stage.chmod(origMode)
     await stage.sync()
-    await commitMutation(hooks, async () => {
+    await serializeEntryWrite(JSON.stringify([String(parentId.dev), String(parentId.ino), fileName]), () => commitMutation(hooks, async () => {
       // Revalidate target identity (dev, ino) and expectedRevision immediately before atomic rename.
       const preCommitHandle = await open(targetChildPath, fsConstants.O_RDONLY | oNoFollow | oNonBlock).catch(
         (err) => {
@@ -754,6 +789,7 @@ export async function saveContainedTextFile(
         },
       )
       try {
+        await hooks?.checkDescriptor?.(preCommitHandle, segments)
         const preCommitStat = await preCommitHandle.stat()
         assertRegularFileStats(preCommitStat, fileName)
         if (preCommitStat.dev !== origDev || preCommitStat.ino !== origIno) {
@@ -802,15 +838,16 @@ export async function saveContainedTextFile(
         })
       }
 
-      await assertCurrentParent(canonicalRoot, rootDev, rootIno, parentSegments, dirHandle)
-    }, () => rename(tmpChildPath, targetChildPath))
+      await assertCurrentParent(canonicalRoot, rootDev, rootIno, parentSegments, dirHandle, hooks?.checkDescriptor)
+    }, () => rename(tmpChildPath, targetChildPath)))
     tmpName = null
 
     try {
       await dirHandle.sync()
-      await assertCurrentParent(canonicalRoot, rootDev, rootIno, parentSegments, dirHandle)
+      await assertCurrentParent(canonicalRoot, rootDev, rootIno, parentSegments, dirHandle, hooks?.checkDescriptor)
       const verifyHandle = await open(targetChildPath, fsConstants.O_RDONLY | oNoFollow | oNonBlock)
       try {
+        await hooks?.checkDescriptor?.(verifyHandle, segments)
         const updatedStat = await verifyHandle.stat()
         assertRegularFileStats(updatedStat, fileName)
         if (updatedStat.size > WORKSPACE_LIMITS.maxFileBytes) {

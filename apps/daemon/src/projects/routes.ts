@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { GitInspection, ProjectKey, ProjectRename, ProjectTarget, TrustMode } from '@ghost-bot/shared-types/project-registry'
+import { GitInspection, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, TrustMode } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
 import { directoryPath } from './directory.ts'
@@ -13,7 +13,7 @@ const confirmation = challenge.extend({ mode: TrustMode })
 /** Called only after the existing daemon socket bearer check. Private routes belong to Electron Main. */
 export async function handleProjectRequest(
   registry: ProjectRegistry, request: IncomingMessage, response: ServerResponse, pathname: string,
-  readJsonBody: (request: IncomingMessage) => Promise<unknown>,
+  readJsonBody: (request: IncomingMessage, maxBytes?: number) => Promise<unknown>,
   sendJson: (response: ServerResponse, status: number, body: unknown) => void,
 ) {
   if (request.method !== 'POST' || !pathname.startsWith('/project-registry/')) return false
@@ -21,8 +21,8 @@ export async function handleProjectRequest(
   const close = () => controller.abort(new DaemonError('PROJECT_STALE', 'Project request disconnected.', { statusCode: 409 }))
   response.once('close', close)
   const { signal } = controller
-  const input = async <T>(schema: z.ZodType<T>) => {
-    const result = schema.safeParse(await readJsonBody(request))
+  const input = async <T>(schema: z.ZodType<T>, maxBytes?: number) => {
+    const result = schema.safeParse(await readJsonBody(request, maxBytes))
     signal.throwIfAborted()
     if (!result.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid project registry request.', { statusCode: 400 })
     return result.data
@@ -56,6 +56,27 @@ export async function handleProjectRequest(
       case '/project-registry/worktrees':
         respond(await registry.inventory((await input(ProjectKey)).projectId, signal))
         return true
+      case '/project-registry/files/list': {
+        const { projectId, relativePath } = await input(ProjectFileListInput)
+        respond(await registry.listFiles(projectId, relativePath, signal))
+        return true
+      }
+      case '/project-registry/files/read': {
+        const { projectId, relativePath } = await input(ProjectFileInput)
+        respond(await registry.readFile(projectId, relativePath, signal))
+        return true
+      }
+      case '/project-registry/files/prepare-save':
+        respond(await registry.prepareFileSave(await input(ProjectFilePrepare), signal))
+        return true
+      case '/project-registry/files/commit-save': {
+        const { id, content } = await input(ProjectFileCommit, 6 * projectFileLimit + 8192)
+        respond(await registry.commitFileSave(id, content, signal))
+        return true
+      }
+      case '/project-registry/files/cancel-save':
+        registry.cancelFileSave((await input(challenge)).id)
+        break
       case '/project-registry/git/inspect':
         respond(await registry.inspect(await input(GitInspection), signal))
         return true

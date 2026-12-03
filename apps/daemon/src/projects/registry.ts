@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
+import { readlink } from 'node:fs/promises'
 import {
-  ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
+  ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
   type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
-import { code, directoryIdentity, directoryPath, readDirectoryIdentity, sameDirectory } from './directory.ts'
+import { code, directoryIdentity, directoryPath, fdPath, identify, mountId, readDirectoryIdentity, sameDirectory } from './directory.ts'
+import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
 
 const rowSchema = directoryIdentity.extend({
@@ -47,6 +49,10 @@ export class ProjectRegistry {
   private readonly sessions = new Map<string, Match>()
   private readonly challenges = new Map<string, Ticket>()
   private readonly systemChallenges = new Map<string, Ticket>()
+  private readonly fileSaves = new Map<string, {
+    projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
+  }>()
+  private readonly projectSaves = new Set<string>()
   private readonly permits = new Map<string, Ticket>()
   private readonly inspections = new Map<string, AbortController>()
   private readonly active = new Set<AbortController>()
@@ -65,6 +71,7 @@ export class ProjectRegistry {
     this.challenges.clear()
     this.systemChallenges.clear()
     this.permits.clear()
+    this.fileSaves.clear()
     for (const operation of this.active) operation.abort(stale())
   }
 
@@ -145,7 +152,7 @@ export class ProjectRegistry {
 
   private retire(projectId: string) {
     this.sessions.delete(projectId)
-    for (const tickets of [this.challenges, this.systemChallenges, this.permits]) {
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -398,6 +405,112 @@ export class ProjectRegistry {
     if (availability === 'changed') this.rotate(row, 'invalidated')
     if (availability !== 'available') throw denied()
     return row
+  }
+
+  private fileDescriptorCheck(row: Row, signal: AbortSignal): WorkspaceDescriptorCheck {
+    return async (handle, segments) => {
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      const canonical = join(row.path, ...segments)
+      if (segments.length === 0) {
+        if (!sameDirectory(row, await identify(handle, canonical))) throw stale()
+      } else if (await mountId(handle) !== row.mount ||
+        !(await readlink(fdPath(handle), { encoding: 'buffer' })).equals(Buffer.from(canonical))) {
+        throw denied()
+      }
+      signal.throwIfAborted()
+    }
+  }
+
+  private fileDevice(row: Row): [number, number] {
+    const parts = [Number(row.device), Number(row.inode)] as [number, number]
+    if (!parts.every(Number.isSafeInteger)) throw unavailable()
+    return parts
+  }
+
+  listFiles(projectId: string, relativePath: string, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = await this.knownSystemDirectory(projectId, signal)
+      const result = await listContainedDirectory(row.path, ...this.fileDevice(row), relativePath,
+        { maxScan: 5000, shouldStop: () => signal.aborted }, this.fileDescriptorCheck(row, signal))
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
+        truncated: result.truncated }
+    }, caller)
+  }
+
+  private async readProjectText(row: Row, relativePath: string, signal: AbortSignal) {
+    const doc = await readContainedTextFile(row.path, ...this.fileDevice(row), relativePath,
+      projectFileLimit, this.fileDescriptorCheck(row, signal))
+    signal.throwIfAborted()
+    this.requireGeneration(row.id, row.generation)
+    return { relativePath: doc.normalizedRelativePath, content: doc.content, readOnly: doc.readOnly,
+      generation: row.generation, revision: doc.revision }
+  }
+
+  readFile(projectId: string, relativePath: string, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = await this.knownSystemDirectory(projectId, signal)
+      return this.readProjectText(row, relativePath, signal)
+    }, caller)
+  }
+
+  prepareFileSave(input: {
+    projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string
+  }, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = await this.knownSystemDirectory(input.projectId, signal)
+      this.requireGeneration(row.id, input.generation)
+      const doc = await this.readProjectText(row, input.relativePath, signal)
+      if (doc.readOnly) throw new DaemonError('FILE_READ_ONLY', 'File is read-only on disk.', { statusCode: 403 })
+      if (doc.revision !== input.expectedRevision) {
+        throw new DaemonError('FILE_CONFLICT', 'File was modified on disk. Reload before saving.', { statusCode: 409 })
+      }
+      const now = this.now()
+      for (const [id, pending] of this.fileSaves) if (pending.expires <= now) this.fileSaves.delete(id)
+      if (this.fileSaves.size >= ticketLimit) throw busy()
+      const id = randomUUID()
+      this.fileSaves.set(id, { ...input, relativePath: doc.relativePath, expires: now + 90_000 })
+      return { id, root: row.path, relativePath: doc.relativePath }
+    }, caller)
+  }
+
+  cancelFileSave(id: string) {
+    this.fileSaves.delete(id)
+  }
+
+  commitFileSave(id: string, content: string, caller?: AbortSignal) {
+    const pending = this.fileSaves.get(id)
+    this.fileSaves.delete(id)
+    if (!pending || pending.expires <= this.now() ||
+        createHash('sha256').update(content, 'utf8').digest('hex') !== pending.digest) throw denied()
+    if (this.projectSaves.has(pending.projectId)) throw busy()
+    return this.bounded(async signal => {
+      this.projectSaves.add(pending.projectId)
+      try {
+        const row = await this.knownSystemDirectory(pending.projectId, signal)
+        const current = () => {
+          signal.throwIfAborted()
+          this.requireGeneration(row.id, pending.generation)
+          if (pending.expires <= this.now()) throw stale()
+        }
+        current()
+        const result = await saveContainedTextFile(row.path, ...this.fileDevice(row), pending.relativePath,
+          content, pending.expectedRevision, {
+            checkDescriptor: this.fileDescriptorCheck(row, signal),
+            commit: async (validate, operation) => {
+              current()
+              await validate()
+              current()
+              return operation()
+            },
+          })
+        return { status: 'saved' as const, revision: result.revision }
+      } finally {
+        this.projectSaves.delete(pending.projectId)
+      }
+    }, caller)
   }
 
   beginSystemTerminal(projectId: string, caller?: AbortSignal) {

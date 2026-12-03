@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import {
-  GitInspection, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
+  GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
 } from '@ghost-bot/shared-types/project-registry'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
@@ -27,6 +28,7 @@ interface ProjectMainDependencies {
     confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
     stopSessions: (projectId: string, remove: () => Promise<void>) => Promise<void>
   }
+  confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
 }
 
@@ -114,6 +116,35 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
       await query('remove', z.null(), body)
     })
     return true
+  }))
+  register('files:list', ProjectFileListInput, async (body, guard) => {
+    const result = await query('files/list', ProjectFileList, body)
+    guard()
+    return result
+  })
+  register('files:read', ProjectFileInput, async (body, guard) => {
+    const result = await query('files/read', ProjectFile, body)
+    guard()
+    return result
+  })
+  register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
+    const confirm = deps.confirmFileSave
+    if (!confirm) throw new Error('Project file editing is unavailable.')
+    const { content, ...target } = body
+    if (Buffer.byteLength(content, 'utf8') > projectFileLimit) throw new Error('Text exceeds the 1 MiB edit limit.')
+    const pending = await query('files/prepare-save', ProjectFileSaveTicket, {
+      ...target, digest: createHash('sha256').update(content, 'utf8').digest('hex'),
+    })
+    try {
+      guard()
+      if (!window.isFocused()) throw new Error('Saving requires a foreground confirmation.')
+      const decision = await confirm(window, pending.root, pending.relativePath)
+      guard()
+      if (decision.response !== 1) return { status: 'cancelled' as const }
+      return await query('files/commit-save', ProjectFileSaved, { id: pending.id, content })
+    } finally {
+      await query('files/cancel-save', z.null(), { id: pending.id }).catch(() => {})
+    }
   }))
   register('worktrees', ProjectKey, (body) => query('worktrees', WorktreeInventory, body))
   register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))

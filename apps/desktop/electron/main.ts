@@ -534,7 +534,7 @@ function registerIpcHandlers(): void {
   registerProjectHandlers({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
     window: () => mainWindow,
-    authorized: isAuthorizedSender,
+    authorized: event => !quitting && isAuthorizedSender(event),
     epoch: () => projectNavigationEpoch,
     query: queryDaemon,
     choose: async (window, defaultPath) => {
@@ -578,6 +578,13 @@ function registerIpcHandlers(): void {
       }),
       open: openProjectSystemTerminal,
     },
+    confirmFileSave: (window, root, relativePath) => dialog.showMessageBox(window, {
+      type: 'question',
+      title: 'Save workspace file?',
+      message: 'Save changes to this file?',
+      detail: relativePath + '\nProject folder: ' + root + '\n\nThis saves this file only. It does not grant Ghost Chat or a provider any access.',
+      buttons: ['Cancel', 'Save file'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
     consent: (window, path) => dialog.showMessageBox(window, {
       type: 'warning',
       title: 'Trust Workspace for Human Shells',
