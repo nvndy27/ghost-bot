@@ -6,6 +6,7 @@
   "exports": {
     "./json-rpc-client": "./json-rpc-client.ts",
     "./codex": "./codex/codex-app-server.ts",
+    "./windows-codex-auth": "./codex/windows-codex-auth.ts",
     "./openclaw": "./openclaw/openclaw-gateway.ts",
     "./ollama": "./ollama/ollama-adapter.ts",
     "./claude": "./claude/anthropic-claude-api.ts",

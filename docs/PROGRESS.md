@@ -1,5 +1,9 @@
 # Progress log
 
+## Windows Codex Settings account review (#122)
+
+Implemented a separate packaged Windows account-review entrypoint. Only the flag-scoped build with the pinned executable can request official browser sign-in; Electron main owns the confirmation and callback lifecycle and exposes no token or OAuth URL to the renderer. The installed offline preview, provider/daemon gates and public installer remain unchanged. Hosted signed-out Codex bootstrap passed on `ae6c371`; Settings packaging and real-account sign-in/restart are separate acceptance steps.
+
 ## Windows Codex account-only preflight (#122)
 
 Implemented a native Win64 development harness that verifies the exact OpenAI Codex 0.172.0 executable, isolates the profile environment and exercises signed-out account discovery/restart without invoking a turn. Browser login responses are validated against official HTTPS domains and an explicit local callback. The hosted Windows acceptance run is still required; no installer and no live account were used.

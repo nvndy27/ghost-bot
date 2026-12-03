@@ -229,9 +229,16 @@ export const AppInfoResponseSchema = z.object({
   terminalPreviewAvailable: z.boolean().optional(),
   projectRegistryAvailable: z.boolean().optional(),
   windowsOfflinePreview: z.boolean().optional(),
+  windowsCodexAccountReview: z.boolean().optional(),
   systemTerminalAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })
+
+export type WindowsCodexAccountAction = 'status' | 'sign-in' | 'cancel'
+export const WindowsCodexAccountStateSchema = z.strictObject({
+  state: z.enum(['signed-out', 'awaiting-browser', 'chatgpt', 'unsupported-account', 'cancelled', 'unavailable']),
+})
+export type WindowsCodexAccountState = z.infer<typeof WindowsCodexAccountStateSchema>
 
 export type AppInfoResponse = z.infer<typeof AppInfoResponseSchema>
 
@@ -2581,6 +2588,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   workspaceWindowMaximized(): Promise<boolean>
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
+  windowsCodexAccountReview(action: WindowsCodexAccountAction): Promise<WindowsCodexAccountState>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
   listBots(): Promise<BotsListResponse>

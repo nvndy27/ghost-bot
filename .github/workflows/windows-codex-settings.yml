@@ -1,0 +1,42 @@
+name: Windows Codex Settings review
+on:
+  pull_request:
+    branches: [feat/122-windows-codex-auth, main]
+    paths:
+      - '.github/workflows/windows-codex-settings.yml'
+      - 'apps/desktop/electron/**'
+      - 'apps/desktop/src/components/WindowsCodexAccountReview.tsx'
+      - 'apps/desktop/src/components/SettingsAccountsSection.tsx'
+      - 'packages/shared-types/ipc.ts'
+      - 'scripts/verify-windows-codex-settings.mjs'
+permissions:
+  contents: read
+jobs:
+  packaged-account-review:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/windows-codex-auth.test.ts
+      - run: pnpm --filter @ghost-bot/desktop typecheck
+      - name: Build packaged Windows app for CI only
+        run: pnpm --filter @ghost-bot/desktop build:portable
+      - name: Stage unpacked package and pinned official executable
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          pnpm exec electron-builder --win dir --x64 --config electron-builder.windows.yml --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Windows build failed' }
+          $dir = 'release/v02-windows-preview/win-unpacked/resources/windows-codex'
+          New-Item -Path $dir -ItemType Directory -Force | Out-Null
+          Invoke-WebRequest 'https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-x86_64-pc-windows-msvc.exe' -OutFile "$dir/codex.exe"
+      - name: Test packaged account review without opening a browser
+        run: node scripts/verify-windows-codex-settings.mjs apps/desktop/release/v02-windows-preview/win-unpacked/GhostBot.exe
