@@ -45,3 +45,23 @@ jobs:
           $setups = @(Get-ChildItem 'apps/desktop/release/v02-windows-codex-review' -File -Filter '*-x64-Setup.exe')
           if ($setups.Count -ne 1) { throw 'Expected one x64 review installer' }
           ./scripts/verify-windows-codex-review-install.ps1 -Installer $setups[0].FullName
+      - name: Write checksum for the tested review setup
+        shell: pwsh
+        run: |
+          $folder = 'apps/desktop/release/v02-windows-codex-review'
+          $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
+          if ($setups.Count -ne 1) { throw 'Expected one Windows x64 review installer' }
+          if ((Get-AuthenticodeSignature -LiteralPath $setups[0].FullName).Status -ne 'NotSigned') { throw 'Unexpected review installer signature state' }
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $setups[0].FullName).Hash.ToLowerInvariant()
+          "$digest  $($setups[0].Name)" | Set-Content -LiteralPath (Join-Path $folder 'SHA256SUMS.txt') -Encoding ascii
+      - name: Share this tested review installer for two days (no release)
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.pull_request.number == 126 && github.event.before == '26acae18e12775c82a661f39222dc71352d0e536'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ghost-bot-windows-x64-codex-review
+          path: |
+            apps/desktop/release/v02-windows-codex-review/*-x64-Setup.exe
+            apps/desktop/release/v02-windows-codex-review/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
