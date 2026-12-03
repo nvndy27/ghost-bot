@@ -220,6 +220,7 @@ export const AppInfoResponseSchema = z.object({
   platform: z.string().min(1),
   arch: z.string().min(1),
   terminalPreviewAvailable: z.boolean().optional(),
+  systemTerminalAvailable: z.boolean().optional(),
   sandboxed: z.boolean(),
 })
 

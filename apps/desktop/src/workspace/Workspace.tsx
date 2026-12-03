@@ -1,6 +1,6 @@
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, TerminalSquare } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, ShieldCheck, TerminalSquare } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -29,6 +29,9 @@ type Tab = typeof tabs[number]
 const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
 }
+const directoryLabel = {
+  available: 'Connected', changed: 'Folder identity changed', missing: 'Folder not found', unavailable: 'Folder unavailable',
+} as const
 const workspaceSelection = 'ghost-workspace-selection-v1'
 
 function getStored(key: string, fixture = true) {
@@ -125,6 +128,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   onTerminalSessionsChange?: (sessions: TerminalSession[]) => void
 }) {
   const [projects, setProjects] = useState<ProjectEntry[]>()
+  const [registryError, setRegistryError] = useState(false)
   const [projectId, setProjectId] = useState<string | null>(null)
   const [inventory, setInventory] = useState<{ projectId: string; value?: WorktreeInventory }>()
   const [bots, setBots] = useState<BotRecord[]>([])
@@ -134,11 +138,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState<Tab>('Terminal')
   const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
+  const [systemTerminalAvailable, setSystemTerminalAvailable] = useState(false)
   useEffect(() => {
-    if (fixture || !bridge.openTerminalPreview) return
+    if (fixture) return
     let active = true
     void bridge.getAppInfo().then(info => {
-      if (active) setTerminalPreviewAvailable(info.terminalPreviewAvailable === true)
+      if (!active) return
+      setTerminalPreviewAvailable(info.terminalPreviewAvailable === true)
+      setSystemTerminalAvailable(info.systemTerminalAvailable === true)
     }).catch(() => {})
     return () => { active = false }
   }, [bridge, fixture])
@@ -192,10 +199,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     return () => { active = false }
   }, [bridge, visible])
 
-  const linkedBot = (project ? bots.find(b => b.workspacePath === project.path) : undefined)
-    ?? bots.find(b => Boolean(b.workspacePath))
-    ?? bots[0]
-    ?? null
+  const linkedBot = project ? bots.find(bot => bot.workspacePath === project.path) : undefined
 
   const trusted = project?.trust === 'remembered' || project?.trust === 'session'
 
@@ -209,11 +213,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       try {
         const result = await bridge.listProjects()
         if (!active || version !== request) return
+        setRegistryError(false)
+        setMessage(message => message === 'Project registry unavailable.' ? '' : message)
         setProjects(result.projects)
         setProjectId(id => result.projects.some(item => item.projectId === id)
           ? id : result.selectedProjectId ?? result.projects[0]?.projectId ?? null)
       } catch {
-        if (active && version === request) setMessage('Project registry unavailable.')
+        if (active && version === request) {
+          setRegistryError(true)
+          setMessage('Project registry unavailable.')
+        }
       }
     }
     const update = () => { void refresh() }
@@ -304,8 +313,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setBusy(true)
     setMessage('')
     try { await operation() }
-    catch {
-      setMessage('Workspace action could not be completed. Check availability and trust.')
+    catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      if (message.includes('Select the original folder')) setMessage('Select the original folder to reconnect. If it moved, register the new folder.')
+      else if (message.includes('directory changed') || message.includes('is no longer current')) setMessage('The project folder changed. Reconnect it before opening a terminal.')
+      else if (message.includes('Ptyxis')) setMessage('Could not start Ptyxis. Check that the system terminal is installed and available.')
+      else setMessage('Workspace action could not be completed. Check availability and trust.')
       window.dispatchEvent(new Event(projectsChanged))
     } finally { busyRef.current = false; setBusy(false) }
   }
@@ -322,7 +335,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   function create(from?: string, edge?: Edge) {
-    if (!terminal || !target || !trusted || !restored || sessions.length >= maxPanes) return
+    if (!terminal || !target || !trusted || project?.availability !== 'available' || !restored || sessions.length >= maxPanes) return
     void run(async () => {
       const session = await terminal.create(target, { cols: 80, rows: 24 })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
@@ -363,29 +376,80 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setMaximize(undefined)
   }
 
-  const canCreate = Boolean(terminal && target && trusted && project?.availability === 'available' && restored && sessions.length < maxPanes && !busy)
+  const available = project?.availability === 'available'
+  const canCreate = Boolean(terminal && target && trusted && available && restored && sessions.length < maxPanes && !busy)
+  const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
+  const canOpenSystemTerminal = Boolean(available && systemTerminalAvailable && bridge.openProjectSystemTerminal && !fixture)
+  const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
+  const branch = projectInventory?.kind === 'git'
+    ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
+    : undefined
+  const openProjectSettings = () => openSettings('security')
+  const registerProject = () => void run(async () => {
+    const registration = await bridge.addProject()
+    if (!registration) return
+    await bridge.selectProject(registration.projectId)
+    setProjectId(registration.projectId)
+    setWorkspaceId(defaultWorkspace)
+    setMaximize(undefined)
+    setExpanded(true)
+    setTab('Terminal')
+    window.dispatchEvent(new Event(projectsChanged))
+  })
+  const repairProject = () => {
+    if (!project || !canRepair) return
+    void run(async () => {
+      if (!await bridge.repairProject?.(project.projectId)) return
+      setInventory({ projectId: project.projectId })
+      window.dispatchEvent(new Event(projectsChanged))
+      setMessage('Folder reconnected. Embedded terminal trust must be granted again separately.')
+    })
+  }
+  const openSystemTerminal = () => {
+    if (!project || !canOpenSystemTerminal) return
+    void run(async () => {
+      const opened = await bridge.openProjectSystemTerminal?.(project.projectId)
+      setMessage(opened
+        ? 'Opening the selected folder in a separate system terminal…'
+        : 'System terminal was not opened.')
+    })
+  }
+  const openPreview = () => void run(async () => {
+    const result = await bridge.openTerminalPreview?.()
+    if (result === 'started') setMessage('Opening the disposable Ghost Terminal preview…')
+    if (result === 'already-open') setMessage('The disposable Ghost Terminal preview is already open in a separate window.')
+  })
+  const registerTitle = registryError ? 'Project registry unavailable' : projects ? 'Open a local project' : 'Loading local projects…'
+  const registerDescription = registryError ? 'Retry loading your registered folders.' : projects
+    ? 'Register a folder to browse its worktrees, inspect Git history, and use local shells.'
+    : 'Checking your local project registry.'
+  const terminalTitle = !project ? registerTitle
+    : !available ? directoryLabel[project.availability]
+    : terminal ? 'No open terminals'
+    : canOpenSystemTerminal ? 'Open a shell in this folder' : 'Embedded terminal unavailable'
+  const terminalDescription = !project ? registerDescription
+    : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
+    : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
+    : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
+    : terminal && !trusted ? 'Authorize this folder for manual commands. This does not grant permission to Ghost Chat.'
+    : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
+    : canOpenSystemTerminal ? 'Commands run in a separate terminal window. Embedded panes and splits are not enabled in this build.'
+    : 'This build cannot start an embedded shell for your project.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
-      <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={() => void run(async () => {
-        const registration = await bridge.addProject()
-        if (registration) {
-          await bridge.selectProject(registration.projectId)
-          setProjectId(registration.projectId)
-          setWorkspaceId(defaultWorkspace)
-          window.dispatchEvent(new Event(projectsChanged))
-        }
-      })}><Plus size={16} /></button></header>
+      <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
+        <Plus size={16} /></button></header>
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
       <div className="wt-projects">
-        {projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.toLowerCase())).map(item => {
+        {visibleProjects?.map(item => {
           const active = item.projectId === projectId
           return <div className="wt-project" key={item.projectId}>
-            <button className="wt-project-row" aria-current={active ? 'true' : undefined}
+            <button className="wt-project-row" aria-current={active ? 'true' : undefined} aria-expanded={active ? expanded : undefined}
               aria-label={sidebarCollapsed ? item.name : undefined} title={sidebarCollapsed ? item.name : item.path}
               onClick={() => { if (active) setExpanded(value => !value); else { setExpanded(true); select(item.projectId) } }}>
               {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <Folder size={15} /><span>{item.name}<small>{trustLabel[item.trust]} · {item.availability}</small></span>
+              <Folder size={15} /><span>{item.name}<small>{directoryLabel[item.availability]}</small></span>
             </button>
             {active && expanded && projectInventory?.kind === 'git' && projectInventory.worktrees.map(entry =>
               <button className="wt-worktree" key={entry.worktreeId} title={entry.path}
@@ -396,14 +460,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   else setMessage('Register this worktree through the native project chooser first.')
                 }}>
                 <GitBranch size={15} /><span>{entry.kind === 'primary' ? 'Primary checkout' : 'Linked worktree'}
-                  <small>{entry.detached ? 'Detached HEAD' : entry.branch ?? entry.availability}{entry.locked ? ' · Locked' : ''}</small></span>
+                  <small>{entry.detached ? 'Detached HEAD' : entry.branch ?? 'Worktree'}{!entry.projectId ? ' · Not registered' : ''}{entry.locked ? ' · Locked' : ''}</small></span>
               </button>)}
             {active && expanded && projectInventory?.kind === 'non-git' && <small className="wt-project-note">Non-Git directory</small>}
-            {active && expanded && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
+            {active && expanded && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
           </div>
         })}
-        {!projects && <p>Loading projects…</p>}
+        {!projects && <p>{registryError ? 'Registry unavailable.' : 'Loading projects…'}</p>}
         {projects?.length === 0 && <p>No projects registered.</p>}
+        {Boolean(projects?.length) && !visibleProjects?.length && <p>No matching projects.</p>}
       </div>
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
@@ -413,6 +478,27 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         {fixture && <small>Developer fixture</small>}{!fixture && terminal && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
+      <header className="wt-project-bar">
+        <div className="wt-project-icon"><TerminalSquare size={19} aria-hidden="true" /></div>
+        <div className="wt-project-heading">
+          <span className="wt-eyebrow">Ghost Terminal</span>
+          <div className="wt-project-heading-line">
+            <h1>{project?.name ?? 'Local workspace'}</h1>
+            {branch && <span className="wt-branch"><GitBranch size={13} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}</span>}
+          </div>
+          {project && <p title={project.path}>{project.path}</p>}
+        </div>
+        <div className="wt-project-actions">
+          {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
+          {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
+          {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal} title="Open a separate window in your system terminal">
+            <ArrowUpRight size={15} aria-hidden="true" /> System Terminal
+          </button>}
+          {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+            <Plus size={14} aria-hidden="true" /> New terminal
+          </button>}
+        </div>
+      </header>
       <div className="wt-workbar">
         <div className="wt-workspaces" aria-label="Workspaces">
           {project && [{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
@@ -432,43 +518,46 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         >
           <Files size={15} aria-hidden="true" />
         </button>
-        {terminal && <button className="wt-icon" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
-          <TerminalSquare size={16} /><Plus size={11} />
+      </div>
+      <div className="wt-tabs">
+        <nav className="wt-tab-list" role="tablist" aria-label="Workspace panels" onKeyDown={event => {
+          const index = tabs.indexOf(tab)
+          const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1]
+            : event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length]
+            : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : null
+          if (next) { event.preventDefault(); setTab(next); document.getElementById('wt-tab-' + next)?.focus() }
+        }}>
+          {tabs.map(item => <button key={item} id={'wt-tab-' + item} role="tab" aria-selected={item === tab}
+            aria-controls="wt-active-panel" tabIndex={item === tab ? 0 : -1} onClick={() => setTab(item)}>{item}</button>)}
+        </nav>
+        {project && <button className="wt-trust" onClick={openProjectSettings} title="Manage manual terminal trust">
+          <ShieldCheck size={14} aria-hidden="true" /> {project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}
         </button>}
       </div>
-      <nav className="wt-tabs" role="tablist" aria-label="Workspace panels" onKeyDown={event => {
-        const index = tabs.indexOf(tab)
-        const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1]
-          : event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length]
-          : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : null
-        if (next) { event.preventDefault(); setTab(next); document.getElementById('wt-tab-' + next)?.focus() }
-      }}>
-        {tabs.map(item => <button key={item} id={'wt-tab-' + item} role="tab" aria-selected={item === tab}
-          aria-controls="wt-active-panel" tabIndex={item === tab ? 0 : -1} onClick={() => setTab(item)}>{item}</button>)}
-        {project && <button className="wt-trust" onClick={() => openSettings('security')}>{trustLabel[project.trust]}</button>}
-      </nav>
       {message && <div className="wt-notice" role="status">{message}</div>}
       <div id="wt-active-panel" className="wt-content wt-content--split" role="tabpanel" aria-labelledby={'wt-tab-' + tab}>
         <div className="wt-content-primary">
           <div className="wt-viewport" ref={area} hidden={tab !== 'Terminal'}>
           {!tree && <div className="wt-empty">
-            <TerminalSquare size={24} />
-            <h2>{project ? 'No open terminals' : 'Select a project'}</h2>
-            <p>{!project ? 'Register a local directory to view its worktrees and Workspace details.'
-              : terminal ? (trusted ? 'Open a terminal in this workspace.' : 'Authorize this workspace before opening a terminal.')
-                : 'Project shell requires an approved Fedora native terminal review build.'}</p>
-            {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && (
-              <button type="button" disabled={busy} onClick={() => void run(async () => {
-                const result = await bridge.openTerminalPreview?.()
-                if (result === 'started') setMessage('Opening the disposable Ghost Terminal preview…')
-                if (result === 'already-open') setMessage('The disposable Ghost Terminal preview is already open.')
-              })}>
-                Open disposable terminal preview
-              </button>
-            )}
-            {terminal && project && (trusted
-              ? <button disabled={!canCreate} onClick={() => create()}>New terminal</button>
-              : <button disabled={!target || busy} onClick={() => openSettings('security')}>Review workspace trust</button>)}
+            <div className="wt-empty-card">
+              <div className="wt-empty-icon" data-warning={Boolean(project && !available)}>
+                {project && !available ? <AlertCircle size={25} aria-hidden="true" /> : <TerminalSquare size={25} aria-hidden="true" />}
+              </div>
+              <h2>{terminalTitle}</h2>
+              <p>{terminalDescription}</p>
+              <div className="wt-empty-actions">
+                {!project && registryError
+                  ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
+                  : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
+                  : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
+                  : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openProjectSettings}>Review workspace trust</button>
+                  : terminal && canCreate ? <button className="wt-action wt-action-primary" onClick={() => create()}>Start embedded shell</button>
+                  : canOpenSystemTerminal ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open System Terminal</button> : null}
+                {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview &&
+                  <button type="button" className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>}
+              </div>
+              {!terminal && terminalPreviewAvailable && <small>Preview opens separately with a test folder, not your project files.</small>}
+            </div>
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
@@ -492,10 +581,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>}
         </div>
         {tab !== 'Terminal' && <section className="wt-panel">
-          <h2>{tab}</h2>
+          <div className="wt-panel-heading">
+            <span className="wt-eyebrow">Workspace</span>
+            <h2>{tab === 'Agents' ? 'Installed runtimes' : tab === 'Changes' ? 'Git changes & history' : tab}</h2>
+            <p>{tab === 'Changes' ? 'Inspect the selected worktree without modifying the repository.'
+              : tab === 'Agents' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
+              : tab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
+              : 'Review the registered directory and its manual shell trust.'}</p>
+          </div>
           {tab === 'Overview' && (project ? <>
             <dl><dt>Project</dt><dd>{project.name}</dd><dt>Directory</dt><dd>{project.path}</dd>
-              <dt>Availability</dt><dd>{project.availability}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
+              <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
             <button disabled={busy} onClick={() => openSettings('security')}>Manage trust</button>
             <button disabled={busy || sessions.some(session => session.target.projectId === project.projectId)} onClick={() => {
               if (!window.confirm('Remove the project registration? Files will stay on disk.')) return
@@ -507,10 +603,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             }}>Remove registration</button>
           </> : <p>Select a registered project.</p>)}
           {tab === 'Changes' && (
-            target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
+            available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
-              linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined} />
-            : <p>Select an available Git worktree.</p>
+              linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
+              openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy} />
+            : <p role="status">{project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
+              : projectInventory?.kind === 'non-git' ? 'This folder is not a Git worktree.'
+              : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
+              : 'Select an available Git worktree.'}</p>
           )}
           {tab === 'Output' && (
             linkedBot ? (
@@ -521,7 +621,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 isMockMode={false}
               />
             ) : (
-              <p>Link a bot workspace to inspect run, tool, and build/test execution output.</p>
+              <p>No linked bot for this folder. Set a Ghost Chat bot’s workspace to this directory to see its run output here.</p>
             )
           )}
           {tab === 'Agents' && <AgentsPanel bridge={bridge} />}
@@ -538,17 +638,19 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               onPointerDown={(event) => {
                 event.preventDefault()
                 const startX = event.clientX
-                const startWidth = filesPanelWidth
+                const startWidth = event.currentTarget.nextElementSibling?.getBoundingClientRect().width ?? filesPanelWidth
                 const onMove = (ev: globalThis.PointerEvent) => {
                   const delta = startX - ev.clientX
                   setFilesPanelWidth(Math.min(720, Math.max(240, startWidth + delta)))
                 }
-                const onUp = () => {
-                  window.removeEventListener('pointermove', onMove)
-                  window.removeEventListener('pointerup', onUp)
+                event.currentTarget.setPointerCapture(event.pointerId)
+                const target = event.currentTarget
+                const onEnd = () => {
+                  target.removeEventListener('pointermove', onMove)
+                  target.removeEventListener('lostpointercapture', onEnd)
                 }
-                window.addEventListener('pointermove', onMove)
-                window.addEventListener('pointerup', onUp)
+                target.addEventListener('pointermove', onMove)
+                target.addEventListener('lostpointercapture', onEnd)
               }}
               onKeyDown={(event) => {
                 if (event.key === 'ArrowLeft') {

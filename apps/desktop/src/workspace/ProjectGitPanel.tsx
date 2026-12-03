@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { GitCommitHorizontal, GitPullRequest, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, GitBranch, GitCommitHorizontal, GitPullRequest, RefreshCw } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 
 type GitResult = Awaited<ReturnType<GhostBotBridge['inspectProjectGit']>>
@@ -9,6 +9,8 @@ type Props = {
   projectId: string
   worktreeId: string
   linkedChanges?: ReactNode
+  openSystemTerminal?: () => void
+  busy?: boolean
 }
 
 function labelForTime(raw: string) {
@@ -16,7 +18,7 @@ function labelForTime(raw: string) {
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
 }
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -67,15 +69,16 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges }
     {!listing && <p role="status">Inspecting selected worktree…</p>}
     {listing?.kind === 'unavailable' && <p role="status">Git inspection is unavailable for this worktree.</p>}
     {listing?.kind === 'status' && mode === 'changes' && <>
-      <p className="wt-git-branch">{listing.branch ?? 'Detached HEAD'}</p>
+      <p className="wt-git-branch"><GitBranch size={15} aria-hidden="true" /> {listing.branch ?? 'Detached HEAD'}</p>
       <dl className="wt-git-counts">
-        <dt>Staged</dt><dd>{listing.staged}</dd>
-        <dt>Unstaged</dt><dd>{listing.unstaged}</dd>
-        <dt>Untracked</dt><dd>{listing.untracked}</dd>
+        <div><dt>Staged</dt><dd>{listing.staged}</dd></div>
+        <div><dt>Unstaged</dt><dd>{listing.unstaged}</dd></div>
+        <div><dt>Untracked</dt><dd>{listing.untracked}</dd></div>
       </dl>
+      {!listing.staged && !listing.unstaged && !listing.untracked && !listing.truncated && <p>Working tree is clean.</p>}
       {listing.truncated && <p>Git status is truncated.</p>}
     </>}
-    {mode === 'changes' && linkedChanges}
+    {mode === 'changes' && listing?.kind === 'status' && linkedChanges}
     {listing?.kind === 'history' && mode === 'history' && <>
       <div className="wt-git-summary">
         <strong>{listing.branch ?? 'Detached HEAD'}</strong>
@@ -114,7 +117,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges }
     </>}
     <div className="wt-git-publish">
       <GitPullRequest size={16} aria-hidden="true" />
-      <p><strong>Commit &amp; push</strong><br /><span>Git inspection is read-only. Publishing from this panel is not enabled.</span></p>
+      <p><strong>Commit &amp; push</strong><br /><span>This view is read-only. Run Git commands in a terminal to commit or push.</span></p>
+      {openSystemTerminal && <button className="wt-action" type="button" disabled={busy} onClick={openSystemTerminal}>
+        <ArrowUpRight size={14} aria-hidden="true" /> System Terminal
+      </button>}
     </div>
   </section>
 }

@@ -59,6 +59,15 @@ export async function handleProjectRequest(
       case '/project-registry/git/cancel':
         respond(registry.cancelInspection(await input(GitInspection)))
         return true
+      case '/project-registry/system-terminal/challenge':
+        respond(await registry.beginSystemTerminal((await input(ProjectKey)).projectId, signal))
+        return true
+      case '/project-registry/system-terminal/consume':
+        respond(await registry.consumeSystemTerminal((await input(challenge)).id, signal))
+        return true
+      case '/project-registry/system-terminal/cancel':
+        registry.cancelSystemTerminal((await input(challenge)).id)
+        break
       case '/project-registry/trust/challenge':
         respond(await registry.beginConsent(await input(ProjectTarget), signal))
         return true

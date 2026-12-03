@@ -5,7 +5,7 @@ import { readTerminalPreferences, writeTerminalPreferences, type TerminalPrefere
 export const projectsChanged = 'ghost-workspace-projects-changed'
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
   untrusted: 'Untrusted', session: 'Trusted for this session', remembered: 'Remembered trust',
-  revoked: 'Trust revoked', invalidated: 'Directory identity changed', unavailable: 'Unavailable',
+  revoked: 'Trust revoked', invalidated: 'Trust needs review', unavailable: 'Unavailable',
   'revalidation-required': 'Reauthorization required',
 }
 
@@ -44,10 +44,12 @@ export function TrustedWorkspacesSettings() {
     {!bridge && <p>Workspace registry unavailable.</p>}
     {bridge && state && <p role="status">{state}</p>}
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
-      <div><strong>{project.name}</strong><small>{project.path}</small><small>{trustLabel[project.trust]} · {project.availability}</small></div>
-      {['session', 'remembered', 'invalidated', 'revalidation-required'].includes(project.trust)
-        ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Revoke trust</button>
-        : <button disabled={busy || project.availability === 'missing' || project.availability === 'unavailable'}
+      <div><strong>{project.name}</strong><small>{project.path}</small><small>{project.availability === 'changed' ? 'Directory identity changed' : trustLabel[project.trust]} · {project.availability}</small></div>
+      {project.availability === 'changed' && bridge?.repairProject
+        ? <button disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
+        : ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
+          ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Revoke trust</button>
+          : <button disabled={busy || project.availability !== 'available'}
           onClick={() => void change(async () => {
             const inventory = await bridge!.listProjectWorktrees(project.projectId)
             if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')

@@ -46,6 +46,7 @@ export interface ShellLaunchPolicy extends Match {
 export class ProjectRegistry {
   private readonly sessions = new Map<string, Match>()
   private readonly challenges = new Map<string, Ticket>()
+  private readonly systemChallenges = new Map<string, Ticket>()
   private readonly permits = new Map<string, Ticket>()
   private readonly inspections = new Map<string, AbortController>()
   private readonly active = new Set<AbortController>()
@@ -62,6 +63,7 @@ export class ProjectRegistry {
     this.stopped = true
     this.sessions.clear()
     this.challenges.clear()
+    this.systemChallenges.clear()
     this.permits.clear()
     for (const operation of this.active) operation.abort(stale())
   }
@@ -143,7 +145,7 @@ export class ProjectRegistry {
 
   private retire(projectId: string) {
     this.sessions.delete(projectId)
-    for (const tickets of [this.challenges, this.permits]) {
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -381,6 +383,42 @@ export class ProjectRegistry {
     tickets.delete(id)
     if (!ticket || ticket.expires <= this.now()) throw denied()
     return ticket
+  }
+
+  private async knownSystemDirectory(projectId: string, signal: AbortSignal) {
+    const row = this.byId(projectId)
+    const availability = await this.availability(row, signal)
+    signal.throwIfAborted()
+    this.requireGeneration(row.id, row.generation)
+    if (availability === 'changed') this.rotate(row, 'invalidated')
+    if (availability !== 'available') throw denied()
+    return row
+  }
+
+  beginSystemTerminal(projectId: string, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = await this.knownSystemDirectory(projectId, signal)
+      // This is not a native PTY permit or a remembered grant. No Git state is needed to open
+      // the selected directory in a separate human-operated system terminal.
+      return { id: this.issue(this.systemChallenges, { projectId, worktreeId: null, generation: row.generation }, 90_000),
+        path: row.path, name: row.name }
+    }, caller)
+  }
+
+  consumeSystemTerminal(id: string, caller?: AbortSignal) {
+    const ticket = this.take(this.systemChallenges, id)
+    return this.bounded(async signal => {
+      this.requireGeneration(ticket.projectId, ticket.generation)
+      const row = await this.knownSystemDirectory(ticket.projectId, signal)
+      this.requireGeneration(ticket.projectId, ticket.generation)
+      if (ticket.expires <= this.now()) throw denied()
+      const { path, device, inode, mount, birth } = row
+      return { path, device, inode, mount, birth }
+    }, caller)
+  }
+
+  cancelSystemTerminal(id: string) {
+    this.systemChallenges.delete(id)
   }
 
   beginConsent(input: ProjectTarget, caller?: AbortSignal) {
