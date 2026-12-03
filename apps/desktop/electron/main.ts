@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { parseWindowsDaemonReady } from './daemon-transport.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
@@ -254,6 +255,9 @@ let workspaceBrowser: WorkspaceBrowserController | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
+let daemonPort: number | undefined
+const windowsOfflinePreview = process.platform === 'win32'
+let windowsSmokeRoot: string | undefined
 let daemonToken = ''
 let quitting = false
 const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
@@ -262,6 +266,9 @@ const workspaceFixtureRequested = activityDemoRequested || process.argv.includes
 if ((cliFixtureRequested || workspaceFixtureRequested) &&
     (process.env.GHOST_BOT_DEV_URL || terminalFixtureEnabled() || (cliFixtureRequested && workspaceFixtureRequested))) {
   throw new Error('Fixture requires its own local window')
+}
+if (windowsOfflinePreview && (cliFixtureRequested || workspaceFixtureRequested || terminalFixtureEnabled())) {
+  throw new Error('Linux-only workspace fixtures are not supported in the Windows offline preview.')
 }
 const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
 const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
@@ -327,18 +334,19 @@ const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
 const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
 
 async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
-  const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
-  runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
-  await chmod(runtimeDir, 0o700)
-
+  if (!windowsOfflinePreview) {
+    const baseRuntime = process.env.XDG_RUNTIME_DIR || tmpdir()
+    runtimeDir = await mkdtemp(join(baseRuntime, 'ghost-v02-rt-'))
+    await chmod(runtimeDir, 0o700)
+    daemonSocketPath = join(runtimeDir, 'daemon.sock')
+  }
   daemonToken = randomBytes(32).toString('hex')
-  daemonSocketPath = join(runtimeDir, 'daemon.sock')
   const daemonEntry = app.isPackaged
     ? join(process.resourcesPath, 'daemon', 'daemon.mjs')
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
 
-  const runtimeMode = fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const runtimeMode = windowsOfflinePreview || fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
   const secretStoreMode =
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
@@ -351,7 +359,11 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
-      PATH: process.env.PATH,
+      ...(windowsOfflinePreview ? {
+        SystemRoot: process.env.SystemRoot,
+        TEMP: tmpdir(),
+        TMP: tmpdir(),
+      } : { PATH: process.env.PATH }),
       HOME: profile.home,
       XDG_CONFIG_HOME: profile.config,
       XDG_DATA_HOME: profile.data,
@@ -362,7 +374,9 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
       ELECTRON_RUN_AS_NODE: '1',
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
-      GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
+      ...(windowsOfflinePreview
+        ? { GHOST_BOT_DAEMON_PORT: '0' }
+        : { GHOST_BOT_DAEMON_SOCKET: daemonSocketPath }),
       GHOST_BOT_RUNTIME_MODE: runtimeMode,
       ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
       ...(runtimeMode === 'codex'
@@ -376,11 +390,12 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       ...(workspaceTerminalRoot ? { GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot } : {}),
       ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
-      ...(process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
+      ...(!windowsOfflinePreview && process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
         ? { GHOST_CU_ENABLE_TEST_FIXTURE: '1' }
         : {}),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
   })
   daemonChild = child
   // Only classified startup messages are relayed; drain legacy child diagnostics.
@@ -418,9 +433,15 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       const parsed = DaemonStartupNoticeSchema.safeParse(value)
       if (!parsed.success) return
       cleanup()
-      if (parsed.data.event === 'daemon.ready' && parsed.data.address === daemonSocketPath) resolveReady()
-      else if (parsed.data.event === 'daemon.failed') rejectReady(new Error(reasons[parsed.data.reason]))
-      else rejectReady(new Error('Daemon reported a different local socket.'))
+      if (parsed.data.event === 'daemon.failed') {
+        rejectReady(new Error(reasons[parsed.data.reason]))
+      } else if (windowsOfflinePreview && (daemonPort = parseWindowsDaemonReady(parsed.data.address))) {
+        resolveReady()
+      } else if (!windowsOfflinePreview && parsed.data.address === daemonSocketPath) {
+        resolveReady()
+      } else {
+        rejectReady(new Error('Daemon reported a different local endpoint.'))
+      }
     })
   })
 
@@ -476,16 +497,35 @@ async function stopDaemon(): Promise<void> {
   }
 }
 
+async function verifyWindowsDaemonFence() {
+  if (!windowsOfflinePreview || !daemonPort) return false
+  return await new Promise<boolean>((resolveFence) => {
+    const req = httpRequest({
+      hostname: '127.0.0.1', port: daemonPort, path: '/health', agent: false, timeout: 2000,
+    }, response => {
+      response.resume()
+      resolveFence(response.statusCode === 401)
+    })
+    req.on('error', () => resolveFence(false))
+    req.on('timeout', () => req.destroy())
+    req.end()
+  })
+}
+
 function queryDaemon<T>(
   path: string,
   schema: z.ZodType<T>,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; timeoutMs?: number },
 ): Promise<T> {
   return new Promise((resolveReq, rejectReq) => {
+    if (windowsOfflinePreview && !daemonPort) {
+      rejectReq(new Error('Windows offline daemon is not ready.'))
+      return
+    }
     const payload = options?.body !== undefined ? JSON.stringify(options.body) : undefined
     const req = httpRequest(
       {
-        socketPath: daemonSocketPath,
+        ...(windowsOfflinePreview ? { hostname: '127.0.0.1', port: daemonPort } : { socketPath: daemonSocketPath }),
         // Desktop RPCs are short local calls; do not hold keep-alive sockets across quit.
         agent: false,
         path,
@@ -541,7 +581,13 @@ function systemTerminalAvailable() {
 }
 
 function registerIpcHandlers(): void {
-  registerProjectHandlers({
+  if (windowsOfflinePreview) {
+    ipcMain.handle('ghost:project-registry:list', (event, params) => {
+      if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+      EmptyParamsSchema.parse(params)
+      return { selectedProjectId: null, projects: [] }
+    })
+  } else registerProjectHandlers({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
     window: () => mainWindow,
     authorized: event => !quitting && isAuthorizedSender(event),
@@ -683,6 +729,7 @@ function registerIpcHandlers(): void {
       platform: process.platform,
       arch: process.arch,
       sandboxed: true,
+      ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
@@ -2630,7 +2677,10 @@ if (isolatedTerminalProfile) {
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
   app.setPath('appData', isolatedTerminalProfile)
 }
-const developmentProfile = configureV02Profile()
+if (windowsOfflinePreview && process.env.GHOST_BOT_SMOKE_EXIT === '1') {
+  windowsSmokeRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-win-preview-smoke-'))
+}
+const developmentProfile = configureV02Profile(windowsSmokeRoot)
 const ownsDesktopProfile = app.requestSingleInstanceLock()
 if (!ownsDesktopProfile) app.quit()
 else app.on('second-instance', () => {
@@ -2724,10 +2774,22 @@ app.whenReady().then(async () => {
             const health = await window.ghostBot.getDaemonHealth();
             const providers = await window.ghostBot.listProviders();
             const rootText = document.getElementById('root')?.innerText ?? '';
-            return { info, health, providersCount: providers.length, hasRoot: rootText.length > 0 };
+            const windowsChecks = info.platform !== 'win32' || (
+              info.windowsOfflinePreview === true && info.projectRegistryAvailable === false &&
+              info.systemTerminalAvailable === false && info.terminalPreviewAvailable === false &&
+              health.runtimeMode === 'mock' && providers.length > 0 && providers.every(provider => provider.kind === 'mock') &&
+              !window.workspaceTerminal && !window.terminalFixture &&
+              typeof process === 'undefined' && typeof require === 'undefined' &&
+              rootText.includes('Windows offline preview') &&
+              (await window.ghostBot.listProjects()).projects.length === 0 &&
+              await window.ghostBot.addProject().then(() => false, () => true) &&
+              await window.ghostBot.getOpenClawStatus().then(() => false, () => true)
+            );
+            return { info, health, providersCount: providers.length, hasRoot: rootText.length > 0, windowsChecks };
           })()`)
-          .then((res: { info: { sandboxed: boolean }; health: { ok: boolean }; providersCount: number; hasRoot: boolean }) => {
-            if (!res.info.sandboxed || !res.health.ok || res.providersCount < 1 || !res.hasRoot || consoleErrors.length > 0) {
+          .then(async (res: { info: { sandboxed: boolean }; health: { ok: boolean }; providersCount: number; hasRoot: boolean; windowsChecks: boolean }) => {
+            if (!res.info.sandboxed || !res.health.ok || res.providersCount < 1 || !res.hasRoot || !res.windowsChecks ||
+                (windowsOfflinePreview && !await verifyWindowsDaemonFence()) || consoleErrors.length > 0) {
               console.error('Smoke verification failed:', JSON.stringify({ res, consoleErrors }))
               quitting = true
               void stopDaemon().finally(() => app.exit(1))

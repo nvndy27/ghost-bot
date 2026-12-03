@@ -23,6 +23,7 @@ export function DesktopShell() {
     catch { return false }
   })
 
+  const [windowsOfflinePreview, setWindowsOfflinePreview] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const [windowError, setWindowError] = useState('')
   const [terminalSessions, setTerminalSessions] = useState<TerminalSession[]>([])
@@ -44,6 +45,7 @@ export function DesktopShell() {
     if (!bridge) return
     let active = true
     const release = bridge.onWorkspaceWindowMaximized?.(setMaximized)
+    void bridge.getAppInfo().then(info => { if (active) setWindowsOfflinePreview(info.windowsOfflinePreview === true) }).catch(() => undefined)
     void bridge.workspaceWindowMaximized?.().then(value => { if (active) setMaximized(value) }).catch(() => undefined)
     return () => { active = false; release?.() }
   }, [bridge])
@@ -65,6 +67,7 @@ export function DesktopShell() {
 
   const windowControls = (
     <div className="wt-window" aria-label="Window controls">
+      {windowsOfflinePreview && <small title="Demo chat only. Live providers and project shells are unavailable.">Windows offline preview</small>}
       {windowError && <span role="status">{windowError}</span>}
       <button className="wt-icon" title="Minimize window" aria-label="Minimize window" onClick={() => windowAction('minimize')}><Minus size={15} /></button>
       <button className="wt-icon" title={maximized ? 'Restore window' : 'Maximize window'}
@@ -142,7 +145,7 @@ export function DesktopShell() {
         />
       </div>
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'}
-        onTerminalSessionsChange={setTerminalSessions}
+        onTerminalSessionsChange={setTerminalSessions} windowsOfflinePreview={windowsOfflinePreview}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} />
     </div>

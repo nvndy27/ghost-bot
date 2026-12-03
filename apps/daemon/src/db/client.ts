@@ -41,7 +41,7 @@ async function assertSafeDirectory(dirPath: string): Promise<void> {
       statusCode: 500,
     })
   }
-  await chmod(dirPath, 0o700)
+  if (process.platform !== 'win32') await chmod(dirPath, 0o700)
 }
 
 async function assertSafeRegularFileIfExists(filePath: string): Promise<void> {
@@ -57,7 +57,7 @@ async function assertSafeRegularFileIfExists(filePath: string): Promise<void> {
       statusCode: 500,
     })
   }
-  await chmod(filePath, 0o600)
+  if (process.platform !== 'win32') await chmod(filePath, 0o600)
 }
 
 export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHandle> {

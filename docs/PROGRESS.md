@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #96 — Windows x64 offline preview lane
+
+**Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS_OFFLINE_PREVIEW.md) for evidence and limits.
+
 ## Issue #87 — In-app Browser in Ghost Terminal
 
 **Tested** on provisional base `a9c728b`. The Browser tab in Ghost Terminal and Chat’s Browser inspector host the same app-window session. Only a visible surface owns the embedded viewport. Switch tabs or modes without another browser login, keep terminal panes running, and hide the native view while a modal is open. Public hostname shorthand defaults to HTTPS; supported loopback shorthand defaults to HTTP. Existing Browser proxy, scope, request policies and renderer sandbox are unchanged.

@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #96 — Windows offline preview
+
+Validate the NSIS artifact via the manual CI target `windows-preview`. Compare checksums before later testing on a trusted Windows x64 machine. The preview cannot substitute for signed-production packaging or Windows provider/Terminal engineering.
+
 ## Issue #87 — Browser release verification
 
 Integrate on the accepted v0.2 base and repeat the safe Browser checks against the exact distribution build. After building development sources, run `node scripts/verify-terminal-browser.mjs` on an isolated Linux Wayland display. Set `GHOST_BROWSER_PUBLIC_SMOKE=1` to include the live public HTTPS check.

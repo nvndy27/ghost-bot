@@ -456,12 +456,12 @@ export class GhostBotDaemon {
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
-    this.projectRegistry = new ProjectRegistry(dbHandle)
-    if (this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
+    this.projectRegistry = process.platform === 'linux' ? new ProjectRegistry(dbHandle) : null
+    if (this.projectRegistry && this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
         this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
       this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
     }
-    if (this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
+    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
         !this.options.terminalFixtureRoot && !this.options.cliFixture && !this.options.activityDemo) {
       this.workspaceTerminal = new TerminalFixtureAuthority(
         this.options.workspaceTerminal.root, this.projectRegistry, this.options.workspaceTerminal.shells,
@@ -489,7 +489,7 @@ export class GhostBotDaemon {
     )
     this.workspaceOutputService = new WorkspaceOutputService(dbHandle)
     this.providerSecretStore = this.options.secretStore ?? createDefaultSecretStore()
-    this.registerPersistentProviderAdapters()
+    if (process.platform !== 'win32') this.registerPersistentProviderAdapters()
     this.runOrchestrator.setOnRunTerminated((runId, reason) => {
       void this.computerUseService?.revokeByRunId(runId, reason).catch(() => {})
       void this.terminalService?.revokeByRunId(runId, reason).catch(() => {})
@@ -1209,6 +1209,10 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (process.platform === 'win32' &&
+          /^\/(?:antigravity|codex|openclaw|ollama|claude|gemini|kimi|lmstudio|llamacpp|openrouter|project-registry|workspace-terminal|terminal-fixture|terminal|computer-use|workspace|mcp|skills)(?:\/|$)/.test(url.pathname)) {
+        throw new DaemonError('WINDOWS_PREVIEW_UNAVAILABLE', 'This capability is unavailable in the Windows offline preview.', { statusCode: 404 })
+      }
       if (this.options.cliFixture && url.pathname !== '/health') {
         if (!this.cliFixture || req.method !== 'POST' || !url.pathname.startsWith('/cli-fixture/')) {
           throw new DaemonError('CLI_FIXTURE_DENIED', 'Endpoint unavailable in the CLI fixture profile.', { statusCode: 404 })

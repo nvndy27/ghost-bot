@@ -2234,7 +2234,7 @@ export function App({
             onCreateTeam={(projectId) =>
               setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
             }
-            onAddProject={hasBridge ? () => void handleAddProject() : undefined}
+            onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined}
             onRenameProject={handleRenameProject}
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -2371,7 +2371,7 @@ export function App({
               onCreateTeam={(projectId) =>
                 setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
               }
-              onAddProject={hasBridge ? () => void handleAddProject() : undefined}
+              onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
