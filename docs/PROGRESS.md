@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #72 — refresh installed terminal acceptance
+
+**Tested (negative lane); Blocked (installed PTY).** On provisional stack base `70e1ac7` (#115), ported the installed test from the older #77 checkpoint to the current one-click consent, split layout, and shell picker. The exact installed Fedora RPM starts with no native or fixture bridge in a fresh normal-launch test profile; the positive installed lane returns exit code 2 without independent approval. No runtime code, approval, installed package or user profile was changed.
+
 ## Issue #68 — Ghost Terminal Git actions
 
 **Tested**. The Fedora disposable Electron flow verified native cancellation, stage and unstage of a named file, exact commit content and history, a protected main-branch push button, and unchanged neighboring worktree. The Git transport suite verified a real write to a disposable bare repository, refusal of a negotiation-time remote race, unsupported upstream/config rejection, and an anonymous, read-only GitHub HTTPS probe. A read-only eligibility check also succeeded on the large maintainer checkout after excluding generated artifacts. No real checkout mutation or authenticated GitHub write was performed. See [Git actions](V02_GIT_ACTIONS.md) for scope and remaining platform/credential limits.

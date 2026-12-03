@@ -1,5 +1,9 @@
 ## Windows x64 offline preview (#96)
 
+## Installed terminal verification (#72)
+
+The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed-verification-entry-points) detects the missing independent RPM approval. An offline review pass would not prove embedded terminals in the normal profile.
+
 ## v0.2 release-candidate scope
 
 - **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).

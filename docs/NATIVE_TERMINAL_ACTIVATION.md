@@ -17,6 +17,17 @@ The independent review must bind the exact release source and RPM to Electron, t
 
 Run `./scripts/v02-platform terminal-native-verify --workspace-admission` on the source checkpoint. It checks the production admission shape in a disposable review harness, including shell identity, sealed Bash and Fish, the correct working directory, stale/revoked permit denial, helper digest mismatch and owned cleanup. It does not supply the system approval record. Verify the installed candidate via the normal Workspace route with physical GNOME Wayland input, the two shell profiles, ordinary commands, splits, nested pane resizing, IME, paste, and cleanup. R6-26 and R6-16 require their own records. To roll back the activation, close Ghost Bot, verify its owned scopes are clear, retire the system approval and restart. Project and file grants remain in the local database.
 
+## Installed verification entry points
+
+From the repository on the Fedora Wayland desktop, run:
+
+```sh
+node scripts/verify-installed-embedded-terminal.mjs --normal-check
+node scripts/verify-installed-embedded-terminal.mjs
+```
+
+The first command launches the installed RPM with a fresh offline test profile and verifies that normal startup does not expose a native or fixture shell bridge. The second requires the independently approved system RPM, returns exit code 2 if the installation or approval is missing, and never substitutes a source checkout or a fixture. After approval, it uses the installed app's isolated review profile to register temporary primary and linked checkouts and exercises native consent decisions, Bash/Fish, Backspace, both splits, keyboard divider resizing, mode switching, and owned-scope cleanup. Playwright automates dialog decisions and keystrokes. It is not evidence of physical input or normal-profile embedded shell support.
+
 ## Scoped AI Full Access
 
 This is a separate authorization and launch boundary. Direct Sign in with ChatGPT remains tool-free. The supported Codex subscription contract uses the daemon's own OAuth access token with the official Responses provider override, a per-account child environment, renewal by replacing the child, and thread resume. The existing Codex-native account and usage RPCs are a separate qualified integration.
