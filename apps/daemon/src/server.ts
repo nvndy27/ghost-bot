@@ -337,9 +337,10 @@ export class GhostBotDaemon {
             )
           }
         }
-        await unlink(lockPath).catch(() => undefined)
+        if (attempt === 0) await unlink(lockPath).catch(() => undefined)
       }
     }
+    throw new DaemonError('DAEMON_ALREADY_RUNNING', 'Could not acquire the Ghost Bot profile lock.', { statusCode: 409 })
   }
 
   async start(): Promise<{ address: string }> {
@@ -1165,7 +1166,10 @@ export class GhostBotDaemon {
     if (this.server) {
       const srv = this.server
       this.server = null
-      await new Promise<void>((resolve) => srv.close(() => resolve()))
+      await new Promise<void>(resolve => {
+        srv.close(() => resolve())
+        srv.closeIdleConnections()
+      })
     }
     this.botRepo = null
     this.settingsRepo = null
