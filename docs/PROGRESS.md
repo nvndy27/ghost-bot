@@ -577,3 +577,8 @@ The obsolete Alpha Browser E2E used the retired `workspace-tab-browser` navigati
 The hosted Ubuntu 22.04 CI for `7fdeb63` failed compiling the Linux launcher because its headers lack `MFD_EXEC` and `F_SEAL_EXEC`. The source now supplies the stable [memfd](https://github.com/torvalds/linux/blob/master/include/uapi/linux/memfd.h) and [seal](https://github.com/torvalds/linux/blob/master/include/uapi/linux/fcntl.h) numbers only when the headers do not define them; the kernel still has to accept both and the launcher still fails closed otherwise. Verified compilation with an older-header shim. This is a build fix, not a new activation path.
 
 The UI audit reproduced the Chat context Browser address field collapsing at 960×640 and an explicit Chat-to-Terminal handoff retaining an unrelated selected project. The Browser toolbar now preserves a useful address field in both workspaces, and handoff selects the requested registered project before opening Terminal. Isolated Wayland Electron covered both light/dark, the linked project and editor, and Browser input at minimum window size. Focused lint/typecheck/build passed; no live inference.
+
+### Windows x64 Codex text pilot (#122) — In Progress
+
+- Signed-out and native-dialog cancellation passed in [packaged Windows Settings CI](https://github.com/nvndy27/ghost-bot/actions/runs/47142665237) for draft #124 at `bf272344e6c0e7dc99274758a16b33f58f31cf8c`. No installer was published.
+- A new signed-out loopback fixture tests the tool inventory and user-text envelope with an empty environment. Local diagnostic passed on Linux Codex `0.172.0-alpha.2`; Windows CI must independently test the pinned `0.172.0` x64 executable. The fixture cannot log in, return a model response, or exercise an app user account.

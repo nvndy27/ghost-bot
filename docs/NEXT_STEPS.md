@@ -210,3 +210,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#91:** repeat the browser keyword/homepage flow on the packaged candidate before claiming release acceptance. Do not treat a successful homepage load as proof of media playback or signed-in access.
 
 - **#93 compatibility:** repeat the safe public-site and local-preview checks on the packaged candidate. Do not claim full Chrome parity or authenticated/video/download support without testing each flow separately.
+
+- **Windows Codex pilot (#122):** verify the zero-tool fixture on the exact Windows x64 pinned binary. If it passes, reuse the proven text restrictions in a gated app route, add negative tests and obtain independent review before any live testing. Test real sign-in, one user-authorized text response, cancellation, and account retention after restart before calling a Windows package usable.
