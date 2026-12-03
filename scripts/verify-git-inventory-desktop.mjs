@@ -27,6 +27,7 @@ try {
   const button = name => page.getByRole('button', { name, exact: true })
   await button('Ghost Terminal').click()
   await button('Register project').first().click()
+  await page.locator('.wt-project-worktrees summary').click()
   await page.getByText('Showing a limited worktree list', { exact: true }).waitFor().catch(async error => { console.error((await page.locator('.wt-sidebar, .wt-notice').allTextContents()).join(' ').slice(0, 1200))
     console.error(await page.evaluate(async () => {
       try {

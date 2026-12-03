@@ -60,7 +60,7 @@ try {
   const info = await page.evaluate(() => window.ghostBot.getAppInfo())
   assert.equal(info.systemTerminalAvailable, true)
   assert.equal(await page.evaluate(() => typeof window.workspaceTerminal), 'undefined')
-  await page.getByRole('button', { name: 'System Terminal', exact: true }).first().waitFor()
+  await page.getByRole('button', { name: 'Open external terminal', exact: true }).waitFor()
   const before = await page.evaluate(async () => (await window.ghostBot.listProjects()).selectedProjectId)
   assert.ok(before)
   await rename(checkout, join(root, 'old-checkout'))
@@ -70,9 +70,9 @@ try {
   if (process.env.GHOST_TERMINAL_UX_SCREENSHOT) {
     await page.screenshot({ path: process.env.GHOST_TERMINAL_UX_SCREENSHOT + '-reconnect.png' })
   }
-  assert.equal(await page.getByRole('button', { name: 'Open System Terminal', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Open external terminal', exact: true }).count(), 0)
   await page.getByRole('button', { name: 'Reconnect this folder', exact: true }).click()
-  await page.getByRole('button', { name: 'Open System Terminal', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Open external terminal', exact: true }).waitFor()
   if (process.env.GHOST_TERMINAL_UX_SCREENSHOT) {
     await page.screenshot({ path: process.env.GHOST_TERMINAL_UX_SCREENSHOT + '-ready.png' })
   }
@@ -81,14 +81,14 @@ try {
   assert.equal(repaired.projects[0].availability, 'available')
   assert.equal(repaired.projects[0].trust, 'invalidated')
 
-  await page.getByRole('button', { name: 'Open System Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Open external terminal', exact: true }).click()
   await setTimeout(400)
   assert.equal(await app.evaluate(() => globalThis.ghostSystemLaunch), undefined)
   await app.evaluate(({ BrowserWindow }) => {
     globalThis.ghostAllowTerminal = true
     BrowserWindow.getAllWindows()[0].focus()
   })
-  await page.getByRole('button', { name: 'Open System Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Open external terminal', exact: true }).click()
   let cwd
   for (let i = 0; i < 45 && !cwd; i++) {
     cwd = await readFile(marker, 'utf8').then(s => s.trim()).catch(() => undefined)
