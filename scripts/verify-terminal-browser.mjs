@@ -135,6 +135,24 @@ try {
     await until(async () => (await view()).some(x => x.visible && x.url === 'https://example.com/'), 'Public HTTPS page was not shown')
     console.log('BROWSER_PUBLIC_PASSED: example.com opened over HTTPS through the same isolated proxy.')
   }
+  if (process.env.GHOST_BROWSER_SEARCH_SMOKE === '1') {
+    const addressInput = () => chrome('browser-url-input')
+    await addressInput().fill('Ghost Bot Browser search')
+    await addressInput().press('Enter')
+    await until(async () => (await view()).some(item => {
+      if (!item.visible || !item.url) return false
+      const url = new URL(item.url)
+      return url.hostname === 'www.google.com' && url.pathname === '/search' &&
+        url.searchParams.get('q') === 'Ghost Bot Browser search'
+    }), 'Google keyword navigation did not appear')
+    console.log('BROWSER_SEARCH_PASSED: Enter sent keywords to a Google search URL.')
+    await addressInput().fill('youtube')
+    await addressInput().press('Enter')
+    await tab().getByText(/YouTube/i).waitFor({ timeout: 20_000 })
+    await until(async () => (await view()).some(item => item.visible && new URL(item.url).hostname === 'www.youtube.com'),
+      'Official YouTube page was not shown')
+    console.log('BROWSER_YOUTUBE_PASSED: typing youtube opened a live YouTube page.')
+  }
   await browser().getByRole('button', { name: 'Close browser tab 1' }).click()
   await until(async () => (await view()).length === 0, 'Closing the last tab did not remove its view')
 } finally {
