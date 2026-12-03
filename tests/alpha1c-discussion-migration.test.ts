@@ -14,7 +14,7 @@ test('0014 preserves an existing version 13 roster and adds idempotent discussio
     }
     db.exec("INSERT INTO agents (id, name, description, avatar_json, instructions, runtime_id, model_id, effort, workspace_path, permission_mode, created_at, updated_at) VALUES ('chief', 'Existing bot', '', '{}', '', 'mock-offline', 'mock-model', 'low', '.', 'read-only', 'now', 'now')")
     db.exec("INSERT INTO teams (id, name, leader_agent_id, lead_bot_id, member_bot_ids_json) VALUES ('existing', 'Legacy group', 'chief', 'chief', '[\"chief\"]')")
-    assert.equal(runMigrations(db), 2)
+    assert.equal(runMigrations(db), 3)
     assert.equal(runMigrations(db), 0)
     assert.equal(db.prepare("SELECT name FROM teams WHERE id = 'existing'").get()?.name, 'Legacy group')
     const insert = db.prepare('INSERT INTO team_discussion_turns (id, team_id, operation_id, prompt, replies_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
