@@ -6,7 +6,12 @@ export const ProjectKey = z.object({ projectId: ProjectId }).strict()
 export const ProjectTarget = ProjectKey.extend({ worktreeId: WorktreeId.nullable() })
 export const ProjectName = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)
 export const ProjectRename = ProjectKey.extend({ name: ProjectName })
-export const GitInspection = ProjectTarget.extend({ worktreeId: WorktreeId, operationId: z.uuid() })
+export const ProjectCommitId = z.string().regex(/^[a-f0-9]{40}$/)
+const GitView = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('history') }),
+  z.strictObject({ kind: z.literal('commit'), id: ProjectCommitId }),
+])
+export const GitInspection = ProjectTarget.extend({ worktreeId: WorktreeId, operationId: z.uuid(), view: GitView.optional() })
 export const TrustMode = z.enum(['session', 'remembered'])
 
 export const ProjectAvailability = z.enum(['available', 'missing', 'changed', 'unavailable'])
@@ -40,8 +45,24 @@ export const WorktreeInventory = z.discriminatedUnion('kind', [
   }).strict(),
 ])
 
+export const ProjectCommitSummary = z.strictObject({
+  id: ProjectCommitId, author: z.string().max(256), date: z.string().max(64), subject: z.string().max(512),
+})
+export type ProjectCommitSummary = z.infer<typeof ProjectCommitSummary>
+
 export const ProjectGitStatus = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unavailable') }).strict(),
+  z.strictObject({
+    kind: z.literal('history'), branch: z.string().max(512).nullable(), head: ProjectCommitId.nullable(),
+    commits: z.array(ProjectCommitSummary).max(25), truncated: z.boolean(),
+    comparison: z.strictObject({
+      ref: z.string().max(550), ahead: z.number().int().nonnegative(), behind: z.number().int().nonnegative(),
+    }).nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal('commit'), commit: ProjectCommitSummary, message: z.string().max(8192), truncated: z.boolean(),
+    files: z.array(z.strictObject({ path: z.string().max(512), status: z.string().min(1).max(2) })).max(250),
+  }),
   z.object({
     kind: z.literal('status'), branch: z.string().max(512).nullable(), staged: z.number().int().nonnegative(),
     unstaged: z.number().int().nonnegative(), untracked: z.number().int().nonnegative(), truncated: z.boolean(),

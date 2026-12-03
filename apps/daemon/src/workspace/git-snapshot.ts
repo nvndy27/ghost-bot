@@ -31,7 +31,7 @@ export async function snapshotGitWorkspace(workspace: AuthorizedWorkspace, targe
 
 /** Parents are already pinned and validated by the caller. No Git pointers are copied. */
 export async function snapshotPinnedGit(
-  root: FileHandle, common: FileHandle, admin: FileHandle, target: string, signal: AbortSignal,
+  root: FileHandle, common: FileHandle, admin: FileHandle, target: string, signal: AbortSignal, options?: { metadataOnly?: boolean },
 ) {
   const omitted = new Set<string>()
   let bytesRemaining = 48 * 1024 * 1024
@@ -132,7 +132,7 @@ export async function snapshotPinnedGit(
   await mkdir(join(target, '.git'))
   await copy(common, ['.git'], true)
   if (common !== admin) await copy(admin, ['.git'], true, true)
-  await copy(root, [], false)
+  if (!options?.metadataOnly) await copy(root, [], false)
   // This file is constructed by the daemon. Repository config and includes are never consumed.
   await writeFile(join(target, '.git', 'config'), '[core]\nrepositoryformatversion = 0\nbare = false\nfilemode = true\n', { flag: 'wx', mode: 0o600 })
   return omitted

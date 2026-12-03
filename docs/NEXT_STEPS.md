@@ -176,3 +176,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **Ghost Terminal v0.2:** Start with the disposable in-app PTY preview, keep canonical project/worktree trust and launch controls in Terminal, and use Chat only for planning, approvals and links. Do not enable real-project PTYs before independent acceptance. See [workspace boundaries](ROADMAP.md#v02--ghost-chat-and-ghost-terminal-separate-jobs-one-project).
 
 - **Antigravity permissions:** Run one user-initiated edit in a disposable checkout to confirm the new file-only Workspace Auto end to end. Qualify end-to-end tool approval, cancellation, and revocation before exposing Ask Approval or enabling commands. Do not treat permission as a model selector preference.
+
+- **#68:** Next qualify exact-target stage/commit and a separate native push preview, using a disposable worktree and bare remote before any GitHub test. Reuse the registered project identity and shared Git service rather than introducing Git inside the Chat composer. The history PR is stacked on #67, itself dependent on #65.

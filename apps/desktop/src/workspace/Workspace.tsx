@@ -1,7 +1,8 @@
+import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, TerminalSquare } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
-import type { ProjectEntry, ProjectTarget, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
@@ -76,27 +77,6 @@ function RuntimePicker({ bridge }: { bridge: GhostBotBridge }) {
       </>}
     </section>}
   </div>
-}
-
-function GitChanges({ bridge, target }: { bridge: GhostBotBridge; target: ProjectTarget }) {
-  const [status, setStatus] = useState<Awaited<ReturnType<GhostBotBridge['inspectProjectGit']>>>()
-  const [error, setError] = useState(false)
-  const { projectId, worktreeId } = target
-  useEffect(() => {
-    if (!worktreeId) return
-    const input = { projectId, worktreeId, operationId: crypto.randomUUID() }
-    let active = true
-    void bridge.inspectProjectGit(input).then(result => { if (active) setStatus(result) })
-      .catch(() => { if (active) setError(true) })
-    return () => { active = false; void bridge.cancelProjectGit(input).catch(() => undefined) }
-  }, [bridge, projectId, worktreeId])
-  if (!worktreeId) return <p>Git changes are unavailable for this directory.</p>
-  if (error || status?.kind === 'unavailable') return <p role="status">Git status unavailable.</p>
-  if (!status) return <p role="status">Inspecting Git changes…</p>
-  return <><p>{status.branch ?? 'Detached HEAD'}</p>
-    <dl><dt>Staged</dt><dd>{status.staged}</dd><dt>Unstaged</dt><dd>{status.unstaged}</dd>
-      <dt>Untracked</dt><dd>{status.untracked}</dd></dl>
-    {status.truncated && <p>Git status is truncated.</p>}</>
 }
 
 function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
@@ -525,14 +505,10 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
             }}>Remove registration</button>
           </> : <p>Select a registered project.</p>)}
           {tab === 'Changes' && (
-            <>
-              {target ? <GitChanges key={target.projectId + target.worktreeId} bridge={bridge} target={target} /> : <p>Select an available Git worktree.</p>}
-              {linkedBot && (
-                <div style={{ marginTop: 16 }}>
-                  <WorkspaceGitChanges botId={linkedBot.id} />
-                </div>
-              )}
-            </>
+            target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
+              bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
+              linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined} />
+            : <p>Select an available Git worktree.</p>
           )}
           {tab === 'Output' && (
             linkedBot ? (
