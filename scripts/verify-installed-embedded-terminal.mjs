@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -13,16 +13,22 @@ const executablePath = '/opt/GhostBotV02Development/ghost-bot-v02-dev'
 const approvalPath = '/etc/ghost-bot/native-terminal-approval.json'
 
 const modes = process.argv.slice(2)
-assert(modes.length === 0 || (modes.length === 1 && modes[0] === '--normal-check'),
-  'Usage: node scripts/verify-installed-embedded-terminal.mjs [--normal-check]')
+assert(modes.length === 0 || (modes.length === 1 && ['--normal-check', '--daily-check'].includes(modes[0])),
+  'Usage: node scripts/verify-installed-embedded-terminal.mjs [--normal-check|--daily-check]')
 const normalCheck = modes[0] === '--normal-check'
+const dailyCheck = modes[0] === '--daily-check'
+const reviewCheck = !normalCheck && !dailyCheck
 
 async function verify() {
   try {
     await access(executablePath, constants.X_OK)
     if (!normalCheck) await access(approvalPath, constants.R_OK)
+    if (dailyCheck && JSON.parse(await readFile(approvalPath, 'utf8')).dailyProfile !== true) {
+      throw new Error('No daily-profile approval')
+    }
   } catch {
     console.error(normalCheck ? 'BLOCKED: the Fedora RPM is not installed.'
+      : dailyCheck ? 'BLOCKED: the exact Fedora RPM and explicit independent daily-profile approval are both required.'
       : 'BLOCKED: the system-installed Fedora RPM and its independent approval are both required.')
     process.exitCode = 2
     return
@@ -60,10 +66,10 @@ async function verify() {
     git('worktree', 'add', '-qd', linked, 'HEAD')
 
     app = await _electron.launch({
-      executablePath, args: ['--ozone-platform=wayland', ...(normalCheck ? [] : ['--ghost-native-terminal-review'])], chromiumSandbox: true, timeout: 20_000,
+      executablePath, args: ['--ozone-platform=wayland', ...(reviewCheck ? ['--ghost-native-terminal-review'] : [])], chromiumSandbox: true, timeout: 20_000,
       env: {
-        ...(normalCheck ? { GHOST_BOT_RUNTIME_MODE: 'mock', GHOST_SECRET_STORE_MODE: 'unavailable',
-          GHOST_BOT_DATA_DIR: join(root, 'data') } : {}),
+        GHOST_SECRET_STORE_MODE: 'unavailable',
+        GHOST_BOT_CODEX_PROFILE_DIR: join(root, 'empty-codex'),
         PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'config'),
         XDG_DATA_HOME: join(root, 'data'), XDG_CACHE_HOME: join(root, 'cache'), XDG_RUNTIME_DIR: runtime,
         WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY, DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
@@ -84,7 +90,8 @@ async function verify() {
     assert.deepEqual(await page.evaluate(async () => ({
       mode: (await window.ghostBot.getDaemonHealth()).runtimeMode,
       native: Boolean(window.workspaceTerminal), fixture: Boolean(window.terminalFixture),
-    })), { mode: 'mock', native: !normalCheck, fixture: false })
+      review: Boolean(window.workspaceTerminalReview),
+    })), { mode: reviewCheck ? 'mock' : 'codex', native: !normalCheck, fixture: false, review: reviewCheck })
     await app.evaluate(({ BrowserWindow, dialog }, { primary, linked }) => {
       const paths = [primary, linked]
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.shift()].filter(Boolean) })
@@ -194,13 +201,16 @@ async function verify() {
     await cwd(0, linkedTerminal, linked)
     assert.deepEqual(await app.evaluate(() => globalThis.ghostAcceptanceDialogs), [primary, primary, linked])
     const reviewRoot = await app.evaluate(({ app }) => app.getPath('appData'))
-    assert.match(reviewRoot, /^\/tmp\/ghost-native-[a-zA-Z0-9]+$/)
+    if (reviewCheck) assert.match(reviewRoot, /^\/tmp\/ghost-native-[a-zA-Z0-9]+$/)
+    else assert.equal(reviewRoot, join(root, 'config'))
     await app.close()
     app = undefined
     for (let i = 0; i < 30 && unitsStillPresent().length; i++) await wait(100)
     assert.deepEqual(unitsStillPresent(), [])
-    await assert.rejects(stat(reviewRoot), { code: 'ENOENT' })
-    console.log('PASS: installed OFFLINE REVIEW profile only; Bash/Fish, Backspace, project/worktree consent and cwd, splits, resize, mode switch and cleanup. Dialogs and keystrokes were automated.')
+    if (reviewCheck) await assert.rejects(stat(reviewRoot), { code: 'ENOENT' })
+    else assert((await stat(reviewRoot)).isDirectory(), 'Normal profile must survive closing the terminal')
+    console.log(dailyCheck ? 'PASS: installed daily profile with fresh local data; no live accounts were exercised.'
+      : 'PASS: installed OFFLINE REVIEW profile only;', 'Bash/Fish, Backspace, project/worktree consent and cwd, splits, resize, mode switch and cleanup. Dialogs and keystrokes were automated.')
   } finally {
     await app?.close()
     if (ids.length === 0 || !unitsStillPresent().length) await rm(root, { force: true, recursive: true })

@@ -1,6 +1,6 @@
 import { openProjectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
+import { nativeTerminalModeAllowed, readNativeTerminalApproval, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -277,6 +277,7 @@ const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefi
 let terminalFixture: TerminalFixtureController | undefined
 const workspaceTerminalReviewRequested = process.argv.includes('--ghost-native-terminal-review')
 let workspaceTerminalRoot: string | undefined
+let nativeTerminalMode: NativeTerminalMode | undefined
 let terminalStopped = false
 let fixtureQuit: Promise<void> | undefined
 
@@ -346,7 +347,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
 
-  const runtimeMode = windowsOfflinePreview || fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const runtimeMode = windowsOfflinePreview || fixtureRoot || nativeTerminalMode === 'review' || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
   const secretStoreMode =
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
@@ -387,7 +388,10 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
-      ...(workspaceTerminalRoot ? { GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot } : {}),
+      ...(workspaceTerminalRoot && nativeTerminalMode ? {
+        GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot,
+        GHOST_WORKSPACE_PTY_MODE: nativeTerminalMode,
+      } : {}),
       ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(!windowsOfflinePreview && process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
@@ -577,7 +581,7 @@ function queryDaemon<T>(
 
 let projectNavigationEpoch = 0
 function systemTerminalAvailable() {
-  return !fixtureRoot && !workspaceTerminalRoot && !devOrigin && !quitting && systemTerminalInstalled()
+  return !fixtureRoot && nativeTerminalMode !== 'review' && !devOrigin && !quitting && systemTerminalInstalled()
 }
 
 function registerIpcHandlers(): void {
@@ -2646,7 +2650,9 @@ function createMainWindow(): BrowserWindow {
     frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : workspaceTerminalRoot ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs'
+        : nativeTerminalMode === 'review' ? 'workspace-terminal-review-preload.cjs'
+        : nativeTerminalMode === 'daily' ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2682,15 +2688,20 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
-// Keep native review isolated from everyday chat, saved providers and credentials.
+// Both modes require the reviewed, system-owned packaged build. The regular profile
+// stays unchanged unless the administrator separately accepted provider coexistence.
+const nativeLaunchEligible = app.isPackaged && !fixtureRoot && !devOrigin &&
+  !app.commandLine.hasSwitch('no-sandbox') && process.env.GHOST_BOT_SMOKE_EXIT !== '1' &&
+  process.platform === 'linux' && process.arch === 'x64'
 if (workspaceTerminalReviewRequested) {
-  if (!app.isPackaged || fixtureRoot || devOrigin || process.env.GHOST_BOT_SMOKE_EXIT === '1' || !readNativeTerminalApproval()) {
+  if (!nativeLaunchEligible || !nativeTerminalModeAllowed('review', readNativeTerminalApproval())) {
     throw new Error('Native terminal review requires the approved system-owned Fedora RPM and no fixture or development flags.')
   }
+  nativeTerminalMode = 'review'
   workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
   mkdirSync(join(workspaceTerminalRoot, 'state'), { mode: 0o700 })
 }
-const isolatedTerminalProfile = fixtureRoot ?? workspaceTerminalRoot
+const isolatedTerminalProfile = fixtureRoot ?? (nativeTerminalMode === 'review' ? workspaceTerminalRoot : undefined)
 if (isolatedTerminalProfile) {
   process.env.GHOST_BOT_DATA_DIR = join(isolatedTerminalProfile, 'state')
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
@@ -2721,6 +2732,11 @@ app.whenReady().then(async () => {
   })
 
   try {
+    if (!workspaceTerminalReviewRequested && nativeLaunchEligible && hostRuntimeMode !== 'mock' &&
+        nativeTerminalModeAllowed('daily', readNativeTerminalApproval())) {
+      workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
+      nativeTerminalMode = 'daily'
+    }
     await startDaemon(developmentProfile)
     const terminalRoot = terminalFixtureRoot ?? workspaceTerminalRoot
     if (terminalRoot) {
@@ -2736,8 +2752,8 @@ app.whenReady().then(async () => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'The Ghost Bot background process did not start.'
     console.error('Failed to start daemon:', message)
-    await stopDaemon()
-    if (!quitting && !fixtureRoot && !workspaceTerminalRoot && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
+    await stopFixture()
+    if (!quitting && !fixtureRoot && nativeTerminalMode !== 'review' && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
       dialog.showErrorBox('Ghost Bot could not start', message)
     }
     app.exit(1)

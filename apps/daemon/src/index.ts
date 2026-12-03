@@ -1,5 +1,6 @@
 import type { DaemonStartupNotice } from '@ghost-bot/shared-types/ipc'
-import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
+import { join } from 'node:path'
+import { nativeTerminalDaemonProfileAllowed, readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { GhostBotDaemon } from './server.ts'
 
 const authToken = process.env.GHOST_BOT_DAEMON_TOKEN ?? ''
@@ -16,18 +17,29 @@ const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
 const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
 const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
 const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
+const workspaceTerminalMode = process.env.GHOST_WORKSPACE_PTY_MODE
 if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMode !== 'mock' ||
     !/^[a-f0-9]{64}$/.test(authToken) || terminalFixtureRoot || cliFixture || activityDemo ||
     antigravityCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
   throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
 }
-const approvedNativeShells = workspaceTerminalRoot ? readNativeTerminalApproval() : null
-if (workspaceTerminalRoot && (!approvedNativeShells || !socketPath || portEnv !== undefined || runtimeMode !== 'mock' ||
-    terminalFixtureRoot || cliFixture || activityDemo || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
-  throw new Error('Workspace terminal review requires the approved installation and an isolated offline profile.')
+const approvedTerminal = workspaceTerminalRoot ? readNativeTerminalApproval() : null
+if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
+  mode: workspaceTerminalMode,
+  approved: approvedTerminal,
+  unixSocket: Boolean(socketPath) && /^[a-f0-9]{64}$/.test(authToken),
+  portConfigured: portEnv !== undefined,
+  runtime: runtimeMode,
+  isolatedData: dataDir === join(workspaceTerminalRoot, 'state'),
+  secretsUnavailable: process.env.GHOST_SECRET_STORE_MODE === 'unavailable',
+  fixture: Boolean(terminalFixtureRoot || cliFixture || activityDemo),
+}) : workspaceTerminalMode !== undefined) {
+  throw new Error('Workspace terminal requires the authorized package, profile and private socket.')
 }
-const daemon = new GhostBotDaemon({ workspaceTerminal: workspaceTerminalRoot && approvedNativeShells
-  ? { root: workspaceTerminalRoot, shells: approvedNativeShells } : undefined, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
+const workspaceTerminal = workspaceTerminalRoot && approvedTerminal &&
+  (workspaceTerminalMode === 'daily' || workspaceTerminalMode === 'review')
+  ? { root: workspaceTerminalRoot, shells: approvedTerminal.shells, mode: workspaceTerminalMode } as const : undefined
+const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {

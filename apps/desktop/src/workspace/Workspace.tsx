@@ -553,7 +553,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       </Suspense>}
       <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />
       <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
-        {fixture && <small>Developer fixture</small>}{!fixture && terminal && <small>Native terminal review · offline profile</small>}</footer>
+        {fixture && <small>Developer fixture</small>}{window.workspaceTerminalReview && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
       {workspaceToClose && <dialog ref={workspaceCloseDialog} className="wt-close-dialog" aria-labelledby="wt-close-heading"

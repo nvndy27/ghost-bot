@@ -164,7 +164,7 @@ export function SettingsAccountsSection({
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
   const [antigravityLaunching, setAntigravityLaunching] = useState(false)
   const [antigravityNote, setAntigravityNote] = useState('')
-  const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminal)
+  const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminalReview)
 
   const [claudeKeyInput, setClaudeKeyInput] = useState('')
   const [claudeBusy, setClaudeBusy] = useState(false)
