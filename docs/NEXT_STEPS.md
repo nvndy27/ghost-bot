@@ -1,5 +1,9 @@
 # Next steps
 
+## Issue #69 — PR review & v0.2 roadmap rollout
+
+Review PR for issue [#69](https://github.com/nvndy27/ghost-bot/issues/69) (`docs/69-align-v02-roadmap` targeting `main`, stacked after [#65](https://github.com/nvndy27/ghost-bot/pull/65)). Once aligned, prioritize next implementation tasks directly off the updated `docs/ROADMAP.md`: (1) Ghost Terminal production PTY bridge via `ProjectRegistry`, or (2) official Antigravity (`agy acp`) provider adapter.
+
 ## Issue #64 — PR review & hosted CI acceptance
 
 Review PR for issue [#64](https://github.com/nvndy27/ghost-bot/issues/64) (`feat/64-provider-model-selector-polish` targeting `main`, stacked after [#63](https://github.com/nvndy27/ghost-bot/pull/63)). Maintainer retains merge authority.

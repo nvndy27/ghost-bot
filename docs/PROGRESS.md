@@ -1,5 +1,13 @@
 # Progress log
 
+## Issue #69 — Reconcile ROADMAP.md with active v0.2 workspace track
+
+**Verified** (documentation alignment against `main`, PRs `#59`/`#61`/`#63`/`#65`, open issues `#2`/`#3`/`#4`/`#58`/`#60`/`#62`/`#64`, `PROVIDER_MATRIX.md`, `KNOWN_ISSUES.md`, and live repo paths) on branch `docs/69-align-v02-roadmap` (issue [#69](https://github.com/nvndy27/ghost-bot/issues/69), stacked on `0246f11`).
+
+- Updated `docs/ROADMAP.md` so **v0.2 Dual-Mode Workspace (Ghost Chat & Ghost Terminal)** reflects its active `In Progress` state rather than legacy deferred `Not Started` notes, preserving `V2.0–V2.7` historical links and recording completed/PR UX milestones (`#58`, `#60`, `#62`, `#64`).
+- Added concrete, security-preserving next milestones for Ghost Terminal (production project-backed PTY bridge, terminal ergonomics, live `RuntimePicker`, gated Git writes) and Ghost Chat (official `agy acp` integration, `BotEditorModal` parity, Browser completion after Agent 2 sync, Codex MCP `#2`, live Teams/Scheduler `#4`, and packaging `#3`).
+- Updated historical `v0.1` Alpha and Phase 3–6 statuses (marking Issue `#1` MCP Secret Service keyring complete and noting superseded `#47–#57` drafts).
+
 ## Issue #64 — Redesigned Provider & Model chips and popovers
 
 **Verified** (live Codex subscription discovery + Electron dark/compact UI inspection) on branch `feat/64-provider-model-selector-polish` (issue [#64](https://github.com/nvndy27/ghost-bot/issues/64), stacked on `208ad32`).

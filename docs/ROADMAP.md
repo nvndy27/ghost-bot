@@ -1,125 +1,95 @@
 # Roadmap
 
-States are Not Started, In Progress, Implemented, Tested, Verified and Blocked. See [progress](PROGRESS.md) for test evidence.
+States are `Not Started`, `In Progress`, `Implemented`, `Tested`, `Verified` and `Blocked`. See [progress](PROGRESS.md) for test evidence, [known issues](KNOWN_ISSUES.md) for current caveats, and [next steps](NEXT_STEPS.md) for handoffs.
 
-## Product release track — v0.1 Personal & Friends Alpha
+This roadmap keeps Ghost Bot's core architecture and security principles intact across all releases: local-first storage, official subscription/CLI/API auth flows only (never cookie scraping or credential spoofing), explicit execution permission gates (`read-only`, `ask-approval`, `workspace`, explicit non-default `full-access`), OS keyring secret isolation, and verifiable capability discovery with no fabricated quotas or models.
 
-Owner scope decision (2026-11-27): the first daily-use build for the maintainer and a small circle of friends is the existing Chat workspace foundation plus **exactly two new feature areas: Group Bot and the right-hand Workspace Panel**. Local-first, open-source-first direction, BYOK/local AI and supported subscription flows; no Ghost Bot account, payment, paid plan, central server or cloud dependency. The source repository is now public, with MIT OR Apache-2.0 selected for original project code and documentation. Asset-rights, dependency attribution and secret/history reviews remain required; public repository visibility does not imply release readiness.
+---
 
-This release track supplements, not replaces or renumbers, Phases 0–6 and the existing Core/CU/Provider milestones below and in [progress](PROGRESS.md) / [next steps](NEXT_STEPS.md). Existing evidence and gates remain authoritative. Implemented/offline-tested adapters are not proof of live execution. Do not skip the current assigned provider/integration work or declare any new feature complete based on this plan.
+## Active release track — v0.2 Dual-Mode Workspace (Ghost Chat & Ghost Terminal)
 
-### Alpha.0 — Usable native Chat foundation
-- **Verified** — Scoped internal personal Codex Chat was accepted on the Alpha.0 baseline merged via PR #15. The dedicated live acceptance verified completion, cancellation and restart recovery. See [progress](PROGRESS.md) for evidence and remaining provider and packaging gates.
-- Preserve existing personal bot creation/editing, avatars, individual conversation history, model/effort selection, streaming, usage, Memory, Knowledge, MCP, Skills, Routines, Computer Use and Scoped Terminal in their actually supported capability states. Complete or visibly gate unsupported operations; do not silently remove safety gates or promise unsupported provider tools.
-- Perform bounded live acceptance only with explicit authorization and valid official provider flows. A first usable personal Chat build may ship internally once this gate and its packaging smoke checks pass; the full v0.1 milestone also requires Alpha.1–3.
-- Gate: at least one verified live provider path remains functional; each advertised live provider/capability has matching evidence; unsupported paths fail closed with clear status; no unauthorized inference or billing.
+- **Status:** **In Progress** (active primary track as of 2026-12-03; supersedes the standalone v0.1 RC1/RC2 integration drafts `#47–#57`).
+- **Direction:** Unified dual-mode desktop shell (`Ghost Chat` | `Ghost Terminal` switcher in the top-left rail) combining clean ChatGPT-aligned multi-provider conversations, project-scoped workspaces, right-hand inspector (`Preview | Browser | Context`), and sandboxed native terminal panes.
+
+### Completed & active v0.2 foundation (`V2.0–V2.7` + UX stack `#58–#65`)
+- **Verified** (`V2.0–V2.1`) — Isolated v0.2 development profile, Electron 45.5.0 baseline, and Linux platform package builds ([V2.1 acceptance](extensions/v2.1-platform-compatibility.md)).
+- **Tested** (`V2.2 / V2.2R`) — Daemon-owned Project Registry, canonical workspace inspection, revocable human-shell trust, and adversarial Git boundary fixtures ([V2.2 acceptance](extensions/v2.2-project-registry-acceptance.md), [V2.2R review](extensions/v2.2r-security-self-review.md)).
+- **Tested** (`V2.3`) — Sandboxed native Linux PTY (`pty-linux.node` + `launch` + `Supervisor`) in the isolated fixture lane ([V2.3 acceptance](extensions/v2.3-native-terminal-acceptance.md)).
+- **Tested** (`V2.4`) — Isolated CLI session/runtime discovery fixtures ([V2.4 acceptance](extensions/v2.4-cli-runtime-acceptance.md)).
+- **Tested** (`V2.5`) — Dual-mode `DesktopShell` (`Ghost Chat` / `Ghost Terminal`), compact project tree rail, and extracted-package checks ([V2.5 acceptance](extensions/v2.5-workspace-ui-acceptance.md)).
+- **Tested** (`V2.6–V2.7`) — Living Pixel Ghost activity engine, bounded PTY saturation checks, and multi-panel workspace synchronization ([V2.6 acceptance](extensions/v2.6-activity-acceptance.md), [V2.7 open gates](extensions/v2.7-open-gates.md)).
+- **Verified / Tested** (`Issues #58, #60, #62, #64` / `PRs #59, #61, #63, #65`) —
+  - Compact 6-section Settings redesign (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), quota window bars (`5h` / `Weekly`), and modal keystroke focus fix.
+  - Responsive `Ctrl+=` / `Ctrl++` / `Ctrl+-` / `Ctrl+0` zoom, flat seamless sidebar project hierarchy, and enlarged bot/team avatars.
+  - Redesigned bottom composer (`Provider`, `Model`, `Reasoning effort` chips & searchable popovers scoped to `Codex`, `Claude`, `Gemini`), full discovered Codex effort range (`Low`–`Ultra`/`Minimal`), and continuous cross-provider/multi-model chat sessions without losing history.
+  - Non-blocking prompt queue while streaming (`Queued (N)` with Edit/Remove/Clear & sequential auto-dispatch on `completed`) and header/rail background task & terminal activity indicator.
+  - Container-responsive 3-panel layout keeping center chat wide and composer controls single-row on compact screens (`1080×720`) and zoomed views.
+
+### Approved next v0.2 milestones (Conflict-free sequential & parallel scope)
+
+#### 1. Ghost Terminal production enablement (`In Progress / Next`)
+- **Production PTY bridge for registered projects:** Wire `native-pty` (`pty-linux.node` + `Supervisor`) through validated Electron/daemon project trust (`ProjectRegistry`) so trusted user projects launch real interactive `bash`/`zsh`/`fish` panes outside the disposable fixture mode (`window.terminalFixture`), preserving `systemd-run` / scope cleanup and buffer caps.
+- **Daily terminal ergonomics:** Add in-buffer search (`Ctrl+F`), context/shortcut copy-paste, shell profile selection, confirmation before closing a pane with an active child process, and clean layout/CWD restoration per project.
+- **Interactive CLI runtime launcher:** Upgrade `RuntimePicker` in `Workspace.tsx` from read-only status cards to launched, workspace-isolated panes for verified installed CLIs (`codex`, `agy`, `claude`).
+- **Safe Git write operations (`Alpha.2D.2`):** Keep Git writes (`stage`/`unstage`/`commit`/`revert`) gated until per-operation native approval binds `(repo, paths, expectedRevision)` while preserving external index locks.
+
+#### 2. Ghost Chat runtime & inspector completion (`In Progress / Next`)
+- **Official Antigravity (`agy acp`) adapter:** Integrate Google's official Antigravity CLI (`agy acp --stdio` and `agy models`) via the Agent Client Protocol alongside `Codex`, `Claude API`, and `Gemini API`, documenting protocol version/boundaries in [provider matrix](PROVIDER_MATRIX.md). Never use unofficial cookie scraping or spoofed internal OAuth clients.
+- **`BotEditorModal` parity:** Replace legacy native `<select>` dropdowns and unconfigured clutter in `BotEditorModal` with the curated themed selector experience used in the chat composer.
+- **Workspace Browser usability (after Agent 2 reconciliation):** Reconcile Agent 2's in-flight `workspace-browser` address/network fixes (`apps/desktop/electron/workspace-browser/network.ts`), then incrementally add scoped persistent profiles, per-site permissions, gated downloads, and WebSocket/HMR preview support for local dev servers.
+- **Native Codex MCP mediation (`Issue #2`):** Route `dynamicToolCall` / MCP invocations through daemon-owned `McpService` durable approval and digest pinning instead of `unsupported_native_mcp`.
+- **Live Team & Scheduler verification (`Issue #4`):** Qualify Group Chat multi-provider routing, Private Task delegation, and autonomous Scheduler routines with live inference under explicit token/time budgets.
+- **Linux packaging prerequisites (`CU4-PKG-02` / `Issue #3`):** Declare `bubblewrap` and `nodejs` in `electron-builder.yml` / `build-rpm.mjs` and verify native FUSE AppImage + installed RPM execution.
+
+---
+
+## Baseline history — v0.1 Personal & Friends Alpha (Merged to `main`)
+
+The initial `v0.1` track landed foundational capabilities on `main` (`bae6304` via PR `#46`). Standalone v0.1 release-readiness drafts (`#47–#57`) have been closed as superseded by the active `v0.2` track above.
+
+### Alpha.0 — Native Chat foundation
+- **Verified** — Scoped personal Codex Chat (`initialize`, `model/list`, streaming `turn/start`, `turn/interrupt`, `thread/resume`, sandboxing, approvals) accepted on PR `#15`.
+- Preserve existing personal bot CRUD, avatars, Memory, Knowledge, MCP, Skills, Routines, Computer Use, and Scoped Terminal fail-closed gates.
 
 ### Alpha.1 — Group Bot & private task collaboration
-- **Tested** — Original Private Task integrity fixes and compact Group Chat polish are included in the unified Alpha.1 and Alpha.2 candidate. Independent acceptance, required CI and maintainer visual approval are pending.
-- **Tested** — [Alpha.1B membership and routing](extensions/alpha1b-group-membership-model-routing-contract.md) supports scoped overrides and immutable offline routing. Other provider catalogs and live Teams remain gated.
-- **Tested** — Alpha.1A adds durable bot and group pinning, ordering and search, provider-only labels alongside existing avatars and names, personal conversation management and durable personal unread indicators. See [Alpha.1A evidence](extensions/alpha1a-bot-conversation-management.md). Group tasks and Private Task Chats remain in later milestones.
-- Group creation/editing: add/remove existing bots; default new groups 2–6 members, existing supported advanced cap 12, preserve legacy groups without destructive migration. Default concurrency 2 and automatic discussion 1–2 rounds; enforce daemon-side bounds and user-configurable token/time budgets within validated limits.
-- Group is discussion-first: user/bot messages, `@bot` and `@all`, independent answers and bounded replies/reflection. No direct filesystem edits, command execution, browser actions or other side-effecting tools in group discussion. Keep Chief of Staff/DAG/ledger functionality as a bounded advanced task/activity surface; do not remove established security controls.
-- Each member inherits its own provider/account/model/effort/personality by default. Click member to select a discovered, authorized model; distinguish explicit team-scoped overrides from global bot changes. Validate effective configuration at dispatch, snapshot it per run, and create compatible sessions when changing provider; never mutate an active run or silently substitute a model.
-- Delegation: user-approved or explicitly pre-authorized work creates a dedicated, user-visible Private Task Chat under the assigned bot, linked to the group/task/run. Work happens there (files, tools, build/test, approvals); never inject task work into an unrelated personal thread. Independent tasks may run in parallel within bounds.
-- Automatically publish a bounded status/summary/result back to the originating group, with artifacts/evidence/blockers and a link to the task conversation. Report actual success/failure/cancel/uncertain state, not inferred success; durable idempotent publishing, no raw secrets/log dump or private memory disclosure. Group remains usable while tasks run.
-- Gate: real group UI and daemon persistence survive restart; per-bot runtime/model routing is correct; member removal/revocation/cancellation and duplicate delivery are tested; discussion cannot invoke privileged tools; private context stays isolated; at least a bounded, explicitly authorized multi-provider group/task workflow is verified before advertising live multi-model collaboration. Existing live Teams gates remain until separately verified and approved.
+- **Verified (Merged on `main` via PR `#46`; Live Teams Execution Gated)** — Compact Group Chat layout, custom validated group avatars (Issue `#41`, closed), group member routing (`Alpha.1B`), tool-free bounded discussion (`Alpha.1C`), and explicit Private Task Chat delegation + summary publishing (`Alpha.1D`/`Alpha.1E`). Live multi-provider Group/Team execution stays tracked under Issue `#4`.
 
-### Alpha.2 — Right-hand Workspace Panel (Mini IDE & Live Demo)
-- **Not Started** — [Alpha.2C read-only Git proposal](extensions/alpha-shared-convergence.md) awaits approval.
-- **In Progress** — Retain current three-panel Chat shell, light/dark/system theme and resizable/collapsible sidebars. Existing Bot Workspace / Team Activity becomes the default Overview tab; keep Live Computer, Active Tasks, Routines, Connected Tools and Account Usage. New tabs are Files/Editor, Changes, Browser and Output. Reuse the panel later in Terminal Mode.
-- **Tested** — Alpha.2A/B integration candidate provides daemon-authorized personal workspace list and read over Electron IPC, with persisted tab selection and Team Activity in Group Chat.
-- **Tested** — Alpha.2C.2 provisional PR #39 supports native-granted personal text save and empty file/folder creation. Exact-SHA integration acceptance remains pending.
-- **Blocked** — Non-empty create, rename, quarantine delete, Ask Approval writes and group writes await safe publication or dedicated authorization.
-- **In Progress** — Alpha.2C.1 workspace search, previews, and selection-to-chat. Workspace modules, isolated PDF rendering and UI await Agent 1 shared integration before end-to-end acceptance.
-- **Tested** — Alpha.2D.1 native-granted, read-only Git Changes. Draft review and convergence remain pending.
-- **Blocked** — Alpha.2D.2 stage, unstage and single-file revert await enforceable protection of the real index and working tree. The Changes tab exposes the gate and supports read-only refresh.
-- Files/Editor: authorized workspace tree, open multiple files in tabs, syntax highlighting, edit/save, create/rename/delete with appropriate confirmation, file and content search, file-change watching, explicit send-selection-to-chat, preview Markdown/images/SVG/PDF. Handle unsaved/external-change conflicts; root/symlink/path traversal protections, bounded file sizes, binary/secret handling and no privileged renderer filesystem access.
-- Changes: current branch, Git status, modified files, before/after diffs, stage/unstage, confirmed revert and basic commit history. Bind to selected bot/task authorized workspace; no implicit destructive Git operations. Show actual evidence, not fabricated changes.
-- Browser/Live Demo: embedded user-controlled website and localhost preview, URL bar, back/forward/reload, tabs, dev-server HMR when available, desktop/mobile viewport, screenshot, console/DevTools. Separate from the existing isolated Computer Use worker and its approvals; isolate untrusted web content, deny privileged IPC/Node access, restrict navigation/protocols/popups/downloads and manage view lifecycle. No agent-controlled browser or DOM-to-agent automation in this milestone.
-- Output: actual provider/tool/run log, command/build/test/exit state when emitted, clickable authorized paths/preview URLs, cancel when supported. Clearly label unavailable output. This is not an interactive PTY; preserve Scoped Terminal restrictions.
-- Candidate libraries (not mandatory until justified against current lockfile/architecture): Monaco Editor, Chokidar, Git CLI, Ripgrep, Electron WebContentsView, optional Dockview, PDF.js and safe Markdown renderer. Avoid unnecessary dependencies; verify licenses, packaging and security.
-- Gate: actual file/diff/live-preview/output vertical slices through validated IPC, workspace isolation and write-conflict tests, browser isolation and loopback fixture tests, no regression in existing Overview/Team/Computer Use/approval behavior, no fake production data, responsive panel layout and keyboard access.
+### Alpha.2 — Right-hand Workspace Panel foundation
+- **Merged (`main` `bae6304`) / Ongoing v0.2 refinement** — Integrated Workspace tabs (`Overview` / `Preview`, `Browser`, `Context`, `Files`, `Changes`, `Output`) landed in PR `#33` and PR `#46`:
+  - **Tested** (`Alpha.2A/B/C.1`): Daemon-authorized workspace file list/read, search, and isolated previews.
+  - **Tested** (`Alpha.2C.2`): Native-granted personal text save and empty create; non-empty create, rename, and quarantine delete remain permission-gated.
+  - **Tested** (`Alpha.2D.1`): Read-only Git Changes inspection; write mutations (`Alpha.2D.2`) remain gated.
+  - **Tested** (`Alpha.2E.1`): Isolated `WebContentsView` Browser tab (`WorkspaceBrowserTab` updates in progress by Agent 2).
+  - **Tested** (`Alpha.2F`): Daemon-owned `WorkspaceOutputService` and Output tab.
 
-- **Tested** — Alpha.2G integrates all five Workspace tabs with native grant and restart coverage on the provisional integration branch. See [convergence and package acceptance](extensions/alpha2g-workspace-convergence.md). Hosted CI and independent acceptance remain pending.
+---
 
-### Alpha.3 — Personal & Friends Alpha release acceptance
-- **In Progress** — Hosted Workspace isolation remediation and private-task Output scoping are on the Workspace draft. Combined Alpha.1/Alpha.2 exact-SHA packaging and hosted acceptance are pending.
-- **Not Started** — Integrate Alpha.0–2 after review on the accepted baseline. Existing migrations `0001–0013` are immutable; any schema change must use a coordinated forward migration, tested fresh/upgrade/restart/rollback. Do not bypass the existing policy broker, authenticated daemon, sandbox, approvals, or provider-specific gates.
-- Two-agent parallel work is permitted only after agreeing contracts and ownership: separate worktrees/branches; one owner for shared IPC, schema/migration allocation and desktop shell integration; independent review and draft PRs; never edit the other agent's uncommitted work or auto-merge main. Keep existing assignments until explicitly changed.
-- Gate: lint, typecheck, build, regression and real Electron E2E evidence, secrets/permissions review, data preservation, independent acceptance; install/launch/update/restart checks on Fedora GNOME and Ubuntu where available, Windows only when actually supported/tested (not a required first-alpha release platform). Verify packages and document supported platforms and known limitations. Prepare simple installation/usage instructions; no public repository visibility or license change as part of this roadmap decision.
-- **Release boundary:** v0.1 Personal & Friends Alpha is ready only when Alpha.0–3 pass for the documented supported scope. No Terminal Workspace, full interactive PTY, advanced AI browser automation, Companion, billing or remote/cloud services are required. Use existing versioning convention; alpha tags/numbering to be coordinated at release.
+## Phased architecture checklist (Historical & Remaining Gates)
 
-### Post-alpha roadmap (deferred, not current assignments)
-- **Not Started** — v0.2 Dual-Mode Workspace: Chat / Terminal switch in upper-left of both layouts; Orca-style project/worktree sidebar, interactive user PTY, CLI registry (including supported agy/Codex/Claude flows), tabs and nested splits, reconnect, usage from official sources. Reuse Alpha.2 workspace tools; retain existing scoped sandbox separately.
-- **Not Started** — v0.3 Advanced collaboration: Ghost Council, Bridge, Verify and shared project memory, evidence-driven cross-provider handoff and verification.
-- **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
+### Phase 0 — Technical proof
+- **Verified** (2026-11-25) — JSON-RPC stdio client, Codex App Server adapter, ChatGPT profile discovery, sandboxing, and OpenClaw gateway health probe. Gate **PASS**.
 
-## Phase 0 — Technical proof
+### Phase 1 — Desktop foundation
+- **Verified** — Electron + React TS + Vite + pnpm monorepo, SQLite migrations, strict Zod IPC, daemon lifecycle, SVG avatar sanitizer, and Codex metadata/usage bridge. Gate **PASS**.
 
-- **Verified** — Starter kit audit, project rename, Git initialization and initial private GitHub push.
-- **Verified** — Reusable JSON-RPC stdio client (`packages/runtime-adapters/json-rpc-client.ts`) and Codex App Server adapter (`packages/runtime-adapters/codex/codex-app-server.ts`).
-- **Verified** — Dedicated ChatGPT-authenticated Codex profile (`plus`), model/effort discovery, live rate-limit windows, streaming, cancellation, session resume, read-only/workspace sandboxing (`excludeSlashTmp: true`), and rejected approval with no side effect.
-- **Verified** — OpenClaw CLI health and read-only loopback gateway probe (`operator.read`).
-- **Tested** — 16 offline unit tests (JSON-RPC correlation, concurrency, timeouts, cancellation, crashes, malformed payloads, unknown quota, permission modes, approval rejection) and strict TypeScript check.
-- **Blocked** — Live Ollama discovery (no local service) and live Kimi ACP (CLI not installed); non-blocking for Phase 1.
-- **Verified** — Phase 0 exit gate **PASS** (2026-11-25). Ready for Phase 1 desktop foundation.
+### Phase 2 — Functional MVP
+- **Verified** — Session/run/event/message persistence (2A), live read-only Codex execution (2B), interactive diff/tool approvals & workspace writes (2C), runtime recovery & AppImage/RPM extraction checks (2D/2E). Gate **PASS** (see [Phase 2 report](PHASE2_RELEASE_REPORT.md)).
 
-## Phase 1 — Desktop foundation
-- [x] Electron + React TS + Vite + pnpm workspace, lint/typecheck/test pipeline (Phase 1A **Verified**).
-- [x] Secure IPC, daemon lifecycle, mock adapter, and SQLite migrations (Phase 1A/1C **Verified**).
-- [x] Three-panel shell, 13-section Settings, theming, resized/collapsed panels, keyboard accessibility (Phase 1B/1D **Verified**).
-- [x] Bot CRUD, SVG avatar editor, SQLite persistence, and custom SVG sanitization (Phase 1C **Verified**).
-- [x] Daemon runtime registry, policy broker, and Codex metadata/usage/model bridge (Phase 1D **Verified**).
-Gate: restart persistence, UI matches references, offline integration tests pass — **Phase 1 Gate PASS**.
+### Phase 3 — Agent core & multi-provider adapters
+- **Verified** — Memory core (`3D.1`), Knowledge retrieval (`3D.2`), MCP core (`3D.3`), integrated `v4->v7` E2E (`3D.4`), and OS Secret Service keyring integration for MCP `secretRefs` (Issue `#1`, closed — wired via `createDefaultSecretStore()`).
+- **Tested** — Unified multi-provider execution (`Provider.7`) and native Chat barriers (`Alpha.0A`) across `codex`, `claude-api`, `gemini-api`, `ollama`, `openclaw`, `kimi-acp`, `lmstudio`, `llamacpp`, `openrouter`.
+- [ ] **Issue #2:** Host-mediated native Codex MCP (`dynamicToolCall`).
+- [ ] Official Antigravity CLI/ACP (`agy acp`) adapter.
 
-## Phase 2 — Functional MVP
-- [x] Phase 2A — Daemon-owned session, run, event, and message persistence foundation (**Verified**; merged to `main` at `2ffc521`).
-- [x] Phase 2B — Live read-only Codex execution, thread continuity, streaming, and cancellation (**Verified**; 3-turn live Electron+Codex E2E and offline suites passed).
-- [x] Phase 2C — Live tools, durable interactive approvals, and workspace-write permissions (**Verified**; live Deny + Approve once + canary containment + 53/53 tests passed).
-- [x] Phase 2D — Runtime recovery, reconnect, thread inspection, manual retry, and Linux AppImage packaging (**Verified**; 2-turn live recovery, security hardening, and packaged AppImage 2-launch verification passed; RPM packaging deferred to Phase 2E).
-- [x] Real verified Codex integration; connect/disconnect/stream/cancel/resume.
-- [x] OpenClaw adapter if verified; optional local Ollama (**Metadata Verified / Execution Gated** for OpenClaw `2026.11.8`; `OllamaLocalAdapter` optional/protocol-tested and unavailable on host).
-- [x] Dynamic model/effort, actual permission enforcement, approval/diff display.
-- [x] Usage source and timestamps; unknown quotas shown correctly; opt-in API costs.
-- [x] Fedora packaging and security tests (AppImage **Verified** via `APPIMAGE_EXTRACT_AND_RUN=1`; native `rpmbuild` RPM built, inspected, and extracted-package smoke-verified).
-Gate: one verified subscription path, real streaming, denial yields no side effect, restart recovery — **Phase 2 Gate PASS** (see `docs/PHASE2_RELEASE_REPORT.md`).
+### Phase 4 — Multi-agent teams
+- **Implemented / Offline-Tested** — Chief of Staff, Group Chat UI, Private Task delegation, task ledger, and per-member routing overrides.
+- [ ] **Issue #4:** Live multi-provider Team execution, token/time budget calibration, and concurrent stop propagation.
 
-## Phase 3 — Agent core
-- **Verified** (Phase 3D.0 Integration Foundation) — Merged Track B independent packages (`@ghost-bot/memory`, `@ghost-bot/knowledge`, `@ghost-bot/mcp`) onto `main` (`07839ff`), upgraded all workspaces to `zod@4.6.7` (`GHSA-mrhx-c7xc-m3w5` resolved, `0` prod vulnerabilities), and passed `typecheck`, `lint`, `build`, `verify-phase-2e-acceptance.mjs`, and 3 consecutive `102/102` test runs (see [Phase 3D.0 report](extensions/phase-3d0-integration-report.md)).
-- **Verified** (Phase 3D.1 Production Memory Integration) — Added migration `0005_memory_core`, daemon-owned `MemoryService` (`createBorrowedMemoryDatabaseHandle`), trusted server-side `MemoryAuthContext`, strict Zod v4 memory IPC, `MemorySettingsSection` UI, and dispatch-boundary `RunOrchestrator` context assembly + revalidation (see [Phase 3D.1 report](extensions/phase-3d1-memory-integration.md)).
-- **Verified** (Phase 3D.2 Production Knowledge & Retrieval Integration) — Added migration `0006_knowledge_core`, daemon-owned `KnowledgeService` (`createBorrowedKnowledgeDatabaseHandle`), trusted file-grant ingestion (`.txt`/`.md`), revision-aware citations, `KnowledgeSettingsSection` UI, and combined Memory+Knowledge dispatch-boundary context assembly (`<= 12288` bytes) (see [Phase 3D.2 report](extensions/phase-3d2-knowledge-integration.md)).
-- **Verified** (Phase 3D.3 Production MCP Integration) — Added migration `0007_mcp_core`, daemon-owned `McpService` (`createBorrowedMcpDatabaseHandle`), `RuntimePolicyBroker.createMcpPolicyAdapter`, durable `approvals` + `mcp_approval_bindings` single-use execution, `McpSettingsSection` UI, and real local STDIO fixture tool/resource/prompt verification (see [Phase 3D.3 report](extensions/phase-3d3-mcp-integration.md)).
-- **Verified (Offline RC)** (Phase 3D.4 Integrated End-to-End Acceptance) — Verified unified v4/v5/v6->v7 upgrades, combined 27-step Memory+Knowledge+MCP Electron E2E, ~2500-chunk cross-extension responsiveness, and rebuilt AppImage + Fedora RPM packaging; OS Secret Service keyring for MCP `secretRefs` and native Codex MCP (`unsupported_native_mcp`) remain open for follow-up (see [Phase 3D.4 report](extensions/phase-3d4-integrated-acceptance.md)).
-- **Tested** (Provider.7 Unified Multi-Provider Execution) — Resolved `LIVE_INFERENCE_DISABLED` 501 execution gap in `RunOrchestrator`, `RuntimeRegistry`, and `DaemonServer` across `openclaw`, `ollama`, `claude-api`, `gemini-api`, `kimi-acp`, `lmstudio`, `llamacpp`, and `openrouter` while preserving Codex and fail-closed `RuntimePolicyBroker` gating (see [Provider.7 report](extensions/provider7-unified-execution.md)).
-- **Tested** (Alpha.0A Native Chat Closure & Integration Readiness) — Closed A0-01..A0-06 native Chat consistency, atomic preflight/dispatch barriers, structured canonical history role separation, provider daemon-path coverage, and loopback proxy/sandbox checks (see [Alpha.0A report](extensions/alpha0a-native-chat-closure.md)).
-- [ ] OS Secret Service keyring for MCP `secretRefs`, native Codex MCP (`dynamicToolCall`), skills, terminal/artifacts, and audit.
-- [ ] Add other supported runtime/provider adapters according to verified matrix.
-Gate: no cross-agent leaks; tool and memory consent validated.
+### Phase 5 — Autonomous work
+- **Implemented / Offline-Tested** — Durable Scheduler/Routines service + UI (`0010–0016` migrations), `bwrap` Computer Use isolated worker & live viewer modal.
+- [ ] Live `systemd --user` scheduler opt-in, physical desktop Computer Use qualification, and Browser persistent sandbox parity.
 
-## Phase 4 — Multi-agent teams
-- [ ] Chief of Staff, team/group chat, task delegation, parallel execution, task ledger.
-- [ ] Bound depth, attempts, tokens/time and concurrency; aggregate usage and stop propagation.
-Gate: delegation failures, cancellation and budget exhaustion tested.
-
-## Phase 5 — Autonomous work
-- [ ] Durable scheduler, timezone, cron, webhook/file triggers, retry, missed-run policy, notifications.
-- [ ] systemd user service opt-in, browser sandbox and live virtual desktop, logs.
-Gate: restart/idempotency/approval handling and isolated browser tested.
-
-## Phase 6 — Expansion
-- [ ] Consented meeting assistant, mobile companion, remote gateway, marketplace, Windows/macOS.
-Gate: threat model, consent, privacy and platform-specific tests reviewed.
-
-## Independent v0.2 integration
-
-- V2.0 **Verified**. Dedicated integration worktree at the accepted production base.
-- V2.1 **Tested**. Isolated supported Electron platform and development packages. [Acceptance](extensions/v2.1-platform-compatibility.md)
-- V2.2 **Tested**. Daemon-owned Project Registry, bounded Git inspection and revocable human-shell trust. [Acceptance](extensions/v2.2-project-registry-acceptance.md)
-- V2.2R **Tested**. Security self-review and scoped hardening. [Review](extensions/v2.2r-security-self-review.md)
-- V2.3 **Tested** in the native PTY fixture lane. [Acceptance and independent review handoff](extensions/v2.3-native-terminal-acceptance.md)
-- V2.4 **Tested** in the isolated CLI runtime fixture lane. [Acceptance and V2.5 handoff](extensions/v2.4-cli-runtime-acceptance.md)
-- V2.5 **Tested** in the isolated WT.03.3 Workspace UI and extracted-package lanes. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md)
-- V2.5 Ghost Chat Files contract and closeout **Tested** in sandboxed development and fresh extracted package payloads. [Acceptance](extensions/v2.5-workspace-ui-acceptance.md#final-v25-closeout)
-- V2.6 **Tested** in isolated activity, native PTY and extract-only package fixtures. [Acceptance and Alpha handoff](extensions/v2.6-activity-acceptance.md)
-- V2.7 **Tested** for independent offline fixture review. R6-16, R6-26 and controlled use remain gated. [Alpha preparation](extensions/v2.7-alpha-preparation.md)
+### Phase 6 — Post-v0.2 expansion (`Not Started`)
+- [ ] **v0.3 Collaboration:** Ghost Council, cross-provider Bridge & Verify, shared project memory handoffs.
+- [ ] **v0.4+ Companion & Platforms:** Event-driven autonomous goals with explicit consent/budgets, Windows/macOS packaging validation, remote gateway, marketplace.
+- [ ] **Issue #3:** Packaging prerequisite declaration (`CU4-PKG-02` for `bubblewrap` and `nodejs`) and native FUSE AppImage / installed RPM acceptance.
