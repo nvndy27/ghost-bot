@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type P
 import { ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, TerminalSquare } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
-import type { FixtureTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
+import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
@@ -113,9 +113,10 @@ function AgentsPanel({ bridge }: { bridge: GhostBotBridge }) {
   )
 }
 
-export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSettings, onIdentity, onTerminalSessionsChange }: {
+export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onIdentity, onTerminalSessionsChange }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
+  terminal?: WorkspaceTerminalBridge
   visible: boolean
   sidebarCollapsed: boolean
   openSettings: (section: WorkspaceSettingsSection) => void
@@ -146,7 +147,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
   const [sessions, setSessions] = useState<TerminalSession[]>([])
   const [demoProjection, setDemoProjection] = useState<ActivityProjection | null>(null)
   const [documentVisible, setDocumentVisible] = useState(!document.hidden)
-  const [restored, setRestored] = useState(!fixture)
+  const [restored, setRestored] = useState(!terminal)
   const [focus, setFocus] = useState<string>()
   const [maximize, setMaximize] = useState<string>()
   const [message, setMessage] = useState('')
@@ -239,18 +240,18 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
     const preferences = () => setPrefs(readTerminalPreferences())
     window.addEventListener(terminalPreferencesChanged, preferences)
     let release: (() => void) | undefined
-    if (fixture) {
+    if (terminal) {
       let ready = false
       let revision = 0
       const refresh = async () => {
         const stamp = ++revision
         try {
-          const values = await fixture.sessions()
+          const values = await terminal.sessions()
           if (!active || stamp !== revision) return
           setSessions(values)
           if (!ready) {
             ready = true
-            setLayouts(restoreLayouts(getStored(layoutKey), values))
+            setLayouts(restoreLayouts(getStored(layoutKey, Boolean(fixture)), values))
             setRestored(true)
           } else {
             const ids = new Set(values.map(session => session.id))
@@ -258,11 +259,12 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
           }
         } catch { if (active) setMessage('Terminal supervisor unavailable.') }
       }
-      release = fixture.changes(() => { void refresh() })
+      release = terminal.changes(() => { void refresh() })
       void refresh()
+      if (!fixture) void terminal.setProfile(readTerminalPreferences().shell).catch(() => {})
     }
     return () => { active = false; release?.(); theme.disconnect(); window.removeEventListener(terminalPreferencesChanged, preferences) }
-  }, [fixture])
+  }, [fixture, terminal])
 
   useEffect(() => { if (restored) store(layoutKey, JSON.stringify(layouts), Boolean(fixture)) }, [fixture, layouts, restored])
   useEffect(() => { store(workspaceSelection, workspaceId, Boolean(fixture)) }, [fixture, workspaceId])
@@ -320,9 +322,9 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   function create(from?: string, edge?: Edge) {
-    if (!fixture || !target || !trusted || !restored || sessions.length >= maxPanes) return
+    if (!terminal || !target || !trusted || !restored || sessions.length >= maxPanes) return
     void run(async () => {
-      const session = await fixture.create(target, { cols: 80, rows: 24 })
+      const session = await terminal.create(target, { cols: 80, rows: 24 })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
       const next = splitId()
@@ -361,7 +363,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
     setMaximize(undefined)
   }
 
-  const canCreate = Boolean(fixture && target && trusted && project?.availability === 'available' && restored && sessions.length < maxPanes && !busy)
+  const canCreate = Boolean(terminal && target && trusted && project?.availability === 'available' && restored && sessions.length < maxPanes && !busy)
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={() => void run(async () => {
@@ -408,7 +410,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
       </Suspense>}
       <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />
       <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
-        {fixture && <small>Developer fixture</small>}</footer>
+        {fixture && <small>Developer fixture</small>}{!fixture && terminal && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
       <div className="wt-workbar">
@@ -430,7 +432,7 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
         >
           <Files size={15} aria-hidden="true" />
         </button>
-        {fixture && <button className="wt-icon" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+        {terminal && <button className="wt-icon" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
           <TerminalSquare size={16} /><Plus size={11} />
         </button>}
       </div>
@@ -453,9 +455,9 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
             <TerminalSquare size={24} />
             <h2>{project ? 'No open terminals' : 'Select a project'}</h2>
             <p>{!project ? 'Register a local directory to view its worktrees and Workspace details.'
-              : fixture ? (trusted ? 'Open a terminal in this disposable workspace.' : 'Authorize this disposable workspace before opening a terminal.')
-                : 'Opening a native shell in this project is not enabled yet.'}</p>
-            {!fixture && terminalPreviewAvailable && bridge.openTerminalPreview && (
+              : terminal ? (trusted ? 'Open a terminal in this workspace.' : 'Authorize this workspace before opening a terminal.')
+                : 'Project shell requires an approved Fedora native terminal review build.'}</p>
+            {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && (
               <button type="button" disabled={busy} onClick={() => void run(async () => {
                 const result = await bridge.openTerminalPreview?.()
                 if (result === 'started') setMessage('Opening the disposable Ghost Terminal preview…')
@@ -464,15 +466,15 @@ export function Workspace({ bridge, fixture, visible, sidebarCollapsed, openSett
                 Open disposable terminal preview
               </button>
             )}
-            {fixture && project && (trusted
+            {terminal && project && (trusted
               ? <button disabled={!canCreate} onClick={() => create()}>New terminal</button>
               : <button disabled={!target || busy} onClick={() => openSettings('security')}>Review workspace trust</button>)}
           </div>}
-          {fixture && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
-            <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={fixture} session={session}
+          {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
+            <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
               rect={showing ? layout.leaves.get(session.id) : undefined} active={focus === session.id} maximized={maximized === session.id}
               prefs={prefs} dark={dark} pending={busy} canSplit={canCreate} focus={() => setFocus(session.id)}
-              split={edge => create(session.id, edge)} close={() => void run(() => fixture.close(session.id))}
+              split={edge => create(session.id, edge)} close={() => void run(() => terminal.close(session.id))}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}
               move={(from, zone) => {
                 const next = splitId()

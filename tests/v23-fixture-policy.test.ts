@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -85,4 +85,35 @@ test('fixture admission rejects different directories, forged fields and replace
   await mkdir(f.checkout)
   await assert.rejects(f.authority.request('/terminal-fixture/release', { session: f.session }, f.signal), /authorization/i)
   await assert.rejects(stat(f.release), { code: 'ENOENT' })
+})
+
+test('review-lane Workspace admission accepts only the registered directory and approved shell digest', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-native-'))
+  const project = join(root, 'project with spaces')
+  await mkdir(project, { mode: 0o700 })
+  const db = await openGhostBotDatabase(join(root, 'db'))
+  const registry = new ProjectRegistry(db)
+  const bash = createHash('sha256').update(await readFile('/usr/bin/bash')).digest('hex')
+  const authority = new TerminalFixtureAuthority(root, registry, { bash, fish: '0'.repeat(64) })
+  t.after(async () => { authority.stop(); registry.stop(); db.close(); await rm(root, { recursive: true, force: true }) })
+
+  const target = { ...(await registry.register(project)), worktreeId: null }
+  const command = { session: randomBytes(16).toString('hex'), profile: 'bash', target: { projectId: target.projectId, worktreeId: null } }
+  const signal = new AbortController().signal
+  await assert.rejects(authority.request('/workspace-terminal/prepare', command, signal), /authorization/i)
+  await registry.confirmConsent((await registry.beginConsent(command.target)).id, 'remembered')
+  await assert.rejects(authority.request('/workspace-terminal/prepare', { ...command, workspacePath: '/' }, signal))
+  await assert.rejects(authority.request('/workspace-terminal/prepare', { ...command, profile: 'fish' }, signal))
+  await assert.rejects(authority.request('/terminal-fixture/prepare', command, signal))
+  assert.deepEqual(await authority.request('/workspace-terminal/prepare', command, signal).then(result => {
+    if (!result || !('workspacePath' in result)) return null
+    return { path: result.workspacePath, digest: result.exeId.sha256 }
+  }), { path: project, digest: bash })
+
+  const gate = join(root, command.session)
+  await mkdir(gate, { mode: 0o700 })
+  await writeFile(join(gate, 'ready'), '', { mode: 0o600, flag: 'wx' })
+  registry.revoke(target.projectId)
+  await assert.rejects(authority.request('/workspace-terminal/release', { session: command.session }, signal), /authorization/i)
+  await assert.rejects(stat(join(gate, 'release')), { code: 'ENOENT' })
 })

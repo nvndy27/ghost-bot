@@ -167,6 +167,7 @@ export interface DaemonServerOptions {
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
+  workspaceTerminal?: { root: string; shells: Readonly<Record<'bash' | 'fish', string>> }
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
   antigravityCommand?: string
@@ -252,6 +253,7 @@ export class GhostBotDaemon {
   private workspaceDiscovery: WorkspaceDiscoveryOperations | null = null
   private projectRegistry: ProjectRegistry | null = null
   private terminalFixture: TerminalFixtureAuthority | null = null
+  private workspaceTerminal: TerminalFixtureAuthority | null = null
   private readonly workspaceReadGrants = new Map<string, { workspaceId: string; authGeneration: string }>()
   private readonly workspaceWriteGrants = new Map<string, { workspaceId: string; authGeneration: string; expiresAtMs: number }>()
   private workspaceGitService: WorkspaceGitService | null = null
@@ -458,6 +460,12 @@ export class GhostBotDaemon {
         this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
       this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
     }
+    if (this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
+        !this.options.terminalFixtureRoot && !this.options.cliFixture && !this.options.activityDemo) {
+      this.workspaceTerminal = new TerminalFixtureAuthority(
+        this.options.workspaceTerminal.root, this.projectRegistry, this.options.workspaceTerminal.shells,
+      )
+    }
     this.workspaceFilesService = new WorkspaceFilesService(dbHandle)
     this.workspaceFilesService.setWriteGrantChecker((auth) => {
       const grant = this.workspaceWriteGrants.get(auth.ownerId)
@@ -601,6 +609,9 @@ export class GhostBotDaemon {
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
   }> {
+    if (this.options.workspaceTerminal) {
+      throw new DaemonError('PROVIDER_DISABLED', 'Live providers are not enabled in the native terminal review profile.', { statusCode: 403 })
+    }
     const storeStatus = this.providerSecretStore?.getStatus() ?? {
       available: false,
       locked: false,
@@ -1117,6 +1128,8 @@ export class GhostBotDaemon {
     this.cliFixture = null
     this.workspaceDiscovery?.abortAll()
     this.projectRegistry?.stop()
+    this.workspaceTerminal?.stop()
+    this.workspaceTerminal = null
     this.terminalFixture?.stop()
     this.terminalFixture = null
     this.projectRegistry = null
@@ -1221,15 +1234,16 @@ export class GhostBotDaemon {
         }
         return
       }
-      if (this.terminalFixture && req.method === 'POST' && url.pathname.startsWith('/terminal-fixture/')) {
-        const fixture = this.terminalFixture
+      const terminal = url.pathname.startsWith('/workspace-terminal/') ? this.workspaceTerminal
+        : url.pathname.startsWith('/terminal-fixture/') ? this.terminalFixture : null
+      if (terminal && req.method === 'POST') {
         const operation = new AbortController()
         const close = () => operation.abort()
         res.once('close', close)
         try {
           const body = await readJsonBody(req)
           operation.signal.throwIfAborted()
-          const result = await fixture.request(url.pathname, body, operation.signal)
+          const result = await terminal.request(url.pathname, body, operation.signal)
           if (!operation.signal.aborted) sendJson(res, 200, result)
         } catch (error) {
           if (!operation.signal.aborted) throw error instanceof z.ZodError

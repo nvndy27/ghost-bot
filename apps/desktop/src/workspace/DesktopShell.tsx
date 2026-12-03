@@ -143,7 +143,7 @@ export function DesktopShell() {
           onOpenTerminal={() => choose('terminal')}
         />
       </div>
-      <Workspace bridge={bridge} fixture={window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
+      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'} onIdentity={setProject}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} />

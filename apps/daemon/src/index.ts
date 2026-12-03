@@ -1,3 +1,4 @@
+import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { GhostBotDaemon } from './server.ts'
 
 const authToken = process.env.GHOST_BOT_DAEMON_TOKEN ?? ''
@@ -13,7 +14,14 @@ const cliFixture = cliFixtureRoot ? { root: cliFixtureRoot, script: new URL('./r
 const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
 const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
 const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
-const daemon = new GhostBotDaemon({ antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
+const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
+const approvedNativeShells = workspaceTerminalRoot ? readNativeTerminalApproval() : null
+if (workspaceTerminalRoot && (!approvedNativeShells || !socketPath || portEnv !== undefined || runtimeMode !== 'mock' ||
+    terminalFixtureRoot || cliFixture || activityDemo || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
+  throw new Error('Workspace terminal review requires the approved installation and an isolated offline profile.')
+}
+const daemon = new GhostBotDaemon({ workspaceTerminal: workspaceTerminalRoot && approvedNativeShells
+  ? { root: workspaceTerminalRoot, shells: approvedNativeShells } : undefined, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {

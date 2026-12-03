@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -8,38 +8,55 @@ import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
 import { TerminalFixtureAuthority } from '../apps/daemon/src/projects/terminal-fixture.ts'
 import { Supervisor } from '../apps/desktop/dist-electron/native-pty/client.cjs'
+import { nativeAssets, verifyNativeAssets } from '../apps/desktop/dist-electron/native-pty/assets.cjs'
 import { limits } from '../apps/desktop/dist-electron/native-pty/protocol.cjs'
 import { populated, scopeFor, stopScope, unitFor } from '../apps/desktop/dist-electron/native-pty/scopes.cjs'
 
-const fixture = await mkdtemp(join(tmpdir(), 'ghost-v23-'))
-const checkout = join(fixture, 'checkouts', 'checkout-a')
+const registeredProject = process.argv.includes('--workspace-admission')
+const fixture = await mkdtemp(join(tmpdir(), registeredProject ? 'ghost-native-' : 'ghost-v23-'))
+const checkout = registeredProject ? join(fixture, 'registered project') : join(fixture, 'checkouts', 'checkout-a')
+const prefix = registeredProject ? '/workspace-terminal/' : '/terminal-fixture/'
+const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex')
 await mkdir(checkout, { recursive: true, mode: 0o700 })
 const db = await openGhostBotDatabase(join(fixture, 'state'))
 const registry = new ProjectRegistry(db)
-const authority = new TerminalFixtureAuthority(fixture, registry)
+const authority = new TerminalFixtureAuthority(fixture, registry, registeredProject ? {
+  bash: await digest('/usr/bin/bash'), fish: await digest('/usr/bin/fish'),
+} : undefined)
 const target = { ...(await registry.register(checkout)), worktreeId: null }
 const project = { projectId: target.projectId, worktreeId: target.worktreeId }
 await registry.confirmConsent((await registry.beginConsent(project)).id, 'remembered')
 const electron = resolve('apps/desktop/node_modules/electron/dist/electron')
 const assets = resolve('apps/desktop/dist-native')
+const manifest = resolve('apps/desktop/dist-electron/native-pty/asset-digests.json')
 const start = performance.now()
-const supervisor = new Supervisor(electron, assets, fixture)
+const supervisor = new Supervisor(electron, assets, fixture, manifest, registeredProject)
 const id = () => randomBytes(16).toString('hex')
 const signal = new AbortController().signal
 const sessions = []
-const create = async () => {
+const create = async (profile = 'bash') => {
   const session = id()
   sessions.push(session)
-  const identity = await authority.request('/terminal-fixture/prepare', { session, target: project, profile: 'bash' }, signal)
-  return { session, profile: 'bash', size: { cols: 80, rows: 24 }, ...identity }
+  const identity = await authority.request(prefix + 'prepare', { session, target: project, profile }, signal)
+  return { session, profile, size: { cols: 80, rows: 24 }, ...identity }
 }
 
 try {
   const versions = await supervisor.ready
   const supervisorStartupMs = performance.now() - start
+  const copiedAssets = join(fixture, 'copied-assets')
+  await mkdir(copiedAssets, { mode: 0o700 })
+  await Promise.all(nativeAssets.map(name => copyFile(join(assets, name), join(copiedAssets, name))))
+  verifyNativeAssets(copiedAssets, manifest)
+  await appendFile(join(copiedAssets, 'launch'), '\n')
+  assert.throws(() => verifyNativeAssets(copiedAssets, manifest), /digest mismatch: launch/)
   const executable = await create()
   await assert.rejects(supervisor.call({ ...executable, op: 'start', exeId: { ...executable.exeId, ino: '1' } }),
     /fixture executable changed/)
+  const content = await create()
+  await assert.rejects(supervisor.call({
+    ...content, op: 'start', exeId: { ...content.exeId, sha256: '0'.repeat(64) },
+  }), /launch denied/)
   const directory = await create()
   await assert.rejects(supervisor.call({ ...directory, op: 'start', rootId: { ...directory.rootId, birth: '1' } }),
     /launch denied/)
@@ -48,7 +65,7 @@ try {
   assert.equal(await stopScope({ ...stagedScope, ino: '1' }), 'uncertain')
   assert.equal(await populated(stagedScope), true)
   registry.revoke(project.projectId)
-  await assert.rejects(authority.request('/terminal-fixture/release', { session: staged.session }, signal), /authorization/i)
+  await assert.rejects(authority.request(prefix + 'release', { session: staged.session }, signal), /authorization/i)
   assert.equal(await supervisor.call({ op: 'terminate', session: staged.session }), 'confirmed')
   assert.equal(await populated(stagedScope), false)
   await registry.confirmConsent((await registry.beginConsent(project)).id, 'remembered')
@@ -57,10 +74,22 @@ try {
   const { session } = command
   const scope = await supervisor.call({ op: 'start', ...command })
   await assert.rejects(supervisor.call({ op: 'release', session }))
-  await authority.request('/terminal-fixture/release', { session }, signal)
+  await authority.request(prefix + 'release', { session }, signal)
   assert.equal(await supervisor.call({ op: 'release', session }), true)
   const lease = id()
   assert.deepEqual(await supervisor.call({ op: 'attach', session, lease }), { gap: false })
+  let bashOutput = ''
+  const onBashFrame = frame => {
+    if (frame.session !== session || frame.lease !== lease) return
+    if (frame.kind === 'data') bashOutput += Buffer.from(frame.bytes).toString('utf8')
+    void supervisor.call({ op: 'ack', session, lease, seq: frame.seq }).catch(() => {})
+  }
+  supervisor.on('frame', onBashFrame)
+  try {
+    await supervisor.call({ op: 'input', session, lease, text: 'pwd\r' })
+    for (let attempt = 0; attempt < 60 && !bashOutput.includes(checkout + '\r\n'); attempt++) await setTimeout(20)
+    assert(bashOutput.includes(checkout + '\r\n'))
+  } finally { supervisor.off('frame', onBashFrame) }
   await supervisor.call({ op: 'input', session, lease, text: "head -c 2000000 /dev/zero | tr '\\000' 'x'\r" })
   // Intentionally withhold ACKs. The supervisor must pause before the credit limit spills.
   let slow
@@ -84,12 +113,39 @@ try {
   assert.equal(await supervisor.call({ op: 'terminate', session }), 'confirmed')
   assert.equal(await populated(scope), false)
   const cleanupMs = performance.now() - cleanup
+  const fish = await create('fish')
+  const fishLease = id()
+  let fishOutput = ''
+  const onFishFrame = frame => {
+    if (frame.session !== fish.session || frame.lease !== fishLease) return
+    if (frame.kind === 'data') fishOutput = (fishOutput + Buffer.from(frame.bytes).toString('utf8')).slice(-4096)
+    void supervisor.call({ op: 'ack', session: fish.session, lease: fishLease, seq: frame.seq }).catch(() => {})
+  }
+  supervisor.on('frame', onFishFrame)
+  try {
+    const fishScope = await supervisor.call({ op: 'start', ...fish })
+    await authority.request(prefix + 'release', { session: fish.session }, signal)
+    assert.equal(await supervisor.call({ op: 'release', session: fish.session }), true)
+    await supervisor.call({ op: 'attach', session: fish.session, lease: fishLease })
+    await supervisor.call({
+      op: 'input', session: fish.session, lease: fishLease,
+      text: "pwd; printf 'fish-%s\\n' 'ready'; readlink /proc/$fish_pid/exe\r",
+    })
+    for (let attempt = 0; attempt < 100 && !fishOutput.includes('/memfd:ghost-shell'); attempt++) await setTimeout(20)
+    assert(fishOutput.includes(checkout + '\r\n'))
+    assert(fishOutput.includes('fish-ready'))
+    assert.match(fishOutput, /\/memfd:ghost-shell \(deleted\)/)
+    assert.equal(await supervisor.call({ op: 'terminate', session: fish.session }), 'confirmed')
+    assert.equal(await populated(fishScope), false)
+  } finally {
+    supervisor.off('frame', onFishFrame)
+  }
   let inputSaturation
   if (process.argv.includes('--alpha')) {
     const command = await create()
     const { session } = command
     const scope = await supervisor.call({ op: 'start', ...command })
-    await authority.request('/terminal-fixture/release', { session }, signal)
+    await authority.request(prefix + 'release', { session }, signal)
     await supervisor.call({ op: 'release', session })
     const lease = id()
     let output = ''
@@ -134,7 +190,9 @@ try {
     }
   }
   console.log(JSON.stringify({
-    versions, supervisorStartupMs, nativeDirectoryMismatchDenied: true, executableIdentityMismatchDenied: true,
+    versions, registeredProject, bashAndFishWorkingDirectoryVerified: true, supervisorStartupMs, nativeDirectoryMismatchDenied: true, executableIdentityMismatchDenied: true,
+    executableDigestMismatchDenied: true, packagedAssetDigestMismatchDenied: true,
+    sealedShellImageExecuted: true, fishExecutedAndCleanedUp: true,
     missingReleaseDenied: true, nativePendingRevocation: true, mismatchedScopeRefused: true,
     slow, detached, replayGap: true, cleanupMs, inputSaturation,
   }, null, 2))

@@ -1,13 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useTerminalSurface } from './workspace/useTerminalSurface.ts'
 import type {
-  FixtureTerminalBridge, FixtureTargets, ShellProfile, Target, TerminalSession,
+  FixtureTerminalBridge, FixtureTargets, ShellProfile, Target, TerminalSession, WorkspaceTerminalBridge,
 } from '@ghost-bot/shared-types/terminal-fixture'
 import './TerminalFixture.css'
 
 declare global {
   interface Window {
     terminalFixture?: FixtureTerminalBridge
+    workspaceTerminal?: WorkspaceTerminalBridge
   }
 }
 

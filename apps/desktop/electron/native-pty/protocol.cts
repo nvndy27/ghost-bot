@@ -21,7 +21,8 @@ export type FrameHeader = { session: string; lease: string; seq: number } & (
 );
 
 export type Command =
-  | { op: 'start'; session: string; profile: Profile; checkout: string; rootId: LaunchIdentity; exeId: Identity; size: Geometry }
+  | ({ op: 'start'; session: string; profile: Profile; rootId: LaunchIdentity; exeId: Identity & { sha256: string }; size: Geometry } &
+      ({ checkout: string } | { workspacePath: string }))
   | { op: 'attach'; session: string; lease: string }
   | { op: 'release' | 'terminate' | 'stats'; session: string }
   | { op: 'detach' | 'interrupt'; session: string; lease: string }
@@ -67,11 +68,15 @@ export function validRequest(v: unknown): v is Request {
   if (!uuid(v.session)) return false;
   base.push('session');
   if (v.op === 'start') {
-    return keys(v, [...base, 'profile', 'checkout', 'rootId', 'exeId', 'size']) &&
-      profile(v.profile) && checkout(v.checkout) && geometry(v.size) &&
+    const location = Object.hasOwn(v, 'checkout') ? ['checkout', checkout(v.checkout)] as const
+      : ['workspacePath', typeof v.workspacePath === 'string' && v.workspacePath.startsWith('/') &&
+        v.workspacePath.length <= 4095 && !/\p{Cc}/u.test(v.workspacePath)] as const;
+    return location[1] && keys(v, [...base, 'profile', location[0], 'rootId', 'exeId', 'size']) &&
+      profile(v.profile) && geometry(v.size) &&
       record(v.rootId) && keys(v.rootId, ['dev', 'ino', 'birth', 'mount']) && decimal(v.rootId.dev) && decimal(v.rootId.ino) &&
       decimal(v.rootId.birth) && decimal(v.rootId.mount) &&
-      record(v.exeId) && keys(v.exeId, ['dev', 'ino']) && decimal(v.exeId.dev) && decimal(v.exeId.ino);
+      record(v.exeId) && keys(v.exeId, ['dev', 'ino', 'sha256']) && decimal(v.exeId.dev) && decimal(v.exeId.ino) &&
+      typeof v.exeId.sha256 === 'string' && /^[0-9a-f]{64}$/.test(v.exeId.sha256);
   }
   if (v.op === 'release' || v.op === 'terminate' || v.op === 'stats') return keys(v, base);
   if (!uuid(v.lease)) return false;
