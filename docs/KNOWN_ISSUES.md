@@ -112,3 +112,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#81 large Git repositories:** a limited worktree list is not an invalid Git layout. Register a missing checkout directly if necessary. The actual Ghost Bot checkout still exceeds the 48 MiB working-changes snapshot budget; the separate read-only Commit history works within its higher metadata-only budget. File browsing and editing are independent of Git inspection.
 
 - **#83 layout is not an activation:** real-project embedded shells are still pending the independent installed-Fedora acceptance. The Changes budget from #81 remains, while Commit history is available for the tested checkout.
+
+- **#85 cross-version launch:** if an older open build owns the shared local profile, close that Ghost Bot window normally before opening the new build. Do not delete the database or lock file to switch versions.

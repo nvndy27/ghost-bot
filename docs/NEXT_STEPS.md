@@ -192,3 +192,5 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#81:** continue from the large-checkout regression tests. Any future work to support full Changes for large repositories must keep the read-only Git sandbox, avoid falsely clean/partial counts, and qualify its own resource bounds.
 
 - **#83 layout:** launch the desktop source build, expand a project and folder on the left, open a text file in the center, then select Commit history on the right. External terminal and developer preview remain separate from the pending real embedded PTY.
+
+- **#85:** verify desktop mode and orderly profile handoff on the final packaged release. Do not ship fixture/mock launch flags in user-facing commands.

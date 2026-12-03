@@ -38,6 +38,7 @@ import {
   CreateMemoryIpcInputSchema,
   CreateSessionInputSchema,
   DaemonHealthResponseSchema,
+  DaemonStartupNoticeSchema,
   EmptyParamsSchema,
   GetMcpPromptInputSchema,
   GetMcpPromptResponseSchema,
@@ -382,38 +383,44 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   daemonChild = child
+  // Only classified startup messages are relayed; drain legacy child diagnostics.
+  child.stderr.resume()
+  child.stdin.on('error', () => { /* child may exit before its IPC is closed */ })
 
   await new Promise<void>((resolveReady, rejectReady) => {
-    const timeout = setTimeout(() => {
-      rejectReady(new Error('Daemon startup timed out'))
-    }, 10_000)
-
+    const reasons = {
+      'profile-in-use': 'Another Ghost Bot process is using this profile. Close the other Ghost Bot window, then try again.',
+      'storage-unavailable': 'Ghost Bot could not open its local data. No profile reset was performed.',
+      'socket-unavailable': 'Ghost Bot could not connect to its local background process.',
+      unknown: 'The Ghost Bot background process could not initialize.',
+    }
     const rl = createInterface({ input: child.stdout })
-    rl.on('line', (line) => {
-      try {
-        const msg = JSON.parse(line) as { event?: string }
-        if (msg.event === 'daemon.ready') {
-          clearTimeout(timeout)
-          rl.close()
-          resolveReady()
-        }
-      } catch {
-        // Ignore non-JSON startup lines.
-      }
-    })
-
-    child.once('error', (err) => {
+    const cleanup = () => {
       clearTimeout(timeout)
       rl.close()
-      rejectReady(err)
-    })
-
-    child.once('exit', (code) => {
-      clearTimeout(timeout)
-      rl.close()
-      if (!quitting) {
-        rejectReady(new Error(`Daemon exited unexpectedly with code ${code ?? 'unknown'}`))
-      }
+      child.off('close', onClose)
+      child.off('error', onError)
+    }
+    const onError = (error: Error) => { cleanup(); rejectReady(error) }
+    const onClose = (code: number | null) => {
+      cleanup()
+      rejectReady(new Error(`Daemon exited before startup finished (code ${code ?? 'unknown'}).`))
+    }
+    const timeout = setTimeout(() => {
+      cleanup()
+      rejectReady(new Error('Daemon startup timed out.'))
+    }, 10_000)
+    child.once('close', onClose)
+    child.once('error', onError)
+    rl.on('line', line => {
+      let value: unknown
+      try { value = JSON.parse(line) } catch { return }
+      const parsed = DaemonStartupNoticeSchema.safeParse(value)
+      if (!parsed.success) return
+      cleanup()
+      if (parsed.data.event === 'daemon.ready' && parsed.data.address === daemonSocketPath) resolveReady()
+      else if (parsed.data.event === 'daemon.failed') rejectReady(new Error(reasons[parsed.data.reason]))
+      else rejectReady(new Error('Daemon reported a different local socket.'))
     })
   })
 
@@ -435,7 +442,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
 async function stopDaemon(): Promise<void> {
   const child = daemonChild
   daemonChild = null
-  if (child) {
+  if (child && child.exitCode === null && child.signalCode === null) {
     await new Promise<void>((resolveStop) => {
       const killTimer = setTimeout(() => {
         try {
@@ -452,8 +459,9 @@ async function stopDaemon(): Promise<void> {
       })
 
       try {
+        // EOF is the daemon's graceful shutdown request; an immediate OS signal can
+        // race the Electron-as-Node teardown. The watchdog above still bounds exit.
         child.stdin.end()
-        child.kill('SIGTERM')
       } catch {
         clearTimeout(killTimer)
         resolveStop()
@@ -478,6 +486,8 @@ function queryDaemon<T>(
     const req = httpRequest(
       {
         socketPath: daemonSocketPath,
+        // Desktop RPCs are short local calls; do not hold keep-alive sockets across quit.
+        agent: false,
         path,
         method: options?.method ?? 'GET',
         headers: {
@@ -2621,8 +2631,17 @@ if (isolatedTerminalProfile) {
   app.setPath('appData', isolatedTerminalProfile)
 }
 const developmentProfile = configureV02Profile()
+const ownsDesktopProfile = app.requestSingleInstanceLock()
+if (!ownsDesktopProfile) app.quit()
+else app.on('second-instance', () => {
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+})
 
 app.whenReady().then(async () => {
+  if (!ownsDesktopProfile) return
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -2646,8 +2665,12 @@ app.whenReady().then(async () => {
       await terminalFixture.initialize()
     }
   } catch (err) {
-    console.error('Failed to start daemon:', err instanceof Error ? err.message : String(err))
+    const message = err instanceof Error ? err.message : 'The Ghost Bot background process did not start.'
+    console.error('Failed to start daemon:', message)
     await stopDaemon()
+    if (!quitting && !fixtureRoot && !workspaceTerminalRoot && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
+      dialog.showErrorBox('Ghost Bot could not start', message)
+    }
     app.exit(1)
     return
   }
@@ -2747,10 +2770,19 @@ function quitWithFixture() {
   return true
 }
 
+let daemonQuit: Promise<void> | undefined
+let retiredDaemonOnQuit = false
 app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
   quitting = true
-  if (quitWithFixture()) event.preventDefault()
+  if (quitWithFixture()) { event.preventDefault(); return }
+  if (!retiredDaemonOnQuit && (daemonQuit || daemonChild || runtimeDir)) {
+    event.preventDefault()
+    daemonQuit ??= stopDaemon().finally(() => {
+      retiredDaemonOnQuit = true
+      app.quit()
+    })
+  }
 })
 
 app.on('window-all-closed', () => {

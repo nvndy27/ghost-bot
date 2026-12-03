@@ -1,3 +1,4 @@
+import type { DaemonStartupNotice } from '@ghost-bot/shared-types/ipc'
 import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
 import { GhostBotDaemon } from './server.ts'
 
@@ -37,6 +38,19 @@ process.stdin.on('end', () => void shutdown())
 process.stdin.on('close', () => void shutdown())
 process.stdin.resume()
 
-const { address } = await daemon.start()
-// Never log authToken; emit only listening address for parent process handshake.
-console.log(JSON.stringify({ event: 'daemon.ready', address }))
+try {
+  const { address } = await daemon.start()
+  // Never log authToken; emit only listening address for parent process handshake.
+  console.log(JSON.stringify({ event: 'daemon.ready', address } satisfies DaemonStartupNotice))
+} catch (error) {
+  const code = (error as { code?: string } | null)?.code
+  const reason = code === 'DAEMON_ALREADY_RUNNING' ? 'profile-in-use'
+    : ['DB_INIT_FAILED', 'UNSAFE_DATA_DIR', 'UNSAFE_DB_FILE'].includes(code ?? '') ? 'storage-unavailable'
+    : code === 'EADDRINUSE' || code === 'ENAMETOOLONG' ? 'socket-unavailable' : 'unknown'
+  // Flush the safe classification before exit; never echo the underlying exception.
+  await new Promise<void>(resolve => {
+    process.stdout.write(JSON.stringify({ event: 'daemon.failed', reason } satisfies DaemonStartupNotice) + '\n', () => resolve())
+  })
+  await daemon.stop().catch(() => {})
+  process.exit(1)
+}

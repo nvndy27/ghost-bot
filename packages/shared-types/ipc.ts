@@ -195,6 +195,13 @@ export const AppErrorSchema = z.object({
 
 export type AppError = z.infer<typeof AppErrorSchema>
 
+// Child startup messages must not relay raw exceptions, credentials or profile paths.
+export const DaemonStartupNoticeSchema = z.discriminatedUnion('event', [
+  z.strictObject({ event: z.literal('daemon.ready'), address: z.string().max(4096) }),
+  z.strictObject({ event: z.literal('daemon.failed'), reason: z.enum(['profile-in-use', 'storage-unavailable', 'socket-unavailable', 'unknown']) }),
+])
+export type DaemonStartupNotice = z.infer<typeof DaemonStartupNoticeSchema>
+
 export const DaemonHealthResponseSchema = z.object({
   ok: z.boolean(),
   pid: z.number().int().positive(),
