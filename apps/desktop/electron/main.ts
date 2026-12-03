@@ -1,3 +1,4 @@
+import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -1635,6 +1636,35 @@ function registerIpcHandlers(): void {
       body: parsed,
       timeoutMs: 12_000,
     })
+  })
+
+  let antigravityLaunchPending = false
+  ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
+    if (fixtureRoot || process.env.GHOST_BOT_RUNTIME_MODE === 'mock') {
+      throw new Error('External Antigravity is disabled in mock and fixture modes.')
+    }
+    if (antigravityLaunchPending) return 'cancelled'
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    if (!owner || !owner.isFocused()) return 'cancelled'
+    antigravityLaunchPending = true
+    try {
+      const cli = await locateAntigravityCli()
+      const result = await dialog.showMessageBox(owner, {
+        type: 'question',
+        title: 'Open Google Antigravity?',
+        message: 'Open the official Antigravity CLI in a separate terminal?',
+        detail: 'Use your personal Google subscription and check the account shown before sending a prompt. Google handles sign-in and its own tool permissions. No Ghost Bot project or prompt is passed.',
+        buttons: ['Cancel', 'Open Antigravity'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (result.response !== 1 || owner.isDestroyed() || !isAuthorizedSender(event)) return 'cancelled'
+      await openAntigravityTerminal(cli)
+      return 'started'
+    } finally {
+      antigravityLaunchPending = false
+    }
   })
 
   ipcMain.handle(IPC_CHANNELS.GEMINI_STATUS, async (event) => {

@@ -14,6 +14,7 @@ import type {
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
+import { claudeCodeDemo, subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 
 export type AccountsSubTab = 'connections' | 'usage' | 'models'
 
@@ -156,6 +157,9 @@ export function SettingsAccountsSection({
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [modelSearch, setModelSearch] = useState('')
+  const [claudeDemoOpen, setClaudeDemoOpen] = useState(false)
+  const [antigravityLaunching, setAntigravityLaunching] = useState(false)
+  const [antigravityNote, setAntigravityNote] = useState('')
 
   const [claudeKeyInput, setClaudeKeyInput] = useState('')
   const [claudeBusy, setClaudeBusy] = useState(false)
@@ -211,7 +215,7 @@ export function SettingsAccountsSection({
       id: 'claude',
       title: 'Anthropic Claude API',
       subtitle: 'Claude models via API key (not Pro/Max)',
-      note: 'API-key billed only. Read-only chat; Claude Code CLI remains disabled.',
+      note: 'API-key billed only. For Claude Pro or Max, see Subscription in your terminal above.',
       placeholder: 'Anthropic API key (sk-ant-...)',
       authorizeLabel: 'Authorize API-billed chat',
       revokeLabel: 'Revoke API opt-in',
@@ -237,7 +241,7 @@ export function SettingsAccountsSection({
       id: 'gemini',
       title: 'Google Gemini API',
       subtitle: 'Gemini models via API key (not AI Pro/Ultra)',
-      note: 'API-key billed only. Read-only chat; Google subscription OAuth is unavailable.',
+      note: 'API-key billed only. For Google AI Pro or Ultra, see Subscription in your terminal above.',
       placeholder: 'Gemini API key (AIza...)',
       authorizeLabel: 'Authorize Gemini API',
       revokeLabel: 'Revoke API opt-in',
@@ -441,6 +445,86 @@ export function SettingsAccountsSection({
               ))}
             </div>
           )}
+
+          <div>
+            <div className="gb-section-caption">Subscription in your terminal</div>
+            <div className="gb-provider-list">
+              {subscriptionRoutes.map((route) => (
+                <ProviderAccordion
+                  key={route.id}
+                  testId={`${route.id}-subscription-card`}
+                  title={route.title}
+                  subtitle={`Manual sign-in · ${route.runtime}`}
+                  badgeLabel={route.id === 'claude-code' ? 'Demo · not connected' : 'External terminal'}
+                  expanded={expandedId === route.id}
+                  onToggle={() => toggleExpanded(route.id)}
+                >
+                  <p className="gb-muted gb-provider-note">{route.detail}</p>
+                  <p className="gb-muted gb-provider-note">
+                    Subscription sessions are separate from Ghost Chat and from API-key billing.
+                    The vendor handles sign-in and Ghost Bot does not receive your credentials.
+                  </p>
+                  {route.id === 'claude-code' ? (
+                    <>
+                      <button type="button" className="gb-btn gb-btn-sm" aria-expanded={claudeDemoOpen}
+                        onClick={() => setClaudeDemoOpen((open) => !open)}>
+                        {claudeDemoOpen ? 'Hide Claude Code demo' : 'Preview Claude Code demo'}
+                      </button>
+                      {claudeDemoOpen && (
+                        <div data-testid="claude-code-demo">
+                          <p className="gb-provider-note">Local demo only. No account, CLI or network used.</p>
+                          {claudeCodeDemo.map((entry) => (
+                            <p key={entry.label}><strong>{entry.label}:</strong> {entry.text}</p>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : window.ghostBot?.openAntigravityTerminal && (
+                    <>
+                      <button type="button" className="gb-btn gb-btn-sm" disabled={antigravityLaunching}
+                        onClick={() => {
+                          setAntigravityLaunching(true)
+                          setAntigravityNote('')
+                          void window.ghostBot?.openAntigravityTerminal?.()
+                            .then((outcome) => {
+                              if (outcome === 'started') setAntigravityNote('Launch requested. Finish sign-in and check your account in the Antigravity terminal.')
+                            })
+                            .catch((error: unknown) => {
+                              setAntigravityNote(error instanceof Error ? error.message : 'Could not open Antigravity.')
+                            })
+                            .finally(() => setAntigravityLaunching(false))
+                        }}>
+                        Open Antigravity CLI
+                      </button>
+                      {antigravityNote && <p role="status">{antigravityNote}</p>}
+                    </>
+                  )}
+                  {([['Sign-in', route.signIn], ['Launch', route.launch]] as const).map(([label, command]) => (
+                    <div className="gb-provider-actions" key={label}>
+                      <code className="gb-code-hint">{command}</code>
+                      <button
+                        type="button"
+                        className="gb-btn gb-btn-sm"
+                        onClick={() => {
+                          onError(null)
+                          void (async () => {
+                            try {
+                              await navigator.clipboard.writeText(command)
+                            } catch {
+                              onError('Could not copy. Select the command and copy it manually.')
+                            }
+                          })()
+                        }}
+                      >
+                        Copy {label.toLowerCase()} command
+                      </button>
+                    </div>
+                  ))}
+                  <small className="gb-muted">{route.verify}</small>
+                </ProviderAccordion>
+              ))}
+            </div>
+          </div>
 
           <div>
             <div className="gb-section-caption">Optional Providers</div>

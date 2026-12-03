@@ -89,3 +89,5 @@ The earlier Electron `firstWindow` timeout did not recur in baseline startup rep
 ## V2.7 Alpha qualification
 
 The bounded PTY input probe verified safe saturation and queue disposal. Long-duration accepted throughput, physical paste and slow-filesystem recovery remain open. Short software profiles attribute the visible animation work chiefly to Chromium's GPU process. Chromium's visibility API continued to report visible after the native window was hidden in the controlled run. Executable bytes after descriptor pinning, cross-boot trust and provider attachment remain independent review gates. [Consolidated inventory](extensions/v2.7-open-gates.md)
+
+- **#4 · Native Claude and Google subscription Chat:** Anthropic does not support third-party Claude.ai subscription routing. Google Antigravity supports ACP but Ghost Chat has no approved adapter yet. Account authentication and real prompts have not been verified by this change. The external-terminal handoff is separate from API billing and does not relax native terminal or execution gates.

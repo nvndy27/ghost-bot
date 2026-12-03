@@ -152,6 +152,7 @@ const bridge: GhostBotBridge = {
   setClaudeCredential: (input) => ipcRenderer.invoke('ghost:claude:credential:set', input),
   deleteClaudeCredential: () => ipcRenderer.invoke('ghost:claude:credential:delete'),
   setClaudeExecutionAuthorized: (input) => ipcRenderer.invoke('ghost:claude:auth:set', input),
+  openAntigravityTerminal: () => ipcRenderer.invoke('ghost:antigravity:open-terminal'),
   getGeminiStatus: () => ipcRenderer.invoke('ghost:gemini:status'),
   setGeminiCredential: (input) => ipcRenderer.invoke('ghost:gemini:credential:set', input),
   deleteGeminiCredential: () => ipcRenderer.invoke('ghost:gemini:credential:delete'),
