@@ -1,5 +1,10 @@
 # Progress log
 
+## Issue #102 — shell picker in Ghost Terminal
+
+**Tested** in the Fedora disposable workspace. Selected Fish from the toolbar and opened an embedded pane, checked the real working directory and file IO, then selected Bash and split. The first pane stayed Fish and the new pane ran Bash. OS default maps the login-shell entry to a reviewed Bash/Fish profile, never to an arbitrary executable. This does not change native admission or the external terminal launcher.
+
+
 ## Issue #100 — v0.2 main integration candidate
 
 **In Progress.** The draft consolidates the v0.2 stack at `9dd7095` against `main` at `bae6304`. Verified the built baseline on Fedora 45 GNOME/Wayland with an isolated Electron profile and the real embedded PTY in a disposable checkout: matching `pwd`, shell output, local write/read and Split Right. Native dialog interaction was automated for that test. The maintainer’s manual check and hosted checks on the final candidate remain open. The system-installed native admission prerequisites are not present; no regular-project shell or Windows live provider is claimed.

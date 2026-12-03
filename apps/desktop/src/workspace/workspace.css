@@ -432,3 +432,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .wt-developer-tools { margin-top: 15px; color: var(--wt-muted); }
 .wt-developer-tools summary { cursor: pointer; }
+
+.wt-project-actions .wt-shell-picker {
+  height: 28px; min-width: 0; max-width: 110px; padding-inline: 6px;
+  border: 1px solid var(--wt-line); border-radius: 6px;
+  color: var(--wt-text); background: var(--wt-surface); font: inherit; font-size: 11px;
+}
+.wt-project-actions .wt-shell-picker:focus-visible { outline: 2px solid var(--wt-focus); outline-offset: 1px; }

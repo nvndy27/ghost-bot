@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type P
 import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
-import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
+import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
@@ -16,7 +16,7 @@ import { trustLabel } from './ProjectSettings.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
-import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
+import { readTerminalPreferences, terminalPreferencesChanged, writeTerminalPreferences } from './terminalPreferences.ts'
 import codex from './runtime/codex.svg'
 import claude from './runtime/claude.svg'
 import opencode from './runtime/opencode.svg'
@@ -158,6 +158,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const [prefs, setPrefs] = useState(readTerminalPreferences)
+  const [shellSaving, setShellSaving] = useState(false)
   const [dark, setDark] = useState(document.documentElement.dataset.theme !== 'light')
   const area = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -278,7 +279,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
       release = terminal.changes(() => { void refresh() })
       void refresh()
-      if (!fixture) void terminal.setProfile(readTerminalPreferences().shell).catch(() => {})
+      void terminal.setProfile(readTerminalPreferences().shell).catch(() => {
+        if (active) setMessage('Could not load the default shell preference.')
+      })
     }
     return () => { active = false; release?.(); theme.disconnect(); window.removeEventListener(terminalPreferencesChanged, preferences) }
   }, [fixture, terminal])
@@ -436,7 +439,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
 
   const available = project?.availability === 'available'
-  const canCreate = Boolean(terminal && target && trusted && available && restored && sessions.length < maxPanes && !busy)
+  const canCreate = Boolean(terminal && target && trusted && available && restored && sessions.length < maxPanes && !busy && !shellSaving)
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
   const canOpenSystemTerminal = Boolean(available && systemTerminalAvailable && bridge.openProjectSystemTerminal && !fixture)
   const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -574,9 +577,26 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
-          {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+          {terminal && project && available && <>
+            <select className="wt-shell-picker" aria-label="Shell for new terminals"
+              title="Shell for new terminals. The system setting uses your Linux login shell if supported."
+              value={prefs.shell} disabled={busy || shellSaving}
+              onChange={async event => {
+                const shell = ShellPreference.parse(event.currentTarget.value)
+                setShellSaving(true)
+                try {
+                  await terminal.setProfile(shell)
+                  writeTerminalPreferences({ ...readTerminalPreferences(), shell })
+                } catch {
+                  setMessage('Could not save the default shell.')
+                  await terminal.setProfile(prefs.shell).catch(() => {})
+                } finally { setShellSaving(false) }
+              }}>
+              <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
+            </select>
+            <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
-          </button>}
+            </button></>}
         </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"

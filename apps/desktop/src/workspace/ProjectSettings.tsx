@@ -1,3 +1,4 @@
+import { ShellPreference } from '@ghost-bot/shared-types/terminal-fixture'
 import { useEffect, useState } from 'react'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { readTerminalPreferences, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
@@ -72,14 +73,6 @@ export function TerminalSettings() {
   const [prefs, setPrefs] = useState(readTerminalPreferences)
   const [error, setError] = useState('')
   const [savingShell, setSavingShell] = useState(false)
-  useEffect(() => {
-    let active = true
-    const fixture = window.workspaceTerminal ?? window.terminalFixture
-    if (fixture) void fixture.profile().then(shell => {
-      if (active) setPrefs(current => ({ ...current, shell }))
-    }).catch(() => { if (active) setError('Fixture shell preferences unavailable.') })
-    return () => { active = false }
-  }, [])
 
   function save(patch: Partial<TerminalPreferences>) {
     const next = { ...readTerminalPreferences(), ...patch }
@@ -99,8 +92,8 @@ export function TerminalSettings() {
     <h2>Terminal</h2>
     <p>Appearance changes apply to open terminals. Default shell changes apply to new terminals.</p>
     <label className="gb-terminal-setting">Default shell <select value={prefs.shell} disabled={savingShell}
-      onChange={event => void selectShell(event.currentTarget.value === 'fish' ? 'fish' : 'bash')}>
-      <option value="bash">Bash</option><option value="fish">Fish</option>
+      onChange={event => void selectShell(ShellPreference.parse(event.currentTarget.value))}>
+      <option value="system">System default</option><option value="bash">Bash</option><option value="fish">Fish</option>
     </select></label>
     <label className="gb-terminal-setting">Font size <select value={prefs.fontSize}
       onChange={event => save({ fontSize: Number(event.currentTarget.value) })}>
