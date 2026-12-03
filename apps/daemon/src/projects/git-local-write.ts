@@ -267,7 +267,7 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
     const config = await safeBytes(gitDir, 'config', 64 * 1024)
     if (configFields(config).unsupportedConfig) throw unsupported()
     const head = refHash(ref, packed, branch, headBytes)
-    const omitted = await snapshotPinnedGit(checkout, gitDir, gitDir, scratch, signal)
+    const omitted = await snapshotPinnedGit(checkout, gitDir, gitDir, scratch, signal, { writePreview: true })
     if (await isPresent(gitDir, 'info')) {
       const info = await openDir(gitDir, 'info')
       try {
@@ -288,6 +288,7 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
     const revision = hash.digest('hex')
     const state = { root, checkout, gitDir, refParent, refName, head, branch, revision, omitted, snapshot: scratch,
       index, headBytes, ref, packed, config, signal, ...await statusAt(scratch, signal) }
+    state.stagedUnsafe ||= state.files.some(file => file.staged && isOmitted(file.path, omitted))
     await validateState(state)
     return await use(state)
   } catch (error) {
@@ -330,9 +331,10 @@ async function validateState(state: Context) {
 }
 
 export async function inspectLocalGit(root: RegisteredRoot, signal: AbortSignal) {
-  return await withSnapshot(root, signal, async ({ branch, head, revision, files, omitted, conflicts }) => {
+  return await withSnapshot(root, signal, async ({ branch, head, revision, files, omitted, conflicts, stagedUnsafe }) => {
+    if (conflicts || stagedUnsafe) throw unsupported()
     // Do not offer Git's synthetic deletions for paths omitted by containment.
-    return { branch, head, revision, files: conflicts ? [] : files.filter(({ path }) => !isOmitted(path, omitted)) }
+    return { branch, head, revision, files: files.filter(({ path }) => !isOmitted(path, omitted)) }
   })
 }
 

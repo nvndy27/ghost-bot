@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { registerProjectHandlers } from '../apps/desktop/electron/project-registry.ts'
+
+test('push consumes a daemon ticket only after native confirmation on the same navigation', async () => {
+  const handlers = new Map<string, (event: never, body: unknown) => Promise<unknown>>()
+  const ticket = {
+    id: randomUUID(), folder: '/disposable', operation: 'push', branch: 'feature/local', head: 'a'.repeat(40),
+    remote: 'https://github.com/example/disposable.git', remoteHead: 'b'.repeat(40), description: 'Exact checked ref',
+  }
+  const calls: string[] = []
+  let epoch = 0
+  let approve = false
+  let navigate = false
+  registerProjectHandlers({
+    handle: (key, listener) => handlers.set(key, listener),
+    authorized: () => true, epoch: () => epoch,
+    window: () => ({ isDestroyed: () => false, isFocused: () => true }) as never,
+    choose: async () => ({ canceled: true, filePaths: [] }),
+    consent: async () => ({ response: 0, checkboxChecked: false }),
+    confirmGitWrite: async (_window, plan) => {
+      assert.deepEqual(plan, ticket)
+      if (navigate) epoch++
+      return { response: approve ? 1 : 0, checkboxChecked: false }
+    },
+    query: async (path, schema, options) => {
+      const name = path.split('/').at(-1)!
+      calls.push(name)
+      if (name === 'prepare-write') return schema.parse(ticket)
+      assert.deepEqual(options.body, { id: ticket.id })
+      return schema.parse(name === 'apply-write' ? 'done' : null)
+    },
+  })
+  const call = (body: unknown) => handlers.get('ghost:project-registry:git:write')!(undefined as never, body)
+  const input = { projectId: randomUUID(), worktreeId: 'c'.repeat(64), action: { kind: 'push' } }
+  await assert.rejects(call({ ...input, action: { kind: 'push', remote: 'https://unapproved.invalid' } }))
+  assert.deepEqual(calls, [])
+  assert.equal(await call(input), 'cancelled')
+  assert.deepEqual(calls.splice(0), ['prepare-write', 'cancel-write'])
+  approve = true
+  navigate = true
+  await assert.rejects(call(input), /stale/)
+  assert.deepEqual(calls.splice(0), ['prepare-write', 'cancel-write'])
+  navigate = false
+  assert.equal(await call(input), 'done')
+  assert.deepEqual(calls, ['prepare-write', 'apply-write', 'cancel-write'])
+})
