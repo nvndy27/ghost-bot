@@ -2,6 +2,11 @@
 
 - Legacy standalone verification scripts under `scripts/verify-*.mjs` (and older pre-refactor E2E checks such as `tests/alpha2a-workspace-panel-shell.test.ts`, which expects the legacy `rightWidth === 285` and initially uncollapsed Workspace panel, plus `tests/alpha1a-bot-conversation-management.test.ts` / `tests/phase-3d3-mcp.test.ts` expecting `15` migrations instead of `16`) reflect pre-consolidation UI selectors (`Accounts & Providers`, `Appearance`, uncollapsed provider cards) or pre-v0.2 defaults; Settings controls should now be targeted by the 6 top-level `Settings sections` tabs (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), segmented sub-tabs, and expandable provider accordions (see `verify-settings-e2e.mjs`).
 
+## Workspace removal (#76)
+
+- Removing an added tab stops its embedded panes; removing a project stops its embedded panes and forgets its registry entry. Neither deletes directories or Git worktrees, changes Ghost Chat history, or interrupts a separate system terminal.
+- If pane cleanup cannot be proven, the project/tab remains registered. Retry after resolving cleanup. The default workspace tab remains until its project is unregistered. This does not unlock ordinary embedded PTY startup.
+
 ## Licensing and public source distribution
 
 ## Alpha.1B routing limits

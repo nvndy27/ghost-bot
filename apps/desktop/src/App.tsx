@@ -43,7 +43,7 @@ import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
-import { projectsChanged } from './workspace/ProjectSettings.tsx'
+import { projectsChanged, refreshProjects } from './workspace/projectRegistryEvents.ts'
 import {
   INITIAL_MOCK_BOTS,
   INITIAL_MOCK_MESSAGES,
@@ -467,9 +467,8 @@ export function App({
   useEffect(() => {
     const bridge = window.ghostBot
     if (!bridge?.listProjects) return
-    const syncProjects = () => {
-      void bridge
-        .listProjects()
+    const syncProjects = (event: Event) => {
+      void refreshProjects(bridge, event)
         .then((res) => {
           setProjects(res.projects)
           setSelectedProjectId(res.selectedProjectId ?? null)
@@ -1066,7 +1065,7 @@ export function App({
     const bridge = window.ghostBot
     if (bridge) {
       try {
-        await bridge.removeProject(projectId)
+        if (!await bridge.removeProject(projectId)) return
         const [projRes, botsRes, teamsRes] = await Promise.all([
           bridge.listProjects(),
           bridge.listBots(),

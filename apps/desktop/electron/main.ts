@@ -554,6 +554,18 @@ function registerIpcHandlers(): void {
         properties: ['openDirectory'],
       })
     },
+    removal: {
+      confirm: (window, path) => dialog.showMessageBox(window, {
+        type: 'warning',
+        title: 'Remove project from Ghost?',
+        message: 'Remove this project from Ghost?',
+        detail: path + '\nEmbedded terminals for this project will close and terminal trust will be removed. Files, Git worktrees, chat history, and external terminal windows will not be deleted.',
+        buttons: ['Cancel', 'Remove project'], defaultId: 0, cancelId: 0, noLink: true,
+      }),
+      stopSessions: (projectId, remove) => terminalFixture
+        ? terminalFixture.withProjectClosed(projectId, remove)
+        : remove(),
+    },
     systemTerminal: {
       available: systemTerminalAvailable,
       confirm: (window, path) => dialog.showMessageBox(window, {

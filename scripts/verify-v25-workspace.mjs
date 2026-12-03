@@ -255,6 +255,9 @@ try {
     const show = dialog.showMessageBox.bind(dialog)
     dialog.showMessageBox = (window, options) => {
       if (options.title === 'Trust Workspace for Human Shells') return Promise.resolve({ response: 2, checkboxChecked: false })
+      if (options.title === 'Remove project from Ghost?') return Promise.resolve({
+        response: globalThis.approveRemoval ? 1 : 0, checkboxChecked: false,
+      })
       if (options.title === 'Register a Disposable Project') return Promise.resolve({ response: 1, checkboxChecked: false })
       return show(window, options)
     }
@@ -333,20 +336,22 @@ try {
   if (closeout || daemonFault) {
     const overview = page.getByRole('tab', { name: 'Overview', exact: true })
     await overview.click()
-    assert(await button('Remove registration').isDisabled(), 'The active fixture checkout must remain registered')
+    await button('Remove registration').click()
+    await button('Remove registration').waitFor()
+    assert.deepEqual((await sessions()).map(session => session.id), [first])
     const linked = page.getByRole('button', { name: /^Linked worktree/ }).first()
     await linked.click()
     await page.getByRole('tabpanel').getByText('checkout-b', { exact: true }).waitFor()
     const linkedGit = join(root, 'checkouts', 'checkout-b', '.git')
     const marker = await readFile(linkedGit, 'utf8')
-    page.once('dialog', dialog => dialog.accept())
+    await app.evaluate(() => { globalThis.approveRemoval = true })
     await button('Remove registration').click()
     await page.getByRole('button', { name: /^checkout-b / }).waitFor({ state: 'detached' })
     assert.equal(await readFile(linkedGit, 'utf8'), marker)
     await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
     await terminalHas(first, 'canary-excluded')
     assert.deepEqual((await sessions()).map(session => session.id), [first])
-    record('Removal is blocked for an active checkout and unregisters an idle checkout without modifying its files')
+    record('Native cancellation kept the active checkout; confirmed removal kept the idle checkout files')
 
     if (daemonFault) {
       const health = await page.evaluate(() => window.ghostBot.getDaemonHealth())

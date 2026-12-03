@@ -1,6 +1,6 @@
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, ShieldCheck, TerminalSquare } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, Files, Folder, GitBranch, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -11,7 +11,8 @@ import { ActivityMascot } from './ActivityMascot.tsx'
 import { WorkspaceFilesTab } from '../components/workspace/WorkspaceFilesTab.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { WorkspaceOutputTab } from '../components/workspace/WorkspaceOutputTab.tsx'
-import { projectsChanged, trustLabel } from './ProjectSettings.tsx'
+import { trustLabel } from './ProjectSettings.tsx'
+import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
 import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
@@ -149,6 +150,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     }).catch(() => {})
     return () => { active = false }
   }, [bridge, fixture])
+  const workspaceCloseDialog = useRef<HTMLDialogElement>(null)
+  const [workspaceToClose, setWorkspaceToClose] = useState<WorkspaceLayout>()
   const [workspaceId, setWorkspaceId] = useState(() => getStored(workspaceSelection, Boolean(fixture)) ?? defaultWorkspace)
   const [layouts, setLayouts] = useState<WorkspaceLayout[]>(() => fixture ? [] : restoreLayouts(getStored(layoutKey, false), []))
   const [sessions, setSessions] = useState<TerminalSession[]>([])
@@ -208,10 +211,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   useEffect(() => {
     let active = true
     let request = 0
-    const refresh = async () => {
+    const refresh = async (event?: Event) => {
       const version = ++request
       try {
-        const result = await bridge.listProjects()
+        const result = await refreshProjects(bridge, event)
         if (!active || version !== request) return
         setRegistryError(false)
         setMessage(message => message === 'Project registry unavailable.' ? '' : message)
@@ -225,8 +228,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         }
       }
     }
-    const update = () => { void refresh() }
-    update()
+    const update = (event: Event) => { void refresh(event) }
+    void refresh()
     window.addEventListener(projectsChanged, update)
     return () => { active = false; window.removeEventListener(projectsChanged, update) }
   }, [bridge])
@@ -275,6 +278,18 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     return () => { active = false; release?.(); theme.disconnect(); window.removeEventListener(terminalPreferencesChanged, preferences) }
   }, [fixture, terminal])
 
+  useEffect(() => {
+    const dialog = workspaceCloseDialog.current
+    if (workspaceToClose && dialog && !dialog.open) dialog.showModal()
+  }, [workspaceToClose])
+
+  useEffect(() => {
+    if (!projects || !restored || registryError) return
+    const registered = new Set(projects.map(item => item.projectId))
+    setLayouts(current => current.some(item => !registered.has(item.projectId))
+      ? current.filter(item => registered.has(item.projectId)) : current)
+  }, [projects, restored, registryError])
+
   useEffect(() => { if (restored) store(layoutKey, JSON.stringify(layouts), Boolean(fixture)) }, [fixture, layouts, restored])
   useEffect(() => { store(workspaceSelection, workspaceId, Boolean(fixture)) }, [fixture, workspaceId])
   useEffect(() => {
@@ -318,6 +333,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (message.includes('Select the original folder')) setMessage('Select the original folder to reconnect. If it moved, register the new folder.')
       else if (message.includes('directory changed') || message.includes('is no longer current')) setMessage('The project folder changed. Reconnect it before opening a terminal.')
       else if (message.includes('Ptyxis')) setMessage('Could not start Ptyxis. Check that the system terminal is installed and available.')
+      else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
       else setMessage('Workspace action could not be completed. Check availability and trust.')
       window.dispatchEvent(new Event(projectsChanged))
     } finally { busyRef.current = false; setBusy(false) }
@@ -370,10 +386,48 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   function addWorkspace() {
     if (!projectId || projectLayouts.length >= 12 || layouts.length >= 96) return
     const id = crypto.randomUUID()
-    setLayouts(current => [...current, { id, projectId, title: 'Workspace ' + (projectLayouts.filter(item => item.id !== defaultWorkspace).length + 2), tree: null }])
+    const titles = new Set(projectLayouts.map(item => item.title))
+    let suffix = 2
+    while (titles.has('Workspace ' + suffix)) suffix++
+    setLayouts(current => [...current, { id, projectId, title: 'Workspace ' + suffix, tree: null }])
     setWorkspaceId(id)
     setTab('Terminal')
     setMaximize(undefined)
+  }
+
+  function closeWorkspace(item: WorkspaceLayout) {
+    if (item.id === defaultWorkspace || item.projectId !== projectId) return
+    void run(async () => {
+      const ids = new Set(panes(item.tree).map(pane => pane.id))
+      if (terminal && ids.size) {
+        const current = await terminal.sessions()
+        for (const session of current) {
+          if (ids.has(session.id) && session.target.projectId === item.projectId) await terminal.close(session.id)
+        }
+        if ((await terminal.sessions()).some(session => ids.has(session.id))) {
+          setMessage('Could not confirm that all terminals stopped. The workspace tab was kept.')
+          return
+        }
+      }
+      setLayouts(current => current.filter(layout => layout.id !== item.id || layout.projectId !== item.projectId))
+      setWorkspaceId(current => current === item.id ? defaultWorkspace : current)
+      setMaximize(undefined)
+    })
+  }
+
+  const removeProject = () => {
+    if (!project) return
+    void run(async () => {
+      if (!await bridge.removeProject(project.projectId)) return
+      setProjects(current => current?.filter(item => item.projectId !== project.projectId))
+      setProjectId(projects?.find(item => item.projectId !== project.projectId)?.projectId ?? null)
+      setInventory(undefined)
+      setWorkspaceId(defaultWorkspace)
+      setMaximize(undefined)
+      setTab('Terminal')
+      setMessage('Project removed from Ghost. Your files and chat history were kept.')
+      window.dispatchEvent(new Event(projectsChanged))
+    })
   }
 
   const available = project?.availability === 'available'
@@ -478,6 +532,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         {fixture && <small>Developer fixture</small>}{!fixture && terminal && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
+      {workspaceToClose && <dialog ref={workspaceCloseDialog} className="wt-close-dialog" aria-labelledby="wt-close-heading"
+        onClose={() => setWorkspaceToClose(undefined)}>
+        <h2 id="wt-close-heading">Remove {workspaceToClose.title}?</h2>
+        <p>Its embedded terminals will stop. Project files and chat history are kept.</p>
+        <form method="dialog">
+          <button autoFocus value="cancel">Cancel</button>
+          <button value="remove" onClick={() => closeWorkspace(workspaceToClose)}>Remove workspace</button>
+        </form>
+      </dialog>}
       <header className="wt-project-bar">
         <div className="wt-project-icon"><TerminalSquare size={19} aria-hidden="true" /></div>
         <div className="wt-project-heading">
@@ -489,6 +552,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {project && <p title={project.path}>{project.path}</p>}
         </div>
         <div className="wt-project-actions">
+          {project && <button className="wt-action" disabled={busy} onClick={removeProject}>Remove project</button>}
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
           {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal} title="Open a separate window in your system terminal">
@@ -502,10 +566,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       <div className="wt-workbar">
         <div className="wt-workspaces" aria-label="Workspaces">
           {project && [{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
-            <button key={item.id} aria-pressed={activeWorkspaceId === item.id} onClick={() => {
-              setWorkspaceId(item.id); setTab('Terminal'); setMaximize(undefined)
-            }}>{item.title}</button>)}
-          {project && <button className="wt-icon" aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
+            <div key={item.id} className="wt-workspace-tab">
+              <button aria-pressed={activeWorkspaceId === item.id} onClick={() => {
+                setWorkspaceId(item.id); setTab('Terminal'); setMaximize(undefined)
+              }}>{item.title}</button>
+              {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
+                aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
+                onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
+                <X size={13} aria-hidden="true" />
+              </button>}
+            </div>)}
+          {project && <button className="wt-icon" disabled={busy || !restored} aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
         </div>
         <RuntimePicker bridge={bridge} />
         <button
@@ -593,14 +664,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             <dl><dt>Project</dt><dd>{project.name}</dd><dt>Directory</dt><dd>{project.path}</dd>
               <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
             <button disabled={busy} onClick={() => openSettings('security')}>Manage trust</button>
-            <button disabled={busy || sessions.some(session => session.target.projectId === project.projectId)} onClick={() => {
-              if (!window.confirm('Remove the project registration? Files will stay on disk.')) return
-              void run(async () => {
-                await bridge.removeProject(project.projectId)
-                setLayouts(items => items.filter(item => item.projectId !== project.projectId))
-                window.dispatchEvent(new Event(projectsChanged))
-              })
-            }}>Remove registration</button>
+            <button disabled={busy} onClick={removeProject}>Remove registration</button>
           </> : <p>Select a registered project.</p>)}
           {tab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}

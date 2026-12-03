@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { readTerminalPreferences, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
 
-export const projectsChanged = 'ghost-workspace-projects-changed'
+import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
   untrusted: 'Untrusted', session: 'Trusted for this session', remembered: 'Remembered trust',
   revoked: 'Trust revoked', invalidated: 'Trust needs review', unavailable: 'Unavailable',
@@ -17,23 +17,28 @@ export function TrustedWorkspacesSettings() {
 
   useEffect(() => {
     let active = true
+    let revision = 0
     if (!bridge) return
-    const refresh = () => void bridge.listProjects().then(result => {
-      if (active) {
+    const refresh = (event?: Event) => {
+      const stamp = ++revision
+      void refreshProjects(bridge, event).then(result => {
+        if (!active || stamp !== revision) return
         setProjects(result.projects)
         setState(result.projects.length ? '' : 'No registered workspaces.')
-      }
-    }).catch(() => { if (active) setState('Workspace registry unavailable.') })
+      }).catch(() => {
+        if (active && stamp === revision) setState('Workspace registry unavailable.')
+      })
+    }
     refresh()
     window.addEventListener(projectsChanged, refresh)
     return () => { active = false; window.removeEventListener(projectsChanged, refresh) }
   }, [bridge])
 
-  async function change(action: () => Promise<unknown>) {
+  async function change(action: () => Promise<unknown>, failure = 'Could not update workspace trust.') {
     setBusy(true)
     setState('')
     try { await action(); window.dispatchEvent(new Event(projectsChanged)) }
-    catch { setState('Could not update workspace trust.') }
+    catch { setState(failure) }
     finally { setBusy(false) }
   }
 
@@ -45,6 +50,7 @@ export function TrustedWorkspacesSettings() {
     {bridge && state && <p role="status">{state}</p>}
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
       <div><strong>{project.name}</strong><small>{project.path}</small><small>{project.availability === 'changed' ? 'Directory identity changed' : trustLabel[project.trust]} · {project.availability}</small></div>
+      <div className="gb-trusted-actions">
       {project.availability === 'changed' && bridge?.repairProject
         ? <button disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
         : ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
@@ -55,6 +61,9 @@ export function TrustedWorkspacesSettings() {
             if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')
             return bridge!.authorizeProjectShell({ projectId: project.projectId, worktreeId: inventory.worktreeId })
           })}>Authorize shell access</button>}
+      {bridge && <button disabled={busy}
+        onClick={() => void change(() => bridge.removeProject(project.projectId), 'Could not remove this project. Close its embedded terminals and try again.')}>Remove project</button>}
+      </div>
     </div>)}
   </section>
 }

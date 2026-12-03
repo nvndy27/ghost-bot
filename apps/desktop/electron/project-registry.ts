@@ -1,5 +1,5 @@
 import {
-  GitInspection, ProjectGitStatus, ProjectKey, ProjectList, ProjectRename, ProjectTarget, RegistrationResult,
+  GitInspection, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
 } from '@ghost-bot/shared-types/project-registry'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
@@ -22,6 +22,10 @@ interface ProjectMainDependencies {
     available: () => boolean
     confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
     open: (directory: TerminalDirectory, guard: () => void) => Promise<void>
+  }
+  removal?: {
+    confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+    stopSessions: (projectId: string, remove: () => Promise<void>) => Promise<void>
   }
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -96,7 +100,21 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   register('select', ProjectKey, (body) => query('select', z.null(), body))
   register('rename', ProjectRename, (body) => query('rename', z.null(), body))
-  register('remove', ProjectKey, (body) => query('remove', z.null(), body))
+  register('remove', ProjectKey, (body, guard) => withDialog(async window => {
+    const removal = deps.removal
+    if (!removal) throw new Error('Workspace removal is unavailable')
+    const project = await query('registration', ProjectRegistration, body)
+    guard()
+    if (!window.isFocused()) throw new Error('Workspace removal requires a foreground confirmation')
+    const decision = await removal.confirm(window, project.path)
+    guard()
+    if (decision.response !== 1) return false
+    await removal.stopSessions(body.projectId, async () => {
+      guard()
+      await query('remove', z.null(), body)
+    })
+    return true
+  }))
   register('worktrees', ProjectKey, (body) => query('worktrees', WorktreeInventory, body))
   register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))
   register('cancel-inspection', GitInspection, (body) => query('git/cancel', z.boolean(), body))

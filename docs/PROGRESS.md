@@ -1,5 +1,13 @@
 # Progress log
 
+## Issue #76 — Remove Ghost Terminal workspaces
+
+**Tested** on provisional base `f71d072` (#75). The added workspace tabs can be removed; a tab with embedded sessions asks before stopping them. The default workspace remains. Project removal asks in a native dialog, stops only its owned embedded sessions, then unregisters the project and retires trust and pending permits. The checkout, Git metadata and Ghost Chat are untouched. A missing or changed checkout can be unregistered without opening it.
+
+- Shared one list refresh per project-change event across Chat, Terminal and Settings. Independent duplicate reads could exhaust the daemon’s two I/O lanes, leaving one view stale.
+- Focused checks: `node --test tests/v22-project-registry.test.ts` (20 passing), including native cancellation and refusal when cleanup is uncertain.
+- Desktop acceptance: `node scripts/verify-workspace-remove-desktop.mjs`. Normal app uses a disposable Git checkout; live embedded cleanup uses the explicit disposable PTY fixture, not the release install.
+
 ## Issue #64 — Redesigned Provider & Model chips and popovers
 
 **Verified** (live Codex subscription discovery + Electron dark/compact UI inspection) on branch `feat/64-provider-model-selector-polish` (issue [#64](https://github.com/nvndy27/ghost-bot/issues/64), stacked on `208ad32`).

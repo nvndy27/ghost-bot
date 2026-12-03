@@ -312,6 +312,11 @@ export class ProjectRegistry {
     this.db.sqlite.prepare('UPDATE workspace_projects SET name = ? WHERE id = ?').run(ProjectName.parse(name), id)
   }
 
+  registration(id: string) {
+    const row = this.byId(id)
+    return { projectId: row.id, path: row.path }
+  }
+
   remove(id: string) {
     this.byId(id)
     this.db.sqlite.prepare('DELETE FROM workspace_projects WHERE id = ?').run(id)

@@ -19,6 +19,10 @@ Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a re
 3. **Not Started · Manual CLI session handoff.** Once the human PTY gate passes, connect one detected official CLI to an explicit worktree-specific launch action. Validate stop, reconnect and account/permission separation. Ghost Chat text routing (including ACP) stays independent of user-operated shell sessions.
 4. **Not Started · Execution evidence back to Chat.** Link the session/diff/test result to the requesting chat without storing duplicate transcripts or adding an autonomous scheduler. Remote access, fleets and optional budgets are later decisions.
 
+### Workspace and project removal (#76)
+
+- **Tested · Workspace lifecycle.** Remove an added layout tab, confirm before stopping its panes, and unregister a project from Ghost without deleting the checkout, Git state or Ghost Chat history. Terminal trust is scoped to the registration and does not survive removal. This does not change the integrated real-project PTY release gate.
+
 ### Git in Ghost Terminal (#68)
 
 - **Implemented · Read-only Git history.** In a registered worktree, Changes shows its current branch, staged/unstaged/untracked counts, latest 25 commits and the selected commit’s message and changed files. An ahead/behind value is explicitly based on the cached matching `origin/<branch>` ref; it is not a remote or push-permission check.
