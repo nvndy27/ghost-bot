@@ -23,6 +23,10 @@ Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a re
 
 - **Tested · Workspace lifecycle.** Remove an added layout tab, confirm before stopping its panes, and unregister a project from Ghost without deleting the checkout, Git state or Ghost Chat history. Terminal trust is scoped to the registration and does not survive removal. This does not change the integrated real-project PTY release gate.
 
+### Files in Ghost Terminal (#79)
+
+- **Tested · Manual local Files.** Opening Terminal shows the selected registration’s own folder, including independently registered linked worktrees. Read supported text by default; save a specific edited file via native confirmation and revision checks. Registration and human edits do not authorize AI access. [Orca worktree model](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/model/worktrees.mdx) is the reference for following the selected checkout, not a feature parity claim.
+
 ### Git in Ghost Terminal (#68)
 
 - **Implemented · Read-only Git history.** In a registered worktree, Changes shows its current branch, staged/unstaged/untracked counts, latest 25 commits and the selected commit’s message and changed files. An ahead/behind value is explicitly based on the cached matching `origin/<branch>` ref; it is not a remote or push-permission check.

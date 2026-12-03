@@ -308,3 +308,59 @@
   .wt-empty-card { gap: 6px; }
 }
 .wt-tab-list { display: flex; align-items: center; gap: 4px; flex: none; }
+
+/* Registered checkout files, independent of Chat and shell grants. */
+.wt-project-files {
+  display: flex; flex-direction: column; min-height: 0; flex: 1;
+  background: var(--wt-side); overflow: hidden;
+}
+.wt-project-files-bar, .wt-file-directory, .wt-file-editor > header {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  flex: none; padding: 4px 8px; border-bottom: 1px solid var(--wt-line);
+}
+.wt-project-files-bar { justify-content: space-between; min-height: 44px; }
+.wt-project-files-bar > div { min-width: 0; }
+.wt-project-files-bar h2 {
+  font-size: 12px; font-weight: 650; margin: 0;
+}
+.wt-project-files-bar small, .wt-file-directory code, .wt-file-list button > span, .wt-file-editor strong {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wt-project-files-bar small, .wt-file-editor small, .wt-file-list small { color: var(--wt-muted); font-size: 11px; }
+.wt-project-files-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wt-project-files-note, .wt-file-list p { padding: 8px; margin: 0; color: var(--wt-muted); overflow-wrap: anywhere; }
+div.wt-project-files-note p { margin: 0 0 8px; }
+.wt-file-browser { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wt-project-files-body[data-has-file="true"] .wt-file-browser { flex: 0 1 32%; min-height: 64px; }
+.wt-file-directory code { font-size: 11px; color: var(--wt-muted); }
+.wt-file-list { min-height: 0; flex: 1; overflow: auto; padding: 3px; }
+.wt-file-list ul { list-style: none; margin: 0; padding: 0; }
+.wt-file-list button {
+  width: 100%; min-height: 25px; padding: 3px 5px; display: flex;
+  align-items: center; gap: 5px; font-size: 12px; text-align: left;
+}
+.wt-file-list button svg, .wt-file-list button small { flex: none; }
+.wt-file-list button small { margin-left: auto; }
+.wt-file-list button[aria-current="true"] { background: var(--wt-accent-bg); color: var(--wt-accent); }
+.wt-file-editor {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
+  border-top: 1px solid var(--wt-line);
+}
+.wt-file-editor > header { flex-wrap: wrap; min-height: 32px; }
+.wt-file-editor strong { flex: 1 1 78px; font-size: 12px; }
+.wt-file-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.wt-file-editor-actions .wt-action { min-height: 27px; padding: 3px 5px; }
+.wt-file-editor .wt-file-text {
+  flex: 1; width: 100%; min-width: 0; min-height: 0; box-sizing: border-box;
+  border: 0; resize: none; padding: 8px;
+  background: var(--wt-term); color: var(--wt-text); font: 12px/1.5 ui-monospace, monospace;
+}
+.wt-file-editor .wt-file-text:focus-visible { outline: 1px solid var(--wt-focus); outline-offset: -1px; }
+.wt-file-feedback {
+  min-height: 0; max-height: 33%; overflow: auto; margin: 0; padding: 6px 8px; border-top: 1px solid var(--wt-line);
+  color: var(--wt-muted); overflow-wrap: anywhere;
+}
+.wt-file-discard {
+  display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 8px;
+  border-bottom: 1px solid var(--wt-line); color: var(--wt-muted); font-size: 11px;
+}

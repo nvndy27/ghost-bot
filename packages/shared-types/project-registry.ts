@@ -94,7 +94,42 @@ export type TrustMode = z.infer<typeof TrustMode>
 export type TrustState = z.infer<typeof TrustState>
 export type ProjectEntry = z.infer<typeof ProjectEntry>
 
+export const ProjectFilePath = z.string().max(512).regex(/^[^\p{Cc}\p{Bidi_Control}\ufffd]*$/u)
+export const ProjectFileListInput = ProjectKey.extend({ relativePath: ProjectFilePath })
+export const ProjectFileInput = ProjectKey.extend({ relativePath: ProjectFilePath.min(1) })
+const fileRevision = z.string().max(128).regex(/^\d+:\d+:\d+:-?\d+:[a-f0-9]{24}$/)
+export const projectFileLimit = 1024 * 1024
+export const ProjectFileList = z.strictObject({
+  entries: z.array(z.strictObject({
+    name: z.string().min(1).max(255), relativePath: ProjectFilePath.min(1),
+    kind: z.enum(['directory', 'file']), sizeBytes: z.number().int().nonnegative().nullable(),
+  })).max(500),
+  truncated: z.boolean(),
+})
+export const ProjectFile = z.strictObject({
+  relativePath: ProjectFilePath.min(1), content: z.string().max(projectFileLimit),
+  revision: fileRevision, generation: z.uuid(), readOnly: z.boolean(),
+})
+export const ProjectFileSaveInput = ProjectFileInput.extend({
+  content: z.string().max(projectFileLimit), expectedRevision: fileRevision, generation: z.uuid(),
+})
+export const ProjectFilePrepare = ProjectFileSaveInput.omit({ content: true }).extend({
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+})
+export const ProjectFileCommit = z.strictObject({ id: z.uuid(), content: ProjectFileSaveInput.shape.content })
+export const ProjectFileSaveTicket = z.strictObject({
+  id: z.uuid(), root: z.string().max(4096), relativePath: ProjectFilePath.min(1),
+})
+export const ProjectFileSaved = z.strictObject({ status: z.literal('saved'), revision: fileRevision })
+export type ProjectFileSaveInput = z.infer<typeof ProjectFileSaveInput>
+export type ProjectFile = z.infer<typeof ProjectFile>
+export type ProjectFileList = z.infer<typeof ProjectFileList>
+export type ProjectFileSaveResult = z.infer<typeof ProjectFileSaved> | { status: 'cancelled' }
+
 export interface ProjectRegistryBridge {
+  listProjectFiles?(input: z.infer<typeof ProjectFileListInput>): Promise<ProjectFileList>
+  readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
+  saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>
   openProjectSystemTerminal?(projectId: string): Promise<boolean>
