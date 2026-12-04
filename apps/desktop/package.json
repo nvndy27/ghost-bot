@@ -33,6 +33,6 @@
     "@vitejs/plugin-react": "^4.5.2",
     "electron": "^36.3.2",
     "electron-builder": "26.0.12",
-    "vite": "^6.3.5"
+    "vite": "^8.4.0"
   }
 }
