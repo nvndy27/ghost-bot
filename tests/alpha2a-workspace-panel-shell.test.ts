@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 import { avatarPresets } from '../packages/avatar/presets.ts'
 import {
   WORKSPACE_TABS,
@@ -49,10 +50,13 @@ test('Alpha.2A preserves UiPreferences compatibility and 12 avatar presets', () 
   assert.equal(resolveEffectiveTheme('light'), 'light')
 })
 
-test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, maximize, keyboard & bot identity', async () => {
+test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, themes, bot identity & workspace grants', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-bot-alpha2a-'))
-  const screenshotDir = join(dataDir, 'screenshots')
+  const screenshotDir = process.env.GHOST_BOT_WORKSPACE_SCREENSHOT_DIR ?? join(dataDir, 'screenshots')
   await mkdir(screenshotDir, { recursive: true })
+  const project = join(dataDir, 'terminal-project')
+  await mkdir(project)
+  await writeFile(join(project, 'notes.txt'), 'terminal fixture\n')
 
   const launch = () => launchWorkspaceElectron(dataDir)
 
@@ -60,169 +64,115 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
   try {
     let page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.waitForSelector('[data-testid="workspace-panel-shell"]')
-
     const consoleErrors: string[] = []
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text())
     })
     page.on('pageerror', (err) => consoleErrors.push(err.message))
 
-    // 1. Default Overview rendering preserves existing right-panel sections
-    const shell = page.getByTestId('workspace-panel-shell')
-    assert.equal(await shell.getAttribute('data-active-tab'), 'overview')
-    assert.equal(await shell.getAttribute('data-maximized'), 'false')
-    await page.waitForSelector('text=Live computer')
-    await page.waitForSelector('text=Active tasks')
-    await page.waitForSelector('text=Routines')
-    await page.waitForSelector('text=Connected tools')
-    await page.waitForSelector('text=Account usage')
-    await page.screenshot({ path: join(screenshotDir, 'alpha2a-overview-dark-1440x900.png') })
-
-    // 2. Sidebar Bot Identity UI contract: avatar + bot name + provider label only (no model/effort)
-    const botOptions = page.locator('[role="listbox"][aria-label="Bots"] [role="option"]')
-    const botCount = await botOptions.count()
-    assert.ok(botCount >= 2, 'Expected at least 2 seeded bots in sidebar')
+    // 1. Sidebar Bot Identity UI contract: avatar + bot name + provider label only (no model/effort)
+    const botOptions = page.getByRole('listbox', { name: 'Personal bots' }).getByRole('option')
+    await botOptions.first().waitFor()
+    assert.ok(await botOptions.count() >= 2, 'Expected at least 2 seeded bots in sidebar')
     const firstBotText = (await botOptions.first().innerText()).trim()
     assert.ok(!/gpt-|claude-|gemini-|kimi-|high|medium|low/i.test(firstBotText), `Unexpected model/effort in sidebar: ${firstBotText}`)
 
-    // 3. Keyboard-accessible tab navigation and scoped capability states
-    const overviewTab = page.getByTestId('workspace-tab-overview')
-    await overviewTab.focus()
-    await page.keyboard.press('ArrowRight')
-    await page.waitForSelector('[data-active-tab="files"]')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'workspace-tab-files')
-    await page.waitForSelector('[data-testid="workspace-files-unavailable"]')
-    await page.screenshot({ path: join(screenshotDir, 'alpha2a-files-placeholder-dark.png') })
+    // 2. v0.2 moved the workspace tools into Ghost Terminal: work area tabs and inspector tabs.
+    await registerTerminalProject(app, page, project)
+    const { workArea, inspector, inspectorTabs } = terminalRegions(page)
+    const focusedId = () => page.evaluate(() => document.activeElement?.id)
+    const selected = async (list: typeof workArea) =>
+      list.getByRole('tab', { selected: true }).innerText()
+    await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
+    await workArea.getByRole('tab', { selected: true }).focus()
+    await page.keyboard.press('Home')
+    assert.equal(await selected(workArea), 'Terminal')
+    assert.equal(await focusedId(), 'wt-center-tab-Terminal')
     await page.keyboard.press('ArrowRight')
-    await page.waitForSelector('[data-active-tab="changes"]')
-    await page.waitForSelector('[data-testid="workspace-git-changes"]')
-
+    assert.equal(await selected(workArea), 'Editor')
+    assert.equal(await focusedId(), 'wt-center-tab-Editor')
+    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
     await page.keyboard.press('ArrowRight')
-    await page.waitForSelector('[data-active-tab="browser"]')
-    await page.waitForSelector('[data-testid="workspace-browser-tab"]')
-
+    assert.equal(await selected(workArea), 'Browser')
+    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await selected(workArea), 'Terminal')
     await page.keyboard.press('End')
-    await page.waitForSelector('[data-active-tab="output"]')
-    await page.waitForSelector('[data-testid="workspace-output-tab"]')
+    assert.equal(await selected(workArea), 'Browser')
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await selected(workArea), 'Editor')
 
-    // 4. The selected section persists across bots while the workspace context switches.
-    await botOptions.nth(1).click()
-    assert.equal(await shell.getAttribute('data-active-tab'), 'output')
-    await page.getByTestId('workspace-tab-overview').click()
-    await page.waitForSelector('[data-active-tab="overview"]')
+    assert.equal(await selected(inspectorTabs), 'Changes')
+    await inspectorTabs.getByRole('tab', { selected: true }).focus()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await selected(inspectorTabs), 'Output')
+    assert.equal(await focusedId(), 'wt-inspector-tab-Output')
+    await inspector.getByText('No linked bot for this folder.', { exact: false }).waitFor()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await selected(inspectorTabs), 'Runtimes')
+    await page.keyboard.press('End')
+    assert.equal(await selected(inspectorTabs), 'Details')
+    await inspector.getByText(project, { exact: true }).waitFor()
+    await page.keyboard.press('Home')
+    assert.equal(await selected(inspectorTabs), 'Changes')
+    await inspector.getByText('This folder is not a Git worktree.', { exact: true }).waitFor()
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await selected(inspectorTabs), 'Details')
 
-    // 5. Panel resizing via keyboard on resize handle
-    const initialWidth = await shell.evaluate((el) => el.getBoundingClientRect().width)
-    const resizeHandle = page.getByRole('separator', { name: 'Resize right workspace panel' })
+    // 3. The selected tools persist while switching between Ghost Chat and Ghost Terminal.
+    await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+    await botOptions.first().waitFor()
+    await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
+    await inspector.waitFor()
+    assert.equal(await selected(inspectorTabs), 'Details')
+    assert.equal(await selected(workArea), 'Editor')
+
+    // 4. Inspector resizing via keyboard, clamped to its limits
+    const inspectorWidth = () => inspector.evaluate((el) => el.getBoundingClientRect().width)
+    const initialWidth = await inspectorWidth()
+    const resizeHandle = page.getByRole('separator', { name: 'Resize worktree inspector' })
     await resizeHandle.focus()
     for (const steps of [1, 2]) {
       await resizeHandle.press('ArrowLeft')
-      const expectedWidth = Math.min(420, initialWidth + 16 * steps)
-      await page.waitForFunction((width) => {
-        const panel = document.querySelector('[data-testid="workspace-panel-shell"]')
-        return panel?.getBoundingClientRect().width === width
-      }, expectedWidth)
+      await page.waitForFunction((width) =>
+        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, initialWidth + 16 * steps)
     }
-    const resizedWidth = await shell.evaluate((el) => el.getBoundingClientRect().width)
+    // The requested width is clamped to 248..580 px; the layout may show less on a narrow window.
+    const requestedWidth = () => inspector.evaluate((el) => (el as HTMLElement).style.width)
+    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowLeft')
+    assert.equal(await requestedWidth(), '580px')
+    assert.ok(await inspectorWidth() > initialWidth + 32)
+    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowRight')
+    assert.equal(await requestedWidth(), '248px')
+    assert.equal(await inspectorWidth(), 248)
 
-    // 6. Maximize and restore (button + Escape)
-    const maxBtn = page.getByTestId('workspace-maximize-btn')
-    await maxBtn.locator('svg.lucide-maximize-2').waitFor()
-    assert.equal(await maxBtn.getAttribute('title'), 'Maximize workspace panel')
-    await maxBtn.click()
-    await maxBtn.locator('svg.lucide-minimize-2').waitFor()
-    assert.equal(await maxBtn.getAttribute('aria-label'), 'Restore workspace panel')
-    assert.equal(await shell.getAttribute('data-maximized'), 'true')
-    const maxWidth = await shell.evaluate((el) => el.getBoundingClientRect().width)
-    assert.ok(maxWidth > resizedWidth, `Expected maximized width (${maxWidth}) > resized width (${resizedWidth})`)
-    await page.screenshot({ path: join(screenshotDir, 'alpha2a-maximized-dark-1440x900.png') })
+    // 5. Collapse and restore
+    const toggle = page.getByRole('button', { name: 'Toggle worktree inspector', exact: true })
+    await toggle.click()
+    await inspector.waitFor({ state: 'hidden' })
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    await toggle.click()
+    await inspector.waitFor()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.equal(await requestedWidth(), '248px')
 
-    await page.keyboard.press('Escape')
-    assert.equal(await shell.getAttribute('data-maximized'), 'false')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'workspace-maximize-btn')
-
-    // 7. Collapse and restore
-    await page.getByTestId('workspace-collapse-btn').click()
-    await page.getByTestId('workspace-panel-shell').waitFor({ state: 'detached' })
-    assert.equal(await page.getByTestId('workspace-panel-shell').count(), 0)
-    await page.getByRole('button', { name: 'Expand right workspace' }).click()
-    await page.waitForSelector('[data-testid="workspace-panel-shell"]')
-
-    // 8. The five icon-only tabs fit at the minimum width in both themes.
-    const handleBounds = await resizeHandle.boundingBox()
-    assert.ok(handleBounds)
-    const handleY = handleBounds.y + handleBounds.height / 2
-    await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleY)
-    await page.mouse.down()
-    await page.mouse.move(1438, handleY)
-    await page.mouse.up()
-    await page.waitForFunction(() =>
-      document.querySelector('[data-testid="workspace-panel-shell"]')?.getBoundingClientRect().width === 220)
-    const screenshotOutput = process.env.GHOST_BOT_WORKSPACE_SCREENSHOT_DIR ?? screenshotDir
-    await mkdir(screenshotOutput, { recursive: true })
-    const tablist = shell.getByRole('tablist', { name: 'Workspace sections' })
-    for (const theme of ['dark', 'light'] as const) {
-      await page.getByRole('button', { name: 'Open Settings' }).click()
-      await page.getByLabel('Theme').selectOption(theme)
-      await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme)
+    // 6. Themes apply to Ghost Terminal from Settings
+    for (const theme of ['dark', 'light', 'system'] as const) {
+      await page.getByRole('navigation', { name: 'Global navigation' }).getByRole('button', { name: 'Settings' }).click()
+      const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+      await settings.getByLabel('Theme').selectOption(theme)
+      await page.waitForFunction((expected) => {
+        const current = document.documentElement.dataset.theme
+        return expected === 'system' ? current === 'dark' || current === 'light' : current === expected
+      }, theme)
       await page.keyboard.press('Escape')
-      for (const [label, glyph] of [
-        ['Overview', 'layout-dashboard'], ['Files', 'files'], ['Changes', 'git-branch'],
-        ['Browser', 'globe'], ['Output', 'terminal'],
-      ] as const) {
-        const tab = tablist.getByRole('tab', { name: label, exact: true })
-        assert.equal(await tab.getAttribute('title'), label)
-        assert.equal(await tab.textContent(), '')
-        const icon = tab.locator(`svg.lucide-${glyph}`)
-        assert.equal(await icon.getAttribute('aria-hidden'), 'true')
-        assert.equal(await icon.getAttribute('width'), '18')
-        assert.equal(await icon.getAttribute('height'), '18')
-      }
-      const row = await tablist.evaluate((list) => {
-        const bounds = list.getBoundingClientRect()
-        return Array.from(list.querySelectorAll('[role="tab"]'), (tab) => {
-          const rect = tab.getBoundingClientRect()
-          return { top: rect.top, width: rect.width, height: rect.height,
-            inside: rect.left >= bounds.left && rect.right <= bounds.right }
-        })
-      })
-      assert.equal(row.length, 5)
-      assert.ok(row.every((tab) => tab.top === row[0].top && tab.width === 32 && tab.height === 32 && tab.inside))
-      await tablist.getByRole('tab', { name: 'Output', exact: true }).click()
-      await shell.getByTestId('workspace-output-tab').waitFor()
-      assert.equal(await tablist.getByRole('tab', { name: 'Output', exact: true }).getAttribute('aria-selected'), 'true')
-      const expectedBackground = theme === 'dark' ? 'rgb(24, 24, 24)' : 'rgb(250, 249, 246)'
-      await page.waitForFunction(({ theme, expectedBackground }) => {
-        const panel = document.querySelector('[data-testid="workspace-panel-shell"]')
-        return panel?.getBoundingClientRect().width === 220 &&
-          document.documentElement.dataset.theme === theme &&
-          getComputedStyle(panel).backgroundColor === expectedBackground
-      }, { theme, expectedBackground })
-      await page.mouse.move(700, 100)
-      await shell.screenshot({ path: join(screenshotOutput, `workspace-icons-${theme}-220px.png`), scale: 'css' })
-      await tablist.getByRole('tab', { name: 'Overview', exact: true }).click()
+      await settings.waitFor({ state: 'detached' })
+      await inspector.waitFor()
+      if (theme !== 'system') await page.screenshot({ path: join(screenshotDir, `alpha2a-terminal-${theme}.png`) })
     }
 
-    // Switch to system theme and restore dark-friendly layout
-    await page.getByRole('button', { name: 'Open Settings' }).click()
-    await page.getByLabel('Theme').selectOption('system')
-    await page.waitForFunction(() => {
-      const t = document.documentElement.dataset.theme
-      return t === 'dark' || t === 'light'
-    })
-    await page.keyboard.press('Escape')
-
-    // 9. Responsive narrow layout + maximize overlay
-    await page.setViewportSize({ width: 900, height: 700 })
-    await page.getByTestId('workspace-maximize-btn').click()
-    const narrowMaxWidth = await shell.evaluate((el) => el.getBoundingClientRect().width)
-    assert.ok(narrowMaxWidth >= 880, `Expected full-width overlay on narrow viewport, got ${narrowMaxWidth}`)
-    await page.screenshot({ path: join(screenshotDir, 'alpha2a-narrow-maximized-900x700.png') })
-    await page.getByTestId('workspace-maximize-btn').click()
-
-    // Exercise the real preload and daemon with a temporary workspace and no inference.
+    // 7. Exercise the real preload and daemon bot workspace grants with a temporary workspace and no inference.
     const workspace = join(dataDir, 'fixture-workspace')
     const file = join(workspace, 'sample.txt')
     await mkdir(workspace)
@@ -233,42 +183,26 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
       const bot = bots[0]
       await bridge.updateBot({ id: bot.id, patch: { workspacePath, permission: 'workspace' } })
       await bridge.setActiveBot(bot.id)
-      await bridge.createTeam({
-        name: 'Workspace Test Team',
-        leadBotId: bot.id,
-        memberBotIds: [bot.id, bots[1].id],
-      })
     }, workspace)
     await app.close()
     app = await launch()
     page = await app.firstWindow()
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()) })
     page.on('pageerror', (err) => consoleErrors.push(err.message))
-    await page.getByTestId('workspace-tab-files').click()
-    await page.getByText('Allow read access to this bot workspace', { exact: false }).waitFor()
-    const authorize = page.getByRole('button', { name: 'Allow read access', exact: true })
+    const botId = await page.evaluate(async () => (await window.ghostBot!.listBots()).activeBotId!)
     await app.evaluate(({ dialog }, chosen) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
     }, dataDir)
-    await authorize.click()
-    await page.getByText('Select the configured bot workspace directory', { exact: false }).waitFor()
+    const wrongFolder = await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id)
+      .then((granted) => String(granted), (error: unknown) => String(error)), botId)
+    assert.match(wrongFolder, /^false$|configured bot workspace/i)
     await app.evaluate(({ dialog }, chosen) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
     }, workspace)
-    await authorize.click()
-    await page.getByTestId('workspace-tree-entry-sample.txt').click()
-    const editor = page.getByTestId('workspace-editor-textarea')
-    await editor.waitFor()
-    assert.equal(await editor.inputValue(), 'Initial fixture\n')
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
 
-    await page.getByRole('searchbox', { name: 'Search workspace' }).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Add selection to chat draft' }).isDisabled(), true)
-    assert.equal(await editor.getAttribute('readonly'), '')
-    assert.equal(await page.getByTestId('workspace-files-permission-badge').innerText(), 'Read-only')
-
-    const original = await page.evaluate(async () => {
+    const original = await page.evaluate(async (botId) => {
       const bridge = window.ghostBot!
-      const botId = (await bridge.listBots()).activeBotId!
       const context = await bridge.resolveWorkspaceContext({ botId })
       if (!context.workspaceId || !context.authGeneration) throw new Error('Missing authorized context')
       return {
@@ -277,11 +211,12 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
         authGeneration: context.authGeneration,
         relativePath: 'sample.txt',
       }
-    })
-    const revision = await page.evaluate(async (target) => {
+    }, botId)
+    const opened = await page.evaluate(async (target) => {
       const bridge = window.ghostBot!
-      return (await bridge.readWorkspaceFile(target)).revision
+      return bridge.readWorkspaceFile(target)
     }, original)
+    assert.equal(opened.content, 'Initial fixture\n')
 
     await assert.rejects(
       page.evaluate((target) => window.ghostBot!.readWorkspaceFile({ ...target, canWrite: true } as typeof target), original),
@@ -296,16 +231,11 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
     await assert.rejects(
       page.evaluate(async ({ target, expectedRevision }) => {
         return window.ghostBot!.saveWorkspaceFile({ ...target, expectedRevision, content: 'Denied edit' })
-      }, { target: original, expectedRevision: revision }),
+      }, { target: original, expectedRevision: opened.revision }),
       /native write consent is required/i,
     )
     assert.equal(await readFile(file, 'utf8'), 'External edit\n')
 
-    const reopenBotWorkspace = async () => {
-      const options = page.getByRole('listbox', { name: 'Bots' }).getByRole('option')
-      await options.nth(1).click()
-      await options.first().click()
-    }
     const replacement = join(dataDir, 'replacement-workspace')
     await mkdir(replacement)
     await page.evaluate(async ({ id, workspacePath }) => {
@@ -315,17 +245,6 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
       page.evaluate((target) => window.ghostBot!.readWorkspaceFile(target), original),
       /authorization changed/i,
     )
-    await reopenBotWorkspace()
-    await page.getByTestId('workspace-files-unavailable').waitFor()
-    assert.equal(await editor.count(), 0)
-
-    await page.locator('[data-team-id] .gb-team-item')
-      .filter({ hasText: 'Workspace Test Team' }).click()
-    await page.getByText('Group workspace requires an authorized task scope', { exact: false }).waitFor()
-    await page.getByTestId('workspace-tab-overview').click()
-    await page.getByLabel('Team activity panel').waitFor()
-    await page.getByTestId('workspace-tab-files').click()
-    await page.getByText('Group workspace requires an authorized task scope', { exact: false }).waitFor()
 
     assert.deepEqual(consoleErrors, [], `Unexpected console/page errors: ${consoleErrors.join('; ')}`)
     await page.evaluate(async ({ id, workspacePath }) => {
@@ -335,13 +254,10 @@ test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, ma
       window.ghostBot!.resolveWorkspaceContext({ botId })
     ), original.botId)
     assert.equal(restoredContext.authorized, false, 'Restoring a root must not revive the old grant')
-    await reopenBotWorkspace()
-    await authorize.click()
-    await page.getByTestId('workspace-tree-entry-sample.txt').waitFor()
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
     await app.close()
     app = await launch()
     const restartedPage = await app.firstWindow()
-    await restartedPage.waitForSelector('[data-active-tab="files"]')
     const restartedContext = await restartedPage.evaluate(async (botId) => {
       return window.ghostBot!.resolveWorkspaceContext({ botId })
     }, original.botId)

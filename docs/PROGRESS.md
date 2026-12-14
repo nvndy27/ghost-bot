@@ -627,6 +627,12 @@ The UI audit reproduced the Chat context Browser address field collapsing at 960
 Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains the stacked v0.2 branches #65–#116, merged with `main` (`cbceb8b`, install guides #119/#121). README keeps the v0.2 content with Windows and Fedora install sections updated for the `ghost-bot-v02-dev` RPM.
 
 - Phase 2D recovery tests aligned with cross-provider chat (`e35cd13`): the Codex thread check applies when the bot itself runs Codex, so the fixtures now switch the bot as well as the session.
-- Open: six Electron E2E tests still drive the Ghost Chat right-hand Workspace Panel, which is no longer mounted since `5789374`, and fail. Retiring or porting them to Ghost Terminal is a maintainer decision.
-- Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
+- Six Electron E2E tests drove the Ghost Chat right-hand Workspace Panel, which is no longer mounted since `5789374`. They now test the same behaviour where v0.2 shows it, in Ghost Terminal (helper `tests/helpers/ghost-terminal.ts`):
+  - `alpha2a`: Work area and Worktree inspector tabs with keyboard, inspector resize limits, collapse, themes from Settings, sidebar bot identity, and bot workspace grants (strict input, absolute paths, write consent, root change, restart).
+  - `alpha2c2`: bot workspace read and write consent, create, save and revocation through the bridge; Ghost Terminal Files native save confirmation, cancel, reload, dirty-draft conflict and read-only file.
+  - `alpha2cd`: native read grant, filename and content search, PDF page preview, cancel and stale grant through the bridge; the file opens in Ghost Terminal and the Ghost Chat draft is kept and not sent.
+  - `alpha2d1` and `alpha2f`: Changes and Output under the Ghost Terminal inspector for the folder linked to a bot.
+  - `v25-chat-files-layout`: projects, file explorer, editor and inspector side by side, resizing, collapsing, scrolling and a narrow window.
+  - Not covered any more because v0.2 has no UI for them: the Ghost Chat Files search box, file preview pane and "Add selection to chat draft".
+- Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The six rewritten E2E files: 14 tests pass, repeated three times. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
 

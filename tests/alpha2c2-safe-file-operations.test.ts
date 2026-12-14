@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
@@ -194,13 +195,15 @@ test('Alpha.2C.2 Task 2 Output corrections: actual cancel outcomes, safe-field a
   }
 })
 
-test('Alpha.2C.2 Electron E2E: native consent, create, save, watch, dirty draft and revocation', async () => {
+test('Alpha.2C.2 Electron E2E: native consent, create, save, reload, dirty draft and revocation', async () => {
   const root = await mkdtemp(join(tmpdir(), 'ghost-alpha2c2-e2e-'))
   const dataDir = join(root, 'data')
   const ws = join(root, 'ws')
   await mkdir(dataDir, { recursive: true })
   await mkdir(ws, { recursive: true })
   await writeFile(join(ws, 'readme.txt'), 'initial\n', 'utf8')
+  await writeFile(join(ws, 'locked.txt'), 'no edits\n', 'utf8')
+  await chmod(join(ws, 'locked.txt'), 0o444)
 
   const app = await launchWorkspaceElectron(dataDir)
 
@@ -215,69 +218,97 @@ test('Alpha.2C.2 Electron E2E: native consent, create, save, watch, dirty draft 
       return activeBotId
     }, ws)
 
-    await page.getByTestId('workspace-tab-files').click()
+    // The bot workspace keeps its native read and write consent in v0.2, without the retired Ghost Chat Files panel.
     await app.evaluate(({ dialog }, wsPath) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [wsPath] })
       dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
     }, ws)
-
-    // Read grant alone keeps panel Read-only
-    await page.getByRole('button', { name: 'Allow read access' }).click()
-    await page.waitForSelector('[data-testid="workspace-files-permission-badge"]')
-    assert.equal(await page.getByTestId('workspace-files-permission-badge').innerText(), 'Read-only')
+    const context = () => page.evaluate((id) => window.ghostBot!.resolveWorkspaceContext({ botId: id }), botId)
+    assert.equal((await context()).authorized, false)
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
+    const readGranted = await context()
+    assert.equal(readGranted.authorized, true)
+    assert.equal(readGranted.writeAuthorized ?? false, false)
 
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
     })
     assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceWrite(id), botId), false)
-    assert.equal(await page.getByTestId('workspace-files-permission-badge').innerText(), 'Read-only')
+    assert.equal((await context()).writeAuthorized ?? false, false)
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
     })
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceWrite(id), botId), true)
+    assert.equal((await context()).writeAuthorized, true)
 
-    // Native write grant unlocks Writable state + file mutations
-    await page.getByTestId('workspace-authorize-write-btn').click()
-    await page.waitForFunction(
-      () => document.querySelector('[data-testid="workspace-files-permission-badge"]')?.textContent === 'Writable',
-    )
+    // Create and save through the granted bot workspace.
+    const saved = await page.evaluate(async (id) => {
+      const bridge = window.ghostBot!
+      const ctx = await bridge.resolveWorkspaceContext({ botId: id })
+      const scope = { botId: id, workspaceId: ctx.workspaceId!, authGeneration: ctx.authGeneration! }
+      await bridge.createWorkspaceEntry({ ...scope, relativePath: 'created.txt', kind: 'file', content: '' })
+      const created = await bridge.readWorkspaceFile({ ...scope, relativePath: 'created.txt' })
+      await bridge.saveWorkspaceFile({ ...scope, relativePath: 'created.txt', content: 'updated-content\n', expectedRevision: created.revision })
+      const stale = await bridge.saveWorkspaceFile({ ...scope, relativePath: 'created.txt', content: 'stale\n', expectedRevision: created.revision })
+        .then(() => 'saved', (error: unknown) => String(error))
+      return { stale }
+    }, botId)
+    assert.equal(await readFile(join(ws, 'created.txt'), 'utf8'), 'updated-content\n')
+    assert.doesNotMatch(saved.stale, /^saved$/)
 
-    // Create file
-    await page.getByTestId('workspace-new-file-btn').click()
-    await page.getByTestId('workspace-create-input').fill('created.txt')
-    await page.getByTestId('workspace-create-confirm-btn').click()
-    await page.waitForSelector('[data-testid="workspace-editor-textarea"]')
-
-    // Edit and Save
-    const textarea = page.getByTestId('workspace-editor-textarea')
-    await textarea.fill('updated-content\n')
-    await page.getByTestId('editor-save-btn').click()
-    await page.waitForFunction(() => {
-      const save = document.querySelector<HTMLButtonElement>('[data-testid="editor-save-btn"]')
-      return save?.disabled && save.textContent === 'Save'
+    // Ghost Terminal Files edits the same folder with its own native save confirmation.
+    await registerTerminalProject(app, page, ws)
+    const { explorer, editor } = terminalRegions(page)
+    const textarea = editor.getByRole('textbox', { name: 'File contents' })
+    const content = (value: string) => page.waitForFunction(
+      (wanted) => document.querySelector<HTMLTextAreaElement>('[aria-label="File contents"]')?.value === wanted, value)
+    await app.evaluate(({ dialog }) => {
+      const show = dialog.showMessageBox.bind(dialog)
+      ;(globalThis as { ghostSaves?: string[] }).ghostSaves = []
+      dialog.showMessageBox = async (window, options) => {
+        if (options.title !== 'Save workspace file?') return show(window, options)
+        const state = globalThis as { ghostSaves?: string[]; ghostApproveSave?: boolean }
+        state.ghostSaves!.push(options.detail ?? '')
+        return { response: state.ghostApproveSave ? 1 : 0, checkboxChecked: false }
+      }
     })
+    await explorer.getByRole('button', { name: 'created.txt', exact: true }).click()
+    await content('updated-content\n')
+    assert.equal(await textarea.getAttribute('readonly'), null)
+
+    await textarea.fill('cancelled-draft\n')
+    await editor.getByRole('button', { name: 'Save file', exact: true }).click()
+    await editor.getByText('Save cancelled.', { exact: false }).waitFor()
+    assert.equal(await textarea.inputValue(), 'cancelled-draft\n')
     assert.equal(await readFile(join(ws, 'created.txt'), 'utf8'), 'updated-content\n')
 
-    // WRITE-03: Rename button is gated/removed from editor toolbar
-    assert.equal(await page.getByTestId('editor-rename-btn').count(), 0)
+    await app.evaluate(() => { (globalThis as { ghostApproveSave?: boolean }).ghostApproveSave = true })
+    await editor.getByRole('button', { name: 'Save file', exact: true }).click()
+    await editor.getByText('Saved.', { exact: true }).waitFor()
+    assert.equal(await readFile(join(ws, 'created.txt'), 'utf8'), 'cancelled-draft\n')
+    const approvals = await app.evaluate(() => (globalThis as { ghostSaves?: string[] }).ghostSaves!)
+    assert.equal(approvals.length, 2)
+    assert.ok(approvals.every((detail) => detail.includes(ws) && detail.includes('created.txt')))
 
+    // A clean editor reloads an external change; a dirty draft survives a conflicting external change.
     await writeFile(join(ws, 'created.txt'), 'external-clean\n', 'utf8')
-    await page.waitForFunction(() =>
-      document.querySelector<HTMLTextAreaElement>('[data-testid="workspace-editor-textarea"]')?.value === 'external-clean\n',
-    )
+    await editor.getByRole('button', { name: 'Reload file', exact: true }).click()
+    await content('external-clean\n')
     await textarea.fill('dirty-draft\n')
     await writeFile(join(ws, 'created.txt'), 'external-dirty\n', 'utf8')
-    await page.getByTestId('editor-conflict-banner').waitFor()
+    await editor.getByRole('button', { name: 'Save file', exact: true }).click()
+    await editor.getByText('This file changed on disk.', { exact: false }).waitFor()
     assert.equal(await textarea.inputValue(), 'dirty-draft\n')
-    await page.getByTestId('editor-save-btn').click()
-    await page.getByTestId('editor-conflict-banner').waitFor()
     assert.equal(await readFile(join(ws, 'created.txt'), 'utf8'), 'external-dirty\n')
-    assert.equal(await page.getByTestId('editor-delete-btn').count(), 0)
+
+    await explorer.getByRole('button', { name: 'locked.txt', exact: true }).click()
+    await content('no edits\n')
+    assert.notEqual(await textarea.getAttribute('readonly'), null)
+    assert.equal(await editor.getByRole('button', { name: 'Save file', exact: true }).count(), 0)
 
     // Revoke write access and verify mutation fails closed
-    await page.getByTestId('workspace-revoke-write-btn').click()
-    await page.waitForFunction(
-      () => document.querySelector('[data-testid="workspace-files-permission-badge"]')?.textContent === 'Read-only',
-    )
+    assert.equal(await page.evaluate((id) => window.ghostBot!.revokeWorkspaceWrite(id), botId), true)
+    assert.equal((await context()).writeAuthorized ?? false, false)
     const deniedAfterRevoke = await page.evaluate(async (id) => {
       const bridge = window.ghostBot!
       const ctx = await bridge.resolveWorkspaceContext({ botId: id })
@@ -296,10 +327,6 @@ test('Alpha.2C.2 Electron E2E: native consent, create, save, watch, dirty draft 
         )
     }, botId)
     assert.equal(deniedAfterRevoke, true)
-    await page.waitForFunction(() =>
-      document.querySelector<HTMLTextAreaElement>('[data-testid="workspace-editor-textarea"]')?.readOnly,
-    )
-    assert.equal(await textarea.inputValue(), 'dirty-draft\n')
     await assert.rejects(stat(join(ws, 'blocked.txt')), { code: 'ENOENT' })
   } finally {
     await app.close()
