@@ -6,7 +6,38 @@
 
 <p align="center">A local-first desktop workspace for AI conversations and project work.</p>
 
-**v0.2 is a development candidate, not a public release.** The features below describe the v0.2 candidate, not necessarily the default branch or an older build.
+**v0.2 is a development build on `main`, not a public release.** There is no stable installer on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet.
+
+**Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
+
+## Windows
+
+**Cài trên Windows x64:** Bản thử offline chỉ để xem giao diện; chưa có đăng nhập AI, Files, Git hoặc terminal nhúng.
+
+The unsigned per-user preview installer is produced by the Windows lane of the [CI workflow](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml). Workflow artifacts expire, so follow [the Windows preview guide](docs/WINDOWS_OFFLINE_PREVIEW.md) to pick a current run and check the installer's SHA-256 before opening it. Do not disable SmartScreen or bypass an organization's policy.
+
+## Linux
+
+**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn hoặc tự build RPM. Chưa có bộ cài Linux phát hành công khai.
+
+These steps cover Fedora x86_64 only; other distributions and ARM are not verified. Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)):
+
+```bash
+git clone --branch main https://github.com/nvndy27/ghost-bot.git
+cd ghost-bot
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm --filter @ghost-bot/desktop exec electron dist-electron/main.js
+```
+
+To build and install the v0.2 development RPM (needs `rpm-build`), then open **Ghost Bot v0.2 Development** from the application menu:
+
+```bash
+corepack pnpm package:rpm
+sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm
+```
+
+The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
 
 ## Two workspaces, one app
 
@@ -26,7 +57,7 @@ See [tested scope and open issues](docs/KNOWN_ISSUES.md), [Windows preview CI an
 
 ## Run from source on Linux
 
-Use a normal user account, Git, Node.js 24+, and the pnpm version pinned in [package.json](package.json). On Fedora GNOME/Wayland, keep Electron's sandbox enabled. Use a checkout of the v0.2 candidate for these instructions.
+Use a normal user account, Git, Node.js 24+, and the pnpm version pinned in [package.json](package.json). On Fedora GNOME/Wayland, keep Electron's sandbox enabled. 
 
 ```bash
 corepack pnpm install --frozen-lockfile
