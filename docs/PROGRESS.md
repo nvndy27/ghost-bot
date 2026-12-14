@@ -627,6 +627,6 @@ The UI audit reproduced the Chat context Browser address field collapsing at 960
 Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains the stacked v0.2 branches #65–#116, merged with `main` (`cbceb8b`, install guides #119/#121). README keeps the v0.2 content with Windows and Fedora install sections updated for the `ghost-bot-v02-dev` RPM.
 
 - Phase 2D recovery tests aligned with cross-provider chat (`e35cd13`): the Codex thread check applies when the bot itself runs Codex, so the fixtures now switch the bot as well as the session.
-- Six Electron E2E tests for the retired Ghost Chat Workspace Panel are skipped with a reason; see KNOWN_ISSUES.md.
+- Open: six Electron E2E tests still drive the Ghost Chat right-hand Workspace Panel, which is no longer mounted since `5789374`, and fail. Retiring or porting them to Ghost Terminal is a maintainer decision.
 - Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
 

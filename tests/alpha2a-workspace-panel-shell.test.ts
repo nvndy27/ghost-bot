@@ -15,10 +15,6 @@ import {
   resolveEffectiveTheme,
 } from '../apps/desktop/src/state/preferences.ts'
 
-
-const RETIRED_WORKSPACE_PANEL =
-  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
-
 test('Alpha.2A workspace tab definitions and keyboard navigation contract', () => {
   assert.deepEqual(
     WORKSPACE_TABS.map((t) => t.id),
@@ -53,7 +49,7 @@ test('Alpha.2A preserves UiPreferences compatibility and 12 avatar presets', () 
   assert.equal(resolveEffectiveTheme('light'), 'light')
 })
 
-test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, maximize, keyboard & bot identity', { skip: RETIRED_WORKSPACE_PANEL }, async () => {
+test('Alpha.2A Electron E2E: Workspace Panel Shell, themes, resize, collapse, maximize, keyboard & bot identity', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-bot-alpha2a-'))
   const screenshotDir = join(dataDir, 'screenshots')
   await mkdir(screenshotDir, { recursive: true })

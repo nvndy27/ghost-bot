@@ -39,10 +39,6 @@ async function withRepo(fn: (root: string, outside: string) => Promise<void>) {
   }
 }
 
-
-const RETIRED_WORKSPACE_PANEL =
-  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
-
 test('read-only Git inspection keeps configuration inert and data inside the native grant', async (t) => {
   await withRepo(async (root, outside) => {
     const db = await openGhostBotDatabase(join(outside, 'db'))
@@ -144,7 +140,7 @@ test('read-only Git inspection keeps configuration inert and data inside the nat
   })
 })
 
-test('Electron Changes tab renders native-granted status, file diffs and commit details', { skip: RETIRED_WORKSPACE_PANEL }, async (t) => {
+test('Electron Changes tab renders native-granted status, file diffs and commit details', async (t) => {
   await withRepo(async (root, outside) => {
     await writeFile(join(root, 'tracked.txt'), 'changed in Electron\n')
     await writeFile(join(root, 'new.txt'), 'new file\n')
