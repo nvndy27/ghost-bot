@@ -9,6 +9,9 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 - **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
 - **Blocked — live Windows qualification.** Hosted Windows CI can prove install and offline Mock startup, not subscription inference, Windows 11 hardware compatibility or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
 
+## Windows Codex pilot (#122)
+
+The installed Windows offline preview still cannot sign in or generate live responses. The account-only preflight is not an application release or proof of login persistence. No shell or provider scope was opened.
 
 The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
 

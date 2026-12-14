@@ -14,6 +14,9 @@ Obtain independent review for the exact Fedora RPM, then run the [installed veri
 - To qualify an embedded shell for real registered worktrees, use the separate [reviewed Fedora installation path](NATIVE_TERMINAL_ACTIVATION.md). The disposable PTY check and external terminal launcher do not close that gate.
 - Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
 
+## Windows real-account pilot (#122)
+
+Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.
 
 ## Issue #96 — Windows offline preview
 

@@ -48,6 +48,10 @@ Implemented changes included on this stack (`480b76d..HEAD`):
 
 Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
 
+## Windows Codex account-only preflight (#122)
+
+Implemented a native Win64 development harness that verifies the exact OpenAI Codex 0.172.0 executable, isolates the profile environment and exercises signed-out account discovery/restart without invoking a turn. Browser login responses are validated against official HTTPS domains and an explicit local callback. The hosted Windows acceptance run is still required; no installer and no live account were used.
+
 ## Issue #96 — Windows x64 offline preview lane
 
 **Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS_OFFLINE_PREVIEW.md) for evidence and limits.
