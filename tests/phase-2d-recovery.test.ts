@@ -194,6 +194,8 @@ test('Phase 2D recovery: inspectSession, manual retry, and quarantine persistenc
     dbHandle.sqlite
       .prepare("UPDATE sessions SET runtime_id = 'codex', external_session_id = ? WHERE id = ?")
       .run('thread-not-verified', sess.id)
+    // v0.2 cross-provider chat: the provider thread is checked only when the bot itself runs Codex.
+    dbHandle.sqlite.prepare("UPDATE agents SET runtime_id = 'codex' WHERE id = 'chief'").run()
     assert.equal(registry.getLifecycleState(), 'connected')
     assert.equal((await orchestratorReloaded.inspectSession(sess.id)).providerThreadStatus, 'unknown')
     await orchestratorReloaded.stop()
@@ -303,6 +305,8 @@ test('Phase 2D security: termination failure keeps quarantine, tool retry requir
     dbHandle.sqlite
       .prepare("UPDATE sessions SET runtime_id = 'codex', account_id = 'chatgpt:plus:ws-1', external_session_id = 'thr-1' WHERE id = ?")
       .run(sess.id)
+    // v0.2 cross-provider chat: the provider thread is checked only when the bot itself runs Codex.
+    dbHandle.sqlite.prepare("UPDATE agents SET runtime_id = 'codex' WHERE id = 'chief'").run()
     readThreadResult = { accessible: true }
     const inspAccessible = await orchestrator.inspectSession(sess.id)
     assert.equal(inspAccessible.providerThreadStatus, 'accessible')

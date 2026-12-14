@@ -9,6 +9,10 @@ import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
 import { WorkspaceOutputService } from '../apps/daemon/src/workspace/output-service.ts'
 
+
+const RETIRED_WORKSPACE_PANEL =
+  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
+
 test('Alpha.2C.2 create uses no-clobber publication and preserves external entries', async () => {
   await withWorkspace(async ({ ws, service, access }) => {
     const create = { ...access, kind: 'file', relativePath: 'new.txt' }
@@ -194,7 +198,7 @@ test('Alpha.2C.2 Task 2 Output corrections: actual cancel outcomes, safe-field a
   }
 })
 
-test('Alpha.2C.2 Electron E2E: native consent, create, save, watch, dirty draft and revocation', async () => {
+test('Alpha.2C.2 Electron E2E: native consent, create, save, watch, dirty draft and revocation', { skip: RETIRED_WORKSPACE_PANEL }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'ghost-alpha2c2-e2e-'))
   const dataDir = join(root, 'data')
   const ws = join(root, 'ws')

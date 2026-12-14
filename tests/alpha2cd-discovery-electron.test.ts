@@ -22,7 +22,11 @@ function pdf() {
   return source + `xref\n0 5\n${entries.join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${source.length}\n%%EOF\n`
 }
 
-test('combined Electron discovery uses real grant, search, preview, cancel and the originating draft', async () => {
+
+const RETIRED_WORKSPACE_PANEL =
+  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
+
+test('combined Electron discovery uses real grant, search, preview, cancel and the originating draft', { skip: RETIRED_WORKSPACE_PANEL }, async () => {
   const data = await mkdtemp(join(tmpdir(), 'ghost-alpha2cd-'))
   const workspace = join(data, 'workspace')
   await mkdir(workspace)

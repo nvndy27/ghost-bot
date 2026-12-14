@@ -6,7 +6,11 @@ import { test } from 'node:test'
 import type { Locator } from 'playwright-core'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 
-test('Ghost Chat keeps navigation, conversation, file tree and editor side by side', async () => {
+
+const RETIRED_WORKSPACE_PANEL =
+  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
+
+test('Ghost Chat keeps navigation, conversation, file tree and editor side by side', { skip: RETIRED_WORKSPACE_PANEL }, async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-chat-files-'))
   const project = join(dataDir, 'dashboard')
   const capturePath = process.env.GHOST_BOT_CAPTURE_CHAT_FILES

@@ -32,6 +32,10 @@ function seedTaskOutput(
   return { sessionId, runId, now }
 }
 
+
+const RETIRED_WORKSPACE_PANEL =
+  'Retired in v0.2: the Ghost Chat right-hand Workspace Panel (Overview/Files/Changes/Browser/Output tabs) is no longer mounted since 5789374; Ghost Terminal replaces it (see docs/KNOWN_ISSUES.md).'
+
 test('Alpha.2F WorkspaceOutputService: chronological output, redaction, hidden reasoning exclusion, and isolation', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-alpha2f-db-'))
   const db = await openGhostBotDatabase(dataDir)
@@ -177,7 +181,7 @@ test('Alpha.2F WorkspaceOutputService: chronological output, redaction, hidden r
   }
 })
 
-test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted runs', async () => {
+test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted runs', { skip: RETIRED_WORKSPACE_PANEL }, async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-alpha2f-e2e-'))
   let app = await launchWorkspaceElectron(dataDir)
 

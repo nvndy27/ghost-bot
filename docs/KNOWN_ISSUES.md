@@ -1,3 +1,7 @@
+## Retired Ghost Chat Workspace Panel E2E (v0.2 merge into main)
+
+Since `5789374` (separate Ghost Chat and Ghost Terminal), Ghost Chat no longer mounts the right-hand Workspace Panel with Overview, Files, Changes, Browser and Output tabs. Six Electron E2E tests drove only that surface and are skipped with an explicit reason: `alpha2a-workspace-panel-shell` (shell E2E), `alpha2c2-safe-file-operations` (Electron E2E), `alpha2cd-discovery-electron`, `alpha2d1-git-changes` (Electron Changes tab), `alpha2f-execution-output` (Electron Output) and `v25-chat-files-layout`. Their service-level tests still run. Not Started: equivalent Electron E2E coverage for Ghost Terminal Files, Git inspector and Browser; until then rely on the `scripts/verify-*-desktop.mjs` checks recorded in PROGRESS.md.
+
 ## Windows x64 offline preview (#96)
 
 ## Installed terminal verification (#72)
