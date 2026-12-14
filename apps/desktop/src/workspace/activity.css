@@ -1,0 +1,39 @@
+/* Timings and keyframes from the approved Living Pixel Ghost planning demo. */
+.living-pixel { pointer-events: none; }
+.living-pixel .eyes { transform-box: fill-box; transform-origin: center; }
+.living-pixel.motion .eyes { animation: ghost-blink 4.4s infinite; }
+.living-pixel.motion .dot { animation: ghost-dot 1.3s ease-in-out infinite; }
+.living-pixel.motion .dot:nth-child(2) { animation-delay: .17s; }
+.living-pixel.motion .dot:nth-child(3) { animation-delay: .34s; }
+.living-pixel.motion .slash { animation: ghost-slash 1.7s ease-in-out infinite; transform-origin: 60px 61px; }
+.living-pixel.motion .focus { animation: ghost-focus 3.6s steps(1) infinite; }
+.living-pixel.motion .investigate { animation: ghost-investigate 3.6s steps(1) infinite; }
+.living-pixel.motion .look { animation: ghost-look 3.6s ease-in-out infinite; }
+.living-pixel.motion .question { animation: ghost-dot 2.4s ease-in-out infinite; }
+.living-pixel.motion .check { stroke-dasharray: 50; animation: ghost-draw .65s ease-out backwards; }
+.living-pixel[data-inactive] * { animation-play-state: paused; }
+@keyframes ghost-blink { 0%,43%,49%,100% { transform: scaleY(1); } 46% { transform: scaleY(.1); } }
+@keyframes ghost-dot { 0%,100% { opacity: .35; } 45% { opacity: 1; } }
+@keyframes ghost-slash { 0%,100% { opacity: .6; transform: translateX(-1px); } 50% { opacity: 1; transform: translateX(1px); } }
+@keyframes ghost-focus { 0%,45%,90%,100% { opacity: 1; } 46%,89% { opacity: 0; } }
+@keyframes ghost-investigate { 0%,45%,90%,100% { opacity: 0; } 46%,89% { opacity: 1; } }
+@keyframes ghost-look {
+  0%,45% { transform: translateX(0); }
+  55% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+  90%,100% { transform: translateX(0); }
+}
+@keyframes ghost-draw { from { stroke-dashoffset: 50; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .living-pixel.motion * { animation: none !important; stroke-dashoffset: 0 !important; }
+}
+
+.living-pixel .ghost, .living-pixel .glyph { fill: currentColor; }
+.living-pixel .visor { fill: var(--wt-side); }
+.living-pixel .ink { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: square; stroke-linejoin: miter; }
+:root[data-reduced-motion='true'] .living-pixel.motion * { animation: none; stroke-dashoffset: 0; }
+.wt-mascot small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-mascot > span { min-width: 0; }
+.wt-activity-demo { display: grid; gap: 4px; padding: 6px 0; font-size: 11px; }
+.wt-activity-demo select { background: var(--wt-side); max-width: 100%; }
+.wt-workspace[data-sidebar-collapsed='true'] .wt-activity-demo { display: none; }

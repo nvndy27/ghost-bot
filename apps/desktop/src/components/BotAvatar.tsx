@@ -60,7 +60,9 @@ export function BotAvatar({
         ? 'happy'
         : config.eyes
 
-  const animClass = config.animation ? `gb-avatar gb-avatar--${status}` : 'gb-avatar'
+  const animClass = config.animation
+    ? `gb-avatar gb-avatar--animated gb-avatar--${status}`
+    : 'gb-avatar'
 
   return (
     <span

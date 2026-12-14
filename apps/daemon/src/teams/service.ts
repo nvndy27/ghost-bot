@@ -98,12 +98,34 @@ export class TeamsService {
     }
   }
 
-  private withAppearance(team: TeamRecord): TeamRecord & { appearance: TeamAppearance } {
-    return { ...team, appearance: readTeamAppearance(this.dbHandle, team.id) }
+  private assertProjectExists(projectId: string | null | undefined): string | null {
+    if (!projectId) return null
+    const row = this.dbHandle.sqlite
+      .prepare('SELECT id FROM workspace_projects WHERE id = ?')
+      .get(projectId) as { id: string } | undefined
+    if (!row) {
+      throw new DaemonError('PROJECT_NOT_FOUND', `Project "${projectId}" not found`, { statusCode: 404 })
+    }
+    return row.id
+  }
+
+  private readTeamProjectId(teamId: string): string | null {
+    const row = this.dbHandle.sqlite
+      .prepare('SELECT project_id FROM teams WHERE id = ?')
+      .get(teamId) as { project_id: string | null } | undefined
+    return row?.project_id ?? null
+  }
+
+  private withAppearance(team: TeamRecord): TeamRecord & { appearance: TeamAppearance; projectId: string | null } {
+    return {
+      ...team,
+      appearance: readTeamAppearance(this.dbHandle, team.id),
+      projectId: this.readTeamProjectId(team.id),
+    }
   }
 
   listTeams(options?: { limit?: number; offset?: number; includeArchived?: boolean }): {
-    teams: Array<TeamRecord & { appearance: TeamAppearance }>
+    teams: Array<TeamRecord & { appearance: TeamAppearance; projectId: string | null }>
     total: number
   } {
     try {
@@ -114,7 +136,7 @@ export class TeamsService {
     }
   }
 
-  getTeam(teamId: string): TeamRecord & { appearance: TeamAppearance } {
+  getTeam(teamId: string): TeamRecord & { appearance: TeamAppearance; projectId: string | null } {
     try {
       return this.withAppearance(this.repository.getTeam(teamId, LOCAL_USER_ID))
     } catch (err) {
@@ -129,14 +151,21 @@ export class TeamsService {
     memberBotIds: string[]
     bounds?: Partial<TeamExecutionBounds>
     appearance?: TeamAppearance
-  }): TeamRecord & { appearance: TeamAppearance } {
+    projectId?: string | null
+  }): TeamRecord & { appearance: TeamAppearance; projectId: string | null } {
     try {
       this.assertValidBots(input.leadBotId, input.memberBotIds)
+      const projectId = this.assertProjectExists(input.projectId)
       return this.repository.getDatabase().transaction(() => {
         const team = this.repository.createTeam({
           ...input,
           ownerId: LOCAL_USER_ID,
         })
+        if (projectId !== null) {
+          this.dbHandle.sqlite
+            .prepare('UPDATE teams SET project_id = ? WHERE id = ?')
+            .run(projectId, team.id)
+        }
         this.syncPhase1cTeamMembers(team.id, team.leadBotId, team.memberBotIds)
         if (input.appearance) writeTeamAppearance(this.dbHandle, team.id, input.appearance)
         return this.withAppearance(team)
@@ -154,7 +183,8 @@ export class TeamsService {
     memberBotIds?: string[]
     bounds?: Partial<TeamExecutionBounds>
     appearance?: TeamAppearance
-  }): TeamRecord & { appearance: TeamAppearance } {
+    projectId?: string | null
+  }): TeamRecord & { appearance: TeamAppearance; projectId: string | null } {
     try {
       const existing = this.repository.getTeam(input.teamId, LOCAL_USER_ID)
       assertTeamOwner(LOCAL_USER_ID, existing.ownerId)
@@ -168,6 +198,10 @@ export class TeamsService {
       const nextMembers = new Set(input.memberBotIds ?? existing.memberBotIds)
       nextMembers.add(nextLead)
       this.assertValidBots(nextLead, [...nextMembers])
+      const nextProjectId =
+        input.projectId !== undefined
+          ? this.assertProjectExists(input.projectId)
+          : this.readTeamProjectId(existing.id)
 
       const nextName =
         input.name !== undefined ? assertNonEmptyBounded(input.name, 'name', 120) : existing.name
@@ -183,7 +217,7 @@ export class TeamsService {
           .prepare(
             `UPDATE teams
              SET name = ?, description = ?, lead_bot_id = ?, member_bot_ids_json = ?,
-                 bounds_json = ?, updated_at = ?
+                 bounds_json = ?, project_id = ?, updated_at = ?
              WHERE id = ?`,
           )
           .run(
@@ -192,6 +226,7 @@ export class TeamsService {
             nextLead,
             JSON.stringify([...nextMembers]),
             JSON.stringify(nextBounds),
+            nextProjectId,
             nowIso,
             existing.id,
           )

@@ -285,9 +285,7 @@ export function KnowledgeSettingsSection({
 
   return (
     <div>
-      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-        Knowledge <span className="gb-badge">Daemon-owned</span>
-      </h2>
+      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Knowledge</h2>
 
       <div className="gb-setting-row">
         <div>
@@ -366,111 +364,115 @@ export function KnowledgeSettingsSection({
           paddingTop: '14px',
           borderTop: '1px solid var(--gb-border)',
           display: 'grid',
-          gap: '10px',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select
-            className="gb-select"
-            aria-label="Knowledge scope"
-            value={scopeFilter}
-            onChange={(e) => setScopeFilter(e.target.value as KnowledgeScopeFilter)}
-          >
-            <option value="bot">Bot scope</option>
-            <option value="workspace">Workspace scope</option>
-            <option value="user">User-wide scope</option>
-          </select>
-
-          {(scopeFilter === 'bot' || scopeFilter === 'workspace') && (
+        <div className="gb-settings-card" style={{ display: 'grid', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             <select
               className="gb-select"
-              aria-label="Knowledge bot"
-              value={selectedBotId}
-              onChange={(e) => setSelectedBotId(e.target.value)}
+              aria-label="Knowledge scope"
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as KnowledgeScopeFilter)}
             >
-              {bots.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
+              <option value="bot">Bot scope</option>
+              <option value="workspace">Workspace scope</option>
+              <option value="user">User-wide scope</option>
+            </select>
+
+            {(scopeFilter === 'bot' || scopeFilter === 'workspace') && (
+              <select
+                className="gb-select"
+                aria-label="Knowledge bot"
+                value={selectedBotId}
+                onChange={(e) => setSelectedBotId(e.target.value)}
+              >
+                {bots.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              className="gb-select"
+              aria-label="Knowledge collection"
+              value={selectedCollectionId}
+              onChange={(e) => setSelectedCollectionId(e.target.value)}
+            >
+              <option value="">All collections</option>
+              {collections.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </select>
-          )}
 
-          <select
-            className="gb-select"
-            aria-label="Knowledge collection"
-            value={selectedCollectionId}
-            onChange={(e) => setSelectedCollectionId(e.target.value)}
-          >
-            <option value="">All collections</option>
-            {collections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '12.5px',
+                marginLeft: 'auto',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+              />
+              Archived
+            </label>
+          </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <input
-            type="text"
-            className="gb-input"
-            aria-label="New collection name"
-            placeholder="New collection name..."
-            value={newCollectionName}
-            disabled={!settings.knowledge.enabled}
-            onChange={(e) => setNewCollectionName(e.target.value)}
-            style={{ width: '180px' }}
-          />
-          <button
-            type="button"
-            className="gb-btn"
-            disabled={!settings.knowledge.enabled || !newCollectionName.trim()}
-            onClick={() => void handleCreateCollection()}
-          >
-            Create collection
-          </button>
-
-          <input
-            type="text"
-            className="gb-input"
-            aria-label="Search documents"
-            placeholder="Search documents..."
-            value={searchQuery}
-            onCompositionStart={() => setIsComposing(true)}
-            onCompositionEnd={() => setIsComposing(false)}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isComposing) {
-                void loadKnowledge()
-              }
-            }}
-            style={{ flex: 1, minWidth: '150px' }}
-          />
-          {searchQuery && (
-            <button type="button" className="gb-btn" onClick={() => setSearchQuery('')}>
-              Clear
-            </button>
-          )}
-          <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input
-              type="checkbox"
-              checked={includeArchived}
-              onChange={(e) => setIncludeArchived(e.target.checked)}
+              type="text"
+              className="gb-input"
+              aria-label="New collection name"
+              placeholder="New collection name..."
+              value={newCollectionName}
+              disabled={!settings.knowledge.enabled}
+              onChange={(e) => setNewCollectionName(e.target.value)}
+              style={{ width: '190px' }}
             />
-            Archived
-          </label>
+            <button
+              type="button"
+              className="gb-btn"
+              disabled={!settings.knowledge.enabled || !newCollectionName.trim()}
+              onClick={() => void handleCreateCollection()}
+            >
+              Create collection
+            </button>
+
+            <input
+              type="text"
+              className="gb-input"
+              aria-label="Search documents"
+              placeholder="Search documents..."
+              value={searchQuery}
+              onCompositionStart={() => setIsComposing(true)}
+              onCompositionEnd={() => setIsComposing(false)}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isComposing) {
+                  void loadKnowledge()
+                }
+              }}
+              style={{ flex: 1, minWidth: '160px' }}
+            />
+            {searchQuery && (
+              <button type="button" className="gb-btn" onClick={() => setSearchQuery('')}>
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
-        <div
-          style={{
-            border: '1px solid var(--gb-border)',
-            borderRadius: '8px',
-            padding: '10px',
-            display: 'grid',
-            gap: '8px',
-          }}
-        >
+        <div className="gb-settings-card" style={{ display: 'grid', gap: '8px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input
               type="text"

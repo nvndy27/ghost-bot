@@ -29,6 +29,7 @@ interface AgentRow {
   model_id: string
   effort: string
   workspace_path: string
+  project_id: string | null
   permission_mode: string
   created_at: string
   updated_at: string
@@ -73,10 +74,8 @@ function rowToBotRecord(row: AgentRow): BotRecord {
   const permCheck = BotPermissionSchema.safeParse(row.permission_mode)
   const permission = permCheck.success ? permCheck.data : 'ask-approval'
 
-  const effort =
-    row.effort === 'low' || row.effort === 'medium' || row.effort === 'high'
-      ? row.effort
-      : 'medium'
+  const rawEffort = typeof row.effort === 'string' ? row.effort.trim() : ''
+  const effort = /^[a-zA-Z0-9_-]{1,32}$/.test(rawEffort) ? rawEffort : 'medium'
 
   return BotRecordSchema.parse({
     id: row.id,
@@ -88,13 +87,14 @@ function rowToBotRecord(row: AgentRow): BotRecord {
     modelId: row.model_id,
     effort,
     workspacePath: row.workspace_path,
+    projectId: row.project_id ?? null,
     permission,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   })
 }
 
-async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string> {
+export async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string> {
   const trimmed = rawPath.trim()
   if (!trimmed || trimmed.includes('\0')) {
     throw new DaemonError('INVALID_WORKSPACE', 'Workspace path is empty or contains NUL bytes', {
@@ -108,11 +108,12 @@ async function validateAndCanonicalizeWorkspace(rawPath: string): Promise<string
     })
   }
 
+  const baseHome = process.env.GHOST_BOT_HOST_HOME?.trim() || homedir()
   let expanded = trimmed
   if (trimmed === '~') {
-    expanded = homedir()
+    expanded = baseHome
   } else if (trimmed.startsWith('~/')) {
-    expanded = join(homedir(), trimmed.slice(2))
+    expanded = join(baseHome, trimmed.slice(2))
   } else if (!isAbsolute(trimmed)) {
     throw new DaemonError('INVALID_WORKSPACE', 'Workspace path must be absolute or start with ~/', {
       statusCode: 400,
@@ -144,11 +145,22 @@ export class BotRepository {
     this.handle = handle
   }
 
+  private assertProjectExists(projectId: string | null | undefined): string | null {
+    if (!projectId) return null
+    const row = this.handle.sqlite
+      .prepare('SELECT id FROM workspace_projects WHERE id = ?')
+      .get(projectId) as { id: string } | undefined
+    if (!row) {
+      throw new DaemonError('PROJECT_NOT_FOUND', `Project "${projectId}" not found`, { statusCode: 404 })
+    }
+    return row.id
+  }
+
   listBots(): BotsListResponse {
     const rows = this.handle.sqlite
       .prepare(
         `SELECT id, name, description, instructions, avatar_json, runtime_id,
-                model_id, effort, workspace_path, permission_mode, created_at, updated_at
+                model_id, effort, workspace_path, project_id, permission_mode, created_at, updated_at
          FROM agents
          WHERE archived_at IS NULL
          ORDER BY created_at ASC, name ASC`,
@@ -182,7 +194,7 @@ export class BotRepository {
     const row = this.handle.sqlite
       .prepare(
         `SELECT id, name, description, instructions, avatar_json, runtime_id,
-                model_id, effort, workspace_path, permission_mode, created_at, updated_at
+                model_id, effort, workspace_path, project_id, permission_mode, created_at, updated_at
          FROM agents
          WHERE id = ? AND archived_at IS NULL`,
       )
@@ -192,6 +204,7 @@ export class BotRepository {
 
   async createBot(rawInput: CreateBotInput): Promise<BotRecord> {
     const input = CreateBotInputSchema.parse(rawInput)
+    const projectId = this.assertProjectExists(input.projectId)
     const canonicalWorkspace = await validateAndCanonicalizeWorkspace(input.workspacePath)
     const avatar =
       input.avatar.kind === 'custom'
@@ -210,8 +223,8 @@ export class BotRepository {
           `INSERT INTO agents (
             id, name, description, instructions, avatar_json,
             runtime_id, model_profile_id, model_id, effort,
-            workspace_path, permission_mode, archived_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?)`,
+            workspace_path, project_id, permission_mode, archived_at, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, NULL, ?, ?)`,
         )
         .run(
           id,
@@ -223,6 +236,7 @@ export class BotRepository {
           input.modelId,
           input.effort,
           canonicalWorkspace,
+          projectId,
           input.permission,
           now,
           now,
@@ -248,6 +262,10 @@ export class BotRepository {
       patch.workspacePath !== undefined
         ? await validateAndCanonicalizeWorkspace(patch.workspacePath)
         : existing.workspacePath
+    const nextProjectId =
+      patch.projectId !== undefined
+        ? this.assertProjectExists(patch.projectId)
+        : (existing.projectId ?? null)
 
     const nextAvatar =
       patch.avatar?.kind === 'custom'
@@ -264,7 +282,7 @@ export class BotRepository {
           `UPDATE agents
            SET name = ?, description = ?, instructions = ?, avatar_json = ?,
                runtime_id = ?, model_id = ?, effort = ?, workspace_path = ?,
-               permission_mode = ?, updated_at = ?
+               project_id = ?, permission_mode = ?, updated_at = ?
            WHERE id = ? AND archived_at IS NULL`,
         )
         .run(
@@ -276,6 +294,7 @@ export class BotRepository {
           patch.modelId ?? existing.modelId,
           patch.effort ?? existing.effort,
           nextWorkspace,
+          nextProjectId,
           patch.permission ?? existing.permission,
           now,
           id,
@@ -301,6 +320,7 @@ export class BotRepository {
       modelId: existing.modelId,
       effort: existing.effort,
       workspacePath: existing.workspacePath,
+      ...(existing.projectId ? { projectId: existing.projectId } : {}),
       permission: existing.permission,
     })
   }

@@ -7,6 +7,7 @@ import type {
 } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { SafeMarkdown } from './SafeMarkdown.tsx'
 
 export function UserMessage({ text }: { text: string }) {
   return <div className="gb-user-bubble">{text}</div>
@@ -15,14 +16,17 @@ export function UserMessage({ text }: { text: string }) {
 export function StreamingMessage({ text }: { text: string }) {
   return (
     <div className="gb-assistant-prose" aria-live="polite">
-      {text}
-      <span className="gb-streaming-cursor" aria-hidden="true" />
+      <SafeMarkdown text={text} trailingCursor={true} />
     </div>
   )
 }
 
 export function AssistantMessage({ text }: { text: string }) {
-  return <div className="gb-assistant-prose">{text}</div>
+  return (
+    <div className="gb-assistant-prose">
+      <SafeMarkdown text={text} />
+    </div>
+  )
 }
 
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
@@ -156,12 +160,12 @@ export function EmptyConversation({
       style={{
         margin: 'auto',
         textAlign: 'center',
-        maxWidth: '420px',
-        padding: '32px 16px',
+        maxWidth: '600px',
+        padding: '32px 20px',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={56} />
+        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={68} />
       </div>
       <h2 style={{ margin: '0 0 6px', fontSize: '18px' }}>{bot.name}</h2>
       <p className="gb-muted" style={{ margin: '0 0 16px', fontSize: '13.5px' }}>
@@ -173,7 +177,7 @@ export function EmptyConversation({
             <button
               key={prompt}
               type="button"
-              className="gb-btn-outline"
+              className="gb-btn-outline gb-starter-pill"
               onClick={() => onUsePrompt(prompt)}
             >
               {prompt}
@@ -214,7 +218,12 @@ export function MessageList({
               return <UserMessage key={msg.id} text={msg.text} />
             }
             return (
-              <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div key={msg.id} className="gb-assistant-turn">
+                <div className="gb-assistant-author">
+                  <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
+                  <span>{bot.name}</span>
+                  <small className="gb-muted">{msg.timestamp}</small>
+                </div>
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (

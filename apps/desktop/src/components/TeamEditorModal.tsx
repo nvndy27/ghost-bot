@@ -2,6 +2,7 @@ import { TeamAvatarEditor } from './TeamAvatarEditor.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { CreateTeamIpcInput, TeamAppearance, TeamRecordDto, UpdateTeamIpcInput } from '@ghost-bot/shared-types/ipc'
+import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -11,12 +12,20 @@ export interface TeamEditorModalProps {
   open: boolean
   mode: 'create' | 'edit'
   initialTeam: TeamRecordDto | null
+  projects?: ProjectEntry[]
+  initialProjectId?: string | null
   bots: WorkspaceBot[]
   onSaveCreate: (input: CreateTeamIpcInput) => Promise<void>
   onSaveEdit: (input: UpdateTeamIpcInput) => Promise<void>
   onArchive?: (teamId: string) => Promise<void>
   onClose: () => void
 }
+
+const PROJECT_TEAM_TEMPLATES: readonly { name: string; description: string }[] = [
+  { name: 'Team Design', description: 'UI, layout, design tokens, and visual polish' },
+  { name: 'Team Dev', description: 'Implementation, refactoring, and code review' },
+  { name: 'Team Test', description: 'Testing, verification, and regression checks' },
+]
 
 const DEFAULT_BOUNDS = {
   maxDepth: 3,
@@ -31,6 +40,8 @@ export function TeamEditorModal({
   open,
   mode,
   initialTeam,
+  projects = [],
+  initialProjectId = null,
   bots,
   onSaveCreate,
   onSaveEdit,
@@ -38,10 +49,12 @@ export function TeamEditorModal({
   onClose,
 }: TeamEditorModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null)
+  const initKeyRef = useRef<string | null>(null)
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [appearance, setAppearance] = useState<TeamAppearance>({ mode: 'auto' })
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [projectId, setProjectId] = useState<string | null>(null)
   const [leadBotId, setLeadBotId] = useState('')
   const [memberBotIds, setMemberBotIds] = useState<string[]>([])
   const [maxDepth, setMaxDepth] = useState(DEFAULT_BOUNDS.maxDepth)
@@ -55,7 +68,14 @@ export function TeamEditorModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initKeyRef.current = null
+      return
+    }
+    const nextInitKey = `${mode}:${initialTeam?.id ?? 'new'}:${initialProjectId ?? ''}`
+    if (initKeyRef.current === nextInitKey) return
+    initKeyRef.current = nextInitKey
+
     setErrorMsg(null)
     setConfirmArchive(false)
     setAvatarBusy(false)
@@ -63,6 +83,7 @@ export function TeamEditorModal({
     if (mode === 'edit' && initialTeam) {
       setName(initialTeam.name)
       setDescription(initialTeam.description ?? '')
+      setProjectId(initialTeam.projectId ?? null)
       setLeadBotId(initialTeam.leadBotId)
       setMemberBotIds(initialTeam.memberBotIds)
       setMaxDepth(initialTeam.bounds.maxDepth ?? DEFAULT_BOUNDS.maxDepth)
@@ -72,8 +93,14 @@ export function TeamEditorModal({
       setMaxConcurrentTasks(initialTeam.bounds.maxConcurrentTasks ?? DEFAULT_BOUNDS.maxConcurrentTasks)
       setMaxTasksPerRun(initialTeam.bounds.maxTasksPerRun ?? DEFAULT_BOUNDS.maxTasksPerRun)
     } else {
-      const defaultLead = bots[0]?.id ?? ''
-      const defaultMembers = bots.slice(0, Math.min(2, bots.length)).map((b) => b.id)
+      const targetProjectId = initialProjectId ?? null
+      setProjectId(targetProjectId)
+      const scopedPool = targetProjectId
+        ? bots.filter((b) => b.projectId === targetProjectId)
+        : bots.filter((b) => !b.projectId)
+      const candidateBots = scopedPool.length > 0 ? scopedPool : bots
+      const defaultLead = candidateBots[0]?.id ?? ''
+      const defaultMembers = candidateBots.slice(0, Math.min(2, candidateBots.length)).map((b) => b.id)
       setName('')
       setDescription('')
       setLeadBotId(defaultLead)
@@ -85,7 +112,7 @@ export function TeamEditorModal({
       setMaxConcurrentTasks(DEFAULT_BOUNDS.maxConcurrentTasks)
       setMaxTasksPerRun(DEFAULT_BOUNDS.maxTasksPerRun)
     }
-  }, [open, mode, initialTeam, bots])
+  }, [open, mode, initialTeam, bots, initialProjectId])
 
   useModalDialog(open, modalRef, onClose)
 
@@ -150,6 +177,7 @@ export function TeamEditorModal({
         await onSaveCreate({
           name: trimmedName,
           description: description.trim() || undefined,
+          projectId,
           leadBotId,
           memberBotIds: normalizedMembers,
           bounds,
@@ -160,6 +188,7 @@ export function TeamEditorModal({
           teamId: initialTeam.id,
           name: trimmedName,
           description: description.trim(),
+          ...(projectId === (initialTeam.projectId ?? null) ? {} : { projectId }),
           leadBotId,
           memberBotIds: normalizedMembers,
           bounds,
@@ -229,10 +258,60 @@ export function TeamEditorModal({
             </div>
           )}
 
+          {projects.length > 0 && (
+            <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span>Project scope</span>
+                <select
+                  value={projectId ?? ''}
+                  onChange={(e) => setProjectId(e.target.value || null)}
+                  style={{
+                    borderRadius: 8,
+                    border: '1px solid var(--gb-border)',
+                    background: 'var(--gb-surface)',
+                    color: 'var(--gb-text)',
+                    padding: '8px 10px',
+                    font: 'inherit',
+                  }}
+                >
+                  <option value="">Personal Team (No project)</option>
+                  {projects.map((proj) => (
+                    <option key={proj.projectId} value={proj.projectId}>
+                      {proj.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {mode === 'create' && projectId && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="gb-muted" style={{ fontSize: 11.5 }}>
+                    Quick-fill team (optional):
+                  </span>
+                  {PROJECT_TEAM_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.name}
+                      type="button"
+                      className="gb-btn-outline"
+                      style={{ padding: '2px 8px', fontSize: 11.5 }}
+                      onClick={() => {
+                        setName(tpl.name)
+                        setDescription(tpl.description)
+                      }}
+                    >
+                      {tpl.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
             <span>Team name</span>
             <input
               type="text"
+              data-autofocus
               className="gb-search-input"
               value={name}
               onChange={(e) => setName(e.target.value)}

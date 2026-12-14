@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { WorkspaceCodeEditor } from './WorkspaceCodeEditor.tsx'
 import { WorkspacePreview, WorkspaceSearch } from './WorkspaceDiscoveryPanel.tsx'
 import {
@@ -14,6 +15,13 @@ import {
 } from './workspaceFilesClient.ts'
 import { sharedWorkspaceFilesStore, type WorkspaceFilesStore } from './workspaceFilesStore.ts'
 import './workspace-files.css'
+
+const minExplorerWidth = 15
+const maxExplorerWidth = 65
+
+function clampExplorerWidth(value: number) {
+  return Math.min(maxExplorerWidth, Math.max(minExplorerWidth, Math.round(value)))
+}
 
 export interface WorkspaceFilesTabProps {
   contextKey: string
@@ -53,6 +61,10 @@ export function WorkspaceFilesTab({
   )
   const [previewTarget, setPreviewTarget] = useState<{ key: string; relativePath: string } | null>(null)
   const [jumpTo, setJumpTo] = useState<{ relativePath: string; lineNumber: number } | null>(null)
+  const explorerId = useId()
+  const [explorerOpen, setExplorerOpen] = useState(true)
+  const [explorerWidth, setExplorerWidth] = useState(25)
+
 
   const [, setVersion] = useState(0)
   const [contextLoading, setContextLoading] = useState(true)
@@ -408,6 +420,10 @@ export function WorkspaceFilesTab({
     ? { botId: ownerId, workspaceId: currentState.workspaceId, authGeneration }
     : null
   const accessKey = JSON.stringify(access)
+  const previewPath = visible && access && discovery && previewTarget?.key === accessKey
+    ? previewTarget.relativePath : null
+  const ExplorerIcon = explorerOpen ? PanelLeftClose : PanelLeftOpen
+  const explorerAction = explorerOpen ? 'Collapse File Explorer' : 'Open File Explorer'
 
   function selectFile(relativePath: string, lineNumber: number | null = null) {
     setPreviewTarget(null)
@@ -441,6 +457,17 @@ export function WorkspaceFilesTab({
   return (
     <div className="gb-files-tab" data-testid="workspace-files-tab">
       <div className="gb-files-meta-bar">
+        <button
+          type="button"
+          className="gb-workspace-icon-btn gb-files-explorer-toggle"
+          aria-label={explorerAction}
+          title={explorerAction}
+          aria-expanded={explorerOpen}
+          aria-controls={explorerId}
+          onClick={() => setExplorerOpen((open) => !open)}
+        >
+          <ExplorerIcon size={14} aria-hidden="true" />
+        </button>
         <span
           className="gb-files-root-path"
           title={currentState.contextInfo.canonicalRoot ?? undefined}
@@ -504,25 +531,19 @@ export function WorkspaceFilesTab({
             selectFile(hit.relativePath, hit.lineNumber)
           }} />
       ) : <p className="gb-muted gb-workspace-discovery" role="status">Workspace search and preview are unavailable.</p>)}
-      {visible && access && discovery && currentState.activePath &&
-          /\.(?:md|markdown|svg)$/i.test(currentState.activePath) && (
-        <button type="button" className="gb-workspace-icon-btn"
-          onClick={() => setPreviewTarget({ key: accessKey, relativePath: currentState.activePath! })}>
-          Preview opened file
-        </button>
-      )}
-      {visible && access && discovery && previewTarget?.key === accessKey && (
-        <WorkspacePreview key={JSON.stringify([accessKey, previewTarget.relativePath])}
-          access={access} transport={discovery} relativePath={previewTarget.relativePath}
-          onClose={() => setPreviewTarget(null)} />
-      )}
-
-      <div className="gb-files-layout">
+      <div
+        className="gb-files-layout"
+        style={explorerOpen ? {
+          gridTemplateColumns: `minmax(0, ${explorerWidth}fr) 8px minmax(0, ${100 - explorerWidth}fr)`,
+        } : undefined}
+      >
         <WorkspaceFileTree
+          id={explorerId}
+          hidden={!explorerOpen}
           rootPath={currentState.contextInfo.canonicalRoot ?? ''}
           directories={currentState.directories}
           expandedDirs={expandedSet}
-          selectedFilePath={currentState.activePath}
+          selectedFilePath={previewPath ?? currentState.activePath}
           canWrite={currentState.contextInfo.canWrite}
           onToggleDir={handleToggleDir}
           onSelectFile={selectFile}
@@ -554,60 +575,110 @@ export function WorkspaceFilesTab({
           }
         />
 
-        <WorkspaceCodeEditor
-          tabs={currentState.tabs}
-          jumpTo={jumpTo}
-          onSendSelection={access && onAddSelectionToDraft
-            ? async (relativePath, text) => {
-              const current = await requireCurrentAccess()
-              await onAddSelectionToDraft({ ...current, relativePath, text })
-            }
-            : undefined}
-          activePath={currentState.activePath}
-          loadingFilePath={loadingFilePath}
-          loadError={loadFileError}
-          onSelectTab={(path) =>
-            store.updateWorkspace(currentState.storageKey, (prev) => ({
-              ...prev,
-              activePath: path,
-            }))
-          }
-          onChangeContent={(path, nextContent) =>
-            store.updateWorkspace(currentState.storageKey, (prev) => ({
-              ...prev,
-              tabs: prev.tabs.map((t) =>
-                t.relativePath === path ? { ...t, draftContent: nextContent } : t,
-              ),
-            }))
-          }
-          onSaveFile={(path) => {
-            if (!selector) return
-            void store.saveTab(transport, selector, currentState.storageKey, path)
-          }}
-          onReloadFile={(path) => void openOrReloadFile(path, true)}
-          onDismissConflict={(path) =>
-            store.updateWorkspace(currentState.storageKey, (prev) => ({
-              ...prev,
-              tabs: prev.tabs.map((t) =>
-                t.relativePath === path ? { ...t, conflictMessage: null } : t,
-              ),
-            }))
-          }
-          onCloseTab={(path) =>
-            store.updateWorkspace(currentState.storageKey, (prev) => {
-              const remaining = prev.tabs.filter((t) => t.relativePath !== path)
-              const nextActive =
-                prev.activePath === path
-                  ? remaining[remaining.length - 1]?.relativePath ?? null
-                  : prev.activePath
-              return {
-                ...prev,
-                tabs: remaining,
-                activePath: nextActive,
+        {explorerOpen && (
+          <div
+            className="gb-files-divider"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize File Explorer"
+            aria-controls={explorerId}
+            aria-orientation="vertical"
+            aria-valuemin={minExplorerWidth}
+            aria-valuemax={maxExplorerWidth}
+            aria-valuenow={explorerWidth}
+            aria-valuetext={`${explorerWidth}% Explorer`}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              event.currentTarget.focus({ preventScroll: true })
+            }}
+            onPointerMove={(event) => {
+              const divider = event.currentTarget
+              const layout = divider.parentElement?.getBoundingClientRect()
+              if (!layout || !divider.hasPointerCapture(event.pointerId)) return
+              const available = layout.width - divider.offsetWidth
+              if (available <= 0) return
+              const left = event.clientX - layout.left - divider.offsetWidth / 2
+              setExplorerWidth(clampExplorerWidth(left / available * 100))
+            }}
+            onKeyDown={(event) => {
+              switch (event.key) {
+                case 'ArrowLeft': setExplorerWidth((width) => clampExplorerWidth(width - 5)); break
+                case 'ArrowRight': setExplorerWidth((width) => clampExplorerWidth(width + 5)); break
+                case 'Home': setExplorerWidth(minExplorerWidth); break
+                case 'End': setExplorerWidth(maxExplorerWidth); break
+                default: return
               }
-            })
-          }
-        />
+              event.preventDefault()
+            }}
+          />
+        )}
+        <div className="gb-files-editor">
+          {previewPath && access && discovery && (
+            <WorkspacePreview key={JSON.stringify([accessKey, previewPath])}
+              access={access} transport={discovery} relativePath={previewPath}
+              onClose={() => setPreviewTarget(null)} />
+          )}
+          <div className="gb-files-editor-content" hidden={previewPath !== null}>
+            <WorkspaceCodeEditor
+              tabs={currentState.tabs}
+              jumpTo={jumpTo}
+              onSendSelection={access && onAddSelectionToDraft
+                ? async (relativePath, text) => {
+                  const current = await requireCurrentAccess()
+                  await onAddSelectionToDraft({ ...current, relativePath, text })
+                }
+                : undefined}
+              activePath={currentState.activePath}
+              loadingFilePath={loadingFilePath}
+              loadError={loadFileError}
+              onOpenPreview={visible && access && discovery && currentState.activePath &&
+                /\.(?:md|markdown|svg)$/i.test(currentState.activePath)
+                ? (path) => setPreviewTarget({ key: accessKey, relativePath: path }) : undefined}
+              onSelectTab={(path) =>
+                store.updateWorkspace(currentState.storageKey, (prev) => ({
+                  ...prev,
+                  activePath: path,
+                }))
+              }
+              onChangeContent={(path, nextContent) =>
+                store.updateWorkspace(currentState.storageKey, (prev) => ({
+                  ...prev,
+                  tabs: prev.tabs.map((t) =>
+                    t.relativePath === path ? { ...t, draftContent: nextContent } : t,
+                  ),
+                }))
+              }
+              onSaveFile={(path) => {
+                if (!selector) return
+                void store.saveTab(transport, selector, currentState.storageKey, path)
+              }}
+              onReloadFile={(path) => void openOrReloadFile(path, true)}
+              onDismissConflict={(path) =>
+                store.updateWorkspace(currentState.storageKey, (prev) => ({
+                  ...prev,
+                  tabs: prev.tabs.map((t) =>
+                    t.relativePath === path ? { ...t, conflictMessage: null } : t,
+                  ),
+                }))
+              }
+              onCloseTab={(path) =>
+                store.updateWorkspace(currentState.storageKey, (prev) => {
+                  const remaining = prev.tabs.filter((t) => t.relativePath !== path)
+                  const nextActive =
+                    prev.activePath === path
+                      ? remaining[remaining.length - 1]?.relativePath ?? null
+                      : prev.activePath
+                  return {
+                    ...prev,
+                    tabs: remaining,
+                    activePath: nextActive,
+                  }
+                })
+              }
+            />
+          </div>
+        </div>
       </div>
     </div>
   )

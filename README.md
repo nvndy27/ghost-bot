@@ -4,214 +4,94 @@
 
 <h1 align="center">Ghost Bot</h1>
 
-<p align="center"><strong>Your AI team, in one local-first workspace.</strong></p>
+<p align="center">A local-first desktop workspace for AI conversations and project work.</p>
 
-## Install Ghost Bot
+**v0.2 is a development build on `main`, not a public release.** There is no stable installer on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet.
 
 **Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
 
-> No public stable installer is available on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet. The Windows offline preview comes from a separate build; the Linux development instructions build from `main`.
-
 ## Windows
 
-**Cài trên Windows x64:** Tải bản thử, giải nén ZIP, kiểm tra SHA-256 rồi chạy Setup. Bản này chỉ để thử giao diện; chưa có đăng nhập AI hoặc terminal nhúng.
+**Cài trên Windows x64:** Bản thử offline chỉ để xem giao diện; chưa có đăng nhập AI, Files, Git hoặc terminal nhúng.
 
-1. Sign in to GitHub and open the [verified Windows preview build](https://github.com/nvndy27/ghost-bot/actions/runs/47095543822).
-2. Under **Artifacts**, download **ghost-bot-windows-x64-offline-preview**, then extract the ZIP. This build is from commit [`9dd7095`](https://github.com/nvndy27/ghost-bot/commit/9dd70957b3a07b4d3659f83d51f1937743207677), expires **10 December 2026 at 11:25 UTC**, and installs per user without administrator access.
-3. For this exact ZIP, check the extracted installer before opening it. In PowerShell, from the extracted folder:
-
-   ```powershell
-   Get-FileHash .\GhostBot-v02-Windows-Preview-*-x64-Setup.exe -Algorithm SHA256
-   ```
-
-   Expected SHA-256: `1b8dcc76c16f08a3d66b12db8338453fda815c0072cccae55b6a57e6bc5f0877`.
-
-4. If the checksum matches and your Windows policy allows the unsigned preview, open the extracted **Setup.exe**, finish setup and launch **Ghost Bot v0.2 Windows Preview** from Start. Do not disable SmartScreen or bypass an organization’s policy. If the artifact has expired or Windows blocks it, ask the maintainer for a verified replacement rather than downloading from an unofficial mirror.
-
-Installer and startup smoke tests passed on hosted Windows Server 2022. This is for trying the interface, not for signing into a provider or using Ghost Terminal on Windows.
+The unsigned per-user preview installer is produced by the Windows lane of the [CI workflow](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml). Workflow artifacts expire, so follow [the Windows preview guide](docs/WINDOWS_OFFLINE_PREVIEW.md) to pick a current run and check the installer's SHA-256 before opening it. Do not disable SmartScreen or bypass an organization's policy.
 
 ## Linux
 
-**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn, tự build RPM hoặc dùng AppImage. Chưa có bộ cài Linux phát hành công khai và bản `main` chưa có terminal nhúng cho dự án thật.
+**Cài trên Fedora Linux x86_64:** Chạy từ mã nguồn hoặc tự build RPM. Chưa có bộ cài Linux phát hành công khai.
 
-These steps cover Fedora x86_64 only. Other Linux distributions and ARM are not verified here.
-
-Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)). In a regular desktop terminal:
+These steps cover Fedora x86_64 only; other distributions and ARM are not verified. Install Git, Node.js 24+, and Corepack (or the pnpm version pinned in [package.json](package.json)):
 
 ```bash
 git clone --branch main https://github.com/nvndy27/ghost-bot.git
 cd ghost-bot
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
-corepack pnpm --filter @ghost-bot/desktop exec electron .
+corepack pnpm --filter @ghost-bot/desktop exec electron dist-electron/main.js
 ```
 
-If you prefer a local installer, run **one** of the following from the same checkout after installing dependencies:
-
-- **Fedora RPM:** install `rpm-build` first. Build and install the RPM you just built, then open **Ghost Bot** from the application menu.
-
-  ```bash
-  corepack pnpm package:rpm
-  sudo dnf install ./apps/desktop/release/ghost-bot-0.1.0-1.x86_64.rpm
-  ```
-
-- **AppImage:** build and run without installing. If the host cannot launch it through FUSE, use the extract-and-run command.
-
-  ```bash
-  corepack pnpm package:appimage
-  chmod +x ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
-  APPIMAGE_EXTRACT_AND_RUN=1 ./apps/desktop/release/GhostBot-0.1.0-x86_64.AppImage
-  ```
-
-These are local development builds. Run the app as a normal user, with Electron’s sandbox enabled. See the [Fedora packaging evidence](docs/PHASE2_RELEASE_REPORT.md) for prerequisites, and [report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error. Do not attach credentials.
-
----
-
-<p align="center">
-  <a href="LICENSE"><img src="docs/badges/apache.svg" alt="License: Apache 2.0" /></a>
-  <a href="LICENSE-MIT"><img src="docs/badges/mit.svg" alt="License: MIT" /></a>
-  <a href="docs/ROADMAP.md"><img src="docs/badges/status.svg" alt="Status: Alpha development" /></a>
-  <img src="docs/badges/linux.svg" alt="Platform: Linux" />
-  <img src="docs/badges/typescript.svg" alt="TypeScript: Strict" />
-  <img src="docs/badges/architecture.svg" alt="Architecture: Local-first" />
-</p>
-
----
-
-<p align="center">
-  <a href="https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml"><img src="https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Build status" /></a>
-  <a href="https://github.com/nvndy27/ghost-bot/actions/workflows/codeql.yml"><img src="https://github.com/nvndy27/ghost-bot/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL status" /></a>
-  <a href="https://github.com/nvndy27/ghost-bot/actions/workflows/scorecard.yml"><img src="https://github.com/nvndy27/ghost-bot/actions/workflows/scorecard.yml/badge.svg?branch=main" alt="OpenSSF Scorecard workflow status" /></a>
-  <a href="docs/OPEN_SOURCE_READINESS.md#outstanding-before-claiming-compliance-or-releasing-binaries"><img src="docs/badges/best-practices.svg" alt="OpenSSF Best Practices: Not registered" /></a>
-  <a href="docs/OPEN_SOURCE_READINESS.md#outstanding-before-claiming-compliance-or-releasing-binaries"><img src="docs/badges/reuse.svg" alt="REUSE: Pending" /></a>
-  <a href="https://github.com/nvndy27/ghost-bot/actions/workflows/sbom.yml"><img src="docs/badges/sbom.svg" alt="SBOM export configured" /></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/nvndy27/ghost-bot/actions">Workflow results</a> ·
-  <a href="https://scorecard.dev/viewer/?uri=github.com/nvndy27/ghost-bot">Scorecard report</a> ·
-  <a href="docs/OPEN_SOURCE_READINESS.md">Open-source readiness</a>
-</p>
-
-<p align="center"><sub>Workflow badges report actual main-branch runs, not certifications. Best Practices and REUSE are not yet verified; SBOM export is configured, not a verified release SBOM.</sub></p>
-
-Ghost Bot is a desktop AI workspace for personal agents, multi-model collaboration and developer workflows. Connect supported AI runtimes using your own accounts, API keys or local models, organize bots with independent configurations, and keep conversations and project data under your control.
-
-> **Development preview — targeting v0.1 Personal & Friends Alpha.** The application has a working Electron/daemon foundation and a verified Codex MVP. The complete Alpha is not yet released. The source repository is public; the application remains a development preview, not a stable or completed Alpha release.
-
-[Roadmap](docs/ROADMAP.md) · [Development progress](docs/PROGRESS.md) · [Provider matrix](docs/PROVIDER_MATRIX.md) · [Known issues](docs/KNOWN_ISSUES.md)
-
-## What Ghost Bot is building
-
-- **Personal bots:** individual avatars, instructions, model/effort settings, persistent conversations, streaming, usage and permissions.
-- **Group Bot:** a discussion-first space where different AI models exchange ideas, plan and delegate work.
-- **Private Task Chat:** assigned bots execute work in their own task conversations and return summaries, evidence and blockers to the group.
-- **Workspace Panel:** review and edit files, inspect Git changes, preview a running website and view execution output beside the chat.
-- **Agent foundation:** scoped Memory, Knowledge, MCP, Skills, Routines and Computer Use, subject to runtime capabilities and acceptance gates.
-
-Group collaboration and the new Workspace Panel are planned for the first personal/friends release, not features claimed to be complete today.
-
-## Current development status
-
-| Area | Status |
-| --- | --- |
-| Electron desktop, avatars, bot management, persisted sessions | Implemented and previously verified |
-| Codex App Server chat, streaming, cancellation, approvals and resume | Live MVP previously verified |
-| Additional provider adapters | Implemented / offline protocol-tested on stacked development branches; live integration and acceptance pending |
-| Memory, Knowledge, MCP | Integrated and offline-tested; capabilities and consent vary by runtime |
-| Teams, Routines, Computer Use, Scoped Terminal | Existing foundations and offline acceptance evidence; live execution remains gated where unverified |
-| Group Bot, member model selection and visible Private Task Chat summaries | Planned — Alpha.1 |
-| Files/Editor, Git Diff, Browser/Live Demo and Output | Planned — Alpha.2 |
-| Full Personal & Friends Alpha release | Pending integrated acceptance — Alpha.3 |
-
-The integrated offline release-candidate baseline is Alpha.0B (`integration/alpha0-native-chat-rc`, stacked on PRs #6–#14); stacked development work is not equivalent to a merged or publicly released build. Consult [progress](docs/PROGRESS.md) and [next steps](docs/NEXT_STEPS.md) for the latest accepted checkpoints.
-
-## Providers and runtimes
-
-| Runtime | Connection method | Evidence / limitations |
-| --- | --- | --- |
-| OpenAI Codex | Official Codex App Server, dedicated ChatGPT-authenticated profile | Previously live-verified on CLI 0.172.0 |
-| OpenClaw | Local gateway, CLI-managed authentication | Metadata and offline protocol evidence; live execution gated |
-| Anthropic Claude | Official Messages API, user API key | Offline-tested; billed execution requires opt-in and live acceptance |
-| Google Gemini | Official Gemini API, user API key | Offline-tested; billed execution requires opt-in and live acceptance |
-| Kimi Code | Official Kimi CLI / ACP | Offline-tested; live CLI interoperability pending |
-| Ollama | Local runtime | Offline-tested; live local inference pending |
-| LM Studio / llama.cpp | Local OpenAI-compatible server | Offline-tested; local servers required for live checks |
-| OpenRouter | Official API, user API key | Offline-tested; billed execution gated |
-
-Ghost Bot does not include AI subscription access or API credits. Use only supported authentication routes. Model discovery, tools, usage reporting and permission modes are capability-dependent; unavailable features stay disabled and unknown quota is never fabricated. See the [provider matrix](docs/PROVIDER_MATRIX.md) and individual [integration reports](docs/extensions/) for exact evidence.
-
-## Developer setup
-
-For renderer development, `corepack pnpm dev` starts the Vite development server on loopback. The legacy `prototype/index.html` is an offline mock UI, not the actual desktop application.
-
-Open Settings → Accounts & Providers to inspect available runtime capabilities and configure supported accounts. For the previously verified Codex route, the dedicated profile can be authenticated with the official device flow:
+To build and install the v0.2 development RPM (needs `rpm-build`), then open **Ghost Bot v0.2 Development** from the application menu:
 
 ```bash
-CODEX_HOME="$HOME/.config/ghost-bot/codex-profile" codex login --device-auth
+corepack pnpm package:rpm
+sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm
 ```
 
-This does not replace your usual Codex profile. Never commit credentials or copy browser session tokens. Live inference and billed tests require explicit consent.
+The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
 
-### Offline checks
+## Two workspaces, one app
+
+- **Ghost Chat** is for talking to AI, organizing conversations by project, and reviewing results and permission requests. Switch provider or model without starting a new chat; available models and effort levels depend on the runtime. Queue another prompt while a response is streaming.
+- **Ghost Terminal** is for hands-on work. The project tree is on the left, the editor and terminal panes are in the center, and Git and output are on the right. On the Fedora development build you can inspect registered projects and linked worktrees, browse recent commits, and edit supported text files with explicit confirmation. You can [stage, unstage and commit](docs/V02_GIT_ACTIONS.md) in a supported primary checkout. Guarded GitHub push is implemented for eligible feature branches, but an authenticated push to GitHub is not yet verified.
+
+The built-in Browser is for manual navigation to supported sites and local previews. It has isolated sessions, not the cookies or signed-in profile of your usual browser.
+
+## What you can try today
+
+| Build | Available | Not qualified |
+| --- | --- | --- |
+| **Fedora x64 development** | Ghost Chat with supported runtimes; project Files, read-only Git and Browser; **real embedded Bash in a disposable checkout** | Embedded PTY for regular registered projects needs an independently reviewed system installation and host approval. Opening an external terminal is a separate fallback. |
+| **Windows x64 offline preview** | Unsigned, per-user installer; app startup smoke tested in hosted Windows CI; mock UI for trying the layout | No real AI accounts, local project Files, Git/worktrees or terminal shells. Not a Windows 11 compatibility or release claim. |
+
+See [tested scope and open issues](docs/KNOWN_ISSUES.md), [Windows preview CI and test artifacts](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml), and the [friends alpha checklist](docs/V02_FRIENDS_ALPHA.md).
+
+## Run from source on Linux
+
+Use a normal user account, Git, Node.js 24+, and the pnpm version pinned in [package.json](package.json). On Fedora GNOME/Wayland, keep Electron's sandbox enabled. 
+
+```bash
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm --filter @ghost-bot/desktop exec electron dist-electron/main.js
+```
+
+For a real, human-operated terminal **inside** Ghost Terminal without touching a real project or signing into a provider:
+
+```bash
+./scripts/v02-platform workspace-fixture
+```
+
+Open **Ghost Terminal**, select the disposable checkout under **Register folder**, choose **Start embedded shell**, then select **Allow for This Session** or **Remember This Folder** in the native confirmation. Pick **System shell**, **Fish**, or **Bash** beside **New terminal**. Your choice applies to new panes only. **System shell** uses the Linux login shell when supported (Bash or Fish); otherwise it uses Bash. Ghostty is a separate terminal app, not an embedded shell. Type `pwd` and `echo ghost-ok` in the pane; then right-click it and choose **Split Right**. The shell is real; the checkout and app profile are test-only. A window labelled **Offline terminal test** cannot connect to Codex or Antigravity. Do not register a personal directory in this walkthrough. See the [installed native-terminal gate](docs/NATIVE_TERMINAL_ACTIVATION.md) for the separate regular-project path.
+
+## Providers and privacy
+
+Ghost Bot has no central account or backend. Chats, project settings and local context stay on the machine; an external provider receives the prompt and context required for the request. Provider login and billing belong to the selected official provider. A Ghost Bot build does not include a subscription or API credits.
+
+- **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts**. Existing Fedora account and discovery were checked; Windows real-provider support is not enabled.
+- **Google Antigravity:** the local official `agy` ACP path has been checked for subscription metadata and model discovery. After one successful connection, Ghost Bot revalidates the officially signed-in CLI on later launches. This does not remember Workspace Auto folder permissions. Available effort and permission levels depend on what the runtime actually supports.
+- **Claude Code:** development/fixture evidence only; no real subscription test is claimed. For other API-key and local adapters, see the [provider matrix](docs/PROVIDER_MATRIX.md).
+
+Your decision to trust a project for a human-operated shell does not give AI access. File edits and AI execution have separate permission and approval paths. See [security](docs/SECURITY.md) and [architecture](docs/ARCHITECTURE.md).
+
+## Develop and contribute
 
 ```bash
 corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm -r --if-present test
-corepack pnpm build
 ```
 
-See the [test plan](docs/TEST_PLAN.md) and [progress log](docs/PROGRESS.md) for checkpoint-specific Electron acceptance commands. Live provider checks are separate from default offline checks.
+[Roadmap](docs/ROADMAP.md) · [Progress and verification](docs/PROGRESS.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/nvndy27/ghost-bot/issues/new)
 
-## Roadmap
-
-The first release is intentionally limited to the existing native Chat foundation plus two feature areas: Group Bot and the right-hand Workspace Panel.
-
-| Milestone | Goal |
-| --- | --- |
-| Alpha.0 | Native Chat foundation, provider integration and acceptance |
-| Alpha.1 | Pin bots/groups, independent member models, group discussion, private task execution and summary publishing |
-| Alpha.2 | Overview, mini IDE, Files, Git Changes, Browser/Live Demo and Output |
-| Alpha.3 | Security, integration, packaging and personal/friends release acceptance |
-| v0.2 | Separate Terminal Workspace with upper-left Chat/Terminal switch, CLI sessions, split panes and worktrees |
-| v0.3 | Advanced collaboration, cross-agent handoff, verification and project memory |
-| v0.4+ | Proactive Companion, optimization and optional remote capabilities |
-
-No Ghost Bot account, paid plans, billing, central server or cloud compute is required for the first Alpha. See the [full roadmap](docs/ROADMAP.md) for existing technical phases, scope boundaries and acceptance criteria.
-
-## Architecture
-
-```text
-apps/
-  desktop/          Electron + React + Vite UI
-  daemon/           Node.js execution, policy and SQLite persistence
-packages/
-  runtime-adapters/ Provider transports and runtime adapters
-  shared-types/     Typed contracts and IPC validation
-  avatar/           Bot avatar rendering
-  memory/           Scoped memory
-  knowledge/        Knowledge and retrieval
-  mcp/              MCP integration
-  teams/            Multi-agent coordination
-  scheduler/        Routines and durable scheduling
-  computer-use/     Isolated browser execution
-docs/               Roadmap, design, security and integration evidence
-scripts/            Probes and acceptance checks
-prototype/          Historical offline mock UI
-```
-
-The renderer uses validated IPC; the daemon owns runtime authorization, sessions, execution and SQLite data. Provider access, workspace grants and approvals are enforced at execution boundaries. See [architecture](docs/ARCHITECTURE.md) and [security](docs/SECURITY.md).
-
-## Development and contribution
-
-The project is being developed for personal use and a small group of testers first. Fedora with GNOME and Ubuntu are initial validation targets; Windows support will be claimed only after platform-specific testing. Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Stable distribution remains subject to release acceptance.
-
-Coding agents and contributors should read [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [roadmap](docs/ROADMAP.md), [progress](docs/PROGRESS.md) and [next steps](docs/NEXT_STEPS.md) before making changes. Use scoped branches/worktrees and reviewed PRs, preserve frozen migrations 0001–0013, and record actual test evidence.
-
-## License and privacy
-
-Ghost Bot's original project code and documentation are dual-licensed under the [MIT License](LICENSE-MIT) **or** [Apache License 2.0](LICENSE), at your option (SPDX: `MIT OR Apache-2.0`). See [NOTICE](NOTICE) for attribution and scope. Third-party material retains its own terms; reference screenshots under `design/references/` are not licensed by Ghost Bot and must not be redistributed without the applicable rights. The license does not grant rights to third-party trademarks or provider services. Dependency, asset-rights and secret/history review remain required before distributing release artifacts.
-
-Local-first does not mean fully offline: external provider requests send necessary context to the selected service, subject to permissions and consent. Local models can be used where the runtime supports them. No central Ghost Bot service is required by the planned first release.
+Original code and documentation are dual-licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE), at your option. Third-party content retains its own terms; see [NOTICE](NOTICE).

@@ -78,6 +78,7 @@ export interface WorkspaceBot {
   avatar: AvatarConfig
   instructions: string
   workspacePath: string
+  projectId?: string | null
   modelId: string
   effort: string
   permission: PermissionMode

@@ -12,13 +12,14 @@ export const WorkspaceBrowserCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('state') }).strict(),
   z.object({ kind: z.literal('new') }).strict(),
   z.object({ kind: z.literal('close-all') }).strict(),
-  z.object({ kind: z.enum(['select', 'close', 'back', 'forward', 'reload', 'stop']), tabId }).strict(),
+  z.object({ kind: z.enum(['select', 'close', 'back', 'forward', 'reload', 'stop', 'open-system']), tabId }).strict(),
   z.object({ kind: z.literal('navigate'), tabId, url: z.string().min(1).max(2048) }).strict(),
   z.object({ kind: z.literal('viewport'), tabId, preset: z.enum(['desktop', 'mobile']) }).strict(),
 ])
 
 export const WorkspaceBrowserStateSchema = z.object({
   active: tabId.nullable(),
+  focusAddress: z.literal(true).optional(),
   tabs: z.array(z.object({
     id: tabId,
     url: z.string().max(2048),

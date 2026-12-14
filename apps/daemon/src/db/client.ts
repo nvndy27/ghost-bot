@@ -41,7 +41,7 @@ async function assertSafeDirectory(dirPath: string): Promise<void> {
       statusCode: 500,
     })
   }
-  await chmod(dirPath, 0o700)
+  if (process.platform !== 'win32') await chmod(dirPath, 0o700)
 }
 
 async function assertSafeRegularFileIfExists(filePath: string): Promise<void> {
@@ -57,7 +57,7 @@ async function assertSafeRegularFileIfExists(filePath: string): Promise<void> {
       statusCode: 500,
     })
   }
-  await chmod(filePath, 0o600)
+  if (process.platform !== 'win32') await chmod(filePath, 0o600)
 }
 
 export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHandle> {
@@ -69,7 +69,7 @@ export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHa
   await assertSafeRegularFileIfExists(`${dbPath}-wal`)
   await assertSafeRegularFileIfExists(`${dbPath}-shm`)
 
-  let sqlite: DatabaseSync
+  let sqlite: DatabaseSync | undefined
   try {
     sqlite = new DatabaseSync(dbPath)
     sqlite.exec('PRAGMA foreign_keys = ON;')
@@ -80,6 +80,11 @@ export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHa
     await assertSafeRegularFileIfExists(`${dbPath}-wal`)
     await assertSafeRegularFileIfExists(`${dbPath}-shm`)
   } catch (err) {
+    try {
+      sqlite?.close()
+    } catch {
+      // Preserve the initialization error.
+    }
     if (err instanceof DaemonError) throw err
     throw new DaemonError(
       'DB_INIT_FAILED',

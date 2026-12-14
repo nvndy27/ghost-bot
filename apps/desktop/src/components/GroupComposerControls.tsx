@@ -96,7 +96,7 @@ export function GroupComposerControls({ memberIds, bots, rounds, disabled, deleg
             {choices.map((member) => (
               <button type="button" key={member.id} title={member.name}
                 onClick={() => { setPanel(null); onMention(member.id) }}>
-                {member.bot && <BotAvatar config={member.bot.avatar} status="idle" size={20} />}
+                {member.bot && <BotAvatar config={member.bot.avatar} status="idle" size={24} />}
                 <span>{member.name}</span><small className="gb-muted">@{member.id}</small>
               </button>
             ))}
