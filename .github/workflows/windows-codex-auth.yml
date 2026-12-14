@@ -1,7 +1,7 @@
 name: Windows Codex auth preflight
 on:
   pull_request:
-    branches: [build/96-windows-alpha, main]
+    branches: [main]
     paths:
       - '.github/workflows/windows-codex-auth.yml'
       - 'packages/runtime-adapters/codex/windows-codex-auth.ts'
