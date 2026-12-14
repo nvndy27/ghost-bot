@@ -1,5 +1,19 @@
 # Next steps
 
+## Daily-profile terminal verification (#72)
+
+Independently review the exact Fedora daily candidate for concurrent provider/PTY isolation and file provenance. After administrator approval, run `node scripts/verify-installed-embedded-terminal.mjs --daily-check` and record physical Bash/Fish input plus regular-profile provider continuity. Preserve the current install until those checks qualify a replacement.
+
+## Installed terminal acceptance (#72)
+
+Obtain independent review for the exact Fedora RPM, then run the [installed verification](NATIVE_TERMINAL_ACTIVATION.md#installed-verification-entry-points). Record physical input separately and qualify the ordinary profile before offering a replacement install.
+
+## v0.2 candidate: terminal-first acceptance
+
+- [Issue #100](https://github.com/nvndy27/ghost-bot/issues/100): test the disposable checkout from the README on Fedora with physical keyboard input, a split pane and clean exit. Record the exact source SHA.
+- To qualify an embedded shell for real registered worktrees, use the separate [reviewed Fedora installation path](NATIVE_TERMINAL_ACTIVATION.md). The disposable PTY check and external terminal launcher do not close that gate.
+- Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
+
 ## Windows real-account pilot (#122)
 
 Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.

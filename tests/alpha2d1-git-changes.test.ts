@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
 import { WorkspaceGitService } from '../apps/daemon/src/workspace/git-service.ts'
@@ -140,7 +141,7 @@ test('read-only Git inspection keeps configuration inert and data inside the nat
   })
 })
 
-test('Electron Changes tab renders native-granted status, file diffs and commit details', async (t) => {
+test('Ghost Terminal Changes renders the linked bot\'s native-granted status, file diffs and commit details', async (t) => {
   await withRepo(async (root, outside) => {
     await writeFile(join(root, 'tracked.txt'), 'changed in Electron\n')
     await writeFile(join(root, 'new.txt'), 'new file\n')
@@ -149,7 +150,6 @@ test('Electron Changes tab renders native-granted status, file diffs and commit 
     const app = await launchWorkspaceElectron(dataDir)
     try {
       const page = await app.firstWindow()
-      await page.getByTestId('workspace-tab-changes').waitFor()
       const botId = await page.evaluate(async (workspacePath) => {
         const bridge = window.ghostBot!
         const { activeBotId } = await bridge.listBots()
@@ -157,8 +157,11 @@ test('Electron Changes tab renders native-granted status, file diffs and commit 
         await bridge.updateBot({ id: activeBotId, patch: { workspacePath, permission: 'read-only' } })
         return activeBotId
       }, root)
-      await page.getByTestId('workspace-tab-changes').click()
-      const panel = page.getByTestId('workspace-git-changes')
+      // v0.2: the bot-scoped read-only view is shown under Ghost Terminal > Changes for the folder linked to the bot.
+      await registerTerminalProject(app, page, root)
+      const { inspector } = terminalRegions(page)
+      await inspector.getByRole('tab', { name: 'Changes', exact: true }).click()
+      const panel = inspector.getByTestId('workspace-git-changes')
       const consent = panel.getByRole('button', { name: 'Allow read access' })
       await consent.waitFor()
       await assert.rejects(page.evaluate(async (id) => {

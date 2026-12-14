@@ -75,7 +75,7 @@ await build({
 })
 
 await build({
-  entryPoints: ['preload', 'terminal-fixture-preload', 'workspace-fixture-preload', 'workspace-terminal-preload', 'activity-demo-preload'].map(name => join(desktopDir, 'electron', name + '.cts')),
+  entryPoints: ['preload', 'terminal-fixture-preload', 'workspace-fixture-preload', 'workspace-terminal-preload', 'workspace-terminal-review-preload', 'activity-demo-preload'].map(name => join(desktopDir, 'electron', name + '.cts')),
   outdir: join(desktopDir, 'dist-electron'),
   outExtension: { '.js': '.cjs' },
   bundle: true,

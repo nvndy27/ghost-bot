@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
+  GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
 } from '@ghost-bot/shared-types/project-registry'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
@@ -28,6 +29,7 @@ interface ProjectMainDependencies {
     confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
     stopSessions: (projectId: string, remove: () => Promise<void>) => Promise<void>
   }
+  confirmGitWrite?: (window: BrowserWindow, ticket: z.infer<typeof GitWriteTicket>) => Promise<Electron.MessageBoxReturnValue>
   confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -35,8 +37,8 @@ interface ProjectMainDependencies {
 /** Main is the only component with both the native dialog and the authenticated daemon transport. */
 export function registerProjectHandlers(deps: ProjectMainDependencies) {
   const empty = z.strictObject({})
-  const query = <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
-    deps.query('/project-registry/' + path, schema, { method: 'POST', body, timeoutMs: 6500 })
+  const query = <T>(path: string, schema: z.ZodType<T>, body: unknown, timeoutMs = 6500) =>
+    deps.query('/project-registry/' + path, schema, { method: 'POST', body, timeoutMs })
   let dialogActive = false
   const register = <T>(
     suffix: string, schema: z.ZodType<T>,
@@ -147,6 +149,33 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     }
   }))
   register('worktrees', ProjectKey, (body) => query('worktrees', WorktreeInventory, body))
+  register('git:write-status', GitWriteTarget, async (body, guard) => {
+    if (!deps.confirmGitWrite) return { kind: 'unavailable' }
+    const result = await query('git/write-status', GitWriteState, body, 16_000)
+    guard()
+    return result
+  })
+  register('git:write', GitWriteRequest, (body, guard) => withDialog(async window => {
+    const confirm = deps.confirmGitWrite
+    if (!confirm) throw new Error('Git actions are unavailable on this build.')
+    const pending = await query('git/prepare-write', GitWriteTicket, body, 50_000)
+    try {
+      guard()
+      if (!window.isFocused() || pending.operation !== body.action.kind) throw new Error('Git confirmation is no longer current.')
+      const decision = await confirm(window, pending)
+      guard()
+      if (decision.response !== 1) return 'cancelled'
+      try {
+        return await query('git/apply-write', GitWriteResult, { id: pending.id }, 70_000)
+      } catch (error) {
+        if (body.action.kind !== 'push') throw error
+        const reason = error instanceof Error ? error.message : 'Push could not be confirmed.'
+        throw new Error(reason + ' Check the remote before retrying.')
+      }
+    } finally {
+      await query('git/cancel-write', z.null(), { id: pending.id }).catch(() => {})
+    }
+  }))
   register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))
   register('cancel-inspection', GitInspection, (body) => query('git/cancel', z.boolean(), body))
   register('revoke-shell', ProjectKey, (body) => query('trust/revoke', z.null(), body))

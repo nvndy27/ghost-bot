@@ -1,4 +1,5 @@
 import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
+import { AntigravityRestore, mayRestoreAntigravity, rememberAntigravityConnection } from './runtime/antigravity-restore.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -167,7 +168,7 @@ export interface DaemonServerOptions {
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
-  workspaceTerminal?: { root: string; shells: Readonly<Record<'bash' | 'fish', string>> }
+  workspaceTerminal?: { root: string; mode: 'review' | 'daily'; shells: Readonly<Record<'bash' | 'fish', string>> }
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
   antigravityCommand?: string
@@ -265,6 +266,7 @@ export class GhostBotDaemon {
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly antigravity: AntigravityAcpAdapter
+  private readonly antigravityRestore: AntigravityRestore<ReturnType<AntigravityAcpAdapter['getStatus']>>
   private readonly startedAt = Date.now()
   private cliFixture: CliFixtureService | null = null
   private activityDemo: ActivityDemo | null = null
@@ -278,6 +280,11 @@ export class GhostBotDaemon {
     this.antigravity = new AntigravityAcpAdapter(
       options.antigravityCommand ?? null,
       process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+    )
+    this.antigravityRestore = new AntigravityRestore(
+      () => process.platform === 'linux' && this.runtimeMode === 'codex' &&
+        Boolean(this.options.socketPath && this.options.antigravityCommand) && mayRestoreAntigravity(this.dbHandle),
+      () => this.antigravity.connect(),
     )
     this.runtimeRegistry = new RuntimeRegistry({
       runtimeMode: this.runtimeMode,
@@ -461,7 +468,8 @@ export class GhostBotDaemon {
         this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
       this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
     }
-    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath && this.runtimeMode === 'mock' &&
+    if (this.projectRegistry && this.options.workspaceTerminal && this.options.socketPath &&
+        this.runtimeMode === (this.options.workspaceTerminal.mode === 'review' ? 'mock' : 'codex') &&
         !this.options.terminalFixtureRoot && !this.options.cliFixture && !this.options.activityDemo) {
       this.workspaceTerminal = new TerminalFixtureAuthority(
         this.options.workspaceTerminal.root, this.projectRegistry, this.options.workspaceTerminal.shells,
@@ -610,7 +618,7 @@ export class GhostBotDaemon {
     policyInput: import('./runtime/policy-broker.ts').PolicyAuthorizationInput
     accountKey: string
   }> {
-    if (this.options.workspaceTerminal) {
+    if (this.options.workspaceTerminal?.mode === 'review') {
       throw new DaemonError('PROVIDER_DISABLED', 'Live providers are not enabled in the native terminal review profile.', { statusCode: 403 })
     }
     const storeStatus = this.providerSecretStore?.getStatus() ?? {
@@ -1684,21 +1692,31 @@ export class GhostBotDaemon {
       }
 
       if (req.method === 'GET' && url.pathname === '/antigravity/status') {
-        sendJson(res, 200, this.antigravity.getStatus())
+        sendJson(res, 200, await this.antigravityRestore.restore(() => this.antigravity.getStatus()))
         return
       }
-      if (req.method === 'POST' && url.pathname === '/antigravity/authorize-workspace') {
-        const parsed = z.strictObject({ botId: z.string().uuid(), workspace: z.string().min(1).max(4096) }).parse(await readJsonBody(req))
+      if (req.method === 'POST' &&
+          (url.pathname === '/antigravity/authorize-workspace' || url.pathname === '/antigravity/check-workspace')) {
+        const input = z.strictObject({ botId: BotIdSchema, workspace: z.string().min(1).max(4096) }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid workspace request.', { statusCode: 400 })
+        const { botId, workspace } = input.data
+        if (!this.botRepo?.getBot(botId)) throw new DaemonError('BOT_NOT_FOUND', 'Bot not found.', { statusCode: 404 })
+        if (url.pathname === '/antigravity/check-workspace') {
+          sendJson(res, 200, await this.antigravity.hasWorkspaceGrant(botId, workspace))
+          return
+        }
         try {
-          sendJson(res, 200, await this.antigravity.authorizeWorkspace(parsed.botId, parsed.workspace))
+          sendJson(res, 200, await this.antigravity.authorizeWorkspace(botId, workspace))
         } catch (error) {
           throw new DaemonError('ANTIGRAVITY_WORKSPACE_REFUSED', error instanceof Error ? error.message : 'Workspace unavailable', { statusCode: 403 })
         }
         return
       }
+
       if (req.method === 'POST' && url.pathname === '/antigravity/revoke-workspace') {
-        const { botId } = z.strictObject({ botId: z.string().uuid() }).parse(await readJsonBody(req))
-        await this.antigravity.revokeWorkspace(botId)
+        const input = z.strictObject({ botId: BotIdSchema }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid bot identifier.', { statusCode: 400 })
+        await this.antigravity.revokeWorkspace(input.data.botId)
         sendJson(res, 200, true)
         return
       }
@@ -1707,7 +1725,10 @@ export class GhostBotDaemon {
         if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
           throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })
         }
-        sendJson(res, 200, await this.antigravity.connect())
+        this.antigravityRestore.markExplicitConnection()
+        const status = await this.antigravity.connect()
+        if (status.ready) rememberAntigravityConnection(this.dbHandle)
+        sendJson(res, 200, status)
         return
       }
       if (req.method === 'GET' && url.pathname === '/gemini/status') {

@@ -1,6 +1,6 @@
 import { openProjectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
+import { nativeTerminalModeAllowed, readNativeTerminalApproval, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -277,6 +277,7 @@ const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefi
 let terminalFixture: TerminalFixtureController | undefined
 const workspaceTerminalReviewRequested = process.argv.includes('--ghost-native-terminal-review')
 let workspaceTerminalRoot: string | undefined
+let nativeTerminalMode: NativeTerminalMode | undefined
 let terminalStopped = false
 let fixtureQuit: Promise<void> | undefined
 
@@ -346,7 +347,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     : join(repoRoot, 'apps', 'daemon', 'src', 'index.ts')
   const daemonCwd = app.isPackaged ? process.resourcesPath : repoRoot
 
-  const runtimeMode = windowsOfflinePreview || fixtureRoot || workspaceTerminalRoot || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
+  const runtimeMode = windowsOfflinePreview || fixtureRoot || nativeTerminalMode === 'review' || hostRuntimeMode === 'mock' ? 'mock' : 'codex'
   const secretStoreMode =
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
@@ -387,7 +388,10 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
-      ...(workspaceTerminalRoot ? { GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot } : {}),
+      ...(workspaceTerminalRoot && nativeTerminalMode ? {
+        GHOST_WORKSPACE_PTY_ROOT: workspaceTerminalRoot,
+        GHOST_WORKSPACE_PTY_MODE: nativeTerminalMode,
+      } : {}),
       ...(activityDemoRoot ? { GHOST_V26_ACTIVITY_ROOT: activityDemoRoot } : {}),
       ...(cliFixtureRoot ? { GHOST_V24_FIXTURE_ROOT: cliFixtureRoot } : {}),
       ...(!windowsOfflinePreview && process.env.GHOST_CU_ENABLE_TEST_FIXTURE === '1'
@@ -577,7 +581,7 @@ function queryDaemon<T>(
 
 let projectNavigationEpoch = 0
 function systemTerminalAvailable() {
-  return !fixtureRoot && !workspaceTerminalRoot && !devOrigin && !quitting && systemTerminalInstalled()
+  return !fixtureRoot && nativeTerminalMode !== 'review' && !devOrigin && !quitting && systemTerminalInstalled()
 }
 
 function registerIpcHandlers(): void {
@@ -634,6 +638,19 @@ function registerIpcHandlers(): void {
       }),
       open: openProjectSystemTerminal,
     },
+    confirmGitWrite: (window, ticket) => {
+      const verb = { stage: 'Stage', unstage: 'Unstage', commit: 'Commit', push: 'Push' }[ticket.operation]
+      const destination = ticket.remote
+        ? `\nRemote: ${ticket.remote}\nRemote branch: ${ticket.branch}\nCurrent remote commit: ${ticket.remoteHead ?? 'Branch does not exist'}`
+        : ''
+      return dialog.showMessageBox(window, {
+        type: ticket.operation === 'push' ? 'warning' : 'question',
+        title: `Confirm Git ${verb.toLowerCase()}`,
+        message: ticket.operation === 'push' ? 'Publish this commit to GitHub?' : `${verb} in this checkout?`,
+        detail: `Folder: ${ticket.folder}\nBranch: ${ticket.branch ?? 'Detached HEAD'}\nLocal commit: ${ticket.head ?? 'No commits'}${destination}\n\n${ticket.description}`,
+        buttons: ['Cancel', verb], defaultId: 0, cancelId: 0, noLink: true,
+      })
+    },
     confirmFileSave: (window, root, relativePath) => dialog.showMessageBox(window, {
       type: 'question',
       title: 'Save workspace file?',
@@ -644,9 +661,9 @@ function registerIpcHandlers(): void {
     consent: (window, path) => dialog.showMessageBox(window, {
       type: 'warning',
       title: 'Trust Workspace for Human Shells',
-      message: 'Allow human-operated shells to start in this workspace?',
-      detail: path + '\n\nA shell inherits your operating-system access. Workspace trust covers shell startup in this directory only. You can revoke it in Trusted Workspaces.',
-      buttons: ['Cancel', 'Trust for This Session', 'Remember Trust'],
+      message: 'Allow manual terminals to start in this folder?',
+      detail: path + '\n\nA terminal runs with your operating-system access. This permits manual shell startup in this folder only, not AI access. Remembering your choice applies while the folder identity can be verified; revoke it in Trusted Workspaces.',
+      buttons: ['Cancel', 'Allow for This Session', 'Remember This Folder'],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -772,21 +789,27 @@ function registerIpcHandlers(): void {
         const workspace = patch.workspacePath ?? previous?.workspacePath
         if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
         const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
-        const win = BrowserWindow.fromWebContents(event.sender)
-        if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
-        const answer = await dialog.showMessageBox(win, {
-          type: 'warning',
-          title: 'Authorize Antigravity Workspace Auto',
-          message: `Allow automatic file edits in ${resolved}?`,
-          detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
-          buttons: ['Allow edits in this folder', 'Cancel'],
-          defaultId: 1, cancelId: 1,
+        const grant = { botId: id, workspace: resolved }
+        const alreadyAllowed = await queryDaemon('/antigravity/check-workspace', z.boolean(), {
+          method: 'POST', body: grant,
         })
-        if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
-        const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
-          method: 'POST', body: { botId: id, workspace: resolved }, timeoutMs: 35_000,
-        })
-        if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+        if (!alreadyAllowed) {
+          const win = BrowserWindow.fromWebContents(event.sender)
+          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+          const answer = await dialog.showMessageBox(win, {
+            type: 'warning',
+            title: 'Authorize Antigravity Workspace Auto',
+            message: `Allow automatic file edits in ${resolved}?`,
+            detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
+            buttons: ['Allow edits in this folder', 'Cancel'],
+            defaultId: 1, cancelId: 1,
+          })
+          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+          const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
+            method: 'POST', body: grant, timeoutMs: 35_000,
+          })
+          if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+        }
       } else if (previous?.runtimeId === 'antigravity-acp') {
         await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
           method: 'POST', body: { botId: id },
@@ -1823,7 +1846,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/antigravity/status', AntigravityStatusSchema)
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })
   })
   ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
@@ -2627,7 +2650,9 @@ function createMainWindow(): BrowserWindow {
     frame: Boolean(cliFixtureRoot || (terminalFixtureRoot && !workspaceFixtureRequested)),
     backgroundColor: '#181818',
     webPreferences: {
-      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs' : workspaceTerminalRoot ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
+      preload: join(__dirname, cliFixtureRoot ? 'cli-fixture-preload.cjs' : activityDemoRequested ? 'activity-demo-preload.cjs' : workspaceFixtureRequested ? 'workspace-fixture-preload.cjs' : terminalFixtureRoot ? 'terminal-fixture-preload.cjs'
+        : nativeTerminalMode === 'review' ? 'workspace-terminal-review-preload.cjs'
+        : nativeTerminalMode === 'daily' ? 'workspace-terminal-preload.cjs' : 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -2663,15 +2688,20 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
-// Keep native review isolated from everyday chat, saved providers and credentials.
+// Both modes require the reviewed, system-owned packaged build. The regular profile
+// stays unchanged unless the administrator separately accepted provider coexistence.
+const nativeLaunchEligible = app.isPackaged && !fixtureRoot && !devOrigin &&
+  !app.commandLine.hasSwitch('no-sandbox') && process.env.GHOST_BOT_SMOKE_EXIT !== '1' &&
+  process.platform === 'linux' && process.arch === 'x64'
 if (workspaceTerminalReviewRequested) {
-  if (!app.isPackaged || fixtureRoot || devOrigin || process.env.GHOST_BOT_SMOKE_EXIT === '1' || !readNativeTerminalApproval()) {
+  if (!nativeLaunchEligible || !nativeTerminalModeAllowed('review', readNativeTerminalApproval())) {
     throw new Error('Native terminal review requires the approved system-owned Fedora RPM and no fixture or development flags.')
   }
+  nativeTerminalMode = 'review'
   workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
   mkdirSync(join(workspaceTerminalRoot, 'state'), { mode: 0o700 })
 }
-const isolatedTerminalProfile = fixtureRoot ?? workspaceTerminalRoot
+const isolatedTerminalProfile = fixtureRoot ?? (nativeTerminalMode === 'review' ? workspaceTerminalRoot : undefined)
 if (isolatedTerminalProfile) {
   process.env.GHOST_BOT_DATA_DIR = join(isolatedTerminalProfile, 'state')
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
@@ -2702,6 +2732,11 @@ app.whenReady().then(async () => {
   })
 
   try {
+    if (!workspaceTerminalReviewRequested && nativeLaunchEligible && hostRuntimeMode !== 'mock' &&
+        nativeTerminalModeAllowed('daily', readNativeTerminalApproval())) {
+      workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
+      nativeTerminalMode = 'daily'
+    }
     await startDaemon(developmentProfile)
     const terminalRoot = terminalFixtureRoot ?? workspaceTerminalRoot
     if (terminalRoot) {
@@ -2717,8 +2752,8 @@ app.whenReady().then(async () => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'The Ghost Bot background process did not start.'
     console.error('Failed to start daemon:', message)
-    await stopDaemon()
-    if (!quitting && !fixtureRoot && !workspaceTerminalRoot && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
+    await stopFixture()
+    if (!quitting && !fixtureRoot && nativeTerminalMode !== 'review' && process.env.GHOST_BOT_SMOKE_EXIT !== '1') {
       dialog.showErrorBox('Ghost Bot could not start', message)
     }
     app.exit(1)

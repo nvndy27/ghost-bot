@@ -126,6 +126,36 @@ export type ProjectFile = z.infer<typeof ProjectFile>
 export type ProjectFileList = z.infer<typeof ProjectFileList>
 export type ProjectFileSaveResult = z.infer<typeof ProjectFileSaved> | { status: 'cancelled' }
 
+// These actions are available only through the registered-project Electron main bridge.
+export const GitWriteTarget = ProjectTarget.extend({ worktreeId: WorktreeId })
+const gitWritePath = ProjectFilePath.min(1).refine(path =>
+  !path.includes('\\') && path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && part.toLowerCase() !== '.git'))
+const gitRevision = z.string().min(16).max(256).regex(/^[a-zA-Z0-9:_.-]+$/)
+const gitBranch = z.string().max(512).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u)
+export const GitWriteState = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('unavailable') }),
+  z.strictObject({
+    kind: z.literal('ready'), branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), revision: gitRevision,
+    files: z.array(z.strictObject({ path: gitWritePath, staged: z.boolean(), unstaged: z.boolean() })).max(500),
+  }),
+])
+const gitOperation = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('stage'), path: gitWritePath, revision: gitRevision }),
+  z.strictObject({ kind: z.literal('unstage'), path: gitWritePath, revision: gitRevision }),
+  z.strictObject({ kind: z.literal('commit'), message: z.string().trim().min(1).max(240).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u), revision: gitRevision }),
+  z.strictObject({ kind: z.literal('push') }),
+])
+export const GitWriteRequest = GitWriteTarget.extend({ action: gitOperation })
+export type GitWriteRequest = z.infer<typeof GitWriteRequest>
+export const GitWriteTicket = z.strictObject({
+  id: z.uuid(), folder: z.string().max(4096), operation: z.enum(['stage', 'unstage', 'commit', 'push']),
+  branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), description: z.string().max(4096),
+  remote: z.string().max(512).optional(), remoteHead: ProjectCommitId.nullable().optional(),
+})
+export const GitWriteResult = z.enum(['done', 'cancelled'])
+export type GitWriteState = z.infer<typeof GitWriteState>
+export type GitWriteTicket = z.infer<typeof GitWriteTicket>
+
 export interface ProjectRegistryBridge {
   listProjectFiles?(input: z.infer<typeof ProjectFileListInput>): Promise<ProjectFileList>
   readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
@@ -140,6 +170,8 @@ export interface ProjectRegistryBridge {
   listProjectWorktrees(projectId: string): Promise<WorktreeInventory>
   inspectProjectGit(input: z.infer<typeof GitInspection>): Promise<z.infer<typeof ProjectGitStatus>>
   cancelProjectGit(input: z.infer<typeof GitInspection>): Promise<boolean>
+  inspectProjectGitWrite?(input: z.infer<typeof GitWriteTarget>): Promise<GitWriteState>
+  applyProjectGitWrite?(input: GitWriteRequest): Promise<z.infer<typeof GitWriteResult>>
   authorizeProjectShell(input: ProjectTarget): Promise<boolean>
   revokeProjectShell(projectId: string): Promise<void>
 }

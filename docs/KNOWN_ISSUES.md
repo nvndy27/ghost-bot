@@ -1,5 +1,14 @@
 ## Windows x64 offline preview (#96)
 
+## Installed terminal verification (#72)
+
+The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed-verification-entry-points) detects the missing independent RPM approval. An offline review pass would not prove embedded terminals in the normal profile.
+
+## v0.2 release-candidate scope
+
+- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
+- **Blocked — live Windows qualification.** Hosted Windows CI can prove install and offline Mock startup, not subscription inference, Windows 11 hardware compatibility or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
+
 ## Windows Codex pilot (#122)
 
 The installed Windows offline preview still cannot sign in or generate live responses. The account-only preflight is not an application release or proof of login persistence. No shell or provider scope was opened.
@@ -116,7 +125,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#68 · Ghost Terminal Git publishing:** Worktree history, commit details and cached origin comparison are read-only. No fetch, stage, commit, push, remote credential handling or GitHub PR creation is available from the Terminal UI. Retain the existing mutation gates until the separate acceptance steps in the roadmap pass.
 
-- **#72 · Native Ghost Terminal has an isolated review lane, not a production activation.** Developer builds, extracted RPMs, and AppImages must not expose the project-shell bridge. Only the approved system RPM can open the isolated native review profile. Its tested Bash/Fish admission and fixture split/cleanup do not replace independent package qualification, physical input, or normal profile acceptance. R6-16/R6-26 and public v0.2 remain gated.
+- **#72 · Native Ghost Terminal daily-profile candidate is not yet accepted.** Developer builds, extracted RPMs, and AppImages must not expose the project-shell bridge. Only the approved system RPM can open the isolated native review profile. Normal startup also requires separate daily-profile approval and has not passed installed acceptance. Its tested Bash/Fish admission and fixture split/cleanup do not replace independent package qualification, physical input, or normal profile acceptance. R6-16/R6-26 and public v0.2 remain gated.
 
 - **#74 · System Terminal vs embedded:** On Linux with Ptyxis, the workspace can now open a separate system terminal for an available registered folder. It is not an integrated pane and does not grant the AI shell access or open the embedded native-release gate. If the directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
 

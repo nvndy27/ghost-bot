@@ -17,6 +17,8 @@ const required = [
 const approval = z.strictObject({
   version: z.literal(1),
   review: z.string().trim().min(1).max(256),
+  // Separate administrator approval for co-use with ordinary provider sessions.
+  dailyProfile: z.boolean().optional(),
   files: z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/)),
 })
 
@@ -79,8 +81,34 @@ export function readNativeTerminalApproval() {
       })
       if (actual !== parsed.files[path]) return null
     }
-    return { bash: parsed.files['/usr/bin/bash']!, fish: parsed.files['/usr/bin/fish']! }
+    return {
+      shells: { bash: parsed.files['/usr/bin/bash']!, fish: parsed.files['/usr/bin/fish']! },
+      dailyProfile: parsed.dailyProfile === true,
+    }
   } catch {
     return null
   }
+}
+
+export type NativeTerminalMode = 'review' | 'daily'
+
+export function nativeTerminalModeAllowed(mode: unknown, approval: { dailyProfile: boolean } | null) {
+  return approval !== null && (mode === 'review' || (mode === 'daily' && approval.dailyProfile === true))
+}
+
+export function nativeTerminalDaemonProfileAllowed(input: {
+  mode: unknown
+  approved: { dailyProfile: boolean } | null
+  unixSocket: boolean
+  portConfigured: boolean
+  fixture: boolean
+  runtime: 'mock' | 'codex'
+  isolatedData: boolean
+  secretsUnavailable: boolean
+}) {
+  if (!nativeTerminalModeAllowed(input.mode, input.approved) || !input.unixSocket ||
+      input.portConfigured || input.fixture) return false
+  return input.mode === 'review'
+    ? input.runtime === 'mock' && input.isolatedData && input.secretsUnavailable
+    : input.runtime === 'codex' && !input.isolatedData
 }

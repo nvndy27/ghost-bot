@@ -7,8 +7,10 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const desktopDir = resolve(import.meta.dirname, '..')
-const nativeReview = process.argv.includes('--native-review')
-const artifactDirectory = nativeReview ? 'v02-native-review'
+const dailyReview = process.argv.includes('--native-daily-review')
+const nativeReview = dailyReview || process.argv.includes('--native-review')
+const artifactDirectory = dailyReview ? 'v02-native-daily-review'
+  : nativeReview ? 'v02-native-review'
   : process.argv.includes('--activity-fixture') ? 'v26-activity'
   : process.argv.includes('--workspace-closeout') ? 'v25-closeout'
   : process.argv.includes('--workspace-fixture') ? 'v25-workspace'
@@ -16,7 +18,9 @@ const artifactDirectory = nativeReview ? 'v02-native-review'
   : process.argv.includes('--terminal-fixture') ? 'v23-fixture' : 'v02-development'
 const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpacked')
 const iconPath = join(desktopDir, 'build', 'icon.svg')
-const outRpmPath = join(desktopDir, 'release', artifactDirectory, 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
+const release = dailyReview ? '0.2' : '0.1'
+const rpmFile = `ghost-bot-v02-dev-0.2.0-${release}.x86_64.rpm`
+const outRpmPath = join(desktopDir, 'release', artifactDirectory, rpmFile)
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
 try {
@@ -75,7 +79,7 @@ try {
     'AutoReqProv: no',
     'Name: ghost-bot-v02-dev',
     'Version: 0.2.0',
-    'Release: 0.1',
+    `Release: ${release}`,
     'Summary: Ghost Bot local-first multi-agent desktop workspace',
     'License: MIT OR Apache-2.0',
     'BuildArch: x86_64',
@@ -104,7 +108,7 @@ try {
     maxBuffer: 8 * 1024 * 1024,
   })
 
-  const builtRpm = join(topdir, 'RPMS', 'x86_64', 'ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm')
+  const builtRpm = join(topdir, 'RPMS', 'x86_64', rpmFile)
   await cp(builtRpm, outRpmPath)
   process.stdout.write(`Built native RPM: ${outRpmPath}\n`)
 } finally {

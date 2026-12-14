@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import type { Locator } from 'playwright-core'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 
-test('Ghost Chat keeps navigation, conversation, file tree and editor side by side', async () => {
+// v0.2 moved the file tree and editor out of the Ghost Chat right panel into Ghost Terminal.
+test('Ghost Terminal keeps projects, file explorer, editor and inspector side by side', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-chat-files-'))
   const project = join(dataDir, 'dashboard')
   const capturePath = process.env.GHOST_BOT_CAPTURE_CHAT_FILES
@@ -50,171 +52,122 @@ test('Ghost Chat keeps navigation, conversation, file tree and editor side by si
       }
       await resizeWindow(1440, 900)
 
-      const facts = await app.evaluate(({ app, BrowserWindow, dialog }, root) => {
-        const realOpen = dialog.showOpenDialog.bind(dialog) as typeof dialog.showOpenDialog
-        const realMessage = dialog.showMessageBox.bind(dialog) as typeof dialog.showMessageBox
-        dialog.showOpenDialog = (...args: Parameters<typeof dialog.showOpenDialog>) =>
-          args[1]?.title === 'Allow read access to the bot workspace' && args[1].defaultPath === root
-            ? Promise.resolve({ canceled: false, filePaths: [root] }) : realOpen(...args)
-        dialog.showMessageBox = (...args: Parameters<typeof dialog.showMessageBox>) =>
-          args[1]?.title === 'Authorize workspace write access' && args[1].message.includes(root)
-            ? Promise.resolve({ response: 0, checkboxChecked: false }) : realMessage(...args)
-        const win = BrowserWindow.getAllWindows()[0]
-        const web = win.webContents
+      const facts = await app.evaluate(({ app, BrowserWindow }) => {
+        const web = BrowserWindow.getAllWindows()[0].webContents
         const preferences = web.getLastWebPreferences()
         return {
           sandbox: preferences?.sandbox, isolated: preferences?.contextIsolation,
           node: preferences?.nodeIntegration, disabled: app.commandLine.hasSwitch('no-sandbox'),
           rendererPid: web.getOSProcessId(),
         }
-      }, project)
+      })
       const { rendererPid, ...security } = facts
       assert.deepEqual(security, { sandbox: true, isolated: true, node: false, disabled: false })
       assert.match(await readFile(`/proc/${rendererPid}/status`, 'utf8'), /^Seccomp:\s+2$/m)
 
-      const chat = page.locator('.gb-center')
-      const composer = chat.getByRole('textbox', { name: /^Message / })
-      const conversation = chat.getByLabel('Conversation session')
-      const explorer = page.getByTestId('workspace-file-tree')
-      const editor = page.getByTestId('workspace-code-editor')
-      const source = page.getByTestId('workspace-editor-textarea')
-      const workspace = page.getByTestId('workspace-panel-shell')
-      const body = page.locator('.gb-files-layout')
-      const outer = page.getByRole('separator', { name: 'Resize right workspace panel' })
-      const inner = page.getByRole('separator', { name: 'Resize File Explorer' })
-      const file = (name: string) => page.getByTestId('workspace-tree-entry-' + name)
-
+      const composer = page.getByRole('textbox', { name: /^Message / })
       await composer.waitFor()
-      const mode = await page.evaluate(async (root) => {
-        const bridge = window.ghostBot!
-        const { activeBotId } = await bridge.listBots()
-        if (!activeBotId) throw new Error('Missing fixture bot')
-        await bridge.updateBot({ id: activeBotId, patch: { workspacePath: root, permission: 'workspace' } })
-        return (await bridge.getDaemonHealth()).runtimeMode
-      }, project)
-      assert.equal(mode, 'mock')
-      await page.reload()
-      await composer.waitFor()
-      const sessionId = await conversation.inputValue()
-      assert.ok(sessionId)
       await composer.fill('Review the dashboard loader when I send this.')
-      await page.getByTestId('workspace-tab-files').click()
-      await page.getByRole('button', { name: 'Allow read access', exact: true }).click()
-      await file('src').click()
-      await file('src/api').click()
-      await file('src/dashboard.ts').click()
-      await source.waitFor()
-      assert.equal(await source.inputValue(), initialCode)
-      assert.equal(await source.getAttribute('readonly'), '')
+
+      await registerTerminalProject(app, page, project)
+      const { sidebar, explorer, editor, inspector } = terminalRegions(page)
+      const source = editor.getByRole('textbox', { name: 'File contents' })
+      const entry = (name: string) => explorer.getByRole('button', { name, exact: true })
+      const inspectorHandle = page.getByRole('separator', { name: 'Resize worktree inspector' })
+      await entry('src').click()
+      await entry('api').click()
+      await entry('dashboard.ts').click()
+      await page.waitForFunction((code) =>
+        document.querySelector<HTMLTextAreaElement>('[aria-label="File contents"]')?.value === code, initialCode)
+      assert.equal(await source.getAttribute('readonly'), null)
 
       const box = async (locator: Locator) => {
         const rect = await locator.boundingBox()
         assert.ok(rect, 'Expected a visible region')
         return rect
       }
-      const assertFourRegions = async (right: Locator) => {
-        const [navigation, chatBox, workspaceBox, splitBox, treeBox, rightBox] = await Promise.all(
-          [page.locator('.gb-left-sidebar'), chat, workspace, body, explorer, right].map(box),
-        )
+      const assertSideBySide = async () => {
+        const [projects, editorBox, inspectorBox] = await Promise.all([sidebar, editor, inspector].map(box))
         const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
-        assert.ok(navigation.x >= 0, `Navigation starts at ${navigation.x} within a ${viewport.width}px window`)
-        assert.ok(rightBox.x + rightBox.width <= viewport.width, 'Editor is inside the window')
-        assert.ok(rightBox.y + rightBox.height <= viewport.height, 'Editor is inside the window vertically')
-        assert.ok(navigation.x + navigation.width <= chatBox.x)
-        assert.ok(chatBox.x + chatBox.width <= workspaceBox.x)
-        assert.ok(treeBox.x + treeBox.width < rightBox.x)
-        assert.ok(chatBox.width >= 260, 'Chat should remain usable while Files is open')
-        assert.equal(navigation.y, chatBox.y)
-        assert.equal(chatBox.height, workspaceBox.height)
-        assert.equal(treeBox.y, rightBox.y)
-        assert.equal(treeBox.height, splitBox.height)
-        assert.equal(rightBox.height, splitBox.height)
-        return { treeBox, rightBox, chatBox }
+        assert.ok(projects.x >= 0, `Projects start at ${projects.x} within a ${viewport.width}px window`)
+        assert.ok(projects.x + projects.width <= editorBox.x + 1, 'Explorer is left of the editor')
+        assert.ok(editorBox.x + editorBox.width <= inspectorBox.x + 1, 'Editor is left of the inspector')
+        assert.ok(inspectorBox.x + inspectorBox.width <= viewport.width + 1, 'Inspector is inside the window')
+        for (const region of [projects, editorBox, inspectorBox]) {
+          assert.ok(region.y + region.height <= viewport.height + 1, 'Region is inside the window vertically')
+          assert.ok(region.width > 160, 'Each region stays usable')
+        }
+        return { projects, editorBox, inspectorBox }
       }
-      const first = await assertFourRegions(editor)
-      assert.ok(Math.abs(first.treeBox.width / (first.treeBox.width + first.rightBox.width) - .25) < .005)
+      const first = await assertSideBySide()
       if (evidence) await page.screenshot({ path: join(evidence, '01-full-desktop.png') })
 
-      const drag = async (divider: Locator, dx: number) => {
-        await divider.hover()
-        const rect = await box(divider)
-        const x = rect.x + rect.width / 2
-        const y = rect.y + rect.height / 2
-        await page.mouse.move(x, y)
-        await page.mouse.down()
-        await page.mouse.move(x + dx, y, { steps: 5 })
-        await page.mouse.up()
-      }
-      await drag(outer, 95)
-      assert.ok((await box(chat)).width > first.chatBox.width + 75)
-      const beforeInner = await box(explorer)
-      const hit = await inner.evaluate((node) => {
-        const rect = node.getBoundingClientRect()
-        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.outerHTML.slice(0, 180)
-      })
-      await drag(inner, 65)
-      const afterInner = await box(explorer)
-      assert.ok(afterInner.width > beforeInner.width + 50, `Explorer width ${beforeInner.width} → ${afterInner.width}; hit ${hit}`)
-      const resized = Number(await inner.getAttribute('aria-valuenow'))
-      await inner.press('ArrowLeft')
-      assert.equal(Number(await inner.getAttribute('aria-valuenow')), resized - 5)
+      // Keyboard and pointer resizing move width between the editor and the inspector.
+      await inspectorHandle.focus()
+      await inspectorHandle.press('ArrowLeft')
+      await page.waitForFunction((width) =>
+        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, first.inspectorBox.width + 16)
+      await inspectorHandle.press('ArrowRight')
+      await page.waitForFunction((width) =>
+        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, first.inspectorBox.width)
+      const handle = await box(inspectorHandle)
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(handle.x + handle.width / 2 - 80, handle.y + handle.height / 2, { steps: 5 })
+      await page.mouse.up()
+      const dragged = await assertSideBySide()
+      assert.ok(dragged.inspectorBox.width > first.inspectorBox.width + 60)
+      assert.ok(dragged.editorBox.width < first.editorBox.width - 60)
 
-      await file('README.md').click()
-      await page.getByRole('button', { name: 'Preview opened file' }).click()
-      const preview = page.getByRole('region', { name: 'File preview' })
-      await preview.getByText('This is a local preview fixture.').waitFor()
-      await assertFourRegions(preview)
-      if (evidence) await page.screenshot({ path: join(evidence, '02-preview.png') })
-      await page.getByRole('button', { name: 'Close preview' }).click()
-      await file('src/dashboard.ts').click()
-      assert.equal(await source.inputValue(), initialCode)
-      await page.getByTestId('workspace-authorize-write-btn').click()
-      await page.getByText('Writable', { exact: true }).waitFor()
-      await file('src/dashboard.ts').click()
-      await page.getByTestId('editor-reload-btn').click()
-      await page.waitForFunction(() => !document.querySelector<HTMLTextAreaElement>('.gb-editor-textarea')?.readOnly)
+      // Hiding either side panel widens the editor and keeps the unsaved draft.
       await source.fill(draft)
-
-      await page.getByRole('button', { name: 'Collapse File Explorer' }).click()
-      await explorer.waitFor({ state: 'hidden' })
-      assert.equal((await box(editor)).width, (await box(body)).width)
+      await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
+      await explorer.waitFor({ state: 'detached' })
+      assert.ok((await box(editor)).width > dragged.editorBox.width)
       assert.equal(await source.inputValue(), draft)
-      await page.getByRole('button', { name: 'Open File Explorer' }).click()
-      assert.equal(await file('src').getAttribute('aria-expanded'), 'true')
-      assert.equal(await file('src/dashboard.ts').getAttribute('aria-current'), 'true')
+      await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
+      await explorer.waitFor()
+      const beforeInspector = (await box(editor)).width
+      await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()
+      await inspector.waitFor({ state: 'hidden' })
+      assert.ok((await box(editor)).width > beforeInspector)
+      assert.equal(await source.inputValue(), draft)
+      await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()
+      await inspector.waitFor()
 
-      const chatWidth = (await box(chat)).width
-      await page.getByRole('button', { name: 'Collapse workspace panel' }).click()
-      await workspace.waitFor({ state: 'hidden' })
-      assert.ok((await box(chat)).width > chatWidth)
+      // Switching to Ghost Chat and back keeps both the chat draft and the file draft.
+      await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+      await composer.waitFor()
       assert.equal(await composer.inputValue(), 'Review the dashboard loader when I send this.')
-      assert.equal(await conversation.inputValue(), sessionId)
-      await page.getByRole('button', { name: 'Expand right workspace' }).click()
+      await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
       await source.waitFor()
       assert.equal(await source.inputValue(), draft)
-      assert.equal(await file('src/dashboard.ts').getAttribute('aria-current'), 'true')
       assert.equal(await readFile(join(project, 'src', 'dashboard.ts'), 'utf8'), initialCode)
 
-      await file('fixtures').click()
-      await file('fixtures/case-0.txt').waitFor()
-      const treeScroll = explorer.getByRole('tree')
-      assert.ok(await treeScroll.evaluate((node) => node.scrollHeight > node.clientHeight))
+      // The explorer and the editor scroll independently.
+      if (await entry('fixtures').getAttribute('aria-expanded') !== 'true') await entry('fixtures').click()
+      await entry('case-0.txt').waitFor()
+      const scroller = await explorer.evaluateHandle((node) => {
+        let element: HTMLElement | null = node as HTMLElement
+        while (element && element.scrollHeight <= element.clientHeight) element = element.parentElement
+        return element
+      })
+      assert.ok(await scroller.evaluate((node) => Boolean(node && node.scrollHeight > node.clientHeight)))
       assert.ok(await source.evaluate((node) => node.scrollHeight > node.clientHeight))
       await source.evaluate((node) => { node.scrollTop = 0 })
-      await treeScroll.evaluate((node) => { node.scrollTop = 100 })
+      await scroller.evaluate((node) => { node!.scrollTop = 100 })
       assert.equal(await source.evaluate((node) => node.scrollTop), 0)
       await source.evaluate((node) => { node.scrollTop = 200 })
-      assert.equal(await treeScroll.evaluate((node) => node.scrollTop), 100)
-      await treeScroll.evaluate((node) => { node.scrollTop = 0 })
-      await file('fixtures').click()
-      await source.evaluate((node) => { node.scrollTop = 0 })
+      assert.equal(await scroller.evaluate((node) => node!.scrollTop), 100)
+      await scroller.evaluate((node) => { node!.scrollTop = 0 })
+      await entry('fixtures').click()
 
-      await resizeWindow(960, 700)
-      await page.getByRole('button', { name: 'Maximize workspace panel' }).click()
-      await assertFourRegions(editor)
-      if (evidence) await page.screenshot({ path: join(evidence, '03-narrow-desktop.png') })
-      await page.getByRole('button', { name: 'Restore workspace panel' }).click()
-      await assertFourRegions(editor)
+      await resizeWindow(990, 740)
+      await assertSideBySide()
+      if (evidence) await page.screenshot({ path: join(evidence, '02-narrow-desktop.png') })
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
+      await assertSideBySide()
+      assert.equal(await source.inputValue(), draft)
     } finally {
       await app.close()
     }

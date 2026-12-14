@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type P
 import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
-import type { FixtureTerminalBridge, TerminalSession, WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
+import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
@@ -16,7 +16,7 @@ import { trustLabel } from './ProjectSettings.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
-import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
+import { readTerminalPreferences, terminalPreferencesChanged, writeTerminalPreferences } from './terminalPreferences.ts'
 import codex from './runtime/codex.svg'
 import claude from './runtime/claude.svg'
 import opencode from './runtime/opencode.svg'
@@ -158,6 +158,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const [prefs, setPrefs] = useState(readTerminalPreferences)
+  const [shellSaving, setShellSaving] = useState(false)
   const [dark, setDark] = useState(document.documentElement.dataset.theme !== 'light')
   const area = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -278,7 +279,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
       release = terminal.changes(() => { void refresh() })
       void refresh()
-      if (!fixture) void terminal.setProfile(readTerminalPreferences().shell).catch(() => {})
+      void terminal.setProfile(readTerminalPreferences().shell).catch(() => {
+        if (active) setMessage('Could not load the default shell preference.')
+      })
     }
     return () => { active = false; release?.(); theme.disconnect(); window.removeEventListener(terminalPreferencesChanged, preferences) }
   }, [fixture, terminal])
@@ -356,8 +359,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   function create(from?: string, edge?: Edge) {
-    if (!terminal || !target || !trusted || project?.availability !== 'available' || !restored || sessions.length >= maxPanes) return
+    if (!terminal || !target || project?.availability !== 'available' || !restored || shellSaving ||
+        sessions.length >= maxPanes || (from && !trusted)) return
     void run(async () => {
+      if (!trusted) {
+        const authorized = await bridge.authorizeProjectShell(target)
+        if (!authorized) return
+      }
+      // Main and the daemon still revalidate the selected target and permission at launch.
       const session = await terminal.create(target, { cols: 80, rows: 24 })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
@@ -369,6 +378,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       setCenterTab('Terminal')
       setFocus(session.id)
       setMaximize(undefined)
+      if (!trusted) {
+        const event = new Event(projectsChanged)
+        window.dispatchEvent(event)
+        await refreshProjects(bridge, event).catch(() => undefined)
+      }
     })
   }
   function resize(divider: Divider, event: PointerEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) {
@@ -436,7 +450,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
 
   const available = project?.availability === 'available'
-  const canCreate = Boolean(terminal && target && trusted && available && restored && sessions.length < maxPanes && !busy)
+  const canStart = Boolean(terminal && target && available && restored && sessions.length < maxPanes && !busy && !shellSaving)
+  const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
   const canOpenSystemTerminal = Boolean(available && systemTerminalAvailable && bridge.openProjectSystemTerminal && !fixture)
   const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -483,14 +498,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const terminalTitle = !project ? registerTitle
     : !available ? directoryLabel[project.availability]
     : terminal ? 'No open terminals'
-    : 'Embedded terminal unavailable'
+    : 'External terminal only'
   const terminalDescription = !project ? registerDescription
     : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
     : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
     : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
-    : terminal && !trusted ? 'Authorize this folder for manual commands. This does not grant permission to Ghost Chat.'
+    : terminal && !trusted ? 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.'
     : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
-    : 'This build cannot start a shell inside Ghost Bot for this project.'
+    : 'Embedded shells aren’t enabled for this checkout.'
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong>{!windowsOfflinePreview && <button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
@@ -538,7 +553,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       </Suspense>}
       <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />
       <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
-        {fixture && <small>Developer fixture</small>}{!fixture && terminal && <small>Native terminal review · offline profile</small>}</footer>
+        {fixture && <small>Developer fixture</small>}{window.workspaceTerminalReview && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
       {workspaceToClose && <dialog ref={workspaceCloseDialog} className="wt-close-dialog" aria-labelledby="wt-close-heading"
@@ -574,9 +589,26 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
-          {terminal && project && available && <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canCreate} onClick={() => create()}>
+          {terminal && project && available && <>
+            <select className="wt-shell-picker" aria-label="Shell for new terminals"
+              title="Shell for new terminals. The system setting uses your Linux login shell if supported."
+              value={prefs.shell} disabled={busy || shellSaving}
+              onChange={async event => {
+                const shell = ShellPreference.parse(event.currentTarget.value)
+                setShellSaving(true)
+                try {
+                  await terminal.setProfile(shell)
+                  writeTerminalPreferences({ ...readTerminalPreferences(), shell })
+                } catch {
+                  setMessage('Could not save the default shell.')
+                  await terminal.setProfile(prefs.shell).catch(() => {})
+                } finally { setShellSaving(false) }
+              }}>
+              <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
+            </select>
+            <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
-          </button>}
+            </button></>}
         </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
@@ -596,7 +628,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty">
-            <div className="wt-empty-card">
+            <div className="wt-empty-card" data-embedded-unavailable={Boolean(project && available && !terminal)}>
               <div className="wt-empty-icon" data-warning={Boolean(project && !available)}>
                 {project && !available ? <AlertCircle size={25} aria-hidden="true" /> : <TerminalSquare size={25} aria-hidden="true" />}
               </div>
@@ -607,17 +639,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
                   : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
                   : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
-                  : terminal && target && !trusted ? <button className="wt-action wt-action-primary" disabled={busy} onClick={openProjectSettings}>Review workspace trust</button>
-                  : terminal && canCreate ? <button className="wt-action wt-action-primary" onClick={() => create()}>Start embedded shell</button>
+                  : terminal && target ? <button className="wt-action wt-action-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
                   : canOpenSystemTerminal ? <button className="wt-action" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button> : null}
               </div>
-              {!terminal && canOpenSystemTerminal && <small>Opens a separate system window. Files and Git are available here.</small>}
+              {!terminal && canOpenSystemTerminal && <small>Files and Git stay in this workspace.</small>}
             </div>
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
               rect={showing ? layout.leaves.get(session.id) : undefined} active={focus === session.id} maximized={maximized === session.id}
-              prefs={prefs} dark={dark} pending={busy} canSplit={canCreate} focus={() => setFocus(session.id)}
+              prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}
               split={edge => create(session.id, edge)} close={() => void run(() => terminal.close(session.id))}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}
               move={(from, zone) => {
@@ -679,10 +710,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </nav>
           <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
             aria-labelledby={'wt-inspector-tab-' + inspectorTab}>
-          <div className="wt-panel-heading">
-            <span className="wt-eyebrow">Workspace</span>
-            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes & history' : inspectorTab}</h2>
-            <p>{inspectorTab === 'Changes' ? 'Inspect the selected worktree without modifying the repository.'
+          <div className="wt-panel-heading" data-compact={inspectorTab === 'Changes'}>
+            {inspectorTab !== 'Changes' && <span className="wt-eyebrow">Workspace</span>}
+            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes' : inspectorTab}</h2>
+            <p>{inspectorTab === 'Changes' ? 'Review files and commit staged changes.'
               : inspectorTab === 'Runtimes' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
               : inspectorTab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
               : 'Review the registered directory and its manual shell trust.'}</p>

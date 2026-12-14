@@ -3688,3 +3688,16 @@ select option {
     height: 28px;
   }
 }
+
+/* Context describes this conversation; provider accounts and routines stay in Settings. */
+.gb-conversation-context h2 { margin: 0; font-size: 14px; }
+.gb-conversation-context p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; }
+.gb-conversation-context .gb-inspector-card { display: flex; flex-direction: column; gap: 7px; }
+.gb-conversation-context .gb-section-label { margin: 0; }
+.gb-context-details { margin: 0; display: grid; gap: 6px; font-size: 12px; }
+.gb-context-details > div { display: grid; grid-template-columns: minmax(70px, auto) minmax(0, 1fr); gap: 8px; }
+.gb-context-details dt { color: var(--gb-muted); }
+.gb-context-details dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.gb-context-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gb-context-actions .gb-btn-outline { padding: 4px 8px; font-size: 11.5px; }
+.gb-context-references { margin: 0; padding-inline-start: 17px; font-size: 12px; overflow-wrap: anywhere; }

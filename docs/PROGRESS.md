@@ -1,5 +1,53 @@
 # Progress log
 
+## Issue #72 — reviewed daily-profile PTY candidate
+
+**Implemented; installed acceptance blocked.** On provisional base `0ed95aa` (#116), the normal packaged profile may host the existing human PTY without changing provider configuration, only after separate exact-package daily-profile approval. The offline review mode stays isolated. Focused mode/authority tests, the disposable real Bash/Fish admission harness and a sandboxed unpacked normal-launch denial check passed. This is not an installed PTY or provider coexistence pass.
+
+## Issue #72 — refresh installed terminal acceptance
+
+**Tested (negative lane); Blocked (installed PTY).** On provisional stack base `70e1ac7` (#115), ported the installed test from the older #77 checkpoint to the current one-click consent, split layout, and shell picker. The exact installed Fedora RPM starts with no native or fixture bridge in a fresh normal-launch test profile; the positive installed lane returns exit code 2 without independent approval. No runtime code, approval, installed package or user profile was changed.
+
+## Issue #68 — Ghost Terminal Git actions
+
+**Tested**. The Fedora disposable Electron flow verified native cancellation, stage and unstage of a named file, exact commit content and history, a protected main-branch push button, and unchanged neighboring worktree. The Git transport suite verified a real write to a disposable bare repository, refusal of a negotiation-time remote race, unsupported upstream/config rejection, and an anonymous, read-only GitHub HTTPS probe. A read-only eligibility check also succeeded on the large maintainer checkout after excluding generated artifacts. No real checkout mutation or authenticated GitHub write was performed. See [Git actions](V02_GIT_ACTIONS.md) for scope and remaining platform/credential limits.
+
+## Issue #111 — Invalid UUID when saving an Antigravity bot
+
+**Tested** in a disposable Fedora Electron profile. The same bot-update IPC returned `Invalid UUID` before the change and successfully saved the seeded bot afterward. Check, authorize, and revoke use the shared bounded BotId schema; grant checks still require an existing active bot and a previously authorized directory identity. A valid grant for the same folder can be reused for the current session only. Untrusted folders still require native consent. Daemon protocol, focused restored-account tests, and the Context Electron test also passed. No live prompt or grant to a user's real project was sent.
+
+## Issue #106 — one confirmation for starting a shell
+
+**Tested** on Fedora with the real disposable PTY. The first **New terminal** opens the existing folder-specific native dialog directly. Cancel opens nothing; **Remember This Folder** opens the pane and skips additional dialogs for the same still-trusted directory. Another checkout remains untrusted. No AI or provider permission is inferred from shell trust; the review gate for real projects is unchanged.
+
+## Issue #105 — restore Antigravity account availability
+
+**Tested** on Fedora. The ordinary app restored the existing Codex ChatGPT session and discovered models. In a separate ordinary Electron profile, an explicit Antigravity connect used the existing official CLI login; after a full exit and restart, the first status read verified the same subscription tier without another connect. The profile stores only a boolean opt-in, not account secrets or workspace write grants. No prompts or billed inference were sent. Disposable terminal windows now identify themselves as offline and do not offer a misleading provider connect action.
+
+## Issue #102 — shell picker in Ghost Terminal
+
+**Tested** in the Fedora disposable workspace. Selected Fish from the toolbar and opened an embedded pane, checked the real working directory and file IO, then selected Bash and split. The first pane stayed Fish and the new pane ran Bash. OS default maps the login-shell entry to a reviewed Bash/Fish profile, never to an arbitrary executable. This does not change native admission or the external terminal launcher.
+
+
+## Issue #100 — v0.2 main integration candidate
+
+**In Progress.** The draft consolidates the v0.2 stack at `9dd7095` against `main` at `bae6304`. Verified the built baseline on Fedora 45 GNOME/Wayland with an isolated Electron profile and the real embedded PTY in a disposable checkout: matching `pwd`, shell output, local write/read and Split Right. Native dialog interaction was automated for that test. The maintainer’s manual check and hosted checks on the final candidate remain open. The system-installed native admission prerequisites are not present; no regular-project shell or Windows live provider is claimed.
+
+## Issue #58 — v0.2 Chat UX polish, themed composer popovers, cross-provider continuity & dynamic effort
+
+**Tested** (local interactive Electron + live Codex subscription metadata **Verified**) on branch `feat/58-v02-chat-ux-multi-provider` (issue [#58](https://github.com/nvndy27/ghost-bot/issues/58), stacked cleanly on `53f39116836f909264c93548e99417df4ded661e` without touching uncommitted parallel Agent 2 workspace-browser changes).
+
+Implemented changes included on this stack (`480b76d..HEAD`):
+- `480b76d`: Compact 6-section Settings UI (`General`, `Accounts`, `Data & Context`, `Tools`, `Security`, `System`), quota window bars (`5h`, `Weekly`), expandable provider accordions, unified row switches/toggles.
+- `37119db`: Fixed `useModalDialog` keystroke focus stealing (`onClose` ref + `initKeyRef`) in `BotEditorModal` and `TeamEditorModal`.
+- `91fbd0f`: Enlarged `BotAvatar` and `TeamAvatar` sizing across desktop surfaces and aligned `.gb-assistant-prose` padding.
+- `0f665d4`: Added `Ctrl+=`, `Ctrl++`, `Ctrl+-`, `Ctrl+0` (and numpad) zoom shortcut handling (`apps/desktop/electron/zoom.ts`, `tests/zoom-shortcuts.test.ts`).
+- `32a4397`: Replaced native `<select>` composer controls with upward-opening themed popovers (`ComposerMenuSelect.tsx`) and narrowed inline composer providers to `Codex`, `Claude`, `Gemini`.
+- `e35cd13`: Preserved canonical `sessionId` history across cross-provider/multi-model switches (`codex` <-> `claude-api` <-> `gemini-api`) without erasing chat history, updating per-turn history provenance/model attribution in `apps/daemon/src/sessions/orchestrator.ts` (`tests/cross-provider-chat.test.ts`).
+- `53f3911`: Flattened sidebar `.gb-project-block` / `.gb-project-toggle` / `.gb-bot-item.active` borders so project trees render seamlessly without nested box outlines, added `BotEffortSchema` across `packages/shared-types/ipc.ts`, `apps/daemon/src/bots/repository.ts`, `apps/desktop/src/state/providerCatalog.ts`, `BotEditorModal.tsx`, `ChatComposer.tsx`, and `App.tsx` so Codex exposes all discovered efforts (`Low`, `Med`, `High`, `XHigh`, `Max`, `Ultra`) while providers without efforts (`Claude`, `Gemini`) hide/disable effort controls cleanly (`tests/provider-effort-levels.test.ts`).
+
+Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
+
 ## Windows Codex account-only preflight (#122)
 
 Implemented a native Win64 development harness that verifies the exact OpenAI Codex 0.172.0 executable, isolates the profile environment and exercises signed-out account discovery/restart without invoking a turn. Browser login responses are validated against official HTTPS domains and an explicit local callback. The hosted Windows acceptance run is still required; no installer and no live account were used.
@@ -573,3 +621,22 @@ The obsolete Alpha Browser E2E used the retired `workspace-tab-browser` navigati
 The hosted Ubuntu 22.04 CI for `7fdeb63` failed compiling the Linux launcher because its headers lack `MFD_EXEC` and `F_SEAL_EXEC`. The source now supplies the stable [memfd](https://github.com/torvalds/linux/blob/master/include/uapi/linux/memfd.h) and [seal](https://github.com/torvalds/linux/blob/master/include/uapi/linux/fcntl.h) numbers only when the headers do not define them; the kernel still has to accept both and the launcher still fails closed otherwise. Verified compilation with an older-header shim. This is a build fix, not a new activation path.
 
 The UI audit reproduced the Chat context Browser address field collapsing at 960×640 and an explicit Chat-to-Terminal handoff retaining an unrelated selected project. The Browser toolbar now preserves a useful address field in both workspaces, and handoff selects the requested registered project before opening Terminal. Isolated Wayland Electron covered both light/dark, the linked project and editor, and Browser input at minimum window size. Focused lint/typecheck/build passed; no live inference.
+
+## Issue #108 — make Ghost Chat Context actionable
+
+**Tested:** the inspector shows conversation/project scope, selected access, and saved local references with a clear distinction from transmitted content. Usage and routines stay in Settings. On Fedora, a sandboxed Electron fixture verified the actual panel, scoped folder/access, omission of global placeholders, offline reference behavior, and the Edit Bot shortcut. No provider inference was used.
+
+## 2026-12-14 · v0.2 merged toward `main`
+
+Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains the stacked v0.2 branches #65–#116, merged with `main` (`cbceb8b`, install guides #119/#121). README keeps the v0.2 content with Windows and Fedora install sections updated for the `ghost-bot-v02-dev` RPM.
+
+- Phase 2D recovery tests aligned with cross-provider chat (`e35cd13`): the Codex thread check applies when the bot itself runs Codex, so the fixtures now switch the bot as well as the session.
+- Six Electron E2E tests drove the Ghost Chat right-hand Workspace Panel, which is no longer mounted since `5789374`. They now test the same behaviour where v0.2 shows it, in Ghost Terminal (helper `tests/helpers/ghost-terminal.ts`):
+  - `alpha2a`: Work area and Worktree inspector tabs with keyboard, inspector resize limits, collapse, themes from Settings, sidebar bot identity, and bot workspace grants (strict input, absolute paths, write consent, root change, restart).
+  - `alpha2c2`: bot workspace read and write consent, create, save and revocation through the bridge; Ghost Terminal Files native save confirmation, cancel, reload, dirty-draft conflict and read-only file.
+  - `alpha2cd`: native read grant, filename and content search, PDF page preview, cancel and stale grant through the bridge; the file opens in Ghost Terminal and the Ghost Chat draft is kept and not sent.
+  - `alpha2d1` and `alpha2f`: Changes and Output under the Ghost Terminal inspector for the folder linked to a bot.
+  - `v25-chat-files-layout`: projects, file explorer, editor and inspector side by side, resizing, collapsing, scrolling and a narrow window.
+  - Not covered any more because v0.2 has no UI for them: the Ghost Chat Files search box, file preview pane and "Add selection to chat draft".
+- Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The six rewritten E2E files: 14 tests pass, repeated three times. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
+
