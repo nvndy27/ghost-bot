@@ -3,7 +3,7 @@
 ## Rules for all UI work
 1. `apps/desktop/src/styles/tokens.css` is the single source of tokens. `design/tokens.json` mirrors it; `tests/design-system.test.ts` fails on any drift.
 2. No hex colours in `apps/desktop/src/**/*.ts(x)`. Use `var(--gb-*)`. The test allowlist is limited to avatar identity palettes (`BotEditorModal`, `mockWorkspace`) and xterm canvas themes (`TerminalPane`, `TerminalFixture`), which need literal colours.
-3. New CSS uses the scale tokens below. Older rules still contain legacy values (half sizes such as 12.5px, 5/7/9px radii, some hex in CSS); migrate them only when you touch the rule.
+3. `tokens.css` has hex colours only inside the token blocks (enforced). New CSS uses the scale tokens below. Older rules still contain legacy raw values (half sizes such as 12.5px, 5/7/9px radii, black `rgba` shadows, avatar glow colours); migrate them only when you touch the rule.
 4. Need something missing? Add the token to `tokens.css` and `tokens.json` and document it here first.
 
 ## Tokens
@@ -41,7 +41,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Section caption | `.gb-section-caption`, `.gb-section-label` | Small uppercase heading; keep on one line. |
 
 ## Open items
-- About 30 hex values and many raw px values remain in older CSS rules. They are not enforced yet; the tests cover TS/TSX only.
+- Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Group chat header differs from the 1:1 chat header. Pick one pattern in a later change.
 
 ## Visual source of truth

@@ -640,3 +640,8 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
   - Not covered any more because v0.2 has no UI for them: the Ghost Chat Files search box, file preview pane and "Add selection to chat draft".
 - Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The six rewritten E2E files: 14 tests pass, repeated three times. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
 
+
+## UI design system foundation (branch `ui/design-system-foundation`)
+- Tested: `pnpm lint`, `tsc --noEmit` and `pnpm build` pass; `tests/design-system.test.ts` passes 3/3 (also verified to fail on an injected hex and a changed token).
+- Full `pnpm test`: 271 of 278 pass, 2 skipped, 5 Electron E2E fail with `TimeoutError` in `registerTerminalProject` on this Wayland machine (alpha2a, alpha2c2, alpha2cd, alpha2f, v25-chat-files-layout). `alpha2a` was not in the earlier known list and was not compared against a clean `f35cd9e`.
+- Screenshots (browser mock mode, dark and light, 1440 and 900 wide): `design/reviews/design-system-foundation/`. Not verified in the real Electron app.

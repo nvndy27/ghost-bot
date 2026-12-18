@@ -50,3 +50,9 @@ test('design/tokens.json mirrors tokens.css', async () => {
     }
   }
 })
+
+test('tokens.css defines hex colours only inside the token blocks', async () => {
+  const css = await readFile(CSS, 'utf8')
+  const rules = css.slice(css.indexOf('\n* {'))
+  assert.deepEqual(rules.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [], [], 'define a token in the :root blocks and use var(--gb-*)')
+})
