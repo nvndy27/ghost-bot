@@ -185,7 +185,7 @@ export function ScopedTerminalModal({
               style={{
                 padding: '8px 10px',
                 borderRadius: '6px',
-                border: '1px solid #d9534f',
+                border: '1px solid var(--gb-danger)',
                 fontSize: '12.5px',
               }}
             >
@@ -320,7 +320,7 @@ export function ScopedTerminalModal({
                     </div>
                   </div>
                   {(cmd.status === 'uncertain' || cmd.terminationConfirmed === false) && (
-                    <div style={{ color: '#d9534f', marginTop: '4px' }}>
+                    <div style={{ color: 'var(--gb-danger)', marginTop: '4px' }}>
                       Warning: Process termination could not be confirmed; automatic replay is disabled.
                     </div>
                   )}
