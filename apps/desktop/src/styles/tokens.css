@@ -49,6 +49,8 @@
   --gb-duration-base: 160ms;
   --gb-ease: ease;
   --gb-chat-width: 760px;
+  --gb-accent-soft: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  --gb-accent-line: color-mix(in srgb, var(--gb-accent) 45%, transparent);
 }
 
 :root[data-theme='light'] {

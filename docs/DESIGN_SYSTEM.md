@@ -3,7 +3,7 @@
 ## Rules for all UI work
 1. `apps/desktop/src/styles/tokens.css` is the single source of tokens. `design/tokens.json` mirrors it; `tests/design-system.test.ts` fails on any drift.
 2. No hex colours in `apps/desktop/src/**/*.ts(x)`. Use `var(--gb-*)`. The test allowlist is limited to avatar identity palettes (`BotEditorModal`, `mockWorkspace`) and xterm canvas themes (`TerminalPane`, `TerminalFixture`), which need literal colours.
-3. `tokens.css` has hex colours only inside the token blocks (enforced). New CSS uses the scale tokens below. Older rules still contain legacy raw values (half sizes such as 12.5px, 5/7/9px radii, black `rgba` shadows, avatar glow colours); migrate them only when you touch the rule.
+3. `tokens.css` and every other CSS file under `apps/desktop/src` (except the two test-only fixtures) have hex colours only inside the token blocks (enforced). The old `--wt-*` Ghost Terminal palette is retired; use `--gb-*`. New CSS uses the scale tokens below. Older rules still contain legacy raw values (half sizes such as 12.5px, 5/7/9px radii, black `rgba` shadows, avatar glow colours); migrate them only when you touch the rule.
 4. Need something missing? Add the token to `tokens.css` and `tokens.json` and document it here first.
 
 ## Tokens
@@ -21,6 +21,7 @@
 | Motion | `--gb-duration-fast` 120ms · `--gb-duration-base` 160ms · `--gb-ease` | Colour, background and opacity transitions only. Everything must honour reduced motion (OS setting and the manual toggle in Settings). |
 | Sizing | `--gb-icon-xs..lg` 14–20 · `--gb-icon-btn-size` 32 · `-md` 36 · `--gb-chat-width` 760 | Chat messages and composers share `--gb-chat-width`. |
 | Avatar | `--gb-avatar-eye` | White eyes on every avatar colour. |
+| Accent tints | `--gb-accent-soft` `--gb-accent-line` | Selected or highlighted background and its border, derived from `--gb-accent`. |
 
 ## Components
 Each interactive component has: default, hover, `:focus-visible` (2px accent outline, 2px offset), disabled (48% opacity, `not-allowed`). Add loading or error states only where listed.
@@ -38,6 +39,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Popover menu | `.gb-popover-menu` (`--left`, `--up`), `.gb-popover-sep` | Closes on Escape and outside click. |
 | Composer | `ChatComposer.tsx`, `.gb-composer` | Controls bottom-left, send bottom-right. Width `--gb-chat-width`. |
 | Avatar | `BotAvatar.tsx` | Idle, thinking, working, approval, sleeping, completed, error. |
+| Workspace state | `WorkspaceState.tsx`, `.gb-state` | Kinds: `no-project`, `loading`, `error`, `denied`, `empty`. One icon, a title, a short reason and at most one primary action (`workspaceStates.ts` picks the content). `compact` for sidebars and inspectors. Errors and denied use `role="alert"`, the rest `role="status"`. |
 | Section caption | `.gb-section-caption`, `.gb-section-label` | Small uppercase heading; keep on one line. |
 
 ## Open items

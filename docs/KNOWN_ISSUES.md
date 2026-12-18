@@ -144,3 +144,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 ## Design system gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older `tokens.css` rules; only hex colours are enforced.
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
+
+- **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.

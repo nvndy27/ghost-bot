@@ -58,7 +58,7 @@ function store(key: string, value: string, fixture = true) {
 export function PixelGhost() {
   return <svg viewBox="0 0 120 120" className="wt-pixel" aria-hidden="true">
     <path fill="currentColor" d="M24 13H34V31H46V25H74V31H86V13H96V20H103V38H96V53H101V85H90V101H75V94H66V108H54V94H45V101H30V85H19V53H24V38H17V20H24Z" />
-    <path fill="var(--wt-side)" d="M39 46H81V51H85V71H81V76H39V71H35V51H39Z" />
+    <path fill="var(--gb-sidebar)" d="M39 46H81V51H85V71H81V76H39V71H35V51H39Z" />
     <path fill="none" stroke="currentColor" strokeWidth="5" d="M43 53L53 61L43 69" />
     <rect fill="currentColor" x="63" y="66" width="15" height="5" />
   </svg>

@@ -645,3 +645,8 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
 - Tested: `pnpm lint`, `tsc --noEmit` and `pnpm build` pass; `tests/design-system.test.ts` passes 3/3 (also verified to fail on an injected hex and a changed token).
 - Full `pnpm test`: 271 of 278 pass, 2 skipped, 5 Electron E2E fail with `TimeoutError` in `registerTerminalProject` on this Wayland machine (alpha2a, alpha2c2, alpha2cd, alpha2f, v25-chat-files-layout). `alpha2a` was not in the earlier known list and was not compared against a clean `f35cd9e`.
 - Screenshots (browser mock mode, dark and light, 1440 and 900 wide): `design/reviews/design-system-foundation/`. Not verified in the real Electron app.
+
+## Ghost Terminal workspace states (#74, branch `ui/74-workspace-states`, stacked on `ui/design-system-foundation`)
+- Added `denied` availability, `WorkspaceState` and `workspaceStates.ts`; migrated workspace CSS from `--wt-*` to `--gb-*`; extended `tests/design-system.test.ts` to all CSS.
+- Tests: `tests/workspace-states.test.ts` (4), a daemon test for EACCES in `tests/v22-project-registry.test.ts`, and 5 design-system tests.
+- Screenshots (browser with a stubbed bridge, dark and light, before and after): `design/reviews/workspace-states/`. They do not exercise the real daemon or the embedded terminal. The Start-shell state was not captured.
