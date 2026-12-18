@@ -14,7 +14,7 @@ const GitView = z.discriminatedUnion('kind', [
 export const GitInspection = ProjectTarget.extend({ worktreeId: WorktreeId, operationId: z.uuid(), view: GitView.optional() })
 export const TrustMode = z.enum(['session', 'remembered'])
 
-export const ProjectAvailability = z.enum(['available', 'missing', 'changed', 'unavailable'])
+export const ProjectAvailability = z.enum(['available', 'missing', 'changed', 'denied', 'unavailable'])
 export const TrustState = z.enum(['untrusted', 'session', 'remembered', 'revoked', 'invalidated', 'unavailable', 'revalidation-required'])
 
 export const ProjectEntry = ProjectKey.extend({
