@@ -26,6 +26,7 @@
   --gb-surface-hover: rgba(255, 255, 255, 0.06);
   --gb-surface-active: rgba(255, 255, 255, 0.1);
   --gb-warning: #e5a93c;
+  --gb-accent-fill: #557d6c;
   --gb-on-accent: #ffffff;
   --gb-avatar-eye: #ffffff;
   --gb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.18);
@@ -49,7 +50,7 @@
   --gb-duration-base: 160ms;
   --gb-ease: ease;
   --gb-chat-width: 760px;
-  --gb-accent-soft: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  --gb-accent-soft: color-mix(in srgb, var(--gb-accent) 12%, transparent);
   --gb-accent-line: color-mix(in srgb, var(--gb-accent) 45%, transparent);
 }
 
@@ -62,8 +63,9 @@
   --gb-border: rgba(0, 0, 0, 0.09);
   --gb-text: #1f1f22;
   --gb-muted: #64646c;
-  --gb-accent: #487966;
-  --gb-success: #168a56;
+  --gb-accent: #3f6f5d;
+  --gb-accent-fill: #3f6f5d;
+  --gb-success: #117a4b;
   --gb-danger: #b84242;
   --gb-surface-hover: rgba(0, 0, 0, 0.05);
   --gb-surface-active: rgba(0, 0, 0, 0.08);
@@ -794,7 +796,7 @@ hr.gb-divider {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   color: var(--gb-on-accent);
   border: 1px solid transparent;
   border-radius: 8px;
@@ -807,7 +809,7 @@ hr.gb-divider {
 
 .gb-btn-primary:hover:not(:disabled),
 .gb-btn-accent:hover:not(:disabled) {
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   opacity: 0.9;
 }
 
@@ -1382,13 +1384,13 @@ select option {
 }
 
 .gb-send-btn.ready {
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   border-color: transparent;
   color: var(--gb-on-accent);
 }
 
 .gb-send-btn.ready:hover:not(:disabled) {
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   border-color: transparent;
   opacity: 0.9;
 }
@@ -1916,7 +1918,7 @@ select option {
 }
 
 .gb-setting-row input[type='checkbox']:checked {
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   border-color: var(--gb-accent);
 }
 
@@ -2315,7 +2317,7 @@ select option {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--gb-accent);
+  background: var(--gb-accent-fill);
   color: var(--gb-on-accent);
   font-size: 10.5px;
   font-weight: 600;

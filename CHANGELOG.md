@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Step 3 · contrast
+- Filled buttons and badges use `--gb-accent-fill` so white text reaches 4.5:1 in dark mode; light accent and success darkened and the accent tint reduced to 12% so selected rows and success text pass WCAG AA. Added a contrast test over the token pairs.
+
 ### Ghost Terminal workspace states (#74)
 - Added the `denied` project availability (EACCES/EPERM) to the daemon and IPC schema, so a folder without permission is no longer reported as unavailable.
 - Added a shared `WorkspaceState` component and a tested selector for the no-project, loading, error, permission-denied and empty states, each with a clear reason and one next action.

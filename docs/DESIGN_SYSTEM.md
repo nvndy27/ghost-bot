@@ -13,7 +13,7 @@
 | Text | `--gb-text` `--gb-muted` `--gb-on-accent` | Muted text is for secondary info and descriptions only. |
 | Line | `--gb-border` | 1px, translucent so it works on every surface. |
 | Interaction | `--gb-surface-hover` `--gb-surface-active` | Hover and selected backgrounds. |
-| Status | `--gb-accent` `--gb-success` `--gb-danger` `--gb-warning` | Accent is the only brand colour. Never use colour alone to show status; add an icon or label. |
+| Status | `--gb-accent` `--gb-accent-fill` `--gb-success` `--gb-danger` `--gb-warning` | Accent is the only brand colour. Never use colour alone to show status; add an icon or label. `--gb-accent-fill` is the background for filled buttons and badges whose text is `--gb-on-accent`; use `--gb-accent` only for text, borders and focus. All text and status colours must reach WCAG AA 4.5:1 on their surface; `tests/design-system.test.ts` checks the token pairs. |
 | Type | `--gb-text-2xs` 11 · `-xs` 12 · `-sm` 13 · `-md` 14 (body) · `-lg` 16 | System sans, line-height 1.5. Section labels: 11px, 600, uppercase, 0.05em tracking. |
 | Space | `--gb-space-1..5` = 4 · 8 · 12 · 16 · 24 | 8px grid with a 4px half step. |
 | Radius | `--gb-radius-sm` 6 · `-md` 10 · `-lg` 16 · `-pill` 999 | Controls 8px, cards 10–12px, modals and composer 14–16px. |
