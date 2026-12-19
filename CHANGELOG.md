@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Step 3 · diff colours
+- Added `DiffText`: added, removed and hunk lines are tinted in the diff modal and the right panel preview; narrow panels scroll the diff sideways instead of breaking words. Plain commands are not tinted.
+
 ### Step 3 · right panel at narrow widths
 - When the right panel is 250px or narrower, only the active tab keeps its text; the other tabs stay available to screen readers and as tooltips, so labels no longer overlap.
 

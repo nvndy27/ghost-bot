@@ -40,6 +40,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Composer | `ChatComposer.tsx`, `.gb-composer` | Controls bottom-left, send bottom-right. Width `--gb-chat-width`. |
 | Avatar | `BotAvatar.tsx` | Idle, thinking, working, approval, sleeping, completed, error. |
 | Workspace state | `WorkspaceState.tsx`, `.gb-state` | Kinds: `no-project`, `loading`, `error`, `denied`, `empty`. One icon, a title, a short reason and at most one primary action (`workspaceStates.ts` picks the content). `compact` for sidebars and inspectors. Errors and denied use `role="alert"`, the rest `role="status"`. |
+| Diff text | `DiffText.tsx`, `.gb-diff` | Unified diff with tinted add, remove and hunk lines. The +/- marks stay visible so colour is not the only cue; plain commands are never tinted. Long lines scroll sideways. |
 | Section caption | `.gb-section-caption`, `.gb-section-label` | Small uppercase heading; keep on one line. |
 
 ## Open items

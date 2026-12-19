@@ -1,3 +1,4 @@
+import { DiffText } from './DiffText.tsx'
 import { useEffect, useState } from 'react'
 import type {
   PrivateTaskChatRecord,
@@ -208,7 +209,7 @@ export function RightPanel({
                       <span className="gb-badge">{selectedArtifact.decision}</span>
                     </div>
                     {selectedArtifact.diffText && (
-                      <pre className="gb-preview-code">{selectedArtifact.diffText}</pre>
+                      <DiffText text={selectedArtifact.diffText} className="gb-preview-code" />
                     )}
                     {onReviewDiff && selectedArtifact.diffText && (
                       <button

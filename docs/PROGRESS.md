@@ -650,3 +650,8 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
 - Added `denied` availability, `WorkspaceState` and `workspaceStates.ts`; migrated workspace CSS from `--wt-*` to `--gb-*`; extended `tests/design-system.test.ts` to all CSS.
 - Tests: `tests/workspace-states.test.ts` (4), a daemon test for EACCES in `tests/v22-project-registry.test.ts`, and 5 design-system tests.
 - Screenshots (browser with a stubbed bridge, dark and light, before and after): `design/reviews/workspace-states/`. They do not exercise the real daemon or the embedded terminal. The Start-shell state was not captured.
+
+## Step 3 · contrast, narrow right panel, diff colours (branches `ui/step3-contrast` -> `ui/step3-right-panel` -> `ui/step3-diff-colors`)
+- Inventory and before screenshots: `design/reviews/step3-before/` (INVENTORY.md). After screenshots with matching names: `design/reviews/step3-after/`.
+- Contrast: `--gb-accent-fill`, darker light accent and success, accent tint 12%; new AA test over the token pairs. Right panel: tab labels collapse to the active one at 250px or narrower. Diff: `DiffText` + `diffLines.ts` with 2 tests.
+- Screenshots are browser mock mode, not Electron. Zoom (Ctrl+= / Ctrl+-) and keyboard-only walkthrough were not done.
