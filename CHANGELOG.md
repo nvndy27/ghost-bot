@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Step 3 · small screens polish
+- Security settings show "Workspace registry unavailable." with the shared state component; team editor: name field aligned with other fields, calmer avatar group; team goal composer capped at 760px like chat; bot avatar colour swatches are 24px.
+
 ### Step 3 · accessibility
 - The icon-only button in the right panel (bot card) is now named "Configure bot". Composer selectors and the menu search show a focus ring; the composer frame highlights while its text box has keyboard focus.
 - Checked, no change needed: reduced motion already covers system and in-app settings; keyboard Tab order reaches every control in chat with a visible focus cue (51 controls, dark and light).

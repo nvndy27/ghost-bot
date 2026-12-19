@@ -466,7 +466,7 @@ export function TeamWorkspaceView({
       </div>
 
       <div className="gb-composer-wrap">
-        <div className="gb-composer">
+        <div className="gb-composer gb-composer--narrow">
           <textarea
             rows={2}
             value={goalInput}

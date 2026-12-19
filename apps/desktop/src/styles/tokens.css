@@ -2440,7 +2440,8 @@ select option {
 .gb-team-avatar-grid[data-count="3"] > :first-child { grid-row: span 2; }
 .gb-team-avatar-tile { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
 .gb-team-avatar-tile:nth-child(even) { background: var(--gb-surface); }
-.gb-team-avatar-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--gb-border); border-radius: 8px; }
+.gb-team-avatar-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--gb-border); border-radius: 8px; padding: 10px 12px 12px; }
+.gb-team-avatar-editor > legend { padding: 0 6px; font-size: var(--gb-text-xs); color: var(--gb-muted); }
 .gb-team-avatar-editor label { display: grid; gap: 4px; }
 .gb-team-editor-advanced > summary { padding: 8px 0; cursor: pointer; }
 .gb-team-header-label { min-width: 0; display: grid; gap: 2px; }
@@ -3819,3 +3820,6 @@ select.gb-select:not([multiple]) {
 .gb-composer:has(textarea:focus-visible) {
   border-color: var(--gb-accent);
 }
+
+.gb-composer.gb-composer--narrow { max-width: 760px; }
+.gb-search-input.gb-field-input { height: 34px; padding: 0 10px; font-size: var(--gb-text-sm); }

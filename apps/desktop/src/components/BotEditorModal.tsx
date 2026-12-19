@@ -508,7 +508,7 @@ export function BotEditorModal({
                   }}
                 >
                   {avatar.kind !== 'custom' ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       {AVATAR_COLOR_PALETTE.slice(0, 8).map((hex) => (
                         <button
                           key={hex}
@@ -517,8 +517,8 @@ export function BotEditorModal({
                           aria-pressed={presetAvatar.color.toLowerCase() === hex.toLowerCase()}
                           onClick={() => updatePreset({ color: hex })}
                           style={{
-                            width: '16px',
-                            height: '16px',
+                            width: '24px',
+                            height: '24px',
                             borderRadius: '50%',
                             padding: 0,
                             background: hex,

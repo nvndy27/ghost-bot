@@ -312,7 +312,7 @@ export function TeamEditorModal({
             <input
               type="text"
               data-autofocus
-              className="gb-search-input"
+              className="gb-search-input gb-field-input"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Research & Verification Squad"
