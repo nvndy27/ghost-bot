@@ -3739,3 +3739,70 @@ select option {
 .gb-diff-line[data-kind='del'] { background: color-mix(in srgb, var(--gb-danger) 16%, transparent); }
 .gb-diff-line[data-kind='hunk'] { color: var(--gb-muted); background: var(--gb-surface-hover); }
 .gb-diff-line[data-kind='meta'] { color: var(--gb-muted); }
+
+/* Native controls: one look for selects and checkboxes in dialogs, settings and forms.
+   Composer selectors and settings switches keep their own styles. */
+:is(.gb-modal, .gb-settings-content) select:not([multiple]),
+select.gb-select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  /* !important: many selects carry an inline `background` shorthand that would erase the arrow. */
+  padding-right: 28px !important;
+  background-color: var(--gb-surface);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--gb-muted) 50%),
+    linear-gradient(135deg, var(--gb-muted) 50%, transparent 50%) !important;
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50% !important;
+  background-size: 5px 5px !important;
+  background-repeat: no-repeat !important;
+  cursor: pointer;
+}
+
+:is(.gb-modal, .gb-settings-content) select:not([multiple]):hover:not(:disabled) {
+  background-color: var(--gb-surface-hover);
+}
+
+:is(.gb-modal, .gb-settings-content) select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--gb-muted);
+  border-radius: 4px;
+  background: var(--gb-surface);
+  cursor: pointer;
+}
+
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *)::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--gb-on-accent);
+  border-bottom: 2px solid var(--gb-on-accent);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform var(--gb-duration, 0.12s) var(--gb-ease, ease);
+}
+
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):checked {
+  background: var(--gb-accent-fill);
+  border-color: var(--gb-accent-fill);
+}
+
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
