@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Step 3 · right panel at narrow widths
+- When the right panel is 250px or narrower, only the active tab keeps its text; the other tabs stay available to screen readers and as tooltips, so labels no longer overlap.
+
 ### Step 3 · contrast
 - Filled buttons and badges use `--gb-accent-fill` so white text reaches 4.5:1 in dark mode; light accent and success darkened and the accent tint reduced to 12% so selected rows and success text pass WCAG AA. Added a contrast test over the token pairs.
 

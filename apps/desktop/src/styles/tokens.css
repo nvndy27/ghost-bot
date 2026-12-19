@@ -3494,6 +3494,18 @@ select option {
   }
 }
 
+/* Narrow panel: only the active tab keeps its text; the others stay available to assistive tech and as tooltips. */
+@container gb-right-panel (max-width: 250px) {
+  .gb-context-tab:not(.active) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @container gb-right-panel (max-width: 290px) {
   .gb-right-panel-topbar {
     padding: 0 6px 0 8px;
