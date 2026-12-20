@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
+import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
 
 type GitResult = Awaited<ReturnType<GhostBotBridge['inspectProjectGit']>>
@@ -107,11 +108,11 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       }}><RefreshCw size={14} aria-hidden="true" /></button>
     </div>
 
-    {!listing && <p role="status">Inspecting selected worktree…</p>}
-    {listing?.kind === 'unavailable' && (mode === 'history' || writeState?.kind === 'unavailable') && <p role="status">{listing.reason === 'snapshot-budget'
+    {!listing && <WorkspaceState kind="loading" compact title="Inspecting selected worktree…" />}
+    {listing?.kind === 'unavailable' && (mode === 'history' || writeState?.kind === 'unavailable') && <WorkspaceState kind="empty" compact title={listing.reason === 'snapshot-budget'
       ? mode === 'changes' ? 'Working changes exceed the safe inspection limit. Try Commit history instead.'
         : 'Repository history exceeds the safe inspection limit.'
-      : 'Git inspection is unavailable for this worktree.'}</p>}
+      : 'Git inspection is unavailable for this worktree.'} />}
     {mode === 'changes' && branch !== undefined && <p className="wt-git-branch" title={branch ?? undefined}>
       <GitBranch size={14} aria-hidden="true" /><span>{branch ?? 'Detached HEAD'}</span>
     </p>}
@@ -134,7 +135,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         {!listing.comparison && listing.branch && <span>No matching cached origin branch.</span>}
       </div>
       {listing.commits.length === 0
-        ? <p>No commits yet on this branch.</p>
+        ? <WorkspaceState kind="empty" compact title="No commits yet on this branch." />
         : <ul className="wt-git-history">{listing.commits.map(commit => (
           <li key={commit.id}>
             <button type="button" aria-pressed={selectedCommit === commit.id} onClick={() => {
@@ -162,7 +163,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       </section>}
     </>}
     {mode === 'changes' && <div className="wt-git-write">
-      {!writeState && bridge.inspectProjectGitWrite && listingReady && <p role="status">Checking available Git actions…</p>}
+      {!writeState && bridge.inspectProjectGitWrite && listingReady && <WorkspaceState kind="loading" compact title="Checking available Git actions…" />}
       {writeState?.kind === 'unavailable' && <p>Git actions are unavailable for this checkout. You can still inspect it here.</p>}
       {writeState?.kind === 'ready' && !writeState.branch && <p>Switch to a branch before editing Git state.</p>}
       {writeState?.kind === 'ready' && writeState.branch && <>

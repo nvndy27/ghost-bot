@@ -38,11 +38,9 @@ try {
 
   const stagedApp = join(stageDir, 'opt', 'GhostBotV02Development')
   await cp(unpackedDir, stagedApp, { recursive: true })
-  if (artifactDirectory !== 'v02-development') {
-    // Packaged resources become root-owned. The local build umask must not restrict traversal.
-    for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
-      await chmod(directory, 0o755)
-    }
+  // Packaged resources become root-owned. The local build umask must not restrict traversal.
+  for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
+    await chmod(directory, 0o755)
   }
   await cp(
     iconPath,

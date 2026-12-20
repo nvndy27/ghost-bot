@@ -1,7 +1,7 @@
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { AlertCircle, ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -22,6 +22,8 @@ import claude from './runtime/claude.svg'
 import opencode from './runtime/opencode.svg'
 import gemini from './runtime/gemini.svg'
 import kimi from './runtime/kimi.svg'
+import { WorkspaceState } from '../components/WorkspaceState.tsx'
+import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
@@ -42,7 +44,7 @@ const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
 }
 const directoryLabel = {
-  available: 'Connected', changed: 'Folder identity changed', missing: 'Folder not found', unavailable: 'Folder unavailable',
+  available: 'Connected', changed: 'Folder identity changed', missing: 'Folder not found', denied: 'Permission denied', unavailable: 'Folder unavailable',
 } as const
 const workspaceSelection = 'ghost-workspace-selection-v1'
 
@@ -56,7 +58,7 @@ function store(key: string, value: string, fixture = true) {
 export function PixelGhost() {
   return <svg viewBox="0 0 120 120" className="wt-pixel" aria-hidden="true">
     <path fill="currentColor" d="M24 13H34V31H46V25H74V31H86V13H96V20H103V38H96V53H101V85H90V101H75V94H66V108H54V94H45V101H30V85H19V53H24V38H17V20H24Z" />
-    <path fill="var(--wt-side)" d="M39 46H81V51H85V71H81V76H39V71H35V51H39Z" />
+    <path fill="var(--gb-sidebar)" d="M39 46H81V51H85V71H81V76H39V71H35V51H39Z" />
     <path fill="none" stroke="currentColor" strokeWidth="5" d="M43 53L53 61L43 69" />
     <rect fill="currentColor" x="63" y="66" width="15" height="5" />
   </svg>
@@ -491,21 +493,22 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (result === 'started') announce('Opening the disposable terminal preview…')
     if (result === 'already-open') announce('The disposable terminal preview is already open.')
   })
-  const registerTitle = windowsOfflinePreview ? 'Windows offline preview' : registryError ? 'Project registry unavailable' : projects ? 'Open a local project' : 'Loading local projects…'
-  const registerDescription = windowsOfflinePreview ? 'Project folders, Git inspection and terminal shells are unavailable. Use the Browser tab to preview a page.' : registryError ? 'Retry loading your registered folders.' : projects
-    ? 'Register a folder to browse its worktrees, inspect Git history, and use local shells.'
-    : 'Checking your local project registry.'
-  const terminalTitle = !project ? registerTitle
-    : !available ? directoryLabel[project.availability]
-    : terminal ? 'No open terminals'
-    : 'External terminal only'
-  const terminalDescription = !project ? registerDescription
-    : project.availability === 'changed' ? 'Ghost Terminal can no longer verify this directory. Reconnect the same folder to refresh Git and reset its shell trust.'
-    : !available ? 'Check that the folder still exists and is accessible. Register the new location if it was moved.'
-    : terminal && !target ? 'The worktree is not ready for an embedded shell. You can still inspect the project overview.'
-    : terminal && !trusted ? 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.'
-    : terminal ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
-    : 'Embedded shells aren’t enabled for this checkout.'
+  const surfaceState = terminalSurfaceState({
+    windowsOfflinePreview, registryError, projectsLoaded: Boolean(projects), availability: project?.availability,
+    hasTerminal: Boolean(terminal), hasTarget: Boolean(target), trusted, canRepair, canOpenSystemTerminal })
+  const stateAction = (id: WorkspaceActionId | undefined, retry: () => void) => {
+    switch (id) {
+      case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
+      case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
+      case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
+      case 'start-shell': return <button className="gb-btn gb-btn-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
+      case 'external-terminal': return <button className="gb-btn gb-btn-outline" disabled={busy} onClick={openSystemTerminal}>
+        <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button>
+      default: return undefined
+    }
+  }
+  const reloadProjects = () => window.dispatchEvent(new Event(projectsChanged))
+  const listState = projectListState({ projectsLoaded: Boolean(projects), count: projects?.length ?? 0, registryError, windowsOfflinePreview })
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong>{!windowsOfflinePreview && <button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy} onClick={registerProject}>
@@ -544,8 +547,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             {active && expanded && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
           </div>
         })}
-        {!projects && <p>{registryError ? 'Registry unavailable.' : 'Loading projects…'}</p>}
-        {projects?.length === 0 && <p>{windowsOfflinePreview ? 'Project folders unavailable in this preview.' : 'No projects registered.'}</p>}
+        {listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
+          action={stateAction(listState.action, reloadProjects)} />}
         {Boolean(projects?.length) && !visibleProjects?.length && <p>No matching projects.</p>}
       </div>
       {window.ghostActivityDemo && <Suspense fallback={null}>
@@ -627,23 +630,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </nav>
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
           <div className="wt-viewport" ref={area}>
-          {!tree && <div className="wt-empty">
-            <div className="wt-empty-card" data-embedded-unavailable={Boolean(project && available && !terminal)}>
-              <div className="wt-empty-icon" data-warning={Boolean(project && !available)}>
-                {project && !available ? <AlertCircle size={25} aria-hidden="true" /> : <TerminalSquare size={25} aria-hidden="true" />}
-              </div>
-              <h2>{terminalTitle}</h2>
-              <p>{terminalDescription}</p>
-              <div className="wt-empty-actions">
-                {windowsOfflinePreview ? null : !project && registryError
-                  ? <button className="wt-action wt-action-primary" disabled={busy} onClick={() => window.dispatchEvent(new Event(projectsChanged))}>Retry loading projects</button>
-                  : canRepair ? <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
-                  : !project || !available ? <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}>Register a folder</button>
-                  : terminal && target ? <button className="wt-action wt-action-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
-                  : canOpenSystemTerminal ? <button className="wt-action" disabled={busy} onClick={openSystemTerminal}><ArrowUpRight size={15} aria-hidden="true" /> Open external terminal</button> : null}
-              </div>
-              {!terminal && canOpenSystemTerminal && <small>Files and Git stay in this workspace.</small>}
-            </div>
+          {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
+            <WorkspaceState kind={surfaceState.kind} title={surfaceState.title} description={surfaceState.description}
+              action={stateAction(surfaceState.action, reloadProjects)}
+              note={!terminal && canOpenSystemTerminal ? 'Files and Git stay in this workspace.' : undefined} />
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
@@ -739,10 +729,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy} />
-            : <p role="status">{project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
-              : projectInventory?.kind === 'non-git' ? 'This folder is not a Git worktree.'
-              : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
-              : 'Select an available Git worktree.'}</p>
+            : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
+                title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
+                  : project?.availability === 'denied' ? 'Permission denied'
+                  : projectInventory?.kind === 'non-git' ? 'This folder is not a Git worktree.'
+                  : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
+                  : 'Select an available Git worktree.'}
+                action={project?.availability === 'changed' && canRepair ? stateAction('reconnect', reloadProjects) : undefined} />
           )}
           {visible && inspectorOpen && inspectorTab === 'Output' && (
             linkedBot ? (

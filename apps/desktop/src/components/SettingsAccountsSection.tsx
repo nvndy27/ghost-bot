@@ -569,6 +569,9 @@ export function SettingsAccountsSection({
 
           <div>
             <div className="gb-section-caption">API keys &amp; local providers</div>
+            {!apiKeyProviders.some((item) => item.status) && (
+              <p className="gb-muted gb-provider-note">Provider status is unavailable until the daemon connects.</p>
+            )}
             <div className="gb-provider-list">
               {apiKeyProviders.map((item) => {
                 if (!item.status) return null

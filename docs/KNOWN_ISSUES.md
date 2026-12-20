@@ -9,6 +9,9 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 - **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
 - **Blocked — live Windows qualification.** Hosted Windows CI can prove install and offline Mock startup, not subscription inference, Windows 11 hardware compatibility or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
 
+## Windows Codex pilot (#122)
+
+The installed Windows offline preview still cannot sign in or generate live responses. The account-only preflight is not an application release or proof of login persistence. No shell or provider scope was opened.
 
 The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
 
@@ -120,7 +123,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **Provider permissions:** Antigravity now offers Linux Workspace Auto for file edits after explicit per-bot consent. A user-initiated live edit is still pending. Shell, web tools, MCP, Ask Approval and Full Access remain blocked. The API adapters do not gain tool mediation by switching models.
 
-- **#68 · Ghost Terminal Git publishing:** Worktree history, commit details and cached origin comparison are read-only. No fetch, stage, commit, push, remote credential handling or GitHub PR creation is available from the Terminal UI. Retain the existing mutation gates until the separate acceptance steps in the roadmap pass.
+- **#68 · Ghost Terminal Git publishing:** History, commit details and a cached origin comparison are read-only. Stage, unstage, commit and a guarded push exist behind native confirmation (remote, branch, current remote commit and the commits to publish are shown). Push never forces, merges or pushes tags, refuses the default branch, and needs a disposable-remote check before any real GitHub use. Fetch, pull and GitHub PR creation are not available.
 
 - **#72 · Native Ghost Terminal daily-profile candidate is not yet accepted.** Developer builds, extracted RPMs, and AppImages must not expose the project-shell bridge. Only the approved system RPM can open the isolated native review profile. Normal startup also requires separate daily-profile approval and has not passed installed acceptance. Its tested Bash/Fish admission and fixture split/cleanup do not replace independent package qualification, physical input, or normal profile acceptance. R6-16/R6-26 and public v0.2 remain gated.
 
@@ -137,3 +140,9 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#91:** YouTube homepage and Google search navigation are verified. Video playback and site sign-in are not part of the checked scope; Chromium and the browser isolation policy remain unchanged.
 
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
+
+## Design system gaps
+- Raw px sizes, radii and black `rgba` shadows remain in older `tokens.css` rules; only hex colours are enforced.
+- Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
+
+- **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -81,6 +81,16 @@ test('registry deduplicates canonical roots, preserves selection and rename, and
   f.registry.remove(projectId)
   assert.deepEqual(await f.registry.list(), { selectedProjectId: null, projects: [] })
   assert.equal((await lstat(f.path)).isDirectory(), true)
+})
+
+test('a registered folder that loses read permission is reported as denied, not missing', { skip: process.getuid?.() === 0 }, async t => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  t.after(() => chmod(f.path, 0o700).catch(() => undefined))
+  await chmod(f.path, 0o000)
+  const entry = (await f.registry.list()).projects.find(item => item.projectId === projectId)
+  assert.equal(entry?.availability, 'denied')
+  assert.equal(entry?.trust, 'unavailable')
 })
 
 test('unregistering a missing checkout retires outstanding launch authorities and does not touch the filesystem', async t => {

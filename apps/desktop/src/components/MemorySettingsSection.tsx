@@ -409,7 +409,7 @@ export function MemorySettingsSection({
         </div>
 
         {error && (
-          <div role="alert" style={{ color: 'var(--gb-danger, #dc2626)', fontSize: '12px' }}>
+          <div role="alert" style={{ color: 'var(--gb-danger)', fontSize: '12px' }}>
             {error}
           </div>
         )}
