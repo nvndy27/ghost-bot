@@ -156,13 +156,6 @@ export function WorkspaceGitChanges({ botId }: { botId: string | null }) {
         <Square size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
       </IconButton>}
     </div>
-    {botId && <div className="gb-git-mutations" role="group" aria-label="Git mutation controls"
-      aria-describedby="gb-git-mutation-gate">
-      <button type="button" className="gb-workspace-icon-btn" disabled>Stage selected files</button>
-      <button type="button" className="gb-workspace-icon-btn" disabled>Unstage selected files</button>
-      <button type="button" className="gb-workspace-icon-btn" disabled>Revert file</button>
-      <p className="gb-muted" id="gb-git-mutation-gate">Git writes are unavailable until the index and working tree can be protected during updates.</p>
-    </div>}
     {message && <p role="status">{message}</p>}
     {needsGrant && <button type="button" className="gb-workspace-icon-btn"
       disabled={busy} onClick={() => void authorize()}>Allow read access</button>}
