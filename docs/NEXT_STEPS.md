@@ -16,6 +16,8 @@ Obtain independent review for the exact Fedora RPM, then run the [installed veri
 
 ## Windows real-account pilot (#122)
 
+Follow the [pilot runbook](WINDOWS_CODEX_PILOT.md); it lists which gates are offline-verified and which need a Windows machine and a live account.
+
 Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.
 
 ## Issue #96 — Windows offline preview
