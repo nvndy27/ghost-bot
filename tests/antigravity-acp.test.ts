@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { AntigravityAcpAdapter, inspectAntigravitySession } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
+import { AntigravityAcpAdapter, inspectAntigravitySession, supportedAntigravityVersion } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
@@ -20,10 +20,18 @@ test('Only allowlisted personal tier and provider-discovered Gemini model qualif
     ],
   }
   assert.equal(inspectAntigravitySession(session).tier, 'Google AI Pro')
+  const withTier = (id: string) => inspectAntigravitySession({ ...session, _meta: { antigravity: { tier: { id } } } })
+  assert.equal(withTier('g1-plus-tier').tier, 'Google AI Plus')
+  for (const id of ['free-tier', 'standard-tier', 'g1-enterprise-tier']) assert.throws(() => withTier(id), /personal Google/)
   assert.deepEqual(inspectAntigravitySession(session).model, {
     id: 'gemini-4-test', label: 'Gemini Fixture', efforts: ['low', 'high'], defaultEffort: 'high',
   })
   assert.throws(() => inspectAntigravitySession({ ...session, configOptions: [] }), /Gemini/)
+})
+
+test('Antigravity CLI versions from 1.5.23 within 1.x are accepted', () => {
+  for (const version of ['1.5.23\n', '1.5.27', '1.6.1', '1.10.0']) assert.equal(supportedAntigravityVersion(version), true, version)
+  for (const version of ['1.5.22', '1.4.99', '2.0.0', '0.9.9', '1.6', '1.6.1-beta', '']) assert.equal(supportedAntigravityVersion(version), false, version)
 })
 
 test('Antigravity authorization is opt-in and read-only', () => {
@@ -43,7 +51,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const assert = require('node:assert/strict')
 const args = process.argv.slice(2)
-if (args[0] === '--version') { console.log('1.5.23'); process.exit(0) }
+if (args[0] === '--version') { console.log('1.6.1'); process.exit(0) }
 const settings = JSON.parse(readFileSync(join(args[args.indexOf('--gemini-dir')+1], 'antigravity-cli/settings.json')))
 assert.equal(settings.useG1Credits, false)
 assert.equal(settings.toolPermission, 'strict')
