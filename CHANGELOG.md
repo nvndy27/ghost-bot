@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Version 0.2.0 candidate
+- The desktop app version is `0.2.0` and the normal RPM is `0.2.0-1`, so `dnf` upgrades an installed `0.2.0-0.1` development build. Review and fixture RPMs keep their lower `0.x` release numbers. Nothing is tagged or published yet.
+
 ### #3 · RPM declares the Git and optional-feature programs
 - `Requires: git-core, util-linux`: the sandboxed Git code runs `/usr/bin/git`, `git-upload-pack`, `git-receive-pack`, `git-remote-https` (all in `git-core`) and `/usr/bin/prlimit` (`util-linux`).
 - `Recommends: poppler-utils, gh, libsecret, xdg-dbus-proxy` for PDF preview, Git push sign-in, the Secret Service credential store and the Antigravity sandbox. Without one, that feature reports itself unavailable and stays closed; nothing was loosened.
