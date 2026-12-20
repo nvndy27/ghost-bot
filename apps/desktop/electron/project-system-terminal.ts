@@ -1,21 +1,20 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { accessSync, constants, lstatSync } from 'node:fs'
+import { constants } from 'node:fs'
 import { open, readFile, readlink, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { SystemTerminalDirectory } from '@ghost-bot/shared-types/project-registry'
+import { chooseSystemTerminal, terminalExecutable, type SystemTerminal } from './system-terminal-choice.js'
 
-const PTYXIS = '/usr/bin/ptyxis'
 const sessions = new Map<ChildProcess, FileHandle>()
 const maxSessions = 12
 
+/** The terminal the user's xdg-terminals.list selects among the reviewed ones, or null when none is usable. */
+export function selectSystemTerminal(): SystemTerminal | null {
+  return process.platform === 'linux' ? chooseSystemTerminal() : null
+}
+
 export function systemTerminalInstalled() {
-  if (process.platform !== 'linux') return false
-  try {
-    const st = lstatSync(PTYXIS)
-    if (!st.isFile() || st.uid !== 0 || (st.mode & 0o6022) !== 0) return false
-    accessSync(PTYXIS, constants.X_OK)
-    return true
-  } catch { return false }
+  return selectSystemTerminal() !== null
 }
 
 const desktopKeys = ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
@@ -41,15 +40,18 @@ export async function pinSystemTerminalDirectory(directory: SystemTerminalDirect
 }
 
 /** Launch the OS terminal for the human. No shell command, arguments or cwd come directly from the renderer. */
-export async function openProjectSystemTerminal(directory: SystemTerminalDirectory, guard: () => void) {
-  if (!systemTerminalInstalled()) throw new Error('Ptyxis system terminal is not available on this Linux desktop.')
+export async function openProjectSystemTerminal(directory: SystemTerminalDirectory, guard: () => void, terminal: SystemTerminal) {
+  // `terminal` is the one the user just confirmed by name; re-check it instead of choosing again.
+  if (process.platform !== 'linux' || !terminalExecutable(terminal.path)) {
+    throw new Error(`${terminal.name} system terminal is not available on this Linux desktop.`)
+  }
   if (sessions.size >= maxSessions) throw new Error('Close a system terminal window before opening another.')
   const { handle, fdPath } = await pinSystemTerminalDirectory(directory)
   try {
     guard()
     const env: NodeJS.ProcessEnv = { HOME: homedir(), PATH: `${homedir()}/.local/bin:/usr/local/bin:/usr/bin:/bin` }
     for (const key of desktopKeys) if (process.env[key]) env[key] = process.env[key]
-    const child = spawn(PTYXIS, ['--standalone', '--new-window', '--working-directory', fdPath], {
+    const child = spawn(terminal.path, [...terminal.args(fdPath)], {
       cwd: fdPath, env, shell: false, stdio: 'ignore', detached: true,
     })
     sessions.set(child, handle)
@@ -61,7 +63,7 @@ export async function openProjectSystemTerminal(directory: SystemTerminalDirecto
     await new Promise<void>((resolve, reject) => {
       child.once('error', () => {
         cleanup()
-        reject(new Error('Could not start Ptyxis.'))
+        reject(new Error(`Could not start ${terminal.name}.`))
       })
       child.once('spawn', resolve)
     })

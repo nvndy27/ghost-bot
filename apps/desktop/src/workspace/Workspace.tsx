@@ -342,7 +342,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const message = error instanceof Error ? error.message : ''
       if (message.includes('Select the original folder')) setMessage('Select the original folder to reconnect. If it moved, register the new folder.')
       else if (message.includes('directory changed') || message.includes('is no longer current')) setMessage('The project folder changed. Reconnect it before opening a terminal.')
-      else if (message.includes('Ptyxis')) setMessage('Could not start Ptyxis. Check that the system terminal is installed and available.')
+      else if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) setMessage(`Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`)
+      else if (message.includes('system terminal is not available')) setMessage('The system terminal is not available. Install Ptyxis, Ghostty or kitty.')
       else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
       else setMessage('Workspace action could not be completed. Check availability and trust.')
       window.dispatchEvent(new Event(projectsChanged))

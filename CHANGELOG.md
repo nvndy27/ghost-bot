@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### #104 · external terminal follows the desktop default
+- "Open external terminal" now starts the first usable terminal from the user's `xdg-terminals.list` (xdg-terminal-exec lookup order) among a fixed reviewed list: Ptyxis, Ghostty, kitty. Otherwise it uses Ptyxis, then the next reviewed one. Only the desktop-entry ID is read; no `Exec` line is run and the renderer cannot choose a terminal or arguments.
+- The confirmation dialog and error messages name the terminal that will open. All earlier guards are unchanged (root-owned binary, fd-pinned directory, filtered environment, no shell, native confirmation, 12 windows).
+
 ### #151 · workspace tab controls
 - Restored the icon-button (hover, focus, pressed, disabled) and placeholder-card styles used by the Browser, Output and Git workspace tabs by moving them into the loaded stylesheet with `--gb-*` tokens. Deleted `workspace-shell.css`, which no file imported; its other rules were unused.
 
