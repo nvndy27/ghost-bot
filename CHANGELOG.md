@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #104 · external terminal follows the desktop default
+- "Open external terminal" now starts the first usable terminal from the user's `xdg-terminals.list` (xdg-terminal-exec lookup order) among a fixed reviewed list: Ptyxis, Ghostty, kitty. Otherwise it uses Ptyxis, then the next reviewed one. Only the desktop-entry ID is read; no `Exec` line is run and the renderer cannot choose a terminal or arguments.
+- The confirmation dialog and error messages name the terminal that will open. All earlier guards are unchanged (root-owned binary, fd-pinned directory, filtered environment, no shell, native confirmation, 12 windows).
 ### Fix #148 · chat draft lost while the session loads
 - Text typed before a bot's first session id arrived was stored under the bot key and disappeared when the key switched to the session. It now moves to the session draft (never overwriting an existing one). Added `chatDrafts.ts` with unit tests.
 
