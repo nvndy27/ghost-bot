@@ -141,6 +141,7 @@ export function RightPanel({
               type="button"
               role="tab"
               aria-selected={section === id}
+              title={label}
               className={`gb-context-tab${section === id ? ' active' : ''}`}
               onClick={() => setSection(id)}
             >
