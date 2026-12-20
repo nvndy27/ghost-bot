@@ -6,6 +6,18 @@
 
 <p align="center">A local-first desktop workspace for AI conversations and project work.</p>
 
+<p align="center">
+  <a href="LICENSE-MIT"><img src="docs/badges/mit.svg" alt="License: MIT" height="28" /></a>
+  <a href="LICENSE"><img src="docs/badges/apache.svg" alt="License: Apache 2.0" height="28" /></a>
+  <a href="#linux"><img src="docs/badges/linux.svg" alt="Platform: Linux" height="28" /></a>
+  <img src="docs/badges/electron.svg" alt="Electron: 45" height="28" />
+  <br />
+  <img src="docs/badges/typescript.svg" alt="TypeScript: Strict" height="28" />
+  <img src="docs/badges/node.svg" alt="Node.js: 24+" height="28" />
+  <a href="docs/ARCHITECTURE.md"><img src="docs/badges/architecture.svg" alt="Architecture: Local-first" height="28" /></a>
+  <a href="docs/PROGRESS.md"><img src="docs/badges/status.svg" alt="Status: In development" height="28" /></a>
+</p>
+
 **v0.2 is a development build on `main`, not a public release.** There is no stable installer on [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases) yet.
 
 **Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)

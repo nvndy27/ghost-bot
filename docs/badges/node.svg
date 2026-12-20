@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="28" viewBox="0 0 116 28" role="img" aria-label="Node.js: 24+">
+  <title>Node.js: 24+</title>
+  <rect width="70" height="28" fill="#555"/>
+  <rect x="70" width="46" height="28" fill="#3c763d"/>
+  <g fill="#fff" font-family="Verdana,DejaVu Sans,Arial,sans-serif" font-size="10">
+    <text x="10" y="17.5" textLength="50">NODE.JS</text>
+    <text x="80" y="17.5" textLength="26" font-weight="bold">24+</text>
+  </g>
+</svg>
