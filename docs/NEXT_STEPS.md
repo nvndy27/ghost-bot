@@ -2,18 +2,18 @@
 
 ## v0.2 completion plan: Ghost Terminal and Ghost Chat (2026-12-20)
 
-Baseline: `cec8060` on `main`. The v0.2 code is merged; the candidate is versioned `0.2.0`, but it is not tagged or published until the release gates in [V02_RELEASE_PREFLIGHT](V02_RELEASE_PREFLIGHT.md) pass. Each item is its own issue, branch and PR.
+Baseline: `cec8060` on `main`. The v0.2 code is merged; v0.2.0 is published as a pre-release under the decision in [V02_RELEASE_PREFLIGHT](V02_RELEASE_PREFLIGHT.md). Each item is its own issue, branch and PR.
 
 | Order | Area | Work | Done when | Needs the maintainer |
 |---|---|---|---|---|
-| 1 | Terminal | Restore icon-button and placeholder styles: live Files, Editor, Browser and Git views use classes from `workspace-shell.css`, which nothing imports. Move the used rules to a loaded stylesheet on `--gb-*` tokens and delete the rest. | Before/after screenshots in dark and light; no unused stylesheet. | Visual review |
-| 2 | Terminal | #74: finish project identity recovery with fresh consent and check every launch state. | Recovery E2E passes on disposable worktrees. | No |
-| 3 | Terminal | #104: use the desktop's default terminal, not only Ptyxis. | Correct working directory and separate window verified for each supported terminal. | No |
-| 4 | Both | Pass project/worktree/session identity from "Open Ghost Terminal" and link back to the originating chat. No transcript, command or credential crosses. | E2E opens the matching project and returns to the same chat. | No |
-| 5 | Chat | #66: one live model edit through Antigravity, then check cancel and restart. | Evidence in PROVIDER_MATRIX. | Uses account quota |
+| 1 | Terminal | Done (#152). Restore icon-button and placeholder styles: live Files, Editor, Browser and Git views use classes from `workspace-shell.css`, which nothing imports. Move the used rules to a loaded stylesheet on `--gb-*` tokens and delete the rest. | Before/after screenshots in dark and light; no unused stylesheet. | Visual review |
+| 2 | Terminal | Done (#153). #74: finish project identity recovery with fresh consent and check every launch state. | Recovery E2E passes on disposable worktrees. | No |
+| 3 | Terminal | Done (#154). #104: use the desktop's default terminal, not only Ptyxis. | Correct working directory and separate window verified for each supported terminal. | No |
+| 4 | Both | Done (#156). Pass project/worktree/session identity from "Open Ghost Terminal" and link back to the originating chat. No transcript, command or credential crosses. | E2E opens the matching project and returns to the same chat. | No |
+| 5 | Chat | After v0.2.0; the adapter accepts only CLI 1.5.23 and a Pro or Ultra plan, so it needs requalifying first. #66: one live model edit through Antigravity, then check cancel and restart. | Evidence in PROVIDER_MATRIX. | Uses account quota |
 | 6 | Terminal | Done 2026-12-21. #68: one real authenticated GitHub push to a disposable repository. | Remote ref matches the confirmed SHA. | Approve the push |
-| 7 | Release | #3: declare `bubblewrap` and Node.js in the RPM and verify the installed package. | Installed RPM smoke test passes. | Administrator install |
-| 8 | Terminal | #72 and #100: approve the exact RPM, then type in embedded Bash/Fish in a real registered project. | Physical checks recorded against the release SHA. | Administrator and keyboard |
+| 7 | Release | RPM dependencies declared (#160, #161). #3: declare `bubblewrap` and Node.js in the RPM and verify the installed package. | Installed RPM smoke test passes. | Administrator install |
+| 8 | Terminal | After v0.2.0; embedded shells for real projects stay locked. #72 and #100: approve the exact RPM, then type in embedded Bash/Fish in a real registered project. | Physical checks recorded against the release SHA. | Administrator and keyboard |
 | 9 | Release | Set the version to `0.2.0`, date the changelog, tag and publish checksums. | Items 1, 2, 7 and 8 done and CI green on the tagged SHA. | Approve the release |
 
 Later, not v0.2 blockers: Codex MCP mediation (#2), live Teams and other gated providers (#4), Windows (#96, #122), and the remaining ROADMAP cleanup (#69).
