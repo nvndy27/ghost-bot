@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #122 · Windows Codex pilot (docs and guards only)
+- Added the pilot runbook and a source-level test that fails if the Windows provider, shell, project or non-mock runtime gates are opened. No Windows capability was enabled.
+
 ### #68 · Git publishing
 - The native push confirmation now lists how many commits will be published and the subjects of up to five. The Git tab uses the shared state component for loading, unavailable and empty states. A test asserts the Git write schema cannot express a force push or refspec. Known-issues text corrected.
 
