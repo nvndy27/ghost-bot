@@ -17,6 +17,7 @@ test('every workspace state has a clear message and at most one next step', () =
     ['changed, repairable', { availability: 'changed', canRepair: true }, 'error', 'reconnect'],
     ['changed, not repairable', { availability: 'changed' }, 'error', 'register'],
     ['ready', { availability: 'available' }, 'empty', 'start-shell'],
+    ['official CLIs installed', { availability: 'available', hasTerminal: false, canOpenSystemTerminal: true, hasAgents: true }, 'empty', 'external-terminal'],
     ['no embedded terminal, system terminal ok', { availability: 'available', hasTerminal: false, canOpenSystemTerminal: true }, 'empty', 'external-terminal'],
     ['no embedded terminal, nothing else', { availability: 'available', hasTerminal: false }, 'empty', undefined],
     ['worktree not ready', { availability: 'available', hasTarget: false }, 'empty', undefined],

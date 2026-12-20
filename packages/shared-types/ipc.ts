@@ -5,7 +5,7 @@ import {
 export * from '@ghost-bot/shared-types/workspace-discovery'
 import { z } from 'zod'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
-import type { ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
+import { AgentCli, type ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/workspace-browser'
 import type {
   WorkspaceOutputCancelInput,
@@ -230,6 +230,7 @@ export const AppInfoResponseSchema = z.object({
   projectRegistryAvailable: z.boolean().optional(),
   windowsOfflinePreview: z.boolean().optional(),
   systemTerminalAvailable: z.boolean().optional(),
+  agentClis: z.array(AgentCli).optional(),
   sandboxed: z.boolean(),
 })
 

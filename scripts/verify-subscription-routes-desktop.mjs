@@ -24,8 +24,10 @@ try {
   await settings.getByRole('tab', { name: 'Accounts', exact: true }).click({ timeout: 10_000 })
   const claude = settings.getByTestId('claude-code-subscription-card')
   await claude.getByRole('button', { name: /Claude subscription/ }).click()
-  await claude.getByRole('button', { name: 'Preview Claude Code demo' }).click()
-  await claude.getByText('Simulated Claude Code response:', { exact: true }).waitFor()
+  await claude.getByText('In Ghost Terminal', { exact: true }).waitFor()
+  await claude.getByText(/Ghost Bot does not read your Claude login/).waitFor()
+  await claude.getByText('Official CLI setup', { exact: true }).click()
+  await claude.getByText('claude auth login --claudeai', { exact: true }).waitFor()
   assert.equal(await claude.locator('input').count(), 0)
 
   const google = settings.getByTestId('google-antigravity-subscription-card')

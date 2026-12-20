@@ -22,6 +22,7 @@ export interface TerminalSurfaceInput {
   trusted: boolean
   canRepair: boolean
   canOpenSystemTerminal: boolean
+  hasAgents?: boolean
 }
 
 export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpec {
@@ -45,6 +46,8 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
       description: 'Check that the folder is mounted and accessible, then try again.', action: 'retry' }
     default: break
   }
+  if (!i.hasTerminal && i.canOpenSystemTerminal && i.hasAgents) return { kind: 'empty', title: 'Start working in this project',
+    description: 'Each tool opens in its own terminal window and uses your own account.', action: 'external-terminal' }
   if (!i.hasTerminal) return { kind: 'empty', title: 'External terminal only',
     description: 'Embedded shells aren’t enabled for this checkout.', action: i.canOpenSystemTerminal ? 'external-terminal' : undefined }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',

@@ -3,7 +3,7 @@ import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
-import type { ProjectEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
@@ -123,6 +123,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
   const [systemTerminalAvailable, setSystemTerminalAvailable] = useState(false)
+  const [agentClis, setAgentClis] = useState<AgentCli[]>([])
   useEffect(() => {
     if (fixture) return
     let active = true
@@ -130,6 +131,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (!active) return
       setTerminalPreviewAvailable(info.terminalPreviewAvailable === true)
       setSystemTerminalAvailable(info.systemTerminalAvailable === true)
+      setAgentClis(info.agentClis ?? [])
     }).catch(() => {})
     return () => { active = false }
   }, [bridge, fixture])
@@ -489,6 +491,18 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       announce(opened ? 'Opening System Terminal…' : 'System Terminal was not opened.')
     })
   }
+  const openAgent = (agent: AgentCli) => {
+    if (!project || !canOpenSystemTerminal) return
+    void run(async () => {
+      const opened = await bridge.openProjectSystemTerminal?.(project.projectId, agent)
+      announce(opened ? `Opening ${AGENT_CLI_LABELS[agent]}…` : `${AGENT_CLI_LABELS[agent]} was not opened.`)
+    })
+  }
+  const agentButtons = canOpenSystemTerminal && agentClis.length > 0
+    ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
+      {agentClis.map(agent => <button key={agent} className="gb-btn gb-btn-outline" disabled={busy} onClick={() => openAgent(agent)}>
+        <ArrowUpRight size={15} aria-hidden="true" /> {AGENT_CLI_LABELS[agent]}</button>)}
+    </div> : undefined
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
     if (result === 'started') announce('Opening the disposable terminal preview…')
@@ -496,7 +510,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   })
   const surfaceState = terminalSurfaceState({
     windowsOfflinePreview, registryError, projectsLoaded: Boolean(projects), availability: project?.availability,
-    hasTerminal: Boolean(terminal), hasTarget: Boolean(target), trusted, canRepair, canOpenSystemTerminal })
+    hasTerminal: Boolean(terminal), hasTarget: Boolean(target), trusted, canRepair, canOpenSystemTerminal,
+    hasAgents: agentClis.length > 0 })
   const stateAction = (id: WorkspaceActionId | undefined, retry: () => void) => {
     switch (id) {
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
@@ -633,8 +648,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
             <WorkspaceState kind={surfaceState.kind} title={surfaceState.title} description={surfaceState.description}
-              action={stateAction(surfaceState.action, reloadProjects)}
+              action={<>{!terminal && agentButtons}{stateAction(surfaceState.action, reloadProjects)}</>}
               note={!terminal && canOpenSystemTerminal ? 'Files and Git stay in this workspace.' : undefined} />
+            {terminal && agentButtons}
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
@@ -719,6 +735,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal
               </button>}
             </div>
+            {tree && agentButtons}
             {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
               <summary>Developer tools</summary>
               <p>Opens a separate test window, not this project.</p>

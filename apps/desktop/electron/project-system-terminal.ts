@@ -39,8 +39,13 @@ export async function pinSystemTerminalDirectory(directory: SystemTerminalDirect
   }
 }
 
+// Constant script; the CLI path is only ever an argument. `cd -P .` replaces the pinned /proc path in $PWD with the real
+// folder, which some CLIs show and remember. A failed start keeps the window open so its message can be read.
+const agentCommand = (program: string) => ['/bin/sh', '-c',
+  'cd -P . && "$0" || { printf "\\nThe program ended with an error. Press Enter to close. "; read -r _; }', program]
+
 /** Launch the OS terminal for the human. No shell command, arguments or cwd come directly from the renderer. */
-export async function openProjectSystemTerminal(directory: SystemTerminalDirectory, guard: () => void, terminal: SystemTerminal) {
+export async function openProjectSystemTerminal(directory: SystemTerminalDirectory, guard: () => void, terminal: SystemTerminal, program?: string) {
   // `terminal` is the one the user just confirmed by name; re-check it instead of choosing again.
   if (process.platform !== 'linux' || !terminalExecutable(terminal.path)) {
     throw new Error(`${terminal.name} system terminal is not available on this Linux desktop.`)
@@ -51,7 +56,7 @@ export async function openProjectSystemTerminal(directory: SystemTerminalDirecto
     guard()
     const env: NodeJS.ProcessEnv = { HOME: homedir(), PATH: `${homedir()}/.local/bin:/usr/local/bin:/usr/bin:/bin` }
     for (const key of desktopKeys) if (process.env[key]) env[key] = process.env[key]
-    const child = spawn(terminal.path, [...terminal.args(fdPath)], {
+    const child = spawn(terminal.path, [...terminal.args(fdPath, program ? agentCommand(program) : undefined)], {
       cwd: fdPath, env, shell: false, stdio: 'ignore', detached: true,
     })
     sessions.set(child, handle)

@@ -3,6 +3,11 @@ import { z } from 'zod'
 export const ProjectId = z.uuid()
 export const WorktreeId = z.string().regex(/^[a-f0-9]{64}$/)
 export const ProjectKey = z.object({ projectId: ProjectId }).strict()
+export const AGENT_CLIS = ['claude', 'codex', 'antigravity'] as const
+export const AgentCli = z.enum(AGENT_CLIS)
+export type AgentCli = z.infer<typeof AgentCli>
+export const AGENT_CLI_LABELS: Record<AgentCli, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
+export const OpenSystemTerminal = ProjectKey.extend({ agent: AgentCli.optional() })
 export const ProjectTarget = ProjectKey.extend({ worktreeId: WorktreeId.nullable() })
 export const ProjectName = z.string().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)
 export const ProjectRename = ProjectKey.extend({ name: ProjectName })
@@ -163,7 +168,7 @@ export interface ProjectRegistryBridge {
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>
-  openProjectSystemTerminal?(projectId: string): Promise<boolean>
+  openProjectSystemTerminal?(projectId: string, agent?: AgentCli): Promise<boolean>
   addProject(): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>

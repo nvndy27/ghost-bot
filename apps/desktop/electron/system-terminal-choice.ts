@@ -15,21 +15,24 @@ export interface SystemTerminal {
   readonly name: string
   /** Absolute path of a root-owned executable. */
   readonly path: string
-  /** Fixed arguments. `cwd` is the pinned /proc/<pid>/fd/<n> path. Each form starts a separate process. */
-  readonly args: (cwd: string) => readonly string[]
+  /**
+   * Fixed arguments. `cwd` is the pinned /proc/<pid>/fd/<n> path. Each form starts a separate process.
+   * `program` is a fixed command line built by Main, run instead of the login shell.
+   */
+  readonly args: (cwd: string, program?: readonly string[]) => readonly string[]
 }
 
 // Order is the fallback order. Add a terminal only after running it for real (see tests/system-terminal-launch.test.ts).
 export const SYSTEM_TERMINALS: readonly SystemTerminal[] = [
   // --standalone: do not hand over to a running Ptyxis (the pinned directory would close with this process).
   { id: 'org.gnome.Ptyxis.desktop', name: 'Ptyxis', path: '/usr/bin/ptyxis',
-    args: cwd => ['--standalone', '--new-window', '--working-directory', cwd] },
+    args: (cwd, program) => ['--standalone', '--new-window', '--working-directory', cwd, ...(program ? ['--', ...program] : [])] },
   // gtk-single-instance=false: a new process instead of a D-Bus request to a running Ghostty.
   { id: 'com.mitchellh.ghostty.desktop', name: 'Ghostty', path: '/usr/bin/ghostty',
-    args: cwd => ['--gtk-single-instance=false', `--working-directory=${cwd}`] },
+    args: (cwd, program) => ['--gtk-single-instance=false', `--working-directory=${cwd}`, ...(program ? ['-e', ...program] : [])] },
   // kitty starts a new process per invocation unless --single-instance is given.
   { id: 'kitty.desktop', name: 'kitty', path: '/usr/bin/kitty',
-    args: cwd => ['--directory', cwd] },
+    args: (cwd, program) => ['--directory', cwd, ...(program ?? [])] },
 ]
 
 const maxListBytes = 64 * 1024

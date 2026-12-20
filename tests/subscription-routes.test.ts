@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { antigravityTerminalArgs, antigravityTerminalEnv } from '../apps/desktop/electron/antigravity-terminal.ts'
-import { claudeCodeDemo, subscriptionRoutes } from '../apps/desktop/src/components/accounts/subscriptionRoutes.ts'
+import { subscriptionRoutes } from '../apps/desktop/src/components/accounts/subscriptionRoutes.ts'
 
 test('Antigravity handoff passes only literal argv, no project prompt or shell', () => {
   const args = antigravityTerminalArgs('/tmp/a path', '/home/user/.local/bin/agy')
@@ -32,8 +32,8 @@ test('Antigravity handoff retains desktop sign-in but strips billing and Ghost B
   })
 })
 
-test('subscription setup routes use official personal account commands and distinguish the Claude fixture', () => {
+test('subscription setup routes use official personal account commands and send Claude plans to Ghost Terminal', () => {
   assert.equal(subscriptionRoutes[0].signIn, 'claude auth login --claudeai')
   assert.equal(subscriptionRoutes[1].signIn, 'agy acp --login')
-  assert.match(claudeCodeDemo[1].label, /^Simulated /)
+  assert.match(subscriptionRoutes[0].detail, /official Claude Code CLI\. In Ghost Terminal/)
 })

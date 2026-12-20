@@ -55,13 +55,18 @@ export interface ChatComposerProps {
   onOpenAccountsSettings?: () => void
   onOpenContextPanel?: () => void
   onOpenTerminal?: () => void
+  /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
+  claudeCodeAvailable?: boolean
   onSend: () => void
   onStop: () => void
 }
 
+// Menu action, never a runtime id: it opens Ghost Terminal instead of changing the bot's provider.
+const OPEN_CLAUDE_CODE = 'open-claude-code'
+
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
-  { id: 'claude-api', label: 'Claude', subtitle: 'API key, not Pro/Max' },
+  { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API key, not Pro/Max' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'API key, not AI Pro/Ultra' },
   { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
 ]
@@ -154,6 +159,7 @@ export function ChatComposer({
   onOpenAccountsSettings,
   onOpenContextPanel,
   onOpenTerminal,
+  claudeCodeAvailable,
   onSend,
   onStop,
 }: ChatComposerProps) {
@@ -450,6 +456,16 @@ export function ChatComposer({
         dotState: status.dotState,
       }
     }),
+    ...(onOpenTerminal && claudeCodeAvailable
+      ? [
+          {
+            value: OPEN_CLAUDE_CODE,
+            label: 'Claude Code',
+            detail: 'Your Claude plan, in Ghost Terminal',
+            badge: 'Open',
+          },
+        ]
+      : []),
   ]
   const currentProviderLabel =
     providerOptions.find((p) => p.value === activeRuntimeId)?.label ?? providerEntry.label
@@ -726,7 +742,10 @@ export function ChatComposer({
                           aria-hidden="true"
                         />
                       }
-                      onChange={onProviderChange}
+                      onChange={(value) => {
+                        if (value === OPEN_CLAUDE_CODE) onOpenTerminal?.()
+                        else onProviderChange(value)
+                      }}
                     />
                   ) : (
                     <span className="gb-composer-provider-name">{providerEntry.label}</span>

@@ -57,6 +57,26 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
     await panel.getByText('Claude · Add API key', { exact: true }).waitFor()
     assert.equal(await panel.getByText(/gpt-old/).count(), 0)
 
+    // The shortcut to the user's own Claude Code appears only when the CLI can be opened, and never changes the bot.
+    const provider = page.getByLabel('Provider, model and reasoning').getByRole('button', { name: /^Provider/ })
+    const shortcut = page.getByRole('option', { name: /^Claude Code/ })
+    for (const agentClis of [[], ['claude']]) {
+      const info = { ...await page.evaluate(() => window.ghostBot!.getAppInfo()), agentClis }
+      await app.evaluate(({ ipcMain }, value) => {
+        ipcMain.removeHandler('ghost:app:info')
+        ipcMain.handle('ghost:app:info', () => value)
+      }, info)
+      await answer({ credentialConfigured: false, executionAuthorized: false, models: [] })
+      await provider.click()
+      await page.getByRole('option', { name: /Anthropic API key/ }).waitFor()
+      assert.equal(await shortcut.count(), agentClis.length)
+      if (!agentClis.length) await page.keyboard.press('Escape')
+    }
+    await shortcut.click()
+    await page.locator('button[aria-pressed="true"][aria-label="Ghost Terminal"]').waitFor()
+    assert.equal((await page.evaluate(() => window.ghostBot!.listBots())).bots.find(bot => bot.id === botId)?.runtimeId, 'claude-api')
+    await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+
     panel = await answer({ credentialConfigured: true, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Authorize API use' }).waitFor()
     await panel.getByText('Claude · Authorize API use', { exact: true }).waitFor()
