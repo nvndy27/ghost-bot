@@ -264,6 +264,8 @@ export function RightPanel({
                       type="button"
                       className="gb-btn-outline"
                       style={{ fontSize: 11.5, padding: '3px 8px' }}
+                      aria-label="Configure bot"
+                      title="Configure bot"
                       onClick={onEditBot}
                     >
                       <Bot size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />

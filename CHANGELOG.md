@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Step 3 · accessibility
+- The icon-only button in the right panel (bot card) is now named "Configure bot". Composer selectors and the menu search show a focus ring; the composer frame highlights while its text box has keyboard focus.
+- Checked, no change needed: reduced motion already covers system and in-app settings; keyboard Tab order reaches every control in chat with a visible focus cue (51 controls, dark and light).
+
 ### Step 3 · native controls
 - Selects in dialogs and Settings share one look (themed arrow, hover, disabled) and plain checkboxes become themed boxes with a check mark. Settings switches and composer selectors are unchanged.
 
