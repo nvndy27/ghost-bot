@@ -29,11 +29,11 @@
 }
 
 .living-pixel .ghost, .living-pixel .glyph { fill: currentColor; }
-.living-pixel .visor { fill: var(--wt-side); }
+.living-pixel .visor { fill: var(--gb-sidebar); }
 .living-pixel .ink { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: square; stroke-linejoin: miter; }
 :root[data-reduced-motion='true'] .living-pixel.motion * { animation: none; stroke-dashoffset: 0; }
 .wt-mascot small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-mascot > span { min-width: 0; }
 .wt-activity-demo { display: grid; gap: 4px; padding: 6px 0; font-size: 11px; }
-.wt-activity-demo select { background: var(--wt-side); max-width: 100%; }
+.wt-activity-demo select { background: var(--gb-sidebar); max-width: 100%; }
 .wt-workspace[data-sidebar-collapsed='true'] .wt-activity-demo { display: none; }

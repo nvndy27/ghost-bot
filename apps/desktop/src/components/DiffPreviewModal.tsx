@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { X } from 'lucide-react'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { PendingApproval } from '../types/workspace.ts'
+import { DiffText } from './DiffText.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export function DiffPreviewModal({
@@ -30,18 +31,7 @@ export function DiffPreviewModal({
             <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
         </div>
-        <pre
-          style={{
-            margin: 0,
-            padding: '16px 18px',
-            overflow: 'auto',
-            fontSize: '12.5px',
-            fontFamily: 'ui-monospace, monospace',
-            background: 'var(--gb-surface)',
-          }}
-        >
-          {approval.diffText}
-        </pre>
+        <DiffText text={approval.diffText} className="gb-diff--modal" />
         <div style={{ padding: '10px 18px', borderTop: '1px solid var(--gb-border)' }}>
           <small className="gb-muted">
             Simulated diff preview — no actual filesystem changes are made in mock mode.

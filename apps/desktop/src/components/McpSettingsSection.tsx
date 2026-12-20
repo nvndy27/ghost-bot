@@ -307,7 +307,7 @@ export function McpSettingsSection({
             padding: '8px 10px',
             marginBottom: '10px',
             borderRadius: '6px',
-            border: '1px solid #d9534f',
+            border: '1px solid var(--gb-danger)',
             fontSize: '12.5px',
           }}
         >
@@ -655,7 +655,7 @@ export function McpSettingsSection({
                 </div>
               )}
               {srv.lastError && (
-                <div style={{ color: '#d9534f', fontSize: '12px', marginTop: '4px' }}>
+                <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
                   Error: {srv.lastError}
                 </div>
               )}

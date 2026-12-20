@@ -5,8 +5,8 @@ import { useTerminalSurface } from './useTerminalSurface.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import type { TerminalPreferences } from './terminalPreferences.ts'
 
-const darkTheme = { background: '#151515', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' }
-const lightTheme = { background: '#fafaf9', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
+const darkTheme = { background: '#1a1a1d', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' }
+const lightTheme = { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
   black: '#333', brightBlack: '#555', red: '#9d3939', green: '#396c38', yellow: '#875a19', blue: '#315e95',
   magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
   brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',

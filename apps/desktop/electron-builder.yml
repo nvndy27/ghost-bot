@@ -28,14 +28,5 @@ linux:
       Comment: Local-first AI assistant workspace
       Categories: Utility;Development;
       StartupWMClass: ghost-bot-v02-dev
-rpm:
-  packageName: ghost-bot-v02-dev
-  artifactName: ghost-bot-v02-dev-${version}.${arch}.rpm
-  synopsis: Ghost Bot Desktop Workspace
-  depends:
-    - gtk3
-    - libnotify
-    - nss
-    - libXScrnSaver
 appImage:
   artifactName: GhostBot-v02-development-${version}-${arch}.AppImage
