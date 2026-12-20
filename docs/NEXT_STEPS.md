@@ -11,7 +11,7 @@ Baseline: `cec8060` on `main`. The v0.2 code is merged; the package stays `0.2.0
 | 3 | Terminal | #104: use the desktop's default terminal, not only Ptyxis. | Correct working directory and separate window verified for each supported terminal. | No |
 | 4 | Both | Pass project/worktree/session identity from "Open Ghost Terminal" and link back to the originating chat. No transcript, command or credential crosses. | E2E opens the matching project and returns to the same chat. | No |
 | 5 | Chat | #66: one live model edit through Antigravity, then check cancel and restart. | Evidence in PROVIDER_MATRIX. | Uses account quota |
-| 6 | Terminal | #68: one real authenticated GitHub push to a disposable repository. | Remote ref matches the confirmed SHA. | Approve the push |
+| 6 | Terminal | Done 2026-12-21. #68: one real authenticated GitHub push to a disposable repository. | Remote ref matches the confirmed SHA. | Approve the push |
 | 7 | Release | #3: declare `bubblewrap` and Node.js in the RPM and verify the installed package. | Installed RPM smoke test passes. | Administrator install |
 | 8 | Terminal | #72 and #100: approve the exact RPM, then type in embedded Bash/Fish in a real registered project. | Physical checks recorded against the release SHA. | Administrator and keyboard |
 | 9 | Release | Set the version to `0.2.0`, date the changelog, tag and publish checksums. | Items 1, 2, 7 and 8 done and CI green on the tagged SHA. | Approve the release |
