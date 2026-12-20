@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #133 — post-v0.2 cleanup
+
+**Implemented.** Removed renderer files left from the retired Alpha.2 Workspace Panel that nothing imports (`ScopedTerminalModal`, `WorkspacePanelShell`, `WorkspaceDiscoveryPanel`, `WorkspaceFilesTab`, `WorkspacePlaceholderTab`, `workspaceDiscoveryClient`, `workspace-files.css`). `workspaceFilesStore`, `workspaceTabs` and the editor/file-tree types they use stay because Alpha.2 tests import them. `build-rpm.mjs` now makes the installed app directories traversable for every RPM variant. Removed the unused electron-builder `rpm:` block and the retired `build/96-windows-alpha` workflow trigger. `CLAUDE.md` no longer points agents to the Phase 0 kickoff prompt. Lint passes locally; offline CI is the acceptance gate.
+
 ## Issue #72 — reviewed daily-profile PTY candidate
 
 **Implemented; installed acceptance blocked.** On provisional base `0ed95aa` (#116), the normal packaged profile may host the existing human PTY without changing provider configuration, only after separate exact-package daily-profile approval. The offline review mode stays isolated. Focused mode/authority tests, the disposable real Bash/Fish admission harness and a sandboxed unpacked normal-launch denial check passed. This is not an installed PTY or provider coexistence pass.
@@ -47,6 +51,10 @@ Implemented changes included on this stack (`480b76d..HEAD`):
 - `53f3911`: Flattened sidebar `.gb-project-block` / `.gb-project-toggle` / `.gb-bot-item.active` borders so project trees render seamlessly without nested box outlines, added `BotEffortSchema` across `packages/shared-types/ipc.ts`, `apps/daemon/src/bots/repository.ts`, `apps/desktop/src/state/providerCatalog.ts`, `BotEditorModal.tsx`, `ChatComposer.tsx`, and `App.tsx` so Codex exposes all discovered efforts (`Low`, `Med`, `High`, `XHigh`, `Max`, `Ultra`) while providers without efforts (`Claude`, `Gemini`) hide/disable effort controls cleanly (`tests/provider-effort-levels.test.ts`).
 
 Security & scope notes: No database migrations altered (`0001–0016` preserved); no new external dependencies added; existing permission, credential, sandbox, and live-inference boundaries preserved (`full-access` remains fail-closed/gated).
+
+## Windows Codex account-only preflight (#122)
+
+Implemented a native Win64 development harness that verifies the exact OpenAI Codex 0.172.0 executable, isolates the profile environment and exercises signed-out account discovery/restart without invoking a turn. Browser login responses are validated against official HTTPS domains and an explicit local callback. The hosted Windows acceptance run is still required; no installer and no live account were used.
 
 ## Issue #96 — Windows x64 offline preview lane
 
@@ -636,3 +644,21 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
   - Not covered any more because v0.2 has no UI for them: the Ghost Chat Files search box, file preview pane and "Add selection to chat draft".
 - Evidence (Linux x64 container, Node 24.24.0, non-root, Xvfb): `pnpm lint` PASS, `pnpm typecheck` PASS, JS build PASS. The six rewritten E2E files: 14 tests pass, repeated three times. The native PTY build could not fetch Electron headers in that container; hosted CI is the gate for it. Root tests: remaining failures in the container match the same failures on `main` there (no D-Bus Secret Service or user namespaces), not v0.2 regressions.
 
+
+## UI design system foundation (branch `ui/design-system-foundation`)
+- Tested: `pnpm lint`, `tsc --noEmit` and `pnpm build` pass; `tests/design-system.test.ts` passes 3/3 (also verified to fail on an injected hex and a changed token).
+- Full `pnpm test`: 271 of 278 pass, 2 skipped, 5 Electron E2E fail with `TimeoutError` in `registerTerminalProject` on this Wayland machine (alpha2a, alpha2c2, alpha2cd, alpha2f, v25-chat-files-layout). `alpha2a` was not in the earlier known list and was not compared against a clean `f35cd9e`.
+- Screenshots (browser mock mode, dark and light, 1440 and 900 wide): `design/reviews/design-system-foundation/`. Not verified in the real Electron app.
+
+## Ghost Terminal workspace states (#74, branch `ui/74-workspace-states`, stacked on `ui/design-system-foundation`)
+- Added `denied` availability, `WorkspaceState` and `workspaceStates.ts`; migrated workspace CSS from `--wt-*` to `--gb-*`; extended `tests/design-system.test.ts` to all CSS.
+- Tests: `tests/workspace-states.test.ts` (4), a daemon test for EACCES in `tests/v22-project-registry.test.ts`, and 5 design-system tests.
+- Screenshots (browser with a stubbed bridge, dark and light, before and after): `design/reviews/workspace-states/`. They do not exercise the real daemon or the embedded terminal. The Start-shell state was not captured.
+
+## Step 3 · contrast, narrow right panel, diff colours (branches `ui/step3-contrast` -> `ui/step3-right-panel` -> `ui/step3-diff-colors`)
+- Inventory and before screenshots: `design/reviews/step3-before/` (INVENTORY.md). After screenshots with matching names: `design/reviews/step3-after/`.
+- Contrast: `--gb-accent-fill`, darker light accent and success, accent tint 12%; new AA test over the token pairs. Right panel: tab labels collapse to the active one at 250px or narrower. Diff: `DiffText` + `diffLines.ts` with 2 tests.
+- Screenshots are browser mock mode, not Electron. Zoom (Ctrl+= / Ctrl+-) and keyboard-only walkthrough were not done.
+
+## Issue #72 — preparation only (2026-12-20)
+Ran step 1 of the v0.2 preflight on fixtures (see V02_RELEASE_PREFLIGHT). Nothing was packaged, installed or approved; native admission stays gated.

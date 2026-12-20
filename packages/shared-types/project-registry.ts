@@ -14,7 +14,7 @@ const GitView = z.discriminatedUnion('kind', [
 export const GitInspection = ProjectTarget.extend({ worktreeId: WorktreeId, operationId: z.uuid(), view: GitView.optional() })
 export const TrustMode = z.enum(['session', 'remembered'])
 
-export const ProjectAvailability = z.enum(['available', 'missing', 'changed', 'unavailable'])
+export const ProjectAvailability = z.enum(['available', 'missing', 'changed', 'denied', 'unavailable'])
 export const TrustState = z.enum(['untrusted', 'session', 'remembered', 'revoked', 'invalidated', 'unavailable', 'revalidation-required'])
 
 export const ProjectEntry = ProjectKey.extend({
@@ -151,6 +151,7 @@ export const GitWriteTicket = z.strictObject({
   id: z.uuid(), folder: z.string().max(4096), operation: z.enum(['stage', 'unstage', 'commit', 'push']),
   branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), description: z.string().max(4096),
   remote: z.string().max(512).optional(), remoteHead: ProjectCommitId.nullable().optional(),
+  outgoing: z.strictObject({ count: z.number().int().nonnegative(), subjects: z.array(z.string().max(120)).max(5) }).optional(),
 })
 export const GitWriteResult = z.enum(['done', 'cancelled'])
 export type GitWriteState = z.infer<typeof GitWriteState>

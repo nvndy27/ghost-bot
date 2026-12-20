@@ -1,3 +1,4 @@
+import { DiffText } from './DiffText.tsx'
 import { useEffect, useState } from 'react'
 import type {
   PrivateTaskChatRecord,
@@ -141,6 +142,7 @@ export function RightPanel({
               type="button"
               role="tab"
               aria-selected={section === id}
+              title={label}
               className={`gb-context-tab${section === id ? ' active' : ''}`}
               onClick={() => setSection(id)}
             >
@@ -207,7 +209,7 @@ export function RightPanel({
                       <span className="gb-badge">{selectedArtifact.decision}</span>
                     </div>
                     {selectedArtifact.diffText && (
-                      <pre className="gb-preview-code">{selectedArtifact.diffText}</pre>
+                      <DiffText text={selectedArtifact.diffText} className="gb-preview-code" />
                     )}
                     {onReviewDiff && selectedArtifact.diffText && (
                       <button
@@ -262,6 +264,8 @@ export function RightPanel({
                       type="button"
                       className="gb-btn-outline"
                       style={{ fontSize: 11.5, padding: '3px 8px' }}
+                      aria-label="Configure bot"
+                      title="Configure bot"
                       onClick={onEditBot}
                     >
                       <Bot size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />

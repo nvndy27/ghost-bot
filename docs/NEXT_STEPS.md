@@ -14,6 +14,11 @@ Obtain independent review for the exact Fedora RPM, then run the [installed veri
 - To qualify an embedded shell for real registered worktrees, use the separate [reviewed Fedora installation path](NATIVE_TERMINAL_ACTIVATION.md). The disposable PTY check and external terminal launcher do not close that gate.
 - Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
 
+## Windows real-account pilot (#122)
+
+Follow the [pilot runbook](WINDOWS_CODEX_PILOT.md); it lists which gates are offline-verified and which need a Windows machine and a live account.
+
+Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.
 
 ## Issue #96 — Windows offline preview
 
@@ -221,3 +226,7 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#91:** repeat the browser keyword/homepage flow on the packaged candidate before claiming release acceptance. Do not treat a successful homepage load as proof of media playback or signed-in access.
 
 - **#93 compatibility:** repeat the safe public-site and local-preview checks on the packaged candidate. Do not claim full Chrome parity or authenticated/video/download support without testing each flow separately.
+
+## Design system follow-up
+- Migrate legacy px, radius and shadow values to tokens when touching a rule, then extend `tests/design-system.test.ts`.
+- Confirm `alpha2a` on a clean `f35cd9e` or CI before treating it as environmental.

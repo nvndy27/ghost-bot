@@ -170,7 +170,7 @@ export function ComputerUseSettingsSection({
           style={{
             padding: '8px 10px',
             borderRadius: 8,
-            border: '1px solid var(--gb-danger, #c62828)',
+            border: '1px solid var(--gb-danger)',
             fontSize: 12,
           }}
         >
