@@ -1,5 +1,5 @@
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { Activity, PanelRight, RefreshCw } from 'lucide-react'
+import { Activity, PanelRight, RefreshCw, Terminal } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -14,6 +14,9 @@ export interface TeamRightPanelProps {
   aggregateUsage: Record<string, unknown> | null
   onRefresh: () => void
   onCollapse: () => void
+  /** Only given when the team has a registered project. */
+  projectName?: string
+  onOpenTerminal?: () => void
 }
 
 function asNumber(value: unknown): number | null {
@@ -34,6 +37,8 @@ export function TeamRightPanel({
   aggregateUsage,
   onRefresh,
   onCollapse,
+  projectName,
+  onOpenTerminal,
 }: TeamRightPanelProps) {
   const botById = new Map(bots.map((b) => [b.id, b]))
 
@@ -69,6 +74,21 @@ export function TeamRightPanel({
           </IconButton>
         </div>
       </div>
+
+      {onOpenTerminal && (
+        <div className="gb-team-overview-section" style={{ display: 'grid', gap: 6 }}>
+          {projectName && <div className="gb-muted" style={{ fontSize: 11.5 }}>Project: {projectName}</div>}
+          <button
+            type="button"
+            className="gb-btn-outline gb-icon-inline"
+            style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
+            onClick={onOpenTerminal}
+          >
+            <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <span>Open in Ghost Terminal</span>
+          </button>
+        </div>
+      )}
 
       <div className="gb-team-overview-section" style={{ display: 'grid', gap: 8 }}>
         <div className="gb-section-label" style={{ margin: 0 }}>

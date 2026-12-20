@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### #155 · Ghost Chat and Ghost Terminal link both ways
+- Terminal opened from a chat shows "Back to chat: <bot or team>: <conversation>". It returns to that bot or team and conversation; if it was removed meanwhile, the bot's remaining conversation or the ordinary chat view is shown without an error. Terminal entered from the navigation rail has no such button. Only IDs and a label are kept, in memory.
+- A bot without a project id but whose folder path equals a registered project's path now selects that project when opening Terminal; no match keeps the old behaviour.
+- The team panel has an "Open in Ghost Terminal" button when the team has a project. It opens the team's project (not the previously selected bot's) and Back returns to that team.
+
 ### #104 · external terminal follows the desktop default
 - "Open external terminal" now starts the first usable terminal from the user's `xdg-terminals.list` (xdg-terminal-exec lookup order) among a fixed reviewed list: Ptyxis, Ghostty, kitty. Otherwise it uses Ptyxis, then the next reviewed one. Only the desktop-entry ID is read; no `Exec` line is run and the renderer cannot choose a terminal or arguments.
 - The confirmation dialog and error messages name the terminal that will open. All earlier guards are unchanged (root-owned binary, fd-pinned directory, filtered environment, no shell, native confirmation, 12 windows).

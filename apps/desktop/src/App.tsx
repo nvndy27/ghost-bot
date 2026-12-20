@@ -43,7 +43,8 @@ import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
-import { projectsChanged, refreshProjects, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
+import type { ChatOrigin, ChatRestoreRequest } from './state/chatOrigin.ts'
 import {
   INITIAL_MOCK_BOTS,
   INITIAL_MOCK_MESSAGES,
@@ -175,13 +176,16 @@ export function App({
   inDesktopShell = false,
   backgroundTerminals = [],
   onOpenTerminal,
+  restoreRequest,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
   chatVisible?: boolean
   inDesktopShell?: boolean
   backgroundTerminals?: BackgroundTerminalSummary[]
-  onOpenTerminal?: () => void
+  onOpenTerminal?: (origin?: ChatOrigin) => void
+  /** Ghost Terminal asked to return to the chat it was opened from. */
+  restoreRequest?: ChatRestoreRequest
 } = {}) {
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
@@ -1066,22 +1070,69 @@ export function App({
     setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
   }
 
-  const handleOpenTerminalForContext = () => {
-    const targetProjectId = activeBot?.projectId ?? activeTeam?.projectId ?? null
+  const handleOpenTerminalForContext = async () => {
+    // A team chat is the context whenever a team is open, even if a bot was selected earlier.
+    const origin: ChatOrigin | undefined = activeTeam
+      ? { kind: 'team', id: activeTeam.id, sessionId: null, label: activeTeam.name }
+      : activeBot
+        ? {
+            kind: 'bot', id: activeBot.id, sessionId: activeSessionId,
+            label: [activeBot.name, activeBotSessions.find((session) => session.id === activeSessionId)?.title].filter(Boolean).join(': '),
+          }
+        : undefined
     const bridge = window.ghostBot
+    let targetProjectId = (activeTeam ? activeTeam.projectId : activeBot?.projectId) ?? null
+    if (bridge && !targetProjectId && !activeTeam && activeBot?.workspacePath) {
+      // A bot with only a folder path: use the registered project whose path is exactly that folder.
+      try {
+        const listing = await retryInspection(() => bridge.listProjects(), new AbortController().signal)
+        const matches = listing.projects.filter((project) => project.path === activeBot.workspacePath)
+        if (matches.length === 1) targetProjectId = matches[0]!.projectId
+      } catch { /* no match: switch screens as before */ }
+    }
     if (bridge && targetProjectId) {
-      void bridge
-        .selectProject(targetProjectId)
-        .then(() => {
-          setSelectedProjectId(targetProjectId)
-          window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId))
-          onOpenTerminal?.()
-        })
-        .catch(() => setBannerError('Could not open the linked project in Ghost Terminal. Check that it is still registered.'))
+      try {
+        await bridge.selectProject(targetProjectId)
+        setSelectedProjectId(targetProjectId)
+        window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId))
+        onOpenTerminal?.(origin)
+      } catch {
+        setBannerError('Could not open the linked project in Ghost Terminal. Check that it is still registered.')
+      }
       return
     }
-    onOpenTerminal?.()
+    onOpenTerminal?.(origin)
   }
+
+  /** Back from Ghost Terminal: reopen the same bot/team and conversation, or stay in the ordinary chat if it is gone. */
+  const restoreChatContext = async ({ origin }: ChatRestoreRequest) => {
+    if (origin.kind === 'team') {
+      if (teams.some((team) => team.id === origin.id) && activeTeamId !== origin.id) handleSelectTeam(origin.id)
+      return
+    }
+    if (!bots.some((bot) => bot.id === origin.id)) return
+    if (activeTeamId || activeBotId !== origin.id) handleSelectBot(origin.id)
+    const bridge = window.ghostBot
+    if (!bridge) return
+    try {
+      const list = await listBotConversations(bridge, origin.id)
+      const sessionId = list.sessions.some((session) => session.id === origin.sessionId)
+        ? origin.sessionId
+        : (list.activeSessionId ?? list.sessions[0]?.id ?? null)
+      setSessionsByBot((prev) => ({ ...prev, [origin.id]: list.sessions }))
+      if (!sessionId || sessionId === activeSessionByBot[origin.id]) return
+      await bridge.setActiveSession({ agentId: origin.id, sessionId })
+      setActiveSessionByBot((prev) => ({ ...prev, [origin.id]: sessionId }))
+      const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
+      setMessagesBySession((prev) => ({
+        ...prev,
+        [sessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, null)),
+      }))
+    } catch { /* the bot or conversation was removed: the ordinary chat view stays */ }
+  }
+  useEffect(() => {
+    if (restoreRequest) void restoreChatContext(restoreRequest)
+  }, [restoreRequest?.nonce])
 
   const handleCreateTeam = async (input: CreateTeamIpcInput) => {
     const bridge = window.ghostBot
@@ -2324,6 +2375,8 @@ export function App({
                   aggregateUsage={teamAggregateUsage}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                  projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
+                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? handleOpenTerminalForContext : undefined}
                 />
               ) : null}
             </div>

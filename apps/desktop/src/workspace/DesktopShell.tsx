@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, Settings } from 'lucide-react'
+import { Minus, Square, Copy, X, PanelLeft, Settings, ArrowLeft } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
+import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { PixelGhost, Workspace } from './Workspace.tsx'
 import './workspace.css'
@@ -28,6 +29,9 @@ export function DesktopShell() {
   const [windowError, setWindowError] = useState('')
   const [terminalSessions, setTerminalSessions] = useState<TerminalSession[]>([])
   const [settingsRequest, setSettings] = useState<{ section: WorkspaceSettingsSection; nonce: number }>()
+  // Where Terminal was opened from (IDs and a label, memory only). Cleared on any other navigation.
+  const [chatOrigin, setChatOrigin] = useState<ChatOrigin | null>(null)
+  const [restoreRequest, setRestoreRequest] = useState<ChatRestoreRequest>()
   const bridge = window.ghostBot
   const backgroundTerminals: BackgroundTerminalSummary[] = useMemo(
     () =>
@@ -50,8 +54,17 @@ export function DesktopShell() {
     return () => { active = false; release?.() }
   }, [bridge])
   function choose(next: Mode) {
+    setChatOrigin(null)
     setMode(next)
     try { sessionStorage.setItem('ghost-workspace-mode', next) } catch { /* mode is optional presentation state */ }
+  }
+  function openTerminalFromChat(origin?: ChatOrigin) {
+    choose('terminal')
+    if (origin) setChatOrigin(origin)
+  }
+  function backToChat() {
+    if (chatOrigin) setRestoreRequest({ origin: chatOrigin, nonce: Date.now() })
+    choose('chat')
   }
   function toggleProjects() {
     const collapsed = !sidebarCollapsed
@@ -129,6 +142,9 @@ export function DesktopShell() {
             aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
             aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
             onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
+          {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
+            aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
+            <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
           {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
           {windowControls}
         </header>
@@ -143,7 +159,8 @@ export function DesktopShell() {
           settingsRequest={settingsRequest}
           inDesktopShell={true}
           backgroundTerminals={backgroundTerminals}
-          onOpenTerminal={() => choose('terminal')}
+          onOpenTerminal={openTerminalFromChat}
+          restoreRequest={restoreRequest}
         />
       </div>
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'}
