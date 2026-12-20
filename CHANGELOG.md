@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Step 3 · native controls
+- Selects in dialogs and Settings share one look (themed arrow, hover, disabled) and plain checkboxes become themed boxes with a check mark. Settings switches and composer selectors are unchanged.
+
 ### Step 3 · diff colours
 - Added `DiffText`: added, removed and hunk lines are tinted in the diff modal and the right panel preview; narrow panels scroll the diff sideways instead of breaking words. Plain commands are not tinted.
 
