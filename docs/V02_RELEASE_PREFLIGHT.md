@@ -18,6 +18,12 @@ Review branch: `feat/72-native-terminal-admission`, based on #71 → #67 → #65
 
 Current blockers: independent exact-RPM/native dependency approval, physical installed acceptance, hosted CI on the converged candidate, and live inference on the release package.
 
+## Local evidence for step 1 (2026-12-20, fixture only)
+
+On commit `1af5185` (Fedora, Wayland, non-root): terminal, registry and shell-preference tests 33/33; `./scripts/v02-platform terminal-native-verify --workspace-admission` and `terminal-verify` both exit 0 with owned scopes cleared. These ran on disposable fixture directories, not a real project, and do not replace the exact-RPM review, installed physical acceptance or hosted CI. Noise in the log (gvfs mount, a11y bus) comes from the desktop session, not the checks.
+
+**Stop point:** the administrator approval of the exact RPM and its dependency chain (step 3) was not requested, no RPM was built or installed, and no receipt or approval was created.
+
 ## Current local review artifact
 
 - Name: `ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm` in `apps/desktop/release/v02-native-review/` (local, not published).
