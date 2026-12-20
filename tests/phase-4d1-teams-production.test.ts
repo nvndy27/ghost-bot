@@ -10,6 +10,7 @@ import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
 import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
+import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
@@ -318,6 +319,112 @@ describe('Phase 4D.1 Production Teams Daemon Integration', () => {
       )
     } finally {
       await daemon.stop()
+    }
+  })
+
+  it('persists projectId on bots and teams, rejects unknown projectId, and sets projectId to null on project deletion', async () => {
+    const dir = makeTempDir('ghost-proj-scope-')
+    const projectDir = path.join(dir, 'sample-repo')
+    fs.mkdirSync(projectDir, { recursive: true })
+    const dbHandle = await openGhostBotDatabase(dir)
+    const registry = new ProjectRegistry(dbHandle)
+
+    try {
+      const { projectId } = await registry.register(projectDir)
+      const botRepo = new BotRepository(dbHandle)
+      const sessionRepo = new SessionRepository(dbHandle)
+      const settingsRepo = new SettingsRepository(dbHandle)
+      const orchestrator = new RunOrchestrator(dbHandle, {
+        runtimeRegistry: new RuntimeRegistry('mock'),
+        settingsRepo,
+      })
+      const bridge = new TeamsExecutionBridge({
+        dbHandle,
+        botRepo,
+        sessionRepo,
+        orchestrator,
+        policyBroker: new RuntimePolicyBroker(),
+        getRuntimeState: () => ({ runtimeMode: 'mock', codexVersion: null, authMethod: 'none', accountId: null }),
+      })
+      const teamsService = new TeamsService(dbHandle, botRepo, bridge)
+
+      const avatar = {
+        kind: 'preset' as const,
+        shape: 'developer' as const,
+        color: '#7765CF',
+        eyes: 'classic' as const,
+        rotation: 0,
+        animation: false,
+      }
+
+      await assert.rejects(
+        () =>
+          botRepo.createBot({
+            name: 'Orphan Bot',
+            description: '',
+            instructions: 'Invalid project',
+            avatar,
+            runtimeId: 'mock-offline',
+            modelId: 'mock-gpt',
+            effort: 'medium',
+            workspacePath: projectDir,
+            projectId: '00000000-0000-4000-8000-999999999999',
+            permission: 'read-only',
+          }),
+        { code: 'PROJECT_NOT_FOUND' },
+      )
+
+      const devBot = await botRepo.createBot({
+        name: 'Project Dev Bot',
+        description: 'Works in sample-repo',
+        instructions: 'Write code and run tests',
+        avatar,
+        runtimeId: 'mock-offline',
+        modelId: 'mock-gpt',
+        effort: 'medium',
+        workspacePath: projectDir,
+        projectId,
+        permission: 'ask-approval',
+      })
+      assert.equal(devBot.projectId, projectId)
+      assert.equal(botRepo.getBot(devBot.id)?.projectId, projectId)
+
+      assert.throws(
+        () =>
+          teamsService.createTeam({
+            name: 'Bad Scope Team',
+            leadBotId: devBot.id,
+            memberBotIds: [devBot.id],
+            projectId: '00000000-0000-4000-8000-999999999999',
+          }),
+        { code: 'PROJECT_NOT_FOUND' },
+      )
+
+      const designTeam = teamsService.createTeam({
+        name: 'Team Design',
+        description: 'Project design squad',
+        leadBotId: devBot.id,
+        memberBotIds: [devBot.id],
+        projectId,
+      })
+      assert.equal(designTeam.projectId, projectId)
+      assert.equal(
+        teamsService.listTeams().teams.find((t) => t.id === designTeam.id)?.projectId,
+        projectId,
+      )
+
+      const updatedPersonal = teamsService.updateTeam({ teamId: designTeam.id, projectId: null })
+      assert.equal(updatedPersonal.projectId, null)
+      const reScoped = teamsService.updateTeam({ teamId: designTeam.id, projectId })
+      assert.equal(reScoped.projectId, projectId)
+
+      // Deleting project triggers ON DELETE SET NULL without deleting bots or teams
+      registry.remove(projectId)
+      assert.equal(botRepo.getBot(devBot.id)?.projectId, null)
+      assert.equal(teamsService.getTeam(designTeam.id).projectId, null)
+    } finally {
+      registry.stop()
+      dbHandle.close()
     }
   })
 })

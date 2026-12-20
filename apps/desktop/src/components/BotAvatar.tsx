@@ -60,7 +60,9 @@ export function BotAvatar({
         ? 'happy'
         : config.eyes
 
-  const animClass = config.animation ? `gb-avatar gb-avatar--${status}` : 'gb-avatar'
+  const animClass = config.animation
+    ? `gb-avatar gb-avatar--animated gb-avatar--${status}`
+    : 'gb-avatar'
 
   return (
     <span
@@ -89,7 +91,7 @@ export function BotAvatar({
           transform={`rotate(${config.rotation} 40 40)`}
         >
           <path d={preset.path} fill={config.color} />
-          <g className="gb-avatar-eyes" fill="#ffffff" stroke="#ffffff">
+          <g className="gb-avatar-eyes">
             {eyeStyle === 'classic' && (
               <>
                 <ellipse cx="31" cy="36" rx="3.2" ry="5" stroke="none" />

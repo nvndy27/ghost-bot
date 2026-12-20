@@ -11,7 +11,7 @@ export async function assertPackagedRendererSandbox(pid: number) {
   assert.match(status, /^NoNewPrivs:\s+1$/m)
 }
 
-export async function launchWorkspaceElectron(dataDir: string) {
+export async function launchWorkspaceElectron(dataDir: string, options: { chromiumSandbox?: boolean } = {}) {
   const desktop = join(process.cwd(), 'apps', 'desktop')
   const packaged = process.env.GHOST_BOT_WORKSPACE_TEST_BINARY
   const env = { ...process.env }
@@ -22,7 +22,7 @@ export async function launchWorkspaceElectron(dataDir: string) {
     executablePath: packaged ?? join(desktop, 'node_modules', '.bin', 'electron'),
     args: packaged ? [] : [join(desktop, 'dist-electron', 'main.js')],
     cwd: packaged ? dataDir : desktop,
-    chromiumSandbox: Boolean(packaged),
+    chromiumSandbox: Boolean(packaged || options.chromiumSandbox),
     env: {
       ...env,
       ...(packaged?.endsWith('.AppImage') ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {}),

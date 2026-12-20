@@ -84,12 +84,15 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-alpha2e1-'))
   t.after(() => rm(dataDir, { recursive: true, force: true }))
-  const app = await launchWorkspaceElectron(dataDir)
+  const app = await launchWorkspaceElectron(dataDir, { chromiumSandbox: true })
 
   try {
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.getByTestId('workspace-tab-browser').click()
+    await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
+    const workArea = page.getByRole('tablist', { name: 'Work area' })
+    const browserTab = workArea.getByRole('tab', { name: 'Browser', exact: true })
+    await browserTab.click()
     await page.waitForSelector('[data-testid="workspace-browser-tab"]')
 
     // Navigate to local fixture A
@@ -131,9 +134,9 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
     // Viewport toggle (Desktop -> Mobile -> Desktop)
     await page.getByTestId('browser-viewport-btn').click()
-    await page.waitForFunction(() => document.querySelector('[data-testid="browser-viewport-btn"]')?.textContent === 'Mobile')
+    await page.waitForFunction(() => document.querySelector('[data-testid="browser-viewport-btn"]')?.getAttribute('aria-pressed') === 'true')
     await page.getByTestId('browser-viewport-btn').click()
-    await page.waitForFunction(() => document.querySelector('[data-testid="browser-viewport-btn"]')?.textContent === 'Desktop')
+    await page.waitForFunction(() => document.querySelector('[data-testid="browser-viewport-btn"]')?.getAttribute('aria-pressed') === 'false')
 
     // Screenshot capture
     await page.getByTestId('browser-screenshot-btn').click()
@@ -165,9 +168,19 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     assert.equal(blockedOriginRequests, 0)
 
     // Hiding Browser must detach the overlay from the visible panel.
-    await page.getByTestId('workspace-tab-overview').click()
-    await page.getByText('Live computer', { exact: false }).waitFor()
-    await page.getByTestId('workspace-tab-browser').click()
+    await workArea.getByRole('tab', { name: 'Editor', exact: true }).click()
+    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
+    let overlayVisible = true
+    for (let attempt = 0; attempt < 25 && overlayVisible; attempt++) {
+      overlayVisible = await app.evaluate(({ BrowserWindow }, id) => Boolean(
+        BrowserWindow.getAllWindows()[0]?.contentView.children.find(
+          child => 'webContents' in child && child.webContents?.id === id,
+        )?.getVisible(),
+      ), previewId)
+      if (overlayVisible) await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    assert.equal(overlayVisible, false)
+    await browserTab.click()
     await page.getByRole('button', { name: 'Close browser tab 1' }).click()
     await page.getByTestId('browser-tab-0').waitFor({ state: 'detached' })
     assert.equal(await app.evaluate(({ webContents }, id) => webContents.fromId(id) == null, previewId), true)

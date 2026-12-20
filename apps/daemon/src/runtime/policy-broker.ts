@@ -1,3 +1,4 @@
+import { grantFixture } from './cli-fixture/session.ts'
 import type { HostMcpPolicyAdapter } from '@ghost-bot/mcp'
 import { canEnablePermission } from '@ghost-bot/shared-types/permissions'
 import type { RuntimePermissionEvidence } from '@ghost-bot/shared-types/permissions'
@@ -28,6 +29,7 @@ export interface PolicyAuthorizationInput {
     | 'ollama'
     | 'claude-api'
     | 'gemini-api'
+    | 'antigravity-acp'
     | 'kimi-acp'
     | 'lmstudio'
     | 'llamacpp'
@@ -49,6 +51,8 @@ export interface PolicyAuthorizationInput {
   claudeCredentialConfigured?: boolean
   claudeKeyringAvailable?: boolean
   claudeEndpointVerified?: boolean
+  antigravityConnected?: boolean
+  antigravityWorkspaceAuthorized?: boolean
   geminiExecutionAuthorized?: boolean
   geminiCredentialConfigured?: boolean
   geminiKeyringAvailable?: boolean
@@ -78,6 +82,10 @@ export interface PolicyAuthorizationDecision {
  * A persisted bot configuration alone never grants execution authorization.
  */
 export class RuntimePolicyBroker {
+  /** Daemon-internal capability. The fixture service verifies and owns both local arguments. */
+  authorizeCliFixture(config: unknown, root: string, source: string) {
+    return grantFixture(config, root, source)
+  }
   authorize(input: PolicyAuthorizationInput): PolicyAuthorizationDecision {
     const evidence =
       input.runtimeMode === 'codex'
@@ -137,6 +145,15 @@ export class RuntimePolicyBroker {
       })
     }
 
+    if (input.runtimeMode === 'antigravity-acp') {
+      const connected = input.antigravityConnected && input.canonicalWorkspace
+      if (connected && input.requestedPermission === 'workspace' && input.antigravityWorkspaceAuthorized) {
+        return { allowed: true, reason: 'Antigravity workspace file edits authorized in the verified sandbox', verifiedModes: ['read-only', 'workspace'] }
+      }
+      return connected && input.requestedPermission === 'read-only'
+        ? { allowed: true, reason: 'Personal Antigravity text-only preview', verifiedModes: ['read-only'] }
+        : { allowed: false, reason: 'Connect Antigravity, then authorize this bot by selecting Workspace Auto again, or select Read Only.', verifiedModes: [] }
+    }
     if (input.runtimeMode === 'gemini-api') {
       return this.authorizeGeminiApiExecution({
         requestedPermission: input.requestedPermission,

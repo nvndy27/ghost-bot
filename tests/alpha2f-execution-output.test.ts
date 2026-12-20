@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WorkspaceOutputService } from '../apps/daemon/src/workspace/output-service.ts'
@@ -177,20 +178,24 @@ test('Alpha.2F WorkspaceOutputService: chronological output, redaction, hidden r
   }
 })
 
-test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted runs', async () => {
+test('Alpha.2F Electron Output in Ghost Terminal filters, cancels, isolates and recovers persisted runs', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-alpha2f-e2e-'))
+  const firstFolder = join(dataDir, 'first-project')
+  const secondFolder = join(dataDir, 'second-project')
+  await mkdir(firstFolder)
+  await mkdir(secondFolder)
   let app = await launchWorkspaceElectron(dataDir)
 
   try {
     const page = await app.firstWindow()
-    await page.getByTestId('workspace-tab-output').click()
-    const output = page.getByTestId('workspace-output-tab')
-    await output.waitFor()
-
-    const fixture = await page.evaluate(async () => {
+    const fixture = await page.evaluate(async ({ firstFolder, secondFolder }) => {
       const bridge = window.ghostBot!
-      const { activeBotId } = await bridge.listBots()
+      const { activeBotId, bots } = await bridge.listBots()
       if (!activeBotId) throw new Error('Missing active bot')
+      const other = bots.find((bot) => bot.id !== activeBotId)
+      if (!other) throw new Error('Missing second bot')
+      await bridge.updateBot({ id: activeBotId, patch: { workspacePath: firstFolder } })
+      await bridge.updateBot({ id: other.id, patch: { workspacePath: secondFolder } })
       const first = await bridge.createSession({ agentId: activeBotId })
       const { run: completed } = await bridge.startRun({
         sessionId: first.id, idempotencyKey: crypto.randomUUID(), text: 'Hello mock runtime',
@@ -200,7 +205,15 @@ test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted
         sessionId: second.id, idempotencyKey: crypto.randomUUID(), text: 'Test approval flow',
       })
       return { botId: activeBotId, completedId: completed.id, pendingId: pending.id, pendingSession: second.id }
-    })
+    }, { firstFolder, secondFolder })
+    // v0.2: run output for the Ghost Chat bot linked to a folder is shown under Ghost Terminal > Output.
+    await registerTerminalProject(app, page, secondFolder)
+    await registerTerminalProject(app, page, firstFolder)
+    const projectRow = (name: string) => page.locator('.wt-project-row').filter({ hasText: name })
+    await terminalRegions(page).inspector.getByRole('tab', { name: 'Output', exact: true }).click()
+    const output = page.getByTestId('workspace-output-tab')
+    await output.waitFor()
+
     await output.getByTestId('output-refresh-btn').click()
     const pending = output.getByTestId(`output-entry-run-summary:${fixture.pendingId}`)
     await pending.getByText('Run awaiting_approval', { exact: true }).waitFor()
@@ -224,8 +237,9 @@ test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted
     await completed.waitFor()
     await pending.waitFor()
 
-    const bot = page.locator('[role="listbox"][aria-label="Bots"] [role="option"]').nth(1)
-    await bot.click()
+    // The folder linked to another bot shows only that bot's output.
+    await projectRow('second-project').click()
+    await page.getByRole('heading', { name: 'second-project', exact: true }).waitFor()
     await output.getByTestId('output-empty-state').waitFor()
     assert.equal(await completed.count(), 0)
     assert.equal(await pending.count(), 0)
@@ -252,8 +266,12 @@ test('Alpha.2F Electron Output filters, cancels, isolates and recovers persisted
     app = await launchWorkspaceElectron(dataDir)
     const restarted = await app.firstWindow()
     const restartedOutput = restarted.getByTestId('workspace-output-tab')
-    await restartedOutput.getByTestId('output-empty-state').waitFor()
-    await restarted.locator('[role="listbox"][aria-label="Bots"] [role="option"]').first().click()
+    const terminal = restarted.getByRole('button', { name: 'Ghost Terminal', exact: true })
+    if (await terminal.getAttribute('aria-pressed') !== 'true') await terminal.click()
+    await restarted.locator('.wt-project-row').filter({ hasText: 'first-project' }).click()
+    await restarted.getByRole('heading', { name: 'first-project', exact: true }).waitFor()
+    const restartedTab = terminalRegions(restarted).inspector.getByRole('tab', { name: 'Output', exact: true })
+    if (await restartedTab.getAttribute('aria-selected') !== 'true') await restartedTab.click()
     await restartedOutput.getByTestId(`output-entry-run-summary:${fixture.pendingId}`)
       .getByText('Run cancelled', { exact: true }).waitFor()
     const interrupted = restartedOutput.getByTestId(`output-entry-run-summary:${interruptedId}`)

@@ -1,3 +1,40 @@
+.gb-workspace-slot {
+  display: contents;
+}
+
+.gb-workspace-slot[hidden] {
+  display: none;
+}
+
+.wt-chat:has(.gb-shell--chat-files) {
+  min-width: 0;
+}
+
+.gb-shell--chat-files .gb-chat-header:not(.gb-team-chat-header) {
+  height: auto;
+  min-height: 60px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 12px;
+}
+
+.gb-shell--chat-files .gb-chat-header-title,
+.gb-shell--chat-files .gb-chat-header > .gb-badge,
+.gb-shell--chat-files .gb-chat-header > .gb-icon-inline {
+  white-space: nowrap;
+}
+
+.gb-shell--chat-files .gb-chat-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.gb-workspace-shell[data-active-tab='files'] {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .gb-workspace-shell {
   padding: 12px 14px 14px;
   gap: 10px;

@@ -281,14 +281,14 @@ export function McpSettingsSection({
 
   return (
     <div data-testid="mcp-settings-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '17px' }}>Tools &amp; MCP</h2>
-          <p className="gb-muted" style={{ margin: '4px 0 0', fontSize: '13px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', marginBottom: '12px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontSize: '15.5px' }}>Tools &amp; MCP</h2>
+          <p className="gb-muted" style={{ margin: '4px 0 0', fontSize: '12.5px' }}>
             Local STDIO MCP servers run unsandboxed with your OS user privileges, require explicit trust + binary digest pinning, and are permitted only in Ask Approval mode (blocked in Read-Only, Workspace, and Full Access; native Codex MCP remains disabled).
           </p>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500 }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500, flexShrink: 0, whiteSpace: 'nowrap', cursor: 'pointer', paddingTop: '2px' }}>
           <input
             type="checkbox"
             data-testid="mcp-enabled-toggle"
@@ -307,7 +307,7 @@ export function McpSettingsSection({
             padding: '8px 10px',
             marginBottom: '10px',
             borderRadius: '6px',
-            border: '1px solid #d9534f',
+            border: '1px solid var(--gb-danger)',
             fontSize: '12.5px',
           }}
         >
@@ -655,7 +655,7 @@ export function McpSettingsSection({
                 </div>
               )}
               {srv.lastError && (
-                <div style={{ color: '#d9534f', fontSize: '12px', marginTop: '4px' }}>
+                <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
                   Error: {srv.lastError}
                 </div>
               )}

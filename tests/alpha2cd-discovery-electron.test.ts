@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 
 function pdf() {
   const stream = '0 0 30 20 re f\n'
@@ -22,7 +23,7 @@ function pdf() {
   return source + `xref\n0 5\n${entries.join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${source.length}\n%%EOF\n`
 }
 
-test('combined Electron discovery uses real grant, search, preview, cancel and the originating draft', async () => {
+test('combined Electron discovery uses real grant, search, preview, cancel and keeps the chat draft', async () => {
   const data = await mkdtemp(join(tmpdir(), 'ghost-alpha2cd-'))
   const workspace = join(data, 'workspace')
   await mkdir(workspace)
@@ -38,42 +39,68 @@ test('combined Electron discovery uses real grant, search, preview, cancel and t
       await bridge.updateBot({ id: activeBotId, patch: { workspacePath: root, permission: 'read-only' } })
       return activeBotId
     }, workspace)
-    await page.getByTestId('workspace-tab-files').click()
+    const draft = page.getByRole('textbox', { name: /^Message / })
+
     await app.evaluate(({ dialog }, root) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] })
     }, workspace)
-    await page.getByRole('button', { name: 'Allow read access' }).click()
-    const search = page.getByRole('searchbox', { name: 'Search workspace' })
-    await search.fill('notes')
-    await search.press('Enter')
-    await page.getByRole('listitem').getByRole('button', { name: 'notes.md', exact: true }).waitFor()
-    await page.getByRole('combobox', { name: 'Search scope' }).selectOption('content')
-    await search.fill('needle')
-    await search.press('Enter')
-    await page.getByRole('button', { name: /notes\.md:2.*fixture needle/ }).click()
-    const editor = page.getByTestId('workspace-editor-textarea')
-    await editor.waitFor()
-    await page.waitForFunction(() => {
-      const editor = document.querySelector<HTMLTextAreaElement>('[data-testid="workspace-editor-textarea"]')
-      return editor?.value.slice(editor.selectionStart, editor.selectionEnd) === 'This is the fixture needle.'
-    })
-    await editor.press('Control+a')
-    const conversations = page.getByLabel('Conversation session')
-    const origin = await conversations.inputValue()
-    assert.ok(origin)
-    const draft = page.getByRole('textbox', { name: /^Message / })
-    await page.getByRole('button', { name: 'Add selection to chat draft' }).click()
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('textarea')).some(
-      (field) => field.getAttribute('aria-label')?.startsWith('Message ') && field.value.includes('fixture needle'),
-    ))
-    assert.match(await draft.inputValue(), /fixture needle/)
-    const dispatched = await page.evaluate((sessionId) => window.ghostBot!.listMessages({ sessionId }), origin)
-    assert.equal(dispatched.messages.length, 0)
+    // Discovery stays behind the native read grant for the bot workspace.
+    const denied = await page.evaluate(async (id) => {
+      const bridge = window.ghostBot!
+      const context = await bridge.resolveWorkspaceContext({ botId: id })
+      return bridge.searchWorkspaceFiles({
+        botId: id, workspaceId: context.workspaceId ?? 'missing', authGeneration: context.authGeneration ?? 'missing',
+        operationId: crypto.randomUUID(), mode: 'filename', query: 'notes',
+      }).then(() => 'released', (error: unknown) => String(error))
+    }, botId)
+    assert.match(denied, /authorization changed|not been granted|missing/i)
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
 
-    await page.getByTestId('workspace-tree-entry-page.pdf').click()
-    const preview = page.getByRole('region', { name: 'File preview' })
-    await preview.getByRole('img', { name: 'page.pdf, page 1' }).waitFor()
-    assert.equal(await preview.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0), true)
+    const found = await page.evaluate(async (id) => {
+      const bridge = window.ghostBot!
+      const granted = await bridge.resolveWorkspaceContext({ botId: id })
+      const scope = { botId: id, workspaceId: granted.workspaceId!, authGeneration: granted.authGeneration! }
+      const names = await bridge.searchWorkspaceFiles({ ...scope, operationId: crypto.randomUUID(), mode: 'filename', query: 'notes' })
+      const lines = await bridge.searchWorkspaceFiles({ ...scope, operationId: crypto.randomUUID(), mode: 'content', query: 'needle' })
+      const preview = await bridge.previewWorkspaceFile({ ...scope, operationId: crypto.randomUUID(), relativePath: 'page.pdf', page: 1 })
+      let width = 0
+      if (preview.preview.kind === 'pdf') {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + preview.preview.base64
+        await image.decode()
+        width = image.naturalWidth
+      }
+      return {
+        names: names.results.map((hit) => hit.relativePath),
+        lines: lines.results.map((hit) => [hit.relativePath, hit.lineNumber, hit.line]),
+        kind: preview.preview.kind,
+        width,
+      }
+    }, botId)
+    assert.deepEqual(found.names, ['notes.md'])
+    assert.deepEqual(found.lines, [['notes.md', 2, 'This is the fixture needle.']])
+    assert.equal(found.kind, 'pdf')
+    assert.ok(found.width > 0)
+
+    // Ghost Terminal opens the same file without touching the Ghost Chat draft.
+    await draft.fill('Check the fixture needle before sending.')
+    assert.equal(await draft.inputValue(), 'Check the fixture needle before sending.')
+    await registerTerminalProject(app, page, workspace)
+    const { explorer, editor } = terminalRegions(page)
+    await explorer.getByRole('button', { name: 'notes.md', exact: true }).click()
+    await page.waitForFunction(() =>
+      document.querySelector<HTMLTextAreaElement>('[aria-label="File contents"]')?.value === '# Review\nThis is the fixture needle.\n')
+    await editor.getByRole('textbox', { name: 'File contents' }).waitFor()
+    await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+    await draft.waitFor()
+    assert.equal(await draft.inputValue(), 'Check the fixture needle before sending.')
+    const dispatched = await page.evaluate(async (agentId) => {
+      const bridge = window.ghostBot!
+      const { sessions } = await bridge.listSessions({ agentId })
+      const counts = await Promise.all(sessions.map(async (session) => (await bridge.listMessages({ sessionId: session.id })).messages.length))
+      return counts.reduce((total, count) => total + count, 0)
+    }, botId)
+    assert.equal(dispatched, 0)
 
     const outcome = await page.evaluate(async (id) => {
       const bridge = window.ghostBot!

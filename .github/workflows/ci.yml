@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Select the existing Linux CI or the Windows offline preview packaging smoke'
+        type: choice
+        options: [linux, windows-preview]
+        default: linux
 permissions:
   contents: read
 concurrency:
@@ -12,6 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows-preview'
     # Computer Use needs a nested Chromium user namespace inside the rootless worker.
     runs-on: ubuntu-22.04
     timeout-minutes: 35
@@ -80,3 +87,40 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: xvfb-run -a dbus-run-session -- timeout --kill-after=10s 10m pnpm -r --no-bail --workspace-concurrency=2 --if-present test
+  windows-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows-preview'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/windows-preview-transport.test.ts
+      - name: Build unsigned per-user installer
+        run: pnpm package:windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify unsigned installer and real post-install startup
+        shell: pwsh
+        run: |
+          $folder = 'apps/desktop/release/v02-windows-preview'
+          $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
+          if ($setups.Length -ne 1) { throw 'Expected exactly one Windows x64 installer' }
+          ./scripts/verify-windows-preview.ps1 -Installer $setups[0].FullName
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setups[0].FullName).Hash.ToLowerInvariant()
+          "$hash  $($setups[0].Name)" | Set-Content -Path "$folder/SHA256SUMS.txt" -Encoding ascii
+      - name: Keep tested installer as a workflow artifact (no release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ghost-bot-windows-x64-offline-preview
+          path: |
+            apps/desktop/release/v02-windows-preview/*-x64-Setup.exe
+            apps/desktop/release/v02-windows-preview/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -213,9 +213,7 @@ export function MemorySettingsSection({
 
   return (
     <div>
-      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>
-        Memory <span className="gb-badge">Daemon-owned</span>
-      </h2>
+      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Memory</h2>
 
       <div className="gb-setting-row">
         <div>
@@ -411,7 +409,7 @@ export function MemorySettingsSection({
         </div>
 
         {error && (
-          <div role="alert" style={{ color: 'var(--gb-danger, #dc2626)', fontSize: '12px' }}>
+          <div role="alert" style={{ color: 'var(--gb-danger)', fontSize: '12px' }}>
             {error}
           </div>
         )}

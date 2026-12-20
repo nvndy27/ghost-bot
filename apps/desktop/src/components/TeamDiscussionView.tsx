@@ -204,7 +204,7 @@ export function TeamDiscussionView({
                     }}
                   >
                     <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: 1 }}>
-                      {bot && <BotAvatar config={bot.avatar} status={active ? 'working' : 'idle'} size={20} />}
+                      {bot && <BotAvatar config={bot.avatar} status={active ? 'working' : 'idle'} size={24} />}
                       <span style={{ fontWeight: 500 }}>{bot?.name ?? task.assignedBotId}</span>
                       <span className="gb-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.objective}
@@ -249,7 +249,7 @@ export function TeamDiscussionView({
               return (
                 <section className="gb-discussion-reply gb-discussion-summary" key={turn.id}
                   data-task-summary={summary.teamRunId}>
-                  {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
+                  {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
                   <div className="gb-discussion-content">
                     <div className="gb-discussion-author">
                       <strong>{bot?.name ?? summary.assignedBotId}</strong>
@@ -278,7 +278,7 @@ export function TeamDiscussionView({
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
                   return <div className="gb-discussion-reply" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
-                    {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
+                    {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
                     <div className="gb-discussion-content">
                       <div className="gb-discussion-author">
                         <strong>{bot?.name ?? reply.botId}</strong>
