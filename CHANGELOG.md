@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fix #148 · chat draft lost while the session loads
+- Text typed before a bot's first session id arrived was stored under the bot key and disappeared when the key switched to the session. It now moves to the session draft (never overwriting an existing one). Added `chatDrafts.ts` with unit tests.
+
 ### #72 · native terminal preparation (docs only)
 - Recorded fixture evidence for preflight step 1 and the explicit stop before administrator RPM approval. No code or gate changed.
 

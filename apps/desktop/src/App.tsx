@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
+import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
@@ -298,9 +299,12 @@ export function App({
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
   const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
-  const draftKey = activeSessionId ? `session:${activeSessionId}` : `bot:${activeBotId ?? ''}`
+  const draftKey = draftKeyFor(activeBotId, activeSessionId)
   const draft = drafts[draftKey] ?? ''
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
+  useEffect(() => {
+    if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
+  }, [activeBotId, activeSessionId])
   const activeBotIdRef = useRef<string | null>(activeBotId)
   const activeSessionIdRef = useRef<string | null>(activeSessionId)
   const activeTeamIdRef = useRef<string | null>(activeTeamId)
