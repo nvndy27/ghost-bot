@@ -238,10 +238,11 @@ export class TerminalFixtureController {
       guard()
       if (entry.lease !== lease) throw new Error('Attachment changed')
       const response = await this.native().call({ op: 'attach', session: id, lease })
-      const { gap } = z.strictObject({ gap: z.boolean() }).parse(response)
+      const { gap, ...resume } = z.strictObject({ gap: z.boolean(), first: z.number().int().positive().optional(),
+        shown: z.number().int().nonnegative().optional() }).parse(response)
       guard()
       if (gap && entry.lease === lease) entry.lease = undefined
-      return { lease, gap }
+      return { lease, gap, ...resume }
     } catch (error) {
       this.detach(entry, lease)
       throw error

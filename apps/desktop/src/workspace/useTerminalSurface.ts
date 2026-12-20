@@ -47,6 +47,10 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     let ack = 0
     let acking = false
     let replayGap = false
+    let committedSeq = 0
+    let shown = 0
+    let resumable = false
+    let retry: ReturnType<typeof setTimeout> | undefined
     const waiting: TerminalFrame[] = []
     const flushAck = async () => {
       if (!active || !key || acking || !ack) return
@@ -72,7 +76,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
         void bridge.detach(key).catch(() => undefined)
         return
       }
-      const committed = () => { ack = Math.max(ack, frame.seq); void flushAck() }
+      const committed = () => { committedSeq = frame.seq; ack = Math.max(ack, frame.seq); void flushAck() }
       if (frame.kind === 'data') terminal.write(frame.bytes, committed)
       else {
         // xterm write callbacks provide the ordering barrier for size and exit controls.
@@ -96,11 +100,14 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       const current = key
       key = undefined
       void bridge.detach(current).catch(() => undefined)
+      if (resumable) retry = setTimeout(connect, 500)
     })
     let inputBytes = 0
     let inputTail = Promise.resolve()
     const keyboard = terminal.onData(text => {
-      if (!key || !interactiveRef.current || !host.current?.contains(document.activeElement)) return
+      // Programs also ask the terminal questions, and those answers arrive here even while another pane has the focus.
+      // Output replayed after attaching again must not be answered twice.
+      if (!key || !interactiveRef.current || committedSeq < shown) return
       const owned = key
       const bytes = new TextEncoder().encode(text).length
       if (inputBytes + bytes > 1_048_576) {
@@ -128,7 +135,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     })
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
-    void bridge.attach(id).then(({ lease, gap }) => {
+    const connect = () => void bridge.attach(id).then(({ lease, gap, first, shown: answered }) => {
       if (!active) { void bridge.detach({ session: id, lease }).catch(() => undefined); return }
       if (gap || replayGap) {
         setAttachment('Replay unavailable')
@@ -136,13 +143,26 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
         return
       }
       key = { session: id, lease }
+      resumable = first !== undefined
+      nextSeq = first ?? 1
+      committedSeq = nextSeq - 1
+      shown = answered ?? 0
+      if (resumable) terminal.reset()
       setAttachment('Attached')
       if (host.current?.contains(document.activeElement)) terminal.focus()
       waiting.splice(0).forEach(handle)
       resize()
+      // The start of the output is gone, so ask the program to draw its whole screen again.
+      if (nextSeq > 1 && first !== 1 && terminal.rows > 3) {
+        const owned = key
+        const size = { cols: terminal.cols, rows: terminal.rows }
+        void bridge.resize(owned, { ...size, rows: size.rows - 1 }).then(() => { if (key === owned) return bridge.resize(owned, size) }).then(resize).catch(() => undefined)
+      }
     }).catch(() => { if (active) setAttachment('Attachment unavailable') })
+    connect()
     return () => {
       active = false
+      clearTimeout(retry)
       resizeRef.current = undefined
       terminalRef.current = undefined
       observer.disconnect()

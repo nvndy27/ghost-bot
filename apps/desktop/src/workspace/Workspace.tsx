@@ -501,7 +501,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
   const agentButtons = (terminal ? available && !fixture : canOpenSystemTerminal) && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
-      {agentClis.map(agent => <button key={agent} className="gb-btn gb-btn-outline" disabled={terminal ? !canStart : busy} onClick={() => openAgent(agent)}>
+      {agentClis.map(agent => <button key={agent} className={terminal && tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
+        disabled={terminal ? !canStart : busy} onClick={() => openAgent(agent)}>
         {terminal ? <TerminalSquare size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />} {AGENT_CLI_LABELS[agent]}</button>)}
     </div> : undefined
   const openPreview = () => void run(async () => {

@@ -411,6 +411,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-detail-actions { justify-content: flex-start; }
 .wt-agent-clis { margin-bottom: 8px; }
 .wt-agent-clis svg { margin: 0; }
+.wt-project-bar .wt-agent-clis { margin: 0; flex-wrap: nowrap; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
 

@@ -38,7 +38,9 @@ export interface WorkspaceTerminalBridge {
   setProfile(profile: ShellPreference): Promise<void>
   sessions(): Promise<TerminalSession[]>
   create(target: Target, size: Geometry, launch?: TerminalLaunch): Promise<TerminalSession>
-  attach(session: string): Promise<{ lease: string; gap: boolean }>
+  attach(session: string): Promise<{ lease: string; gap: boolean
+    /** Set when a pane may attach again at any time: first retained frame, and the last frame shown before. */
+    first?: number; shown?: number }>
   detach(key: LeaseKey): Promise<void>
   input(key: LeaseKey, text: string): Promise<void>
   resize(key: LeaseKey, size: Geometry): Promise<void>
