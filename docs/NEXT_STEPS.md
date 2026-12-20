@@ -2,7 +2,7 @@
 
 ## v0.2 completion plan: Ghost Terminal and Ghost Chat (2026-12-20)
 
-Baseline: `cec8060` on `main`. The v0.2 code is merged; the package stays `0.2.0-dev.1` until the release gates in [V02_RELEASE_PREFLIGHT](V02_RELEASE_PREFLIGHT.md) pass. Each item is its own issue, branch and PR.
+Baseline: `cec8060` on `main`. The v0.2 code is merged; the candidate is versioned `0.2.0`, but it is not tagged or published until the release gates in [V02_RELEASE_PREFLIGHT](V02_RELEASE_PREFLIGHT.md) pass. Each item is its own issue, branch and PR.
 
 | Order | Area | Work | Done when | Needs the maintainer |
 |---|---|---|---|---|
