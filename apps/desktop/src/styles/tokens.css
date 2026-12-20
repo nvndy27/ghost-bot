@@ -49,6 +49,8 @@
   --gb-duration-base: 160ms;
   --gb-ease: ease;
   --gb-chat-width: 760px;
+  --gb-accent-soft: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  --gb-accent-line: color-mix(in srgb, var(--gb-accent) 45%, transparent);
 }
 
 :root[data-theme='light'] {
@@ -3676,3 +3678,33 @@ select option {
 .gb-context-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .gb-context-actions .gb-btn-outline { padding: 4px 8px; font-size: 11.5px; }
 .gb-context-references { margin: 0; padding-inline-start: 17px; font-size: 12px; overflow-wrap: anywhere; }
+
+/* Workspace state (empty, loading, error, denied) */
+.gb-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--gb-space-2);
+  max-width: 360px;
+  margin: 0 auto;
+  padding: var(--gb-space-4);
+  text-align: center;
+}
+
+.gb-state[data-compact] { gap: var(--gb-space-1); padding: var(--gb-space-3) var(--gb-space-2); }
+.gb-state-icon { color: var(--gb-muted); display: inline-flex; }
+.gb-state[data-kind='error'] .gb-state-icon { color: var(--gb-danger); }
+.gb-state[data-kind='denied'] .gb-state-icon { color: var(--gb-warning); }
+.gb-state[data-kind='loading'] .gb-state-icon svg { animation: gb-state-spin 1s linear infinite; }
+.gb-state-title { margin: 0; font-size: var(--gb-text-lg); font-weight: 600; color: var(--gb-text); }
+.gb-state[data-compact] .gb-state-title { font-size: var(--gb-text-sm); }
+.gb-state-text { margin: 0; color: var(--gb-muted); font-size: var(--gb-text-sm); line-height: 1.45; }
+.gb-state[data-compact] .gb-state-text { font-size: var(--gb-text-xs); }
+.gb-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gb-space-2); margin-top: var(--gb-space-1); }
+.gb-state-note { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+
+@keyframes gb-state-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-state[data-kind='loading'] .gb-state-icon svg { animation: none; }
+}
+

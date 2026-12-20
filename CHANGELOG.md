@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Ghost Terminal workspace states (#74)
+- Added the `denied` project availability (EACCES/EPERM) to the daemon and IPC schema, so a folder without permission is no longer reported as unavailable.
+- Added a shared `WorkspaceState` component and a tested selector for the no-project, loading, error, permission-denied and empty states, each with a clear reason and one next action.
+- Moved the Ghost Terminal workspace from its own `--wt-*` palette to the shared `--gb-*` tokens; the accent is now the app's green and the terminal canvas matches the panel colour.
+
 ### UI design system foundation
 - Documented tokens and components in `docs/DESIGN_SYSTEM.md`; added type, space, shadow, motion and warning tokens to `tokens.css` and mirrored them in `design/tokens.json`.
 - Replaced hard-coded hex colours in TSX and CSS rules with tokens; removed the unused `.gb-screen-*` mock CSS.
