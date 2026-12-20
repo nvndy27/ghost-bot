@@ -2375,6 +2375,8 @@ export function App({
                   aggregateUsage={teamAggregateUsage}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                  projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
+                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? handleOpenTerminalForContext : undefined}
                 />
               ) : null}
             </div>

@@ -5,7 +5,7 @@
 ### #155 · Ghost Chat and Ghost Terminal link both ways
 - Terminal opened from a chat shows "Back to chat: <bot or team>: <conversation>". It returns to that bot or team and conversation; if it was removed meanwhile, the bot's remaining conversation or the ordinary chat view is shown without an error. Terminal entered from the navigation rail has no such button. Only IDs and a label are kept, in memory.
 - A bot without a project id but whose folder path equals a registered project's path now selects that project when opening Terminal; no match keeps the old behaviour.
-- When a team chat is open, "Open in Ghost Terminal" now uses the team's project instead of the previously selected bot's.
+- The team panel has an "Open in Ghost Terminal" button when the team has a project. It opens the team's project (not the previously selected bot's) and Back returns to that team.
 ### Fix #148 · chat draft lost while the session loads
 - Text typed before a bot's first session id arrived was stored under the bot key and disappeared when the key switched to the session. It now moves to the session draft (never overwriting an existing one). Added `chatDrafts.ts` with unit tests.
 

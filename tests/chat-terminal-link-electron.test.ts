@@ -13,7 +13,7 @@ type Ctx = {
   app: ElectronApplication; page: Page; root: string
   folderA: string; folderB: string; projectA: string; projectB: string
   botA: string; botB: string; botPathOnly: string; botNoMatch: string
-  sessionB1: string; sessionB2: string
+  sessionB1: string; sessionB2: string; teamA: string
 }
 
 const textbox = (page: Page, bot: string) => page.getByRole('textbox', { name: new RegExp('^Message ' + bot) })
@@ -55,7 +55,9 @@ async function withLink(fn: (ctx: Ctx) => Promise<void>) {
       const sessionB2 = (await bridge.createSession({ agentId: botB, title: 'Second B chat' })).id
       await bridge.setActiveSession({ agentId: botB, sessionId: sessionB2 })
       await bridge.setActiveBot(botB)
-      return { projectA, projectB, botA, botB, botPathOnly, botNoMatch, sessionB1, sessionB2 }
+      // A team bound to project A while the selected bot (B) is bound to project B.
+      const teamA = (await bridge.createTeam({ name: 'Link Team', leadBotId: botA, memberBotIds: [botA, botB], projectId: projectA })).id
+      return { projectA, projectB, botA, botB, botPathOnly, botNoMatch, sessionB1, sessionB2, teamA }
     }, { folderA, folderB, unregistered })
     await page.reload()
     await textbox(page, 'Link Bot B').waitFor()
@@ -182,5 +184,64 @@ test('a bot removed while in Terminal returns to ordinary Ghost Chat without an 
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
     assert.equal(await page.getByRole('alert').count(), 0)
     assert.equal(await backButton(page).count(), 0)
+  })
+})
+
+test('a team bound to project A opens project A (not the selected bot\'s project B) and Back returns to that team', async () => {
+  await withLink(async ({ page, projectA, projectB }) => {
+    assert.notEqual(projectA, projectB)
+    await page.getByText('Link Team', { exact: true }).first().click()
+    const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Show team panel' }).click()
+    await teamPanel.waitFor()
+    await page.evaluate(id => window.ghostBot!.selectProject(id), projectB)
+    await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).click()
+    await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor()
+    assert.equal(await selectedProject(page), projectA)
+    const back = backButton(page)
+    await back.waitFor()
+    assert.match(await back.getAttribute('aria-label') ?? '', /Link Team/)
+
+    await back.click()
+    await teamPanel.waitFor()
+    assert.equal(await textbox(page, 'Link Bot B').count(), 0) // the team is open, not bot B
+    assert.equal(await backButton(page).count(), 0)
+  })
+})
+
+test('the team panel offers Ghost Terminal only when the team has a project', async () => {
+  await withLink(async ({ page, botA, botB }) => {
+    await page.evaluate(async ({ botA, botB }) => {
+      await window.ghostBot!.createTeam({ name: 'Link Team Loose', leadBotId: botA, memberBotIds: [botA, botB], projectId: null })
+    }, { botA, botB })
+    await page.reload()
+    await page.getByText('Link Team Loose', { exact: true }).first().click()
+    const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Show team panel' }).click()
+    await teamPanel.waitFor()
+    assert.equal(await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).count(), 0)
+  })
+})
+
+test('with 60-character bot and conversation names the Back arrow keeps its size and the button stays clear of the window controls', async () => {
+  await withLink(async ({ page, botB, sessionB2 }) => {
+    const name = 'B'.repeat(10) + ' long bot name ' + 'x'.repeat(35) // 60 characters
+    const title = 'T'.repeat(10) + ' long conversation title ' + 'y'.repeat(25) // 60 characters
+    assert.equal(name.length, 60); assert.equal(title.length, 60)
+    await page.evaluate(async ({ botB, sessionB2, name, title }) => {
+      await window.ghostBot!.updateBot({ id: botB, patch: { name } })
+      await window.ghostBot!.renameSession({ sessionId: sessionB2, title })
+    }, { botB, sessionB2, name, title })
+    await page.reload()
+    await textbox(page, 'B{10} long bot name').waitFor()
+    await openTerminalFromChat(page)
+    const back = backButton(page)
+    await back.waitFor()
+    const arrow = await back.locator('svg').boundingBox()
+    assert.equal(arrow?.width, 14)
+    assert.equal(arrow?.height, 14)
+    const box = (await back.boundingBox())!
+    const controls = (await page.getByRole('button', { name: 'Minimize window' }).boundingBox())!
+    assert.ok(box.x + box.width < controls.x, 'the button must end before the window controls')
   })
 })

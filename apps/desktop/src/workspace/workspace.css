@@ -471,6 +471,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   padding: 0 9px; app-region: no-drag; color: var(--gb-text); background: transparent;
   border: 1px solid var(--gb-border); border-radius: 5px; font: inherit; font-size: var(--gb-text-xs); cursor: pointer;
 }
-.wt-top .wt-back-to-chat span { flex: none; font-weight: 600; }
+.wt-top .wt-back-to-chat span, .wt-top .wt-back-to-chat svg { flex: none; }
+.wt-top .wt-back-to-chat span { font-weight: 600; }
 .wt-top .wt-back-to-chat small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); font-size: inherit; }
 .wt-top .wt-back-to-chat:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; }
