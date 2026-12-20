@@ -52,6 +52,10 @@ function systemFile(path: string, limit: number, read: (fd: number) => string) {
 export function readNativeTerminalInstall() {
   if (process.platform !== 'linux' || process.arch !== 'x64' || !process.getuid?.() ||
       process.execPath !== install + '/ghost-bot-v02-dev') return null
+  // Electron shows app.asar as a folder; the check needs the file itself.
+  const asar = process as { noAsar?: boolean }
+  const before = asar.noAsar
+  asar.noAsar = true
   try {
     for (const path of required) systemFile(path, 512 * 1024 * 1024, () => '')
     const digest = (path: string) => systemFile(path, 32 * 1024 * 1024, fd => createHash('sha256').update(readFileSync(fd)).digest('hex'))
@@ -60,6 +64,8 @@ export function readNativeTerminalInstall() {
     return { shells: { bash: digest('/usr/bin/bash'), fish } }
   } catch {
     return null
+  } finally {
+    asar.noAsar = before
   }
 }
 
