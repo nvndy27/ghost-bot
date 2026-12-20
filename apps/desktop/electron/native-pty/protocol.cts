@@ -21,7 +21,7 @@ export type FrameHeader = { session: string; lease: string; seq: number } & (
 );
 
 export type Command =
-  | ({ op: 'start'; session: string; profile: Profile; rootId: LaunchIdentity; exeId: Identity & { sha256: string }; size: Geometry } &
+  | ({ op: 'start'; session: string; profile: Profile; rootId: LaunchIdentity; exeId: Identity & { sha256: string }; size: Geometry; program?: string } &
       ({ checkout: string } | { workspacePath: string }))
   | { op: 'attach'; session: string; lease: string }
   | { op: 'release' | 'terminate' | 'stats'; session: string }
@@ -71,7 +71,9 @@ export function validRequest(v: unknown): v is Request {
     const location = Object.hasOwn(v, 'checkout') ? ['checkout', checkout(v.checkout)] as const
       : ['workspacePath', typeof v.workspacePath === 'string' && v.workspacePath.startsWith('/') &&
         v.workspacePath.length <= 4095 && !/\p{Cc}/u.test(v.workspacePath)] as const;
-    return location[1] && keys(v, [...base, 'profile', location[0], 'rootId', 'exeId', 'size']) &&
+    const program = Object.hasOwn(v, 'program') ? ['program'] : [];
+    return location[1] && keys(v, [...base, 'profile', location[0], 'rootId', 'exeId', 'size', ...program]) &&
+      (!program.length || (typeof v.program === 'string' && v.program.startsWith('/') && v.program.length <= 4095 && !/\p{Cc}/u.test(v.program))) &&
       profile(v.profile) && geometry(v.size) &&
       record(v.rootId) && keys(v.rootId, ['dev', 'ino', 'birth', 'mount']) && decimal(v.rootId.dev) && decimal(v.rootId.ino) &&
       decimal(v.rootId.birth) && decimal(v.rootId.mount) &&

@@ -3,7 +3,7 @@ import { mkdir, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LinuxPty } from './pty.cjs';
 import { encode, limits, uint, validRequest, type Frame, type Notice, type Request, type Scope } from './protocol.cjs';
-import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor } from './scopes.cjs';
+import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor, userEnv } from './scopes.cjs';
 
 type Entry = (Frame extends infer F ? F extends Frame ? Omit<F, 'session' | 'lease'> : never : never);
 type Lease = {
@@ -26,6 +26,8 @@ const work = process.env.GHOST_V23_PTY_ROOT;
 if (!work || !process.send || !process.getuid?.()) throw Error('supervisor requires parent and unprivileged user');
 const root = work;
 const production = process.env.GHOST_WORKSPACE_PTY === '1';
+// Set only for the regular profile: shells then use the person's own home, startup files and desktop session.
+const userHome = production ? process.env.GHOST_WORKSPACE_HOME : undefined;
 let shuttingDown = false;
 let outputBlocked = false;
 let scheduled = false;
@@ -218,6 +220,7 @@ async function start(req: Extract<Request, { op: 'start' }>) {
   if (shuttingDown || sessions.has(req.session)) throw Error('session unavailable');
   const shell = profiles[req.profile];
   if (production !== ('workspacePath' in req)) throw Error('terminal admission mode refused');
+  if (req.program && !userHome) throw Error('program launch refused');
   const project = 'workspacePath' in req ? req.workspacePath : join(root, 'checkouts', req.checkout);
   const exe = await realpath(shell);
   if (realpathSync(project) !== project) throw Error('fixture root changed');
@@ -244,9 +247,10 @@ async function start(req: Extract<Request, { op: 'start' }>) {
   const launcher = join(__dirname, 'launch');
   try {
     pty = new LinuxPty(launcher, [
-      unit, gate, join(gate, 'home'), project, current.dev, current.ino,
+      unit, gate, userHome ?? join(gate, 'home'), project, current.dev, current.ino,
       exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, req.exeId.sha256,
-    ], root, req.size, managerEnv());
+      userHome ? 'user' : 'reduced', req.program ?? '-',
+    ], root, req.size, userHome ? userEnv() : managerEnv());
   } catch {
     await rm(gate, { recursive: true });
     throw Error('native PTY launch failed');

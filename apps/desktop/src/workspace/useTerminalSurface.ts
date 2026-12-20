@@ -89,13 +89,25 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       if (!key || !interactiveRef.current || !host.current?.contains(document.activeElement)) return
       const owned = key
       const bytes = new TextEncoder().encode(text).length
-      if (bytes > 8192 || inputBytes + bytes > 16_384) {
+      if (inputBytes + bytes > 1_048_576) {
         setInputStatus('Input buffer full')
         return
       }
       inputBytes += bytes
       inputTail = inputTail.then(async () => {
-        if (active && key === owned) await bridge.input(owned, text)
+        // A long paste goes in slices; a full queue means the program is still reading the previous ones.
+        for (let start = 0; start < text.length && active && key === owned;) {
+          let end = Math.min(text.length, start + 2048)
+          if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--
+          for (let attempt = 0; ; attempt++) {
+            try { await bridge.input(owned, text.slice(start, end)); break }
+            catch (error) {
+              if (attempt >= 100 || text.length <= 2048) throw error
+              await new Promise(done => setTimeout(done, 20))
+            }
+          }
+          start = end
+        }
       }).catch(() => {
         if (active) setInputStatus('Terminal input was rejected')
       }).finally(() => { inputBytes -= bytes })

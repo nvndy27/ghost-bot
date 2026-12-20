@@ -52,6 +52,8 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
     description: 'Embedded shells aren’t enabled for this checkout.', action: i.canOpenSystemTerminal ? 'external-terminal' : undefined }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',
     description: 'The worktree is not ready for an embedded shell. You can still inspect the project overview.' }
+  if (i.hasAgents) return { kind: 'empty', title: 'Start working in this project',
+    description: 'Each tool runs here in its own pane and uses your own account.', action: 'start-shell' }
   return { kind: 'empty', title: 'No open terminals',
     description: i.trusted ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
       : 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.',

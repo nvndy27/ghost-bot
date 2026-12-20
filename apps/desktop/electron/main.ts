@@ -1,7 +1,7 @@
 import { installedAgentClis, locateAgentCli } from './agent-cli.js'
 import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { nativeTerminalModeAllowed, readNativeTerminalApproval, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
+import { readNativeTerminalInstall, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -757,7 +757,7 @@ function registerIpcHandlers(): void {
       sandboxed: true,
       ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
-      agentClis: systemTerminalAvailable() ? installedAgentClis() : [],
+      agentClis: systemTerminalAvailable() || nativeTerminalMode === 'daily' ? installedAgentClis() : [],
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })
@@ -2704,8 +2704,8 @@ const nativeLaunchEligible = app.isPackaged && !fixtureRoot && !devOrigin &&
   !app.commandLine.hasSwitch('no-sandbox') && process.env.GHOST_BOT_SMOKE_EXIT !== '1' &&
   process.platform === 'linux' && process.arch === 'x64'
 if (workspaceTerminalReviewRequested) {
-  if (!nativeLaunchEligible || !nativeTerminalModeAllowed('review', readNativeTerminalApproval())) {
-    throw new Error('Native terminal review requires the approved system-owned Fedora RPM and no fixture or development flags.')
+  if (!nativeLaunchEligible || !readNativeTerminalInstall()) {
+    throw new Error('Native terminal review requires the system-owned Fedora RPM and no fixture or development flags.')
   }
   nativeTerminalMode = 'review'
   workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
@@ -2743,7 +2743,7 @@ app.whenReady().then(async () => {
 
   try {
     if (!workspaceTerminalReviewRequested && nativeLaunchEligible && hostRuntimeMode !== 'mock' &&
-        nativeTerminalModeAllowed('daily', readNativeTerminalApproval())) {
+        readNativeTerminalInstall()) {
       workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
       nativeTerminalMode = 'daily'
     }
@@ -2751,7 +2751,7 @@ app.whenReady().then(async () => {
     const terminalRoot = terminalFixtureRoot ?? workspaceTerminalRoot
     if (terminalRoot) {
       terminalFixture = new TerminalFixtureController({
-        root: terminalRoot, production: Boolean(workspaceTerminalRoot),
+        root: terminalRoot, production: Boolean(workspaceTerminalRoot), userShells: nativeTerminalMode === 'daily',
         resources: app.isPackaged ? join(process.resourcesPath, 'native-pty') : join(appRoot, 'dist-native'),
         assetManifest: join(__dirname, 'native-pty', 'asset-digests.json'),
         authorized: isAuthorizedSender, epoch: () => projectNavigationEpoch, window: () => mainWindow,

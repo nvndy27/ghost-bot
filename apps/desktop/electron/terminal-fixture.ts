@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { tmpdir, userInfo } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import { ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLI_LABELS, AgentCli, ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import {
   FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, type FixtureTargets, type TerminalSession,
 } from '@ghost-bot/shared-types/terminal-fixture'
+import { locateAgentCli } from './agent-cli.js'
 import { resolveShellPreference } from './terminal-shell-preference.js'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
@@ -50,6 +51,8 @@ type Query = <T>(route: string, schema: z.ZodType<T>, options: {
 type Owner = {
   root: string
   production?: boolean
+  /** Regular profile: shells use the person's own environment and may start an installed agent CLI. */
+  userShells?: boolean
   resources: string
   assetManifest: string
   window: () => BrowserWindow | null
@@ -135,7 +138,8 @@ export class TerminalFixtureController {
 
   private native() {
     if (!this.supervisor) {
-      const supervisor = new Supervisor(process.execPath, this.owner.resources, this.owner.root, this.owner.assetManifest, this.owner.production)
+      const supervisor = new Supervisor(process.execPath, this.owner.resources, this.owner.root, this.owner.assetManifest,
+        this.owner.production, this.owner.userShells ? homedir() : undefined)
       this.supervisor = supervisor
       supervisor.on('frame', (frame: Frame) => {
         const entry = this.entries.get(frame.session)
@@ -173,13 +177,15 @@ export class TerminalFixtureController {
     return this.supervisor
   }
 
-  private async create(target: Target, size: Geometry, guard: () => void) {
+  private async create(target: Target, size: Geometry, guard: () => void, agent?: AgentCli) {
+    const program = agent && this.owner.userShells ? locateAgentCli(agent) : undefined
+    if (agent && !program) throw new Error(AGENT_CLI_LABELS[agent] + ' is not installed.')
     this.checkTarget(target)
     if (this.entries.size >= limits.sessions) throw new Error('Close a terminal before opening another')
     const supervisor = this.native()
     const profile = this.activeShell
     const id = opaque()
-    const entry: Entry = { view: { id, target, title: 'Terminal ' + (++this.sessionCount), profile, state: 'live' },
+    const entry: Entry = { view: { id, target, title: (agent ? AGENT_CLI_LABELS[agent] : 'Terminal') + ' ' + (++this.sessionCount), profile, state: 'live' },
       starting: true, admitted: false }
     this.entries.set(id, entry)
     try {
@@ -190,7 +196,8 @@ export class TerminalFixtureController {
       if (Boolean(this.owner.production) !== ('workspacePath' in admission)) throw new Error('Terminal admission mode refused')
       // Keep the starting session discoverable for cleanup even when scope admission fails.
       entry.admitted = true
-      const scope = scopeResult.parse(await supervisor.call({ op: 'start', session: id, size, profile, ...admission }))
+      const scope = scopeResult.parse(await supervisor.call({ op: 'start', session: id, size, profile, ...admission,
+        ...(program ? { program } : {}) }))
       if (scope.unit !== unitFor(id) || !scope.group.startsWith('/user.slice/') ||
           scope.group.includes('..') || !scope.group.endsWith('/' + scope.unit)) throw new Error('Scope identity unavailable')
       entry.scope = scope
@@ -311,10 +318,10 @@ export class TerminalFixtureController {
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('profile', empty, () => this.activeShell)
     register('set-profile', ShellPreference, (profile) => { this.selectedShell = profile })
-    register('create', z.strictObject({ target: Target, size: Geometry }), async ({ target, size }, guard) => {
+    register('create', z.strictObject({ target: Target, size: Geometry, agent: AgentCli.optional() }), async ({ target, size, agent }, guard) => {
       const projectId = target.projectId
       if (this.closingProjects.has(projectId)) throw new Error('Project removal in progress')
-      const launch = this.create(target, size, guard)
+      const launch = this.create(target, size, guard, agent)
       this.launches.set(launch, projectId)
       try { return await launch } finally { this.launches.delete(launch) }
     }, true)

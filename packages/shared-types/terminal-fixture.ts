@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ProjectTarget } from '@ghost-bot/shared-types/project-registry'
+import { ProjectTarget, type AgentCli } from '@ghost-bot/shared-types/project-registry'
 
 export const SessionId = z.string().regex(/^[a-f0-9]{32}$/)
 export const ShellProfile = z.enum(['bash', 'fish'])
@@ -33,7 +33,7 @@ export interface WorkspaceTerminalBridge {
   profile(): Promise<ShellProfile>
   setProfile(profile: ShellPreference): Promise<void>
   sessions(): Promise<TerminalSession[]>
-  create(target: Target, size: Geometry): Promise<TerminalSession>
+  create(target: Target, size: Geometry, agent?: AgentCli): Promise<TerminalSession>
   attach(session: string): Promise<{ lease: string; gap: boolean }>
   detach(key: LeaseKey): Promise<void>
   input(key: LeaseKey, text: string): Promise<void>

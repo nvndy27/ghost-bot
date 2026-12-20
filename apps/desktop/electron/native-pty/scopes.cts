@@ -22,6 +22,18 @@ export function managerEnv(): NodeJS.ProcessEnv {
   };
 }
 
+// Same names as `desktop` in native-pty/launch.c, which filters again before starting the shell.
+const desktopNames = ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE', 'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_DATA_DIRS', 'XDG_CONFIG_DIRS', 'SSH_AUTH_SOCK', 'LANG', 'LC_ALL',
+  'LC_CTYPE', 'USER', 'LOGNAME'];
+
+/** The person's own desktop session, for shells they run themselves. Never includes Ghost Bot's settings or tokens. */
+export function userEnv(): NodeJS.ProcessEnv {
+  const env = managerEnv();
+  for (const name of desktopNames) if (process.env[name]) env[name] = process.env[name];
+  return env;
+}
+
 function systemctl(args: string[], timeout = 1800) {
   return invoke('/usr/bin/systemctl', ['--user', ...args], { env: managerEnv(), timeout, maxBuffer: 4096 });
 }

@@ -1,6 +1,6 @@
 import type { DaemonStartupNotice } from '@ghost-bot/shared-types/ipc'
 import { join } from 'node:path'
-import { nativeTerminalDaemonProfileAllowed, readNativeTerminalApproval } from '@ghost-bot/shared-types/native-terminal-policy'
+import { nativeTerminalDaemonProfileAllowed, readNativeTerminalInstall } from '@ghost-bot/shared-types/native-terminal-policy'
 import { GhostBotDaemon } from './server.ts'
 
 const authToken = process.env.GHOST_BOT_DAEMON_TOKEN ?? ''
@@ -23,10 +23,10 @@ if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMod
     antigravityCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
   throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
 }
-const approvedTerminal = workspaceTerminalRoot ? readNativeTerminalApproval() : null
+const installedTerminal = workspaceTerminalRoot ? readNativeTerminalInstall() : null
 if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
   mode: workspaceTerminalMode,
-  approved: approvedTerminal,
+  installed: installedTerminal !== null,
   unixSocket: Boolean(socketPath) && /^[a-f0-9]{64}$/.test(authToken),
   portConfigured: portEnv !== undefined,
   runtime: runtimeMode,
@@ -36,9 +36,9 @@ if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
 }) : workspaceTerminalMode !== undefined) {
   throw new Error('Workspace terminal requires the authorized package, profile and private socket.')
 }
-const workspaceTerminal = workspaceTerminalRoot && approvedTerminal &&
+const workspaceTerminal = workspaceTerminalRoot && installedTerminal &&
   (workspaceTerminalMode === 'daily' || workspaceTerminalMode === 'review')
-  ? { root: workspaceTerminalRoot, shells: approvedTerminal.shells, mode: workspaceTerminalMode } as const : undefined
+  ? { root: workspaceTerminalRoot, shells: installedTerminal.shells, mode: workspaceTerminalMode } as const : undefined
 const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
