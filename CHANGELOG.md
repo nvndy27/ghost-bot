@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #151 · workspace tab controls
+- Restored the icon-button (hover, focus, pressed, disabled) and placeholder-card styles used by the Browser, Output and Git workspace tabs by moving them into the loaded stylesheet with `--gb-*` tokens. Deleted `workspace-shell.css`, which no file imported; its other rules were unused.
+
 ### Fix #148 · chat draft lost while the session loads
 - Text typed before a bot's first session id arrived was stored under the bot key and disappeared when the key switched to the session. It now moves to the session draft (never overwriting an existing one). Added `chatDrafts.ts` with unit tests.
 
