@@ -41,6 +41,7 @@ test('push publishes only the reviewed feature ref and rejects stale, protected,
     assert.equal(first.remote, 'https://github.com/example/project.git')
     assert.equal(first.head, expected)
     assert.equal(first.remoteHead, null)
+    assert.deepEqual(first.outgoing, { count: 2, subjects: ['feature', 'base'] })
     git(checkout, 'checkout', 'main')
     await assert.rejects(engine.inspect(root, signal), /feature branch/)
     git(checkout, 'checkout', 'feature/safe')

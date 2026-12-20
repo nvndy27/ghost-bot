@@ -641,7 +641,7 @@ function registerIpcHandlers(): void {
     confirmGitWrite: (window, ticket) => {
       const verb = { stage: 'Stage', unstage: 'Unstage', commit: 'Commit', push: 'Push' }[ticket.operation]
       const destination = ticket.remote
-        ? `\nRemote: ${ticket.remote}\nRemote branch: ${ticket.branch}\nCurrent remote commit: ${ticket.remoteHead ?? 'Branch does not exist'}`
+        ? `\nRemote: ${ticket.remote}\nRemote branch: ${ticket.branch}\nCurrent remote commit: ${ticket.remoteHead ?? 'Branch does not exist'}${ticket.outgoing ? `\nCommits to publish: ${ticket.outgoing.count}${ticket.outgoing.subjects.map(subject => `\n  • ${subject || '(no subject)'}`).join('')}${ticket.outgoing.count > ticket.outgoing.subjects.length ? '\n  …' : ''}` : ''}`
         : ''
       return dialog.showMessageBox(window, {
         type: ticket.operation === 'push' ? 'warning' : 'question',
