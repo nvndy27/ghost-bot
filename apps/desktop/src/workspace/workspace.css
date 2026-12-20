@@ -407,7 +407,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-runtime-item { border: 1px solid var(--gb-border); border-radius: 7px; padding: 9px; background: var(--gb-canvas); }
 .wt-runtime-item-name { display: flex; gap: 8px; align-items: center; }
 .wt-runtime-item dl { margin-bottom: 0; }
-.wt-project-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wt-project-detail-actions, .wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wt-project-detail-actions { justify-content: flex-start; }
+.wt-agent-clis { margin-bottom: 8px; }
+.wt-agent-clis svg { margin: 0; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
 

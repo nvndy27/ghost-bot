@@ -18,7 +18,7 @@
   <a href="docs/PROGRESS.md"><img src="docs/badges/status.svg" alt="Status: In development" height="28" /></a>
 </p>
 
-**v0.2.0 is an early preview for Fedora x86_64.** Download the RPM and its checksum from [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases/tag/v0.2.0). It is not signed. Embedded shells stay locked for your own projects; the external terminal button works.
+**v0.2.1 is an early preview for Fedora x86_64.** Download the RPM and its checksum from [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases/tag/v0.2.1). It is not signed. Embedded shells stay locked for your own projects; the external terminal button works.
 
 **Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
 
@@ -30,11 +30,11 @@ The unsigned per-user preview installer is produced by the Windows lane of the [
 
 ## Linux
 
-**Cài trên Fedora Linux x86_64:** Tải file RPM và `SHA256SUMS` từ [bản v0.2.0](https://github.com/nvndy27/ghost-bot/releases/tag/v0.2.0), rồi chạy trong thư mục vừa tải:
+**Cài trên Fedora Linux x86_64:** Tải file RPM và `SHA256SUMS` từ [bản v0.2.1](https://github.com/nvndy27/ghost-bot/releases/tag/v0.2.1), rồi chạy trong thư mục vừa tải:
 
 ```bash
 sha256sum --check SHA256SUMS
-sudo dnf install ./ghost-bot-v02-dev-0.2.0-2.x86_64.rpm
+sudo dnf install ./ghost-bot-v02-dev-0.2.1-1.x86_64.rpm
 ```
 
 Then open **Ghost Bot v0.2 Development** from the application menu. These steps cover Fedora x86_64 only; other distributions and ARM are not verified.
@@ -53,7 +53,7 @@ To build the same RPM yourself (needs `rpm-build`):
 
 ```bash
 corepack pnpm package:rpm
-sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-2.x86_64.rpm
+sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.1-1.x86_64.rpm
 ```
 
 The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. It requires `bubblewrap`, a `/usr/bin/node` (Fedora `nodejs` or NodeSource), `git-core` and `util-linux`, and recommends `poppler-utils` (PDF preview), `gh` (Git push sign-in), `libsecret` (credential store) and `xdg-dbus-proxy` (Antigravity sandbox); `dnf` pulls them in unless `--setopt=install_weak_deps=False`. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
@@ -98,7 +98,7 @@ Ghost Bot has no central account or backend. Chats, project settings and local c
 
 - **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts**. Existing Fedora account and discovery were checked; Windows real-provider support is not enabled.
 - **Google Antigravity:** the local official `agy` ACP path has been checked for subscription metadata and model discovery. After one successful connection, Ghost Bot revalidates the officially signed-in CLI on later launches. This does not remember Workspace Auto folder permissions. Available effort and permission levels depend on what the runtime actually supports.
-- **Claude Code:** development/fixture evidence only; no real subscription test is claimed. For other API-key and local adapters, see the [provider matrix](docs/PROVIDER_MATRIX.md).
+- **Claude Code:** to use Claude Pro or Max, add a project in Ghost Terminal and press **Claude Code**. This opens your installed official CLI in an external terminal, and sign-in stays in the CLI. Ghost Chat needs an Anthropic API key for Claude. For other API-key and local adapters, see the [provider matrix](docs/PROVIDER_MATRIX.md).
 
 Your decision to trust a project for a human-operated shell does not give AI access. File edits and AI execution have separate permission and approval paths. See [security](docs/SECURITY.md) and [architecture](docs/ARCHITECTURE.md).
 

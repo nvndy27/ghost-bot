@@ -2647,6 +2647,7 @@ export function App({
               }}
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
+              claudeCodeAvailable={appInfo?.agentClis?.includes('claude')}
               onSend={() => handleSendMock()}
               onStop={handleStopStream}
             />

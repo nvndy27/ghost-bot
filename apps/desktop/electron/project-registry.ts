@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import {
   GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
-  TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory,
+  TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
   GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
 } from '@ghost-bot/shared-types/project-registry'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
-import type { SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
+import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
 
 type MainEvent = IpcMainInvokeEvent
@@ -25,8 +25,10 @@ interface ProjectMainDependencies {
     available: () => boolean
     /** The reviewed terminal the user's desktop configuration selects; null when none can be used. */
     choose: () => SystemTerminal | null
-    confirm: (window: BrowserWindow, path: string, terminal: SystemTerminal) => Promise<Electron.MessageBoxReturnValue>
-    open: (directory: TerminalDirectory, guard: () => void, terminal: SystemTerminal) => Promise<void>
+    /** Absolute path of an installed official CLI; null when it is missing. */
+    locateAgent: (agent: AgentCli) => string | null
+    confirm: (window: BrowserWindow, path: string, terminal: SystemTerminal, agent?: { name: string; program: string }) => Promise<Electron.MessageBoxReturnValue>
+    open: (directory: TerminalDirectory, guard: () => void, terminal: SystemTerminal, program?: string) => Promise<void>
   }
   removal?: {
     confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
@@ -86,21 +88,24 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const result = await query('register-selected', RegistrationResult, { path: project.path })
     return result.projectId === project.projectId
   }))
-  register('open-system-terminal', ProjectKey, (body, guard) => withDialog(async window => {
+  register('open-system-terminal', OpenSystemTerminal, ({ agent, ...body }, guard) => withDialog(async window => {
     const system = deps.systemTerminal
     const terminal = system?.available() ? system.choose() : null
     if (!system || !terminal) throw new Error('The system terminal is unavailable on this desktop.')
+    const program = agent && system.locateAgent(agent)
+    if (agent && !program) throw new Error(`${AGENT_CLI_LABELS[agent]} is not installed in ~/.local/bin, /usr/local/bin or /usr/bin.`)
     const pending = await query('system-terminal/challenge', SystemTerminalChallenge, body)
     try {
       guard()
       if (!window.isFocused()) throw new Error('A foreground confirmation is required.')
-      const answer = await system.confirm(window, pending.path, terminal)
+      const answer = await system.confirm(window, pending.path, terminal,
+        agent && program ? { name: AGENT_CLI_LABELS[agent], program } : undefined)
       guard()
       if (answer.response !== 1) return false
       const directory = await query('system-terminal/consume', SystemTerminalDirectory, { id: pending.id })
       guard()
       if (directory.path !== pending.path) throw new Error('The project directory changed after confirmation.')
-      await system.open(directory, guard, terminal)
+      await system.open(directory, guard, terminal, program || undefined)
       return true
     } finally {
       await query('system-terminal/cancel', z.null(), { id: pending.id }).catch(() => {})

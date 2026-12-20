@@ -1,3 +1,4 @@
+import { installedAgentClis, locateAgentCli } from './agent-cli.js'
 import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { nativeTerminalModeAllowed, readNativeTerminalApproval, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
@@ -629,7 +630,14 @@ function registerIpcHandlers(): void {
     systemTerminal: {
       available: systemTerminalAvailable,
       choose: selectSystemTerminal,
-      confirm: (window, path, terminal) => dialog.showMessageBox(window, {
+      locateAgent: locateAgentCli,
+      confirm: (window, path, terminal, agent) => dialog.showMessageBox(window, agent ? {
+        type: 'question',
+        title: `Open ${agent.name}?`,
+        message: `Open ${agent.name} in ${path}?`,
+        detail: `${terminal.name} opens a separate window running ${agent.program}. It uses your own ${agent.name} account and can read or change files in this folder under its own permission rules. Ghost Bot sends it no prompt and cannot see the session.`,
+        buttons: ['Cancel', `Open ${agent.name}`], defaultId: 0, cancelId: 0, noLink: true,
+      } : {
         type: 'question',
         title: 'Open project in system terminal?',
         message: `Open ${terminal.name} in ${path}?`,
@@ -749,6 +757,7 @@ function registerIpcHandlers(): void {
       sandboxed: true,
       ...(windowsOfflinePreview ? { windowsOfflinePreview: true, projectRegistryAvailable: false } : {}),
       systemTerminalAvailable: systemTerminalAvailable(),
+      agentClis: systemTerminalAvailable() ? installedAgentClis() : [],
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
   })

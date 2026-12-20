@@ -16,7 +16,7 @@ import type {
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
-import { claudeCodeDemo, subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
+import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 
 export type AccountsSubTab = 'connections' | 'usage' | 'models'
 
@@ -159,7 +159,6 @@ export function SettingsAccountsSection({
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [modelSearch, setModelSearch] = useState('')
-  const [claudeDemoOpen, setClaudeDemoOpen] = useState(false)
   const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
   const [antigravityLaunching, setAntigravityLaunching] = useState(false)
@@ -221,7 +220,7 @@ export function SettingsAccountsSection({
       id: 'claude',
       title: 'Anthropic Claude API',
       subtitle: 'Claude models via API key (not Pro/Max)',
-      note: 'API-key billed only. For Claude Pro or Max, see the Claude demo and official CLI setup above.',
+      note: 'API-key billed only. For Claude Pro or Max, see Claude subscription above.',
       placeholder: 'Anthropic API key (sk-ant-...)',
       authorizeLabel: 'Authorize API-billed chat',
       revokeLabel: 'Revoke API opt-in',
@@ -453,7 +452,7 @@ export function SettingsAccountsSection({
           )}
 
           <div>
-            <div className="gb-section-caption">Subscriptions &amp; demos</div>
+            <div className="gb-section-caption">Subscriptions</div>
             {terminalTestProfile && <p className="gb-muted gb-provider-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
             <div className="gb-provider-list">
               {[...subscriptionRoutes].reverse().map((route) => (
@@ -463,8 +462,8 @@ export function SettingsAccountsSection({
                   title={route.title}
                   subtitle={route.id === 'google-antigravity'
                     ? 'Use Antigravity in the Ghost Chat composer'
-                    : 'Offline simulation · no account required'}
-                  badgeLabel={route.id === 'claude-code' ? 'Demo' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
+                    : 'Use Claude Code in Ghost Terminal'}
+                  badgeLabel={route.id === 'claude-code' ? 'In Ghost Terminal' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
                   tone={route.id === 'google-antigravity' && antigravityStatus?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}
@@ -473,24 +472,9 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
                       ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
-                      : 'Claude subscription sign-in stays in the official Claude Code CLI. The demo does not connect an account.'}
+                      : 'Sign-in stays in the CLI. Ghost Bot does not read your Claude login, and Ghost Chat cannot use a Claude plan.'}
                   </p>
-                  {route.id === 'claude-code' ? (
-                    <>
-                      <button type="button" className="gb-btn gb-btn-sm" aria-expanded={claudeDemoOpen}
-                        onClick={() => setClaudeDemoOpen((open) => !open)}>
-                        {claudeDemoOpen ? 'Hide Claude Code demo' : 'Preview Claude Code demo'}
-                      </button>
-                      {claudeDemoOpen && (
-                        <div data-testid="claude-code-demo">
-                          <p className="gb-provider-note">Local demo only. No account, CLI or network used.</p>
-                          {claudeCodeDemo.map((entry) => (
-                            <p key={entry.label}><strong>{entry.label}:</strong> {entry.text}</p>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : (
+                  {route.id === 'google-antigravity' && (
                     <>
                       {!terminalTestProfile && window.ghostBot?.connectAntigravity && (
                         <div className="gb-provider-actions">

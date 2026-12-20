@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.1 · 2026-12-21
+
+### Use your own Claude Code, Codex or Antigravity
+
+- Ghost Terminal shows a button for each official CLI it finds. It opens in the project folder, in your terminal app, after a confirmation, and uses your own account and plan. No API key is needed. Ghost Bot sends it no prompt and does not read its sign-in or session.
+- The provider menu in Ghost Chat has a "Claude Code" shortcut to Ghost Terminal when the CLI is installed. Claude inside Ghost Chat still needs an API key.
+- Settings explains this route instead of showing an offline demo.
+
 ## 0.2.0 · 2026-12-21
 
 Early preview for Fedora x86_64. The sections below cover everything since the project started.
