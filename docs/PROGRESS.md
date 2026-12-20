@@ -1,5 +1,9 @@
 # Progress log
 
+## Issue #133 — post-v0.2 cleanup
+
+**Implemented.** Removed renderer files left from the retired Alpha.2 Workspace Panel that nothing imports (`ScopedTerminalModal`, `WorkspacePanelShell`, `WorkspaceDiscoveryPanel`, `WorkspaceFilesTab`, `WorkspacePlaceholderTab`, `workspaceDiscoveryClient`, `workspace-files.css`). `workspaceFilesStore`, `workspaceTabs` and the editor/file-tree types they use stay because Alpha.2 tests import them. `build-rpm.mjs` now makes the installed app directories traversable for every RPM variant. Removed the unused electron-builder `rpm:` block and the retired `build/96-windows-alpha` workflow trigger. `CLAUDE.md` no longer points agents to the Phase 0 kickoff prompt. Lint passes locally; offline CI is the acceptance gate.
+
 ## Issue #72 — reviewed daily-profile PTY candidate
 
 **Implemented; installed acceptance blocked.** On provisional base `0ed95aa` (#116), the normal packaged profile may host the existing human PTY without changing provider configuration, only after separate exact-package daily-profile approval. The offline review mode stays isolated. Focused mode/authority tests, the disposable real Bash/Fish admission harness and a sandboxed unpacked normal-launch denial check passed. This is not an installed PTY or provider coexistence pass.
