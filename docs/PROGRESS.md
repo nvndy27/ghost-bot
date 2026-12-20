@@ -1,5 +1,12 @@
 # Progress log
 
+## Issue #68 — authenticated GitHub push (2026-12-21)
+
+- **Tested** on `7c0f532`, development build on Fedora, with the maintainer's approval, a temporary app profile, the existing `gh` sign-in and a private disposable repository.
+- Through the Changes panel: stage, commit and push a feature branch. The remote ref matched the commit shown in the confirmation, and the remote `main` did not move.
+- Cancel left the remote unchanged. Push was disabled on `main`. When another commit reached the remote branch while the confirmation was open, the push was refused and that commit was kept.
+- The confirmation was answered by the test script, which first checked the repository, branch and commit in its text. A person did not click the native dialog, and the installed RPM was not used.
+
 ## v0.2 baseline check (2026-12-20)
 
 - **Tested** on `cec8060`: lint, typecheck and build pass; root tests 297 total, 295 pass, 0 fail, 2 opt-in skips; package tests pass. Electron files ran serially on private X11 displays. Hosted CI passed on the same SHA. No live inference, installed RPM or physical keyboard check was run.
