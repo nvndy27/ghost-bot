@@ -1,3 +1,7 @@
+## Local Electron E2E failures on a shared desktop
+
+- `pnpm test` on a GNOME Wayland desktop can report a changing set of Electron `TimeoutError` failures. These are not start-up timeouts: native consent requires a focused window (`An active application window is required for workspace authorization`), and parallel test windows or the desktop take that focus. The guard is intentional. Run the Electron files with `--test-concurrency=1` on a private X11 display, as CI does with `xvfb-run`.
+
 ## Windows x64 offline preview (#96)
 
 ## Installed terminal verification (#72)

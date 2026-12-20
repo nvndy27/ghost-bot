@@ -1,5 +1,10 @@
 # Progress log
 
+## v0.2 baseline check (2026-12-20)
+
+- **Tested** on `cec8060`: lint, typecheck and build pass; root tests 297 total, 295 pass, 0 fail, 2 opt-in skips; package tests pass. Electron files ran serially on private X11 displays. Hosted CI passed on the same SHA. No live inference, installed RPM or physical keyboard check was run.
+- The [completion plan](NEXT_STEPS.md) lists the remaining work.
+
 ## Issue #133 — post-v0.2 cleanup
 
 **Implemented.** Removed renderer files left from the retired Alpha.2 Workspace Panel that nothing imports (`ScopedTerminalModal`, `WorkspacePanelShell`, `WorkspaceDiscoveryPanel`, `WorkspaceFilesTab`, `WorkspacePlaceholderTab`, `workspaceDiscoveryClient`, `workspace-files.css`). `workspaceFilesStore`, `workspaceTabs` and the editor/file-tree types they use stay because Alpha.2 tests import them. `build-rpm.mjs` now makes the installed app directories traversable for every RPM variant. Removed the unused electron-builder `rpm:` block and the retired `build/96-windows-alpha` workflow trigger. `CLAUDE.md` no longer points agents to the Phase 0 kickoff prompt. Lint passes locally; offline CI is the acceptance gate.
