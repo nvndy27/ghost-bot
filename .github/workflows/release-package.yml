@@ -1,0 +1,43 @@
+name: Release package
+
+# GitHub Packages does not host RPM files, so the released RPM is wrapped unchanged in a container image.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, for example v0.2.0
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - name: Download and check the released RPM
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir package
+          gh release download "$TAG" --dir package --pattern '*.rpm' --pattern SHA256SUMS
+          cd package
+          sha256sum --check --strict SHA256SUMS
+      - name: Publish to GitHub Packages
+        run: |
+          printf 'FROM scratch\nCOPY . /\nCMD ["/"]\n' > Containerfile
+          docker build --file Containerfile --tag "$IMAGE:$TAG" \
+            --label "org.opencontainers.image.source=https://github.com/$GH_REPO" \
+            --label "org.opencontainers.image.version=$TAG" \
+            --label "org.opencontainers.image.licenses=MIT OR Apache-2.0" \
+            --label "org.opencontainers.image.description=Ghost Bot RPM for Fedora x86_64. Download it from GitHub Releases; this image only carries the same file." \
+            package
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG"
