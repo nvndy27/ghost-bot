@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### #3 · RPM declares the Git and optional-feature programs
+- `Requires: git-core, util-linux`: the sandboxed Git code runs `/usr/bin/git`, `git-upload-pack`, `git-receive-pack`, `git-remote-https` (all in `git-core`) and `/usr/bin/prlimit` (`util-linux`).
+- `Recommends: poppler-utils, gh, libsecret, xdg-dbus-proxy` for PDF preview, Git push sign-in, the Secret Service credential store and the Antigravity sandbox. Without one, that feature reports itself unavailable and stays closed; nothing was loosened.
+- Installed-RPM and FUSE AppImage runs are still unverified (#3 stays open).
+
 ### #3 · RPM declares bubblewrap and Node.js
 - The RPM now has `Requires: bubblewrap` and `Requires: /usr/bin/node` (the spec turns automatic dependency generation off, so nothing was declared before). The Git, PDF and Computer Use sandboxes run `/usr/bin/bwrap`; the sandboxed Computer Use workers run `/usr/bin/node`. Node is required as a file path so both Fedora's and NodeSource's `nodejs` satisfy it. Without bwrap the code still fails closed (`BACKEND_FAILED`); nothing was loosened. A small test keeps both declarations. Installing the RPM and the AppImage FUSE run are still unverified (#3 stays open).
 

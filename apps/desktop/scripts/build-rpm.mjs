@@ -86,6 +86,13 @@ try {
     // /usr/bin/node: the sandboxed Computer Use workers run on the host's node. A file path (not a package name)
     // because Fedora's nodejs and NodeSource's nodejs differ in name and epoch but both provide this file.
     'Requires: gtk3, nss, alsa-lib, libXScrnSaver, libXtst, bubblewrap, /usr/bin/node',
+    // git-core is enough: it owns /usr/bin/git, git-upload-pack, git-receive-pack and git-remote-https, and every
+    // git subcommand the app runs. util-linux owns /usr/bin/prlimit, which wraps every sandboxed Git/PDF process.
+    'Requires: git-core, util-linux',
+    // Optional features. Each one reports "unavailable" and stays closed when its program is missing.
+    // poppler-utils: PDF preview. gh: Git push credentials. libsecret: secret-tool for the Secret Service store.
+    // xdg-dbus-proxy: Antigravity workspace sandbox.
+    'Recommends: poppler-utils, gh, libsecret, xdg-dbus-proxy',
     ...(nativeReview ? ['Requires: bash, fish, systemd, coreutils'] : []),
     '',
     '%description',
