@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #3 · RPM declares bubblewrap and Node.js
+- The RPM now has `Requires: bubblewrap` and `Requires: /usr/bin/node` (the spec turns automatic dependency generation off, so nothing was declared before). The Git, PDF and Computer Use sandboxes run `/usr/bin/bwrap`; the sandboxed Computer Use workers run `/usr/bin/node`. Node is required as a file path so both Fedora's and NodeSource's `nodejs` satisfy it. Without bwrap the code still fails closed (`BACKEND_FAILED`); nothing was loosened. A small test keeps both declarations. Installing the RPM and the AppImage FUSE run are still unverified (#3 stays open).
+
 ### #157 · linked bot Git view
 - Removed the Stage, Unstage and Revert buttons that were always disabled in the linked bot's read-only Git view. The Ghost Terminal Stage and commit controls below it are unchanged.
 
