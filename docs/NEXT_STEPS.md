@@ -224,3 +224,7 @@ V2.6 is **Tested** within its isolated fixtures. V2.7 is **Tested** for independ
 - **#91:** repeat the browser keyword/homepage flow on the packaged candidate before claiming release acceptance. Do not treat a successful homepage load as proof of media playback or signed-in access.
 
 - **#93 compatibility:** repeat the safe public-site and local-preview checks on the packaged candidate. Do not claim full Chrome parity or authenticated/video/download support without testing each flow separately.
+
+## Design system follow-up
+- Migrate legacy px, radius and shadow values to tokens when touching a rule, then extend `tests/design-system.test.ts`.
+- Confirm `alpha2a` on a clean `f35cd9e` or CI before treating it as environmental.

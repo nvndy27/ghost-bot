@@ -135,11 +135,9 @@ export function TeamWorkspaceView({
     <>
       <header className="gb-chat-header gb-team-chat-header">
         <div className="gb-chat-header-title">
-          {leftCollapsed && (
-            <IconButton label="Show sidebar" onClick={onToggleLeft} pressed={false}>
-              <PanelLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-          )}
+          <IconButton label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} onClick={onToggleLeft} pressed={!leftCollapsed}>
+            <PanelLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </IconButton>
           <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={34} />
           <div className="gb-team-header-label">
             <strong title={team.name}>{team.name}</strong>
@@ -165,7 +163,7 @@ export function TeamWorkspaceView({
           </IconButton>
           {rightCollapsed && (
             <IconButton label="Show team panel" onClick={onToggleRight} pressed={false}>
-              <PanelRight size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </IconButton>
           )}
         </div>

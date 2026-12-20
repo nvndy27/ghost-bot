@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### UI design system foundation
+- Documented tokens and components in `docs/DESIGN_SYSTEM.md`; added type, space, shadow, motion and warning tokens to `tokens.css` and mirrored them in `design/tokens.json`.
+- Replaced hard-coded hex colours in TSX and CSS rules with tokens; removed the unused `.gb-screen-*` mock CSS.
+- Added `tests/design-system.test.ts`: blocks hex in `apps/desktop/src/**/*.ts(x)` and in `tokens.css` rules, and checks `tokens.json` parity.
+- Fixed wrapping "Personal teams" label, group composer width, themed checkboxes and scrollbars, and an empty provider section; group header now has the same sidebar toggle as the chat header.
+
 ### Phase 3D — Production Memory, Knowledge, and MCP Integration + Acceptance (Phase 3D.0–3D.4)
 - **Phase 3D.0:** Merged `@ghost-bot/memory`, `@ghost-bot/knowledge`, and `@ghost-bot/mcp` foundations onto `main` (`07839ff`), upgraded all workspace packages to `zod@4.6.7`, and resolved `GHSA-mrhx-c7xc-m3w5`.
 - **Phase 3D.1:** Integrated daemon-owned `MemoryService`, migration `0005_memory_core`, `MemorySettingsSection`, 6 Zod-validated IPC channels, and dispatch-boundary `CodexAppServerAdapter` context revalidation (`<= 4096` bytes).

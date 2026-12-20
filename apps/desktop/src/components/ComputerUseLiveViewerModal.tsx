@@ -442,7 +442,7 @@ export function ComputerUseLiveViewerModal({
         {(errorMsg || statusMsg) && (
           <div style={{ display: 'grid', gap: 4 }}>
             {errorMsg && (
-              <div role="alert" style={{ fontSize: 12, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--gb-danger, #c62828)' }}>
+              <div role="alert" style={{ fontSize: 12, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--gb-danger)' }}>
                 {errorMsg}
               </div>
             )}
