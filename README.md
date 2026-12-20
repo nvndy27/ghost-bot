@@ -49,7 +49,7 @@ corepack pnpm package:rpm
 sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-0.1.x86_64.rpm
 ```
 
-The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
+The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. It requires `bubblewrap` and a `/usr/bin/node` (Fedora `nodejs` or NodeSource); `dnf` pulls them in. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
 
 ## Two workspaces, one app
 

@@ -81,7 +81,11 @@ try {
     'Summary: Ghost Bot local-first multi-agent desktop workspace',
     'License: MIT OR Apache-2.0',
     'BuildArch: x86_64',
-    'Requires: gtk3, nss, alsa-lib, libXScrnSaver, libXtst',
+    // AutoReqProv is off, so every host program the packaged app runs must be listed here.
+    // bubblewrap: the Git, PDF and Computer Use sandboxes call /usr/bin/bwrap and refuse to run without it.
+    // /usr/bin/node: the sandboxed Computer Use workers run on the host's node. A file path (not a package name)
+    // because Fedora's nodejs and NodeSource's nodejs differ in name and epoch but both provide this file.
+    'Requires: gtk3, nss, alsa-lib, libXScrnSaver, libXtst, bubblewrap, /usr/bin/node',
     ...(nativeReview ? ['Requires: bash, fish, systemd, coreutils'] : []),
     '',
     '%description',
