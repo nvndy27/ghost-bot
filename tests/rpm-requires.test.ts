@@ -19,6 +19,29 @@ test('the RPM requires bubblewrap and the host node executable', () => {
   assert.ok(needs.includes('/usr/bin/node'), '/usr/bin/node must be required')
 })
 
+function declared(kind: 'Requires' | 'Recommends') {
+  return script.split('\n')
+    .filter(line => new RegExp(`^\\s*'${kind}: `).test(line))
+    .flatMap(line => line.replace(new RegExp(`^.*'${kind}:\\s*`), '').replace(/',?\s*$/, '').split(','))
+    .map(item => item.trim())
+}
+
+test('the RPM requires the Git programs the sandboxed Git code runs', () => {
+  const needs = declared('Requires')
+  assert.ok(needs.includes('git-core'), 'git-core must be required')
+  assert.ok(needs.includes('util-linux'), 'util-linux (prlimit) must be required')
+})
+
+test('the optional-feature programs are recommended, not required', () => {
+  const wanted = ['poppler-utils', 'gh', 'libsecret', 'xdg-dbus-proxy']
+  const recommends = declared('Recommends')
+  const needs = declared('Requires')
+  for (const name of wanted) {
+    assert.ok(recommends.includes(name), `${name} must be recommended`)
+    assert.ok(!needs.includes(name), `${name} must not be a hard requirement`)
+  }
+})
+
 test('the code that needs those programs still names the paths the package provides and fails closed', () => {
   const browser = readFileSync(new URL('../packages/computer-use/src/browser/bwrap-browser-worker.ts', import.meta.url), 'utf8')
   assert.match(browser, /'\/usr\/bin\/node'/)
