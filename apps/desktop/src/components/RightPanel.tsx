@@ -24,6 +24,7 @@ import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 export type ContextPanelSection = 'preview' | 'browser' | 'context'
 
 export interface RightPanelProps {
+  modelLabel?: string
   width: number
   visible?: boolean
   bot: WorkspaceBot | null
@@ -65,6 +66,7 @@ export function RightPanel({
   onEditBot,
   onOpenTerminal,
   onCollapse,
+  modelLabel,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('preview')
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
@@ -256,7 +258,7 @@ export function RightPanel({
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{bot.name}</div>
                     <div className="gb-muted" style={{ fontSize: 11.5 }}>
-                      {formatProviderLabel(bot.runtimeId)} · {bot.modelId}
+                      {formatProviderLabel(bot.runtimeId)} · {modelLabel}
                     </div>
                   </div>
                   {onEditBot && (

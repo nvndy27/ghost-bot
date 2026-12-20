@@ -21,6 +21,8 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import type { QueuedPromptItem } from '../state/promptQueue.ts'
 import {
   EMPTY_PROVIDER_CATALOG,
+  matchProviderModel,
+  providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
 } from '../state/providerCatalog.ts'
@@ -59,8 +61,8 @@ export interface ChatComposerProps {
 
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
-  { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API' },
-  { id: 'gemini-api', label: 'Gemini', subtitle: 'Google Gemini API' },
+  { id: 'claude-api', label: 'Claude', subtitle: 'API key, not Pro/Max' },
+  { id: 'gemini-api', label: 'Gemini', subtitle: 'API key, not AI Pro/Ultra' },
   { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
 ]
 
@@ -177,9 +179,7 @@ export function ChatComposer({
   const canSubmit = canSend || canQueue
 
   const matchedModel =
-    providerEntry.models.find((m) => m.id === bot.modelId) ??
-    providerEntry.models[0] ??
-    null
+    matchProviderModel(providerEntry, bot.modelId) ?? providerEntry.models[0] ?? null
   const activeModel = matchedModel ?? { id: '', label: '', efforts: [] as string[], serviceTiers: [] as string[] }
   const supportsFast = Boolean(
     (isMockMode || bot.runtimeId === 'codex') &&
@@ -461,11 +461,7 @@ export function ChatComposer({
     ...(m.serviceTiers?.includes('fast') ? { badge: 'Fast' } : {}),
   }))
   const currentModelValue = matchedModel?.id ?? ''
-  const currentModelLabel = matchedModel
-    ? cleanModelLabel(matchedModel.label)
-    : providerEntry.ready
-      ? 'No models'
-      : 'Connect account'
+  const currentModelLabel = cleanModelLabel(providerModelLabel(providerEntry, bot.modelId))
 
   const currentEffort = activeModel.efforts.includes(bot.effort)
     ? bot.effort

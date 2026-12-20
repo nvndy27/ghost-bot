@@ -93,6 +93,23 @@ export function resolveProviderEntry(
   return { ...entry, models: entry.models.map(m => ({ ...m, label: formatModelDisplayName(m.id, m.label) })) }
 }
 
+/** The entry's model for a saved id, including older ids that end in an effort level. */
+export function matchProviderModel(entry: ProviderLiveEntry, modelId: string): DiscoveredModelOption | undefined {
+  return entry.models.find(m => m.id === modelId) ??
+    entry.models.find(m => m.efforts.some(effort => modelId === `${m.id}-${effort}`))
+}
+
+/** What the composer and context panel show for a bot's model, or the step still needed to get one. */
+export function providerModelLabel(entry: ProviderLiveEntry, modelId: string): string {
+  const model = matchProviderModel(entry, modelId) ?? entry.models[0]
+  if (model) return model.label
+  if (entry.ready) return 'No models'
+  if (entry.runtimeId === 'claude-api' || entry.runtimeId === 'gemini-api') {
+    return entry.statusText === 'Opt-in needed' ? 'Authorize API use' : 'Add API key'
+  }
+  return 'Connect account'
+}
+
 function resolveProviderEntryRaw(
   runtimeId: string | undefined,
   isMockMode: boolean,

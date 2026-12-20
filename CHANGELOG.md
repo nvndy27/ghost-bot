@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Claude and Gemini setup in Ghost Chat
+- Without an API key the model button says "Add API key", and "Authorize API use" once a key is saved but not allowed yet, instead of "Connect account". The provider menu says these options need an API key and do not use Claude Pro/Max or Google AI Pro/Ultra.
+- The context panel shows the same model as the composer. It no longer pairs a provider with the previous provider's model.
+- A bot switched to a provider before its models were known kept the old model id, and the next message used it. Sending now saves the model shown in the composer first.
+
 ### Version 0.2.0 candidate
-- The desktop app version is `0.2.0` and the normal RPM is `0.2.0-1`, so `dnf` upgrades an installed `0.2.0-0.1` development build. Review and fixture RPMs keep their lower `0.x` release numbers. Nothing is tagged or published yet.
+- The desktop app version is `0.2.0` and the normal RPM is `0.2.0-2`, so `dnf` upgrades an installed `0.2.0-0.1` development build. Review and fixture RPMs keep their lower `0.x` release numbers. Nothing is tagged or published yet.
 
 ### #3 · RPM declares the Git and optional-feature programs
 - `Requires: git-core, util-linux`: the sandboxed Git code runs `/usr/bin/git`, `git-upload-pack`, `git-receive-pack`, `git-remote-https` (all in `git-core`) and `/usr/bin/prlimit` (`util-linux`).

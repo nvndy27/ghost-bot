@@ -46,7 +46,7 @@ To build and install the v0.2 development RPM (needs `rpm-build`), then open **G
 
 ```bash
 corepack pnpm package:rpm
-sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-1.x86_64.rpm
+sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.0-2.x86_64.rpm
 ```
 
 The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. It requires `bubblewrap`, a `/usr/bin/node` (Fedora `nodejs` or NodeSource), `git-core` and `util-linux`, and recommends `poppler-utils` (PDF preview), `gh` (Git push sign-in), `libsecret` (credential store) and `xdg-dbus-proxy` (Antigravity sandbox); `dnf` pulls them in unless `--setopt=install_weak_deps=False`. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.

@@ -11,7 +11,7 @@ export async function assertPackagedRendererSandbox(pid: number) {
   assert.match(status, /^NoNewPrivs:\s+1$/m)
 }
 
-export async function launchWorkspaceElectron(dataDir: string, options: { chromiumSandbox?: boolean } = {}) {
+export async function launchWorkspaceElectron(dataDir: string, options: { chromiumSandbox?: boolean; env?: Record<string, string> } = {}) {
   const desktop = join(process.cwd(), 'apps', 'desktop')
   const packaged = process.env.GHOST_BOT_WORKSPACE_TEST_BINARY
   const env = { ...process.env }
@@ -29,6 +29,7 @@ export async function launchWorkspaceElectron(dataDir: string, options: { chromi
       GHOST_BOT_DATA_DIR: dataDir,
       GHOST_BOT_RUNTIME_MODE: 'mock',
       GHOST_BOT_SMOKE_EXIT: '0',
+      ...options.env,
     },
   })
   if (!packaged) return app
