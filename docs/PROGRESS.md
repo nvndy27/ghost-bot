@@ -655,3 +655,6 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
 - Inventory and before screenshots: `design/reviews/step3-before/` (INVENTORY.md). After screenshots with matching names: `design/reviews/step3-after/`.
 - Contrast: `--gb-accent-fill`, darker light accent and success, accent tint 12%; new AA test over the token pairs. Right panel: tab labels collapse to the active one at 250px or narrower. Diff: `DiffText` + `diffLines.ts` with 2 tests.
 - Screenshots are browser mock mode, not Electron. Zoom (Ctrl+= / Ctrl+-) and keyboard-only walkthrough were not done.
+
+## Issue #72 — preparation only (2026-12-20)
+Ran step 1 of the v0.2 preflight on fixtures (see V02_RELEASE_PREFLIGHT). Nothing was packaged, installed or approved; native admission stays gated.

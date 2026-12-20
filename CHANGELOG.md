@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #72 · native terminal preparation (docs only)
+- Recorded fixture evidence for preflight step 1 and the explicit stop before administrator RPM approval. No code or gate changed.
+
 ### #122 · Windows Codex pilot (docs and guards only)
 - Added the pilot runbook and a source-level test that fails if the Windows provider, shell, project or non-mock runtime gates are opened. No Windows capability was enabled.
 
