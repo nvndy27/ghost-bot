@@ -54,6 +54,8 @@ import {
 import {
   EMPTY_PROVIDER_CATALOG,
   fetchLiveProviderCatalog,
+  matchProviderModel,
+  providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
 } from './state/providerCatalog.ts'
@@ -1828,6 +1830,22 @@ export function App({
       if (pendingBotUpdateRef.current) {
         await pendingBotUpdateRef.current
       }
+      const activeProviderEntry = resolveProviderEntry(
+        targetBot.runtimeId,
+        isMockModeRef.current,
+        runtimeSnapshotRef.current,
+        providerCatalogRef.current,
+      )
+      const activeModelMeta = matchProviderModel(activeProviderEntry, targetBot.modelId)
+      const shownModel = activeModelMeta ?? activeProviderEntry.models[0]
+      if (!activeModelMeta && shownModel) {
+        // Saved while another provider was selected: send with the model the composer shows.
+        const effort = shownModel.efforts.length === 0 || shownModel.efforts.includes(targetBot.effort)
+          ? undefined : shownModel.defaultEffort ?? shownModel.efforts[0]
+        const patch = { modelId: shownModel.id, ...(effort ? { effort } : {}) }
+        await bridge.updateBot({ id: botId, patch })
+        setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, ...patch } : b)))
+      }
       let targetSessionId = preferredSessionId
       const targetSessionObj = targetSessionId
         ? (sessionsByBotRef.current[botId] ?? []).find((s) => s.id === targetSessionId)
@@ -1869,13 +1887,6 @@ export function App({
           ? crypto.randomUUID()
           : `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
-      const activeProviderEntry = resolveProviderEntry(
-        targetBot.runtimeId,
-        isMockModeRef.current,
-        runtimeSnapshotRef.current,
-        providerCatalogRef.current,
-      )
-      const activeModelMeta = activeProviderEntry.models.find((m) => m.id === targetBot.modelId)
       const useFastTier =
         targetBot.runtimeId === 'codex' &&
         Boolean(fastModeByBotRef.current[botId]) &&
@@ -2673,6 +2684,8 @@ export function App({
                   width={prefs.rightWidth}
                   visible={chatVisible && !prefs.rightCollapsed}
                   bot={activeBot}
+                  modelLabel={activeBot && providerModelLabel(
+                    resolveProviderEntry(activeBot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog), activeBot.modelId)}
                   activeTasks={latestTools}
                   delegatedTasks={privateTasks}
                   messages={activeMessages}

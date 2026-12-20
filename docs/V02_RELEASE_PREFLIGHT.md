@@ -2,6 +2,12 @@
 
 Review branch: `feat/72-native-terminal-admission`, based on #71 → #67 → #65. Keep build/test evidence tied to the exact commit and artifact. This document is not an approval receipt or release authorization.
 
+## v0.2.0 release decision (2026-12-21)
+
+The maintainer chose to publish v0.2.0 as a GitHub pre-release with embedded shells for registered projects **still locked**. Steps 2 and 3 below gate that unlock, not this release. The admission code, receipt check and consent are unchanged, and the RPM carries no approval.
+
+Not verified for v0.2.0: physical typing in an embedded shell, a real provider turn from the installed RPM, install on a clean Fedora machine, and a native FUSE AppImage run. The release notes list these limits.
+
 ## Terminal scope for the first usable build
 
 - Human-operated Bash/Fish, cwd tied to the registered project/worktree, split/resize, normal paste/input and cleanup on close. No new AI shell or Git mutation access.
