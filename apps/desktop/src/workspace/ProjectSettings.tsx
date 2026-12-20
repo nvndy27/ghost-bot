@@ -1,5 +1,6 @@
 import { ShellPreference } from '@ghost-bot/shared-types/terminal-fixture'
 import { useEffect, useState } from 'react'
+import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { readTerminalPreferences, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
 
@@ -47,7 +48,7 @@ export function TrustedWorkspacesSettings() {
     <h2>Trusted Workspaces</h2>
     <p>Trust permits future human-operated shell startup in the selected directory. Shells inherit your operating-system access. AI execution requires separate approval.</p>
     <p>Revocation blocks new launches and invalidates pending permits. Existing terminals remain open until explicitly closed.</p>
-    {!bridge && <p>Workspace registry unavailable.</p>}
+    {!bridge && <WorkspaceState kind="error" compact title="Workspace registry unavailable." description="Settings cannot read registered folders until the desktop bridge connects." />}
     {bridge && state && <p role="status">{state}</p>}
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
       <div><strong>{project.name}</strong><small>{project.path}</small><small>{project.availability === 'changed' ? 'Directory identity changed' : trustLabel[project.trust]} · {project.availability}</small></div>

@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Step 3 · small screens polish
+- Security settings show "Workspace registry unavailable." with the shared state component; team editor: name field aligned with other fields, calmer avatar group; team goal composer capped at 760px like chat; bot avatar colour swatches are 24px.
+
+### Step 3 · accessibility
+- The icon-only button in the right panel (bot card) is now named "Configure bot". Composer selectors and the menu search show a focus ring; the composer frame highlights while its text box has keyboard focus.
+- Checked, no change needed: reduced motion already covers system and in-app settings; keyboard Tab order reaches every control in chat with a visible focus cue (51 controls, dark and light).
+
+### Step 3 · native controls
+- Selects in dialogs and Settings share one look (themed arrow, hover, disabled) and plain checkboxes become themed boxes with a check mark. Settings switches and composer selectors are unchanged.
+
+### Step 3 · diff colours
+- Added `DiffText`: added, removed and hunk lines are tinted in the diff modal and the right panel preview; narrow panels scroll the diff sideways instead of breaking words. Plain commands are not tinted.
+
+### Step 3 · right panel at narrow widths
+- When the right panel is 250px or narrower, only the active tab keeps its text; the other tabs stay available to screen readers and as tooltips, so labels no longer overlap.
+
+### Step 3 · contrast
+- Filled buttons and badges use `--gb-accent-fill` so white text reaches 4.5:1 in dark mode; light accent and success darkened and the accent tint reduced to 12% so selected rows and success text pass WCAG AA. Added a contrast test over the token pairs.
+
+### Ghost Terminal workspace states (#74)
+- Added the `denied` project availability (EACCES/EPERM) to the daemon and IPC schema, so a folder without permission is no longer reported as unavailable.
+- Added a shared `WorkspaceState` component and a tested selector for the no-project, loading, error, permission-denied and empty states, each with a clear reason and one next action.
+- Moved the Ghost Terminal workspace from its own `--wt-*` palette to the shared `--gb-*` tokens; the accent is now the app's green and the terminal canvas matches the panel colour.
+
+### UI design system foundation
+- Documented tokens and components in `docs/DESIGN_SYSTEM.md`; added type, space, shadow, motion and warning tokens to `tokens.css` and mirrored them in `design/tokens.json`.
+- Replaced hard-coded hex colours in TSX and CSS rules with tokens; removed the unused `.gb-screen-*` mock CSS.
+- Added `tests/design-system.test.ts`: blocks hex in `apps/desktop/src/**/*.ts(x)` and in `tokens.css` rules, and checks `tokens.json` parity.
+- Fixed wrapping "Personal teams" label, group composer width, themed checkboxes and scrollbars, and an empty provider section; group header now has the same sidebar toggle as the chat header.
+
 ### Phase 3D — Production Memory, Knowledge, and MCP Integration + Acceptance (Phase 3D.0–3D.4)
 - **Phase 3D.0:** Merged `@ghost-bot/memory`, `@ghost-bot/knowledge`, and `@ghost-bot/mcp` foundations onto `main` (`07839ff`), upgraded all workspace packages to `zod@4.6.7`, and resolved `GHSA-mrhx-c7xc-m3w5`.
 - **Phase 3D.1:** Integrated daemon-owned `MemoryService`, migration `0005_memory_core`, `MemorySettingsSection`, 6 Zod-validated IPC channels, and dispatch-boundary `CodexAppServerAdapter` context revalidation (`<= 4096` bytes).

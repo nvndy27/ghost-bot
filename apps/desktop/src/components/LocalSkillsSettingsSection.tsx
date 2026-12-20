@@ -66,7 +66,7 @@ export function LocalSkillsSettingsSection() {
             padding: '8px 10px',
             marginBottom: '8px',
             borderRadius: '6px',
-            border: '1px solid #d9534f',
+            border: '1px solid var(--gb-danger)',
             fontSize: '12.5px',
           }}
         >
@@ -192,12 +192,12 @@ export function LocalSkillsSettingsSection() {
                   {skill.sourcePath} · sha256:{skill.contentFingerprint.slice(0, 16)}…
                 </div>
                 {changedSinceTrust && (
-                  <div style={{ color: '#d9534f', fontSize: '12px', marginTop: '4px' }}>
+                  <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
                     Warning: Skill content changed since last trust approval; trust revoked.
                   </div>
                 )}
                 {skill.validationError && (
-                  <div style={{ color: '#d9534f', fontSize: '12px', marginTop: '4px' }}>
+                  <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
                     Validation error: {skill.validationError}
                   </div>
                 )}

@@ -172,6 +172,7 @@ export class ProjectRegistry {
       signal.throwIfAborted()
       if (code(error) === 'ENOENT' || code(error) === 'ESTALE') return 'missing'
       if (code(error) === 'ENOTDIR' || code(error) === 'ELOOP' || code(error) === 'PROJECT_DIRECTORY_CHANGED') return 'changed'
+      if (code(error) === 'EACCES' || code(error) === 'EPERM') return 'denied'
       return 'unavailable'
     }
   }
