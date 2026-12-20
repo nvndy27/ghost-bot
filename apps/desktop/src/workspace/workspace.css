@@ -485,4 +485,4 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-claude-bar > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
 .gb-claude-screen { flex: 1; }
 .gb-claude-status, .gb-claude-problem { margin: 0; padding: 6px 12px; color: var(--gb-muted); }
-.gb-claude-problem { color: var(--gb-danger, #d66); }
+.gb-claude-problem { color: var(--gb-danger); }

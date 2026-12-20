@@ -12,7 +12,7 @@ const HEX_ALLOWLIST = new Set([
   `${SRC}/TerminalFixture.css`,
   `${SRC}/components/BotEditorModal.tsx`,
   `${SRC}/data/mockWorkspace.ts`,
-  `${SRC}/workspace/TerminalPane.tsx`,
+  `${SRC}/workspace/useTerminalSurface.ts`,
   `${SRC}/TerminalFixture.tsx`,
 ])
 

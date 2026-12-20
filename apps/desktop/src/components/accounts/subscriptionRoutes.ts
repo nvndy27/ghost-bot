@@ -4,7 +4,7 @@ export const subscriptionRoutes = [
     id: 'claude-code',
     title: 'Claude subscription',
     runtime: 'Claude Code',
-    detail: 'Use Claude Pro or Max through the official Claude Code CLI. In Ghost Chat, choose "Claude Code" in the provider menu. In Ghost Terminal, press "Claude Code" in a project.',
+    detail: 'Use Claude Pro or Max through the official Claude Code CLI. In Ghost Terminal, press "Claude Code" in a project. In Ghost Chat, choose "Claude Code" in the provider menu.',
     signIn: 'claude auth login --claudeai',
     launch: 'claude',
     verify: 'Run /status and confirm subscription authentication before sending a prompt.',
