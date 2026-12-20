@@ -416,7 +416,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-developer-tools summary { cursor: pointer; }
 
 .wt-project-actions .wt-shell-picker {
-  height: 28px; min-width: 0; max-width: 110px; padding-inline: 6px;
+  height: 28px; min-width: 0; max-width: 110px; padding: 0 6px;
   border: 1px solid var(--gb-border); border-radius: 6px;
   color: var(--gb-text); background: var(--gb-surface); font: inherit; font-size: 11px;
 }

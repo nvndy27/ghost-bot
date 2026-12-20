@@ -1,35 +1,26 @@
-// Automated acceptance for the exact approved Fedora install, not a source or fixture substitute.
-// This does not install anything, create an approval, use provider accounts, or prove physical input.
+// Automated acceptance for the installed Fedora RPM, not a source or fixture substitute.
+// This does not install anything, use provider accounts, or prove physical input.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { access, chmod, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
 
 const executablePath = '/opt/GhostBotV02Development/ghost-bot-v02-dev'
-const approvalPath = '/etc/ghost-bot/native-terminal-approval.json'
 
 const modes = process.argv.slice(2)
-assert(modes.length === 0 || (modes.length === 1 && ['--normal-check', '--daily-check'].includes(modes[0])),
-  'Usage: node scripts/verify-installed-embedded-terminal.mjs [--normal-check|--daily-check]')
-const normalCheck = modes[0] === '--normal-check'
-const dailyCheck = modes[0] === '--daily-check'
-const reviewCheck = !normalCheck && !dailyCheck
+assert(modes.length === 0 || (modes.length === 1 && modes[0] === '--review-check'),
+  'Usage: node scripts/verify-installed-embedded-terminal.mjs [--review-check]')
+const reviewCheck = modes[0] === '--review-check'
 
 async function verify() {
   try {
     await access(executablePath, constants.X_OK)
-    if (!normalCheck) await access(approvalPath, constants.R_OK)
-    if (dailyCheck && JSON.parse(await readFile(approvalPath, 'utf8')).dailyProfile !== true) {
-      throw new Error('No daily-profile approval')
-    }
   } catch {
-    console.error(normalCheck ? 'BLOCKED: the Fedora RPM is not installed.'
-      : dailyCheck ? 'BLOCKED: the exact Fedora RPM and explicit independent daily-profile approval are both required.'
-      : 'BLOCKED: the system-installed Fedora RPM and its independent approval are both required.')
+    console.error('BLOCKED: the Fedora RPM is not installed.')
     process.exitCode = 2
     return
   }
@@ -54,6 +45,11 @@ async function verify() {
     assert(runtime && process.env.WAYLAND_DISPLAY, 'Run from the Fedora Wayland desktop session')
     await mkdir(primary)
     for (const subdir of ['home', 'config', 'data', 'cache']) await mkdir(join(root, subdir))
+    // A stand-in agent that asks for a terminal mode, like Codex and Antigravity do, and prints after the answer.
+    const agent = join(root, 'home', '.local', 'bin', 'claude')
+    await mkdir(join(root, 'home', '.local', 'bin'), { recursive: true })
+    await writeFile(agent, "#!/usr/bin/bash\nprintf '\\e[?2026$p'\nread -rsd y -t 5 reply && echo \"AGENT:ANSWERED:$PWD\"\n")
+    await chmod(agent, 0o755)
     const git = (...args) => execFileSync('/usr/bin/git', args, {
       cwd: primary, timeout: 4_000, env: {
         PATH: '/usr/bin:/bin', HOME: join(root, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
@@ -91,7 +87,7 @@ async function verify() {
       mode: (await window.ghostBot.getDaemonHealth()).runtimeMode,
       native: Boolean(window.workspaceTerminal), fixture: Boolean(window.terminalFixture),
       review: Boolean(window.workspaceTerminalReview),
-    })), { mode: reviewCheck ? 'mock' : 'codex', native: !normalCheck, fixture: false, review: reviewCheck })
+    })), { mode: reviewCheck ? 'mock' : 'codex', native: true, fixture: false, review: reviewCheck })
     await app.evaluate(({ BrowserWindow, dialog }, { primary, linked }) => {
       const paths = [primary, linked]
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.shift()].filter(Boolean) })
@@ -118,14 +114,6 @@ async function verify() {
     const newTerminal = page.locator('.wt-project-bar').getByRole('button', { name: 'New terminal', exact: true })
     await register.click()
     await page.getByRole('heading', { name: 'primary', exact: true }).waitFor()
-    if (normalCheck) {
-      await page.getByText('Embedded shells aren’t enabled for this checkout.', { exact: true }).waitFor()
-      assert.equal(await newTerminal.count(), 0)
-      assert.equal(await page.locator('.wt-pane').count(), 0)
-      console.log('PASS: normal installed launch has no fixture bridge and does not expose a native PTY.')
-      return
-    }
-
     await page.evaluate(() => {
       const output = Object.create(null)
       window.ghostInstalledOutput = output
@@ -200,6 +188,11 @@ async function verify() {
     const linkedTerminal = await create(newTerminal, 0)
     await cwd(0, linkedTerminal, linked)
     assert.deepEqual(await app.evaluate(() => globalThis.ghostAcceptanceDialogs), [primary, primary, linked])
+    if (!reviewCheck) {
+      const agentPane = await create(page.getByRole('button', { name: 'Claude Code', exact: true }), 1)
+      await pane(1).locator('.xterm-rows').getByText('AGENT:ANSWERED:').waitFor()
+      await cwd(1, agentPane, linked) // the pane is a normal shell after the agent exits
+    }
     const reviewRoot = await app.evaluate(({ app }) => app.getPath('appData'))
     if (reviewCheck) assert.match(reviewRoot, /^\/tmp\/ghost-native-[a-zA-Z0-9]+$/)
     else assert.equal(reviewRoot, join(root, 'config'))
@@ -209,8 +202,8 @@ async function verify() {
     assert.deepEqual(unitsStillPresent(), [])
     if (reviewCheck) await assert.rejects(stat(reviewRoot), { code: 'ENOENT' })
     else assert((await stat(reviewRoot)).isDirectory(), 'Normal profile must survive closing the terminal')
-    console.log(dailyCheck ? 'PASS: installed daily profile with fresh local data; no live accounts were exercised.'
-      : 'PASS: installed OFFLINE REVIEW profile only;', 'Bash/Fish, Backspace, project/worktree consent and cwd, splits, resize, mode switch and cleanup. Dialogs and keystrokes were automated.')
+    console.log(reviewCheck ? 'PASS: installed OFFLINE REVIEW profile only;'
+      : 'PASS: installed normal profile with fresh local data and a stand-in agent; no live accounts were exercised.', 'Bash/Fish, Backspace, project/worktree consent and cwd, splits, resize, mode switch and cleanup. Dialogs and keystrokes were automated.')
   } finally {
     await app?.close()
     if (ids.length === 0 || !unitsStillPresent().length) await rm(root, { force: true, recursive: true })
