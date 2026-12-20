@@ -1,16 +1,10 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight, GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
-import { useTerminalSurface } from './useTerminalSurface.ts'
+import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import type { TerminalPreferences } from './terminalPreferences.ts'
 
-const darkTheme = { background: '#1a1a1d', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' }
-const lightTheme = { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
-  black: '#333', brightBlack: '#555', red: '#9d3939', green: '#396c38', yellow: '#875a19', blue: '#315e95',
-  magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
-  brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',
-  brightMagenta: '#7b4890', brightCyan: '#267482' }
 const dragType = 'application/x-ghost-terminal-pane'
 
 const rectStyle = ({ x, y, width, height }: Rect): CSSProperties => ({ left: x, top: y, width, height })
@@ -47,7 +41,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const [drop, setDrop] = useState<Drop | null>(null)
   const menuTrigger = useRef<HTMLButtonElement>(null)
   const { host, attachment, inputStatus, terminal } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
-    { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? darkTheme : lightTheme })
+    { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
   const name = session.title
   const sizeLabel = maximized ? 'Restore pane' : 'Maximize pane'
   const status = session.detail ?? (session.state === 'live' ? inputStatus || attachment : session.state)

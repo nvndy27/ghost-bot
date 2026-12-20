@@ -5,9 +5,9 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import { AGENT_CLI_LABELS, AgentCli, ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLI_LABELS, ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import {
-  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, type FixtureTargets, type TerminalSession,
+  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, TerminalLaunch, type FixtureTargets, type TerminalSession,
 } from '@ghost-bot/shared-types/terminal-fixture'
 import { locateAgentCli } from './agent-cli.js'
 import { resolveShellPreference } from './terminal-shell-preference.js'
@@ -177,7 +177,8 @@ export class TerminalFixtureController {
     return this.supervisor
   }
 
-  private async create(target: Target, size: Geometry, guard: () => void, agent?: AgentCli) {
+  private async create(target: Target, size: Geometry, guard: () => void, launch?: TerminalLaunch) {
+    const agent = launch?.agent
     const program = agent && this.owner.userShells ? locateAgentCli(agent) : undefined
     if (agent && !program) throw new Error(AGENT_CLI_LABELS[agent] + ' is not installed.')
     this.checkTarget(target)
@@ -185,7 +186,8 @@ export class TerminalFixtureController {
     const supervisor = this.native()
     const profile = this.activeShell
     const id = opaque()
-    const entry: Entry = { view: { id, target, title: (agent ? AGENT_CLI_LABELS[agent] : 'Terminal') + ' ' + (++this.sessionCount), profile, state: 'live' },
+    const entry: Entry = { view: { id, target, title: (agent ? AGENT_CLI_LABELS[agent] : 'Terminal') + ' ' + (++this.sessionCount), profile, state: 'live',
+      ...(launch?.chat ? { chat: launch.chat } : {}) },
       starting: true, admitted: false }
     this.entries.set(id, entry)
     try {
@@ -318,10 +320,10 @@ export class TerminalFixtureController {
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('profile', empty, () => this.activeShell)
     register('set-profile', ShellPreference, (profile) => { this.selectedShell = profile })
-    register('create', z.strictObject({ target: Target, size: Geometry, agent: AgentCli.optional() }), async ({ target, size, agent }, guard) => {
+    register('create', z.strictObject({ target: Target, size: Geometry, launch: TerminalLaunch.optional() }), async ({ target, size, launch: options }, guard) => {
       const projectId = target.projectId
       if (this.closingProjects.has(projectId)) throw new Error('Project removal in progress')
-      const launch = this.create(target, size, guard, agent)
+      const launch = this.create(target, size, guard, options)
       this.launches.set(launch, projectId)
       try { return await launch } finally { this.launches.delete(launch) }
     }, true)

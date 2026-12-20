@@ -4,6 +4,13 @@ import { FitAddon } from '@xterm/addon-fit'
 import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bot/shared-types/terminal-fixture'
 import '@xterm/xterm/css/xterm.css'
 
+export const terminalThemes = { dark: { background: '#1a1a1d', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' },
+light: { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
+  black: '#333', brightBlack: '#555', red: '#9d3939', green: '#396c38', yellow: '#875a19', blue: '#315e95',
+  magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
+  brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',
+  brightMagenta: '#7b4890', brightCyan: '#267482' } }
+
 type Appearance = Pick<ITerminalOptions, 'fontSize' | 'cursorStyle' | 'theme'>
 
 export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, interactive: boolean, options: Appearance) {
@@ -27,6 +34,13 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(host.current)
+    // Ctrl+C belongs to the program, so copying uses Ctrl+Shift+C. xterm answers the copy event with its selection.
+    terminal.attachCustomKeyEventHandler(event => {
+      if (!event.ctrlKey || !event.shiftKey || event.code !== 'KeyC') return true
+      event.preventDefault()
+      if (event.type === 'keydown' && terminal.hasSelection()) document.execCommand('copy')
+      return false
+    })
     let active = true
     let key: LeaseKey | undefined
     let nextSeq = 1

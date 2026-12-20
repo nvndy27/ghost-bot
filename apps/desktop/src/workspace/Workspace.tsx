@@ -268,7 +268,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const refresh = async () => {
         const stamp = ++revision
         try {
-          const values = await terminal.sessions()
+          const values = (await terminal.sessions()).filter(session => !session.chat)
           if (!active || stamp !== revision) return
           setSessions(values)
           if (!ready) {
@@ -372,7 +372,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         if (!authorized) return
       }
       // Main and the daemon still revalidate the selected target and permission at launch.
-      const session = await terminal.create(target, { cols: 80, rows: 24 }, agent)
+      const session = await terminal.create(target, { cols: 80, rows: 24 }, agent && { agent })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
       const next = splitId()

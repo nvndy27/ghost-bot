@@ -462,8 +462,8 @@ export function SettingsAccountsSection({
                   title={route.title}
                   subtitle={route.id === 'google-antigravity'
                     ? 'Use Antigravity in the Ghost Chat composer'
-                    : 'Use Claude Code in Ghost Terminal'}
-                  badgeLabel={route.id === 'claude-code' ? 'In Ghost Terminal' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
+                    : 'Use Claude Code in Ghost Chat or Ghost Terminal'}
+                  badgeLabel={route.id === 'claude-code' ? 'Claude Code' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
                   tone={route.id === 'google-antigravity' && antigravityStatus?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}
@@ -472,7 +472,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
                       ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
-                      : 'Sign-in stays in the CLI. Ghost Bot does not read your Claude login, and Ghost Chat cannot use a Claude plan.'}
+                      : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
                   </p>
                   {route.id === 'google-antigravity' && (
                     <>
