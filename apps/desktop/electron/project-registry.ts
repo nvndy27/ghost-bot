@@ -7,6 +7,7 @@ import {
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
 import type { SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
+import type { SystemTerminal } from './system-terminal-choice.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -22,8 +23,10 @@ interface ProjectMainDependencies {
   choose: (window: BrowserWindow, defaultPath?: string) => Promise<Electron.OpenDialogReturnValue>
   systemTerminal?: {
     available: () => boolean
-    confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
-    open: (directory: TerminalDirectory, guard: () => void) => Promise<void>
+    /** The reviewed terminal the user's desktop configuration selects; null when none can be used. */
+    choose: () => SystemTerminal | null
+    confirm: (window: BrowserWindow, path: string, terminal: SystemTerminal) => Promise<Electron.MessageBoxReturnValue>
+    open: (directory: TerminalDirectory, guard: () => void, terminal: SystemTerminal) => Promise<void>
   }
   removal?: {
     confirm: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
@@ -85,18 +88,19 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   register('open-system-terminal', ProjectKey, (body, guard) => withDialog(async window => {
     const system = deps.systemTerminal
-    if (!system?.available()) throw new Error('The system terminal is unavailable on this desktop.')
+    const terminal = system?.available() ? system.choose() : null
+    if (!system || !terminal) throw new Error('The system terminal is unavailable on this desktop.')
     const pending = await query('system-terminal/challenge', SystemTerminalChallenge, body)
     try {
       guard()
       if (!window.isFocused()) throw new Error('A foreground confirmation is required.')
-      const answer = await system.confirm(window, pending.path)
+      const answer = await system.confirm(window, pending.path, terminal)
       guard()
       if (answer.response !== 1) return false
       const directory = await query('system-terminal/consume', SystemTerminalDirectory, { id: pending.id })
       guard()
       if (directory.path !== pending.path) throw new Error('The project directory changed after confirmation.')
-      await system.open(directory, guard)
+      await system.open(directory, guard, terminal)
       return true
     } finally {
       await query('system-terminal/cancel', z.null(), { id: pending.id }).catch(() => {})

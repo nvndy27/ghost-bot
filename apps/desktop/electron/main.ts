@@ -1,4 +1,4 @@
-import { openProjectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
+import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalled } from './project-system-terminal.js'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { nativeTerminalModeAllowed, readNativeTerminalApproval, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
@@ -628,11 +628,12 @@ function registerIpcHandlers(): void {
     },
     systemTerminal: {
       available: systemTerminalAvailable,
-      confirm: (window, path) => dialog.showMessageBox(window, {
+      choose: selectSystemTerminal,
+      confirm: (window, path, terminal) => dialog.showMessageBox(window, {
         type: 'question',
         title: 'Open project in system terminal?',
-        message: `Open a separate terminal in ${path}?`,
-        detail: 'Ptyxis opens a separate window for you to type commands. This does not grant terminal or file access to Ghost Chat or an AI provider.',
+        message: `Open ${terminal.name} in ${path}?`,
+        detail: `${terminal.name} opens a separate window for you to type commands. This does not grant terminal or file access to Ghost Chat or an AI provider.`,
         buttons: ['Cancel', 'Open terminal'],
         defaultId: 0, cancelId: 0,
       }),
