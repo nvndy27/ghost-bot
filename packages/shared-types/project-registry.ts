@@ -151,6 +151,7 @@ export const GitWriteTicket = z.strictObject({
   id: z.uuid(), folder: z.string().max(4096), operation: z.enum(['stage', 'unstage', 'commit', 'push']),
   branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), description: z.string().max(4096),
   remote: z.string().max(512).optional(), remoteHead: ProjectCommitId.nullable().optional(),
+  outgoing: z.strictObject({ count: z.number().int().nonnegative(), subjects: z.array(z.string().max(120)).max(5) }).optional(),
 })
 export const GitWriteResult = z.enum(['done', 'cancelled'])
 export type GitWriteState = z.infer<typeof GitWriteState>

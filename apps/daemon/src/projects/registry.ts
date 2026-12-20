@@ -411,7 +411,7 @@ export class ProjectRegistry {
       if (action.kind === 'push') {
         const current = await inspectGitPush(this.root(row), signal)
         revision = current.revision
-        preview = { branch: current.branch, head: current.head, remote: current.remote, remoteHead: current.remoteHead,
+        preview = { branch: current.branch, head: current.head, remote: current.remote, remoteHead: current.remoteHead, outgoing: current.outgoing ?? undefined,
           description: 'Update only the destination branch shown. No force push, merge, or tags.' }
       } else {
         const current = GitWriteState.parse({ kind: 'ready', ...await inspectLocalGit(this.root(row), signal) })

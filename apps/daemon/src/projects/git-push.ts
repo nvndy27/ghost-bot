@@ -21,7 +21,8 @@ const validBranch = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,250}$/
 const directoryFlags = C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW
 
 type RemoteProbe = { head: string | null; defaultRef: string }
-type Plan = { branch: string; head: string; remote: string; remoteHead: string | null; revision: string }
+type Outgoing = { count: number; subjects: string[] }
+type Plan = { branch: string; head: string; remote: string; remoteHead: string | null; revision: string; outgoing: Outgoing | null }
 type Inputs = { snapshot: string; branch: string; ref: string; head: string; remote: string; identity: string }
 
 const unavailable = (message: string, statusCode = 422) =>
@@ -285,7 +286,17 @@ function engine(makeTransport: TransportFor) {
     const probe = await transport.probe(i.ref, signal)
     if (probe.defaultRef === i.ref) throw unavailable('The repository’s default branch cannot be pushed from this panel.')
     const revision = createHash('sha256').update(JSON.stringify([i.identity, i.ref, i.head, i.remote, probe])).digest('hex')
-    const plan: Plan = { branch: i.branch, head: i.head, remote: i.remote, remoteHead: probe.head, revision }
+    // Review aid only: if the remote tip is not in the local snapshot the list is simply omitted.
+    const range = probe.head ? [`${probe.head}..${i.head}`] : [i.head]
+    const outgoing = await (async (): Promise<Outgoing | null> => {
+      try {
+        const count = Number((await runGit(i.snapshot, ['rev-list', '--count', ...range, '--'], signal)).output.trim())
+        const log = await runGit(i.snapshot, ['log', '-5', '-z', '--format=%s', ...range, '--'], signal)
+        const subjects = log.output.split('\0').filter(Boolean).map(line => line.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').slice(0, 120))
+        return Number.isSafeInteger(count) && count >= 0 ? { count, subjects } : null
+      } catch { signal.throwIfAborted(); return null }
+    })()
+    const plan: Plan = { branch: i.branch, head: i.head, remote: i.remote, remoteHead: probe.head, revision, outgoing }
     return { plan, probe, transport }
   }
   return {
