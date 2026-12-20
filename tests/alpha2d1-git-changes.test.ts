@@ -182,10 +182,8 @@ test('Ghost Terminal Changes renders the linked bot\'s native-granted status, fi
         t.skip('Optional isolated Git runtime is unavailable')
         return
       }
-      for (const name of ['Stage selected files', 'Unstage selected files', 'Revert file']) {
-        assert.equal(await panel.getByRole('button', { name, exact: true }).isDisabled(), true)
-      }
-      await panel.getByText(/Git writes are unavailable/).waitFor()
+      const writeButtons = panel.getByRole('button', { name: /^(Stage|Unstage|Revert|Commit|Push|Pull|Reset)\b/ })
+      assert.equal(await writeButtons.count(), 0)
       assert.equal(await page.evaluate(() =>
         Object.keys(window.ghostBot!).some((key) => /^(mutateWorkspaceGit|authorizeWorkspaceGitMutation)$/.test(key))), false)
       await panel.getByRole('button', { name: 'tracked.txt' }).click()
@@ -197,7 +195,7 @@ test('Ghost Terminal Changes renders the linked bot\'s native-granted status, fi
       await panel.getByRole('button', { name: /Initial fixture/ }).click()
       const commit = panel.getByRole('region', { name: 'Commit details' })
       await commit.getByText('Fixture', { exact: false }).first().waitFor()
-      assert.equal(await panel.getByRole('button', { name: /^(Stage|Commit|Push|Pull|Reset)$/ }).count(), 0)
+      assert.equal(await writeButtons.count(), 0)
 
       // The third-party Git change is made by the fixture. Refresh must display it without rewriting the index.
       git(root, 'add', 'new.txt')
@@ -215,7 +213,7 @@ test('Ghost Terminal Changes renders the linked bot\'s native-granted status, fi
       await page.evaluate((id) => window.ghostBot!.updateBot({ id, patch: { permission: 'read-only' } }), botId)
       await panel.getByRole('button', { name: 'Refresh Git changes' }).click()
       await consent.waitFor()
-      assert.equal(await panel.getByRole('button', { name: 'Revert file' }).isDisabled(), true)
+      assert.equal(await writeButtons.count(), 0)
       assert.equal(await diff.count(), 0)
       assert.equal(await commit.count(), 0)
     } finally {

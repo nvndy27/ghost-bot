@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #157 · linked bot Git view
+- Removed the Stage, Unstage and Revert buttons that were always disabled in the linked bot's read-only Git view. The Ghost Terminal Stage and commit controls below it are unchanged.
+
 ### #155 · Ghost Chat and Ghost Terminal link both ways
 - Terminal opened from a chat shows "Back to chat: <bot or team>: <conversation>". It returns to that bot or team and conversation; if it was removed meanwhile, the bot's remaining conversation or the ordinary chat view is shown without an error. Terminal entered from the navigation rail has no such button. Only IDs and a label are kept, in memory.
 - A bot without a project id but whose folder path equals a registered project's path now selects that project when opening Terminal; no match keeps the old behaviour.
