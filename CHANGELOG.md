@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### #68 · Git publishing
+- The native push confirmation now lists how many commits will be published and the subjects of up to five. The Git tab uses the shared state component for loading, unavailable and empty states. A test asserts the Git write schema cannot express a force push or refspec. Known-issues text corrected.
+
 ### Step 3 · small screens polish
 - Security settings show "Workspace registry unavailable." with the shared state component; team editor: name field aligned with other fields, calmer avatar group; team goal composer capped at 760px like chat; bot avatar colour swatches are 24px.
 

@@ -123,7 +123,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **Provider permissions:** Antigravity now offers Linux Workspace Auto for file edits after explicit per-bot consent. A user-initiated live edit is still pending. Shell, web tools, MCP, Ask Approval and Full Access remain blocked. The API adapters do not gain tool mediation by switching models.
 
-- **#68 · Ghost Terminal Git publishing:** Worktree history, commit details and cached origin comparison are read-only. No fetch, stage, commit, push, remote credential handling or GitHub PR creation is available from the Terminal UI. Retain the existing mutation gates until the separate acceptance steps in the roadmap pass.
+- **#68 · Ghost Terminal Git publishing:** History, commit details and a cached origin comparison are read-only. Stage, unstage, commit and a guarded push exist behind native confirmation (remote, branch, current remote commit and the commits to publish are shown). Push never forces, merges or pushes tags, refuses the default branch, and needs a disposable-remote check before any real GitHub use. Fetch, pull and GitHub PR creation are not available.
 
 - **#72 · Native Ghost Terminal daily-profile candidate is not yet accepted.** Developer builds, extracted RPMs, and AppImages must not expose the project-shell bridge. Only the approved system RPM can open the isolated native review profile. Normal startup also requires separate daily-profile approval and has not passed installed acceptance. Its tested Bash/Fish admission and fixture split/cleanup do not replace independent package qualification, physical input, or normal profile acceptance. R6-16/R6-26 and public v0.2 remain gated.
 
