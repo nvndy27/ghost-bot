@@ -439,16 +439,18 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
 
-  const removeProject = () => {
-    if (!project) return
+  const removeProject = (target = project?.projectId) => {
+    if (!target) return
     void run(async () => {
-      if (!await bridge.removeProject(project.projectId)) return
-      setProjects(current => current?.filter(item => item.projectId !== project.projectId))
-      setProjectId(projects?.find(item => item.projectId !== project.projectId)?.projectId ?? null)
-      setInventory(undefined)
-      setWorkspaceId(defaultWorkspace)
-      setMaximize(undefined)
-      setCenterTab('Terminal')
+      if (!await bridge.removeProject(target)) return
+      setProjects(current => current?.filter(item => item.projectId !== target))
+      if (target === projectId) {
+        setProjectId(projects?.find(item => item.projectId !== target)?.projectId ?? null)
+        setInventory(undefined)
+        setWorkspaceId(defaultWorkspace)
+        setMaximize(undefined)
+        setCenterTab('Terminal')
+      }
       announce('Project removed. Files and chats kept.')
       window.dispatchEvent(new Event(projectsChanged))
     })
@@ -537,12 +539,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         {visibleProjects?.map(item => {
           const active = item.projectId === projectId
           return <div className="wt-project" key={item.projectId}>
+            <div className="wt-project-line">
             <button className="wt-project-row" aria-current={active ? 'true' : undefined} aria-expanded={active ? expanded : undefined}
               aria-label={sidebarCollapsed ? item.name : undefined} title={sidebarCollapsed ? item.name : item.path}
               onClick={() => { if (active) setExpanded(value => !value); else { setExpanded(true); select(item.projectId) } }}>
               {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <Folder size={15} /><span>{item.name}<small>{directoryLabel[item.availability]}</small></span>
             </button>
+            {!sidebarCollapsed && !fixture && <button className="wt-icon wt-project-remove" disabled={busy}
+              aria-label={'Remove ' + item.name + ' from the list'} title="Remove from the list (files are kept)"
+              onClick={() => removeProject(item.projectId)}><X size={14} aria-hidden="true" /></button>}
+            </div>
             {active && expanded && !sidebarCollapsed && <div className="wt-project-sections">
               <div ref={setExplorerHost} className="wt-explorer-host" />
               {projectInventory?.kind === 'git' && <details className="wt-project-worktrees" key={projectId}>
@@ -732,7 +739,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
             <button disabled={busy} onClick={() => openSettings('security')}>Manage trust</button>
             <div className="wt-project-detail-actions">
-              <button className="wt-action" disabled={busy} onClick={removeProject}>Remove project</button>
+              <button className="wt-action" disabled={busy} onClick={() => removeProject()}>Remove project</button>
               {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal}>
                 <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal
               </button>}

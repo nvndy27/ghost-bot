@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.6 · 2026-12-21
+
+- Ghost Terminal: each project in the left list has an **×** button to remove it from the list (with the same confirmation; files and chats are kept). Before, the only button was in the right panel under Details.
+
 ## 0.2.5 · 2026-12-21
 
 - Ghost Terminal → Changes works on real repositories: status and diffs skip generated folders such as `node_modules`, and use the larger project Git limit, so a normal Node checkout no longer reports "exceeds the safe inspection limit".
