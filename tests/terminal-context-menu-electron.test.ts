@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
+
+// Right-clicking a terminal opens "Terminal context menu" (Rename, Split Right, Split Down, ...).
+// It used to close itself as soon as anything else took the keyboard focus (xterm's hidden input, the window),
+// so the entries could not be used. Runs the offline workspace fixture, needs DISPLAY (see x11run.sh).
+const desktop = join(process.cwd(), 'apps', 'desktop')
+
+async function withTerminal(run: (page: Page, app: ElectronApplication) => Promise<void>) {
+  const isolation = await mkdtemp(join(tmpdir(), 'ghost-menu-test-'))
+  const env: Record<string, string> = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', GHOST_BOT_RUNTIME_MODE: 'mock', GHOST_SECRET_STORE_MODE: 'unavailable' }
+  for (const key of ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) if (process.env[key]) env[key] = process.env[key]!
+  for (const [key, folder] of Object.entries({ HOME: 'home', XDG_CONFIG_HOME: 'config', XDG_DATA_HOME: 'data', XDG_CACHE_HOME: 'cache' })) {
+    env[key] = join(isolation, folder)
+    await mkdir(env[key], { mode: 0o700 })
+  }
+  const app = await electron.launch({
+    executablePath: join(desktop, 'node_modules', '.bin', 'electron'),
+    args: [join(desktop, 'dist-electron', 'main.js'), '--ghost-v25-workspace-fixture'],
+    chromiumSandbox: true, timeout: 30_000, env,
+  })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(10_000)
+    await page.getByRole('button', { name: 'Ghost Terminal' }).first().click()
+    // Approve the "Trust Workspace for Human Shells" dialog (second button: Allow for This Session).
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
+    await page.getByRole('button', { name: 'Start embedded shell' }).click()
+    await page.locator('.wt-pane .wt-terminal').first().waitFor()
+    await page.waitForTimeout(1200)
+    await run(page, app)
+  } finally {
+    await app.close().catch(() => undefined)
+    await rm(isolation, { recursive: true, force: true })
+  }
+}
+
+const menu = (page: Page) => page.getByLabel('Terminal context menu')
+const panes = (page: Page) => page.locator('.wt-pane:not([hidden])')
+
+// A real X11 pointer (XTEST) press and release, so the page sees what a person's mouse produces.
+async function rightClick(page: Page, x: number, y: number, holdMs: number) {
+  const origin = await page.evaluate(() => ({ x: screenX, y: screenY }))
+  execFileSync('python3', ['-I', '-c', `
+import ctypes, sys, time
+x, y, hold = map(int, sys.argv[1:4])
+X = ctypes.CDLL('libX11.so.6'); T = ctypes.CDLL('libXtst.so.6')
+X.XOpenDisplay.restype = ctypes.c_void_p
+d = ctypes.c_void_p(X.XOpenDisplay(None)); assert d
+T.XTestFakeMotionEvent(d, -1, x, y, 0); X.XFlush(d); time.sleep(.15)
+T.XTestFakeButtonEvent(d, 3, 1, 0); X.XFlush(d); time.sleep(hold / 1000)
+T.XTestFakeButtonEvent(d, 3, 0, 0); X.XFlush(d); time.sleep(.05)
+X.XCloseDisplay(d)`, String(Math.round(origin.x + x)), String(Math.round(origin.y + y)), String(holdMs)])
+}
+
+async function openMenu(page: Page, holdMs = 80) {
+  await page.keyboard.press('Escape')
+  const box = (await panes(page).first().locator('.wt-terminal').boundingBox())!
+  await rightClick(page, box.x + 60, box.y + 60, holdMs)
+  await menu(page).waitFor()
+}
+
+test('the terminal context menu stays open when xterm takes the keyboard focus, and its entries work', async () => {
+  await withTerminal(async page => {
+    await openMenu(page)
+    await page.locator('.wt-pane:not([hidden]) .xterm-helper-textarea').first().evaluate(input => (input as HTMLElement).focus())
+    await page.waitForTimeout(300)
+    assert.equal(await menu(page).isVisible(), true, 'the menu closed when something else took the focus')
+    await menu(page).getByRole('button', { name: 'Split Right' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.wt-pane:not([hidden])').length === 2)
+    assert.equal(await menu(page).count(), 0, 'choosing an entry closes the menu')
+  })
+})
+
+test('the menu stays open for a slow right click and is not covered by the terminal input', async () => {
+  await withTerminal(async page => {
+    await openMenu(page, 500)
+    await page.waitForTimeout(500)
+    assert.equal(await menu(page).isVisible(), true)
+    const box = (await menu(page).getByRole('button', { name: 'Rename' }).boundingBox())!
+    const topElement = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.wt-menu') !== null, { x: box.x + 10, y: box.y + box.height / 2 })
+    assert.equal(topElement, true, 'something sits on top of the first menu entry')
+  })
+})
+
+test('Escape and a click outside still close the menu', async () => {
+  await withTerminal(async page => {
+    await openMenu(page)
+    await page.keyboard.press('Escape')
+    await menu(page).waitFor({ state: 'detached' })
+    await openMenu(page)
+    await page.getByRole('tab', { name: 'Editor' }).click()
+    await menu(page).waitFor({ state: 'detached' })
+  })
+})

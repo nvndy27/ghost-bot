@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight, GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
@@ -40,6 +40,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
   const menuTrigger = useRef<HTMLButtonElement>(null)
+  const menuBox = useRef<HTMLDivElement>(null)
   const { host, attachment, inputStatus, terminal } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
     { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
   const name = session.title
@@ -50,6 +51,24 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     focus()
     setMenu({ x: Math.max(4, Math.min(x, innerWidth - 190)), y: Math.max(4, Math.min(y, innerHeight - 185)) })
   }
+  // The menu must survive anything else taking the focus (xterm's hidden input, a re-focus after output), so it closes
+  // on a press outside it or Escape, not on blur alone.
+  useEffect(() => {
+    if (!menu) return
+    const outside = (event: Event) => {
+      const target = event.target as Node | null
+      if (target && (menuBox.current?.contains(target) || menuTrigger.current?.contains(target))) return
+      setMenu(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMenu(null)
+      ;(terminal.current?.textarea ?? menuTrigger.current)?.focus()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape, true)
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true) }
+  }, [menu, terminal])
   function rename(form: HTMLFormElement) {
     const title = String(new FormData(form).get('title') ?? '').trim()
     if (title && title !== name) void bridge.rename(session.id, title).catch(() => report('Could not rename terminal.'))
@@ -109,10 +128,11 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         openMenu(bounds.left + 12, bounds.top + 12)
       }
     }} />
-    {menu && rect && <div className="wt-menu" aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null) }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') { setMenu(null); (terminal.current?.textarea ?? menuTrigger.current)?.focus() }
+    {menu && rect && <div className="wt-menu" ref={menuBox} aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
+      onBlur={event => {
+        // Tabbing to another control closes it; focus returning to the terminal itself does not (see the effect above).
+        const next = event.relatedTarget as Node | null
+        if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
       <button autoFocus onClick={() => { setMenu(null); setEditing(true) }}>Rename</button>
       <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}><ChevronRight size={14} /> Split Right</button>
