@@ -17,6 +17,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
+import { ProjectStatus } from './ProjectStatus.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
@@ -250,6 +251,8 @@ export function RightPanel({
                     <p className="gb-muted" style={{ fontSize: 11.5, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
                       {bot.workspacePath === '~' ? 'No project linked' : bot.workspacePath}
                     </p>
+                    {bot.projectId && <ProjectStatus projectId={bot.projectId} />}
+                    {bot.workspacePath === '~' && onEditBot && <button type="button" className="gb-btn-outline" style={{ width: '100%', fontSize: 12, marginBottom: 6 }} onClick={onEditBot}>Link a project</button>}
                     {onOpenTerminal && (
                       <button
                         type="button"

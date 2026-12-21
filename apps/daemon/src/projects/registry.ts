@@ -425,6 +425,10 @@ export class ProjectRegistry {
           if (!staged.length) throw new DaemonError('GIT_NOTHING_STAGED', 'Stage at least one file first.', { statusCode: 409 })
           const list = staged.slice(0, 6).join('\n').slice(0, 3000)
           description = `Message: ${action.message}\n\n${staged.length} staged file(s):\n${list}${staged.length > 6 ? '\n…' : ''}`
+        } else if (action.kind === 'stage-all') {
+          const paths = current.files.filter(file => file.unstaged).map(file => file.path)
+          if (!paths.length) throw stale()
+          description = `${paths.length} file(s):\n${paths.slice(0, 6).join('\n').slice(0, 3000)}${paths.length > 6 ? '\n…' : ''}`
         } else {
           if (!current.files.some(file => file.path === action.path && (action.kind === 'stage' ? file.unstaged : file.staged))) throw stale()
           description = action.path

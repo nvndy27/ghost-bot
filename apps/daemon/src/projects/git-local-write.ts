@@ -12,8 +12,8 @@ import { withGit, type RegisteredRoot } from './git.ts'
 
 type Lookup = Parameters<typeof withGit>[1]
 
-export type LocalGitOperation = { kind: 'stage' | 'unstage'; path: string } | { kind: 'commit'; message: string }
-type FileChange = { path: string; staged: boolean; unstaged: boolean }
+export type LocalGitOperation = { kind: 'stage' | 'unstage'; path: string } | { kind: 'stage-all' } | { kind: 'commit'; message: string }
+type FileChange = { path: string; staged: boolean; unstaged: boolean; change?: 'added' | 'modified' | 'deleted' }
 type Author = { name: string; email: string }
 const git = '/usr/bin/git'
 const limit = '/usr/bin/prlimit'
@@ -130,7 +130,8 @@ async function statusAt(snapshot: string, signal: AbortSignal) {
     const unstaged = b !== ' ' && b !== '!'
     if (a === 'U' || b === 'U' || (a === 'A' && b === 'A') || (a === 'D' && b === 'D')) conflicts = true
     if (!validPath(path)) { stagedUnsafe ||= staged; continue }
-    if (staged || unstaged) files.push({ path, staged, unstaged })
+    const change = a === '?' || a === 'A' ? 'added' : a === 'D' || b === 'D' ? 'deleted' : 'modified'
+    if (staged || unstaged) files.push({ path, staged, unstaged, change })
     if (files.length > 500) throw unsupported()
   }
   return { files, stagedUnsafe, conflicts }
@@ -495,6 +496,7 @@ export async function applyLocalGit(root: RegisteredRoot, lookup: Lookup, expect
     await validateHooks(state.common, op.kind)
     const priorIndex = await indexEntries(state.snapshot, signal)
     let after: Buffer | string
+    let staging: string[] = []
     const previous = await knownObjects(state.snapshot)
     if (op.kind === 'commit') {
       if (state.stagedUnsafe || !state.files.some(file => file.staged)) throw invalid()
@@ -510,16 +512,24 @@ export async function applyLocalGit(root: RegisteredRoot, lookup: Lookup, expect
       after = text(await run(state.snapshot, ['commit-tree', tree, ...(state.head ? ['-p', state.head] : []), '-m', message], signal, { name, email })).trim()
       if (!sha.test(after)) throw unsupported()
     } else {
-      if (!validPath(op.path) || isOmitted(op.path, state.omitted)) throw invalid()
-      const info = state.files.find(file => file.path === op.path)
-      if (!(op.kind === 'stage' ? info?.unstaged : info?.staged)) throw invalid()
-      await run(state.snapshot, op.kind === 'stage' ? ['add', '--', op.path] :
-        state.head ? ['reset', state.head, '--', op.path] : ['rm', '--cached', '--force', '--', op.path], signal)
-      const nextIndex = await indexEntries(state.snapshot, signal)
-      for (const path of new Set([...priorIndex.keys(), ...nextIndex.keys()])) {
-        if (path !== op.path && priorIndex.get(path) !== nextIndex.get(path)) throw unsupported()
+      // Stage all takes its list from the verified snapshot, never from the caller.
+      const paths = op.kind === 'stage-all'
+        ? state.files.filter(file => file.unstaged && !isOmitted(file.path, state.omitted)).map(file => file.path)
+        : [op.path]
+      if (!paths.length || !paths.every(path => validPath(path) && !isOmitted(path, state.omitted))) throw invalid()
+      if (op.kind !== 'stage-all') {
+        const info = state.files.find(file => file.path === op.path)
+        if (!(op.kind === 'stage' ? info?.unstaged : info?.staged)) throw invalid()
       }
-      if (priorIndex.get(op.path) === nextIndex.get(op.path)) throw invalid()
+      await run(state.snapshot, op.kind !== 'unstage' ? ['add', '--', ...paths] :
+        state.head ? ['reset', state.head, '--', ...paths] : ['rm', '--cached', '--force', '--', ...paths], signal)
+      const nextIndex = await indexEntries(state.snapshot, signal)
+      const selected = new Set(paths)
+      for (const path of new Set([...priorIndex.keys(), ...nextIndex.keys()])) {
+        if (!selected.has(path) && priorIndex.get(path) !== nextIndex.get(path)) throw unsupported()
+      }
+      if (paths.some(path => priorIndex.get(path) === nextIndex.get(path))) throw invalid()
+      staging = op.kind === 'unstage' ? [] : paths
       after = await readFile(join(state.snapshot, '.git', 'index'))
     }
     const held: Lock[] = []
@@ -528,10 +538,10 @@ export async function applyLocalGit(root: RegisteredRoot, lookup: Lookup, expect
       const indexLock = await getLock(state.admin, 'index.lock'); held.push(indexLock)
       const refLock = await getLock(state.refParent, state.refName + '.lock'); held.push(refLock)
       await validateState(state)
-      if (op.kind === 'stage') await validateSelectedFile(state, op.path)
+      for (const path of staging) await validateSelectedFile(state, path)
       await transferObjects(state.common, state.snapshot, previous, signal)
       await validateState(state)
-      if (op.kind === 'stage') await validateSelectedFile(state, op.path)
+      for (const path of staging) await validateSelectedFile(state, path)
       await validateHooks(state.common, op.kind)
       if (op.kind === 'commit') await publish(refLock, state.refName, Buffer.from(after + '\n'), signal)
       else if (Buffer.isBuffer(after)) await publish(indexLock, 'index', after, signal)

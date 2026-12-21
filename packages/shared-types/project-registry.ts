@@ -146,19 +146,21 @@ export const GitWriteState = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('unavailable') }),
   z.strictObject({
     kind: z.literal('ready'), branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), revision: gitRevision,
-    files: z.array(z.strictObject({ path: gitWritePath, staged: z.boolean(), unstaged: z.boolean() })).max(500),
+    files: z.array(z.strictObject({ path: gitWritePath, staged: z.boolean(), unstaged: z.boolean(),
+      change: z.enum(['added', 'modified', 'deleted']).optional() })).max(500),
   }),
 ])
 const gitOperation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('stage'), path: gitWritePath, revision: gitRevision }),
   z.strictObject({ kind: z.literal('unstage'), path: gitWritePath, revision: gitRevision }),
+  z.strictObject({ kind: z.literal('stage-all'), revision: gitRevision }),
   z.strictObject({ kind: z.literal('commit'), message: z.string().trim().min(1).max(240).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u), revision: gitRevision }),
   z.strictObject({ kind: z.literal('push') }),
 ])
 export const GitWriteRequest = GitWriteTarget.extend({ action: gitOperation })
 export type GitWriteRequest = z.infer<typeof GitWriteRequest>
 export const GitWriteTicket = z.strictObject({
-  id: z.uuid(), folder: z.string().max(4096), operation: z.enum(['stage', 'unstage', 'commit', 'push']),
+  id: z.uuid(), folder: z.string().max(4096), operation: z.enum(['stage', 'stage-all', 'unstage', 'commit', 'push']),
   branch: gitBranch.nullable(), head: ProjectCommitId.nullable(), description: z.string().max(4096),
   remote: z.string().max(512).optional(), remoteHead: ProjectCommitId.nullable().optional(),
   outgoing: z.strictObject({ count: z.number().int().nonnegative(), subjects: z.array(z.string().max(120)).max(5) }).optional(),

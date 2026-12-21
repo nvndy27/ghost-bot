@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.11 - 2026-12-21
+
+- Stage all, change letters, highlighted diffs, one header row with an Agent menu, project status in chat.
+
 ## 0.2.10 - 2026-12-21
 
 - Full-height change list, one-line commit history, cleaner diff and chat side panel.

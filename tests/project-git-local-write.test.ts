@@ -48,6 +48,12 @@ test('project Git publishes only explicitly staged content and preserves externa
     await writeFile(join(path, 'one.txt'), 'newer contents\n')
     await assert.rejects(applyLocalGit(root, lookup, initial.revision, { kind: 'stage', path: 'one.txt' }, signal), /changed/)
     await applyLocalGit(root, lookup, (await see()).revision, { kind: 'stage', path: 'one.txt' }, signal)
+    await applyLocalGit(root, lookup, (await see()).revision, { kind: 'stage-all' }, signal)
+    const everything = await see()
+    assert.deepEqual(everything.files.filter(file => file.staged).map(file => [file.path, file.change]).sort(),
+      [['one.txt', 'added'], ['other.txt', 'added']])
+    assert.equal(git(path, 'diff', '--cached', '--name-only').includes('.env'), false, 'stage all must skip protected files')
+    await applyLocalGit(root, lookup, everything.revision, { kind: 'unstage', path: 'other.txt' }, signal)
     assert.equal(git(path, 'diff', '--cached', '--name-only'), 'one.txt\n')
     await applyLocalGit(root, lookup, (await see()).revision, { kind: 'unstage', path: 'one.txt' }, signal)
     assert.equal(git(path, 'diff', '--cached', '--name-only'), '')
