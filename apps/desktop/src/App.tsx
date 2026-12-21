@@ -176,7 +176,6 @@ export function App({
   settingsRequest,
   panelRequest,
   chatVisible = true,
-  inDesktopShell = false,
   backgroundTerminals = [],
   onOpenTerminal,
   restoreRequest,
@@ -184,7 +183,6 @@ export function App({
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
   chatVisible?: boolean
-  inDesktopShell?: boolean
   backgroundTerminals?: BackgroundTerminalSummary[]
   onOpenTerminal?: (origin?: ChatOrigin) => void
   /** Ghost Terminal asked to return to the chat it was opened from. */
@@ -2279,7 +2277,7 @@ export function App({
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
             isMockMode={isMockMode}
-            showSettingsButton={!inDesktopShell}
+            showSettingsButton
           />
           <div
             className="gb-resize-handle"

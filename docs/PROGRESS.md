@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 1: shared shell (2026-12-21) — Tested
+
+The owner approved the mockup on branch `design/layout-mockups` (`design/mockups/index.html`). Wave 1 replaces the icon rail with one top bar (brand, Chat/Terminal switch, window controls), keeps Settings at the foot of each sidebar, and draws the work surface as an inset sheet. Not yet done: sidebar contents and right panel (wave 2), centre area, dialogs and status bar (wave 3). Not in the app: command palette.
+
 ## Issue #68 — authenticated GitHub push (2026-12-21)
 
 - **Tested** on `7c0f532`, development build on Fedora, with the maintainer's approval, a temporary app profile, the existing `gh` sign-in and a private disposable repository.
