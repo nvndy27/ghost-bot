@@ -98,3 +98,20 @@ test('Escape and a click outside still close the menu', async () => {
     await menu(page).waitFor({ state: 'detached' })
   })
 })
+
+test('a right click does not hand the focus to xterm or send anything to the program', async () => {
+  await withTerminal(async page => {
+    const first = panes(page).first()
+    await first.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+    // Turn on mouse reporting like a full-screen program, then echo whatever the terminal sends back.
+    await page.keyboard.insertText("printf '\\033[?1000h\\033[?1006h'; cat -v")
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(500)
+    await openMenu(page)
+    await page.waitForTimeout(400)
+    const focusInMenu = await page.evaluate(() => document.activeElement?.closest('.wt-menu') !== null)
+    assert.equal(focusInMenu, true, 'xterm took the focus on right click')
+    const rows = await first.locator('.xterm-rows').innerText()
+    assert.doesNotMatch(rows, /\^\[\[</, 'the right click was reported to the program as a mouse event')
+  })
+})

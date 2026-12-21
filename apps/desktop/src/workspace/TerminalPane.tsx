@@ -51,6 +51,29 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     focus()
     setMenu({ x: Math.max(4, Math.min(x, innerWidth - 190)), y: Math.max(4, Math.min(y, innerHeight - 185)) })
   }
+  // Right button belongs to this menu, not to xterm: xterm would focus its hidden input under the pointer (stealing the
+  // focus from the menu, and a paste can follow) and report the click to the program, e.g. Claude Code. Native capture
+  // listeners on the host run before xterm's own on its inner element, which React's handlers cannot do.
+  const openMenuRef = useRef(openMenu)
+  openMenuRef.current = openMenu
+  useEffect(() => {
+    const element = host.current
+    if (!element) return
+    const claim = (event: MouseEvent) => { if (event.button === 2) event.stopPropagation() }
+    const contextMenu = (event: MouseEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      openMenuRef.current(event.clientX, event.clientY)
+    }
+    element.addEventListener('mousedown', claim, true)
+    element.addEventListener('mouseup', claim, true)
+    element.addEventListener('contextmenu', contextMenu, true)
+    return () => {
+      element.removeEventListener('mousedown', claim, true)
+      element.removeEventListener('mouseup', claim, true)
+      element.removeEventListener('contextmenu', contextMenu, true)
+    }
+  }, [host])
   // The menu must survive anything else taking the focus (xterm's hidden input, a re-focus after output), so it closes
   // on a press outside it or Escape, not on blur alone.
   useEffect(() => {
@@ -117,10 +140,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         <button className="wt-icon" aria-label={'Close ' + name} title="Close terminal" disabled={pending} onClick={close}><X size={15} /></button>
       </div>
     </div>
-    <div className="wt-terminal" ref={host} onContextMenu={event => {
-      event.preventDefault()
-      openMenu(event.clientX, event.clientY)
-    }} onKeyDownCapture={event => {
+    <div className="wt-terminal" ref={host} onKeyDownCapture={event => {
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
         event.preventDefault()
         event.stopPropagation()
