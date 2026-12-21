@@ -5,6 +5,14 @@
 ### Fix · terminal right-click menu closed itself
 - The menu (Rename, Split Right, Split Down, Maximize, Close) closed as soon as anything else took the keyboard focus, such as the terminal's own hidden input, so its entries could not be used. It now closes only on a press outside it, Escape, an entry, or Tab to another control, and sits above xterm's hidden input. Tested with a real X11 right click on the offline fixture; I could not reproduce the exact trigger on Wayland, so the test forces a focus steal instead.
 
+## 0.2.3 · 2026-12-21
+
+### Claude plan chat in Ghost Chat
+- Choose **Claude** in the Ghost Chat provider menu to chat with your own Claude Pro, Max, Team or Enterprise plan in normal chat bubbles. Ghost Bot runs your installed, signed-in Claude Code (`claude -p`) with every tool off and never reads the login. Replies stream, the chat keeps its recent history, and usage counts against your plan limits.
+- Anthropic's terms are unclear for third-party apps: its support page says `claude -p` and third-party app usage draw from plan limits, while its legal page forbids routing plan credentials for other users. Use it for your own chats; the risk is to your account.
+- The Anthropic API-key provider is now labelled **Claude API**.
+- Removed: the "Claude Code" item in the Ghost Chat provider menu that opened a terminal. Claude Code stays in Ghost Terminal.
+
 ## 0.2.2 · 2026-12-21
 
 ### Coding agents and shells inside Ghost Terminal
