@@ -1,6 +1,6 @@
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, Globe, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
@@ -465,6 +465,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const branch = projectInventory?.kind === 'git'
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
+  // Files with uncommitted changes, as last reported by the Git panel.
+  const [changed, setChanged] = useState<{ projectId?: string; paths: ReadonlySet<string> }>({ paths: new Set() })
+  const recordChanged = useCallback((paths: string[]) => setChanged({ projectId: project?.projectId, paths: new Set(paths) }), [project?.projectId])
   const openProjectSettings = () => openSettings('security')
   const registerProject = () => void run(async () => {
     const registration = await bridge.addProject()
@@ -684,7 +687,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>
           </section>
           <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" role="tabpanel" aria-labelledby="wt-center-tab-Editor" hidden={centerTab !== 'Editor'}>
-            <ProjectFilesPanel bridge={bridge} project={project} visible={visible} explorerHost={explorerHost}
+            <ProjectFilesPanel changed={changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible} explorerHost={explorerHost}
               explorerVisible={Boolean(expanded && !sidebarCollapsed)} editorVisible={centerTab === 'Editor'}
               onOpenFile={() => setCenterTab('Editor')} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>
@@ -722,18 +725,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             onKeyDown={event => moveTab(event, inspectorTabs, inspectorTab, 'wt-inspector-tab-', setInspectorTab)}>
             {inspectorTabs.map(item => <button key={item} id={'wt-inspector-tab-' + item} role="tab"
               aria-selected={item === inspectorTab} aria-controls="wt-inspector-panel"
-              tabIndex={item === inspectorTab ? 0 : -1} onClick={() => setInspectorTab(item)}>{item}</button>)}
+              tabIndex={item === inspectorTab ? 0 : -1} onClick={() => setInspectorTab(item)}>{item === 'Changes' ? 'Git' : item}</button>)}
           </nav>
           <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
             aria-labelledby={'wt-inspector-tab-' + inspectorTab}>
-          <div className="wt-panel-heading" data-compact={inspectorTab === 'Changes'}>
-            {inspectorTab !== 'Changes' && <span className="wt-eyebrow">Workspace</span>}
-            <h2>{inspectorTab === 'Runtimes' ? 'Installed runtimes' : inspectorTab === 'Changes' ? 'Git changes' : inspectorTab}</h2>
-            <p>{inspectorTab === 'Changes' ? 'Review files and commit staged changes.'
-              : inspectorTab === 'Runtimes' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
-              : inspectorTab === 'Output' ? 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'
-              : 'Review the registered directory and its manual shell trust.'}</p>
-          </div>
+          {(inspectorTab === 'Runtimes' || inspectorTab === 'Output') && <p className="wt-panel-note">
+            {inspectorTab === 'Runtimes' ? 'Discover local coding CLIs. Availability here does not verify credentials.'
+              : 'Runs and tool output from the Ghost Chat bot linked to this exact folder.'}</p>}
           {inspectorTab === 'Details' && (project ? <>
             <dl><dt>Project</dt><dd>{project.name}</dd><dt>Directory</dt><dd>{project.path}</dd>
               <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
@@ -755,7 +753,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
-              openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy} />
+              openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy}
+              onChangedPaths={recordChanged} />
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
                   : project?.availability === 'denied' ? 'Permission denied'

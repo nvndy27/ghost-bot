@@ -29,6 +29,7 @@ type TreeProps = {
   expanded: ReadonlySet<string>
   toggle: (path: string) => void
   openFile: (path: string, keyboard: boolean) => void
+  changed: ReadonlySet<string>
 }
 
 function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProps) {
@@ -65,7 +66,9 @@ function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProp
               {open ? <ChevronDown size={11} aria-hidden="true" /> : <ChevronRight size={11} aria-hidden="true" />}
               {open ? <FolderOpen size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
             </> : <FileText size={14} aria-hidden="true" />}
-            <span>{entry.name}</span>{rows.drafts[id] && <small>Unsaved</small>}
+            <span>{entry.name}</span>{rows.drafts[id] ? <small>Unsaved</small>
+              : (isDirectory ? [...rows.changed].some(p => p.startsWith(entry.relativePath + '/')) : rows.changed.has(entry.relativePath))
+                && <small className="wt-changed" title="Changed, not committed" aria-label="Changed">●</small>}
           </button>
           {open && <DirectoryEntries list={list} projectId={projectId} path={entry.relativePath} revision={revision} {...rows} />}
         </li>
@@ -75,7 +78,10 @@ function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProp
   </>
 }
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, onOpenFile }: {
+const NO_CHANGES: ReadonlySet<string> = new Set()
+
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, onOpenFile, changed = NO_CHANGES }: {
+  changed?: ReadonlySet<string>
   bridge: GhostBotBridge
   project?: ProjectEntry
   visible: boolean
@@ -217,7 +223,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
         {reconnect && <button className="wt-action" type="button" disabled={busy} onClick={reconnect}>Reconnect project for files</button>}
       </div> : canRead && bridge.listProjectFiles
         ? <DirectoryEntries key={project.projectId} list={bridge.listProjectFiles} projectId={project.projectId} path=""
-          revision={listRevision} selectedFile={file} drafts={drafts} expanded={expanded} toggle={toggleDirectory} openFile={openFile} />
+          revision={listRevision} selectedFile={file} drafts={drafts} expanded={expanded} toggle={toggleDirectory} openFile={openFile} changed={changed} />
         : <p className="wt-inline-file-note">Project file browsing is unavailable in this build.</p>}
     </section>, explorerHost,
   )

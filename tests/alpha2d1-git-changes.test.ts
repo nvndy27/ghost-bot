@@ -160,7 +160,7 @@ test('Ghost Terminal Changes renders the linked bot\'s native-granted status, fi
       // v0.2: the bot-scoped read-only view is shown under Ghost Terminal > Changes for the folder linked to the bot.
       await registerTerminalProject(app, page, root)
       const { inspector } = terminalRegions(page)
-      await inspector.getByRole('tab', { name: 'Changes', exact: true }).click()
+      await inspector.getByRole('tab', { name: 'Git', exact: true }).click()
       const panel = inspector.getByTestId('workspace-git-changes')
       const consent = panel.getByRole('button', { name: 'Allow read access' })
       await consent.waitFor()
