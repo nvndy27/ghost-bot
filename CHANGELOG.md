@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.9 - 2026-12-21
+
+- Fixed: a terminal or agent could fail to open while the project tree or Git panel was still loading.
+- Diff tab with line numbers, previous/next file, wrap and stage; flatter Git panel.
+
 ## 0.2.8 - 2026-12-21
 
 - Redesigned shell: Chat/Terminal switch in the top bar, two-line chat rows, changed-file marks, simpler Git panel, file diff in the centre, status bar.

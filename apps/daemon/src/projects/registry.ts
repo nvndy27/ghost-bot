@@ -28,6 +28,8 @@ type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
+/** Shell actions may use more slots than background reads, so a click is not refused while the tree loads. */
+const SHELL_SLOTS = 4
 const busy = () => new DaemonError('PROJECT_BUSY', 'Project inspection is busy. Try again shortly.', { statusCode: 429 })
 const unavailable = () => new DaemonError('PROJECT_UNAVAILABLE', 'Project directory is unavailable or unsupported.', { statusCode: 422 })
 const stale = () => new DaemonError('PROJECT_STALE', 'Project operation is no longer current.', { statusCode: 409 })
@@ -80,10 +82,10 @@ export class ProjectRegistry {
     for (const operation of this.active) operation.abort(stale())
   }
 
-  private bounded<T>(work: (signal: AbortSignal) => Promise<T>, caller?: AbortSignal, timeoutMs = 5000): Promise<T> {
+  private bounded<T>(work: (signal: AbortSignal) => Promise<T>, caller?: AbortSignal, timeoutMs = 5000, slots = 2): Promise<T> {
     caller?.throwIfAborted()
     if (this.stopped) throw stale()
-    if (this.active.size >= 2) throw busy()
+    if (this.active.size >= slots) throw busy()
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(unavailable()), timeoutMs)
     const signal = caller ? AbortSignal.any([controller.signal, caller]) : controller.signal
@@ -634,7 +636,7 @@ export class ProjectRegistry {
         id: this.issue(this.challenges, { ...input, generation: row.generation }, 120_000),
         path: row.path, name: row.name, scope,
       }
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   cancelConsent(id: string) {
@@ -657,7 +659,7 @@ export class ProjectRegistry {
       })
       this.retire(row.id)
       if (mode === 'session') this.sessions.set(row.id, { projectId: row.id, worktreeId: ticket.worktreeId, generation })
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   private requireTrust(row: Row, input: ProjectTarget) {
@@ -676,7 +678,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       this.requireTrust(row, input)
       return this.issue(this.permits, { ...input, generation: row.generation }, 10_000)
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   inspectShellPolicy(id: string, input: ProjectTarget, caller?: AbortSignal) {
@@ -699,7 +701,7 @@ export class ProjectRegistry {
       this.requireTrust(row, input)
       if (ticket.expires <= this.now()) throw denied()
       return { ...input, version: 1, generation: ticket.generation, scope, canonicalPath: row.path, identity: this.root(row).identity, expires: ticket.expires }
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   assertShellPolicyCurrent(policy: ShellLaunchPolicy) {

@@ -827,3 +827,15 @@ test('working changes skip generated folders and history keeps a bounded metadat
   assert.deepEqual(await f.registry.inspect({ ...target, operationId: randomUUID(), view: { kind: 'history' } }),
     { kind: 'unavailable', reason: 'snapshot-budget' })
 })
+
+test('a shell click is admitted while background reads hold both read slots', async t => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  const target = { projectId, worktreeId: null }
+  const active = (f.registry as unknown as { active: Set<AbortController> }).active
+  const reads = [new AbortController(), new AbortController()]
+  for (const read of reads) active.add(read)
+  t.after(() => { for (const read of reads) active.delete(read) })
+  assert.throws(() => f.registry.list(), /inspection is busy/)
+  await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'session')
+})

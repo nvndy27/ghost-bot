@@ -3885,3 +3885,12 @@ select.gb-select:not([multiple]) {
 .gb-bot-time { flex: none; color: var(--gb-muted); font-size: var(--gb-text-2xs); font-variant-numeric: tabular-nums; }
 .gb-section-toggle { text-transform: none; letter-spacing: 0; font-size: var(--gb-text-xs); }
 .gb-conversation-context .gb-inspector-card { border: 0; border-bottom: 1px solid var(--gb-border); border-radius: 0; background: none; padding-inline: 2px; }
+
+/* Redesign wave 4: diff line numbers, supplied as attributes so copying leaves them out. */
+.gb-diff-line[data-old]::before { content: attr(data-old); }
+.gb-diff-line[data-new]::after { content: attr(data-new); }
+.gb-diff-line[data-old] { position: relative; padding-left: 80px; min-height: 1.5em; }
+.gb-diff-line[data-old]::before, .gb-diff-line[data-new]::after { position: absolute; top: 0; width: 32px; text-align: right; color: var(--gb-muted); user-select: none; }
+.gb-diff-line[data-old]::before { left: 4px; }
+.gb-diff-line[data-new]::after { left: 40px; }
+.gb-diff--wrap .gb-diff-line { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
