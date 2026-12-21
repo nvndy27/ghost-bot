@@ -120,7 +120,7 @@ async function entries(fd: FileHandle, signal: AbortSignal, selected: string | n
   return { names: [...names].sort(), incomplete }
 }
 
-interface GitLayout {
+export interface GitLayout {
   repositoryId: string
   worktreeId: string
   primary: RegisteredRoot
@@ -131,7 +131,7 @@ interface GitLayout {
 }
 
 /** Repository pointers are comparisons against enrolled roots or inventory labels. They are never opened as paths. */
-async function withGit<T>(
+export async function withGit<T>(
   root: RegisteredRoot,
   lookup: (path: string) => RegisteredRoot | undefined,
   signal: AbortSignal,
@@ -369,7 +369,7 @@ export async function inspectProjectStatus(
     const temporary = await mkdtemp(join(tmpdir(), 'ghost-project-git-'))
     try {
       const before = await head(layout.admin, signal)
-      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal, { metadataOnly: Boolean(view) && view?.kind !== 'diff' })
+      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal, { metadataOnly: Boolean(view) && view?.kind !== 'diff', writePreview: true })
       if (view?.kind === 'diff') {
         const result = await inspectFileDiff(view, temporary, omitted, signal)
         const after = await head(layout.admin, signal)

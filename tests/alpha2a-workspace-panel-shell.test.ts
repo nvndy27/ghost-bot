@@ -116,7 +116,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await inspector.getByText(project, { exact: true }).waitFor()
     await page.keyboard.press('Home')
     assert.equal(await selected(inspectorTabs), 'Changes')
-    await inspector.getByText('This folder is not a Git worktree.', { exact: true }).waitFor()
+    await inspector.getByText('This folder is not a Git repository. To use Git, add the repository folder itself (the one with .git) as a project.', { exact: true }).waitFor()
     await page.keyboard.press('ArrowLeft')
     assert.equal(await selected(inspectorTabs), 'Details')
 

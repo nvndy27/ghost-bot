@@ -392,7 +392,7 @@ export class ProjectRegistry {
     return this.bounded(async signal => {
       const row = await this.target(input, signal)
       try {
-        const value = await inspectLocalGit(this.root(row), signal)
+        const value = await inspectLocalGit(this.root(row), this.lookup, signal)
         this.requireGeneration(row.id, row.generation)
         return GitWriteState.parse({ kind: 'ready', ...value })
       } catch {
@@ -414,7 +414,7 @@ export class ProjectRegistry {
         preview = { branch: current.branch, head: current.head, remote: current.remote, remoteHead: current.remoteHead, outgoing: current.outgoing ?? undefined,
           description: 'Update only the destination branch shown. No force push, merge, or tags.' }
       } else {
-        const current = GitWriteState.parse({ kind: 'ready', ...await inspectLocalGit(this.root(row), signal) })
+        const current = GitWriteState.parse({ kind: 'ready', ...await inspectLocalGit(this.root(row), this.lookup, signal) })
         if (current.kind !== 'ready' || !current.branch || current.revision !== action.revision) throw stale()
         revision = current.revision
         let description: string
@@ -459,7 +459,7 @@ export class ProjectRegistry {
       this.activeGitWrites.set(row.id, operation)
       try {
         if (ticket.action.kind === 'push') await applyGitPush(this.root(row), ticket.revision, deadline)
-        else await applyLocalGit(this.root(row), ticket.revision, ticket.action, deadline)
+        else await applyLocalGit(this.root(row), this.lookup, ticket.revision, ticket.action, deadline)
         return 'done' as const
       } finally { this.activeGitWrites.delete(row.id) }
     }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000)

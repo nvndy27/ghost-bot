@@ -8,7 +8,9 @@ import { DaemonError } from '../errors.ts'
 import { isSensitiveSegment } from '../workspace/containment.ts'
 import { snapshotPinnedGit } from '../workspace/git-snapshot.ts'
 import { code, fdPath, identify, mountId, O_PATH, pinDirectory, sameDirectory } from './directory.ts'
-import type { RegisteredRoot } from './git.ts'
+import { withGit, type RegisteredRoot } from './git.ts'
+
+type Lookup = Parameters<typeof withGit>[1]
 
 export type LocalGitOperation = { kind: 'stage' | 'unstage'; path: string } | { kind: 'commit'; message: string }
 type FileChange = { path: string; staged: boolean; unstaged: boolean }
@@ -218,21 +220,41 @@ async function globalAuthor(signal: AbortSignal) {
 }
 
 type Context = {
-  root: RegisteredRoot; checkout: FileHandle; gitDir: FileHandle; refParent?: FileHandle;
+  // common holds objects, refs, config and hooks; admin holds HEAD and index (the same directory unless linked).
+  root: RegisteredRoot; lookup: Lookup; checkout: FileHandle; common: FileHandle; admin: FileHandle; refParent?: FileHandle;
   refName?: string; branch: string | null; head: string | null; snapshot: string;
   omitted: Set<string>; revision: string; index: Buffer | null; headBytes: Buffer;
   ref: Buffer | null; packed: Buffer | null; config: Buffer | null; signal: AbortSignal;
   files: FileChange[]; stagedUnsafe: boolean; conflicts: boolean;
 }
-const blockers = ['commondir', 'gitdir', 'config.worktree', 'reftable', 'shallow', 'modules',
-  'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START', 'rebase-apply', 'rebase-merge', 'sequencer']
+// Linked worktree pointers (commondir, gitdir) are verified by withGit; they only block a primary checkout.
+const structural = ['commondir', 'gitdir', 'config.worktree', 'reftable', 'shallow', 'modules']
+const inProgress = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_START', 'rebase-apply', 'rebase-merge', 'sequencer']
+async function blocked(common: FileHandle, admin: FileHandle) {
+  for (const entry of structural) if (await isPresent(common, entry) || (admin === common && await isPresent(admin, entry))) return true
+  for (const entry of inProgress) if (await isPresent(admin, entry)) return true
+  return false
+}
 
 async function isPresent(fd: FileHandle, entry: string) {
   try { await lstat(child(fd, entry)); return true }
   catch (error) { if (code(error) === 'ENOENT') return false; throw error }
 }
 
-async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (state: Context) => Promise<T>): Promise<T> {
+async function withSnapshot<T>(root: RegisteredRoot, lookup: Lookup, signal: AbortSignal, use: (state: Context) => Promise<T>): Promise<T> {
+  try {
+    return await withGit(root, lookup, signal, async layout => {
+      if (!layout) throw unsupported()
+      return await withLayout(root, lookup, layout.checkout, layout.common, layout.admin, signal, use)
+    })
+  } catch (error) {
+    if (signal.aborted || error instanceof DaemonError) throw error
+    throw unsupported()
+  }
+}
+
+async function withLayout<T>(root: RegisteredRoot, lookup: Lookup, checkout: FileHandle, common: FileHandle, admin: FileHandle,
+  signal: AbortSignal, use: (state: Context) => Promise<T>): Promise<T> {
   const scratch = await mkdtemp(join(tmpdir(), 'ghost-git-write-'))
   const handles: FileHandle[] = []
   const track = async (promise: Promise<FileHandle>) => {
@@ -241,13 +263,10 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
     return handle
   }
   try {
-    const checkout = await track(pinDirectory(root.path, signal))
-    if (!sameDirectory(root.identity, await identify(checkout, root.path))) throw stale()
-    const gitDir = await track(openDir(checkout, '.git'))
-    for (const entry of blockers) if (await isPresent(gitDir, entry)) throw unsupported()
-    if (await isPresent(gitDir, 'index.lock') || await isPresent(gitDir, 'HEAD.lock')) throw locked()
-    if ((await readdir(fdPath(gitDir))).some(name => name.startsWith('sharedindex.'))) throw unsupported()
-    const headBytes = await safeBytes(gitDir, 'HEAD', 1024)
+    if (await blocked(common, admin)) throw unsupported()
+    if (await isPresent(admin, 'index.lock') || await isPresent(admin, 'HEAD.lock')) throw locked()
+    if ((await readdir(fdPath(admin))).some(name => name.startsWith('sharedindex.'))) throw unsupported()
+    const headBytes = await safeBytes(admin, 'HEAD', 1024)
     if (!headBytes) throw unsupported()
     const branch = readHead(headBytes)
     let refParent: FileHandle | undefined
@@ -256,20 +275,20 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
     if (branch) {
       const parts = branch.split('/')
       refName = parts.pop()!
-      const refs = await track(openDir(gitDir, 'refs'))
+      const refs = await track(openDir(common, 'refs'))
       refParent = await track(openDir(refs, 'heads'))
       for (const part of parts) refParent = await track(openDir(refParent, part))
       if (await isPresent(refParent, refName + '.lock')) throw locked()
       ref = await safeBytes(refParent, refName, 1024)
     }
-    const packed = await safeBytes(gitDir, 'packed-refs', 2 * 1024 * 1024)
-    const index = await safeBytes(gitDir, 'index', 16 * 1024 * 1024)
-    const config = await safeBytes(gitDir, 'config', 64 * 1024)
+    const packed = await safeBytes(common, 'packed-refs', 2 * 1024 * 1024)
+    const index = await safeBytes(admin, 'index', 16 * 1024 * 1024)
+    const config = await safeBytes(common, 'config', 64 * 1024)
     if (configFields(config).unsupportedConfig) throw unsupported()
     const head = refHash(ref, packed, branch, headBytes)
-    const omitted = await snapshotPinnedGit(checkout, gitDir, gitDir, scratch, signal, { writePreview: true })
-    if (await isPresent(gitDir, 'info')) {
-      const info = await openDir(gitDir, 'info')
+    const omitted = await snapshotPinnedGit(checkout, common, admin, scratch, signal, { writePreview: true })
+    if (await isPresent(common, 'info')) {
+      const info = await openDir(common, 'info')
       try {
         const exclude = await safeBytes(info, 'exclude', 64 * 1024)
         if (exclude) {
@@ -283,10 +302,9 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
     const hash = createHash('sha256').update(await digestTree(scratch, signal))
     if (config) hash.update(config)
     for (const entry of [...omitted].sort()) hash.update('\0').update(entry)
-    const gitId = await identify(gitDir)
-    hash.update([gitId.device, gitId.inode, gitId.birth, gitId.mount, gitId.mountEpoch].join(':'))
+    for (const id of [await identify(common), await identify(admin)]) hash.update([id.device, id.inode, id.birth, id.mount, id.mountEpoch].join(':'))
     const revision = hash.digest('hex')
-    const state = { root, checkout, gitDir, refParent, refName, head, branch, revision, omitted, snapshot: scratch,
+    const state = { root, lookup, checkout, common, admin, refParent, refName, head, branch, revision, omitted, snapshot: scratch,
       index, headBytes, ref, packed, config, signal, ...await statusAt(scratch, signal) }
     state.stagedUnsafe ||= state.files.some(file => file.staged && isOmitted(file.path, omitted))
     await validateState(state)
@@ -302,14 +320,14 @@ async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, use: (
 
 const sameBytes = (first: Buffer | null, second: Buffer | null) => first === null ? second === null : second !== null && first.equals(second)
 async function validateState(state: Context) {
-  const { checkout, gitDir, root, signal } = state
+  const { common, admin, signal } = state
   signal.throwIfAborted()
-  if (!sameDirectory(root.identity, await identify(checkout, root.path))) throw stale()
-  const openedGit = await openDir(checkout, '.git')
-  try {
-    if (!sameDirectory(await identify(openedGit), await identify(gitDir))) throw stale()
+  // Resolve the checkout again with the same rules and require the very same Git directories.
+  await withGit(state.root, state.lookup, signal, async fresh => {
+    if (!fresh || !sameDirectory(await identify(fresh.common), await identify(common)) ||
+        !sameDirectory(await identify(fresh.admin), await identify(admin))) throw stale()
     if (state.refParent && state.branch) {
-      let current = await openDir(openedGit, 'refs')
+      let current = await openDir(fresh.common, 'refs')
       try {
         for (const name of ['heads', ...state.branch.split('/').slice(0, -1)]) {
           const previous = current
@@ -319,19 +337,19 @@ async function validateState(state: Context) {
         if (!sameDirectory(await identify(current), await identify(state.refParent))) throw stale()
       } finally { await current.close() }
     }
-  } finally { await openedGit.close() }
-  for (const entry of blockers) if (await isPresent(gitDir, entry)) throw stale()
-  if (!sameBytes(state.headBytes, await safeBytes(gitDir, 'HEAD', 1024)) ||
-      !sameBytes(state.packed, await safeBytes(gitDir, 'packed-refs', 2 * 1024 * 1024)) ||
-      !sameBytes(state.config, await safeBytes(gitDir, 'config', 64 * 1024)) ||
-      !sameBytes(state.index, await safeBytes(gitDir, 'index', 16 * 1024 * 1024)) ||
+  }).catch(error => { throw error instanceof DaemonError && error.code === 'GIT_WRITE_STALE' ? error : stale() })
+  if (await blocked(common, admin)) throw stale()
+  if (!sameBytes(state.headBytes, await safeBytes(admin, 'HEAD', 1024)) ||
+      !sameBytes(state.packed, await safeBytes(common, 'packed-refs', 2 * 1024 * 1024)) ||
+      !sameBytes(state.config, await safeBytes(common, 'config', 64 * 1024)) ||
+      !sameBytes(state.index, await safeBytes(admin, 'index', 16 * 1024 * 1024)) ||
       (state.refParent && state.refName &&
         !sameBytes(state.ref, await safeBytes(state.refParent, state.refName, 1024)))) throw stale()
   signal.throwIfAborted()
 }
 
-export async function inspectLocalGit(root: RegisteredRoot, signal: AbortSignal) {
-  return await withSnapshot(root, signal, async ({ branch, head, revision, files, omitted, conflicts, stagedUnsafe }) => {
+export async function inspectLocalGit(root: RegisteredRoot, lookup: Lookup, signal: AbortSignal) {
+  return await withSnapshot(root, lookup, signal, async ({ branch, head, revision, files, omitted, conflicts, stagedUnsafe }) => {
     if (conflicts || stagedUnsafe) throw unsupported()
     // Do not offer Git's synthetic deletions for paths omitted by containment.
     return { branch, head, revision, files: files.filter(({ path }) => !isOmitted(path, omitted)) }
@@ -467,14 +485,14 @@ async function validateHooks(gitDir: FileHandle, kind: LocalGitOperation['kind']
   } finally { await dir.close() }
 }
 
-export async function applyLocalGit(root: RegisteredRoot, expectedRevision: string, op: LocalGitOperation, signal: AbortSignal) {
+export async function applyLocalGit(root: RegisteredRoot, lookup: Lookup, expectedRevision: string, op: LocalGitOperation, signal: AbortSignal) {
   if (!/^[a-f0-9]{64}$/.test(expectedRevision)) throw invalid()
-  await withSnapshot(root, signal, async state => {
+  await withSnapshot(root, lookup, signal, async state => {
     if (state.revision !== expectedRevision) throw stale()
     if (!state.branch || !state.refParent || !state.refName || state.conflicts) throw unsupported()
     const local = configFields(state.config)
     if (local.customHooks) throw hooksConfigured()
-    await validateHooks(state.gitDir, op.kind)
+    await validateHooks(state.common, op.kind)
     const priorIndex = await indexEntries(state.snapshot, signal)
     let after: Buffer | string
     const previous = await knownObjects(state.snapshot)
@@ -506,15 +524,15 @@ export async function applyLocalGit(root: RegisteredRoot, expectedRevision: stri
     }
     const held: Lock[] = []
     try {
-      const headLock = await getLock(state.gitDir, 'HEAD.lock'); held.push(headLock)
-      const indexLock = await getLock(state.gitDir, 'index.lock'); held.push(indexLock)
+      const headLock = await getLock(state.admin, 'HEAD.lock'); held.push(headLock)
+      const indexLock = await getLock(state.admin, 'index.lock'); held.push(indexLock)
       const refLock = await getLock(state.refParent, state.refName + '.lock'); held.push(refLock)
       await validateState(state)
       if (op.kind === 'stage') await validateSelectedFile(state, op.path)
-      await transferObjects(state.gitDir, state.snapshot, previous, signal)
+      await transferObjects(state.common, state.snapshot, previous, signal)
       await validateState(state)
       if (op.kind === 'stage') await validateSelectedFile(state, op.path)
-      await validateHooks(state.gitDir, op.kind)
+      await validateHooks(state.common, op.kind)
       if (op.kind === 'commit') await publish(refLock, state.refName, Buffer.from(after + '\n'), signal)
       else if (Buffer.isBuffer(after)) await publish(indexLock, 'index', after, signal)
       else throw unsupported()

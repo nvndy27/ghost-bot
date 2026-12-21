@@ -473,10 +473,10 @@ test('Git refuses linked metadata files and oversized snapshots without reading 
   await rm(unrelated)
   const large = join(f.path, 'large.bin')
   await writeFile(large, '')
-  await truncate(large, 49 * 1024 * 1024)
+  await truncate(large, 113 * 1024 * 1024)
   assert.deepEqual(await f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() }),
     { kind: 'unavailable', reason: 'snapshot-budget' })
-  assert.equal((await lstat(large)).size, 49 * 1024 * 1024)
+  assert.equal((await lstat(large)).size, 113 * 1024 * 1024)
 })
 
 test('migration 0015 is additive and rolls back an interrupted migration and registry transaction', async (t) => {
@@ -804,23 +804,26 @@ test('a large worktree inventory stays usable and prioritizes enrolled and selec
   assert.deepEqual(await f.registry.inventory(selected!.projectId), { kind: 'unsupported' })
 })
 
-test('metadata-only history has a separate bounded budget from working changes', async t => {
+test('working changes skip generated folders and history keeps a bounded metadata budget', async t => {
   const f = await fixture(t)
   git(f.path, 'init', '-qb', 'main', '--object-format=sha1')
   git(f.path, 'commit', '--allow-empty', '-qm', 'metadata budget')
   const { projectId } = await f.registry.register(f.path)
   const inv = await f.registry.inventory(projectId)
   assert(inv.kind === 'git')
+  // A normal Node checkout: thousands of ignored dependency files and a large object store.
+  await mkdir(join(f.path, 'node_modules'))
+  for (let i = 0; i < 9000; i++) await writeFile(join(f.path, 'node_modules', 'f' + i), '')
   const largeMetadata = join(f.path, '.git', 'objects', 'large-test-entry')
   await writeFile(largeMetadata, '')
-  await truncate(largeMetadata, 49 * 1024 * 1024)
+  await truncate(largeMetadata, 65 * 1024 * 1024)
   const target = { projectId, worktreeId: inv.worktreeId }
-  assert.deepEqual(await f.registry.inspect({ ...target, operationId: randomUUID() }),
-    { kind: 'unavailable', reason: 'snapshot-budget' })
+  const status = await f.registry.inspect({ ...target, operationId: randomUUID() })
+  assert.equal(status.kind, 'status')
   const history = await f.registry.inspect({ ...target, operationId: randomUUID(), view: { kind: 'history' } })
   assert(history.kind === 'history')
   assert.equal(history.commits[0]?.subject, 'metadata budget')
-  await truncate(largeMetadata, 65 * 1024 * 1024)
+  await truncate(largeMetadata, 113 * 1024 * 1024)
   assert.deepEqual(await f.registry.inspect({ ...target, operationId: randomUUID(), view: { kind: 'history' } }),
     { kind: 'unavailable', reason: 'snapshot-budget' })
 })
