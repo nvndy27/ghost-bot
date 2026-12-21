@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 5 (2026-12-21) — Tested
+
+Full-height change list, one-line history, no git preamble in diffs, chat panel without the repeated summaries and empty box, project add buttons on hover. Independent score of the installed app on a real repository: 6.6/10 (mockup 9.1). Open: merged header rows and one launcher menu, M/A/U letters and Stage all, chat work context, syntax and word highlighting.
+
 ## UI redesign, wave 4 and terminal start fix (2026-12-21) — Tested
 
 Diff has its own centre tab, line numbers, previous/next, wrap and stage file; Git panel is flat; empty sidebar lines are gone; the chat Details panel opens by default. Fixed: opening a terminal was refused with "inspection is busy" while the tree or Git panel was loading (reproduced 2/2 on a real repository, 2/2 pass after). Independent score of the installed app: 6.3/10.

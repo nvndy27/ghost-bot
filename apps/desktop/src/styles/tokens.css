@@ -3894,3 +3894,7 @@ select.gb-select:not([multiple]) {
 .gb-diff-line[data-old]::before { left: 4px; }
 .gb-diff-line[data-new]::after { left: 40px; }
 .gb-diff--wrap .gb-diff-line { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Redesign wave 5: empty-project add buttons appear on hover or keyboard focus. */
+.gb-project-empty-actions { height: 0; overflow: hidden; padding-block: 0; }
+.gb-project-list > :hover .gb-project-empty-actions, .gb-project-list > :focus-within .gb-project-empty-actions { height: auto; overflow: visible; padding-block: 4px; }
