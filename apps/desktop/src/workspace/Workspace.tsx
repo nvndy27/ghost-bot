@@ -617,6 +617,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </div>)}
           {project && <button className="wt-icon" disabled={busy || !restored} aria-label="Add workspace" title="Add workspace" onClick={addWorkspace}><Plus size={14} /></button>}
         </div>
+          <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
+            onKeyDown={event => moveTab(event, centerTabs, centerTab, 'wt-center-tab-', setCenterTab)}>
+            {centerTabs.map(item => <button key={item} id={'wt-center-tab-' + item} role="tab"
+              aria-selected={item === centerTab && !diffName} aria-controls={'wt-center-panel-' + item}
+              tabIndex={item === centerTab ? 0 : -1} onClick={() => { setCenterTab(item); setDiffClose(value => value + 1) }}>
+              {item === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : item === 'Editor'
+                ? <FileText size={15} aria-hidden="true" /> : <Globe size={15} aria-hidden="true" />} {item}
+            </button>)}
+            {diffName && centerTab !== 'Browser' && <span className="wt-diff-tab" aria-current="page">
+              <FileText size={15} aria-hidden="true" /> Diff: {diffName}</span>}
+          </nav>
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={registerProject}><Plus size={14} aria-hidden="true" /> Register folder</button>}
@@ -637,7 +648,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               }}>
               <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
             </select>
-            {tree && agentButtons}
+            {tree && agentButtons && <details className="wt-launch-menu">
+              <summary className="wt-action" aria-label="Start an agent" title="Start an agent">Agent <ChevronDown size={12} aria-hidden="true" /></summary>
+              <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>{agentButtons}</div>
+            </details>}
             <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
             </button></>}
@@ -648,17 +662,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       </header>
       <div className="wt-content wt-content--split">
         <div className="wt-content-primary wt-center">
-          <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
-            onKeyDown={event => moveTab(event, centerTabs, centerTab, 'wt-center-tab-', setCenterTab)}>
-            {centerTabs.map(item => <button key={item} id={'wt-center-tab-' + item} role="tab"
-              aria-selected={item === centerTab && !diffName} aria-controls={'wt-center-panel-' + item}
-              tabIndex={item === centerTab ? 0 : -1} onClick={() => { setCenterTab(item); setDiffClose(value => value + 1) }}>
-              {item === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : item === 'Editor'
-                ? <FileText size={15} aria-hidden="true" /> : <Globe size={15} aria-hidden="true" />} {item}
-            </button>)}
-            {diffName && centerTab !== 'Browser' && <span className="wt-diff-tab" aria-current="page">
-              <FileText size={15} aria-hidden="true" /> Diff: {diffName}</span>}
-          </nav>
           <div className="wt-diff-host" ref={setDiffHost} />
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
           <div className="wt-viewport" ref={area}>

@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 6 (2026-12-21) — Tested
+
+One header row with an Agent menu; A/M/D letters and Stage all (the list comes from the daemon's verified snapshot, protected files are skipped); word and syntax highlighting in diffs; the chat side panel shows the linked project's branch and changed-file count. Not done: commit graph, plan usage.
+
 ## UI redesign, wave 5 (2026-12-21) — Tested
 
 Full-height change list, one-line history, no git preamble in diffs, chat panel without the repeated summaries and empty box, project add buttons on hover. Independent score of the installed app on a real repository: 6.6/10 (mockup 9.1). Open: merged header rows and one launcher menu, M/A/U letters and Stage all, chat work context, syntax and word highlighting.

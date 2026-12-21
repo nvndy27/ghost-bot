@@ -499,3 +499,16 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-history button { padding-block: 5px; }
 .wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
 .wt-mascot small { white-space: normal; }
+
+/* Redesign wave 6: one header row, one launcher menu, change letters. */
+.wt-diff-host { inset: 0; }
+.wt-project-bar .wt-center-tabs { border: 0; background: none; min-height: 0; flex: none; }
+.wt-launch-menu { position: relative; }
+.wt-launch-menu summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
+.wt-launch-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; padding: 4px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); }
+.wt-launch-menu .wt-agent-clis { display: grid; gap: 2px; width: 170px; }
+.wt-git-action-files li { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
+.wt-git-mark { font-size: var(--gb-text-2xs); font-weight: 600; color: var(--gb-warning); }
+.wt-git-mark[data-change="added"] { color: var(--gb-success); }
+.wt-git-mark[data-change="deleted"] { color: var(--gb-danger); }
+.wt-git-files-group h3 .wt-git-stage-all { margin-left: auto; min-height: 22px; font-size: var(--gb-text-2xs); }

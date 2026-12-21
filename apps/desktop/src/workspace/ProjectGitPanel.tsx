@@ -75,7 +75,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       const result = await bridge.applyProjectGitWrite({ projectId, worktreeId, action })
       if (result === 'cancelled') return
       if (action.kind === 'commit') setCommitMessage('')
-      setResultNote({ stage: 'File staged.', unstage: 'File unstaged.', commit: 'Commit created locally.', push: 'GitHub branch updated.' }[action.kind])
+      setResultNote({ stage: 'File staged.', 'stage-all': 'All changes staged.', unstage: 'File unstaged.', commit: 'Commit created locally.', push: 'GitHub branch updated.' }[action.kind])
     } catch (error) {
       const message = (error instanceof Error ? error.message : 'Git action could not be completed.')
         .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300)
@@ -153,7 +153,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
           {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
           {fileDiff?.kind === 'diff' && <>
             {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
-            <DiffText numbered testId="project-git-diff" className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
+            <DiffText numbered path={diffTarget.path} testId="project-git-diff" className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
           </>}
         </section>
   return <section className="wt-git-panel" aria-label="Worktree Git">
@@ -189,7 +189,9 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       <div className="wt-git-summary">
         <strong>{listing.branch ?? 'Detached HEAD'}</strong>
         {listing.comparison && <span title="The comparison uses only locally cached refs; this view does not fetch.">
-          ↑ {listing.comparison.ahead} ahead · ↓ {listing.comparison.behind} behind · cached {listing.comparison.ref}
+          {listing.comparison.ahead || listing.comparison.behind
+            ? `${listing.comparison.ahead} ahead, ${listing.comparison.behind} behind ${listing.comparison.ref}`
+            : `Up to date with ${listing.comparison.ref}`}
         </span>}
         {!listing.comparison && listing.branch && <span>No remote branch to compare with.</span>}
       </div>
@@ -197,7 +199,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         ? <WorkspaceState kind="empty" compact title="No commits yet on this branch." />
         : <ul className="wt-git-history">{listing.commits.map(commit => (
           <li key={commit.id}>
-            <button type="button" aria-pressed={selectedCommit === commit.id} onClick={() => {
+            <button type="button" title={commit.subject} aria-pressed={selectedCommit === commit.id} onClick={() => {
               if (selectedCommit !== commit.id) { setDetail(undefined); setSelectedCommit(commit.id) }
             }}>
               <GitCommitHorizontal size={15} aria-hidden="true" />
@@ -246,7 +248,9 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
           { heading: 'Staged', files: staged, action: 'unstage', label: 'Unstage', Icon: Minus },
         ] as const).map(({ heading, files, action, label, Icon }) => (
           <section className="wt-git-files-group" key={heading} aria-label={heading}>
-            <h3>{heading} <span>{files.length}</span></h3>
+            <h3>{heading} <span>{files.length}</span>
+              {action === 'stage' && files.length > 1 && <button type="button" className="wt-action wt-git-stage-all" disabled={pending || busy}
+                onClick={() => void mutate({ kind: 'stage-all', revision: writeState.revision })}>Stage all</button>}</h3>
             {files.length ? <ul className="wt-git-action-files">
               {files.map(file => {
                 const separator = file.path.lastIndexOf('/')
@@ -259,6 +263,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
                     <strong>{file.path.slice(separator + 1)}</strong>
                     {separator >= 0 && <small>{file.path.slice(0, separator)}</small>}
                   </button>
+                  {file.change && <span className="wt-git-mark" data-change={file.change} title={file.change} aria-label={file.change}>{file.change[0]!.toUpperCase()}</span>}
                   <button type="button" className="wt-action wt-git-file-action" disabled={pending || busy}
                     aria-label={`${label} ${file.path}`} title={label}
                     onClick={() => void mutate({ kind: action, path: file.path, revision: writeState.revision })}>
