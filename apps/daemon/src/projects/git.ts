@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants as C } from 'node:fs'
-import { lstat, mkdtemp, open, opendir, rm, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdtemp, open, opendir, readFile, rm, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { ProjectCommitSummary, WorktreeEntry, WorktreeInventory, GitInspection, ProjectGitStatus } from '@ghost-bot/shared-types/project-registry'
@@ -331,6 +331,35 @@ async function inspectProjectHistory(view: GitView, snapshot: string, branch: st
   return { kind: 'history', branch, head: commits[0]?.id ?? null, commits, truncated, comparison }
 }
 
+const DIFF_LIMIT = 200_000
+
+/** One file's working or staged diff from the read-only snapshot; a new file is shown whole as added lines. */
+async function inspectFileDiff(view: Extract<GitView, { kind: 'diff' }>, snapshot: string, omitted: Set<string>, signal: AbortSignal): Promise<GitResult> {
+  const parts = view.path.split('/')
+  if (parts.some(p => !p || p === '.' || p === '..' || isSensitiveSegment(p)) ||
+      parts.some((_, i) => omitted.has(parts.slice(0, i + 1).join('/')))) return { kind: 'unavailable' }
+  const { output, truncated } = await runGit(snapshot, ['diff', ...(view.staged ? ['--cached'] : []),
+    '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--ignore-submodules=all', '--', view.path], signal)
+  if (output || view.staged) {
+    return { kind: 'diff', path: view.path, staged: view.staged, text: cleanGitText(output, DIFF_LIMIT, true), truncated: truncated || output.length > DIFF_LIMIT }
+  }
+  // Untracked files have no Git diff: show the snapshot copy, never following a link out of it.
+  let current = snapshot
+  for (const part of parts) {
+    current = join(current, part)
+    const info = await lstat(current).catch(() => null)
+    if (!info || info.isSymbolicLink()) return { kind: 'diff', path: view.path, staged: false, text: '', truncated: false }
+  }
+  const info = await lstat(current)
+  if (!info.isFile()) return { kind: 'unavailable' }
+  const bytes = await readFile(current).then(b => b.subarray(0, DIFF_LIMIT))
+  if (bytes.includes(0)) return { kind: 'diff', path: view.path, staged: false, text: 'Binary file', truncated: false }
+  const lines = new TextDecoder().decode(bytes).split('\n')
+  if (lines.at(-1) === '') lines.pop()
+  const text = cleanGitText(`new file ${view.path}\n@@ -0,0 +1,${lines.length} @@\n` + lines.map(l => '+' + l).join('\n'), DIFF_LIMIT, true)
+  return { kind: 'diff', path: view.path, staged: false, text, truncated: info.size > DIFF_LIMIT }
+}
+
 export async function inspectProjectStatus(
   root: RegisteredRoot, lookup: Parameters<typeof withGit>[1], worktreeId: string, signal: AbortSignal, view?: GitView,
 ): Promise<GitResult> {
@@ -340,7 +369,13 @@ export async function inspectProjectStatus(
     const temporary = await mkdtemp(join(tmpdir(), 'ghost-project-git-'))
     try {
       const before = await head(layout.admin, signal)
-      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal, { metadataOnly: Boolean(view) })
+      const omitted = await snapshotPinnedGit(layout.checkout, layout.common, layout.admin, temporary, signal, { metadataOnly: Boolean(view) && view?.kind !== 'diff' })
+      if (view?.kind === 'diff') {
+        const result = await inspectFileDiff(view, temporary, omitted, signal)
+        const after = await head(layout.admin, signal)
+        if (before.ref !== after.ref) throw unsupported()
+        return result
+      }
       if (view) {
         const result = await inspectProjectHistory(view, temporary, before.branch, signal)
         const after = await head(layout.admin, signal)

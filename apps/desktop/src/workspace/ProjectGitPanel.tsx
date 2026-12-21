@@ -4,6 +4,7 @@ import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
+import '../components/workspace/workspace-git.css'
 
 type GitResult = Awaited<ReturnType<GhostBotBridge['inspectProjectGit']>>
 type Mode = 'changes' | 'history'
@@ -31,6 +32,8 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const [commitMessage, setCommitMessage] = useState('')
   const [pending, setPending] = useState(false)
   const [resultNote, setResultNote] = useState('')
+  const [diffTarget, setDiffTarget] = useState<{ path: string; staged: boolean }>()
+  const [fileDiff, setFileDiff] = useState<GitResult>()
 
   const staged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.staged) : []
   const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
@@ -60,6 +63,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300)
       setResultNote(message)
     } finally {
+      setDiffTarget(undefined)
       setWriteState(undefined)
       setListing(undefined)
       setRevision(value => value + 1)
@@ -93,9 +97,22 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     }
   }, [bridge, projectId, worktreeId, selectedCommit, mode])
 
+  useEffect(() => {
+    if (!diffTarget || mode !== 'changes') return
+    let current = true
+    const input = { projectId, worktreeId, operationId: crypto.randomUUID(), view: { kind: 'diff' as const, ...diffTarget } }
+    void bridge.inspectProjectGit(input).then(result => {
+      if (current) setFileDiff(result)
+    }).catch(() => { if (current) setFileDiff({ kind: 'unavailable' }) })
+    return () => {
+      current = false
+      void bridge.cancelProjectGit(input).catch(() => {})
+    }
+  }, [bridge, projectId, worktreeId, diffTarget, mode, revision])
+
   const selectMode = (next: Mode) => {
     if (next === mode) return
-    setListing(undefined); setSelectedCommit(undefined); setDetail(undefined); setMode(next)
+    setListing(undefined); setSelectedCommit(undefined); setDetail(undefined); setDiffTarget(undefined); setMode(next)
   }
   return <section className="wt-git-panel" aria-label="Worktree Git">
     <div className="wt-git-toolbar">
@@ -178,10 +195,13 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
                 const separator = file.path.lastIndexOf('/')
                 return <li key={file.path}>
                   <FileText size={15} aria-hidden="true" />
-                  <span className="wt-git-file-name" title={file.path}>
+                  <button type="button" className="wt-git-file-name" title={`Show changes in ${file.path}`}
+                    aria-label={`Show ${action === 'stage' ? 'unstaged' : 'staged'} changes in ${file.path}`}
+                    aria-pressed={diffTarget?.path === file.path && diffTarget.staged === (action === 'unstage')}
+                    onClick={() => { setFileDiff(undefined); setDiffTarget({ path: file.path, staged: action === 'unstage' }) }}>
                     <strong>{file.path.slice(separator + 1)}</strong>
                     {separator >= 0 && <small>{file.path.slice(0, separator)}</small>}
-                  </span>
+                  </button>
                   <button type="button" className="wt-action wt-git-file-action" disabled={pending || busy}
                     aria-label={`${label} ${file.path}`} title={label}
                     onClick={() => void mutate({ kind: action, path: file.path, revision: writeState.revision })}>
@@ -192,6 +212,18 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             </ul> : <p className="wt-git-quiet">{action === 'stage' ? 'No files to stage.' : 'Stage files to include them in a commit.'}</p>}
           </section>
         ))}
+        {diffTarget && <section className="wt-git-detail" aria-label="File diff">
+          <h3>{diffTarget.path} <small>{diffTarget.staged ? 'staged' : 'not staged'}</small></h3>
+          {!fileDiff && <p role="status">Loading changes…</p>}
+          {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
+          {fileDiff?.kind === 'diff' && <>
+            {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
+            <pre className="gb-git-diff" data-testid="project-git-diff">{fileDiff.text ? fileDiff.text.split('\n').map((line, i) => (
+              <span key={i} className={line.startsWith('+') && !line.startsWith('+++') ? 'gb-git-add'
+                : line.startsWith('-') && !line.startsWith('---') ? 'gb-git-delete' : undefined}>{line}{'\n'}</span>
+            )) : 'No differences.'}</pre>
+          </>}
+        </section>}
         <form className="wt-git-commit-form" onSubmit={event => {
           event.preventDefault()
           if (commitMessage.trim() && staged.length) {

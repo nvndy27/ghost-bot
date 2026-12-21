@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.4 · 2026-12-21
+
+- Fixed: switching a bot from the offline demo to a live provider (Claude, Codex, Antigravity) failed with “start a New conversation”. Ghost Chat now opens a new conversation for it; the old one stays in the list.
+- The sample bots of a new install start on Codex instead of the offline demo.
+- Ghost Terminal → Changes: click a file to see its diff (staged or not staged; a new file is shown whole). The diff comes from the same read-only Git snapshot as the status.
+
 ### Fix · terminal right-click menu closed itself
 - The menu (Rename, Split Right, Split Down, Maximize, Close) closed as soon as anything else took the keyboard focus, such as the terminal's own hidden input, so its entries could not be used. It now closes only on a press outside it, Escape, an entry, or Tab to another control, and sits above xterm's hidden input. Tested with a real X11 right click on the offline fixture; I could not reproduce the exact trigger on Wayland, so the test forces a focus steal instead.
 

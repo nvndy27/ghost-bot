@@ -451,7 +451,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   padding: 5px 7px; border-top: 1px solid var(--gb-border);
 }
 .wt-git-action-files li > svg { color: var(--gb-muted); }
-.wt-git-file-name { display: grid; min-width: 0; gap: 1px; }
+.wt-git-file-name, .wt-panel .wt-git-file-name { display: grid; min-width: 0; gap: 1px; flex: 1; padding: 0; margin: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.wt-git-file-name:hover strong, .wt-git-file-name[aria-pressed="true"] strong { text-decoration: underline; }
 .wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-file-name strong { font-size: 11px; font-weight: 600; }
 .wt-git-file-name small { font-size: 10px; color: var(--gb-muted); }

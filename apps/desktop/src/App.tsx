@@ -1361,17 +1361,10 @@ export function App({
     const currentId = activeSessionByBot[botId]
     const current = currentId ? botSessions.find((s) => s.id === currentId) : null
     if (!current || current.runtimeId === nextRuntimeId) return
-    const currentMessages = messagesBySession[current.id] ?? []
     const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp'])
-    if (
-      (crossProviderChatRuntimes.has(current.runtimeId) &&
-        crossProviderChatRuntimes.has(nextRuntimeId)) ||
-      currentMessages.length > 0
-    ) {
-      // Preserve the active conversation on screen across Codex / Claude / Gemini switches
-      // and never erase a populated conversation when changing providers.
-      return
-    }
+    // Keep the conversation across chat providers. Any other switch (e.g. from the offline demo) gets its own
+    // conversation, because the daemon refuses to run a provider in another provider's session; the old one stays listed.
+    if (crossProviderChatRuntimes.has(current.runtimeId) && crossProviderChatRuntimes.has(nextRuntimeId)) return
     const matching = botSessions.find((s) => s.runtimeId === nextRuntimeId)
     setActiveSessionByBot((prev) => {
       const next = { ...prev }
@@ -1852,11 +1845,14 @@ export function App({
         ? (sessionsByBotRef.current[botId] ?? []).find((s) => s.id === targetSessionId)
         : null
       const targetMessages = targetSessionId ? (messagesBySession[targetSessionId] ?? []) : []
+      const chatRuntimes = ['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp']
+      // A session from another provider is reused only when empty or when both are chat providers; the daemon refuses the rest.
       const targetNeedsFreshEmptySession =
         targetSessionObj &&
-        targetMessages.length === 0 &&
         targetBot.runtimeId &&
-        targetSessionObj.runtimeId !== targetBot.runtimeId
+        targetSessionObj.runtimeId !== targetBot.runtimeId &&
+        (targetMessages.length === 0 ||
+          !(chatRuntimes.includes(targetSessionObj.runtimeId) && chatRuntimes.includes(targetBot.runtimeId)))
       if (!targetSessionId || targetNeedsFreshEmptySession) {
         const created = await bridge.createSession({
           agentId: botId,
