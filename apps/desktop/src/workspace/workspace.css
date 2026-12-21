@@ -75,6 +75,9 @@
 .wt-projects { flex: 1; overflow: auto; }
 .wt-projects > p { padding: 0 6px; color: var(--gb-muted); }
 .wt-project { margin-bottom: 5px; }
+.wt-project-line { display: flex; align-items: center; gap: 2px; }
+.wt-project-line .wt-project-row { flex: 1; min-width: 0; }
+.wt-project-remove { flex: none; color: var(--gb-muted); }
 .wt-project-row, .wt-worktree { width: 100%; text-align: left; min-height: 33px; padding: 4px; }
 .wt-worktree { min-height: 43px; padding-left: 23px; }
 .wt-worktree[aria-current], .wt-project-row[aria-current] { background: var(--gb-surface-active); }
