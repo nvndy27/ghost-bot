@@ -31,7 +31,13 @@ async function withTerminal(run: (page: Page, app: ElectronApplication) => Promi
     // Approve the "Trust Workspace for Human Shells" dialog (second button: Allow for This Session).
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
     await page.getByRole('button', { name: 'Start embedded shell' }).click()
-    await page.locator('.wt-pane .wt-terminal').first().waitFor()
+    await page.locator('.wt-pane .wt-terminal').first().waitFor().catch(async (error: Error) => {
+      // Say why no pane appeared (seen only on hosted CI) instead of a bare timeout.
+      const why = await page.evaluate(() => ({ size: [innerWidth, innerHeight], panes: [...document.querySelectorAll('.wt-pane')]
+        .map(p => ({ hidden: (p as HTMLElement).hidden, box: p.getBoundingClientRect().toJSON(), text: (p as HTMLElement).innerText.slice(0, 300) })),
+        notice: document.querySelector('.wt-notice, [role=alert]')?.textContent?.slice(0, 300) ?? null })).catch(() => null)
+      throw new Error(error.message.split('\n')[0] + ' ' + JSON.stringify(why))
+    })
     await page.waitForTimeout(1200)
     await run(page, app)
   } finally {

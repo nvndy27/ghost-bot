@@ -15,6 +15,8 @@ export const ProjectCommitId = z.string().regex(/^[a-f0-9]{40}$/)
 const GitView = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('history') }),
   z.strictObject({ kind: z.literal('commit'), id: ProjectCommitId }),
+  z.strictObject({ kind: z.literal('diff'), staged: z.boolean(),
+    path: z.string().min(1).max(512).regex(/^[^\p{Cc}\p{Bidi_Control}\ufffd]*$/u) }),
 ])
 export const GitInspection = ProjectTarget.extend({ worktreeId: WorktreeId, operationId: z.uuid(), view: GitView.optional() })
 export const TrustMode = z.enum(['session', 'remembered'])
@@ -69,6 +71,9 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('commit'), commit: ProjectCommitSummary, message: z.string().max(8192), truncated: z.boolean(),
     files: z.array(z.strictObject({ path: z.string().max(512), status: z.string().min(1).max(2) })).max(250),
+  }),
+  z.strictObject({
+    kind: z.literal('diff'), path: z.string().max(512), staged: z.boolean(), text: z.string().max(200_000), truncated: z.boolean(),
   }),
   z.object({
     kind: z.literal('status'), branch: z.string().max(512).nullable(), staged: z.number().int().nonnegative(),
