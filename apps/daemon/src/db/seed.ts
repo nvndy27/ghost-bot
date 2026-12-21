@@ -75,7 +75,8 @@ const INITIAL_BOTS: readonly SeedBotDef[] = [
   },
 ]
 
-export function seedInitialBotsIfNeeded(handle: DatabaseHandle): boolean {
+// liveRuntime: the real app seeds its sample bots on a live provider instead of the offline demo.
+export function seedInitialBotsIfNeeded(handle: DatabaseHandle, liveRuntime?: string): boolean {
   const alreadySeeded = handle.sqlite
     .prepare('SELECT key FROM settings WHERE key = ?')
     .get(SEED_SETTING_KEY)
@@ -102,7 +103,7 @@ export function seedInitialBotsIfNeeded(handle: DatabaseHandle): boolean {
           b.description,
           b.instructions,
           JSON.stringify(b.avatar),
-          b.runtimeId,
+          liveRuntime ?? b.runtimeId,
           b.modelId,
           b.effort,
           b.workspacePath,

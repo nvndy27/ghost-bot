@@ -387,7 +387,7 @@ export class GhostBotDaemon {
       dbHandle.close()
       throw err
     }
-    seedInitialBotsIfNeeded(dbHandle)
+    seedInitialBotsIfNeeded(dbHandle, this.runtimeMode === 'codex' && this.options.socketPath ? 'codex' : undefined)
     this.dbHandle = dbHandle
     this.botRepo = new BotRepository(dbHandle)
     this.settingsRepo = new SettingsRepository(dbHandle)
