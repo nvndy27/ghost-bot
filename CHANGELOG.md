@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.7 · 2026-12-21
+
+- Codex 0.179.0 is supported: read-only, ask-before-changes and workspace modes were checked live against it. Other versions are still refused, and the message now says so correctly.
+- New bot no longer starts on the offline demo; it uses Codex when connected, otherwise Claude.
+- Editing a bot while its provider is unavailable keeps its permission instead of showing and saving Read Only.
+- The API-key provider is called "Claude API" in the status menu, so there are no longer two "Claude" rows.
+
 ## 0.2.6 · 2026-12-21
 
 - Ghost Terminal: each project in the left list has an **×** button to remove it from the list (with the same confirmation; files and chats are kept). Before, the only button was in the right panel under Details.

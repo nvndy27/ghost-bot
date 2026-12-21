@@ -237,10 +237,11 @@ export function BotEditorModal({
       setName('')
       setDescription('')
       setInstructions('')
-      setRuntimeId(preferCodex ? 'codex' : 'mock-offline')
-      setModelId(preferCodex ? runtimeSnapshot.models[0].id : MOCK_MODELS[0].id)
+      // Outside the offline demo never start a new bot on the demo runtime.
+      setRuntimeId(preferCodex ? 'codex' : isMockMode ? 'mock-offline' : 'claude-plan')
+      setModelId(preferCodex ? runtimeSnapshot.models[0].id : isMockMode ? MOCK_MODELS[0].id : 'sonnet')
       setEffort('medium')
-      setPermission('ask-approval')
+      setPermission(preferCodex || isMockMode ? 'ask-approval' : 'read-only')
       setProjectId(targetProject?.projectId ?? null)
       setWorkspacePath(targetProject?.path ?? '~')
       setAvatar(DEFAULT_PRESET_AVATAR)
@@ -324,6 +325,9 @@ export function BotEditorModal({
     ? permissionOptions.filter(p => p !== 'workspace')
     : permissionOptions
 
+  // An unavailable provider reports no modes at all: keep the bot's own instead of showing (and saving) Read Only.
+  const shownPermission = !allowedPermissions.length || allowedPermissions.includes(permission) ? permission : 'read-only'
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmedName = name.trim()
@@ -342,7 +346,7 @@ export function BotEditorModal({
     const effectiveModel = runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId
     const effectiveEffort = runtimeId === 'antigravity-acp' && antigravityModel && !antigravityModel.efforts.includes(effort)
       ? antigravityModel.defaultEffort : effort
-    const effectivePermission = allowedPermissions.includes(permission) ? permission : 'read-only'
+    const effectivePermission = shownPermission
     setSubmitting(true)
     setErrorMsg(null)
     try {
@@ -789,7 +793,7 @@ export function BotEditorModal({
                   }
                 }}
               >
-                <option value="mock-offline">Local Sandbox (Offline)</option>
+                {(isMockMode || initialBot?.runtimeId === 'mock-offline') && <option value="mock-offline">Local Sandbox (Offline)</option>}
                 <option value="codex">Codex (ChatGPT)</option>
                 <option value="openclaw">OpenClaw Gateway</option>
                 <option value="ollama">Ollama Local</option>
@@ -951,7 +955,7 @@ export function BotEditorModal({
             <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
               <span>Permission</span>
               <select
-                value={allowedPermissions.includes(permission) ? permission : 'read-only'}
+                value={shownPermission}
                 onChange={(e) => {
                   setDirty(true)
                   setPermission(e.target.value as 'read-only' | 'ask-approval' | 'workspace')
