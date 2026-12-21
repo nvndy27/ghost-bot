@@ -150,7 +150,7 @@
 .wt-caption input { max-width: 100%; width: 150px; background: var(--gb-panel); border: 1px solid var(--gb-border); }
 .wt-terminal { min-height: 0; min-width: 0; overflow: hidden; padding: 5px 10px 8px; }
 .wt-terminal .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--gb-border) transparent; }
-.wt-menu { position: fixed; width: 178px; display: grid; gap: 2px; padding: 4px; }
+.wt-menu { z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ position: fixed; width: 178px; display: grid; gap: 2px; padding: 4px; }
 .wt-menu button { display: flex; align-items: center; gap: 5px; text-align: left; min-height: 28px; }
 .wt-divider {
   position: absolute; background: var(--gb-border); border: 0; padding: 0; border-radius: 0 !important;

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fix · terminal right-click menu closed itself
+- The menu (Rename, Split Right, Split Down, Maximize, Close) closed as soon as anything else took the keyboard focus, such as the terminal's own hidden input, so its entries could not be used. It now closes only on a press outside it, Escape, an entry, or Tab to another control, and sits above xterm's hidden input. Tested with a real X11 right click on the offline fixture; I could not reproduce the exact trigger on Wayland, so the test forces a focus steal instead.
+
 ## 0.2.3 · 2026-12-21
 
 ### Claude plan chat in Ghost Chat
