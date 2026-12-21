@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10 - 2026-12-21
+
+- Full-height change list, one-line commit history, cleaner diff and chat side panel.
+
 ## 0.2.9 - 2026-12-21
 
 - Fixed: a terminal or agent could fail to open while the project tree or Git panel was still loading.

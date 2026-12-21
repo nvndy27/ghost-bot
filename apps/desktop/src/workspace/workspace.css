@@ -492,3 +492,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-files-group, .wt-git-commit-form, .wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
 .wt-inspector-body .wt-git-commit-form, .wt-inspector-body .wt-git-files-group { padding-inline: 0; }
 .wt-git-modes button { border-color: transparent; }
+
+/* Redesign wave 5: full-height change list, one-line history, whole mascot status. */
+.wt-git-action-files { max-height: none; overflow: visible; }
+.wt-git-commit-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.wt-git-history button { padding-block: 5px; }
+.wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.wt-mascot small { white-space: normal; }

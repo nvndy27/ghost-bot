@@ -121,13 +121,6 @@ export function RightPanel({
   const selectedArtifact =
     artifacts.find((a) => a.id === selectedArtifactId) ?? artifacts[artifacts.length - 1] ?? null
 
-  const resultSummaries = messages
-    .filter(
-      (m): m is Extract<ChatMessage, { role: 'assistant' }> =>
-        m.role === 'assistant' && !m.streaming && m.text.trim().length > 0,
-    )
-    .slice(-3)
-    .reverse()
 
   return (
     <aside
@@ -173,12 +166,7 @@ export function RightPanel({
             </div>
 
             {artifacts.length === 0 ? (
-              <div className="gb-preview-empty">
-                <Eye size={20} strokeWidth={1.6} aria-hidden="true" />
-                <p className="gb-muted">
-                  Code diffs, file previews, and generated artifacts from this chat appear here.
-                </p>
-              </div>
+              <p className="gb-muted" style={{ margin: '2px 0', fontSize: 12 }}>No diffs or files from this chat yet.</p>
             ) : (
               <>
                 {artifacts.length > 1 && (
@@ -228,28 +216,6 @@ export function RightPanel({
               </>
             )}
 
-            <hr className="gb-divider" />
-
-            <div className="gb-section-label">Latest Summaries</div>
-            {resultSummaries.length === 0 ? (
-              <p className="gb-muted" style={{ margin: '2px 0', fontSize: '12px' }}>
-                No response summaries yet.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {resultSummaries.map((msg) => (
-                  <div key={msg.id} className="gb-context-card">
-                    <div className="gb-muted" style={{ fontSize: 11, marginBottom: 3 }}>
-                      {msg.timestamp}
-                    </div>
-                    <p style={{ fontSize: 12, margin: 0, lineHeight: 1.45 }}>
-                      {msg.text.length > 180 ? `${msg.text.slice(0, 180)}…` : msg.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-
             {bot && (
               <>
                 <hr className="gb-divider" />
@@ -282,7 +248,7 @@ export function RightPanel({
                       <span>Linked project</span>
                     </div>
                     <p className="gb-muted" style={{ fontSize: 11.5, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
-                      {bot.workspacePath}
+                      {bot.workspacePath === '~' ? 'No project linked' : bot.workspacePath}
                     </p>
                     {onOpenTerminal && (
                       <button
