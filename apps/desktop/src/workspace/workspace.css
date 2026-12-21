@@ -469,3 +469,17 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-changed { color: var(--gb-warning); }
 .wt-workspace .wt-inline-file-row { min-height: 26px; }
 .wt-project-row { min-height: 30px; }
+
+/* Redesign wave 3: file diff over the centre area, status bar. */
+.wt-diff-host { position: absolute; inset: 34px 0 0; z-index: 5; display: flex; flex-direction: column; background: var(--gb-canvas); }
+.wt-diff-host:empty { display: none; }
+.wt-diff-host .wt-git-detail { display: flex; flex-direction: column; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; }
+.wt-diff-host header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--gb-border); }
+.wt-diff-host h3 { margin: 0; font-size: var(--gb-text-sm); overflow-wrap: anywhere; }
+.wt-diff-host h3 small { color: var(--gb-muted); font-weight: 400; }
+.wt-diff-host p { margin: 8px 12px; }
+.wt-diff-host pre { flex: 1; min-height: 0; max-height: none; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wt-statusbar { display: flex; align-items: center; gap: 14px; height: 24px; flex: none; padding: 0 10px; border-top: 1px solid var(--gb-border); color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.wt-statusbar span, .wt-statusbar button { display: inline-flex; align-items: center; gap: 5px; }
+.wt-workspace .wt-statusbar button { padding: 1px 4px; border: 0; background: none; color: inherit; font-size: inherit; }
+.wt-statusbar-end { margin-left: auto; }

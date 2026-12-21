@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8 - 2026-12-21
+
+- Redesigned shell: Chat/Terminal switch in the top bar, two-line chat rows, changed-file marks, simpler Git panel, file diff in the centre, status bar.
+
 ## Unreleased
 
 ## 0.2.7 · 2026-12-21
