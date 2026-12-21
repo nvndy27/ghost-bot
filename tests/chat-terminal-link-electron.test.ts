@@ -71,7 +71,7 @@ async function withLink(fn: (ctx: Ctx) => Promise<void>) {
 async function openTerminalFromChat(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
-  await inspector.getByRole('tab', { name: 'Preview' }).click() // its Linked project card has the button for every bot with a folder
+  await inspector.getByRole('tab', { name: 'Details' }).click() // its Linked project card has the button for every bot with a folder
   await page.getByRole('button', { name: 'Open in Ghost Terminal' }).first().click()
   await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor() // the Terminal header is showing
 }

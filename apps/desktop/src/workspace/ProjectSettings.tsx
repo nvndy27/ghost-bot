@@ -6,7 +6,7 @@ import { readTerminalPreferences, writeTerminalPreferences, type TerminalPrefere
 
 import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
-  untrusted: 'Untrusted', session: 'Trusted for this session', remembered: 'Remembered trust',
+  untrusted: 'Untrusted', session: 'Shell allowed this session', remembered: 'Remembered trust',
   revoked: 'Trust revoked', invalidated: 'Trust needs review', unavailable: 'Unavailable',
   'revalidation-required': 'Reauthorization required',
 }
@@ -46,8 +46,7 @@ export function TrustedWorkspacesSettings() {
 
   return <section className="gb-trusted-workspaces">
     <h2>Trusted Workspaces</h2>
-    <p>Trust permits future human-operated shell startup in the selected directory. Shells inherit your operating-system access. AI execution requires separate approval.</p>
-    <p>Revocation blocks new launches and invalidates pending permits. Existing terminals remain open until explicitly closed.</p>
+    <p>A trusted folder can open terminals with your account's access. Revoking stops new ones; open terminals stay.</p>
     {!bridge && <WorkspaceState kind="error" compact title="Workspace registry unavailable." description="Settings cannot read registered folders until the desktop bridge connects." />}
     {bridge && state && <p role="status">{state}</p>}
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>

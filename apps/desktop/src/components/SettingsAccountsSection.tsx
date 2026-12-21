@@ -22,6 +22,8 @@ export type AccountsSubTab = 'connections' | 'usage' | 'models'
 
 export interface SettingsAccountsSectionProps {
   activeSubTab: AccountsSubTab
+  /** The Usage entry in Settings: same data, without the account sub-tabs. */
+  usageOnly?: boolean
   onSelectSubTab: (tab: AccountsSubTab) => void
   providers: ProviderSummary[]
   runtimeSnapshot: RuntimeSnapshot | null
@@ -138,8 +140,14 @@ function summarizeKeyProvider(status: ClaudeStatusDto | GeminiStatusDto | OpenRo
   }
 }
 
+function localTime(iso: string) {
+  const date = new Date(iso)
+  return Number.isNaN(date.valueOf()) ? iso : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
 export function SettingsAccountsSection({
   activeSubTab,
+  usageOnly,
   onSelectSubTab,
   providers,
   runtimeSnapshot,
@@ -337,9 +345,9 @@ export function SettingsAccountsSection({
     <div className="gb-settings-pane">
       <div className="gb-settings-pane-head">
         <div>
-          <h2 className="gb-settings-heading">Accounts &amp; Usage</h2>
+          <h2 className="gb-settings-heading">{usageOnly ? 'Usage' : 'Accounts'}</h2>
           <p className="gb-settings-subheading">
-            Connect subscriptions, manage separate API access, and check usage.
+            {usageOnly ? 'Plan limits reported by each provider.' : 'Sign in with a plan, or add an API key.'}
           </p>
         </div>
         <button
@@ -353,11 +361,10 @@ export function SettingsAccountsSection({
         </button>
       </div>
 
-      <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views">
+      <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views" hidden={usageOnly}>
         {(
           [
             ['connections', 'Connections'],
-            ['usage', 'Usage'],
             ['models', 'Models'],
           ] as const
         ).map(([id, label]) => (
@@ -836,7 +843,7 @@ export function SettingsAccountsSection({
           ) : (
             <>
               <div className="gb-settings-group-box">
-                {runtimeSnapshot.usageWindows.map((w) => {
+                {runtimeSnapshot.usageWindows.filter((w) => w.usedPercent !== null).map((w) => {
                   const used = w.usedPercent ?? 0
                   const left = w.usedPercent !== null ? Math.max(0, 100 - w.usedPercent) : null
                   return (
@@ -856,16 +863,15 @@ export function SettingsAccountsSection({
                         />
                       </div>
                       {w.resetAt && (
-                        <div className="gb-row-desc">Resets: {w.resetAt}</div>
+                        <div className="gb-row-desc">Resets {localTime(w.resetAt)}</div>
                       )}
                     </div>
                   )
                 })}
               </div>
               <div className="gb-row-desc">
-                Source: {runtimeSnapshot.runtimeMode} ({runtimeSnapshot.authMethod}
-                {runtimeSnapshot.planType ? ` · ${runtimeSnapshot.planType}` : ''}) · Last
-                refreshed: {runtimeSnapshot.usageObservedAt ?? runtimeSnapshot.observedAt}
+                Claude and Antigravity do not report limits here. Codex, {runtimeSnapshot.planType ? `${runtimeSnapshot.planType} plan` : runtimeSnapshot.authMethod}. Checked{' '}
+                {localTime(runtimeSnapshot.usageObservedAt ?? runtimeSnapshot.observedAt)}
               </div>
             </>
           )}

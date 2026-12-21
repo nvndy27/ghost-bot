@@ -3,7 +3,7 @@ import { GitBranch } from 'lucide-react'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
 /** Branch and uncommitted-file count of the bot's project; renders nothing for a non-Git folder. */
-export function ProjectStatus({ projectId }: { projectId: string }) {
+export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen?: () => void }) {
   const [status, setStatus] = useState<{ projectId: string; branch: string; changed: number }>()
   useEffect(() => {
     const bridge = window.ghostBot
@@ -20,5 +20,6 @@ export function ProjectStatus({ projectId }: { projectId: string }) {
   }, [projectId])
   if (status?.projectId !== projectId) return null
   return <p className="gb-project-status"><GitBranch size={12} aria-hidden="true" /> {status.branch}
-    <span>{status.changed ? `${status.changed} changed` : 'clean'}</span></p>
+    {status.changed && onOpen ? <button type="button" onClick={onOpen} title="Review in Ghost Terminal">{status.changed} changed</button>
+      : <span>{status.changed ? `${status.changed} changed` : 'clean'}</span>}</p>
 }

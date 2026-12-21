@@ -512,3 +512,19 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-mark[data-change="added"] { color: var(--gb-success); }
 .wt-git-mark[data-change="deleted"] { color: var(--gb-danger); }
 .wt-git-files-group h3 .wt-git-stage-all { margin-left: auto; min-height: 22px; font-size: var(--gb-text-2xs); }
+
+/* Redesign wave 7: tabs beside the workspace, two-line history. */
+.wt-project-bar .wt-workspaces { flex: 0 1 auto; }
+.wt-project-bar .wt-project-actions { margin-left: auto; }
+.wt-git-files-group h3 > span { margin-left: 6px; color: var(--gb-muted); }
+.wt-git-commit-copy strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* Redesign wave 7b: agent menu rows, editor gutter, folded bot access. */
+.wt-launch-menu > div .wt-agent-clis button { justify-content: flex-start; width: 100%; margin: 0; border: 0; background: none; text-align: left; }
+.wt-launch-menu > div .wt-agent-clis button:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.wt-file-body { display: flex; flex: 1; min-height: 0; }
+.wt-file-body .wt-file-text { flex: 1; min-width: 0; }
+.wt-file-gutter { margin: 0; overflow: hidden; padding-inline: 8px; text-align: right; color: var(--gb-muted); user-select: none; }
+.wt-file-path { color: var(--gb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wt-git-bot-access summary { cursor: pointer; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.wt-file-gutter { padding-block: 12px; font: 12px/1.5 ui-monospace, monospace; }

@@ -319,10 +319,12 @@ export function listProviderNotifications(
 /** Format backend minute quota window labels (e.g. `300m`, `10080m`) for UI display. */
 export function formatUsageWindowLabel(label: string): string {
   const trimmed = label.trim()
-  const match = /^(\d+)m$/i.exec(trimmed)
+  if (trimmed === 'secondary') return 'Secondary limit'
+  const match = /^(\d+)([mh])$/i.exec(trimmed)
   if (!match) return trimmed
-  const mins = Number(match[1])
+  const mins = Number(match[1]) * (match[2]!.toLowerCase() === 'h' ? 60 : 1)
   if (mins === 10_080) return 'Weekly'
+  if (mins >= 2 * 1440 && mins % 1440 === 0) return `${mins / 1440} day limit`
   if (mins > 0 && mins % 60 === 0) return `${mins / 60}h`
   return trimmed
 }

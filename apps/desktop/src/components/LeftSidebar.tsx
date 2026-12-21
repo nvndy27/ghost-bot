@@ -729,7 +729,9 @@ export function LeftSidebar({
                               onClick={() => toggleProjectCollapsed(proj.projectId)}
                               title={isCollapsed ? `${proj.name} (${proj.path}) — Click to expand` : `${proj.path} — Click to collapse`}
                             >
-                              {isCollapsed ? (
+                              {visibleChildCount === 0 ? (
+                                <span className="gb-chevron-space" aria-hidden="true" />
+                              ) : isCollapsed ? (
                                 <ChevronRight size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                               ) : (
                                 <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
