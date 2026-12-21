@@ -752,7 +752,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
                   : project?.availability === 'denied' ? 'Permission denied'
-                  : projectInventory?.kind === 'non-git' ? 'This folder is not a Git worktree.'
+                  : projectInventory?.kind === 'non-git' ? 'This folder is not a Git repository. To use Git, add the repository folder itself (the one with .git) as a project.'
                   : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
                   : 'Select an available Git worktree.'}
                 action={project?.availability === 'changed' && canRepair ? stateAction('reconnect', reloadProjects) : undefined} />

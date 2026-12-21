@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.5 · 2026-12-21
+
+- Ghost Terminal → Changes works on real repositories: status and diffs skip generated folders such as `node_modules`, and use the larger project Git limit, so a normal Node checkout no longer reports "exceeds the safe inspection limit".
+- Stage, unstage and commit work in a linked worktree when its main repository is also a project. Review push is still primary-only.
+- A folder that is not itself a repository now says to add the repository folder instead.
+
 ## 0.2.4 · 2026-12-21
 
 - Fixed: switching a bot from the offline demo to a live provider (Claude, Codex, Antigravity) failed with “start a New conversation”. Ghost Chat now opens a new conversation for it; the old one stays in the list.

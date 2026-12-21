@@ -129,7 +129,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     {listing?.kind === 'unavailable' && (mode === 'history' || writeState?.kind === 'unavailable') && <WorkspaceState kind="empty" compact title={listing.reason === 'snapshot-budget'
       ? mode === 'changes' ? 'Working changes exceed the safe inspection limit. Try Commit history instead.'
         : 'Repository history exceeds the safe inspection limit.'
-      : 'Git inspection is unavailable for this worktree.'} />}
+      : 'Git inspection is unavailable for this worktree. If it is a linked worktree, add its main repository as a project too.'} />}
     {mode === 'changes' && branch !== undefined && <p className="wt-git-branch" title={branch ?? undefined}>
       <GitBranch size={14} aria-hidden="true" /><span>{branch ?? 'Detached HEAD'}</span>
     </p>}
