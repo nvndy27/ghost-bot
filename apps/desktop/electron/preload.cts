@@ -161,6 +161,7 @@ const bridge: GhostBotBridge = {
   setClaudeExecutionAuthorized: (input) => ipcRenderer.invoke('ghost:claude:auth:set', input),
   openTerminalPreview: () => ipcRenderer.invoke('ghost:workspace:terminal-preview'),
   getAntigravityStatus: () => ipcRenderer.invoke('ghost:antigravity:status'),
+  getClaudePlanStatus: () => ipcRenderer.invoke('ghost:claude-plan:status'),
   connectAntigravity: () => ipcRenderer.invoke('ghost:antigravity:connect'),
   openAntigravityTerminal: () => ipcRenderer.invoke('ghost:antigravity:open-terminal'),
   getGeminiStatus: () => ipcRenderer.invoke('ghost:gemini:status'),

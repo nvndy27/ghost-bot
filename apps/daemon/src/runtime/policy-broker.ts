@@ -30,6 +30,7 @@ export interface PolicyAuthorizationInput {
     | 'claude-api'
     | 'gemini-api'
     | 'antigravity-acp'
+    | 'claude-plan'
     | 'kimi-acp'
     | 'lmstudio'
     | 'llamacpp'
@@ -52,6 +53,7 @@ export interface PolicyAuthorizationInput {
   claudeKeyringAvailable?: boolean
   claudeEndpointVerified?: boolean
   antigravityConnected?: boolean
+  claudePlanConnected?: boolean
   antigravityWorkspaceAuthorized?: boolean
   geminiExecutionAuthorized?: boolean
   geminiCredentialConfigured?: boolean
@@ -145,6 +147,11 @@ export class RuntimePolicyBroker {
       })
     }
 
+    if (input.runtimeMode === 'claude-plan') {
+      return input.claudePlanConnected && input.canonicalWorkspace && input.requestedPermission === 'read-only'
+        ? { allowed: true, reason: 'Personal Claude plan text chat through Claude Code', verifiedModes: ['read-only'] }
+        : { allowed: false, reason: 'Sign in to Claude Code with your Claude plan and select Read Only.', verifiedModes: [] }
+    }
     if (input.runtimeMode === 'antigravity-acp') {
       const connected = input.antigravityConnected && input.canonicalWorkspace
       if (connected && input.requestedPermission === 'workspace' && input.antigravityWorkspaceAuthorized) {

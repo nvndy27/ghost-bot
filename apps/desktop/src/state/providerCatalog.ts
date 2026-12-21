@@ -1,6 +1,6 @@
 import { formatModelDisplayName } from './modelDisplayName.ts'
 import type {
-  AntigravityStatusDto,
+  AntigravityStatusDto, ClaudePlanStatusDto,
   ClaudeStatusDto,
   GeminiStatusDto,
   GhostBotBridge,
@@ -34,6 +34,7 @@ export interface ProviderLiveEntry {
 
 export interface LiveProviderCatalog {
   antigravity?: AntigravityStatusDto | null
+  claudePlan?: ClaudePlanStatusDto | null
   openClaw: OpenClawStatusDto | null
   ollama: OllamaStatusDto | null
   claude: ClaudeStatusDto | null
@@ -56,7 +57,7 @@ export const EMPTY_PROVIDER_CATALOG: LiveProviderCatalog = {
 }
 
 export async function fetchLiveProviderCatalog(bridge: GhostBotBridge): Promise<LiveProviderCatalog> {
-  const [openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity] = await Promise.all([
+  const [openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity, claudePlan] = await Promise.all([
     bridge.getOpenClawStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getOllamaStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getClaudeStatus?.().catch(() => null) ?? Promise.resolve(null),
@@ -66,8 +67,9 @@ export async function fetchLiveProviderCatalog(bridge: GhostBotBridge): Promise<
     bridge.getLlamaCppStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getOpenRouterStatus?.().catch(() => null) ?? Promise.resolve(null),
     bridge.getAntigravityStatus?.().catch(() => null) ?? Promise.resolve(null),
+    bridge.getClaudePlanStatus?.().catch(() => null) ?? Promise.resolve(null),
   ])
-  return { openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity }
+  return { openClaw, ollama, claude, gemini, kimi, lmStudio, llamaCpp, openRouter, antigravity, claudePlan }
 }
 
 function fromCompatPolicy(policy?: {
@@ -167,6 +169,16 @@ function resolveProviderEntryRaw(
         detail: s?.detail ?? 'Configure Anthropic API key in Settings',
         models: (s?.models ?? []).map((m) => ({ id: m.id, label: m.label, efforts: [] })),
         allowedPermissions: fromCompatPolicy(s?.policyCompatibility),
+      }
+    }
+    case 'claude-plan': {
+      const s = catalog.claudePlan
+      return {
+        runtimeId: effectiveRuntimeId, label: 'Claude', ready: Boolean(s?.ready),
+        statusText: s?.ready ? s.tier ?? 'Connected' : 'Sign in to Claude Code',
+        detail: s?.detail ?? 'Sign in to Claude Code with your Claude plan.',
+        models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
+        allowedPermissions: ['read-only'],
       }
     }
     case 'antigravity-acp': {
@@ -290,6 +302,7 @@ export function listProviderNotifications(
 ): ProviderLiveEntry[] {
   const ids = [
     'codex',
+    'claude-plan',
     'claude-api',
     'gemini-api',
     'antigravity-acp',

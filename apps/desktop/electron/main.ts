@@ -26,6 +26,7 @@ import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
 import {
   AntigravityStatusSchema,
+  ClaudePlanStatusSchema,
   AppearanceSettingsSchema,
   AppInfoResponseSchema,
   AppSettingsPatchSchema,
@@ -386,6 +387,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
             GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
             GHOST_BOT_HOST_HOME: hostHome,
             GHOST_BOT_ANTIGRAVITY_CLI: join(hostHome, '.local', 'bin', 'agy'),
+            GHOST_BOT_CLAUDE_CLI: join(hostHome, '.local', 'bin', 'claude'),
           }
         : {}),
       ...(terminalFixtureRoot ? { GHOST_V23_PTY_ROOT: terminalFixtureRoot } : {}),
@@ -1854,6 +1856,10 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:claude-plan:status', async (event) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/claude-plan/status', ClaudePlanStatusSchema, { timeoutMs: 20_000 })
+  })
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })

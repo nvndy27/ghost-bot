@@ -16,11 +16,13 @@ const cliFixture = cliFixtureRoot ? { root: cliFixtureRoot, script: new URL('./r
 const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
 const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
 const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
+const claudeCommand = process.env.GHOST_BOT_CLAUDE_CLI || undefined
+const hostHome = process.env.GHOST_BOT_HOST_HOME || undefined
 const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
 const workspaceTerminalMode = process.env.GHOST_WORKSPACE_PTY_MODE
 if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMode !== 'mock' ||
     !/^[a-f0-9]{64}$/.test(authToken) || terminalFixtureRoot || cliFixture || activityDemo ||
-    antigravityCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
+    antigravityCommand || claudeCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
   throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
 }
 const installedTerminal = workspaceTerminalRoot ? readNativeTerminalInstall() : null
@@ -39,7 +41,7 @@ if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
 const workspaceTerminal = workspaceTerminalRoot && installedTerminal &&
   (workspaceTerminalMode === 'daily' || workspaceTerminalMode === 'review')
   ? { root: workspaceTerminalRoot, shells: installedTerminal.shells, mode: workspaceTerminalMode } as const : undefined
-const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
+const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, claudeCommand, hostHome, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {

@@ -139,6 +139,7 @@ export function BotEditorModal({
     | 'openclaw'
     | 'ollama'
     | 'claude-api'
+    | 'claude-plan'
     | 'gemini-api'
     | 'antigravity-acp'
     | 'kimi-acp'
@@ -207,6 +208,7 @@ export function BotEditorModal({
           initialBot.runtimeId === 'openclaw' ||
           initialBot.runtimeId === 'ollama' ||
           initialBot.runtimeId === 'claude-api' ||
+          initialBot.runtimeId === 'claude-plan' ||
           initialBot.runtimeId === 'gemini-api' ||
           initialBot.runtimeId === 'antigravity-acp' ||
           initialBot.runtimeId === 'kimi-acp' ||
@@ -736,6 +738,7 @@ export function BotEditorModal({
                     | 'openclaw'
                     | 'ollama'
                     | 'claude-api'
+                    | 'claude-plan'
                     | 'gemini-api'
                     | 'antigravity-acp'
                     | 'kimi-acp'
@@ -761,6 +764,10 @@ export function BotEditorModal({
                     if (claudeStatus && claudeStatus.models.length > 0) {
                       setModelId(claudeStatus.models[0].id)
                     }
+                  } else if (next === 'claude-plan') {
+                    setPermission('read-only')
+                    setModelId('sonnet')
+                    setEffort('medium')
                   } else if (next === 'antigravity-acp') {
                     setPermission('read-only')
                     if (antigravityModel) {
@@ -786,6 +793,7 @@ export function BotEditorModal({
                 <option value="codex">Codex (ChatGPT)</option>
                 <option value="openclaw">OpenClaw Gateway</option>
                 <option value="ollama">Ollama Local</option>
+                {!isMockMode && <option value="claude-plan">Claude (your Claude plan, via Claude Code)</option>}
                 <option value="claude-api">Anthropic Claude API (API-key billed)</option>
                 <option value="gemini-api">Google Gemini API (API key)</option>
                 {!isMockMode && <option value="antigravity-acp">Antigravity (Google AI subscription)</option>}

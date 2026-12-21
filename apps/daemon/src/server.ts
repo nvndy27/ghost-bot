@@ -1,4 +1,5 @@
 import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
+import { ClaudePlanCliAdapter } from '@ghost-bot/runtime-adapters/claude-plan'
 import { AntigravityRestore, mayRestoreAntigravity, rememberAntigravityConnection } from './runtime/antigravity-restore.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
@@ -172,6 +173,8 @@ export interface DaemonServerOptions {
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
   antigravityCommand?: string
+  claudeCommand?: string
+  hostHome?: string
   codexVersion?: string | null
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
@@ -266,6 +269,7 @@ export class GhostBotDaemon {
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly antigravity: AntigravityAcpAdapter
+  private readonly claudePlan: ClaudePlanCliAdapter
   private readonly antigravityRestore: AntigravityRestore<ReturnType<AntigravityAcpAdapter['getStatus']>>
   private readonly startedAt = Date.now()
   private cliFixture: CliFixtureService | null = null
@@ -280,6 +284,10 @@ export class GhostBotDaemon {
     this.antigravity = new AntigravityAcpAdapter(
       options.antigravityCommand ?? null,
       process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+    )
+    this.claudePlan = new ClaudePlanCliAdapter(
+      process.platform === 'linux' && this.runtimeMode === 'codex' && options.socketPath ? options.claudeCommand ?? null : null,
+      options.hostHome ?? null,
     )
     this.antigravityRestore = new AntigravityRestore(
       () => process.platform === 'linux' && this.runtimeMode === 'codex' &&
@@ -574,6 +582,7 @@ export class GhostBotDaemon {
         }),
     )
     this.runtimeRegistry.registerPersistentAdapter('antigravity-acp', this.antigravity)
+    this.runtimeRegistry.registerPersistentAdapter('claude-plan', this.claudePlan)
     this.runtimeRegistry.registerPersistentAdapter(
       'kimi-acp',
       overrides['kimi-acp'] ?? new KimiAcpAdapter(),
@@ -689,6 +698,13 @@ export class GhostBotDaemon {
           antigravityWorkspaceAuthorized: permission === 'workspace' && agentId !== undefined &&
             await this.antigravity.hasWorkspaceGrant(agentId, canonicalWorkspace),
         },
+      }
+    }
+    if (runtimeId === 'claude-plan') {
+      return {
+        accountKey: 'claude-plan:personal',
+        policyInput: { runtimeMode: 'claude-plan', codexVersion: null, authMethod: 'none', requestedPermission: permission,
+          canonicalWorkspace, claudePlanConnected: this.claudePlan.getStatus().ready },
       }
     }
     if (runtimeId === 'openrouter') {
@@ -1691,6 +1707,11 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'GET' && url.pathname === '/claude-plan/status') {
+        const status = this.claudePlan.getStatus()
+        sendJson(res, 200, status.ready ? status : await this.claudePlan.connect())
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/antigravity/status') {
         sendJson(res, 200, await this.antigravityRestore.restore(() => this.antigravity.getStatus()))
         return

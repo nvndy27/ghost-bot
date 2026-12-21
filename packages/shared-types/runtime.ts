@@ -55,7 +55,8 @@ export interface RuntimeEventV1 {
 
 export const RUNTIME_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   codex: 'Codex',
-  'claude-api': 'Claude',
+  'claude-api': 'Claude API',
+  'claude-plan': 'Claude',
   'gemini-api': 'Gemini',
   'antigravity-acp': 'Antigravity',
   ollama: 'Ollama',
