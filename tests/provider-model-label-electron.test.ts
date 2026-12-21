@@ -54,37 +54,24 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
 
     let panel = await answer({ credentialConfigured: false, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Add API key' }).waitFor()
-    await panel.getByText('Claude · Add API key', { exact: true }).waitFor()
+    await panel.getByText('Claude API · Add API key', { exact: true }).waitFor()
     assert.equal(await panel.getByText(/gpt-old/).count(), 0)
 
-    // The shortcut to the user's own Claude Code appears only when the CLI can be opened, and never changes the bot.
-    const provider = page.getByLabel('Provider, model and reasoning').getByRole('button', { name: /^Provider/ })
-    const shortcut = page.getByRole('option', { name: /^Claude Code/ })
-    for (const agentClis of [[], ['claude']]) {
-      const info = { ...await page.evaluate(() => window.ghostBot!.getAppInfo()), agentClis }
-      await app.evaluate(({ ipcMain }, value) => {
-        ipcMain.removeHandler('ghost:app:info')
-        ipcMain.handle('ghost:app:info', () => value)
-      }, info)
-      await answer({ credentialConfigured: false, executionAuthorized: false, models: [] })
-      await provider.click()
-      await page.getByRole('option', { name: /Anthropic API key/ }).waitFor()
-      assert.equal(await shortcut.count(), agentClis.length)
-      if (!agentClis.length) await page.keyboard.press('Escape')
-    }
-    await shortcut.click()
-    await page.locator('button[aria-pressed="true"][aria-label="Ghost Terminal"]').waitFor()
-    assert.equal((await page.evaluate(() => window.ghostBot!.listBots())).bots.find(bot => bot.id === botId)?.runtimeId, 'claude-api')
-    await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+    // The user's own Claude plan is a chat provider of its own; nothing in this menu opens a terminal any more.
+    await page.getByLabel('Provider, model and reasoning').getByRole('button', { name: /^Provider/ }).click()
+    await page.getByRole('option', { name: /Anthropic API key/ }).waitFor()
+    await page.getByRole('option', { name: /Your Claude plan, via Claude Code/ }).waitFor()
+    assert.equal(await page.getByRole('option', { name: /^Claude Code/ }).count(), 0)
+    await page.keyboard.press('Escape')
 
     panel = await answer({ credentialConfigured: true, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Authorize API use' }).waitFor()
-    await panel.getByText('Claude · Authorize API use', { exact: true }).waitFor()
+    await panel.getByText('Claude API · Authorize API use', { exact: true }).waitFor()
 
     panel = await answer({ available: true, credentialConfigured: true, executionAuthorized: true,
       models: [{ id: 'claude-test-1', label: 'Claude Test 1' }],
       policyCompatibility: { ...status.policyCompatibility, readOnlyAllowed: true } })
-    await panel.getByText(/^Claude · .*Test 1$/).waitFor()
+    await panel.getByText(/^Claude API · .*Test 1$/).waitFor()
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('ghost:runs:start')
       ipcMain.handle('ghost:runs:start', () => {

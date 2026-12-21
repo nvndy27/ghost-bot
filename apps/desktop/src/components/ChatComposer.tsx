@@ -56,19 +56,14 @@ export interface ChatComposerProps {
   onOpenContextPanel?: () => void
   onOpenTerminal?: () => void
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
-  claudeCodeAvailable?: boolean
-  /** Shows Claude Code in this chat. Without it the shortcut opens Ghost Terminal. */
-  onOpenClaudeCode?: () => void
   onSend: () => void
   onStop: () => void
 }
 
-// Menu action, never a runtime id: it opens Claude Code instead of changing the bot's provider.
-const OPEN_CLAUDE_CODE = 'open-claude-code'
-
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
   { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
-  { id: 'claude-api', label: 'Claude', subtitle: 'Anthropic API key, not Pro/Max' },
+  { id: 'claude-plan', label: 'Claude', subtitle: 'Your Claude plan, via Claude Code' },
+  { id: 'claude-api', label: 'Claude API', subtitle: 'Anthropic API key, billed separately' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'API key, not AI Pro/Ultra' },
   { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
 ]
@@ -161,8 +156,6 @@ export function ChatComposer({
   onOpenAccountsSettings,
   onOpenContextPanel,
   onOpenTerminal,
-  claudeCodeAvailable,
-  onOpenClaudeCode,
   onSend,
   onStop,
 }: ChatComposerProps) {
@@ -448,7 +441,7 @@ export function ChatComposer({
           },
         ]
       : []),
-    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || p.id !== 'antigravity-acp').map((p) => {
+    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || (p.id !== 'antigravity-acp' && p.id !== 'claude-plan')).map((p) => {
       const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
       const status = formatProviderBadge(entry.statusText, entry.ready)
       return {
@@ -459,16 +452,6 @@ export function ChatComposer({
         dotState: status.dotState,
       }
     }),
-    ...(onOpenTerminal && claudeCodeAvailable
-      ? [
-          {
-            value: OPEN_CLAUDE_CODE,
-            label: 'Claude Code',
-            detail: onOpenClaudeCode ? 'Your Claude plan, in this chat' : 'Your Claude plan, in Ghost Terminal',
-            badge: 'Open',
-          },
-        ]
-      : []),
   ]
   const currentProviderLabel =
     providerOptions.find((p) => p.value === activeRuntimeId)?.label ?? providerEntry.label
@@ -745,10 +728,7 @@ export function ChatComposer({
                           aria-hidden="true"
                         />
                       }
-                      onChange={(value) => {
-                        if (value === OPEN_CLAUDE_CODE) (onOpenClaudeCode ?? onOpenTerminal)?.()
-                        else onProviderChange(value)
-                      }}
+                      onChange={onProviderChange}
                     />
                   ) : (
                     <span className="gb-composer-provider-name">{providerEntry.label}</span>

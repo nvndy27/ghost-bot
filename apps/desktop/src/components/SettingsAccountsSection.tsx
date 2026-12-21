@@ -160,6 +160,7 @@ export function SettingsAccountsSection({
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [modelSearch, setModelSearch] = useState('')
   const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
+  const [claudePlanStatus, setClaudePlanStatus] = useState<{ ready: boolean; tier: string | null } | null>(null)
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
   const [antigravityLaunching, setAntigravityLaunching] = useState(false)
   const [antigravityNote, setAntigravityNote] = useState('')
@@ -188,6 +189,7 @@ export function SettingsAccountsSection({
     bridge.getOpenClawStatus?.().then(setOpenClawStatus).catch(() => {})
     bridge.getOllamaStatus?.().then(setOllamaStatus).catch(() => {})
     bridge.getAntigravityStatus?.().then(setAntigravityStatus).catch(() => {})
+    bridge.getClaudePlanStatus?.().then(setClaudePlanStatus).catch(() => {})
     bridge.getClaudeStatus?.().then(setClaudeStatus).catch(() => {})
     bridge.getGeminiStatus?.().then(setGeminiStatus).catch(() => {})
     bridge.getKimiStatus?.().then(setKimiStatus).catch(() => {})
@@ -462,9 +464,9 @@ export function SettingsAccountsSection({
                   title={route.title}
                   subtitle={route.id === 'google-antigravity'
                     ? 'Use Antigravity in the Ghost Chat composer'
-                    : 'Use Claude Code in Ghost Chat or Ghost Terminal'}
-                  badgeLabel={route.id === 'claude-code' ? 'Claude Code' : antigravityStatus?.ready ? 'Connected' : 'Not connected'}
-                  tone={route.id === 'google-antigravity' && antigravityStatus?.ready ? 'ok' : 'muted'}
+                    : 'Use Claude in Ghost Chat, Claude Code in Ghost Terminal'}
+                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : 'Not connected'}
+                  tone={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}
                 >

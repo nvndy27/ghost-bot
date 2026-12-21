@@ -209,13 +209,14 @@ const UNIFIED_PROVIDER_RUNTIMES = new Set([
   'claude-api',
   'gemini-api',
   'antigravity-acp',
+  'claude-plan',
   'kimi-acp',
   'lmstudio',
   'llamacpp',
   'openrouter',
 ])
 
-const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'gemini-api', 'antigravity-acp'])
+const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp'])
 
 const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
 

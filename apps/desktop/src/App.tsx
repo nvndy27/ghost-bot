@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
@@ -168,7 +168,6 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   }
 }
 
-const ClaudeCodeChat = lazy(() => import('./components/ClaudeCodeChat.tsx'))
 
 export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
 export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
@@ -255,7 +254,6 @@ export function App({
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
   const [providerCatalog, setProviderCatalog] = useState<LiveProviderCatalog>(EMPTY_PROVIDER_CATALOG)
-  const [claudeChatBotId, setClaudeChatBotId] = useState<string | null>(null)
   const [appInfo, setAppInfo] = useState<AppInfoResponse | null>(null)
   const [fastModeByBot, setFastModeByBot] = useState<Record<string, boolean>>({})
 
@@ -1364,7 +1362,7 @@ export function App({
     const current = currentId ? botSessions.find((s) => s.id === currentId) : null
     if (!current || current.runtimeId === nextRuntimeId) return
     const currentMessages = messagesBySession[current.id] ?? []
-    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'gemini-api', 'antigravity-acp'])
+    const crossProviderChatRuntimes = new Set(['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp'])
     if (
       (crossProviderChatRuntimes.has(current.runtimeId) &&
         crossProviderChatRuntimes.has(nextRuntimeId)) ||
@@ -2570,22 +2568,6 @@ export function App({
 
         {!botsLoaded ? (
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
-        ) : activeBot && claudeChatBotId === activeBot.id && window.workspaceTerminal && window.ghostBot ? (
-          <Suspense fallback={<div className="gb-muted" style={{ margin: 'auto' }}>Opening Claude Code…</div>}>
-            <ClaudeCodeChat
-              key={activeBot.id}
-              bridge={window.ghostBot}
-              terminal={window.workspaceTerminal}
-              botId={activeBot.id}
-              botName={activeBot.name}
-              project={projects.find((project) => activeBot.projectId
-                ? project.projectId === activeBot.projectId : project.path === activeBot.workspacePath)}
-              projects={projects}
-              visible={chatVisible}
-              onAddProject={() => void handleAddProject()}
-              onBack={() => setClaudeChatBotId(null)}
-            />
-          </Suspense>
         ) : activeBot ? (
           <>
             <MessageList
@@ -2666,9 +2648,6 @@ export function App({
               }}
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-              claudeCodeAvailable={appInfo?.agentClis?.includes('claude')}
-              onOpenClaudeCode={window.workspaceTerminal && !window.workspaceTerminalReview
-                ? () => setClaudeChatBotId(activeBot.id) : undefined}
               onSend={() => handleSendMock()}
               onStop={handleStopStream}
             />

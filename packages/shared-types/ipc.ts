@@ -2575,6 +2575,11 @@ export const AntigravityStatusSchema = z.object({
   models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()).min(1), defaultEffort: z.string() })).max(1),
 })
 export type AntigravityStatusDto = z.infer<typeof AntigravityStatusSchema>
+export const ClaudePlanStatusSchema = z.object({
+  ready: z.boolean(), detail: z.string(), tier: z.string().nullable(),
+  models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()).min(1), defaultEffort: z.string() })).max(8),
+})
+export type ClaudePlanStatusDto = z.infer<typeof ClaudePlanStatusSchema>
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
@@ -2688,6 +2693,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setClaudeExecutionAuthorized(input: SetClaudeAuthInput): Promise<ClaudeStatusDto>
   openTerminalPreview?(): Promise<'started' | 'cancelled' | 'already-open'>
   getAntigravityStatus?(): Promise<AntigravityStatusDto>
+  getClaudePlanStatus?(): Promise<ClaudePlanStatusDto>
   connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>

@@ -56,7 +56,8 @@ function requestJson(
 
 test('formatProviderLabel maps canonical runtimes without model or effort', () => {
   assert.equal(formatProviderLabel('codex'), 'Codex')
-  assert.equal(formatProviderLabel('claude-api'), 'Claude')
+  assert.equal(formatProviderLabel('claude-api'), 'Claude API')
+  assert.equal(formatProviderLabel('claude-plan'), 'Claude')
   assert.equal(formatProviderLabel('gemini-api'), 'Gemini')
   assert.equal(formatProviderLabel('ollama'), 'Ollama')
   assert.equal(formatProviderLabel('openclaw'), 'OpenClaw')
