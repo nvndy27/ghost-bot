@@ -3878,3 +3878,10 @@ select.gb-select:not([multiple]) {
   justify-content: space-between;
   gap: var(--gb-space-2);
 }
+
+/* Redesign wave 2: two-line chat rows, sentence-case section labels, flat context panel. */
+.gb-bot-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.gb-bot-line .gb-bot-name { min-width: 0; }
+.gb-bot-time { flex: none; color: var(--gb-muted); font-size: var(--gb-text-2xs); font-variant-numeric: tabular-nums; }
+.gb-section-toggle { text-transform: none; letter-spacing: 0; font-size: var(--gb-text-xs); }
+.gb-conversation-context .gb-inspector-card { border: 0; border-bottom: 1px solid var(--gb-border); border-radius: 0; background: none; padding-inline: 2px; }

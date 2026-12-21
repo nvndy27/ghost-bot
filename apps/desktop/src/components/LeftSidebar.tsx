@@ -28,6 +28,15 @@ import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 
+/** Time for today, weekday within a week, otherwise the date. */
+function shortTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.valueOf())) return ''
+  const age = Date.now() - date.valueOf()
+  if (date.toDateString() === new Date().toDateString()) return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  return date.toLocaleDateString(undefined, age < 7 * 86_400_000 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })
+}
+
 export { orderSidebarItems }
 
 export type ConversationFilter = 'all' | 'bots' | 'groups'
@@ -50,6 +59,7 @@ export interface LeftSidebarProps {
   activePrivateTaskId?: string | null
   organization?: SidebarOrganization
   unreadCountByBot?: Record<string, number>
+  lastByBot?: Record<string, { text: string; at: string }>
   teamsLoading?: boolean
   teamsError?: string | null
   searchQuery: string
@@ -89,6 +99,7 @@ export function LeftSidebar({
   activePrivateTaskId = null,
   organization,
   unreadCountByBot = {},
+  lastByBot = {},
   teamsLoading = false,
   teamsError = null,
   searchQuery,
@@ -113,7 +124,6 @@ export function LeftSidebar({
   onOpenSettings,
   showSettingsButton = true,
 }: LeftSidebarProps) {
-  const [filter, setFilter] = useState<ConversationFilter>('all')
   const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
   const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
@@ -212,6 +222,7 @@ export function LeftSidebar({
     const active = bot.id === activeBotId
     const isPinned = pinnedBotSet.has(bot.id)
     const unreadCount = unreadCountByBot[bot.id] ?? 0
+    const last = lastByBot[bot.id]
     const providerHint =
       bot.runtimeId && bot.runtimeId !== 'mock-offline'
         ? formatProviderLabel(bot.runtimeId)
@@ -240,10 +251,16 @@ export function LeftSidebar({
           onClick={() => onSelectBot(bot.id)}
         >
           <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 26 : 30} />
-          <span className="gb-bot-meta gb-bot-meta--inline">
+          {compact ? <span className="gb-bot-meta gb-bot-meta--inline">
             <span className="gb-bot-name">{bot.name}</span>
             {providerHint && <span className="gb-bot-status">{providerHint}</span>}
-          </span>
+          </span> : <span className="gb-bot-meta">
+            <span className="gb-bot-line">
+              <span className="gb-bot-name">{bot.name}</span>
+              {last && <time className="gb-bot-time" dateTime={last.at}>{shortTime(last.at)}</time>}
+            </span>
+            <span className="gb-bot-status">{last?.text ?? providerHint}</span>
+          </span>}
           {isPinned && (
             <Pin
               size={11}
@@ -604,27 +621,6 @@ export function LeftSidebar({
       </div>
 
       <div className="gb-sidebar-body">
-        <div className="gb-conv-filters" role="tablist" aria-label="Conversation filters">
-        {(
-          [
-            { id: 'all', label: 'All' },
-            { id: 'bots', label: 'Bots' },
-            { id: 'groups', label: 'Groups' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === tab.id}
-            className={`gb-conv-filter-tab${filter === tab.id ? ' active' : ''}`}
-            onClick={() => setFilter(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       <div className="gb-sidebar-scroll">
         {/* Tier 1: Projects */}
         <section className="gb-sidebar-section" data-testid="sidebar-projects">
@@ -674,8 +670,8 @@ export function LeftSidebar({
                   if (!projMatchesQuery) return null
 
                   const visibleChildCount =
-                    (filter !== 'groups' ? projBots.length : 0) +
-                    (filter !== 'bots' ? projTeams.length : 0)
+                    projBots.length +
+                    projTeams.length
                   const isCollapsed = !q && Boolean(collapsedProjects[proj.projectId])
                   const isSelectedProject = proj.projectId === selectedProjectId
                   const projMenuOpen = rowMenu?.kind === 'project' && rowMenu.id === proj.projectId
@@ -834,11 +830,11 @@ export function LeftSidebar({
 
                       {!isCollapsed && (
                         <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
-                          {filter !== 'groups' && projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
-                          {filter !== 'bots' && projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
+                          {projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
+                          {projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
                           {visibleChildCount === 0 && !q && (
                             <div className="gb-project-empty-actions">
-                              {filter !== 'groups' && (
+                              {
                                 <button
                                   type="button"
                                   className="gb-project-inline-add"
@@ -846,8 +842,8 @@ export function LeftSidebar({
                                 >
                                   + Bot
                                 </button>
-                              )}
-                              {filter !== 'bots' && (
+}
+                              {
                                 <button
                                   type="button"
                                   className="gb-project-inline-add"
@@ -855,7 +851,7 @@ export function LeftSidebar({
                                 >
                                   + Team
                                 </button>
-                              )}
+}
                             </div>
                           )}
                         </div>
@@ -869,7 +865,7 @@ export function LeftSidebar({
         </section>
 
         {/* Tier 2: Conversations (Personal Bots outside projects) */}
-        {filter !== 'groups' && (
+        {(
           <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <button
@@ -910,7 +906,7 @@ export function LeftSidebar({
         )}
 
         {/* Tier 3: Personal Teams (outside projects) */}
-        {filter !== 'bots' && (
+        {(
           <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <button
@@ -924,7 +920,7 @@ export function LeftSidebar({
                 ) : (
                   <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
-                <span>Personal Teams</span>
+                <span>Groups</span>
               </button>
               <button
                 type="button"
@@ -958,7 +954,7 @@ export function LeftSidebar({
           </section>
         )}
 
-        {filter !== 'bots' && privateTasks.length > 0 && onSelectPrivateTask && (
+        {privateTasks.length > 0 && onSelectPrivateTask && (
           <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <span className="gb-section-toggle" style={{ cursor: 'default' }}>

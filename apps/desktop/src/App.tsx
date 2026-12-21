@@ -2112,6 +2112,14 @@ export function App({
     if (count > 0) unreadCountByBot[bId] = count
   }
 
+  // Newest conversation per bot, for the second line of its sidebar row.
+  const lastByBot: Record<string, { text: string; at: string }> = {}
+  for (const [bId, sessList] of Object.entries(sessionsByBot)) {
+    const latest = sessList.filter(s => !s.archivedAt && s.lastMessagePreview)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!, at: latest.updatedAt }
+  }
+
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
@@ -2233,6 +2241,7 @@ export function App({
             activePrivateTaskId={activePrivateTask?.teamRunId ?? null}
             organization={sidebarOrg}
             unreadCountByBot={unreadCountByBot}
+            lastByBot={lastByBot}
             teamsLoading={hasBridge && !teamsLoaded}
             teamsError={teamsError}
             searchQuery={searchQuery}

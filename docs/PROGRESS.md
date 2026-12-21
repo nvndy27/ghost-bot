@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 2: sidebars and Git panel (2026-12-21) — Tested
+
+Chat rows show the last message and its time; the All/Bots/Groups filter is gone and personal teams are headed "Groups". The project tree marks files with uncommitted changes (from the Git panel, so only after it has loaded). The Git panel puts the commit box first and uses icon stage buttons; the inspector tab is "Git" and no longer repeats headings. Not in the app: discard changes, per-hunk staging, M/U letters.
+
 ## UI redesign, wave 1: shared shell (2026-12-21) — Tested
 
 The owner approved the mockup on branch `design/layout-mockups` (`design/mockups/index.html`). Wave 1 replaces the icon rail with one top bar (brand, Chat/Terminal switch, window controls), keeps Settings at the foot of each sidebar, and draws the work surface as an inset sheet. Not yet done: sidebar contents and right panel (wave 2), centre area, dialogs and status bar (wave 3). Not in the app: command palette.
