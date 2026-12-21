@@ -4,7 +4,8 @@ import { canEnablePermission } from '@ghost-bot/shared-types/permissions'
 import type { RuntimePermissionEvidence } from '@ghost-bot/shared-types/permissions'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 
-const VERIFIED_CODEX_VERSIONS = new Set(['0.172.0'])
+// Add a version only after checking all three modes live against it (see docs/SECURITY.md).
+export const VERIFIED_CODEX_VERSIONS = new Set(['0.172.0', '0.179.0'])
 
 export function resolveCodexVerifiedEvidence(
   codexVersion: string | null,

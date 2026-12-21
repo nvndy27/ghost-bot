@@ -39,7 +39,7 @@ import type {
   UsageSnapshot,
 } from '@ghost-bot/shared-types/runtime'
 import { DaemonError, redactSecrets } from '../errors.ts'
-import { resolveCodexVerifiedEvidence } from './policy-broker.ts'
+import { resolveCodexVerifiedEvidence, VERIFIED_CODEX_VERSIONS } from './policy-broker.ts'
 
 const execFileAsync = promisify(execFile)
 const DEFAULT_CACHE_TTL_MS = 30_000
@@ -1013,7 +1013,7 @@ export class RuntimeRegistry {
         authMethod: 'none',
         planType: null,
         workspaceName: null,
-        detail: `Codex ${this.codexVersion} is below the verified >= 0.172.0 baseline.`,
+        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (verified: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}).`,
         models: [],
         usageStatus: 'unsupported',
         usageWindows: [],

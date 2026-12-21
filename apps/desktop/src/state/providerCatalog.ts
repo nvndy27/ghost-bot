@@ -163,7 +163,7 @@ function resolveProviderEntryRaw(
       const ready = Boolean(s?.available && s.credentialConfigured && s.executionAuthorized)
       return {
         runtimeId: effectiveRuntimeId,
-        label: 'Claude',
+        label: 'Claude API',
         ready,
         statusText: ready ? 'Ready (API)' : s?.credentialConfigured ? 'Opt-in needed' : 'Disconnected',
         detail: s?.detail ?? 'Configure Anthropic API key in Settings',
