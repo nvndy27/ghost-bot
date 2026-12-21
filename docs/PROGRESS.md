@@ -674,3 +674,8 @@ Candidate: `feat/72-reviewed-daily-terminal` (`be65e48`, #117), which contains t
 
 ## Issue #72 — preparation only (2026-12-20)
 Ran step 1 of the v0.2 preflight on fixtures (see V02_RELEASE_PREFLIGHT). Nothing was packaged, installed or approved; native admission stays gated.
+
+## Git on real repositories (0.2.4 and 0.2.5, 2026-12-21)
+- Ghost Terminal → Changes shows a file's diff (#170). Status, history and diffs skip generated folders and use the project Git budget, so a normal Node checkout is no longer refused; a linked worktree can stage, unstage and commit when its main repository is also a registered project (#172).
+- This entry was staged and committed with the 0.2.5 Changes panel itself, on the linked worktree `ghost-bot-converged`.
+- Not done: pull, branch switching, revert, hunk staging, Review push from a linked worktree.
