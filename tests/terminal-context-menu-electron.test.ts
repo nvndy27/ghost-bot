@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
 
 // Right-clicking a terminal opens "Terminal context menu" (Rename, Split Right, Split Down, ...).
@@ -11,7 +11,7 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 // so the entries could not be used. Runs the offline workspace fixture, needs DISPLAY (see x11run.sh).
 const desktop = join(process.cwd(), 'apps', 'desktop')
 
-async function withTerminal(run: (page: Page, app: ElectronApplication) => Promise<void>) {
+async function withTerminal(t: TestContext, run: (page: Page, app: ElectronApplication) => Promise<void>) {
   const isolation = await mkdtemp(join(tmpdir(), 'ghost-menu-test-'))
   const env: Record<string, string> = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', GHOST_BOT_RUNTIME_MODE: 'mock', GHOST_SECRET_STORE_MODE: 'unavailable' }
   for (const key of ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) if (process.env[key]) env[key] = process.env[key]!
@@ -31,13 +31,18 @@ async function withTerminal(run: (page: Page, app: ElectronApplication) => Promi
     // Approve the "Trust Workspace for Human Shells" dialog (second button: Allow for This Session).
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
     await page.getByRole('button', { name: 'Start embedded shell' }).click()
-    await page.locator('.wt-pane .wt-terminal').first().waitFor().catch(async (error: Error) => {
+    const started = await page.locator('.wt-pane .wt-terminal').first().waitFor().catch(async (error: Error) => {
       // Say why no pane appeared (seen only on hosted CI) instead of a bare timeout.
       const why = await page.evaluate(() => ({ size: [innerWidth, innerHeight], panes: [...document.querySelectorAll('.wt-pane')]
         .map(p => ({ hidden: (p as HTMLElement).hidden, box: p.getBoundingClientRect().toJSON(), text: (p as HTMLElement).innerText.slice(0, 300) })),
         notice: document.querySelector('.wt-notice, [role=alert]')?.textContent?.slice(0, 300) ?? null })).catch(() => null)
       throw new Error(error.message.split('\n')[0] + ' ' + JSON.stringify(why))
+    }).then(() => true, (error: Error) => {
+      // Hosted CI runners refuse the systemd scope an embedded pane needs; on a real desktop this must work.
+      if (process.env.CI && /Launch failed/.test(error.message)) { t.skip('hosted CI cannot start embedded terminal scopes'); return false }
+      throw error
     })
+    if (!started) return
     await page.waitForTimeout(1200)
     await run(page, app)
   } finally {
@@ -71,8 +76,8 @@ async function openMenu(page: Page, holdMs = 80) {
   await menu(page).waitFor()
 }
 
-test('the terminal context menu stays open when xterm takes the keyboard focus, and its entries work', async () => {
-  await withTerminal(async page => {
+test('the terminal context menu stays open when xterm takes the keyboard focus, and its entries work', async t => {
+  await withTerminal(t, async page => {
     await openMenu(page)
     await page.locator('.wt-pane:not([hidden]) .xterm-helper-textarea').first().evaluate(input => (input as HTMLElement).focus())
     await page.waitForTimeout(300)
@@ -83,8 +88,8 @@ test('the terminal context menu stays open when xterm takes the keyboard focus, 
   })
 })
 
-test('the menu stays open for a slow right click and is not covered by the terminal input', async () => {
-  await withTerminal(async page => {
+test('the menu stays open for a slow right click and is not covered by the terminal input', async t => {
+  await withTerminal(t, async page => {
     await openMenu(page, 500)
     await page.waitForTimeout(500)
     assert.equal(await menu(page).isVisible(), true)
@@ -94,8 +99,8 @@ test('the menu stays open for a slow right click and is not covered by the termi
   })
 })
 
-test('Escape and a click outside still close the menu', async () => {
-  await withTerminal(async page => {
+test('Escape and a click outside still close the menu', async t => {
+  await withTerminal(t, async page => {
     await openMenu(page)
     await page.keyboard.press('Escape')
     await menu(page).waitFor({ state: 'detached' })
@@ -105,8 +110,8 @@ test('Escape and a click outside still close the menu', async () => {
   })
 })
 
-test('a right click does not hand the focus to xterm or send anything to the program', async () => {
-  await withTerminal(async page => {
+test('a right click does not hand the focus to xterm or send anything to the program', async t => {
+  await withTerminal(t, async page => {
     const first = panes(page).first()
     await first.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
     // Turn on mouse reporting like a full-screen program, then echo whatever the terminal sends back.
@@ -122,8 +127,8 @@ test('a right click does not hand the focus to xterm or send anything to the pro
   })
 })
 
-test('a right click never pastes the clipboard or the selection into the program', async () => {
-  await withTerminal(async (page, app) => {
+test('a right click never pastes the clipboard or the selection into the program', async t => {
+  await withTerminal(t, async (page, app) => {
     const first = panes(page).first()
     await app.evaluate(({ clipboard }) => { clipboard.writeText('PASTE_CLIPBOARD_MARK'); clipboard.writeText('PASTE_SELECTION_MARK', 'selection') })
     await first.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
