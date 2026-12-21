@@ -115,3 +115,20 @@ test('a right click does not hand the focus to xterm or send anything to the pro
     assert.doesNotMatch(rows, /\^\[\[</, 'the right click was reported to the program as a mouse event')
   })
 })
+
+test('a right click never pastes the clipboard or the selection into the program', async () => {
+  await withTerminal(async (page, app) => {
+    const first = panes(page).first()
+    await app.evaluate(({ clipboard }) => { clipboard.writeText('PASTE_CLIPBOARD_MARK'); clipboard.writeText('PASTE_SELECTION_MARK', 'selection') })
+    await first.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+    // Mouse reporting and bracketed paste on, as in a full-screen program; cat -v shows exactly what arrives.
+    await page.keyboard.insertText("printf '\\033[?1000h\\033[?1006h\\033[?2004h'; cat -v")
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(500)
+    await openMenu(page)
+    await page.waitForTimeout(500)
+    const rows = await first.locator('.xterm-rows').innerText()
+    assert.doesNotMatch(rows, /PASTE_(CLIPBOARD|SELECTION)_MARK/, 'a right click pasted into the program')
+    assert.doesNotMatch(rows, /\^\[\[(<|200~)/, 'the right click reached the program')
+  })
+})
