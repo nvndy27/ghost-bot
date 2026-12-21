@@ -57,11 +57,13 @@ export interface ChatComposerProps {
   onOpenTerminal?: () => void
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
   claudeCodeAvailable?: boolean
+  /** Shows Claude Code in this chat. Without it the shortcut opens Ghost Terminal. */
+  onOpenClaudeCode?: () => void
   onSend: () => void
   onStop: () => void
 }
 
-// Menu action, never a runtime id: it opens Ghost Terminal instead of changing the bot's provider.
+// Menu action, never a runtime id: it opens Claude Code instead of changing the bot's provider.
 const OPEN_CLAUDE_CODE = 'open-claude-code'
 
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
@@ -160,6 +162,7 @@ export function ChatComposer({
   onOpenContextPanel,
   onOpenTerminal,
   claudeCodeAvailable,
+  onOpenClaudeCode,
   onSend,
   onStop,
 }: ChatComposerProps) {
@@ -461,7 +464,7 @@ export function ChatComposer({
           {
             value: OPEN_CLAUDE_CODE,
             label: 'Claude Code',
-            detail: 'Your Claude plan, in Ghost Terminal',
+            detail: onOpenClaudeCode ? 'Your Claude plan, in this chat' : 'Your Claude plan, in Ghost Terminal',
             badge: 'Open',
           },
         ]
@@ -743,7 +746,7 @@ export function ChatComposer({
                         />
                       }
                       onChange={(value) => {
-                        if (value === OPEN_CLAUDE_CODE) onOpenTerminal?.()
+                        if (value === OPEN_CLAUDE_CODE) (onOpenClaudeCode ?? onOpenTerminal)?.()
                         else onProviderChange(value)
                       }}
                     />

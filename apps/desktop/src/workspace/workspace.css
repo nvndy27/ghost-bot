@@ -411,11 +411,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-detail-actions { justify-content: flex-start; }
 .wt-agent-clis { margin-bottom: 8px; }
 .wt-agent-clis svg { margin: 0; }
+.wt-project-bar .wt-agent-clis { margin: 0; flex-wrap: nowrap; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
 
 .wt-project-actions .wt-shell-picker {
-  height: 28px; min-width: 0; max-width: 110px; padding-inline: 6px;
+  height: 28px; min-width: 0; max-width: 110px; padding: 0 6px;
   border: 1px solid var(--gb-border); border-radius: 6px;
   color: var(--gb-text); background: var(--gb-surface); font: inherit; font-size: 11px;
 }
@@ -478,3 +479,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-top .wt-back-to-chat span { font-weight: 600; }
 .wt-top .wt-back-to-chat small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); font-size: inherit; }
 .wt-top .wt-back-to-chat:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; }
+
+.gb-claude-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--gb-panel); }
+.gb-claude-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--gb-border); }
+.gb-claude-bar > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
+.gb-claude-screen { flex: 1; }
+.gb-claude-status, .gb-claude-problem { margin: 0; padding: 6px 12px; color: var(--gb-muted); }
+.gb-claude-problem { color: var(--gb-danger); }

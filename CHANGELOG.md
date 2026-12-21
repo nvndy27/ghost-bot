@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.2.2 · 2026-12-21
+
+### Coding agents and shells inside Ghost Terminal
+- The Claude Code, Codex and Antigravity buttons open that program in a Ghost Terminal pane, in the selected project. Panes can be split, moved, renamed and maximized. No extra window opens. The external terminal stays available as **System Terminal**.
+- The installed RPM now runs embedded Bash and Fish in registered projects with your own home folder, startup files and PATH. The first start in a folder still asks for permission.
+- When an agent exits, the pane becomes a normal shell in the same folder. A hidden pane keeps running; closing the pane or Ghost Bot stops it.
+- Ctrl+Shift+C copies the selection and long text can be pasted.
+- Fixed: a pane froze when a program asked the terminal for a mode (Codex and Antigravity do), and a program in an unfocused pane waited for answers forever.
+
+### Subscriptions in Ghost Chat
+- **Claude Code** in the provider menu shows your Claude Code session inside the chat, one per bot. Anthropic allows a Claude plan only in its own program, so this is Claude Code itself, not chat bubbles. Ghost Bot does not read its sign-in or messages.
+- **Antigravity** accepts CLI 1.5.23 and later 1.x versions (it updates itself) and the Google AI Plus plan. Checked with CLI 1.6.1.
+
+### Release decision
+- The maintainer removed the separate administrator approval file for embedded terminals. Root-owned installation files, the shell checksum, folder permission and process cleanup are still checked. No independent security review has taken place.
+
 ## 0.2.1 · 2026-12-21
 
 ### Use your own Claude Code, Codex or Antigravity

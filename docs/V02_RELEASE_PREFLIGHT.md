@@ -8,6 +8,10 @@ The maintainer chose to publish v0.2.0 as a GitHub pre-release with embedded she
 
 Not verified for v0.2.0: physical typing in an embedded shell, a real provider turn from the installed RPM, install on a clean Fedora machine, and a native FUSE AppImage run. The release notes list these limits.
 
+## v0.2.2 release decision (2026-12-21)
+
+The maintainer chose to enable embedded terminals for registered projects in the normal RPM, without the administrator receipt and without the independent review in step 3. The steps below describe the earlier plan and are kept as history. See [what the RPM checks](NATIVE_TERMINAL_ACTIVATION.md#what-the-installed-rpm-checks).
+
 ## Terminal scope for the first usable build
 
 - Human-operated Bash/Fish, cwd tied to the registered project/worktree, split/resize, normal paste/input and cleanup on close. No new AI shell or Git mutation access.

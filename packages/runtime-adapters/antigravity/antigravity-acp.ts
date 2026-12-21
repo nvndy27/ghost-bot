@@ -13,8 +13,15 @@ import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 const exec = promisify(execFile)
 const MAX_REPLY = 96 * 1024
 const MAX_CONTEXT = 32 * 1024
-const VERIFIED_VERSION = '1.5.23'
-const personalTier = /^g1-(?:pro|ultra)(?:-[a-z0-9]+)*-tier$/
+const personalTier = /^g1-(plus|pro|ultra)(?:-[a-z0-9]+)*-tier$/
+const tierLabels = { plus: 'Google AI Plus', pro: 'Google AI Pro', ultra: 'Google AI Ultra' } as const
+
+// The CLI updates itself, so any 1.x from the first verified version is tried. The sign-in method, plan, model and
+// permission mode are still confirmed over ACP on every connection before a prompt is sent.
+export function supportedAntigravityVersion(output: string): boolean {
+  const version = /^1\.(\d{1,4})\.(\d{1,4})$/.exec(output.trim())
+  return version !== null && (Number(version[1]) > 5 || (Number(version[1]) === 5 && Number(version[2]) >= 23))
+}
 
 export const antigravityReadOnlySettings = {
   useG1Credits: false, toolPermission: 'strict', agentMode: 'plan',
@@ -56,8 +63,9 @@ function selectedOption(value: unknown, id: string): Record<string, unknown> {
 export function inspectAntigravitySession(value: unknown): { id: string; tier: string; model: AntigravityStatus['models'][number] } {
   const data = object(value)
   const tier = object(object(object(data._meta).antigravity).tier)
-  if (typeof tier.id !== 'string' || !personalTier.test(tier.id)) {
-    throw new AntigravityGateError('A personal Google AI Pro or Ultra plan was not verified. API key and enterprise fallback are disabled.')
+  const plan = typeof tier.id === 'string' ? personalTier.exec(tier.id)?.[1] as keyof typeof tierLabels | undefined : undefined
+  if (!plan) {
+    throw new AntigravityGateError('A personal Google AI Plus, Pro or Ultra plan was not verified. API key and enterprise fallback are disabled.')
   }
   const modelOption = selectedOption(data, 'model')
   const thought = selectedOption(data, 'thought_level')
@@ -77,7 +85,7 @@ export function inspectAntigravitySession(value: unknown): { id: string; tier: s
     throw new AntigravityGateError('Antigravity did not report the current model’s thinking levels.')
   }
   const label = typeof model?.name === 'string' && /^[a-z0-9 ._()-]{1,100}$/i.test(model.name) ? model.name : modelId
-  return { id, tier: tier.id.startsWith('g1-pro-') ? 'Google AI Pro' : 'Google AI Ultra',
+  return { id, tier: tierLabels[plan],
     model: { id: modelId, label, efforts, defaultEffort } }
 }
 
@@ -174,7 +182,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const { stdout } = await exec(this.command, ['--version'], {
       timeout: 3000, maxBuffer: 1024, env: { PATH: '/usr/bin:/bin' }, signal,
     })
-    if (stdout.trim() !== VERIFIED_VERSION) throw new AntigravityGateError('This preview only supports the verified Antigravity CLI version 1.5.23.')
+    if (!supportedAntigravityVersion(stdout)) throw new AntigravityGateError('Ghost Chat needs Antigravity CLI 1.5.23 or a later 1.x version. Update agy, then reconnect.')
     const root = await mkdtemp(join(tmpdir(), 'ghost-agy-chat-'))
     const scratch = workspace ? join(root, 'profile') : root
     const profile = join(scratch, 'google')

@@ -10,6 +10,9 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
+    // Only Electron's Chromium runs this. Lowering to older syntax breaks xterm's mode reports ("i is not defined"),
+    // which freezes a pane as soon as Codex or Antigravity asks for a terminal mode.
+    target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
   },

@@ -3,7 +3,7 @@ import { mkdir, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LinuxPty } from './pty.cjs';
 import { encode, limits, uint, validRequest, type Frame, type Notice, type Request, type Scope } from './protocol.cjs';
-import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor } from './scopes.cjs';
+import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor, userEnv } from './scopes.cjs';
 
 type Entry = (Frame extends infer F ? F extends Frame ? Omit<F, 'session' | 'lease'> : never : never);
 type Lease = {
@@ -13,7 +13,7 @@ type Lease = {
 type Session = {
   id: string; pty: LinuxPty; gate: string; state: 'admitting' | 'ready' | 'live' | 'closing' | 'closed';
   scope?: Scope; lease?: Lease; blockedLease?: string; history: Entry[]; retained: number; seq: number;
-  paused: boolean; detachedAt: number; cleanup?: Promise<string>; dropped: number;
+  paused: boolean; detachedAt: number; cleanup?: Promise<string>; dropped: number; shown: number;
   inputRejected: number; peakRetained: number; peakOutstanding: number; readBytes: number;
   admittedBy: Promise<Scope>; stopRequested: boolean;
   input: { bytes: Buffer; offset: number }[]; inputBytes: number; inputPeak: number; kernelBytes: number;
@@ -26,6 +26,8 @@ const work = process.env.GHOST_V23_PTY_ROOT;
 if (!work || !process.send || !process.getuid?.()) throw Error('supervisor requires parent and unprivileged user');
 const root = work;
 const production = process.env.GHOST_WORKSPACE_PTY === '1';
+// Set only for the regular profile: shells then use the person's own home, startup files and desktop session.
+const userHome = production ? process.env.GHOST_WORKSPACE_HOME : undefined;
 let shuttingDown = false;
 let outputBlocked = false;
 let scheduled = false;
@@ -76,6 +78,7 @@ function pump() {
     const packet = encode({ ...entry, session: s.id, lease: lease.id });
     if (!lease.frames.size) lease.progress = Date.now();
     lease.sent = entry.seq;
+    s.shown = Math.max(s.shown, entry.seq);
     lease.frames.set(entry.seq, cost(entry));
     lease.outstanding += cost(entry);
     s.peakOutstanding = Math.max(s.peakOutstanding, lease.outstanding);
@@ -218,6 +221,7 @@ async function start(req: Extract<Request, { op: 'start' }>) {
   if (shuttingDown || sessions.has(req.session)) throw Error('session unavailable');
   const shell = profiles[req.profile];
   if (production !== ('workspacePath' in req)) throw Error('terminal admission mode refused');
+  if (req.program && !userHome) throw Error('program launch refused');
   const project = 'workspacePath' in req ? req.workspacePath : join(root, 'checkouts', req.checkout);
   const exe = await realpath(shell);
   if (realpathSync(project) !== project) throw Error('fixture root changed');
@@ -244,9 +248,10 @@ async function start(req: Extract<Request, { op: 'start' }>) {
   const launcher = join(__dirname, 'launch');
   try {
     pty = new LinuxPty(launcher, [
-      unit, gate, join(gate, 'home'), project, current.dev, current.ino,
+      unit, gate, userHome ?? join(gate, 'home'), project, current.dev, current.ino,
       exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, req.exeId.sha256,
-    ], root, req.size, managerEnv());
+      userHome ? 'user' : 'reduced', req.program ?? '-',
+    ], root, req.size, userHome ? userEnv() : managerEnv());
   } catch {
     await rm(gate, { recursive: true });
     throw Error('native PTY launch failed');
@@ -254,7 +259,7 @@ async function start(req: Extract<Request, { op: 'start' }>) {
 
   const s: Session = {
     id: req.session, pty, gate, state: 'admitting', history: [], retained: 0, seq: 0, paused: false,
-    detachedAt: Date.now(), dropped: 0, inputRejected: 0, peakRetained: 0, peakOutstanding: 0, readBytes: 0,
+    detachedAt: Date.now(), dropped: 0, shown: 0, inputRejected: 0, peakRetained: 0, peakOutstanding: 0, readBytes: 0,
     admittedBy: Promise.resolve(undefined as never), stopRequested: false,
     input: [], inputBytes: 0, inputPeak: 0, kernelBytes: 0, inputStalls: 0, inputCancelled: 0, outputIncomplete: false,
   };
@@ -323,7 +328,8 @@ const sweeper = setInterval(() => {
     if (lease && lease.frames.size && Date.now() - lease.progress > limits.stalledMs) {
       detach(s, true);
     }
-    if (s.state === 'live' && !s.lease && Date.now() - s.detachedAt > limits.leaseMs) {
+    // A person's own program keeps running while its pane is not on screen. Closing the pane or Ghost Bot stops it.
+    if (!userHome && s.state === 'live' && !s.lease && Date.now() - s.detachedAt > limits.leaseMs) {
       void close(s, 'detach grace expired');
     }
     if (s.state === 'closed' && Date.now() - s.detachedAt > limits.leaseMs) {
@@ -364,6 +370,12 @@ async function dispatch(req: Request): Promise<unknown> {
       if (s.lease || usedLeases.has(req.lease) || usedLeases.size >= 16_384) throw Error('attachment unavailable');
       usedLeases.add(req.lease);
       const first = s.history[0]?.seq ?? 0;
+      if (userHome && first > 0) {
+        // Show what is still retained instead of refusing. `shown` marks output whose terminal queries were already answered.
+        s.lease = { id: req.lease, sent: first - 1, acked: first - 1, outstanding: 0, frames: new Map(), paused: false, progress: Date.now() };
+        schedule();
+        return { gap: false, first, shown: s.shown };
+      }
       if (first !== 1 || s.outputIncomplete) {
         notice({ kind: 'gap', session: s.id, lease: req.lease, earliest: first });
         return { gap: true };

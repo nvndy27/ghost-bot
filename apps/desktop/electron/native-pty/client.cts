@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { decoder, limits, record, uint, uuid, type Command, type Frame, type Notice } from './protocol.cjs';
-import { managerEnv } from './scopes.cjs';
+import { managerEnv, userEnv } from './scopes.cjs';
 import { verifyNativeAssets } from './assets.cjs';
 
 export class Supervisor extends EventEmitter {
@@ -12,12 +12,13 @@ export class Supervisor extends EventEmitter {
   private pending = new Map<number, { resolve: (value: unknown) => void; reject: (cause: Error) => void; timer: NodeJS.Timeout }>();
   private unavailable = false;
 
-  constructor(executable: string, resources: string, work: string, manifestPath: string, production = false) {
+  constructor(executable: string, resources: string, work: string, manifestPath: string, production = false, userHome?: string) {
     super();
     verifyNativeAssets(resources, manifestPath);
     this.child = spawn(executable, ['--max-old-space-size=96', join(resources, 'supervisor.cjs')], {
       stdio: ['ignore', 'pipe', 'ignore', 'ipc'],
-      env: { ...managerEnv(), ELECTRON_RUN_AS_NODE: '1', GHOST_V23_PTY_ROOT: work, GHOST_WORKSPACE_PTY: production ? '1' : undefined },
+      env: { ...(userHome ? userEnv() : managerEnv()), ELECTRON_RUN_AS_NODE: '1', GHOST_V23_PTY_ROOT: work, GHOST_WORKSPACE_PTY: production ? '1' : undefined,
+        GHOST_WORKSPACE_HOME: production ? userHome : undefined },
     });
     const read = decoder(frame => this.emit('frame', frame satisfies Frame));
     this.child.stdout?.on('data', (chunk: Buffer) => {

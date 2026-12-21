@@ -268,7 +268,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const refresh = async () => {
         const stamp = ++revision
         try {
-          const values = await terminal.sessions()
+          const values = (await terminal.sessions()).filter(session => !session.chat)
           if (!active || stamp !== revision) return
           setSessions(values)
           if (!ready) {
@@ -363,7 +363,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (id === projectId) return
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
-  function create(from?: string, edge?: Edge) {
+  function create(from?: string, edge?: Edge, agent?: AgentCli) {
     if (!terminal || !target || project?.availability !== 'available' || !restored || shellSaving ||
         sessions.length >= maxPanes || (from && !trusted)) return
     void run(async () => {
@@ -372,7 +372,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         if (!authorized) return
       }
       // Main and the daemon still revalidate the selected target and permission at launch.
-      const session = await terminal.create(target, { cols: 80, rows: 24 })
+      const session = await terminal.create(target, { cols: 80, rows: 24 }, agent && { agent })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
       const next = splitId()
@@ -492,16 +492,18 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   const openAgent = (agent: AgentCli) => {
+    if (terminal) { create(undefined, undefined, agent); return }
     if (!project || !canOpenSystemTerminal) return
     void run(async () => {
       const opened = await bridge.openProjectSystemTerminal?.(project.projectId, agent)
       announce(opened ? `Opening ${AGENT_CLI_LABELS[agent]}…` : `${AGENT_CLI_LABELS[agent]} was not opened.`)
     })
   }
-  const agentButtons = canOpenSystemTerminal && agentClis.length > 0
+  const agentButtons = (terminal ? available && !fixture : canOpenSystemTerminal) && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
-      {agentClis.map(agent => <button key={agent} className="gb-btn gb-btn-outline" disabled={busy} onClick={() => openAgent(agent)}>
-        <ArrowUpRight size={15} aria-hidden="true" /> {AGENT_CLI_LABELS[agent]}</button>)}
+      {agentClis.map(agent => <button key={agent} className={terminal && tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
+        disabled={terminal ? !canStart : busy} onClick={() => openAgent(agent)}>
+        {terminal ? <TerminalSquare size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />} {AGENT_CLI_LABELS[agent]}</button>)}
     </div> : undefined
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
@@ -625,6 +627,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               }}>
               <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
             </select>
+            {tree && agentButtons}
             <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
             </button></>}
@@ -648,9 +651,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
             <WorkspaceState kind={surfaceState.kind} title={surfaceState.title} description={surfaceState.description}
-              action={<>{!terminal && agentButtons}{stateAction(surfaceState.action, reloadProjects)}</>}
+              action={<>{agentButtons}{stateAction(surfaceState.action, reloadProjects)}</>}
               note={!terminal && canOpenSystemTerminal ? 'Files and Git stay in this workspace.' : undefined} />
-            {terminal && agentButtons}
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
@@ -735,7 +737,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal
               </button>}
             </div>
-            {tree && agentButtons}
+            {!terminal && tree && agentButtons}
             {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
               <summary>Developer tools</summary>
               <p>Opens a separate test window, not this project.</p>
