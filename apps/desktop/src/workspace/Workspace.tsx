@@ -186,7 +186,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const activity = demoProjection?.activity ?? terminalActivity
   const provenance = demoProjection?.provenance === 'synthetic-demo' ? 'Synthetic demo'
     : demoProjection?.provenance === 'fixture-structured' ? 'Structured fixture'
-    : demoProjection?.provenance === 'fixture-interactive' ? 'Interactive fixture' : focusedTerminal ? 'Human-operated PTY' : ''
+    : demoProjection?.provenance === 'fixture-interactive' ? 'Interactive fixture' : focusedTerminal ? 'terminal running' : ''
   useEffect(() => {
     const update = () => setDocumentVisible(!document.hidden)
     document.addEventListener('visibilitychange', update)
@@ -648,7 +648,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               }}>
               <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
             </select>
-            {tree && agentButtons && <details className="wt-launch-menu">
+            {tree && agentButtons && <details className="wt-launch-menu"
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+              onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
               <summary className="wt-action" aria-label="Start an agent" title="Start an agent">Agent <ChevronDown size={12} aria-hidden="true" /></summary>
               <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>{agentButtons}</div>
             </details>}

@@ -150,11 +150,10 @@ export function EmptyConversation({
   isMockMode: boolean
   onUsePrompt: (text: string) => void
 }) {
-  const prompts = [
-    'Summarize workspace status',
-    'Inspect pending tasks',
-    'Simulate an approval request',
-  ]
+  const prompts = isMockMode
+    ? ['Summarize workspace status', 'Inspect pending tasks', 'Simulate an approval request']
+    : bot.projectId ? ['Explain this project', 'Review my uncommitted changes', 'What should I test?']
+    : ['What can you help me with?', 'Help me plan a task']
   return (
     <div
       style={{
@@ -169,9 +168,9 @@ export function EmptyConversation({
       </div>
       <h2 style={{ margin: '0 0 6px', fontSize: '18px' }}>{bot.name}</h2>
       <p className="gb-muted" style={{ margin: '0 0 16px', fontSize: '13.5px' }}>
-        {bot.instructions}
+        {bot.instructions || bot.description || 'Ask anything to start.'}
       </p>
-      {isMockMode && (
+      {(
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
           {prompts.map((prompt) => (
             <button

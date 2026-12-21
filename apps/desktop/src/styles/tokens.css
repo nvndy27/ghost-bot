@@ -3911,3 +3911,8 @@ select.gb-select:not([multiple]) {
 .gb-tok-string { color: var(--gb-success); }
 .gb-tok-number { color: var(--gb-warning); }
 .gb-tok-comment { color: var(--gb-muted); font-style: italic; }
+
+/* Redesign wave 7. */
+.gb-chevron-space { display: inline-block; width: 13px; flex: none; }
+.gb-project-status button { margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--gb-accent); cursor: pointer; font-size: inherit; }
+.gb-settings-subtabs[hidden] { display: none; }

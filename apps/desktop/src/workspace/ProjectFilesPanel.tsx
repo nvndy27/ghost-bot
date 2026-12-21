@@ -138,6 +138,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
     }
   }, [editorVisible, fileKey, original, visible])
 
+  const [wrap, setWrap] = useState(false)
+  const gutter = useRef<HTMLPreElement>(null)
   function toggleDirectory(path: string) {
     const key = JSON.stringify([projectId, path])
     setExpanded(previous => {
@@ -245,9 +247,10 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
         : !canRead ? <p className="wt-project-files-note">Project file editing is unavailable in this build.</p>
         : file ? <section className="wt-file-editor" aria-label="File editor">
           <header>
-            <strong title={file}>{entryName(file)}</strong>
+            <strong title={file}>{entryName(file)}</strong>{file.includes('/') && <small className="wt-file-path">{file}</small>}
             {draft ? <small>Unsaved</small> : original && !editable ? <small>Read only</small> : null}
             <div className="wt-file-editor-actions">
+              <button className="wt-action" type="button" aria-pressed={wrap} onClick={() => setWrap(value => !value)}>Wrap</button>
               <button className="wt-icon" type="button" disabled={Boolean(draft) || saving} aria-label="Reload file" title="Reload file"
                 onClick={() => { setFileRevision(value => value + 1); setFeedback(undefined) }}><RefreshCw size={14} aria-hidden="true" /></button>
               {draft && <button className="wt-action" type="button" disabled={saving} onClick={() => setDiscardFile(fileKey)}>Discard changes</button>}
@@ -264,13 +267,16 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
           {!original ? <p className="wt-project-files-note" role="status">{currentFile?.error
             ? 'This file could not be opened. It may be unsupported, too large, or no longer available.'
             : 'Loading file…'}</p>
-            : <textarea key={fileKey} ref={editor} className="wt-file-text" aria-label="File contents" spellCheck={false} wrap="off"
+            : <div className="wt-file-body">
+            {!wrap && <pre className="wt-file-gutter" aria-hidden="true" ref={gutter}>{Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n')}</pre>}
+            <textarea key={fileKey} ref={editor} className="wt-file-text" aria-label="File contents" spellCheck={false} wrap={wrap ? 'soft' : 'off'}
+              onScroll={event => { if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop }}
               readOnly={!editable || saving} value={text} onChange={event => {
                 const value = event.currentTarget.value
                 if (value === editorText(original.content)) clearDraft()
                 else setDrafts(all => ({ ...all, [fileKey]: { original, text: value } }))
                 setFeedback(undefined)
-              }} />}
+              }} /></div>}
           {feedback?.key === fileKey && <p className="wt-file-feedback" role="status">{feedback.message}</p>}
         </section>
         : <div className="wt-center-file-empty">

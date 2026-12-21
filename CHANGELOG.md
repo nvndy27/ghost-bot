@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.14 - 2026-12-21
+
+- Settings: Usage and Permissions; editor line numbers and wrap; readable light terminal; agent menu closes properly; chat suggestions.
+
 ## 0.2.11 - 2026-12-21
 
 - Stage all, change letters, highlighted diffs, one header row with an Agent menu, project status in chat.

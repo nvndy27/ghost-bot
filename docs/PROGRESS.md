@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 7 (2026-12-21) — Tested
+
+Usage and Permissions entries in Settings with readable limits; agent menu closes by itself; editor line numbers, wrap and path; terminal contrast on light theme; empty chat suggestions; bot read access folded in the Git panel. Every screen of the installed app was captured on a real repository.
+
 ## UI redesign, wave 6 (2026-12-21) — Tested
 
 One header row with an Agent menu; A/M/D letters and Stage all (the list comes from the daemon's verified snapshot, protected files are skipped); word and syntax highlighting in diffs; the chat side panel shows the linked project's branch and changed-file count. Not done: commit graph, plan usage.

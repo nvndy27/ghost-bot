@@ -28,7 +28,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     const terminal = new Terminal({
       fontFamily: '"JetBrainsMono Nerd Font", "JetBrains Mono", monospace',
       fontWeight: '400', lineHeight: 1.15, letterSpacing: 0,
-      scrollback: 1000, allowProposedApi: false, ...optionsRef.current,
+      scrollback: 1000, allowProposedApi: false, minimumContrastRatio: 4.5, ...optionsRef.current,
     })
     terminalRef.current = terminal
     const fit = new FitAddon()

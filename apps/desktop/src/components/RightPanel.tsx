@@ -45,7 +45,7 @@ export interface RightPanelProps {
 }
 
 const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof Eye }[] = [
-  { id: 'preview', label: 'Preview', Icon: Eye },
+  { id: 'preview', label: 'Details', Icon: Eye },
   { id: 'browser', label: 'Browser', Icon: Globe },
   { id: 'context', label: 'Context', Icon: ListTodo },
 ]
@@ -161,14 +161,12 @@ export function RightPanel({
       <div className={section === 'browser' ? 'gb-context-body gb-context-body--flush' : 'gb-context-body'}>
         {section === 'preview' && (
           <div className="gb-context-section">
+            {artifacts.length > 0 && <>
             <div className="gb-section-label gb-icon-inline">
               <FileCode2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>Artifact &amp; Diff Preview</span>
             </div>
 
-            {artifacts.length === 0 ? (
-              <p className="gb-muted" style={{ margin: '2px 0', fontSize: 12 }}>No diffs or files from this chat yet.</p>
-            ) : (
               <>
                 {artifacts.length > 1 && (
                   <div className="gb-artifact-pills">
@@ -215,11 +213,11 @@ export function RightPanel({
                   </div>
                 )}
               </>
-            )}
+            </>}
 
             {bot && (
               <>
-                <hr className="gb-divider" />
+                {artifacts.length > 0 && <hr className="gb-divider" />}
                 <div className="gb-context-card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={36} />
                   <div style={{ minWidth: 0, flex: 1 }}>
@@ -251,7 +249,7 @@ export function RightPanel({
                     <p className="gb-muted" style={{ fontSize: 11.5, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
                       {bot.workspacePath === '~' ? 'No project linked' : bot.workspacePath}
                     </p>
-                    {bot.projectId && <ProjectStatus projectId={bot.projectId} />}
+                    {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal} />}
                     {bot.workspacePath === '~' && onEditBot && <button type="button" className="gb-btn-outline" style={{ width: '100%', fontSize: 12, marginBottom: 6 }} onClick={onEditBot}>Link a project</button>}
                     {onOpenTerminal && (
                       <button

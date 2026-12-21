@@ -13,6 +13,7 @@ import {
   Database,
   KeyRound,
   ShieldCheck,
+  Gauge,
   SlidersHorizontal,
   Wrench,
   X,
@@ -46,7 +47,7 @@ export type LegacySectionId =
   | 'permissions'
   | 'advanced'
 
-type MainTabId = 'general' | 'accounts' | 'data' | 'tools' | 'security' | 'system'
+type MainTabId = 'general' | 'accounts' | 'usage' | 'data' | 'tools' | 'security' | 'system'
 type DataSubTab = 'memory' | 'knowledge' | 'privacy'
 type ToolsSubTab = 'mcp' | 'routines' | 'browser' | 'terminal'
 
@@ -61,7 +62,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'accounts', label: 'Accounts', Icon: KeyRound },
   { id: 'data', label: 'Data & Context', Icon: Database },
   { id: 'tools', label: 'Tools', Icon: Wrench },
-  { id: 'security', label: 'Security', Icon: ShieldCheck },
+  { id: 'security', label: 'Permissions', Icon: ShieldCheck },
+  { id: 'usage', label: 'Usage', Icon: Gauge },
   { id: 'system', label: 'System', Icon: Cpu },
 ]
 
@@ -75,7 +77,7 @@ function resolveSectionTarget(section?: LegacySectionId): {
     case 'accounts':
       return { tab: 'accounts', accountsSub: 'connections' }
     case 'usage':
-      return { tab: 'accounts', accountsSub: 'usage' }
+      return { tab: 'usage' }
     case 'models':
       return { tab: 'accounts', accountsSub: 'models' }
     case 'memory':
@@ -357,9 +359,10 @@ export function SettingsModal({
               </div>
             )}
 
-            {activeTab === 'accounts' && (
+            {(activeTab === 'accounts' || activeTab === 'usage') && (
               <SettingsAccountsSection
-                activeSubTab={accountsSub}
+                usageOnly={activeTab === 'usage'}
+                activeSubTab={activeTab === 'usage' ? 'usage' : accountsSub}
                 onSelectSubTab={setAccountsSub}
                 providers={providers}
                 runtimeSnapshot={runtimeSnapshot}
@@ -548,9 +551,9 @@ export function SettingsModal({
               <div className="gb-settings-pane">
                 <div className="gb-settings-pane-head">
                   <div>
-                    <h2 className="gb-settings-heading">Security &amp; Workspaces</h2>
+                    <h2 className="gb-settings-heading">Permissions</h2>
                     <p className="gb-settings-subheading">
-                      Execution boundaries and trusted host directories.
+                      What new bots may do, and which folders may open a shell.
                     </p>
                   </div>
                 </div>
@@ -560,7 +563,7 @@ export function SettingsModal({
                     <div>
                       <div className="gb-row-title">Default permission mode</div>
                       <div className="gb-row-desc">
-                        Applied to new bots. Full Access stays disabled by security policy.
+                        For new bots. Full access is not available.
                       </div>
                     </div>
                     <select

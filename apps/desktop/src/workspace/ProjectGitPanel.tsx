@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
+import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { DiffText } from '../components/DiffText.tsx'
@@ -175,7 +175,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     {mode === 'changes' && branch !== undefined && <p className="wt-git-branch" title={branch ?? undefined}>
       <GitBranch size={14} aria-hidden="true" /><span>{branch ?? 'Detached HEAD'}</span>
     </p>}
-    {listing?.kind === 'status' && mode === 'changes' && writeState?.kind !== 'ready' && <>
+    {listing?.kind === 'status' && mode === 'changes' && (writeState?.kind === 'unavailable' || !bridge.inspectProjectGitWrite) && <>
       <dl className="wt-git-counts">
         <div><dt>Staged</dt><dd>{listing.staged}</dd></div>
         <div><dt>Unstaged</dt><dd>{listing.unstaged}</dd></div>
@@ -184,7 +184,6 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       {!listing.staged && !listing.unstaged && !listing.untracked && !listing.truncated && <p>Working tree is clean.</p>}
       {listing.truncated && <p>Git status is truncated.</p>}
     </>}
-    {mode === 'changes' && listing?.kind === 'status' && linkedChanges}
     {listing?.kind === 'history' && mode === 'history' && <>
       <div className="wt-git-summary">
         <strong>{listing.branch ?? 'Detached HEAD'}</strong>
@@ -193,7 +192,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             ? `${listing.comparison.ahead} ahead, ${listing.comparison.behind} behind ${listing.comparison.ref}`
             : `Up to date with ${listing.comparison.ref}`}
         </span>}
-        {!listing.comparison && listing.branch && <span>No remote branch to compare with.</span>}
+        {!listing.comparison && listing.branch && <span>Not on origin yet.</span>}
       </div>
       {listing.commits.length === 0
         ? <WorkspaceState kind="empty" compact title="No commits yet on this branch." />
@@ -202,7 +201,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             <button type="button" title={commit.subject} aria-pressed={selectedCommit === commit.id} onClick={() => {
               if (selectedCommit !== commit.id) { setDetail(undefined); setSelectedCommit(commit.id) }
             }}>
-              <GitCommitHorizontal size={15} aria-hidden="true" />
+              {commit.subject.startsWith('Merge ') ? <GitMerge size={15} aria-hidden="true" /> : <GitCommitHorizontal size={15} aria-hidden="true" />}
               <span className="wt-git-commit-copy"><strong>{commit.subject || '(No subject)'}</strong>
                 <small>{commit.author} {labelForTime(commit.date)}</small></span>
               <code title={commit.id}>{commit.id.slice(0, 7)}</code>
@@ -282,5 +281,6 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         <ArrowUpRight size={14} aria-hidden="true" /> System Terminal
       </button>}
     </div>}
+    {mode === 'changes' && listing?.kind === 'status' && linkedChanges && <details className="wt-git-bot-access"><summary>Bot read access</summary>{linkedChanges}</details>}
   </section>
 }
