@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, Settings, ArrowLeft } from 'lucide-react'
+import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
-import { PixelGhost, Workspace } from './Workspace.tsx'
+import { Workspace } from './Workspace.tsx'
 import './workspace.css'
 
 type Mode = 'chat' | 'terminal'
@@ -93,71 +93,36 @@ export function DesktopShell() {
   )
 
   return <div className="wt-desktop" data-workspace-mode={mode}>
-    <nav className="wt-nav-rail" aria-label="Global navigation">
-      <div className="wt-nav-rail-top">
-        <button
-          type="button"
-          className="wt-nav-btn"
-          aria-label="Ghost Chat"
-          title="Ghost Chat"
-          aria-pressed={mode === 'chat'}
-          onClick={() => choose('chat')}
-        >
-          <img src={logo} width="24" height="24" alt="" />
+    <header className="wt-top">
+      <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
+      <nav className="wt-mode" aria-label="Global navigation">
+        <button type="button" aria-label="Ghost Chat" title="Ghost Chat" aria-pressed={mode === 'chat'}
+          onClick={() => choose('chat')}><MessageCircle size={15} aria-hidden="true" />Chat</button>
+        <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
+          title={backgroundTerminals.length > 0 ? `Ghost Terminal (${backgroundTerminals.length} running)` : 'Ghost Terminal'}>
+          <SquareTerminal size={15} aria-hidden="true" />Terminal
+          {backgroundTerminals.length > 0 && <span className="wt-nav-dot" aria-hidden="true" />}
         </button>
-        <button
-          type="button"
-          className="wt-nav-btn wt-nav-btn--terminal"
-          aria-label="Ghost Terminal"
-          title={
-            backgroundTerminals.length > 0
-              ? `Ghost Terminal (${backgroundTerminals.length} running)`
-              : 'Ghost Terminal'
-          }
-          aria-pressed={mode === 'terminal'}
-          onClick={() => choose('terminal')}
-        >
-          <PixelGhost />
-          {backgroundTerminals.length > 0 && (
-            <span className="wt-nav-dot" aria-hidden="true" />
-          )}
-        </button>
+      </nav>
+      {mode === 'terminal' && <>
+        <button className="wt-icon wt-projects-toggle"
+          aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
+          aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
+          onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
+        {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
+          aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
+          <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
+        {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
+      </>}
+      <div className="wt-top-end">
+        {windowControls}
       </div>
-      <div className="wt-nav-rail-bottom">
-        <button
-          type="button"
-          className="wt-nav-btn"
-          aria-label="Settings"
-          title="Settings"
-          onClick={() => setSettings({ section: 'appearance', nonce: Date.now() })}
-        >
-          <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
-    </nav>
+    </header>
     <div className="wt-stage">
-      {mode === 'terminal' ? (
-        <header className="wt-top">
-          <button className="wt-icon wt-projects-toggle"
-            aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
-            aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
-            onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
-          {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
-            aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
-            <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
-          {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
-          {windowControls}
-        </header>
-      ) : (
-        <div className="wt-chat-window-bar">
-          {windowControls}
-        </div>
-      )}
       <div className="wt-chat" hidden={mode !== 'chat'}>
         <App
           chatVisible={mode === 'chat'}
           settingsRequest={settingsRequest}
-          inDesktopShell={true}
           backgroundTerminals={backgroundTerminals}
           onOpenTerminal={openTerminalFromChat}
           restoreRequest={restoreRequest}
