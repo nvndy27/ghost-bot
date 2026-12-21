@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw, X } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
@@ -16,6 +17,10 @@ type Props = {
   openSystemTerminal?: () => void
   busy?: boolean
   onChangedPaths?: (paths: string[]) => void
+  /** Where to show a file diff; inside the panel when absent. */
+  diffHost?: HTMLElement | null
+  /** The open diff closes when this changes. */
+  diffKey?: string
 }
 
 function labelForTime(raw: string) {
@@ -23,7 +28,7 @@ function labelForTime(raw: string) {
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
 }
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths, diffHost, diffKey }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -40,6 +45,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
   const branch = listing?.kind === 'status' ? listing.branch : writeState?.kind === 'ready' ? writeState.branch : undefined
   const listingReady = Boolean(listing)
+  useEffect(() => { setDiffTarget(undefined) }, [diffKey])
   useEffect(() => {
     if (writeState?.kind === 'ready') onChangedPaths?.(writeState.files.map(file => file.path))
   }, [writeState, onChangedPaths])
@@ -118,6 +124,19 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     if (next === mode) return
     setListing(undefined); setSelectedCommit(undefined); setDetail(undefined); setDiffTarget(undefined); setMode(next)
   }
+  const diffView = diffTarget && <section className="wt-git-detail" aria-label="File diff">
+          <header><h3>{diffTarget.path} <small>{diffTarget.staged ? 'staged' : 'not staged'}</small></h3>
+            <button type="button" className="wt-icon" aria-label="Close diff" title="Close diff" onClick={() => setDiffTarget(undefined)}><X size={14} aria-hidden="true" /></button></header>
+          {!fileDiff && <p role="status">Loading changes…</p>}
+          {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
+          {fileDiff?.kind === 'diff' && <>
+            {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
+            <pre className="gb-git-diff" data-testid="project-git-diff">{fileDiff.text ? fileDiff.text.split('\n').map((line, i) => (
+              <span key={i} className={line.startsWith('+') && !line.startsWith('+++') ? 'gb-git-add'
+                : line.startsWith('-') && !line.startsWith('---') ? 'gb-git-delete' : undefined}>{line}{'\n'}</span>
+            )) : 'No differences.'}</pre>
+          </>}
+        </section>
   return <section className="wt-git-panel" aria-label="Worktree Git">
     <div className="wt-git-toolbar">
       <div className="wt-git-modes" aria-label="Git views">
@@ -231,18 +250,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             </ul> : <p className="wt-git-quiet">{action === 'stage' ? 'No files to stage.' : 'Stage files to include them in a commit.'}</p>}
           </section>
         ))}
-        {diffTarget && <section className="wt-git-detail" aria-label="File diff">
-          <h3>{diffTarget.path} <small>{diffTarget.staged ? 'staged' : 'not staged'}</small></h3>
-          {!fileDiff && <p role="status">Loading changes…</p>}
-          {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
-          {fileDiff?.kind === 'diff' && <>
-            {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
-            <pre className="gb-git-diff" data-testid="project-git-diff">{fileDiff.text ? fileDiff.text.split('\n').map((line, i) => (
-              <span key={i} className={line.startsWith('+') && !line.startsWith('+++') ? 'gb-git-add'
-                : line.startsWith('-') && !line.startsWith('---') ? 'gb-git-delete' : undefined}>{line}{'\n'}</span>
-            )) : 'No differences.'}</pre>
-          </>}
-        </section>}
+        {diffView && (diffHost ? createPortal(diffView, diffHost) : diffView)}
       </>}
       {resultNote && <p role="status">{resultNote}</p>}
       {pending && <p role="status">Waiting for Git action…</p>}

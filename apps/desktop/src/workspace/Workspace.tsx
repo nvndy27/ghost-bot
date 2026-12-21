@@ -465,6 +465,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const branch = projectInventory?.kind === 'git'
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
+  const [diffHost, setDiffHost] = useState<HTMLDivElement | null>(null)
   // Files with uncommitted changes, as last reported by the Git panel.
   const [changed, setChanged] = useState<{ projectId?: string; paths: ReadonlySet<string> }>({ paths: new Set() })
   const recordChanged = useCallback((paths: string[]) => setChanged({ projectId: project?.projectId, paths: new Set(paths) }), [project?.projectId])
@@ -599,9 +600,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       <header className="wt-project-bar wt-workbar">
         <div className="wt-project-heading" title={project ? project.path : undefined}>
           <h1>{project?.name ?? 'Local workspace'}</h1>
-          {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
-            <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
-          </span>}
         </div>
         <div className="wt-workspaces" aria-label="Workspaces">
           {project && [{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
@@ -657,6 +655,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 ? <FileText size={15} aria-hidden="true" /> : <Globe size={15} aria-hidden="true" />} {item}
             </button>)}
           </nav>
+          <div className="wt-diff-host" ref={setDiffHost} />
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={centerTab !== 'Terminal'}>
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
@@ -717,9 +716,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           }} />}
         <aside className="wt-inspector" id="wt-inspector" style={{ width: inspectorWidth }} hidden={!inspectorOpen} aria-label="Worktree inspector">
           <header className="wt-inspector-bar"><strong>Worktree</strong>
-            {project && <button className="wt-trust" onClick={openProjectSettings} title="Manage manual terminal trust">
-              <ShieldCheck size={14} aria-hidden="true" /> {project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}
-            </button>}
           </header>
           <nav className="wt-tab-list wt-inspector-tabs" role="tablist" aria-label="Worktree tools"
             onKeyDown={event => moveTab(event, inspectorTabs, inspectorTab, 'wt-inspector-tab-', setInspectorTab)}>
@@ -754,7 +750,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy}
-              onChangedPaths={recordChanged} />
+              onChangedPaths={recordChanged}
+              diffHost={centerTab === 'Browser' ? null : diffHost} diffKey={centerTab} />
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
                   : project?.availability === 'denied' ? 'Permission denied'
@@ -784,6 +781,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <button type="button" className="wt-icon" aria-label="Dismiss workspace notice" title="Dismiss workspace notice"
           onClick={() => { setMessage(''); setTransient(undefined) }}><X size={13} aria-hidden="true" /></button>
       </div>}
+      {project && <footer className="wt-statusbar">
+        {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
+          <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
+        </span>}
+        <button className="wt-trust" onClick={openProjectSettings} title="Manage manual terminal trust">
+          <ShieldCheck size={12} aria-hidden="true" /> {project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}
+        </button>
+        {sessions.length > 0 && <span className="wt-statusbar-end">{sessions.length} {sessions.length === 1 ? 'terminal' : 'terminals'}</span>}
+      </footer>}
     </main>
   </div>
 }

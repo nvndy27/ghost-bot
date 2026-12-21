@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 3: centre diff and status bar (2026-12-21) — Tested
+
+A file diff opens over the centre area (closes with its button or by changing centre tab; stays in the Git panel while the Browser tab is selected). A status bar holds the branch, shell trust and running terminal count. Settings and dialogs are unchanged; Usage, discard and per-hunk staging are not implemented.
+
 ## UI redesign, wave 2: sidebars and Git panel (2026-12-21) — Tested
 
 Chat rows show the last message and its time; the All/Bots/Groups filter is gone and personal teams are headed "Groups". The project tree marks files with uncommitted changes (from the Git panel, so only after it has loaded). The Git panel puts the commit box first and uses icon stage buttons; the inspector tab is "Git" and no longer repeats headings. Not in the app: discard changes, per-hunk staging, M/U letters.
