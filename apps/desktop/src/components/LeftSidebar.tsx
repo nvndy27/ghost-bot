@@ -259,7 +259,7 @@ export function LeftSidebar({
               <span className="gb-bot-name">{bot.name}</span>
               {last && <time className="gb-bot-time" dateTime={last.at}>{shortTime(last.at)}</time>}
             </span>
-            <span className="gb-bot-status">{last?.text ?? providerHint}</span>
+            <span className="gb-bot-status">{last?.text ?? (bot.description || providerHint)}</span>
           </span>}
           {isPinned && (
             <Pin
@@ -653,9 +653,7 @@ export function LeftSidebar({
 
           {(q || !collapsedSections.projects) && (
             projects.length === 0 ? (
-              <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>
-                {onAddProject ? 'No projects added yet' : 'No projects connected'}
-              </div>
+              onAddProject ? null : <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>No projects connected</div>
             ) : (
               <div className="gb-project-list">
                 {projects.map((proj) => {
@@ -942,9 +940,7 @@ export function LeftSidebar({
                   {teamsError}
                 </div>
               ) : personalTeams.length === 0 ? (
-                <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>
-                  {q ? 'No matching personal teams' : 'No personal teams yet'}
-                </div>
+                q ? <div className="gb-muted" style={{ fontSize: 12, padding: '4px 6px' }}>No matching groups</div> : null
               ) : (
                 <div className="gb-bot-list">
                   {personalTeams.map((team, idx) => renderTeamRow(team, idx, personalTeams, false))}

@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 4 and terminal start fix (2026-12-21) — Tested
+
+Diff has its own centre tab, line numbers, previous/next, wrap and stage file; Git panel is flat; empty sidebar lines are gone; the chat Details panel opens by default. Fixed: opening a terminal was refused with "inspection is busy" while the tree or Git panel was loading (reproduced 2/2 on a real repository, 2/2 pass after). Independent score of the installed app: 6.3/10.
+
 ## UI redesign, wave 3: centre diff and status bar (2026-12-21) — Tested
 
 A file diff opens over the centre area (closes with its button or by changing centre tab; stays in the Git panel while the Browser tab is selected). A status bar holds the branch, shell trust and running terminal count. Settings and dialogs are unchanged; Usage, discard and per-hunk staging are not implemented.

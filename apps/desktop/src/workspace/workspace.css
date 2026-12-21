@@ -28,7 +28,7 @@
 .wt-window { flex: none; gap: 2px; app-region: no-drag; }
 .wt-icon { width: 29px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; flex: none; }
 .wt-close-window:hover:not(:disabled) { background: var(--gb-danger) !important; color: var(--gb-on-accent); }
-.wt-workspace { min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); background: var(--gb-canvas); }
+.wt-workspace { min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--gb-canvas); }
 .wt-sidebar {
   display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 7px 8px 0;
   border-right: 1px solid var(--gb-border); background: var(--gb-sidebar);
@@ -483,3 +483,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-statusbar span, .wt-statusbar button { display: inline-flex; align-items: center; gap: 5px; }
 .wt-workspace .wt-statusbar button { padding: 1px 4px; border: 0; background: none; color: inherit; font-size: inherit; }
 .wt-statusbar-end { margin-left: auto; }
+
+/* Redesign wave 4: diff tab and tools, flat Git panel. */
+.wt-diff-tab { display: flex; align-items: center; gap: 6px; height: 29px; padding: 0 9px; border-bottom: 2px solid var(--gb-accent); white-space: nowrap; }
+.wt-diff-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.wt-diff-tools .wt-action { margin: 0; min-height: 24px; font-size: var(--gb-text-xs); }
+.wt-diff-tools .wt-action[aria-pressed="true"] { background: var(--gb-surface-active); }
+.wt-git-files-group, .wt-git-commit-form, .wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
+.wt-inspector-body .wt-git-commit-form, .wt-inspector-body .wt-git-files-group { padding-inline: 0; }
+.wt-git-modes button { border-color: transparent; }

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw, X } from 'lucide-react'
+import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
+import { DiffText } from '../components/DiffText.tsx'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
 import '../components/workspace/workspace-git.css'
@@ -21,6 +22,7 @@ type Props = {
   diffHost?: HTMLElement | null
   /** The open diff closes when this changes. */
   diffKey?: string
+  onDiffChange?: (name: string | undefined) => void
 }
 
 function labelForTime(raw: string) {
@@ -28,7 +30,7 @@ function labelForTime(raw: string) {
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
 }
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths, diffHost, diffKey }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths, diffHost, diffKey, onDiffChange }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -45,6 +47,12 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
   const branch = listing?.kind === 'status' ? listing.branch : writeState?.kind === 'ready' ? writeState.branch : undefined
   const listingReady = Boolean(listing)
+  const [wrap, setWrap] = useState(true)
+  const diffName = diffTarget?.path.slice(diffTarget.path.lastIndexOf('/') + 1)
+  useEffect(() => {
+    onDiffChange?.(diffName)
+    return () => onDiffChange?.(undefined)
+  }, [diffName, onDiffChange])
   useEffect(() => { setDiffTarget(undefined) }, [diffKey])
   useEffect(() => {
     if (writeState?.kind === 'ready') onChangedPaths?.(writeState.files.map(file => file.path))
@@ -124,17 +132,28 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     if (next === mode) return
     setListing(undefined); setSelectedCommit(undefined); setDetail(undefined); setDiffTarget(undefined); setMode(next)
   }
+  const diffList = diffTarget ? (diffTarget.staged ? staged : unstaged) : []
+  const stepDiff = (step: number) => {
+    const at = diffList.findIndex(file => file.path === diffTarget?.path)
+    const next = diffList[(at + step + diffList.length) % diffList.length]
+    if (next && diffTarget) { setFileDiff(undefined); setDiffTarget({ path: next.path, staged: diffTarget.staged }) }
+  }
   const diffView = diffTarget && <section className="wt-git-detail" aria-label="File diff">
           <header><h3>{diffTarget.path} <small>{diffTarget.staged ? 'staged' : 'not staged'}</small></h3>
-            <button type="button" className="wt-icon" aria-label="Close diff" title="Close diff" onClick={() => setDiffTarget(undefined)}><X size={14} aria-hidden="true" /></button></header>
+            <span className="wt-diff-tools">
+              <button type="button" className="wt-icon" aria-label="Previous changed file" title="Previous changed file" disabled={diffList.length < 2} onClick={() => stepDiff(-1)}><ChevronUp size={14} aria-hidden="true" /></button>
+              <button type="button" className="wt-icon" aria-label="Next changed file" title="Next changed file" disabled={diffList.length < 2} onClick={() => stepDiff(1)}><ChevronDown size={14} aria-hidden="true" /></button>
+              <button type="button" className="wt-action" aria-pressed={wrap} onClick={() => setWrap(value => !value)}>Wrap</button>
+              {writeState?.kind === 'ready' && writeState.branch && <button type="button" className="wt-action" disabled={pending || busy}
+                onClick={() => void mutate({ kind: diffTarget.staged ? 'unstage' : 'stage', path: diffTarget.path, revision: writeState.revision })}>
+                {diffTarget.staged ? 'Unstage file' : 'Stage file'}</button>}
+              <button type="button" className="wt-icon" aria-label="Close diff" title="Close diff" onClick={() => setDiffTarget(undefined)}><X size={14} aria-hidden="true" /></button>
+            </span></header>
           {!fileDiff && <p role="status">Loading changes…</p>}
           {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
           {fileDiff?.kind === 'diff' && <>
             {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
-            <pre className="gb-git-diff" data-testid="project-git-diff">{fileDiff.text ? fileDiff.text.split('\n').map((line, i) => (
-              <span key={i} className={line.startsWith('+') && !line.startsWith('+++') ? 'gb-git-add'
-                : line.startsWith('-') && !line.startsWith('---') ? 'gb-git-delete' : undefined}>{line}{'\n'}</span>
-            )) : 'No differences.'}</pre>
+            <DiffText numbered testId="project-git-diff" className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
           </>}
         </section>
   return <section className="wt-git-panel" aria-label="Worktree Git">
@@ -172,7 +191,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         {listing.comparison && <span title="The comparison uses only locally cached refs; this view does not fetch.">
           ↑ {listing.comparison.ahead} ahead · ↓ {listing.comparison.behind} behind · cached {listing.comparison.ref}
         </span>}
-        {!listing.comparison && listing.branch && <span>No matching cached origin branch.</span>}
+        {!listing.comparison && listing.branch && <span>No remote branch to compare with.</span>}
       </div>
       {listing.commits.length === 0
         ? <WorkspaceState kind="empty" compact title="No commits yet on this branch." />

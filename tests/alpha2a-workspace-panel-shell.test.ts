@@ -35,7 +35,7 @@ test('Alpha.2A workspace tab definitions and keyboard navigation contract', () =
 test('Alpha.2A preserves UiPreferences compatibility and 12 avatar presets', () => {
   assert.equal(avatarPresets.length, 12)
   assert.equal(DEFAULT_PREFERENCES.rightWidth, 340)
-  assert.equal(DEFAULT_PREFERENCES.rightCollapsed, true)
+  assert.equal(DEFAULT_PREFERENCES.rightCollapsed, false)
 
   const parsed = UiPreferencesSchema.parse({
     theme: 'system',
