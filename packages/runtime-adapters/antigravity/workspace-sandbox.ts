@@ -82,7 +82,7 @@ export async function prepareWorkspaceMount(identity: WorkspaceIdentity): Promis
         if (info.dev !== identity.dev || info.uid !== process.getuid?.() ||
             (info.mode & 0o022) !== 0 ||
             (!info.isDirectory() && (!info.isFile() || info.nlink !== 1))) {
-          throw new Error('Workspace contains another mount, shared-writable, special, hard-linked or foreign-owned entries.')
+          throw new Error(`Antigravity cannot edit files in this project: "${rel}" is hard-linked, shared-writable, special, on another mount or owned by someone else. Choose Read only, or remove that entry.`)
         }
         if (info.isDirectory()) work.push(next)
       }

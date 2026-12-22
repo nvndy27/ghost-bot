@@ -151,8 +151,6 @@ export function SettingsAccountsSection({
 }: SettingsAccountsSectionProps) {
   const [openClawStatus, setOpenClawStatus] = useState<OpenClawStatusDto | null>(null)
   const [ollamaStatus, setOllamaStatus] = useState<OllamaStatusDto | null>(null)
-  const [claudeStatus, setClaudeStatus] = useState<ClaudeStatusDto | null>(null)
-  const [geminiStatus, setGeminiStatus] = useState<GeminiStatusDto | null>(null)
   const [lmStudioStatus, setLmStudioStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
   const [llamaCppStatus, setLlamaCppStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
   const [openRouterStatus, setOpenRouterStatus] = useState<OpenRouterStatusDto | null>(null)
@@ -166,10 +164,6 @@ export function SettingsAccountsSection({
   const [antigravityNote, setAntigravityNote] = useState('')
   const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminalReview)
 
-  const [claudeKeyInput, setClaudeKeyInput] = useState('')
-  const [claudeBusy, setClaudeBusy] = useState(false)
-  const [geminiKeyInput, setGeminiKeyInput] = useState('')
-  const [geminiBusy, setGeminiBusy] = useState(false)
   const [openRouterKeyInput, setOpenRouterKeyInput] = useState('')
   const [openRouterBusy, setOpenRouterBusy] = useState(false)
   const [lmStudioUrlInput, setLmStudioUrlInput] = useState('http://127.0.0.1:1234/v1')
@@ -177,8 +171,6 @@ export function SettingsAccountsSection({
 
   useEffect(() => {
     return () => {
-      setClaudeKeyInput('')
-      setGeminiKeyInput('')
       setOpenRouterKeyInput('')
     }
   }, [])
@@ -190,8 +182,6 @@ export function SettingsAccountsSection({
     bridge.getOllamaStatus?.().then(setOllamaStatus).catch(() => {})
     bridge.getAntigravityStatus?.().then(setAntigravityStatus).catch(() => {})
     bridge.getClaudePlanStatus?.().then(setClaudePlanStatus).catch(() => {})
-    bridge.getClaudeStatus?.().then(setClaudeStatus).catch(() => {})
-    bridge.getGeminiStatus?.().then(setGeminiStatus).catch(() => {})
     bridge.getLmStudioStatus?.().then((next) => {
       setLmStudioStatus(next)
       setLmStudioUrlInput(next.baseUrl)
@@ -217,58 +207,6 @@ export function SettingsAccountsSection({
   }
 
   const apiKeyProviders: ApiKeyProviderItem[] = [
-    {
-      id: 'claude',
-      title: 'Anthropic Claude API',
-      subtitle: 'Claude models via API key (not Pro/Max)',
-      note: 'API-key billed only. For Claude Pro or Max, see Claude subscription above.',
-      placeholder: 'Anthropic API key (sk-ant-...)',
-      authorizeLabel: 'Authorize API-billed chat',
-      revokeLabel: 'Revoke API opt-in',
-      status: claudeStatus,
-      value: claudeKeyInput,
-      busy: claudeBusy,
-      setValue: setClaudeKeyInput,
-      setBusy: setClaudeBusy,
-      saveCredential: async (apiKey) => {
-        if (!window.ghostBot?.setClaudeCredential) return
-        setClaudeStatus(await window.ghostBot.setClaudeCredential({ apiKey, accountRef: 'default' }))
-      },
-      deleteCredential: async () => {
-        if (!window.ghostBot?.deleteClaudeCredential) return
-        setClaudeStatus(await window.ghostBot.deleteClaudeCredential())
-      },
-      toggleAuthorization: async (authorized) => {
-        if (!window.ghostBot?.setClaudeExecutionAuthorized) return
-        setClaudeStatus(await window.ghostBot.setClaudeExecutionAuthorized({ authorized }))
-      },
-    },
-    {
-      id: 'gemini',
-      title: 'Google Gemini API',
-      subtitle: 'Gemini models via API key (not AI Pro/Ultra)',
-      note: 'API-key billed only. For Google AI Pro or Ultra, use Google AI subscription above.',
-      placeholder: 'Gemini API key (AIza...)',
-      authorizeLabel: 'Authorize Gemini API',
-      revokeLabel: 'Revoke API opt-in',
-      status: geminiStatus,
-      value: geminiKeyInput,
-      busy: geminiBusy,
-      setValue: setGeminiKeyInput,
-      setBusy: setGeminiBusy,
-      saveCredential: async (apiKey) => {
-        if (!window.ghostBot?.setGeminiCredential) return
-        setGeminiStatus(await window.ghostBot.setGeminiCredential({ apiKey, accountRef: 'default' }))
-      },
-      deleteCredential: async () => {
-        if (!window.ghostBot?.deleteGeminiCredential) return
-        setGeminiStatus(await window.ghostBot.deleteGeminiCredential())
-      },
-      toggleAuthorization: async (authorized) => {
-        if (!window.ghostBot?.setGeminiExecutionAuthorized) return
-        setGeminiStatus(await window.ghostBot.setGeminiExecutionAuthorized({ authorized }))
-      },
-    },
     {
       id: 'openrouter',
       title: 'OpenRouter API',

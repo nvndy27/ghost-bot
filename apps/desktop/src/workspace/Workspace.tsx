@@ -556,7 +556,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
       {agentClis.map(agent => <button key={agent} className={tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
         disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
-        <TerminalSquare size={15} aria-hidden="true" /> {AGENT_CLI_LABELS[agent]}</button>)}
+        <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
     </div> : undefined
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
@@ -572,7 +572,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Register a folder</button>
-      case 'start-shell': return <button className="gb-btn gb-btn-primary" disabled={!canStart} onClick={() => create()}>Start embedded shell</button>
+      case 'start-shell': return <button className="gb-btn gb-btn-primary" disabled={!canStart} onClick={() => create()}>{agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -633,7 +633,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             <button className="wt-action" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={15} aria-hidden="true" />
             </button>
-            {tree && !fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
+            {!fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
               aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
               <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
         </div>

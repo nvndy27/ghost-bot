@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-22 — 0.2.28 Antigravity switch and provider list
+
+The sandbox check is unchanged; only the carried-over permission and its message changed. Claude API and Gemini API are hidden, their adapters remain.
+
 ## 2026-12-22 — 0.2.27 terminal frame
 
 xterm 6 paints a black layer under the padding added in 0.2.26; it is now transparent and the frame takes the terminal theme colour. Project pictures are queued.

@@ -303,8 +303,6 @@ export function listProviderNotifications(
   const ids = [
     'codex',
     'claude-plan',
-    'claude-api',
-    'gemini-api',
     'antigravity-acp',
     'ollama',
     'openclaw',

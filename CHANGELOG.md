@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.28
+
+- The Claude, Codex and Antigravity buttons stay in the title bar when no terminal is open, and the empty view offers the four ways to start on one line.
+- Switching a bot to Antigravity starts at Read only, so a project with hard-linked or shared files no longer blocks the switch. Choosing Accept edits there names the file that prevents it.
+- Claude API and Gemini API are gone from the provider lists and Accounts; bots that already use them keep them.
+
 ## 0.2.27
 
 - A new or empty workspace opens your shell by itself once the shell is allowed.
