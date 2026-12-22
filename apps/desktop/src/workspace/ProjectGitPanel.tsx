@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight, FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
+import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { DiffText } from '../components/DiffText.tsx'
@@ -15,7 +15,6 @@ type Props = {
   projectId: string
   worktreeId: string
   linkedChanges?: ReactNode
-  openSystemTerminal?: () => void
   busy?: boolean
   onChangedPaths?: (paths: string[]) => void
   /** Where to show a file diff; inside the panel when absent. */
@@ -32,7 +31,7 @@ function labelForTime(raw: string) {
 
 const lastWriteState = new Map<string, GitWriteState>()
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths, diffHost, diffKey, onDiffChange }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, diffHost, diffKey, onDiffChange }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -280,9 +279,6 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       </>}
       {resultNote && <p role="status">{resultNote}</p>}
       {pending && <p role="status">Waiting for Git action…</p>}
-      {openSystemTerminal && <button className="wt-action wt-git-terminal-link" type="button" disabled={busy || pending} onClick={openSystemTerminal}>
-        <ArrowUpRight size={14} aria-hidden="true" /> System Terminal
-      </button>}
     </div>}
     {mode === 'changes' && listing?.kind === 'status' && linkedChanges && <details className="wt-git-bot-access"><summary>Bot read access</summary>{linkedChanges}</details>}
   </section>

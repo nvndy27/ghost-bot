@@ -529,7 +529,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
         truncated: result.truncated }
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   private async readProjectText(row: Row, relativePath: string, signal: AbortSignal) {
@@ -545,7 +545,7 @@ export class ProjectRegistry {
     return this.bounded(async signal => {
       const row = await this.knownSystemDirectory(projectId, signal)
       return this.readProjectText(row, relativePath, signal)
-    }, caller)
+    }, caller, 5000, SHELL_SLOTS)
   }
 
   prepareFileSave(input: {
