@@ -39,8 +39,9 @@ export function AssistantMessage({ text }: { text: string }) {
 }
 
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  return (
-    <div className="gb-card" role="region" aria-label="Tool activity">
+  const running = [...tools].reverse().find(step => step.status !== 'done' && step.status !== 'failed')
+  const failed = tools.filter(step => step.status === 'failed').length
+  const list = (
       <div className="gb-tool-list">
         {tools.map((step) => (
           <div key={step.id} className="gb-tool-row">
@@ -63,6 +64,17 @@ export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
           </div>
         ))}
       </div>
+  )
+  // A long run of calls is one line until opened.
+  return (
+    <div className="gb-card" role="region" aria-label="Tool activity">
+      {tools.length <= 2 ? list : <details className="gb-tool-fold">
+        <summary>
+          {running ? <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" /> : <Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" />}
+          <span>{running ? `${running.label} · ${tools.length} steps` : `Ran ${tools.length} steps`}{failed ? ` · ${failed} failed` : ''}</span>
+        </summary>
+        {list}
+      </details>}
     </div>
   )
 }

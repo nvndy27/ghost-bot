@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.42: quieter tool calls
+
+Tool calls and Bot activity are folded.
+
 ## 0.2.41: Antigravity turns queue
 
 A second turn waits instead of failing.
