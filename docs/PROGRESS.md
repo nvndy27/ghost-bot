@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 11 (2026-12-22) — Tested on the installed app
+
+Commit box docked at the bottom of the Git panel with a divider, open file in Changes keeps full text colour with an accent bar, editor path prefix, Chat divider reads Today, bot card button labelled Configure. The installed 0.2.19 scored 9.4/10 on every screen. Known gaps: no Restart for an exited agent pane (the Agent menu relaunches it), thin Markdown colours, Settings and narrow screens not re-shot after the select change.
+
 ## UI redesign, wave 10 (2026-12-22) — Tested on the installed app
 
 The Terminal editor shows syntax and Markdown colours with an aligned gutter and a path line; selects use one thin chevron; the open file in Changes is highlighted, not underlined; project names in the Chat sidebar have a tooltip. The installed 0.2.17 scored 9.2/10 on every screen; the target is 9.5. Known gaps: no Restart for an exited agent pane, the Git panel is empty under few changes, repeated time stamps in Chat.

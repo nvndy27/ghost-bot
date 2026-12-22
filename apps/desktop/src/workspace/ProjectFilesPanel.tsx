@@ -249,7 +249,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
         : !canRead ? <p className="wt-project-files-note">Project file editing is unavailable in this build.</p>
         : file ? <section className="wt-file-editor" aria-label="File editor">
           <header>
-            <strong title={file}>{entryName(file)}</strong><small className="wt-file-path">{file.includes('/') ? file : 'project root'}</small>
+            {file.includes('/') && <small className="wt-file-path">{file.slice(0, file.lastIndexOf('/') + 1)}</small>}<strong title={file}>{entryName(file)}</strong>
             {draft ? <small>Unsaved</small> : original && !editable ? <small>Read only</small> : null}
             <div className="wt-file-editor-actions">
               <button className="wt-action" type="button" aria-pressed={wrap} onClick={() => setWrap(value => !value)}>Wrap</button>

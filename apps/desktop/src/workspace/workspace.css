@@ -420,7 +420,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-git-action-files li > svg { color: var(--gb-muted); }
 .wt-git-file-name, .wt-panel .wt-git-file-name { display: grid; min-width: 0; gap: 1px; flex: 1; padding: 0; margin: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.wt-git-file-name:hover strong { color: var(--gb-accent); }
 .wt-git-action-files li:has([aria-pressed="true"]) { background: var(--gb-surface-hover); border-radius: 6px; }
 .wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-file-name strong { font-size: 11px; font-weight: 600; }
@@ -539,3 +538,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-file-stack .wt-file-text { position: relative; background: transparent !important; color: transparent !important; caret-color: var(--gb-text); }
 .wt-file-highlight, .wt-file-editor .wt-file-stack .wt-file-text { padding: 12px 14px; font: 12px/1.5 ui-monospace, monospace; box-sizing: border-box; }
 .wt-file-body .wt-file-gutter { padding-bottom: 12px; }
+/* Commit box sits at the bottom of the Git panel, so a short change list does not leave it hanging in empty space. */
+.wt-inspector-body > .wt-git-panel { display: flex; flex-direction: column; min-height: 100%; }
+.wt-git-write { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
+.wt-git-write .wt-git-commit-form { order: 9; margin-top: auto; }
+.wt-git-write .wt-git-commit-form { border-top: 1px solid var(--gb-border); padding-top: 10px; }
+.wt-git-action-files li:has([aria-pressed="true"]) { box-shadow: inset 2px 0 0 var(--gb-accent); }
+.wt-git-action-files li:has([aria-pressed="true"]) :is(strong, small) { color: var(--gb-text); }

@@ -211,7 +211,7 @@ export function MessageList({
         <EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />
       ) : (
         <div className="gb-messages-inner">
-          <div className="gb-timestamp">{messages[0]?.timestamp ?? 'Today'}</div>
+          <div className="gb-timestamp">Today</div>
           {messages.map((msg) => {
             if (msg.role === 'user') {
               return <UserMessage key={msg.id} text={msg.text} />
