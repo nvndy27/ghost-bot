@@ -39,7 +39,7 @@ export function AssistantMessage({ text }: { text: string }) {
 }
 
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const running = tools.findLast(step => step.status !== 'done' && step.status !== 'failed')
+  const running = [...tools].reverse().find(step => step.status !== 'done' && step.status !== 'failed')
   const failed = tools.filter(step => step.status === 'failed').length
   const list = (
       <div className="gb-tool-list">
