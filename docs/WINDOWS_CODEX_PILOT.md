@@ -1,13 +1,13 @@
 # Windows Codex pilot runbook (#122)
 
-Goal: one real, ChatGPT-backed Codex chat on Windows x64, qualified separately from the offline preview. Nothing here is enabled yet.
+Goal: one real, ChatGPT-backed Codex chat on Windows x64, qualified separately from the rest of the [Windows app](WINDOWS.md). Nothing here is enabled yet.
 
 ## Status
 
 | Gate | State | Evidence |
 |---|---|---|
 | Official Codex 0.172.0 executable verified, isolated profile, signed-out account discovery | Implemented, **needs the hosted Windows run** | `tests/windows-codex-auth.test.ts` (offline, passes), `.github/workflows/windows-codex-auth.yml` |
-| Provider, shell, project, Git, MCP, Computer Use routes closed on Windows | Guarded | `tests/windows-gates-closed.test.ts` (source-level guard only) |
+| Codex permission modes closed on Windows | Guarded | `tests/windows-limits.test.ts` |
 | Native Settings sign-in action | **Built in open PR #124, not merged** (conflicts with `main` in `docs/PROGRESS.md`) | hosted Windows CI passed signed-out and cancellation only |
 | Tool-free text envelope check | **Built in open PR #125, not merged** | hosted Windows CI passed |
 | Installable one-message Codex review | **Built in open PR #126, not merged** (conflicts in 5 files) | hosted install/start CI passed; no live account |
@@ -22,7 +22,7 @@ Goal: one real, ChatGPT-backed Codex chat on Windows x64, qualified separately f
 4. One short approved response; cancel a second one; restart mid-run; confirm there is no fallback to an API key at any step.
 5. Independent review of the exact installer before any wider use.
 
-Note: `tests/windows-gates-closed.test.ts` guards the current closed gates. If #124 to #126 intentionally change a gate, update that test in the same PR and say why.
+Note: `tests/windows-limits.test.ts` guards the closed Codex gate. If #124 to #126 intentionally change a gate, update that test in the same PR and say why.
 
 ## Never reuse
 

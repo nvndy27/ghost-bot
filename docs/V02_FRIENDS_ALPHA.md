@@ -1,13 +1,13 @@
 # Ghost Bot v0.2 friends alpha
 
-This is the checklist for a small, installation-ready Windows-first pilot. It is not a release approval. A Windows installer that runs in Mock mode is an interface preview, not the alpha below.
+This is the checklist for a small, installation-ready Windows-first pilot. It is not a release approval. See [Windows](WINDOWS.md) for what the installer does today.
 
 ## Recommended first pilot
 
 - Start with two or three Windows 11 x64 testers who use standard (non-admin) accounts.
 - Qualify Ghost Chat with **one real provider first**, ideally the first-party Codex/ChatGPT subscription route. Check sign-in, model discovery, one explicitly approved short response in the packaged desktop, cancel, and restart. Don't count Mock output, metadata, or an isolated command-line success as packaged inference.
 - The Browser can be in scope after packaged navigation, sandbox and lifecycle checks. Label unsupported workflows clearly. Local app storage does not mean prompts or websites stay offline: explain what selected external providers and sites receive.
-- Keep unsupported project/Git/file/PTY controls disabled on Windows. A **Chat-only** pilot can defer native shell, Git mutations, additional subscriptions and movie playback; a full **Ghost Terminal** release cannot claim those capabilities until separately accepted. Fedora native PTY admission is a different platform gate.
+- Keep what [Windows](WINDOWS.md) lists as off disabled there. A **Chat-only** pilot can defer native shell, Git mutations, additional subscriptions and movie playback; a full **Ghost Terminal** release cannot claim those capabilities until separately accepted. Fedora native PTY admission is a different platform gate.
 
 ## Stop-ship checklist
 

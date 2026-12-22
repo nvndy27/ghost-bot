@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.39
+
+- Windows does what Linux does: projects, files, Git, Ghost Terminal with PowerShell, Command Prompt or Git Bash, agent CLIs in panes, Claude plan and Antigravity chat. Codex in Ghost Chat and the Bubblewrap-based tools stay off there. See `docs/WINDOWS.md`.
+
 ## 0.2.37
 
 - Ghost Chat can send a prompt to a Ghost Terminal pane of the same project: it shows a card to confirm (Skip permissions bots send to agent panes by themselves, five times at most), waits, and reads the result back.

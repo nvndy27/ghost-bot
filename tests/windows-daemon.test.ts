@@ -103,7 +103,8 @@ test('push publishes exactly the reviewed commit', { skip }, async t => {
   const project = join(root, 'project')
   const remote = join(root, 'remote.git')
   repository(project)
-  git(root, 'clone', '-q', '--bare', project, remote)
+  // A local clone would hard-link the objects, and linked metadata is refused.
+  git(root, 'clone', '-q', '--bare', '--no-hardlinks', project, remote)
   git(project, 'remote', 'add', 'origin', 'https://github.com/example/project.git')
   git(project, 'switch', '-qc', 'feature')
   git(project, 'commit', '-q', '--allow-empty', '-m', 'Feature')

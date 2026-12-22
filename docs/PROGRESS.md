@@ -184,7 +184,7 @@ Implemented a native Win64 development harness that verifies the exact OpenAI Co
 
 ## Issue #96 — Windows x64 offline preview lane
 
-**Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS_OFFLINE_PREVIEW.md) for evidence and limits.
+**Implemented** beside the Linux release path on provisional base `7fdeb63`. Added unsigned per-user NSIS packaging, a manual native Windows install/startup smoke workflow, strict authenticated IPv4 loopback for the owned Windows daemon, and explicit offline-only capability messaging. Linux Unix-socket startup and native admission gates are retained. See [Windows offline preview](WINDOWS.md) for evidence and limits.
 
 ## Issue #87 — In-app Browser in Ghost Terminal
 

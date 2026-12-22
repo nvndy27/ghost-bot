@@ -2,7 +2,9 @@
 
 - `pnpm test` on a GNOME Wayland desktop can report a changing set of Electron `TimeoutError` failures. These are not start-up timeouts: native consent requires a focused window (`An active application window is required for workspace authorization`), and parallel test windows or the desktop take that focus. The guard is intentional. Run the Electron files with `--test-concurrency=1` on a private X11 display, as CI does with `xvfb-run`.
 
-## Windows x64 offline preview (#96)
+## Windows x64 (#96)
+
+See [Windows](WINDOWS.md) for what is off there and why. Hosted CI installs and drives the app, but has no AI account and is not Windows 11 hardware.
 
 ## Installed terminal verification (#72)
 
@@ -10,14 +12,12 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 
 ## v0.2 release-candidate scope
 
-- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch or the Windows preview does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
-- **Blocked — live Windows qualification.** Hosted Windows CI can prove install and offline Mock startup, not subscription inference, Windows 11 hardware compatibility or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
+- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
+- **Open — live Windows qualification.** Hosted Windows CI drives the installed app, but proves neither replies on a real plan nor Windows 11 hardware or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
 
 ## Windows Codex pilot (#122)
 
-The installed Windows offline preview still cannot sign in or generate live responses. The account-only preflight is not an application release or proof of login persistence. No shell or provider scope was opened.
-
-The unsigned preview is not production support. Real providers, registered project folders, Git inspection, shells, MCP and Computer Use remain unavailable on Windows. The Linux cross-assembler requires Wine for NSIS's uninstaller; native Windows workflow is the acceptance gate.
+Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked live in every permission mode. The account-only preflight is not proof of login persistence. NSIS needs Wine on Linux, so installers are built and accepted on the Windows runner.
 
 ## Ghost Terminal Browser (#87)
 
