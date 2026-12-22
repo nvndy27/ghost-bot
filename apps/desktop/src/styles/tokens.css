@@ -3918,7 +3918,7 @@ select.gb-select:not([multiple]) {
 .gb-settings-subtabs[hidden] { display: none; }
 
 /* One look for every select, matching the custom menu buttons. */
-select:not([multiple]) {
+:root select:not([multiple]):not([size]) {
   appearance: none;
   padding-right: 24px;
   border-radius: 8px;
@@ -3930,3 +3930,4 @@ select:not([multiple]) {
 .gb-settings-content .gb-trusted-row .gb-trusted-actions { flex: none; flex-wrap: nowrap; }
 .gb-settings-content .gb-trusted-row small { overflow-wrap: anywhere; }
 .gb-settings-content .gb-trusted-row button.gb-remove { color: var(--gb-danger); }
+.gb-terminal-font { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; color: var(--gb-muted); }

@@ -103,7 +103,7 @@ export function TerminalSettings() {
       const value = event.currentTarget.value
       if (value === 'bar' || value === 'underline' || value === 'block') save({ cursorStyle: value })
     }}><option value="block">Block</option><option value="bar">Bar</option><option value="underline">Underline</option></select></label>
-    <p>JetBrainsMono Nerd Font · 400 · 1.15 line height</p>
+    <div className="gb-terminal-font"><span>Font</span><span>JetBrainsMono Nerd Font</span></div>
     {error && <p role="alert">{error}</p>}
   </section>
 }

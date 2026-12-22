@@ -758,7 +758,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
-              openSystemTerminal={canOpenSystemTerminal ? openSystemTerminal : undefined} busy={busy}
+              busy={busy}
               onChangedPaths={recordChanged}
               diffHost={centerTab === 'Browser' ? null : diffHost} diffKey={centerTab + diffClose} onDiffChange={setDiffName} />
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}

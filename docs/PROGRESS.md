@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 9 (2026-12-22) — Tested on the installed app
+
+One select style with a chevron, no duplicate System Terminal button in the Git panel, labelled Font row, more parallel file listings in the daemon. The installed 0.2.16 scored 9.0/10 on every screen including the light theme; typecheck and lint pass, CI runs the suites.
+
 ## UI redesign, wave 8 (2026-12-22) — Typecheck and lint only; CI runs the suites
 
 Plain wording for shell access and Data & Context, Diagnostics folded away, one select style, Git list kept across tab switches, aligned editor gutter, stacked project actions. The installed app scored 8.2/10 before the last four edits; those were not re-shot.

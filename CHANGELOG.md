@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.16 - 2026-12-22
+
+- One look for dropdowns, labelled terminal font, fewer duplicate buttons, steadier project file lists.
+
 ## 0.2.15 - 2026-12-22
 
 - Shell access wording (allowed or blocked), shorter Data & Context text, diagnostics folded, one look for dropdowns, steadier Git list, aligned editor line numbers.
