@@ -414,12 +414,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const shellOpened = useRef(new Set<string>())
   useEffect(() => {
     if (fixture || !terminal || !target || !restored || busy || project?.availability !== 'available') return
-    const key = target.projectId + ':' + (target.worktreeId ?? '')
-    const open = sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)
+    // Each workspace opens its own shell once; closing it by hand does not bring it back.
+    const key = workspaceId + ':' + target.projectId + ':' + (target.worktreeId ?? '')
+    const open = tree !== null && sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)
     if (open) shellOpened.current.add(key)
     const pane = readAgentPanes().find(item => item.projectId === target.projectId && item.worktreeId === (target.worktreeId ?? undefined) &&
       !reopened.current.has(item.key) && !sessions.some(session => session.id === item.terminal))
-    if (!pane && visible && shellAllowed && !open && !shellOpened.current.has(key)) {
+    if (!pane && visible && (shellAllowed || trusted) && !open && !shellOpened.current.has(key)) {
       shellOpened.current.add(key)
       create()
     }

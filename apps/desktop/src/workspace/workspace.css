@@ -695,3 +695,5 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-project-row > .wt-project-icon { display: grid; }
 /* FitAddon subtracts this padding, so the last row never touches the pane border. */
 .wt-terminal .xterm { padding: 5px 10px 8px; }
+/* xterm paints this layer black; under the padding it showed as a frame. */
+.wt-terminal .xterm .xterm-viewport { background-color: transparent; }

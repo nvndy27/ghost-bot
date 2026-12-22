@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.27
+
+- A new or empty workspace opens your shell by itself once the shell is allowed.
+- The terminal no longer has a black frame around it.
+- Project pictures are requested one at a time, so none is refused when several projects load together.
+
 ## 0.2.26
 
 - The permission menu follows the provider and lists only what it can enforce. Claude chat for a bot inside a project gets **Plan**, **Ask** (an approval card for every edit and command), **Accept edits**, **Auto** and **Bypass**. Auto and Bypass run commands as you, anywhere on the computer; they are never the default and routines cannot use them.
