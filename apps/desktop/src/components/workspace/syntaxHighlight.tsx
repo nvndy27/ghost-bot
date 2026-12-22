@@ -60,7 +60,37 @@ function classifyToken(token: string, language: string): TokenKind {
   return 'plain'
 }
 
+const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript',
+  json: 'json', css: 'css', html: 'html', py: 'python', sh: 'shell', yml: 'yaml', yaml: 'yaml', md: 'markdown' }
+export const languageOf = (path: string) => LANGUAGES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'plaintext'
+
+const MARKDOWN_INLINE_RE = /(`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\))/g
+function highlightMarkdown(content: string): ReactNode[] {
+  let key = 0
+  let inFence = false
+  return content.split('\n').flatMap((line, index, all): ReactNode[] => {
+    const end = index < all.length - 1 ? '\n' : ''
+    if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; return [<span key={key++} className="gb-tok-comment">{line}</span>, end] }
+    if (inFence) return [<span key={key++} className="gb-tok-string">{line}</span>, end]
+    if (/^#{1,6}\s/.test(line)) return [<span key={key++} className="gb-tok-keyword">{line}</span>, end]
+    if (/^\s*>/.test(line)) return [<span key={key++} className="gb-tok-comment">{line}</span>, end]
+    const marker = /^(\s*(?:[-*+]|\d+\.)\s)(.*)$/.exec(line)
+    const parts: ReactNode[] = marker ? [<span key={key++} className="gb-tok-number">{marker[1]}</span>] : []
+    const rest = marker ? marker[2]! : line
+    let last = 0
+    for (const match of rest.matchAll(MARKDOWN_INLINE_RE)) {
+      const at = match.index ?? 0
+      if (at > last) parts.push(rest.slice(last, at))
+      parts.push(<span key={key++} className="gb-tok-string">{match[0]}</span>)
+      last = at + match[0].length
+    }
+    parts.push(rest.slice(last), end)
+    return parts
+  })
+}
+
 export function highlightCodeLines(content: string, language: string): ReactNode[] {
+  if (language === 'markdown') return highlightMarkdown(content)
   if (language === 'plaintext') {
     return [content]
   }

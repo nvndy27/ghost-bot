@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.17 - 2026-12-22
+
+- Editor colours for code and Markdown, aligned line numbers, one dropdown chevron, highlighted open file, project name tooltips.
+
 ## 0.2.16 - 2026-12-22
 
 - One look for dropdowns, labelled terminal font, fewer duplicate buttons, steadier project file lists.

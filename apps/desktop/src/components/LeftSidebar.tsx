@@ -737,7 +737,7 @@ export function LeftSidebar({
                                 <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                               )}
                               <Folder size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                              <span className="gb-project-name">{proj.name}</span>
+                              <span className="gb-project-name" title={proj.name}>{proj.name}</span>
                               {isCollapsed && visibleChildCount > 0 && (
                                 <span className="gb-project-count">{visibleChildCount}</span>
                               )}
