@@ -732,3 +732,17 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-activity svg { flex: none; color: var(--gb-success); }
 .gb-activity-tool { flex: none; font-weight: 600; }
 .gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
+/* Plan usage and saved references in the Chat panel. */
+.gb-usage { display: grid; gap: 12px; }
+.gb-usage-account { display: grid; gap: 8px; }
+.gb-usage-account + .gb-usage-account { padding-top: 10px; border-top: 1px solid var(--gb-border); }
+.gb-usage-name { display: flex; align-items: center; gap: 6px; font-size: var(--gb-text-xs); font-weight: 600; }
+.gb-usage-window { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: var(--gb-text-xs); }
+.gb-usage-window .wt-bar { grid-column: 1 / -1; width: 100%; height: 6px; }
+.gb-usage-window small { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-saved { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gb-saved button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; margin: 0; padding: 10px 12px; text-align: left; color: var(--gb-text); background: var(--gb-surface-hover); border: 1px solid var(--gb-border); border-radius: 10px; cursor: pointer; }
+.gb-saved button:hover:not(:disabled) { border-color: var(--gb-accent); }
+.gb-saved svg { color: var(--gb-muted); }
+.gb-saved strong { font-size: 18px; line-height: 1; }
+.gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }

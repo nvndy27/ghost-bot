@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.35: tidier Chat panel
+
+Usage bars, memory and document tiles, one project card.
+
 ## 0.2.34: Settings cleanup
 
 Three subscriptions on Accounts, folded MCP form, larger window.

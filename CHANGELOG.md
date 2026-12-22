@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.35
+
+- Chat panel: project and scope in one card, a full-width bar per plan limit, memories and documents as two counts you can open.
+
 ## 0.2.34
 
 - Accounts lists only the ChatGPT, Claude and Antigravity plans. API-key and local providers are offered only to bots already using them.

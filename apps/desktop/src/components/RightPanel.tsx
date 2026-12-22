@@ -7,9 +7,10 @@ import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Bot,
   Check,
+  FileText,
+  Brain,
   Eye,
   FileCode2,
-  FolderGit2,
   Globe,
   Loader2,
   PanelRight,
@@ -249,15 +250,13 @@ export function RightPanel({
                   )}
                 </div>
 
-                {bot.workspacePath && (
-                  <div className="gb-context-card">
-                    <div className="gb-icon-inline" style={{ fontSize: 12, fontWeight: 500 }}>
-                      <FolderGit2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      <span>Linked project</span>
-                    </div>
-                    <p className="gb-muted" style={{ fontSize: 11.5, margin: '4px 0 8px', overflowWrap: 'anywhere' }}>
-                      {bot.workspacePath === '~' ? 'No project linked' : bot.workspacePath}
-                    </p>
+                <section className="gb-context-card" aria-label="Chat scope">
+                  <div className="gb-card-head"><strong>{projectName ?? 'Project'}</strong></div>
+                  <dl className="gb-context-details">
+                    <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
+                    <div><dt>Working folder</dt><dd>{folder || 'No folder set'}</dd></div>
+                    <div><dt>Access</dt><dd>{permission}</dd></div>
+                  </dl>
                     {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal} />}
                     {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal} />}
                     {bot.workspacePath === '~' && onEditBot && <button type="button" className="gb-btn-outline" style={{ width: '100%', fontSize: 12, marginBottom: 6 }} onClick={onEditBot}>Link a project</button>}
@@ -272,16 +271,6 @@ export function RightPanel({
                         <span>Open in Ghost Terminal</span>
                       </button>
                     )}
-                  </div>
-                )}
-
-                <section className="gb-context-card" aria-label="Chat scope">
-                  <dl className="gb-context-details">
-                    <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
-                    {projectName && <div><dt>Project</dt><dd>{projectName}</dd></div>}
-                    <div><dt>Working folder</dt><dd>{folder || 'No folder set'}</dd></div>
-                    <div><dt>Access</dt><dd>{permission}</dd></div>
-                  </dl>
                 </section>
 
                 <section className="gb-context-card" aria-label="Context window">
@@ -333,16 +322,15 @@ export function RightPanel({
 
                 <section className="gb-context-card" aria-label="Saved references">
                   <div className="gb-card-head"><strong>Memory and documents</strong></div>
-                  {isMockMode ? <p className="gb-muted">Saved references are unavailable in offline preview.</p> : scopedSources ? <>
-                    <p className="gb-muted">{scopedSources.memoryTotal ?? '?'} memories · {scopedSources.documentTotal ?? '?'} documents</p>
-                    {scopedSources.documents.length > 0 && <ul className="gb-context-references">
-                      {scopedSources.documents.map((doc) => <li key={doc.id}>{doc.title}</li>)}
-                    </ul>}
-                  </> : <p className="gb-muted" role="status">Checking saved references…</p>}
-                  {!isMockMode && <div className="gb-context-actions">
-                    {onOpenMemorySettings && <button type="button" className="gb-btn-outline" onClick={() => { setSourcesRevision(n => n + 1); onOpenMemorySettings() }}>Manage memory</button>}
-                    {onOpenKnowledgeSettings && <button type="button" className="gb-btn-outline" onClick={() => { setSourcesRevision(n => n + 1); onOpenKnowledgeSettings() }}>Manage documents</button>}
+                  {isMockMode ? <p className="gb-muted">Saved references are unavailable in offline preview.</p> : <div className="gb-saved">
+                    <button type="button" aria-label="Manage memory" disabled={!onOpenMemorySettings} onClick={() => { setSourcesRevision(n => n + 1); onOpenMemorySettings?.() }}>
+                      <Brain size={16} aria-hidden="true" /><strong>{scopedSources ? scopedSources.memoryTotal ?? '?' : '…'}</strong><span>Memories</span></button>
+                    <button type="button" aria-label="Manage documents" disabled={!onOpenKnowledgeSettings} onClick={() => { setSourcesRevision(n => n + 1); onOpenKnowledgeSettings?.() }}>
+                      <FileText size={16} aria-hidden="true" /><strong>{scopedSources ? scopedSources.documentTotal ?? '?' : '…'}</strong><span>Documents</span></button>
                   </div>}
+                  {scopedSources && scopedSources.documents.length > 0 && <ul className="gb-context-references">
+                    {scopedSources.documents.map((doc) => <li key={doc.id}>{doc.title}</li>)}
+                  </ul>}
                 </section>
               </>
             )}
