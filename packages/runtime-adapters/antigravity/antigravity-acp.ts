@@ -294,6 +294,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   async getUsage(): Promise<null> { return null }
   async disconnect(): Promise<void> {
     this.stopped = true
+    for (const waiting of this.queued.values()) waiting.abort()
     const current = this.active
     current?.abort.abort()
     await current?.done
@@ -303,7 +304,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     this.status = disconnected()
   }
   async resolveApproval(): Promise<void> { throw new Error('Tool approvals are unsupported for Antigravity text chat.') }
+  /** Turns behind the one that is running. */
+  private readonly queued = new Map<string, AbortController>()
+
   async cancel(id: string): Promise<void> {
+    this.queued.get(id)?.abort()
     const current = this.active
     if (current?.id !== id) return
     current.abort.abort()
@@ -330,9 +335,19 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const state = this.sessions.get(request.session.externalId)
     const emit = (payload: EventPayload, seq = 1): AgentEvent =>
       ({ ...payload, seq, timestamp: new Date().toISOString(), runId: request.runId })
-    if (request.session.runtimeId !== this.id || !state || this.active || this.probe || this.stopped ||
+    // One agy turn at a time: another conversation's turn waits for it instead of failing.
+    const waiting = new AbortController()
+    this.queued.set(request.runId, waiting)
+    const cancelled = new Promise<void>(resolve => waiting.signal.addEventListener('abort', () => resolve(), { once: true }))
+    while ((this.active || this.probe) && !waiting.signal.aborted) await Promise.race([this.active?.done ?? this.probe, cancelled])
+    this.queued.delete(request.runId)
+    if (waiting.signal.aborted) {
+      yield emit({ type: 'run.cancelled' })
+      return
+    }
+    if (request.session.runtimeId !== this.id || !state || this.stopped ||
         !this.status.ready || (request.attachments?.length ?? 0) > 0) {
-      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: 'Antigravity supports one connected, text-only turn at a time.' })
+      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts; attachments are not supported.' })
       return
     }
     const abort = new AbortController()

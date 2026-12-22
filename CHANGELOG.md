@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.41
+
+- Chat: a wider column, coloured headings, code and list markers, more space between lines; file links show their name.
+- Fixed: asking an Antigravity bot again while another of its conversations was still answering failed at once. The second turn now waits for the first.
+
 ## 0.2.40
 
 - Windows does what Linux does: projects, files, Git, Ghost Terminal with PowerShell, Command Prompt or Git Bash, agent CLIs in panes, Claude plan and Antigravity chat. Codex in Ghost Chat and the Bubblewrap-based tools stay off there. See `docs/WINDOWS.md`.

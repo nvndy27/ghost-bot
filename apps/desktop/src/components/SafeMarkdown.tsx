@@ -79,6 +79,16 @@ function renderInline(text: string, prefix: string): ReactNode[] {
         const urlEnd = text.indexOf(')', labelEnd + 2)
         if (urlEnd > labelEnd + 2) {
           const url = text.slice(labelEnd + 2, urlEnd).trim()
+          // A file link from an agent cannot be opened here: show its name, not the raw markdown.
+          if (url.startsWith('file://') || url.startsWith('/')) {
+            flushPlain(i)
+            nodes.push(<span key={`${prefix}-f-${tokenIdx++}`} className="gb-md-file" title={url.replace(/^file:\/\//, '')}>
+              {renderInline(text.slice(i + 1, labelEnd), `${prefix}-f${tokenIdx}`)}
+            </span>)
+            i = urlEnd + 1
+            plainStart = i
+            continue
+          }
           if (isSafeHttpUrl(url)) {
             flushPlain(i)
             nodes.push(
