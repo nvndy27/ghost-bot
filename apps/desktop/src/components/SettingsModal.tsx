@@ -379,7 +379,7 @@ export function SettingsModal({
                   <div>
                     <h2 className="gb-settings-heading">Data &amp; Context</h2>
                     <p className="gb-settings-subheading">
-                      Local memory records, knowledge documents, and audit privacy.
+                      Notes, documents and privacy.
                     </p>
                   </div>
                 </div>
@@ -610,10 +610,10 @@ export function SettingsModal({
                   <div className="gb-setting-row gb-setting-row-padded">
                     <div>
                       <div className="gb-row-title">Daemon status</div>
-                      <div className="gb-row-desc">
-                        PID: {daemonHealth?.pid ?? 'N/A'} · Mode:{' '}
-                        {daemonHealth?.runtimeMode ?? 'browser-preview'}
-                      </div>
+                      <details className="gb-row-desc">
+                        <summary>Diagnostics</summary>
+                        Process {daemonHealth?.pid ?? 'unknown'}, mode {daemonHealth?.runtimeMode ?? 'browser-preview'}
+                      </details>
                     </div>
                     <span
                       className={`gb-status-pill ${daemonHealth?.ok ? 'gb-status-ok' : 'gb-status-muted'}`}

@@ -527,4 +527,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-file-gutter { margin: 0; overflow: hidden; padding-inline: 8px; text-align: right; color: var(--gb-muted); user-select: none; }
 .wt-file-path { color: var(--gb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .wt-git-bot-access summary { cursor: pointer; color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.wt-file-gutter { padding-block: 12px; font: 12px/1.5 ui-monospace, monospace; }
+.wt-file-body .wt-file-gutter, .wt-file-editor .wt-file-body .wt-file-text { padding-block: 12px; font: 12px/1.5 ui-monospace, monospace; }
+.wt-project-detail-actions .wt-action-danger { color: var(--gb-danger); }
+.wt-project-detail-actions { flex-direction: column; align-items: stretch; }
+.wt-project-detail-actions .wt-action { justify-content: center; }
+.wt-project-detail-actions .wt-action-danger { order: 1; margin-top: 8px; }

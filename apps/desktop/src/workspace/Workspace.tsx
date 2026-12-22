@@ -740,9 +740,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {inspectorTab === 'Details' && (project ? <>
             <dl><dt>Project</dt><dd>{project.name}</dd><dt>Directory</dt><dd>{project.path}</dd>
               <dt>Availability</dt><dd>{directoryLabel[project.availability]}</dd><dt>Shell trust</dt><dd>{trustLabel[project.trust]}</dd></dl>
-            <button disabled={busy} onClick={() => openSettings('security')}>Manage trust</button>
+            <button disabled={busy} onClick={() => openSettings('security')}>Shell access</button>
             <div className="wt-project-detail-actions">
-              <button className="wt-action" disabled={busy} onClick={() => removeProject()}>Remove project</button>
+              <button className="wt-action wt-action-danger" disabled={busy} onClick={() => removeProject()}>Remove project</button>
               {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal}>
                 <ArrowUpRight size={15} aria-hidden="true" /> Open external terminal
               </button>}

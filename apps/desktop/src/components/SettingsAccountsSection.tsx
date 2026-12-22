@@ -395,7 +395,7 @@ export function SettingsAccountsSection({
                   <div className="gb-settings-hero-meta">
                     {runtimeSnapshot.runtimeMode === 'mock'
                       ? runtimeSnapshot.detail
-                      : `Codex ${runtimeSnapshot.codexVersion ?? 'CLI'} · Auth: ${runtimeSnapshot.authMethod}${runtimeSnapshot.planType ? ` · Plan: ${runtimeSnapshot.planType}` : ''}`}
+                      : runtimeSnapshot.planType ? `Signed in, ${runtimeSnapshot.planType} plan` : 'Signed in'}
                   </div>
                 </div>
                 <span
@@ -418,7 +418,7 @@ export function SettingsAccountsSection({
               {runtimeSnapshot.runtimeMode === 'codex' &&
                 runtimeSnapshot.usageWindows.length > 0 && (
                   <div className="gb-hero-quota-grid">
-                    {runtimeSnapshot.usageWindows.map((w) => {
+                    {runtimeSnapshot.usageWindows.filter((w) => w.usedPercent !== null).map((w) => {
                       const pctUsed = w.usedPercent ?? 0
                       const pctLeft =
                         w.usedPercent !== null ? Math.max(0, 100 - w.usedPercent) : null

@@ -37,6 +37,6 @@ export function ActivityMascot({ activity, provenance, visible, motion }: {
   const label = activity === 'idle' && !provenance ? 'Workspace idle' : activityLabels[activity]
   return <div className="wt-mascot" title={label} data-activity={activity} role="status" aria-label={label}>
     <ActivityGhost activity={activity} visible={visible} motion={motion} />
-    <span>Pixel Ghost<small>{label}{provenance && ' · ' + provenance}</small></span>
+    <span>Pixel Ghost<small>{activity === 'unknown' && provenance === 'terminal running' ? 'Terminal running' : label + (provenance && ' · ' + provenance)}</small></span>
   </div>
 }
