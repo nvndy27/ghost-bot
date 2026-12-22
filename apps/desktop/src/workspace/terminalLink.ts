@@ -52,7 +52,8 @@ export function pasteData(command: string, bracketed: boolean): string | null {
   // eslint-disable-next-line no-control-regex
   const clean = command.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\n+$/, '')
   if (!clean || clean.length > 1900) return null
-  if (bracketed) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
+  // One line is typed as it is: there is nothing to bracket.
+  if (bracketed && clean.includes('\n')) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
   return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
 }
 

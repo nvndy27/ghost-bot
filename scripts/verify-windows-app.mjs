@@ -147,10 +147,11 @@ try {
     assert.equal(status.ready, false)
     assert.match(status.detail, /Sign in/, JSON.stringify(status))
     step('Claude Code found; chat says: ' + status.detail)
-    const pane = await page.evaluate(target => window.workspaceTerminal.create(target, { cols: 100, rows: 30 }, { agent: 'claude' }), { projectId, worktreeId })
-    await sleep(8000)
+    await page.getByRole('button', { name: 'Claude Code', exact: true }).first().click()
+    const screen = () => page.locator('.wt-pane:not([hidden]) .xterm-rows').allInnerTexts().then(texts => texts.join('\n'))
+    await until('Claude Code draws its first screen', async () => /Claude Code|text style|Welcome/i.test(await screen()), 40_000)
+    await sleep(1500)
     await picture('claude-code')
-    assert.equal((await page.evaluate(() => window.workspaceTerminal.sessions())).find(item => item.id === pane.id)?.state, 'live')
     step('Claude Code opens in a terminal pane')
   }
   await open('powershell', 'ping -n 600 127.0.0.78')
@@ -163,7 +164,7 @@ try {
   await app.close().catch(() => {})
 }
 await until('quitting ends the terminals', () => !running('127.0.0.78'))
-await until('quitting ends the app', () => !running(executablePath.split('\\').pop()))
+await until('quitting ends the app', () => !execFileSync('tasklist', ['/FI', 'IMAGENAME eq GhostBot.exe', '/NH'], { encoding: 'utf8' }).includes('GhostBot'))
 step('quitting leaves nothing running')
 rmSync(root, { recursive: true, force: true, maxRetries: 5 })
 console.log('WINDOWS_APP_CHECK_PASSED')
