@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
-import { ChevronDown, ChevronRight, GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
+import { GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
@@ -18,7 +18,7 @@ function zoneFor(event: DragEvent<HTMLElement>): Drop {
   return closest === x ? 'left' : closest === 1 - x ? 'right' : closest === y ? 'up' : 'down'
 }
 
-export function TerminalPane({ bridge, session, rect, active, maximized, dark, prefs, pending, canSplit, focus, split,
+export function TerminalPane({ bridge, session, rect, active, maximized, dark, prefs, pending, canSplit, relaunch, focus, split,
   close, toggleMaximize, move, report }: {
   bridge: WorkspaceTerminalBridge
   session: TerminalSession
@@ -29,6 +29,8 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   prefs: TerminalPreferences
   pending: boolean
   canSplit: boolean
+  /** Set for agent panes (Claude Code, Codex, Antigravity): starts the agent again beside this pane. */
+  relaunch?: { label: string; run: () => void }
   focus: () => void
   split: (edge: Edge) => void
   close: () => void
@@ -155,8 +157,9 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
       <button autoFocus onClick={() => { setMenu(null); setEditing(true) }}>Rename</button>
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}><ChevronRight size={14} /> Split Right</button>
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('down') }}><ChevronDown size={14} /> Split Down</button>
+      {relaunch && <button disabled={!canSplit} onClick={() => { setMenu(null); relaunch.run() }}>{relaunch.label}</button>}
+      <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}>Split Right</button>
+      <button disabled={!canSplit} onClick={() => { setMenu(null); split('down') }}>Split Down</button>
       <button onClick={() => { setMenu(null); toggleMaximize() }}>{sizeLabel}</button>
       <button disabled={pending} onClick={() => { setMenu(null); close() }}>Close terminal</button>
     </div>}

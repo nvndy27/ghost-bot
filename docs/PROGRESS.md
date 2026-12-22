@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 12 (2026-12-22) — Tested on the installed app, scored 9.5/10
+
+Relaunch in the agent pane menu, one thin chevron on every select (Settings too), pane menu without stray icons. The installed 0.2.21 scored 9.5/10 on the independent rubric (A 9.4, B 9.5, C 9.4, D 9.5, E 9.6, F 9.5). Open nits: dim Markdown list markers, no end-of-file cue in the editor, heavy 2px focus ring at 1100px, repeated time stamp in Chat, empty band in the Git panel. Not judged: approval, error and limit states, hover, measured contrast, a nested file in the editor.
+
 ## UI redesign, wave 11 (2026-12-22) — Tested on the installed app
 
 Commit box docked at the bottom of the Git panel with a divider, open file in Changes keeps full text colour with an accent bar, editor path prefix, Chat divider reads Today, bot card button labelled Configure. The installed 0.2.19 scored 9.4/10 on every screen. Known gaps: no Restart for an exited agent pane (the Agent menu relaunches it), thin Markdown colours, Settings and narrow screens not re-shot after the select change.

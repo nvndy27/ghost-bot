@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.21 - 2026-12-22
+
+- Relaunch an agent from its pane menu; one thin dropdown arrow everywhere including Settings; cleaner pane menu.
+
 ## 0.2.19 - 2026-12-22
 
 - Docked commit box, clearer open file in Changes, editor folder prefix, Markdown list colours, Configure label, Today divider.

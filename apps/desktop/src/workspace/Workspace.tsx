@@ -499,6 +499,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       announce(opened ? 'Opening System Terminal…' : 'System Terminal was not opened.')
     })
   }
+  const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
   const openAgent = (agent: AgentCli) => {
     if (terminal) { create(undefined, undefined, agent); return }
     if (!project || !canOpenSystemTerminal) return
@@ -674,7 +675,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
-              rect={showing ? layout.leaves.get(session.id) : undefined} active={focus === session.id} maximized={maximized === session.id}
+              rect={showing ? layout.leaves.get(session.id) : undefined} relaunch={agentOfTitle(session.title, agentClis) && { label: `Relaunch ${AGENT_CLI_LABELS[agentOfTitle(session.title, agentClis)!]}`, run: () => create(session.id, 'right', agentOfTitle(session.title, agentClis)) }} active={focus === session.id} maximized={maximized === session.id}
               prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}
               split={edge => create(session.id, edge)} close={() => void run(() => terminal.close(session.id))}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}
