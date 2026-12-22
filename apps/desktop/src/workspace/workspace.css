@@ -420,7 +420,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-git-action-files li > svg { color: var(--gb-muted); }
 .wt-git-file-name, .wt-panel .wt-git-file-name { display: grid; min-width: 0; gap: 1px; flex: 1; padding: 0; margin: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.wt-git-file-name:hover strong, .wt-git-file-name[aria-pressed="true"] strong { text-decoration: underline; }
+.wt-git-file-name:hover strong { color: var(--gb-accent); }
+.wt-git-action-files li:has([aria-pressed="true"]) { background: var(--gb-surface-hover); border-radius: 6px; }
 .wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-file-name strong { font-size: 11px; font-weight: 600; }
 .wt-git-file-name small { font-size: 10px; color: var(--gb-muted); }
@@ -532,3 +533,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-detail-actions { flex-direction: column; align-items: stretch; }
 .wt-project-detail-actions .wt-action { justify-content: center; }
 .wt-project-detail-actions .wt-action-danger { order: 1; margin-top: 8px; }
+.wt-file-stack { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.wt-file-highlight { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; white-space: pre; color: var(--gb-text); }
+.wt-file-highlight[data-wrap="true"] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wt-file-stack .wt-file-text { position: relative; background: transparent !important; color: transparent !important; caret-color: var(--gb-text); }
+.wt-file-highlight, .wt-file-editor .wt-file-stack .wt-file-text { padding: 12px 14px; font: 12px/1.5 ui-monospace, monospace; box-sizing: border-box; }
+.wt-file-body .wt-file-gutter { padding-bottom: 12px; }

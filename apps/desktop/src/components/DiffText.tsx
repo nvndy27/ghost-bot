@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react'
 import { classifyDiffLines, changedMiddles } from './diffLines.ts'
-import { highlightCodeLines } from './workspace/syntaxHighlight.tsx'
+import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
 
-const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript',
-  json: 'json', css: 'css', html: 'html', py: 'python', sh: 'shell', yml: 'yaml', yaml: 'yaml' }
-const languageOf = (path: string) => LANGUAGES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'plaintext'
 
 /** Unified diff text with added, removed and hunk lines tinted. The +/- marks stay visible, so colour is never the only cue. */
 export function DiffText({ text, className = '', numbered, testId, path }: { text: string; className?: string; numbered?: boolean; testId?: string; path?: string }) {

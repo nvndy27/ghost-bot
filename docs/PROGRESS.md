@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 10 (2026-12-22) — Tested on the installed app
+
+The Terminal editor shows syntax and Markdown colours with an aligned gutter and a path line; selects use one thin chevron; the open file in Changes is highlighted, not underlined; project names in the Chat sidebar have a tooltip. The installed 0.2.17 scored 9.2/10 on every screen; the target is 9.5. Known gaps: no Restart for an exited agent pane, the Git panel is empty under few changes, repeated time stamps in Chat.
+
 ## UI redesign, wave 9 (2026-12-22) — Tested on the installed app
 
 One select style with a chevron, no duplicate System Terminal button in the Git panel, labelled Font row, more parallel file listings in the daemon. The installed 0.2.16 scored 9.0/10 on every screen including the light theme; typecheck and lint pass, CI runs the suites.
