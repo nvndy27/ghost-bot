@@ -757,3 +757,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-terminals span[data-busy='true'] { color: var(--gb-accent); font-weight: 600; }
 .gb-terminals small { color: var(--gb-muted); }
 .gb-terminals code { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-tool-fold summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+.gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-tool-fold[open] summary { margin-bottom: 8px; }
+.gb-activity-fold summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); }
+.gb-activity-fold[open] summary { margin-bottom: 8px; }

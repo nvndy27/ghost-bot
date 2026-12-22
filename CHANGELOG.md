@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.42
+
+- More than two tool calls in a reply fold into one line. Bot activity in the side panel is closed until opened.
+
 ## 0.2.41
 
 - Chat: a wider column, coloured headings, code and list markers, more space between lines; file links show their name.

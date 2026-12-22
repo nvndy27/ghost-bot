@@ -290,14 +290,14 @@ export function RightPanel({
                   </> : <p className="gb-muted">Shows after the next reply.</p>}
                 </section>
 
-                {stats && stats.activity.length > 0 && <section className="gb-context-card" aria-label="Bot activity">
-                  <div className="gb-card-head"><strong>Bot activity</strong><span className="gb-muted">{stats.activity.length}</span></div>
+                {stats && stats.activity.length > 0 && <details className="gb-context-card gb-activity-fold" aria-label="Bot activity">
+                  <summary><strong>Bot activity</strong><span className="gb-muted">last {Math.min(10, stats.activity.length)}</span></summary>
                   <ul className="gb-activity">
                     {stats.activity.slice(-10).reverse().map(item => <li key={item.id} title={item.summary || item.tool}>
                       {item.done ? <Check size={12} aria-label="Done" /> : <Loader2 size={12} className="gb-spin" aria-label="Running" />}
                       <span className="gb-activity-tool">{item.tool}</span><code>{item.summary}</code></li>)}
                   </ul>
-                </section>}
+                </details>}
 
                 {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
                   <section className="gb-context-card" aria-label="In progress">
