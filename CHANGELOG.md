@@ -5,7 +5,6 @@
 - Ghost Chat can send a prompt to a Ghost Terminal pane of the same project: it shows a card to confirm (Skip permissions bots send to agent panes by themselves, five times at most), waits, and reads the result back.
 - A pane asking y/N or for a password is never answered; the card asks you to.
 - The Details panel lists the project's terminals.
-- A one-line command sent to a terminal no longer arrives with `[200~` in front of it.
 - A desktop notification when an agent in Ghost Terminal finishes or needs you while you are elsewhere.
 
 ## 0.2.35
