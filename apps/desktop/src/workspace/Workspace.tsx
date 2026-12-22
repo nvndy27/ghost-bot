@@ -2,9 +2,9 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, ChevronDown, ChevronRight, CircleCheck, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { LayoutGrid, CircleCheck, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
-import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
@@ -83,7 +83,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [inspectorWidth, setInspectorWidth] = useState(380)
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
-  const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
   const [centerTab, setCenterTab] = useState<CenterTab>('Terminal')
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
@@ -202,7 +201,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         setProjectId(event.projectId)
         setWorkspaceId(defaultWorkspace)
         setMaximize(undefined)
-        setExpanded(true)
         setCenterTab('Terminal')
       }
       void refresh(event)
@@ -342,10 +340,20 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   })
   const groupId = projectId ? parents[projectId] ?? projectId : undefined
   const inventoryValue = inventory?.value
+  const [seen, setSeen] = useState<Record<string, WorktreeEntry[]>>(() => {
+    try { return JSON.parse(localStorage.getItem('ghost-worktrees') ?? '{}') as Record<string, WorktreeEntry[]> } catch { return {} }
+  })
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
     if (inventoryValue?.kind !== 'git') return
     const primary = inventoryValue.worktrees.find(entry => entry.kind === 'primary')?.projectId
     if (!primary) return
+    setSeen(current => {
+      if (JSON.stringify(current[primary]) === JSON.stringify(inventoryValue.worktrees)) return current
+      const next = { ...current, [primary]: inventoryValue.worktrees }
+      localStorage.setItem('ghost-worktrees', JSON.stringify(next))
+      return next
+    })
     setParents(current => {
       const next = { ...current }
       delete next[primary]
@@ -527,7 +535,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setProjectId(registration.projectId)
     setWorkspaceId(defaultWorkspace)
     setMaximize(undefined)
-    setExpanded(true)
     setCenterTab('Terminal')
     window.dispatchEvent(new Event(projectsChanged))
   })
@@ -578,14 +585,23 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         {visibleProjects?.filter(item => sidebarCollapsed || !parents[item.projectId]).map(item => {
           const active = item.projectId === groupId
           const git = active && projectInventory?.kind === 'git' ? projectInventory : undefined
-          // Without a worktree list the project is its own single card.
-          const cards = git?.worktrees ?? [undefined]
+          // Worktrees the app does not know yet stay folded away; without a list the project is its own single card.
+          const known = git?.worktrees ?? seen[item.projectId]
+          const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary') ?? [undefined]
+          const hidden = known?.filter(entry => !entry.projectId && entry.kind !== 'primary') ?? []
+          const open = !closed.has(item.projectId)
           return <div className="wt-project" key={item.projectId}>
             <div className="wt-project-line">
-            <button className="wt-project-row" aria-current={active && !git ? 'true' : undefined} aria-expanded={active ? expanded : undefined}
+            <button className="wt-project-row" aria-expanded={open}
               aria-label={sidebarCollapsed ? item.name : undefined} title={sidebarCollapsed ? item.name : item.path}
-              onClick={() => { if (active) setExpanded(value => !value); else { setExpanded(true); select(item.projectId) } }}>
-              {active && expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              onClick={() => {
+                if (!active) select(item.projectId)
+                setClosed(current => {
+                  const next = new Set(current)
+                  if (active && open) next.add(item.projectId); else next.delete(item.projectId)
+                  return next
+                })
+              }}>
               <Folder size={15} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
             </button>
             {!sidebarCollapsed && !fixture && git && <button className="wt-icon wt-project-remove" disabled={busy}
@@ -595,9 +611,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               aria-label={'Remove ' + item.name + ' from the list'} title="Remove from the list (files are kept)"
               onClick={() => removeProject(item.projectId)}><X size={14} aria-hidden="true" /></button>}
             </div>
-            {active && expanded && !sidebarCollapsed && <div className="wt-project-sections">
+            {open && !sidebarCollapsed && <div className="wt-project-sections">
               {cards.map(entry => {
-                const current = !entry || entry.worktreeId === git?.worktreeId
+                const current = active && (!entry || entry.worktreeId === git?.worktreeId)
                 const owner = entry ? entry.projectId : item.projectId
                 const here = sessions.filter(value => value.target.projectId === owner && (!entry || value.target.worktreeId === entry.worktreeId))
                 const label = entry ? entry.branch ?? 'Detached HEAD' : item.name
@@ -608,7 +624,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                       else if (entry.projectId) select(entry.projectId)
                       else setMessage('Register this worktree through the native project chooser first.')
                     }}>
-                    <span>{here.some(value => busyPanes.has(value.id)) && <i className="wt-spin" role="img" aria-label="Working" />}{label}{entry?.kind === 'primary' && <b className="wt-badge">primary</b>}
+                    {here.some(value => busyPanes.has(value.id)) ? <i className="wt-spin" role="img" aria-label="Working" />
+                      : <i className="wt-dot" data-state={here.some(value => value.state === 'live') ? 'live' : 'none'} aria-hidden="true" />}
+                    <span>{label}{entry?.kind === 'primary' && <b className="wt-badge">primary</b>}
                       <small>{entry ? entry.path.split('/').pop() : 'Folder'}{entry && !entry.projectId ? ' · Not registered' : ''}{entry?.locked ? ' · Locked' : ''}</small></span>
                   </button>
                   {here.length > 0 && <div className="wt-chips">
@@ -627,6 +645,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   </div>}
                 </div>
               })}
+              {hidden.length > 0 && <details className="wt-discovered">
+                <summary>Hiding {hidden.length} discovered worktree{hidden.length > 1 ? 's' : ''}</summary>
+                <ul>{hidden.map(entry => <li key={entry.worktreeId} title={entry.path}>{entry.branch ?? entry.path.split('/').pop()}</li>)}</ul>
+                <p>Add one with the + button, under “Open folder”.</p>
+              </details>}
               {git?.incomplete && <small className="wt-project-note">Showing a limited worktree list</small>}
               {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
                 <summary>Developer tools</summary>
@@ -634,7 +657,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
               </details>}
             </div>}
-            {active && expanded && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
+            {active && open && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
           </div>
         })}
         {listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
@@ -651,7 +674,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     <main className="wt-main">
       {adding && <NewDialog initial={adding} close={() => setAdding(undefined)} openFolder={() => registerProject()}
         projects={(projects ?? []).filter(item => item.availability === 'available' && !parents[item.projectId])}
-        created={id => { window.dispatchEvent(new Event(projectsChanged)); setExpanded(true); select(id) }} />}
+        created={id => { window.dispatchEvent(new Event(projectsChanged)); select(id) }} />}
       {workspaceToClose && <dialog ref={workspaceCloseDialog} className="wt-close-dialog" aria-labelledby="wt-close-heading"
         onClose={() => setWorkspaceToClose(undefined)}>
         <h2 id="wt-close-heading">Remove {workspaceToClose.title}?</h2>

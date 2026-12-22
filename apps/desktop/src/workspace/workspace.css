@@ -656,3 +656,23 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-chip svg.wt-done { width: 12px; height: 12px; color: var(--gb-success); }
 @keyframes wt-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wt-spin { animation: none; } }
+
+/* Orca-like list: a bold project name, plain worktree rows, a box only around the selected one. */
+.wt-project { margin-bottom: 8px; }
+.wt-project-row { font-weight: 700; background: none; }
+.wt-project-line .wt-project-remove { opacity: 0; }
+.wt-project-line:is(:hover, :focus-within) .wt-project-remove { opacity: 1; }
+.wt-card { margin: 0 0 4px; border-color: transparent; border-radius: 10px; }
+.wt-card[data-current] { border-color: var(--gb-border); background: var(--gb-surface-active); }
+.wt-card > .wt-worktree { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; }
+.wt-card > .wt-worktree > :is(.wt-dot, .wt-spin) { margin: 5px 0 0; }
+.wt-card > .wt-worktree > .wt-dot[data-state="none"] { background: transparent; border: 1px solid var(--gb-muted); box-sizing: border-box; }
+.wt-card > .wt-worktree > span { flex: 1; min-width: 0; }
+.wt-chips { margin: 0 8px 8px 22px; padding: 2px; border: 1px solid var(--gb-border); border-radius: 8px; }
+.wt-chip { border: 0; }
+.wt-discovered { margin: 0 8px 6px; color: var(--gb-muted); font-size: 11.5px; }
+.wt-discovered summary { cursor: pointer; padding: 4px 0; }
+.wt-discovered ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
+/* The shared dialog lays its buttons out in a row; this form reads top to bottom. */
+.wt-close-dialog.wt-new-dialog form { display: block; }
+.wt-new-dialog form p { margin: 0 0 12px; color: var(--gb-muted); font-size: 12px; }
