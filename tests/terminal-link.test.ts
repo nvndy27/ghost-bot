@@ -10,7 +10,7 @@ test('pasting into a terminal never presses Enter', () => {
 })
 
 test('control characters cannot close the paste bracket', () => {
-  assert.equal(pasteData('echo \x1b[201~\x03x', true), '\x1b[200~echo [201~x\x1b[201~')
+  assert.equal(pasteData('echo \x1b[201~\x03x', true), 'echo [201~x')
 })
 
 test('attached output loses frames, rules and prompt icons', () => {

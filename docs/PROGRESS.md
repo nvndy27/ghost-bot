@@ -1,6 +1,6 @@
 # Progress log
 
-## 0.2.37: chat drives the terminal
+## 0.2.38: chat drives the terminal
 
 Prompt card, wait and report back, y/N and password left to the user, terminals in Details.
 
