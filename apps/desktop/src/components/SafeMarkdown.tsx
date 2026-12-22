@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 
 function isSafeHttpUrl(raw: string): boolean {
@@ -250,6 +251,7 @@ export function SafeMarkdown({
               </pre>
             )
             // Not while the reply is still streaming: the command may be half written.
+            if (!trailingCursor && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
             if (trailingCursor || !/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)) return pre
             return <div key={`b-${idx}`}>{pre}<SendToTerminal command={block.text} /></div>
           }

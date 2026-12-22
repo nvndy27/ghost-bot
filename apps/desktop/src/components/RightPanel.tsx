@@ -1,4 +1,5 @@
 import { DiffText } from './DiffText.tsx'
+import { ProjectTerminals } from './ProjectTerminals.tsx'
 import { useEffect, useState } from 'react'
 import type {
   PrivateTaskChatRecord,
@@ -272,6 +273,8 @@ export function RightPanel({
                       </button>
                     )}
                 </section>
+
+                {bot.projectId && <ProjectTerminals projectId={bot.projectId} />}
 
                 <section className="gb-context-card" aria-label="Context window">
                   <div className="gb-card-head"><strong>Context window</strong>

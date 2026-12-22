@@ -8,6 +8,7 @@ import type {
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
+import { ReplyContext } from './TerminalPromptCard.tsx'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 export function UserMessage({ text }: { text: string }) {
@@ -220,12 +221,12 @@ export function MessageList({
       ) : (
         <div className="gb-messages-inner">
           <div className="gb-timestamp">Today</div>
-          {messages.map((msg) => {
+          {messages.map((msg, index) => {
             if (msg.role === 'user') {
               return <UserMessage key={msg.id} text={msg.text} />
             }
             return (
-              <div key={msg.id} className="gb-assistant-turn">
+              <ReplyContext.Provider key={msg.id} value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
@@ -244,7 +245,7 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
-              </div>
+              </div></ReplyContext.Provider>
             )
           })}
         </div>

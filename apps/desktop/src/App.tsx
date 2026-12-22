@@ -1,6 +1,8 @@
 import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
-import { chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
+import { TerminalChat } from './components/TerminalPromptCard.tsx'
+import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
+import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
@@ -304,6 +306,7 @@ export function App({
     teamOrder: [],
   })
   const teamRequestSeqRef = useRef(0)
+  useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
   const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
@@ -2046,7 +2049,8 @@ export function App({
       }
       if (!overrideText) setDraft('')
       // What the terminal shows goes along with a typed message, unless it was attached by hand or switched off.
-      const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext() : ''
+      const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext(3000, activeBot.projectId ?? undefined) : ''
+      if (!overrideText && activeSessionId) armAuto(activeSessionId, true)
       void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text)
       return
     }
@@ -2589,14 +2593,24 @@ export function App({
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
         ) : activeBot ? (
           <>
-            <MessageList
+            <TerminalChat.Provider value={hasBridge && activeSessionId ? {
+              sessionId: activeSessionId,
+              projectId: activeBot.projectId ?? undefined,
+              skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
+              report: (label, output) => {
+                armAuto(activeSessionId, false)
+                void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId,
+                  `${label} finished. Check the result and tell me.${TERMINAL_MARK}${label}]\n--- ${label} ---\n\`\`\`\n${output.slice(-6000).replace(/```/g, "'''")}\n\`\`\``)
+              },
+              open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
+            } : null}><MessageList
               bot={activeBot}
               messages={activeMessages}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
-            />
+            /></TerminalChat.Provider>
 
             <ChatComposer
               bot={activeBot}

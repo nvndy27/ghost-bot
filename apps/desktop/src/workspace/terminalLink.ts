@@ -1,7 +1,7 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import type { Terminal } from '@xterm/xterm'
 
-type Pane = { label: string; projectId?: string; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
+type Pane = { label: string; projectId?: string; agent?: boolean; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
 const panes = new Map<string, Pane>()
 let lastUsed = ''
 
@@ -10,6 +10,19 @@ export function registerTerminal(id: string, pane: Pane): () => void {
   return () => { if (panes.get(id) === pane) panes.delete(id) }
 }
 export function markTerminalUsed(id: string): void { lastUsed = id }
+/** The pane a chat means: by name within the bot's project, else the one used last there. */
+export function findTerminal(label: string, projectId?: string): { id: string; pane: Pane } | undefined {
+  const project = projectId ?? panes.get(lastUsed)?.projectId
+  const here = [...panes].filter(([, pane]) => pane.projectId === project)
+  const found = label ? here.find(([, pane]) => pane.label.toLowerCase() === label.toLowerCase())
+    : here.find(([id]) => id === lastUsed) ?? here[0]
+  return found && { id: found[0], pane: found[1] }
+}
+export function projectTerminals(projectId: string): { id: string; label: string; last: string }[] {
+  return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
+    { id, label: pane.label, last: readTerminalOutput(id, 8).split('\n').filter(line => line.trim()).at(-1) ?? '' }))
+}
+export const paneById = (id: string) => panes.get(id)
 export function listTerminals(): { id: string; label: string }[] {
   return [...panes].map(([id, pane]) => ({ id, label: pane.label }))
 }
@@ -39,7 +52,8 @@ export function pasteData(command: string, bracketed: boolean): string | null {
   // eslint-disable-next-line no-control-regex
   const clean = command.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\n+$/, '')
   if (!clean || clean.length > 1900) return null
-  if (bracketed) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
+  // One line is typed as it is: there is nothing to bracket.
+  if (bracketed && clean.includes('\n')) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
   return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
 }
 
@@ -106,15 +120,20 @@ export function watchBusy(watcher: () => void): () => void {
 /** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
 export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
+const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. If the user asks to run something in the terminal, ' +
+  'or to ask or tell an agent there to do something, do NOT run it with your own tools. Reply with one fenced block ' +
+  'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
+  'The app sends it and gives you the result.\n'
+
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
-export function terminalContext(maxChars = 3000): string {
-  const project = panes.get(lastUsed)?.projectId
+export function terminalContext(maxChars = 3000, projectId?: string): string {
+  const project = projectId ?? panes.get(lastUsed)?.projectId
   const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
     .map(([id, pane]) => ({ label: pane.label, output: readTerminalOutput(id, 60, maxChars).replace(/```/g, "'''") }))
     .filter(pane => pane.output)
   if (!chosen.length) return ''
-  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' +
+  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' + PROMPT_HELP +
     chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
 }
 export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') !== 'off'

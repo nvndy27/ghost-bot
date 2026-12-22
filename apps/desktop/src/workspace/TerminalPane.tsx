@@ -47,11 +47,12 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const { host, attachment, inputStatus, terminal, send } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
     { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
   const name = session.title
+  const agent = Boolean(relaunch)
   useEffect(() => {
     if (session.state !== 'live') return
-    return registerTerminal(session.id, { label: name, projectId: session.target.projectId, terminal: () => terminal.current,
+    return registerTerminal(session.id, { label: name, projectId: session.target.projectId, agent, terminal: () => terminal.current,
       send: data => send.current?.(data) ?? Promise.reject(new Error('Not attached')) })
-  }, [session.id, session.state, name, terminal, send])
+  }, [session.id, session.state, session.target.projectId, name, agent, terminal, send])
   useEffect(() => { if (active) markTerminalUsed(session.id) }, [active, session.id])
   const sizeLabel = maximized ? 'Restore pane' : 'Maximize pane'
   const status = session.detail ?? (session.state === 'live' ? inputStatus || attachment : session.state)
