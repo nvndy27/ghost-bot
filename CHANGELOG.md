@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.40
+
+- Windows does what Linux does: projects, files, Git, Ghost Terminal with PowerShell, Command Prompt or Git Bash, agent CLIs in panes, Claude plan and Antigravity chat. Codex in Ghost Chat and the Bubblewrap-based tools stay off there. See `docs/WINDOWS.md`.
+
 ## 0.2.39
 
 - Fixed: choosing Auto or Skip permissions in the chat composer changed only the label. The bot kept its old mode and no warning was shown.

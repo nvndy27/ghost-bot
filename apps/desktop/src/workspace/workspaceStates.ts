@@ -12,7 +12,6 @@ export interface WorkspaceStateSpec {
 }
 
 export interface TerminalSurfaceInput {
-  windowsOfflinePreview: boolean
   registryError: boolean
   projectsLoaded: boolean
   /** Availability of the selected project, or undefined when none is selected. */
@@ -25,8 +24,6 @@ export interface TerminalSurfaceInput {
 }
 
 export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpec {
-  if (i.windowsOfflinePreview) return { kind: 'empty', title: 'Windows offline preview',
-    description: 'Project folders, Git inspection and terminal shells are unavailable. Use the Browser tab to preview a page.' }
   if (!i.availability) {
     if (i.registryError) return { kind: 'error', title: 'Project registry unavailable', description: 'Ghost Bot could not read your registered folders.', action: 'retry' }
     if (!i.projectsLoaded) return { kind: 'loading', title: 'Loading local projects…', description: 'Checking your local project registry.' }
@@ -58,8 +55,7 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
 }
 
 /** Sidebar list state; undefined while the list has items. */
-export function projectListState(i: { projectsLoaded: boolean; count: number; registryError: boolean; windowsOfflinePreview: boolean }): WorkspaceStateSpec | undefined {
-  if (i.windowsOfflinePreview) return { kind: 'empty', title: 'Unavailable in this preview', description: 'Project folders cannot be registered here.' }
+export function projectListState(i: { projectsLoaded: boolean; count: number; registryError: boolean }): WorkspaceStateSpec | undefined {
   if (i.registryError) return { kind: 'error', title: 'Registry unavailable', description: 'Could not load projects.', action: 'retry' }
   if (!i.projectsLoaded) return { kind: 'loading', title: 'Loading projects…', description: '' }
   if (i.count === 0) return { kind: 'no-project', title: 'No projects registered', description: 'Register a folder to get started.', action: 'register' }

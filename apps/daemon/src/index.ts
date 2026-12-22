@@ -20,11 +20,6 @@ const claudeCommand = process.env.GHOST_BOT_CLAUDE_CLI || undefined
 const hostHome = process.env.GHOST_BOT_HOST_HOME || undefined
 const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
 const workspaceTerminalMode = process.env.GHOST_WORKSPACE_PTY_MODE
-if (process.platform === 'win32' && (socketPath || portEnv !== '0' || runtimeMode !== 'mock' ||
-    !/^[a-f0-9]{64}$/.test(authToken) || terminalFixtureRoot || cliFixture || activityDemo ||
-    antigravityCommand || claudeCommand || workspaceTerminalRoot || process.env.GHOST_SECRET_STORE_MODE !== 'unavailable')) {
-  throw new Error('Windows offline preview requires private loopback RPC and offline-only capabilities.')
-}
 const installedTerminal = workspaceTerminalRoot ? readNativeTerminalInstall() : null
 if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
   mode: workspaceTerminalMode,

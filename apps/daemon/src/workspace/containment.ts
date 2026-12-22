@@ -1,10 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import {
-  constants as fsConstants,
   lstat,
   mkdir,
-  open,
   opendir,
   rename,
   stat,
@@ -13,6 +11,7 @@ import {
 import type { FileHandle } from 'node:fs/promises'
 import { isAbsolute, posix } from 'node:path'
 import { DaemonError } from '../errors.ts'
+import { C as fsConstants, fdPath, open, syncDirectory, windows } from '../projects/directory.ts'
 import { WORKSPACE_LIMITS, type WorkspaceDirectoryEntry } from './contracts.ts'
 
 const SENSITIVE_EXACT_NAMES = new Set([
@@ -128,6 +127,7 @@ async function assertCurrentParent(
 }
 
 export async function assertDescriptorContainmentSupported(): Promise<void> {
+  if (windows) return
   if (process.platform !== 'linux') {
     throw new DaemonError(
       'CONTAINMENT_UNSUPPORTED',
@@ -145,7 +145,7 @@ export async function assertDescriptorContainmentSupported(): Promise<void> {
   }
 }
 
-function procFdChildPath(dirFd: number, singleChildName: string): string {
+function procFdChildPath(dir: FileHandle, singleChildName: string): string {
   if (
     singleChildName.length === 0 ||
     singleChildName === '.' ||
@@ -155,7 +155,7 @@ function procFdChildPath(dirFd: number, singleChildName: string): string {
   ) {
     throw new DaemonError('INVALID_PATH', 'Invalid single path component', { statusCode: 400 })
   }
-  return `/proc/self/fd/${dirFd}/${singleChildName}`
+  return `${fdPath(dir)}/${singleChildName}`
 }
 
 export function isSensitiveSegment(name: string): boolean {
@@ -172,6 +172,11 @@ export function isSensitiveSegment(name: string): boolean {
   const dot = lower.lastIndexOf('.')
   if (dot >= 0 && SENSITIVE_EXTENSIONS.has(lower.slice(dot))) return true
   return false
+}
+
+/** Names Windows would read as something else: a stream, a device, a short name, or the same name without its last dot. */
+export function unsafeWindowsSegment(name: string): boolean {
+  return /[<>:"|?*\\\p{Cc}]|[. ]$|~\d/u.test(name) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)
 }
 
 export function isBlockedBinaryExtension(name: string): boolean {
@@ -270,6 +275,9 @@ export function normalizeWorkspaceRelativePath(raw: string, allowEmpty: boolean)
     throw new DaemonError('PATH_TRAVERSAL_REJECTED', 'Absolute path rejected', { statusCode: 403 })
   }
   for (const seg of segments) {
+    if (windows && unsafeWindowsSegment(seg)) {
+      throw new DaemonError('INVALID_PATH', 'This name is not a plain Windows file name', { statusCode: 400 })
+    }
     if (isSensitiveSegment(seg)) {
       throw new DaemonError('SENSITIVE_FILE_BLOCKED', `Access to sensitive path '${seg}' is blocked`, {
         statusCode: 403,
@@ -385,7 +393,7 @@ async function openChildDirectoryFd(
 ): Promise<FileHandle> {
   const oNoFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
   const oDirectory = typeof fsConstants.O_DIRECTORY === 'number' ? fsConstants.O_DIRECTORY : 0
-  const childFdPath = procFdChildPath(parentHandle.fd, seg)
+  const childFdPath = procFdChildPath(parentHandle, seg)
 
   const handle = await open(childFdPath, fsConstants.O_RDONLY | oDirectory | oNoFollow).catch(
     async (err) => {
@@ -476,7 +484,7 @@ export async function listContainedDirectory(
   const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, segments, checkDescriptor)
 
   try {
-    const dir = await opendir(`/proc/self/fd/${dirHandle.fd}`)
+    const dir = await opendir(fdPath(dirHandle))
     const entries: WorkspaceDirectoryEntry[] = []
     let truncated = false
     let totalScanned = 0
@@ -504,7 +512,7 @@ export async function listContainedDirectory(
         const entryRel = segments.length > 0 ? `${segments.join('/')}/${entry.name}` : entry.name
         let sizeBytes: number | null = null
         if (entry.isFile()) {
-          const st = await lstat(procFdChildPath(dirHandle.fd, entry.name)).catch(() => null)
+          const st = await lstat(procFdChildPath(dirHandle, entry.name)).catch(() => null)
           if (!st || st.isSymbolicLink() || !st.isFile() || st.nlink > 1 || st.dev !== rootDev) {
             continue
           }
@@ -582,7 +590,7 @@ export async function readContainedFileBytes(
 
   const parentSegments = segments.slice(0, -1)
   const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments, checkDescriptor)
-  const childPath = procFdChildPath(dirHandle.fd, fileName)
+  const childPath = procFdChildPath(dirHandle, fileName)
 
   const oNoFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
   const oNonBlock = typeof fsConstants.O_NONBLOCK === 'number' ? fsConstants.O_NONBLOCK : 0
@@ -675,7 +683,7 @@ export async function saveContainedTextFile(
 
   const parentSegments = segments.slice(0, -1)
   const dirHandle = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parentSegments, hooks?.checkDescriptor)
-  const targetChildPath = procFdChildPath(dirHandle.fd, fileName)
+  const targetChildPath = procFdChildPath(dirHandle, fileName)
 
   const oNoFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
   const oNonBlock = typeof fsConstants.O_NONBLOCK === 'number' ? fsConstants.O_NONBLOCK : 0
@@ -735,7 +743,7 @@ export async function saveContainedTextFile(
     const origDev = st.dev
     const origIno = st.ino
     tmpName = `.ghost-tmp-${randomUUID()}`
-    const tmpChildPath = procFdChildPath(dirHandle.fd, tmpName)
+    const tmpChildPath = procFdChildPath(dirHandle, tmpName)
 
     tmpHandle = await open(
       tmpChildPath,
@@ -843,7 +851,7 @@ export async function saveContainedTextFile(
     tmpName = null
 
     try {
-      await dirHandle.sync()
+      await syncDirectory(dirHandle)
       await assertCurrentParent(canonicalRoot, rootDev, rootIno, parentSegments, dirHandle, hooks?.checkDescriptor)
       const verifyHandle = await open(targetChildPath, fsConstants.O_RDONLY | oNoFollow | oNonBlock)
       try {
@@ -885,7 +893,7 @@ export async function saveContainedTextFile(
       await readHandle.close().catch(() => {})
     }
     if (tmpName && stagedIdentity) {
-      const stagedPath = procFdChildPath(dirHandle.fd, tmpName)
+      const stagedPath = procFdChildPath(dirHandle, tmpName)
       const entry = await lstat(stagedPath).catch(() => null)
       if (entry?.dev === stagedIdentity.dev && entry.ino === stagedIdentity.ino) {
         await unlink(stagedPath).catch(() => {})
@@ -927,7 +935,7 @@ export async function createContainedEntry(
 
   const parents = segments.slice(0, -1)
   const directory = await walkContainedDirectoryFd(canonicalRoot, rootDev, rootIno, parents)
-  const destination = procFdChildPath(directory.fd, entryName)
+  const destination = procFdChildPath(directory, entryName)
   const normalizedRelativePath = segments.join('/')
   let file: FileHandle | undefined
   try {
@@ -954,7 +962,7 @@ export async function createContainedEntry(
 
     try {
       await hooks?.onAfterCommit?.()
-      await directory.sync()
+      await syncDirectory(directory)
       await assertCurrentParent(canonicalRoot, rootDev, rootIno, parents, directory)
       const entry = await lstat(destination)
       if (file) {

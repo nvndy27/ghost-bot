@@ -10,7 +10,8 @@ export const VERIFIED_CODEX_VERSIONS = new Set(['0.172.0', '0.179.0'])
 export function resolveCodexVerifiedEvidence(
   codexVersion: string | null,
 ): RuntimePermissionEvidence | null {
-  if (!codexVersion) return null
+  // Those checks were made with the Linux sandbox. Windows uses another one that nobody has checked live yet.
+  if (!codexVersion || process.platform === 'win32') return null
   const normalized = codexVersion.trim()
   if (!VERIFIED_CODEX_VERSIONS.has(normalized)) {
     return null

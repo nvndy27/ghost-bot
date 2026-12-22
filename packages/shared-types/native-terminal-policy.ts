@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { locateWindowsShell } from '@ghost-bot/shared-types/windows-tools'
+import type { ShellProfile } from '@ghost-bot/shared-types/terminal-fixture'
 
 const install = '/opt/GhostBotV02Development'
 const required = [
@@ -45,11 +47,25 @@ function systemFile(path: string, limit: number, read: (fd: number) => string) {
   } finally { closeSync(fd) }
 }
 
+/** The per-user Windows install. Its folder is protected by the account's own ACL, like the shells the person starts. */
+function readWindowsTerminalInstall() {
+  const folder = dirname(process.execPath)
+  if (process.arch !== 'x64' || basename(process.execPath).toLowerCase() !== 'ghostbot.exe' ||
+      !['app.asar', 'daemon/daemon.mjs', 'native-pty/supervisor.cjs'].every(file => existsSync(join(folder, 'resources', file)))) return null
+  const shells: Partial<Record<ShellProfile, string>> = {}
+  for (const profile of ['powershell', 'cmd', 'bash'] as const) {
+    const path = locateWindowsShell(profile)
+    if (path) shells[profile] = createHash('sha256').update(readFileSync(path)).digest('hex')
+  }
+  return { shells }
+}
+
 /**
  * Embedded shells need the system package: every file that takes part in a launch must be root-owned, not writable by
  * others, and at its installed path. Per-folder consent is separate. The shell digests pin what the launcher may run.
  */
-export function readNativeTerminalInstall() {
+export function readNativeTerminalInstall(): { shells: Partial<Record<ShellProfile, string>> } | null {
+  if (process.platform === 'win32') return readWindowsTerminalInstall()
   if (process.platform !== 'linux' || process.arch !== 'x64' || !process.getuid?.() ||
       process.execPath !== install + '/ghost-bot-v02-dev') return null
   // Electron shows app.asar as a folder; the check needs the file itself.

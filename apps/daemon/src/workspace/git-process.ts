@@ -1,14 +1,19 @@
 import { spawn } from 'node:child_process'
 import { DaemonError } from '../errors.ts'
+import { windowsGit } from './git-windows.ts'
 
 const MAX_OUTPUT = 128 * 1024
 const git = '/usr/bin/git'
 const prlimit = '/usr/bin/prlimit'
 
-export function runGit(snapshot: string, args: readonly string[], signal: AbortSignal) {
+export async function runGit(snapshot: string, args: readonly string[], signal: AbortSignal) {
   signal.throwIfAborted()
+  const native = globalThis.process.platform === 'win32' ? await windowsGit(snapshot, args) : null
+  if (globalThis.process.platform === 'win32' && !native) {
+    throw new DaemonError('GIT_UNAVAILABLE', 'Install Git for Windows to use Git here.', { statusCode: 503 })
+  }
   return new Promise<{ output: string; truncated: boolean }>((resolve, reject) => {
-    const process = spawn('/usr/bin/bwrap', [
+    const process = native ? spawn(native.command, native.args, native.options) : spawn('/usr/bin/bwrap', [
       '--unshare-all', '--unshare-user', '--unshare-net', '--disable-userns', '--assert-userns-disabled',
       '--die-with-parent', '--new-session', '--cap-drop', 'ALL', '--clearenv',
       '--ro-bind-try', '/usr/lib', '/usr/lib', '--ro-bind-try', '/usr/lib64', '/usr/lib64',

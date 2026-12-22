@@ -14,6 +14,7 @@
     "./project-registry": "./project-registry.ts",
     "./native-terminal-policy": "./native-terminal-policy.ts",
     "./terminal-fixture": "./terminal-fixture.ts",
+    "./windows-tools": "./windows-tools.ts",
     "./activity": "./activity.ts",
     "./cli-fixture": "./cli-fixture.ts",
     "./ipc": "./ipc.ts"

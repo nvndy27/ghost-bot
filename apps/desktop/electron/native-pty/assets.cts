@@ -4,23 +4,30 @@ import { join } from 'node:path';
 
 export const nativeAssets = ['launch', 'pty-linux.node', 'supervisor.cjs', 'protocol.cjs', 'pty.cjs', 'scopes.cjs'] as const;
 
+const windows = process.platform === 'win32';
+export const windowsAssets = ['supervisor.cjs', 'protocol.cjs', 'pty-windows.cjs', 'scopes.cjs'] as const;
+
 export function verifyNativeAssets(resources: string, manifestPath: string) {
   const manifest: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  if (!manifest || typeof manifest !== 'object' || Object.keys(manifest).length !== nativeAssets.length) {
+  // The Windows list also names every node-pty file, as the build wrote it into the app.
+  const names: readonly string[] = windows ? Object.keys(manifest as object) : nativeAssets;
+  if (!manifest || typeof manifest !== 'object' || Object.keys(manifest).length !== names.length ||
+      (windows && !windowsAssets.every(name => names.includes(name)))) {
     throw Error('Native terminal asset manifest is invalid');
   }
-  const trustedOwner = (uid: number | bigint) => Number(uid) === 0 || Number(uid) === process.getuid?.();
+  const trustedOwner = (uid: number | bigint) => windows || Number(uid) === 0 || Number(uid) === process.getuid?.();
   const directory = lstatSync(resources);
-  if (!directory.isDirectory() || !trustedOwner(directory.uid) || (directory.mode & 0o022)) {
+  if (!directory.isDirectory() || !trustedOwner(directory.uid) || (!windows && (directory.mode & 0o022))) {
     throw Error('Native terminal asset directory is untrusted');
   }
-  for (const name of nativeAssets) {
+  for (const name of names) {
     const expected = (manifest as Record<string, unknown>)[name];
+    if (windows && lstatSync(join(resources, name)).isSymbolicLink()) throw Error('Native terminal asset is a link: ' + name);
     const fd = openSync(join(resources, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const before = fstatSync(fd, { bigint: true });
       if (!before.isFile() || !trustedOwner(before.uid) || before.size < 1n || before.size > 4n * 1024n * 1024n ||
-          (before.mode & 0o6022n) || (name === 'launch' && !(before.mode & 0o111n))) {
+          (!windows && (before.mode & 0o6022n)) || (name === 'launch' && !(before.mode & 0o111n))) {
         throw Error('Native terminal asset metadata is untrusted: ' + name);
       }
       const bytes = Buffer.alloc(Number(before.size));

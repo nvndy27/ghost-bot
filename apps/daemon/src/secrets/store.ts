@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { McpCredentialError } from '@ghost-bot/mcp'
+import { WindowsSecretStore } from './windows-store.ts'
 
 export interface SecretStoreStatus {
   available: boolean
   locked: boolean
-  backend: 'linux-secret-service' | 'memory-test-only' | 'unavailable'
+  backend: 'linux-secret-service' | 'windows-dpapi' | 'memory-test-only' | 'unavailable'
   reason: string | null
   diagnostics?: {
     executableAvailable: boolean
@@ -43,7 +44,7 @@ export interface SecretStore {
 
 const MAX_SECRET_BYTES = 16 * 1024
 
-function validateSecretInput(coord: SecretCoordinate, label: string, secretValue: string): string {
+export function validateSecretInput(coord: SecretCoordinate, label: string, secretValue: string): string {
   if (!coord.ownerId || !coord.serverId || !coord.refId) {
     throw new McpCredentialError('Secret coordinate requires ownerId, serverId, and refId')
   }
@@ -626,10 +627,11 @@ export class InMemoryTestSecretStore implements SecretStore {
   }
 }
 
-export function createDefaultSecretStore(): SecretStore {
+export function createDefaultSecretStore(dataDir?: string): SecretStore {
   if (process.env.GHOST_SECRET_STORE_MODE === 'unavailable') {
     return new UnavailableSecretStore('OS Secret Service disabled by environment configuration')
   }
+  if (process.platform === 'win32' && dataDir) return new WindowsSecretStore(dataDir)
   if (process.platform !== 'linux') {
     return new UnavailableSecretStore(`OS Secret Service is not implemented for ${process.platform}`)
   }

@@ -17,6 +17,7 @@ export class Supervisor extends EventEmitter {
     verifyNativeAssets(resources, manifestPath);
     this.child = spawn(executable, ['--max-old-space-size=96', join(resources, 'supervisor.cjs')], {
       stdio: ['ignore', 'pipe', 'ignore', 'ipc'],
+      windowsHide: true,
       env: { ...(userHome ? userEnv() : managerEnv()), ELECTRON_RUN_AS_NODE: '1', GHOST_V23_PTY_ROOT: work, GHOST_WORKSPACE_PTY: production ? '1' : undefined,
         GHOST_WORKSPACE_HOME: production ? userHome : undefined },
     });

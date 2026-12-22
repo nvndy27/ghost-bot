@@ -24,9 +24,9 @@
 
 ## Windows
 
-**Cài trên Windows x64:** Bản thử offline chỉ để xem giao diện; chưa có đăng nhập AI, Files, Git hoặc terminal nhúng.
+**Cài trên Windows x64:** chạy `GhostBot-Windows-<phiên bản>-x64-Setup.exe`. Cần [Git for Windows](https://git-scm.com/download/win) để dùng Git, và Claude Code đã đăng nhập để chat bằng gói Claude.
 
-The unsigned per-user preview installer is produced by the Windows lane of the [CI workflow](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml). Workflow artifacts expire, so follow [the Windows preview guide](docs/WINDOWS_OFFLINE_PREVIEW.md) to pick a current run and check the installer's SHA-256 before opening it. Do not disable SmartScreen or bypass an organization's policy.
+The installer is unsigned and per user; the Windows lane of the [CI workflow](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml) builds and tests it. Check its SHA-256 before opening it, and do not disable SmartScreen. [What works on Windows and what does not](docs/WINDOWS.md).
 
 ## Linux
 
@@ -53,7 +53,7 @@ To build the same RPM yourself (needs `rpm-build`):
 
 ```bash
 corepack pnpm package:rpm
-sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.39-1.x86_64.rpm
+sudo dnf install ./apps/desktop/release/v02-development/ghost-bot-v02-dev-0.2.40-1.x86_64.rpm
 ```
 
 The RPM installs as `ghost-bot-v02-dev` under `/opt/GhostBotV02Development`, beside any v0.1 install. It requires `bubblewrap`, a `/usr/bin/node` (Fedora `nodejs` or NodeSource), `git-core` and `util-linux`, and recommends `poppler-utils` (PDF preview), `gh` (Git push sign-in), `libsecret` (credential store) and `xdg-dbus-proxy` (Antigravity sandbox); `dnf` pulls them in unless `--setopt=install_weak_deps=False`. Run the app as a normal user with Electron's sandbox enabled. [Report an installation problem](https://github.com/nvndy27/ghost-bot/issues/new) with your OS, architecture and the exact error; do not attach credentials.
@@ -70,9 +70,9 @@ The built-in Browser is for manual navigation to supported sites and local previ
 | Build | Available | Not qualified |
 | --- | --- | --- |
 | **Fedora x64 RPM** | Ghost Chat with ChatGPT (Codex) or Google AI (Antigravity) subscriptions, or API keys; Claude plan chat through your signed-in Claude Code; project Files, Git and Browser; **Claude Code, Codex, Antigravity, Bash and Fish in split panes in your own projects** | A Claude plan works only in Claude Code itself, not as chat bubbles. Programs stop when Ghost Bot closes. The terminal code has had no independent security review. |
-| **Windows x64 offline preview** | Unsigned, per-user installer; app startup smoke tested in hosted Windows CI; mock UI for trying the layout | No real AI accounts, local project Files, Git/worktrees or terminal shells. Not a Windows 11 compatibility or release claim. |
+| **Windows x64** | Projects, Files, Git and Browser; PowerShell, Command Prompt, Git Bash and agent CLIs in split panes; Claude plan and Antigravity chat; API keys. Driven after installation in hosted Windows CI | Replies from a real account on Windows. Codex in Ghost Chat, Computer Use and Antigravity Workspace Auto are off. Git runs without a sandbox. |
 
-See [tested scope and open issues](docs/KNOWN_ISSUES.md), [Windows preview CI and test artifacts](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml), and the [friends alpha checklist](docs/V02_FRIENDS_ALPHA.md).
+See [tested scope and open issues](docs/KNOWN_ISSUES.md), [CI runs and test artifacts](https://github.com/nvndy27/ghost-bot/actions/workflows/ci.yml), and the [friends alpha checklist](docs/V02_FRIENDS_ALPHA.md).
 
 ## Run from source on Linux
 
@@ -96,7 +96,7 @@ Open **Ghost Terminal**, select the disposable checkout under **Register folder*
 
 Ghost Bot has no central account or backend. Chats, project settings and local context stay on the machine; an external provider receives the prompt and context required for the request. Provider login and billing belong to the selected official provider. A Ghost Bot build does not include a subscription or API credits.
 
-- **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts**. Existing Fedora account and discovery were checked; Windows real-provider support is not enabled.
+- **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts**. Existing Fedora account and discovery were checked; on Windows, Codex runs in Ghost Terminal but not in Ghost Chat.
 - **Google Antigravity:** the local official `agy` ACP path has been checked for subscription metadata and model discovery. After one successful connection, Ghost Bot revalidates the officially signed-in CLI on later launches. This does not remember Workspace Auto folder permissions. Available effort and permission levels depend on what the runtime actually supports.
 - **Claude:** sign in once to Claude Code (`claude`) with your Claude Pro or Max plan. Then choose **Claude** in the Ghost Chat provider menu to chat in bubbles on that plan (text only, tools off), or press **Claude Code** in Ghost Terminal for the full CLI. Anthropic's terms for third-party apps are unclear; the risk is to your own account. **Claude API** in the same menu uses an API key instead. For other adapters, see the [provider matrix](docs/PROVIDER_MATRIX.md).
 

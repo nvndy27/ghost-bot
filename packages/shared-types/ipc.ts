@@ -228,7 +228,6 @@ export const AppInfoResponseSchema = z.object({
   arch: z.string().min(1),
   terminalPreviewAvailable: z.boolean().optional(),
   projectRegistryAvailable: z.boolean().optional(),
-  windowsOfflinePreview: z.boolean().optional(),
   systemTerminalAvailable: z.boolean().optional(),
   agentClis: z.array(AgentCli).optional(),
   sandboxed: z.boolean(),
@@ -1844,7 +1843,7 @@ export type ListTeamMessagesIpcInput = z.infer<typeof ListTeamMessagesIpcInputSc
 export const SecretStoreStatusDtoSchema = z.object({
   available: z.boolean(),
   locked: z.boolean(),
-  backend: z.enum(['linux-secret-service', 'memory-test-only', 'unavailable']),
+  backend: z.enum(['linux-secret-service', 'windows-dpapi', 'memory-test-only', 'unavailable']),
   reason: z.string().nullable(),
 })
 

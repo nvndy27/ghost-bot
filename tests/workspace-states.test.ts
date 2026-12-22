@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { projectListState, terminalSurfaceState, type TerminalSurfaceInput } from '../apps/desktop/src/workspace/workspaceStates.ts'
 
-const base: TerminalSurfaceInput = { windowsOfflinePreview: false, registryError: false, projectsLoaded: true,
+const base: TerminalSurfaceInput = { registryError: false, projectsLoaded: true,
   hasTerminal: true, hasTarget: true, trusted: true, canRepair: false }
 const state = (patch: Partial<TerminalSurfaceInput>) => terminalSurfaceState({ ...base, ...patch })
 
@@ -19,7 +19,6 @@ test('every workspace state has a clear message and at most one next step', () =
     ['ready', { availability: 'available' }, 'empty', 'start-shell'],
     ['no embedded terminal, nothing else', { availability: 'available', hasTerminal: false }, 'empty', undefined],
     ['worktree not ready', { availability: 'available', hasTarget: false }, 'empty', undefined],
-    ['windows preview', { windowsOfflinePreview: true, availability: 'available' }, 'empty', undefined],
   ]
   for (const [name, patch, kind, action] of cases) {
     const result = state(patch)
@@ -41,7 +40,7 @@ test('permission denied is distinct from missing and keeps existing E2E wording 
 
 test('project list state covers loading, error, empty and populated', () => {
   const list = (patch: Partial<Parameters<typeof projectListState>[0]>) =>
-    projectListState({ projectsLoaded: true, count: 0, registryError: false, windowsOfflinePreview: false, ...patch })
+    projectListState({ projectsLoaded: true, count: 0, registryError: false, ...patch })
   assert.equal(list({ projectsLoaded: false })?.kind, 'loading')
   assert.equal(list({ registryError: true })?.action, 'retry')
   assert.equal(list({})?.title, 'No projects registered')

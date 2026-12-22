@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { readlink } from 'node:fs/promises'
 import {
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
   type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
@@ -8,7 +7,7 @@ import {
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
-import { code, directoryIdentity, directoryPath, fdPath, identify, mountId, readDirectoryIdentity, sameDirectory } from './directory.ts'
+import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
@@ -507,7 +506,7 @@ export class ProjectRegistry {
       if (segments.length === 0) {
         if (!sameDirectory(row, await identify(handle, canonical))) throw stale()
       } else if (await mountId(handle) !== row.mount ||
-        !(await readlink(fdPath(handle), { encoding: 'buffer' })).equals(Buffer.from(canonical))) {
+        !await isOpenedAt(handle, canonical)) {
         throw denied()
       }
       signal.throwIfAborted()
@@ -516,7 +515,8 @@ export class ProjectRegistry {
 
   private fileDevice(row: Row): [number, number] {
     const parts = [Number(row.device), Number(row.inode)] as [number, number]
-    if (!parts.every(Number.isSafeInteger)) throw unavailable()
+    // NTFS file numbers use all 64 bits. Both sides round alike, and fileDescriptorCheck compares them exactly.
+    if (!windows && !parts.every(Number.isSafeInteger)) throw unavailable()
     return parts
   }
 

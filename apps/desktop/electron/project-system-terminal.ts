@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:fs'
-import { open, readFile, readlink, type FileHandle } from 'node:fs/promises'
+import { lstat, open, readFile, readlink, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { locateWindowsShell, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { shellArgs } from './native-pty/protocol.cjs'
 import type { SystemTerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import { chooseSystemTerminal, terminalExecutable, type SystemTerminal } from './system-terminal-choice.js'
 
@@ -10,6 +12,10 @@ const maxSessions = 12
 
 /** The terminal the user's xdg-terminals.list selects among the reviewed ones, or null when none is usable. */
 export function selectSystemTerminal(): SystemTerminal | null {
+  if (process.platform === 'win32') {
+    const path = locateWindowsShell('powershell')
+    return path ? { id: 'powershell', name: 'PowerShell', path, args: (_cwd, program) => shellArgs('powershell', program?.[0]) } : null
+  }
   return process.platform === 'linux' ? chooseSystemTerminal() : null
 }
 
@@ -46,6 +52,23 @@ const agentCommand = (program: string) => ['/bin/sh', '-c',
 
 /** Launch the OS terminal for the human. No shell command, arguments or cwd come directly from the renderer. */
 export async function openProjectSystemTerminal(directory: SystemTerminalDirectory, guard: () => void, terminal: SystemTerminal, program?: string) {
+  if (process.platform === 'win32') {
+    const folder = await lstat(directory.path, { bigint: true })
+    if (!folder.isDirectory() || String(folder.dev) !== directory.device || String(folder.ino) !== directory.inode) {
+      throw new Error('The project directory changed before launch. Re-select the folder.')
+    }
+    guard()
+    // `detached` gives the shell its own console window.
+    const child = spawn(terminal.path, [...terminal.args(directory.path, program ? [program] : undefined)], {
+      cwd: directory.path, env: { ...windowsHostEnv(), PATH: process.env.PATH, USERPROFILE: homedir() }, stdio: 'ignore', detached: true,
+    })
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', () => reject(new Error(`Could not start ${terminal.name}.`)))
+      child.once('spawn', resolve)
+    })
+    child.unref()
+    return
+  }
   // `terminal` is the one the user just confirmed by name; re-check it instead of choosing again.
   if (process.platform !== 'linux' || !terminalExecutable(terminal.path)) {
     throw new Error(`${terminal.name} system terminal is not available on this Linux desktop.`)
