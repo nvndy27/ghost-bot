@@ -794,16 +794,16 @@ export function BotEditorModal({
               >
                 {(isMockMode || initialBot?.runtimeId === 'mock-offline') && <option value="mock-offline">Local Sandbox (Offline)</option>}
                 <option value="codex">Codex (ChatGPT)</option>
-                <option value="openclaw">OpenClaw Gateway</option>
-                <option value="ollama">Ollama Local</option>
+                {initialBot?.runtimeId === 'openclaw' && <option value="openclaw">OpenClaw Gateway</option>}
+                {initialBot?.runtimeId === 'ollama' && <option value="ollama">Ollama Local</option>}
                 {!isMockMode && <option value="claude-plan">Claude (your Claude plan, via Claude Code)</option>}
                 {initialBot?.runtimeId === 'claude-api' && <option value="claude-api">Anthropic Claude API (API-key billed)</option>}
                 {initialBot?.runtimeId === 'gemini-api' && <option value="gemini-api">Google Gemini API (API key)</option>}
                 {!isMockMode && <option value="antigravity-acp">Antigravity (Google AI subscription)</option>}
                 {initialBot?.runtimeId === 'kimi-acp' && <option value="kimi-acp">Kimi Code ACP</option>}
-                <option value="lmstudio">LM Studio (Local)</option>
-                <option value="llamacpp">llama.cpp Server (Local)</option>
-                <option value="openrouter">OpenRouter API (API-key billed)</option>
+                {initialBot?.runtimeId === 'lmstudio' && <option value="lmstudio">LM Studio (Local)</option>}
+                {initialBot?.runtimeId === 'llamacpp' && <option value="llamacpp">llama.cpp Server (Local)</option>}
+                {initialBot?.runtimeId === 'openrouter' && <option value="openrouter">OpenRouter API (API-key billed)</option>}
               </select>
             </label>
 

@@ -59,6 +59,12 @@ function Accounts({ usage }: { usage: AgentUsage[] }) {
   </div>)}</>
 }
 
+/** The plan limits alone, for a side panel. */
+export function UsageList({ bridge }: { bridge: GhostBotBridge }) {
+  const { usage } = useUsage(bridge)
+  return usage.length ? <div className="wt-usage-page"><Accounts usage={usage} /></div> : <p className="gb-muted">No plan limit reported yet.</p>
+}
+
 /** The same numbers as the status bar, on the Settings page. */
 export function UsagePage({ bridge }: { bridge: GhostBotBridge }) {
   const { usage, loading, updated, load } = useUsage(bridge)

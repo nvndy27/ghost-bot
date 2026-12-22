@@ -188,6 +188,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     } else child.stdin.end(prompt)
     let answer = ''
     let outcome: EventPayload | undefined
+    let contextTokens: number | undefined
+    const tools = new Map<string, string>()
     try {
       for await (const line of createInterface({ input: child.stdout })) {
         let msg: Record<string, unknown>
@@ -224,6 +226,25 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
             response: allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not allow this.' } } })
           continue
         }
+        // Whole messages carry what the panel shows: the tools Claude ran and how full its context is.
+        if (msg.type === 'assistant' || msg.type === 'user') {
+          const message = object(msg.message)
+          const usage = object(message.usage)
+          const used = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens']
+            .reduce((sum, key) => sum + (typeof usage[key] === 'number' ? usage[key] as number : 0), 0)
+          if (msg.type === 'assistant' && used) contextTokens = used
+          for (const part of Array.isArray(message.content) ? message.content.map(object) : []) {
+            if (part.type === 'tool_use' && typeof part.id === 'string' && !tools.has(part.id)) {
+              const input = object(part.input)
+              tools.set(part.id, String(part.name))
+              yield emit({ type: 'tool.started', tool: String(part.name), callId: part.id,
+                summary: String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.query ?? '').slice(0, 200) })
+            }
+            if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && tools.has(part.tool_use_id)) {
+              yield emit({ type: 'tool.completed', tool: tools.get(part.tool_use_id)!, callId: part.tool_use_id, summary: part.is_error === true ? 'failed' : 'ok' })
+            }
+          }
+        }
         const event = object(msg.event)
         const block = object(msg.type === 'stream_event' && event.type === 'content_block_start' ? event.content_block : null)
         if (block.type === 'text' && answer && !answer.endsWith('\n')) {
@@ -244,6 +265,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           yield emit({ type: 'message.delta', text: delta.text })
         }
         if (msg.type === 'result') {
+          const windows = Object.values(object(msg.modelUsage)).map(value => object(value).contextWindow)
+            .filter((value): value is number => typeof value === 'number')
+          if (contextTokens) yield emit({ type: 'usage.updated', usage: { source: 'provider', observedAt: new Date().toISOString(),
+            windows: [], contextTokens, ...(windows.length ? { contextWindow: Math.max(...windows) } : {}) } })
           if (asks) child.stdin.end()
           outcome = msg.subtype === 'success' && msg.is_error !== true && answer.trim()
             ? { type: 'run.completed' }

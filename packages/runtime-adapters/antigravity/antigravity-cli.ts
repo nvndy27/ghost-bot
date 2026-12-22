@@ -23,15 +23,36 @@ export async function* runAntigravityCli(input: {
   const exited = new Promise<void>(resolve => child.on('close', () => resolve()))
   child.stdin.end(JSON.stringify({ event: 'user', message: { role: 'user', content: input.prompt } }) + '\n')
   let finished = false
+  let contextTokens = 0
+  const tools = new Set<string>()
   try {
     for await (const line of createInterface({ input: child.stdout })) {
-      let message: { event?: string; step_update?: { step_type?: string; text_delta?: unknown }; result?: { status?: string; error?: string } }
+      let message: { event?: string; result?: { status?: string; error?: string }
+        step_update?: { step_index?: number; state?: string; step_type?: string; text_delta?: unknown; tool_name?: string
+          tool_info?: { parameters?: Record<string, unknown> }; usage?: Record<string, unknown> } }
       try { message = JSON.parse(line) } catch { continue }
       const step = message.step_update
       if (message.event === 'step_update' && step?.step_type === 'agent_response' && typeof step.text_delta === 'string') {
         yield { type: 'message.delta', text: step.text_delta }
       }
+      if (message.event === 'step_update' && step) {
+        const used = ['input_tokens', 'cache_read_tokens', 'output_tokens']
+          .reduce((sum, key) => sum + (typeof step.usage?.[key] === 'number' ? step.usage[key] as number : 0), 0)
+        if (used) contextTokens = used
+        if (step.step_type === 'tool') {
+          const callId = `agy-${step.step_index}`
+          const tool = String(step.tool_name ?? 'tool')
+          const input = step.tool_info?.parameters ?? {}
+          if (!tools.has(callId)) {
+            tools.add(callId)
+            yield { type: 'tool.started', tool, callId, summary: String(input.CommandLine ?? input.TargetFile ?? input.AbsolutePath ?? input.Query ?? '').slice(0, 200) }
+          }
+          if (step.state === 'DONE') yield { type: 'tool.completed', tool, callId, summary: 'ok' }
+        }
+      }
       if (message.event === 'result') {
+        // agy does not report the size of its context window, only what is in it.
+        if (contextTokens) yield { type: 'usage.updated', usage: { source: 'provider', observedAt: new Date().toISOString(), windows: [], contextTokens } }
         finished = true
         yield message.result?.status === 'SUCCESS' ? { type: 'run.completed' }
           : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: String(message.result?.error ?? 'Antigravity did not finish a reply.').slice(0, 300) }

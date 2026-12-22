@@ -6,26 +6,30 @@ import type {
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Bot,
-  Brain,
+  Check,
   Eye,
   FileCode2,
   FolderGit2,
   Globe,
-  ListTodo,
   Loader2,
   PanelRight,
   Terminal,
 } from 'lucide-react'
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { ProjectStatus } from './ProjectStatus.tsx'
+import { ProjectChanges } from './ProjectChanges.tsx'
+import { UsageList } from '../workspace/UsageMeter.tsx'
+import type { SessionStats } from '../state/sessionStats.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
-export type ContextPanelSection = 'preview' | 'browser' | 'context'
+export type ContextPanelSection = 'preview' | 'browser'
 
 export interface RightPanelProps {
   modelLabel?: string
+  stats?: SessionStats
+  onCompact?: () => void
   width: number
   visible?: boolean
   bot: WorkspaceBot | null
@@ -47,8 +51,9 @@ export interface RightPanelProps {
 const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof Eye }[] = [
   { id: 'preview', label: 'Details', Icon: Eye },
   { id: 'browser', label: 'Browser', Icon: Globe },
-  { id: 'context', label: 'Context', Icon: ListTodo },
 ]
+
+const formatTokens = (value: number) => value >= 1_000_000 ? `${+(value / 1_000_000).toFixed(1)}M` : value >= 1000 ? `${+(value / 1000).toFixed(1)}k` : String(value)
 
 export function RightPanel({
   width,
@@ -68,6 +73,8 @@ export function RightPanel({
   onOpenTerminal,
   onCollapse,
   modelLabel,
+  stats,
+  onCompact,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('preview')
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
@@ -80,7 +87,7 @@ export function RightPanel({
 
   const [sourcesRevision, setSourcesRevision] = useState(0)
   const botId = bot?.id
-  const canListSources = visible && section === 'context' && !isMockMode && !!botId
+  const canListSources = visible && section === 'preview' && !isMockMode && !!botId
   useEffect(() => {
     const bridge = window.ghostBot
     if (!canListSources || !botId || !bridge) return
@@ -252,6 +259,7 @@ export function RightPanel({
                       {bot.workspacePath === '~' ? 'No project linked' : bot.workspacePath}
                     </p>
                     {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal} />}
+                    {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal} />}
                     {bot.workspacePath === '~' && onEditBot && <button type="button" className="gb-btn-outline" style={{ width: '100%', fontSize: 12, marginBottom: 6 }} onClick={onEditBot}>Link a project</button>}
                     {onOpenTerminal && (
                       <button
@@ -266,6 +274,76 @@ export function RightPanel({
                     )}
                   </div>
                 )}
+
+                <section className="gb-context-card" aria-label="Chat scope">
+                  <dl className="gb-context-details">
+                    <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
+                    {projectName && <div><dt>Project</dt><dd>{projectName}</dd></div>}
+                    <div><dt>Working folder</dt><dd>{folder || 'No folder set'}</dd></div>
+                    <div><dt>Access</dt><dd>{permission}</dd></div>
+                  </dl>
+                </section>
+
+                <section className="gb-context-card" aria-label="Context window">
+                  <div className="gb-card-head"><strong>Context window</strong>
+                    {onCompact && stats?.contextTokens ? <button type="button" className="gb-btn-outline" onClick={onCompact}>Compact</button> : null}</div>
+                  {stats?.contextTokens ? <>
+                    {stats.contextWindow ? <span className="gb-context-meter" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100}
+                      aria-valuenow={Math.min(100, Math.round(stats.contextTokens * 100 / stats.contextWindow))}
+                      data-full={stats.contextTokens >= stats.contextWindow * 0.8 || undefined}>
+                      <i style={{ width: `${Math.min(100, stats.contextTokens * 100 / stats.contextWindow)}%` }} /></span> : null}
+                    <p className="gb-muted">{formatTokens(stats.contextTokens)}{stats.contextWindow
+                      ? ` of ${formatTokens(stats.contextWindow)} tokens · ${Math.min(100, Math.round(stats.contextTokens * 100 / stats.contextWindow))}%`
+                      : ' tokens · this provider does not report the window size'}</p>
+                  </> : <p className="gb-muted">Shows after the next reply.</p>}
+                </section>
+
+                {stats && stats.activity.length > 0 && <section className="gb-context-card" aria-label="Bot activity">
+                  <div className="gb-card-head"><strong>Bot activity</strong><span className="gb-muted">{stats.activity.length}</span></div>
+                  <ul className="gb-activity">
+                    {stats.activity.slice(-10).reverse().map(item => <li key={item.id} title={item.summary || item.tool}>
+                      {item.done ? <Check size={12} aria-label="Done" /> : <Loader2 size={12} className="gb-spin" aria-label="Running" />}
+                      <span className="gb-activity-tool">{item.tool}</span><code>{item.summary}</code></li>)}
+                  </ul>
+                </section>}
+
+                {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
+                  <section className="gb-context-card" aria-label="In progress">
+                    <div className="gb-card-head"><strong>In progress</strong></div>
+                    {runningTasks.map((task) => (
+                      <div key={task.id} className="gb-task-card-row">
+                        <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
+                        <span className="gb-task-card-label">{task.label}</span>
+                      </div>
+                    ))}
+                    {botDelegatedTasks.map((task) => (
+                      <div key={task.teamRunId}>
+                        <strong>Delegated to this bot</strong>
+                        <p>{task.objective}</p>
+                        {onSelectPrivateTask && <button type="button" className="gb-btn-outline" onClick={() => onSelectPrivateTask(task)}>Open task chat</button>}
+                      </div>
+                    ))}
+                  </section>
+                )}
+
+                {!isMockMode && window.ghostBot && <section className="gb-context-card" aria-label="Plan usage">
+                  <div className="gb-card-head"><strong>Plan usage</strong></div>
+                  <UsageList bridge={window.ghostBot} />
+                </section>}
+
+                <section className="gb-context-card" aria-label="Saved references">
+                  <div className="gb-card-head"><strong>Memory and documents</strong></div>
+                  {isMockMode ? <p className="gb-muted">Saved references are unavailable in offline preview.</p> : scopedSources ? <>
+                    <p className="gb-muted">{scopedSources.memoryTotal ?? '?'} memories · {scopedSources.documentTotal ?? '?'} documents</p>
+                    {scopedSources.documents.length > 0 && <ul className="gb-context-references">
+                      {scopedSources.documents.map((doc) => <li key={doc.id}>{doc.title}</li>)}
+                    </ul>}
+                  </> : <p className="gb-muted" role="status">Checking saved references…</p>}
+                  {!isMockMode && <div className="gb-context-actions">
+                    {onOpenMemorySettings && <button type="button" className="gb-btn-outline" onClick={() => { setSourcesRevision(n => n + 1); onOpenMemorySettings() }}>Manage memory</button>}
+                    {onOpenKnowledgeSettings && <button type="button" className="gb-btn-outline" onClick={() => { setSourcesRevision(n => n + 1); onOpenKnowledgeSettings() }}>Manage documents</button>}
+                  </div>}
+                </section>
               </>
             )}
           </div>
@@ -280,81 +358,6 @@ export function RightPanel({
           </div>
         )}
 
-        {section === 'context' && (
-          <div className="gb-context-section gb-conversation-context" role="tabpanel" aria-label="Conversation context">
-            <div className="gb-context-intro">
-              <h2>Conversation context</h2>
-              <p className="gb-muted">Check the working folder, access settings, and reference material before you send.</p>
-            </div>
-            {!bot ? <p className="gb-muted">Select a bot to see its context.</p> : <>
-              <section className="gb-inspector-card" aria-label="Chat scope">
-                <div className="gb-section-label gb-icon-inline">
-                  <FolderGit2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>Chat scope</span>
-                </div>
-                <dl className="gb-context-details">
-                  <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
-                  {projectName && <div><dt>Project</dt><dd>{projectName}</dd></div>}
-                  <div><dt>Working folder</dt><dd>{folder || 'No folder set'}</dd></div>
-                  <div><dt>Selected access</dt><dd>{permission}</dd></div>
-                </dl>
-                <p className="gb-muted">Actual access depends on the provider and your approvals. Opening a folder here does not send it to AI.</p>
-                <div className="gb-context-actions">
-                  {onEditBot && <button type="button" className="gb-btn-outline" onClick={onEditBot}>Edit bot settings</button>}
-                  {projectName && onOpenTerminal && (
-                    <button type="button" className="gb-btn-outline" onClick={onOpenTerminal}>Open in Ghost Terminal</button>
-                  )}
-                </div>
-              </section>
-
-              <section className="gb-inspector-card" aria-label="Saved references">
-                <div className="gb-section-label gb-icon-inline">
-                  <Brain size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>Saved references</span>
-                </div>
-                <p className="gb-muted">These are saved for this bot or its workspace. This is not a list of what was sent to AI.</p>
-                {isMockMode ? <p className="gb-muted">Saved references are unavailable in offline preview.</p> : scopedSources ? <>
-                  <dl className="gb-context-details">
-                    <div><dt>Memory</dt><dd>{scopedSources.memoryTotal ?? 'Unavailable'}</dd></div>
-                    <div><dt>Knowledge documents</dt><dd>{scopedSources.documentTotal ?? 'Unavailable'}</dd></div>
-                  </dl>
-                  {scopedSources.documents.length > 0 && (
-                    <ul className="gb-context-references">
-                      {scopedSources.documents.map((doc) => <li key={doc.id}>{doc.title}</li>)}
-                    </ul>
-                  )}
-                </> : <p className="gb-muted" role="status">Checking saved references…</p>}
-                {!isMockMode && <div className="gb-context-actions">
-                  <button type="button" className="gb-btn-outline" disabled={!scopedSources} onClick={() => setSourcesRevision((current) => current + 1)}>Refresh references</button>
-                  {onOpenMemorySettings && <button type="button" className="gb-btn-outline" onClick={onOpenMemorySettings}>Manage memory</button>}
-                  {onOpenKnowledgeSettings && <button type="button" className="gb-btn-outline" onClick={onOpenKnowledgeSettings}>Manage documents</button>}
-                </div>}
-              </section>
-
-              {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
-                <section className="gb-inspector-card" aria-label="In progress">
-                  <div className="gb-section-label gb-icon-inline">
-                    <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>In progress</span>
-                  </div>
-                  {runningTasks.map((task) => (
-                    <div key={task.id} className="gb-task-card-row">
-                      <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
-                      <span className="gb-task-card-label">{task.label}</span>
-                    </div>
-                  ))}
-                  {botDelegatedTasks.map((task) => (
-                    <div key={task.teamRunId} className="gb-context-card">
-                      <strong>Delegated to this bot</strong>
-                      <p>{task.objective}</p>
-                      {onSelectPrivateTask && <button type="button" className="gb-btn-outline" onClick={() => onSelectPrivateTask(task)}>Open task chat</button>}
-                    </div>
-                  ))}
-                </section>
-              )}
-            </>}
-          </div>
-        )}
       </div>
     </aside>
   )

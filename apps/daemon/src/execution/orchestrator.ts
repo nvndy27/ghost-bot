@@ -3013,6 +3013,7 @@ export class RunOrchestrator {
             payload: {
               toolCallId: ev.callId,
               toolName: ev.tool,
+              summary: redactSecrets(ev.summary).slice(0, 200),
             },
             timestamp: ev.timestamp,
           })
@@ -3034,6 +3035,8 @@ export class RunOrchestrator {
             payload: {
               inputTokens: ev.usage.inputTokens ?? null,
               outputTokens: ev.usage.outputTokens ?? null,
+              contextTokens: ev.usage.contextTokens ?? null,
+              contextWindow: ev.usage.contextWindow ?? null,
               isMock: false,
             },
             timestamp: ev.timestamp,
@@ -3638,6 +3641,7 @@ export class RunOrchestrator {
               payload: {
                 toolCallId: ev.callId,
                 toolName: ev.tool,
+                summary: redactSecrets(ev.summary).slice(0, 200),
               },
               timestamp: ev.timestamp,
             })
@@ -3685,6 +3689,8 @@ export class RunOrchestrator {
               payload: {
                 inputTokens: ev.usage.inputTokens ?? null,
                 outputTokens: ev.usage.outputTokens ?? null,
+                contextTokens: ev.usage.contextTokens ?? null,
+                contextWindow: ev.usage.contextWindow ?? null,
                 isMock: false,
               },
               timestamp: ev.timestamp,

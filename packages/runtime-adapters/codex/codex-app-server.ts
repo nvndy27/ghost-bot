@@ -825,6 +825,8 @@ export class CodexAppServerAdapter implements AgentRuntime {
               windows: [],
               inputTokens: typeof last.inputTokens === 'number' ? last.inputTokens : undefined,
               outputTokens: typeof last.outputTokens === 'number' ? last.outputTokens : undefined,
+              contextTokens: typeof last.totalTokens === 'number' ? last.totalTokens : undefined,
+              contextWindow: typeof tu?.modelContextWindow === 'number' ? tu.modelContextWindow : undefined,
             },
           })
         }

@@ -1,31 +1,19 @@
-import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
   AntigravityStatusDto,
-  ClaudeStatusDto,
-  GeminiStatusDto,
-  LocalOpenAiCompatStatusDto,
-  OllamaStatusDto,
-  OpenClawStatusDto,
-  OpenRouterStatusDto,
   ProviderSummary,
   RuntimeSnapshot,
 } from '@ghost-bot/shared-types/ipc'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
-import type { WorkspaceBot } from '../types/workspace.ts'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 
-export type AccountsSubTab = 'connections' | 'usage' | 'models'
 
 export interface SettingsAccountsSectionProps {
-  activeSubTab: AccountsSubTab
   /** The Usage entry in Settings: same data, without the account sub-tabs. */
-  onSelectSubTab: (tab: AccountsSubTab) => void
   providers: ProviderSummary[]
   runtimeSnapshot: RuntimeSnapshot | null
-  bots: WorkspaceBot[]
   refreshing: boolean
   onRefresh: () => void
   onError: (msg: string | null) => void
@@ -78,33 +66,6 @@ function ProviderAccordion({
   )
 }
 
-interface ApiKeyProviderItem {
-  id: 'claude' | 'gemini' | 'openrouter'
-  title: string
-  subtitle: string
-  note: string
-  placeholder: string
-  authorizeLabel: string
-  revokeLabel: string
-  status: ClaudeStatusDto | GeminiStatusDto | OpenRouterStatusDto | null
-  value: string
-  busy: boolean
-  setValue: (next: string) => void
-  setBusy: (busy: boolean) => void
-  saveCredential: (apiKey: string) => Promise<void>
-  deleteCredential: () => Promise<void>
-  toggleAuthorization: (authorized: boolean) => Promise<void>
-}
-
-interface LocalEndpointItem {
-  id: 'lmstudio' | 'llamacpp'
-  title: string
-  status: LocalOpenAiCompatStatusDto | null
-  value: string
-  setValue: (next: string) => void
-  saveConfig: (baseUrl: string) => Promise<void>
-}
-
 function authTone(status: string | undefined, available?: boolean): 'ok' | 'warn' | 'muted' {
   if (status === 'connected' || status === 'available') return 'ok'
   if (status === 'pending' || status === 'auth-required' || status === 'error') return 'warn'
@@ -112,51 +73,15 @@ function authTone(status: string | undefined, available?: boolean): 'ok' | 'warn
   return 'muted'
 }
 
-function summarizeKeyProvider(status: ClaudeStatusDto | GeminiStatusDto | OpenRouterStatusDto): {
-  label: string
-  tone: 'ok' | 'warn' | 'muted'
-  sub: string
-} {
-  if (status.executionAuthorized && status.credentialConfigured) {
-    return {
-      label: 'Authorized',
-      tone: 'ok',
-      sub: `API-key billed · ${status.maskedKeyHint ?? 'Key saved'}`,
-    }
-  }
-  if (status.credentialConfigured) {
-    return {
-      label: 'Key saved',
-      tone: 'warn',
-      sub: `${status.maskedKeyHint ?? 'Key saved'} · Authorization required before chat`,
-    }
-  }
-  return {
-    label: 'Not configured',
-    tone: 'muted',
-    sub: 'API-key billed · Read-only chat only',
-  }
-}
-
-
 export function SettingsAccountsSection({
-  activeSubTab,
-  onSelectSubTab,
   providers,
   runtimeSnapshot,
-  bots,
   refreshing,
   onRefresh,
   onError,
 }: SettingsAccountsSectionProps) {
-  const [openClawStatus, setOpenClawStatus] = useState<OpenClawStatusDto | null>(null)
-  const [ollamaStatus, setOllamaStatus] = useState<OllamaStatusDto | null>(null)
-  const [lmStudioStatus, setLmStudioStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
-  const [llamaCppStatus, setLlamaCppStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
-  const [openRouterStatus, setOpenRouterStatus] = useState<OpenRouterStatusDto | null>(null)
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [modelSearch, setModelSearch] = useState('')
   const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
   const [claudePlanStatus, setClaudePlanStatus] = useState<{ ready: boolean; tier: string | null } | null>(null)
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
@@ -164,33 +89,11 @@ export function SettingsAccountsSection({
   const [antigravityNote, setAntigravityNote] = useState('')
   const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminalReview)
 
-  const [openRouterKeyInput, setOpenRouterKeyInput] = useState('')
-  const [openRouterBusy, setOpenRouterBusy] = useState(false)
-  const [lmStudioUrlInput, setLmStudioUrlInput] = useState('http://127.0.0.1:1234/v1')
-  const [llamaCppUrlInput, setLlamaCppUrlInput] = useState('http://127.0.0.1:8080/v1')
-
-  useEffect(() => {
-    return () => {
-      setOpenRouterKeyInput('')
-    }
-  }, [])
-
   const loadOptionalProviders = useCallback(() => {
     const bridge = window.ghostBot
     if (!bridge) return
-    bridge.getOpenClawStatus?.().then(setOpenClawStatus).catch(() => {})
-    bridge.getOllamaStatus?.().then(setOllamaStatus).catch(() => {})
     bridge.getAntigravityStatus?.().then(setAntigravityStatus).catch(() => {})
     bridge.getClaudePlanStatus?.().then(setClaudePlanStatus).catch(() => {})
-    bridge.getLmStudioStatus?.().then((next) => {
-      setLmStudioStatus(next)
-      setLmStudioUrlInput(next.baseUrl)
-    }).catch(() => {})
-    bridge.getLlamaCppStatus?.().then((next) => {
-      setLlamaCppStatus(next)
-      setLlamaCppUrlInput(next.baseUrl)
-    }).catch(() => {})
-    bridge.getOpenRouterStatus?.().then(setOpenRouterStatus).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -206,77 +109,13 @@ export function SettingsAccountsSection({
     setExpandedId((prev) => (prev === id ? null : id))
   }
 
-  const apiKeyProviders: ApiKeyProviderItem[] = [
-    {
-      id: 'openrouter',
-      title: 'OpenRouter API',
-      subtitle: 'Unified router via API key',
-      note: 'API-key billed only with allow_fallbacks: false. Read-only chat.',
-      placeholder: 'OpenRouter API key (sk-or-v1-...)',
-      authorizeLabel: 'Authorize OpenRouter API',
-      revokeLabel: 'Revoke OpenRouter opt-in',
-      status: openRouterStatus,
-      value: openRouterKeyInput,
-      busy: openRouterBusy,
-      setValue: setOpenRouterKeyInput,
-      setBusy: setOpenRouterBusy,
-      saveCredential: async (apiKey) => {
-        if (!window.ghostBot?.setOpenRouterCredential) return
-        setOpenRouterStatus(
-          await window.ghostBot.setOpenRouterCredential({ apiKey, accountRef: 'default' }),
-        )
-      },
-      deleteCredential: async () => {
-        if (!window.ghostBot?.deleteOpenRouterCredential) return
-        setOpenRouterStatus(await window.ghostBot.deleteOpenRouterCredential())
-      },
-      toggleAuthorization: async (authorized) => {
-        if (!window.ghostBot?.setOpenRouterExecutionAuthorized) return
-        setOpenRouterStatus(await window.ghostBot.setOpenRouterExecutionAuthorized({ authorized }))
-      },
-    },
-  ]
-
-  const localEndpointProviders: LocalEndpointItem[] = [
-    {
-      id: 'lmstudio',
-      title: 'LM Studio',
-      status: lmStudioStatus,
-      value: lmStudioUrlInput,
-      setValue: setLmStudioUrlInput,
-      saveConfig: async (baseUrl) => {
-        if (!window.ghostBot?.setLmStudioConfig) return
-        setLmStudioStatus(await window.ghostBot.setLmStudioConfig({ baseUrl }))
-      },
-    },
-    {
-      id: 'llamacpp',
-      title: 'llama.cpp Server',
-      status: llamaCppStatus,
-      value: llamaCppUrlInput,
-      setValue: setLlamaCppUrlInput,
-      saveConfig: async (baseUrl) => {
-        if (!window.ghostBot?.setLlamaCppConfig) return
-        setLlamaCppStatus(await window.ghostBot.setLlamaCppConfig({ baseUrl }))
-      },
-    },
-  ]
-
-  const normalizedQuery = modelSearch.trim().toLowerCase()
-  const filteredCodexModels = (runtimeSnapshot?.models ?? []).filter(
-    (m) =>
-      !normalizedQuery ||
-      m.label.toLowerCase().includes(normalizedQuery) ||
-      m.id.toLowerCase().includes(normalizedQuery),
-  )
-
   return (
     <div className="gb-settings-pane">
       <div className="gb-settings-pane-head">
         <div>
           <h2 className="gb-settings-heading">Accounts</h2>
           <p className="gb-settings-subheading">
-            Sign in with a plan, or add an API key.
+            Sign in with your own plan.
           </p>
         </div>
         <button
@@ -290,54 +129,40 @@ export function SettingsAccountsSection({
         </button>
       </div>
 
-      <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views">
-        {(
-          [
-            ['connections', 'Connections'],
-            ['models', 'Models'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={activeSubTab === id}
-            className={`gb-settings-subtab${activeSubTab === id ? ' active' : ''}`}
-            onClick={() => onSelectSubTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {activeSubTab === 'connections' && (
+      {(
         <div className="gb-settings-stack">
-          {runtimeSnapshot && (
-            <div className="gb-settings-hero-card">
-              <div className="gb-settings-hero-top">
-                <div>
-                  <div className="gb-settings-hero-title">
-                    {runtimeSnapshot.runtimeMode === 'mock'
-                      ? 'Local Mock Runtime'
-                      : 'ChatGPT Subscription (Codex)'}
+          {!runtimeSnapshot && providers.length > 0 && (
+            <div className="gb-settings-group-box">
+              {providers.map((p) => (
+                <div key={p.id} className="gb-setting-row gb-setting-row-padded">
+                  <div>
+                    <div className="gb-row-title">{p.label}</div>
+                    <div className="gb-row-desc">{p.detail}</div>
                   </div>
-                  <div className="gb-settings-hero-meta">
-                    {runtimeSnapshot.runtimeMode === 'mock'
-                      ? runtimeSnapshot.detail
-                      : runtimeSnapshot.planType ? `Signed in, ${runtimeSnapshot.planType} plan` : 'Signed in'}
-                  </div>
+                  <span className={`gb-status-pill gb-status-${authTone(p.status)}`}>
+                    {p.status}
+                  </span>
                 </div>
-                <span
-                  className={`gb-status-pill gb-status-${authTone(runtimeSnapshot.status)}`}
-                >
-                  {runtimeSnapshot.status === 'available'
-                    ? 'Connected'
-                    : runtimeSnapshot.status === 'auth-required'
-                      ? 'Sign in required'
-                      : runtimeSnapshot.status}
-                </span>
-              </div>
+              ))}
+            </div>
+          )}
 
+          <div>
+            <div className="gb-section-caption">Subscriptions</div>
+            {terminalTestProfile && <p className="gb-muted gb-provider-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
+            <div className="gb-provider-list">
+              {runtimeSnapshot && (
+                <ProviderAccordion
+                  testId="chatgpt-subscription-card"
+                  title={runtimeSnapshot.runtimeMode === 'mock' ? 'Local Mock Runtime' : 'ChatGPT subscription'}
+                  subtitle={runtimeSnapshot.runtimeMode === 'mock' ? runtimeSnapshot.detail
+                    : runtimeSnapshot.planType ? `Codex · ${runtimeSnapshot.planType} plan` : 'Codex'}
+                  badgeLabel={runtimeSnapshot.status === 'available' ? 'Connected'
+                    : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : runtimeSnapshot.status}
+                  tone={authTone(runtimeSnapshot.status)}
+                  expanded={expandedId === 'chatgpt'}
+                  onToggle={() => toggleExpanded('chatgpt')}
+                >
               {runtimeSnapshot.status === 'auth-required' && (
                 <code className="gb-code-hint">
                   CODEX_HOME=~/.config/ghost-bot/codex-profile codex login --device-auth
@@ -370,29 +195,8 @@ export function SettingsAccountsSection({
                     })}
                   </div>
                 )}
-            </div>
-          )}
-
-          {!runtimeSnapshot && providers.length > 0 && (
-            <div className="gb-settings-group-box">
-              {providers.map((p) => (
-                <div key={p.id} className="gb-setting-row gb-setting-row-padded">
-                  <div>
-                    <div className="gb-row-title">{p.label}</div>
-                    <div className="gb-row-desc">{p.detail}</div>
-                  </div>
-                  <span className={`gb-status-pill gb-status-${authTone(p.status)}`}>
-                    {p.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div>
-            <div className="gb-section-caption">Subscriptions</div>
-            {terminalTestProfile && <p className="gb-muted gb-provider-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
-            <div className="gb-provider-list">
+                </ProviderAccordion>
+              )}
               {[...subscriptionRoutes].reverse().map((route) => (
                 <ProviderAccordion
                   key={route.id}
@@ -489,358 +293,9 @@ export function SettingsAccountsSection({
             </div>
           </div>
 
-          <div>
-            <div className="gb-section-caption">API keys &amp; local providers</div>
-            {!apiKeyProviders.some((item) => item.status) && (
-              <p className="gb-muted gb-provider-note">Provider status is unavailable until the daemon connects.</p>
-            )}
-            <div className="gb-provider-list">
-              {apiKeyProviders.map((item) => {
-                if (!item.status) return null
-                const summary = summarizeKeyProvider(item.status)
-                const isExpanded = expandedId === item.id
-                return (
-                  <ProviderAccordion
-                    key={item.id}
-                    testId={`${item.id}-status-card`}
-                    badgeTestId={`${item.id}-auth-badge`}
-                    title={item.title}
-                    subtitle={summary.sub}
-                    badgeLabel={summary.label}
-                    tone={summary.tone}
-                    expanded={isExpanded}
-                    onToggle={() => toggleExpanded(item.id)}
-                  >
-                    <p className="gb-muted gb-provider-note">{item.note}</p>
-                    <div className="gb-provider-meta">
-                      <span>Endpoint: {item.status.endpoint}</span>
-                      <span>
-                        Keyring:{' '}
-                        {item.status.keyringAvailable
-                          ? 'available'
-                          : item.status.keyringLocked
-                            ? 'locked'
-                            : 'unavailable'}
-                      </span>
-                    </div>
-                    <div className="gb-provider-actions">
-                      <input
-                        type="password"
-                        className="gb-input"
-                        data-testid={`${item.id}-api-key-input`}
-                        value={item.value}
-                        onChange={(e) => item.setValue(e.target.value)}
-                        placeholder={
-                          item.status.credentialConfigured
-                            ? `Replace key (${item.status.maskedKeyHint ?? 'configured'})`
-                            : item.placeholder
-                        }
-                        autoComplete="off"
-                        style={{ flex: '1 1 200px' }}
-                      />
-                      <button
-                        type="button"
-                        className="gb-btn gb-btn-primary"
-                        data-testid={`${item.id}-save-key-btn`}
-                        disabled={item.busy || item.value.trim().length < 8}
-                        onClick={() => {
-                          item.setBusy(true)
-                          onError(null)
-                          void item
-                            .saveCredential(item.value.trim())
-                            .then(() => item.setValue(''))
-                            .catch((err: unknown) =>
-                              onError(err instanceof Error ? err.message : 'Failed to save API key'),
-                            )
-                            .finally(() => item.setBusy(false))
-                        }}
-                      >
-                        {item.status.credentialConfigured ? 'Replace key' : 'Save key'}
-                      </button>
-                      {item.status.credentialConfigured && (
-                        <>
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            data-testid={`${item.id}-toggle-auth-btn`}
-                            disabled={item.busy}
-                            onClick={() => {
-                              item.setBusy(true)
-                              onError(null)
-                              void item
-                                .toggleAuthorization(!item.status?.executionAuthorized)
-                                .catch((err: unknown) =>
-                                  onError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Failed to update authorization',
-                                  ),
-                                )
-                                .finally(() => item.setBusy(false))
-                            }}
-                          >
-                            {item.status.executionAuthorized
-                              ? item.revokeLabel
-                              : item.authorizeLabel}
-                          </button>
-                          <button
-                            type="button"
-                            className="gb-btn gb-btn-danger"
-                            data-testid={`${item.id}-delete-key-btn`}
-                            disabled={item.busy}
-                            onClick={() => {
-                              item.setBusy(true)
-                              onError(null)
-                              void item
-                                .deleteCredential()
-                                .catch((err: unknown) =>
-                                  onError(
-                                    err instanceof Error ? err.message : 'Failed to delete API key',
-                                  ),
-                                )
-                                .finally(() => item.setBusy(false))
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    {item.status.policyCompatibility.gatedReason && (
-                      <small className="gb-muted" data-testid={`${item.id}-gated-reason`}>
-                        Gate: {item.status.policyCompatibility.gatedReason}
-                      </small>
-                    )}
-                  </ProviderAccordion>
-                )
-              })}
-
-              {ollamaStatus && (
-                <ProviderAccordion
-                  testId="ollama-status-card"
-                  badgeTestId="ollama-auth-badge"
-                  title={`Ollama Local${ollamaStatus.runtimeVersion ? ` (${ollamaStatus.runtimeVersion})` : ''}`}
-                  subtitle={
-                    ollamaStatus.available
-                      ? `${ollamaStatus.models.length} installed · ${ollamaStatus.runningModels.length} running · ${ollamaStatus.baseUrl}`
-                      : `Not detected at ${ollamaStatus.baseUrl}`
-                  }
-                  badgeLabel={ollamaStatus.available ? ollamaStatus.authStatus : 'offline'}
-                  tone={ollamaStatus.available ? 'ok' : 'muted'}
-                  expanded={expandedId === 'ollama'}
-                  onToggle={() => toggleExpanded('ollama')}
-                >
-                  <p className="gb-muted gb-provider-note">{ollamaStatus.detail}</p>
-                  <div className="gb-provider-meta">
-                    <span>Loopback verified: {ollamaStatus.localOnlyVerified ? 'yes' : 'no'}</span>
-                    <span>Concurrent limit: {ollamaStatus.resourceLimits.maxConcurrentRuns}</span>
-                    <span>Max output: {ollamaStatus.resourceLimits.maxOutputTokens} tok</span>
-                  </div>
-                  {ollamaStatus.diagnostics.map((d, idx) => (
-                    <small key={idx} className="gb-muted">
-                      {d}
-                    </small>
-                  ))}
-                  {ollamaStatus.policyCompatibility.gatedReason && (
-                    <small className="gb-muted" data-testid="ollama-gated-reason">
-                      Gate: {ollamaStatus.policyCompatibility.gatedReason}
-                    </small>
-                  )}
-                </ProviderAccordion>
-              )}
-
-              {localEndpointProviders.map((item) => {
-                if (!item.status) return null
-                return (
-                  <ProviderAccordion
-                    key={item.id}
-                    testId={`${item.id}-status-card`}
-                    badgeTestId={`${item.id}-auth-badge`}
-                    title={item.title}
-                    subtitle={
-                      item.status.available
-                        ? `Connected · ${item.status.baseUrl}`
-                        : `Local OpenAI-compatible · ${item.status.baseUrl}`
-                    }
-                    badgeLabel={item.status.available ? 'connected' : 'offline'}
-                    tone={item.status.available ? 'ok' : 'muted'}
-                    expanded={expandedId === item.id}
-                    onToggle={() => toggleExpanded(item.id)}
-                  >
-                    <p className="gb-muted gb-provider-note">{item.status.detail}</p>
-                    <div className="gb-provider-actions">
-                      <input
-                        type="text"
-                        className="gb-input"
-                        data-testid={`${item.id}-url-input`}
-                        value={item.value}
-                        onChange={(e) => item.setValue(e.target.value)}
-                        style={{ flex: '1 1 200px' }}
-                      />
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`${item.id}-save-url-btn`}
-                        onClick={() => {
-                          onError(null)
-                          void item
-                            .saveConfig(item.value.trim())
-                            .catch((err: unknown) =>
-                              onError(err instanceof Error ? err.message : 'Invalid local URL'),
-                            )
-                        }}
-                      >
-                        Save URL
-                      </button>
-                    </div>
-                    {item.status.policyCompatibility.gatedReason && (
-                      <small className="gb-muted" data-testid={`${item.id}-gated-reason`}>
-                        Gate: {item.status.policyCompatibility.gatedReason}
-                      </small>
-                    )}
-                  </ProviderAccordion>
-                )
-              })}
-
-              {openClawStatus && (
-                <ProviderAccordion
-                  testId="openclaw-status-card"
-                  badgeTestId="openclaw-auth-badge"
-                  title="OpenClaw Gateway"
-                  subtitle={
-                    openClawStatus.available
-                      ? `${openClawStatus.models.length} models · ${openClawStatus.gatewayUrl}`
-                      : openClawStatus.gatewayUrl
-                  }
-                  badgeLabel={openClawStatus.available ? openClawStatus.authStatus : 'unavailable'}
-                  tone={openClawStatus.available ? 'ok' : 'muted'}
-                  expanded={expandedId === 'openclaw'}
-                  onToggle={() => toggleExpanded('openclaw')}
-                >
-                  <p className="gb-muted gb-provider-note">{openClawStatus.detail}</p>
-                  <div className="gb-provider-meta">
-                    <span>Version verified: {openClawStatus.supportedVersion ? 'yes' : 'no'}</span>
-                    <span>Models: {openClawStatus.models.length}</span>
-                  </div>
-                  {openClawStatus.policyCompatibility.gatedReason && (
-                    <small className="gb-muted" data-testid="openclaw-gated-reason">
-                      Gate: {openClawStatus.policyCompatibility.gatedReason}
-                    </small>
-                  )}
-                </ProviderAccordion>
-              )}
-
-            </div>
-          </div>
         </div>
       )}
 
-      {activeSubTab === 'models' && (
-        <div className="gb-settings-stack">
-          <input
-            type="search"
-            className="gb-input"
-            aria-label="Filter discovered models"
-            placeholder="Filter models..."
-            value={modelSearch}
-            onChange={(e) => setModelSearch(e.target.value)}
-          />
-
-          <div className="gb-settings-group-box">
-            {filteredCodexModels.length === 0 ? (
-              <div className="gb-setting-row-padded gb-muted" style={{ fontSize: '13px' }}>
-                {runtimeSnapshot?.models.length
-                  ? 'No discovered models match your filter.'
-                  : 'No models discovered for the active runtime yet.'}
-              </div>
-            ) : (
-              filteredCodexModels.map((m) => (
-                <div key={m.id} className="gb-setting-row gb-setting-row-padded">
-                  <div>
-                    <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
-                    <div className="gb-row-desc">{m.id}</div>
-                  </div>
-                  <div className="gb-muted" style={{ fontSize: '12px', textAlign: 'right' }}>
-                    {m.efforts.join(' · ') || 'default'}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {openClawStatus && openClawStatus.models.length > 0 && (
-            <div>
-              <div className="gb-section-caption">
-                OpenClaw Models ({openClawStatus.models.length})
-              </div>
-              <div className="gb-settings-group-box">
-                {openClawStatus.models.slice(0, 20).map((m) => (
-                  <div key={m.id} className="gb-setting-row gb-setting-row-padded">
-                    <div>
-                      <div className="gb-row-title">{formatModelDisplayName(m.id, m.label)}</div>
-                      <div className="gb-row-desc">{m.id}</div>
-                    </div>
-                    <div className="gb-muted" style={{ fontSize: '12px' }}>
-                      {m.efforts.join(' · ') || 'default'}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {ollamaStatus && (
-            <div data-testid="ollama-models-section">
-              <div className="gb-section-caption">
-                Ollama Local Models ({ollamaStatus.models.length})
-              </div>
-              <div className="gb-settings-group-box">
-                {ollamaStatus.models.length === 0 ? (
-                  <div className="gb-setting-row-padded gb-muted" style={{ fontSize: '12.5px' }}>
-                    {ollamaStatus.available
-                      ? 'No local Ollama models installed.'
-                      : 'Ollama daemon offline on 127.0.0.1:11434.'}
-                  </div>
-                ) : (
-                  ollamaStatus.models.slice(0, 20).map((m) => {
-                    const running = ollamaStatus.runningModels.some((r) => r.name === m.id)
-                    const sizeMb =
-                      m.sizeBytes !== null
-                        ? `${Math.round(m.sizeBytes / (1024 * 1024))} MB`
-                        : 'unknown size'
-                    return (
-                      <div key={m.id} className="gb-setting-row gb-setting-row-padded">
-                        <div>
-                          <div className="gb-row-title">
-                            {formatModelDisplayName(m.id, m.label)} {running && <span className="gb-status-pill gb-status-ok">running</span>}
-                          </div>
-                          <div className="gb-row-desc">
-                            {m.parameterSize ?? 'unknown params'} · {m.quantizationLevel ?? 'unknown'} ·{' '}
-                            {sizeMb}
-                          </div>
-                        </div>
-                        <div className="gb-muted" style={{ fontSize: '12px' }}>
-                          ctx: {m.contextLength ?? 'unknown'}
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {runtimeSnapshot &&
-            runtimeSnapshot.runtimeMode === 'codex' &&
-            runtimeSnapshot.models.length > 0 &&
-            bots.some((b) => !runtimeSnapshot.models.some((m) => m.id === b.modelId)) && (
-              <div role="alert" className="gb-settings-card" style={{ fontSize: '12.5px' }}>
-                Some saved bots reference models outside the current catalog; their configured
-                model IDs remain intact.
-              </div>
-            )}
-        </div>
-      )}
     </div>
   )
 }

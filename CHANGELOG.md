@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.34
+
+- Accounts lists only the ChatGPT, Claude and Antigravity plans. API-key and local providers are offered only to bots already using them.
+- The MCP form is folded under "Add MCP server", with shorter text.
+- A larger Settings window with a clearer navigation.
+
+## 0.2.33
+
+- The Terminal side panel starts at its tabs; the "Worktree" title is gone.
+- The Chat side panel has Details and Browser only. Details shows the context window, what the bot ran, changed files, plan usage, and the scope and memory counts that were under Context.
+
 ## 0.2.32
 
 - The workspace menu has a heading, left-aligned rows with a mark on the current one, and a separate Add workspace row.
