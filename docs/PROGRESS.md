@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-22 — 0.2.26 title bar and Settings
+
+Toolbar moved into the window title bar (no more row above the terminals, shell choice now only in Settings), room below the last terminal row, repository owner pictures for projects, and tidier Settings: Terminal has its own page, permissions are under Permissions, Usage shows Claude, Antigravity and ChatGPT, and Kimi is gone from the provider lists. Project pictures are fetched from github.com by Main; only the owner name is sent. Claude chat also gets Plan, Ask, Accept edits, Auto and Bypass (live CLI checks of the folder limit and the approval card; command modes are Claude-plan only), and receives recent terminal output.
+
 ## 2026-12-22 — 0.2.25 worktree cards and New dialog
 
 Orca-style sidebar: worktrees as cards under their project with one row of terminal chips (spinner while working, tick when idle), and a New dialog that creates a worktree, opens a folder or starts a new project. Git runs from Main with repository hooks off; creating a worktree asks first unless Git actions are allowed.

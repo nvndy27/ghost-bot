@@ -5,7 +5,6 @@ import type {
   AntigravityStatusDto,
   ClaudeStatusDto,
   GeminiStatusDto,
-  KimiStatusDto,
   LocalOpenAiCompatStatusDto,
   OllamaStatusDto,
   OpenClawStatusDto,
@@ -23,7 +22,6 @@ export type AccountsSubTab = 'connections' | 'usage' | 'models'
 export interface SettingsAccountsSectionProps {
   activeSubTab: AccountsSubTab
   /** The Usage entry in Settings: same data, without the account sub-tabs. */
-  usageOnly?: boolean
   onSelectSubTab: (tab: AccountsSubTab) => void
   providers: ProviderSummary[]
   runtimeSnapshot: RuntimeSnapshot | null
@@ -140,14 +138,9 @@ function summarizeKeyProvider(status: ClaudeStatusDto | GeminiStatusDto | OpenRo
   }
 }
 
-function localTime(iso: string) {
-  const date = new Date(iso)
-  return Number.isNaN(date.valueOf()) ? iso : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-}
 
 export function SettingsAccountsSection({
   activeSubTab,
-  usageOnly,
   onSelectSubTab,
   providers,
   runtimeSnapshot,
@@ -160,7 +153,6 @@ export function SettingsAccountsSection({
   const [ollamaStatus, setOllamaStatus] = useState<OllamaStatusDto | null>(null)
   const [claudeStatus, setClaudeStatus] = useState<ClaudeStatusDto | null>(null)
   const [geminiStatus, setGeminiStatus] = useState<GeminiStatusDto | null>(null)
-  const [kimiStatus, setKimiStatus] = useState<KimiStatusDto | null>(null)
   const [lmStudioStatus, setLmStudioStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
   const [llamaCppStatus, setLlamaCppStatus] = useState<LocalOpenAiCompatStatusDto | null>(null)
   const [openRouterStatus, setOpenRouterStatus] = useState<OpenRouterStatusDto | null>(null)
@@ -200,7 +192,6 @@ export function SettingsAccountsSection({
     bridge.getClaudePlanStatus?.().then(setClaudePlanStatus).catch(() => {})
     bridge.getClaudeStatus?.().then(setClaudeStatus).catch(() => {})
     bridge.getGeminiStatus?.().then(setGeminiStatus).catch(() => {})
-    bridge.getKimiStatus?.().then(setKimiStatus).catch(() => {})
     bridge.getLmStudioStatus?.().then((next) => {
       setLmStudioStatus(next)
       setLmStudioUrlInput(next.baseUrl)
@@ -345,9 +336,9 @@ export function SettingsAccountsSection({
     <div className="gb-settings-pane">
       <div className="gb-settings-pane-head">
         <div>
-          <h2 className="gb-settings-heading">{usageOnly ? 'Usage' : 'Accounts'}</h2>
+          <h2 className="gb-settings-heading">Accounts</h2>
           <p className="gb-settings-subheading">
-            {usageOnly ? 'Plan limits reported by each provider.' : 'Sign in with a plan, or add an API key.'}
+            Sign in with a plan, or add an API key.
           </p>
         </div>
         <button
@@ -361,7 +352,7 @@ export function SettingsAccountsSection({
         </button>
       </div>
 
-      <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views" hidden={usageOnly}>
+      <div className="gb-settings-subtabs" role="tablist" aria-label="Accounts views">
         {(
           [
             ['connections', 'Connections'],
@@ -801,80 +792,8 @@ export function SettingsAccountsSection({
                 </ProviderAccordion>
               )}
 
-              {kimiStatus && (
-                <ProviderAccordion
-                  testId="kimi-status-card"
-                  badgeTestId="kimi-auth-badge"
-                  title={`Kimi Code ACP${kimiStatus.cliVersion ? ` (${kimiStatus.cliVersion})` : ''}`}
-                  subtitle={kimiStatus.cliAvailable ? kimiStatus.detail : 'CLI not detected'}
-                  badgeLabel={kimiStatus.cliAvailable ? kimiStatus.authStatus : 'not installed'}
-                  tone={kimiStatus.cliAvailable && kimiStatus.authenticated ? 'ok' : 'muted'}
-                  expanded={expandedId === 'kimi'}
-                  onToggle={() => toggleExpanded('kimi')}
-                >
-                  <p className="gb-muted gb-provider-note">{kimiStatus.detail}</p>
-                  <small className="gb-muted">{kimiStatus.loginGuidance}</small>
-                  {kimiStatus.policyCompatibility.gatedReason && (
-                    <small className="gb-muted" data-testid="kimi-gated-reason">
-                      Gate: {kimiStatus.policyCompatibility.gatedReason}
-                    </small>
-                  )}
-                </ProviderAccordion>
-              )}
             </div>
           </div>
-        </div>
-      )}
-
-      {activeSubTab === 'usage' && (
-        <div className="gb-settings-stack">
-          {!runtimeSnapshot || runtimeSnapshot.runtimeMode === 'mock' ? (
-            <div className="gb-settings-card">
-              <div className="gb-row-title">Mock mode active</div>
-              <div className="gb-row-desc">
-                Subscription rate-limit windows appear when connected to live ChatGPT / Codex mode.
-              </div>
-            </div>
-          ) : runtimeSnapshot.usageWindows.length === 0 ? (
-            <div className="gb-settings-card">
-              <div className="gb-row-title">No rate-limit windows reported yet</div>
-              <div className="gb-row-desc">{runtimeSnapshot.detail}</div>
-            </div>
-          ) : (
-            <>
-              <div className="gb-settings-group-box">
-                {runtimeSnapshot.usageWindows.filter((w) => w.usedPercent !== null).map((w) => {
-                  const used = w.usedPercent ?? 0
-                  const left = w.usedPercent !== null ? Math.max(0, 100 - w.usedPercent) : null
-                  return (
-                    <div key={w.label} className="gb-usage-window-row">
-                      <div className="gb-usage-window-head">
-                        <span className="gb-row-title">{formatUsageWindowLabel(w.label)}</span>
-                        <span className="gb-muted" style={{ fontSize: '12.5px' }}>
-                          {w.usedPercent !== null
-                            ? `${used}% used · ${left}% remaining`
-                            : 'Unavailable'}
-                        </span>
-                      </div>
-                      <div className="gb-bar" aria-hidden="true">
-                        <div
-                          className="gb-bar-fill"
-                          style={{ width: `${Math.min(100, Math.max(0, used))}%` }}
-                        />
-                      </div>
-                      {w.resetAt && (
-                        <div className="gb-row-desc">Resets {localTime(w.resetAt)}</div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-              <div className="gb-row-desc">
-                Claude and Antigravity do not report limits here. Codex, {runtimeSnapshot.planType ? `${runtimeSnapshot.planType} plan` : runtimeSnapshot.authMethod}. Checked{' '}
-                {localTime(runtimeSnapshot.usageObservedAt ?? runtimeSnapshot.observedAt)}
-              </div>
-            </>
-          )}
         </div>
       )}
 

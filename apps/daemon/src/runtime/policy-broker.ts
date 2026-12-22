@@ -77,7 +77,7 @@ export interface PolicyAuthorizationInput {
 export interface PolicyAuthorizationDecision {
   allowed: boolean
   reason: string
-  verifiedModes: ('read-only' | 'ask-approval' | 'workspace')[]
+  verifiedModes: PermissionMode[]
 }
 
 /**
@@ -99,7 +99,7 @@ export class RuntimePolicyBroker {
       (m): m is 'read-only' | 'ask-approval' | 'workspace' => m !== 'full-access',
     )
 
-    if (input.requestedPermission === 'full-access') {
+    if (input.requestedPermission === 'full-access' && input.runtimeMode !== 'claude-plan') {
       return {
         allowed: false,
         reason: 'Full Access is disabled and rejected by policy',
@@ -149,9 +149,9 @@ export class RuntimePolicyBroker {
     }
 
     if (input.runtimeMode === 'claude-plan') {
-      return input.claudePlanConnected && input.canonicalWorkspace && input.requestedPermission === 'read-only'
-        ? { allowed: true, reason: 'Personal Claude plan text chat through Claude Code', verifiedModes: ['read-only'] }
-        : { allowed: false, reason: 'Sign in to Claude Code with your Claude plan and select Read Only.', verifiedModes: [] }
+      return input.claudePlanConnected && input.canonicalWorkspace
+        ? { allowed: true, reason: 'Personal Claude plan chat through Claude Code', verifiedModes: ['read-only', 'ask-approval', 'workspace', 'auto', 'full-access'] }
+        : { allowed: false, reason: 'Sign in to Claude Code with your Claude plan.', verifiedModes: [] }
     }
     if (input.runtimeMode === 'antigravity-acp') {
       const connected = input.antigravityConnected && input.canonicalWorkspace

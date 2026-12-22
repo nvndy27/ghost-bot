@@ -112,6 +112,7 @@ export function RightPanel({
     'read-only': 'Read only',
     'ask-approval': 'Ask before changes',
     workspace: 'Workspace auto',
+    auto: 'Auto',
     'full-access': 'Full access',
   }[bot.permission] : undefined
 

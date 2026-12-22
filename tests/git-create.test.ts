@@ -4,7 +4,7 @@ import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { addWorktree, createRepository, listBranches } from '../apps/desktop/electron/git-create.ts'
+import { addWorktree, createRepository, githubOwner, listBranches } from '../apps/desktop/electron/git-create.ts'
 
 test('a new project gets a repository and a worktree beside it, without running its hooks', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ghost-git-create-')))
@@ -27,4 +27,12 @@ test('a new project gets a repository and a worktree beside it, without running 
     process.env = saved
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('only a GitHub origin names an owner', () => {
+  assert.equal(githubOwner('https://github.com/nvndy27/ghost-bot.git'), 'nvndy27')
+  assert.equal(githubOwner('git@github.com:Q-Anh2610/repo.git\n'), 'Q-Anh2610')
+  assert.equal(githubOwner('https://token@github.com/me/x'), 'me')
+  assert.equal(githubOwner('https://gitlab.com/me/x'), null)
+  assert.equal(githubOwner('https://github.com.evil.test/me/x'), null)
 })

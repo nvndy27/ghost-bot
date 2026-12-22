@@ -178,7 +178,7 @@ function resolveProviderEntryRaw(
         statusText: s?.ready ? s.tier ?? 'Connected' : 'Sign in to Claude Code',
         detail: s?.detail ?? 'Sign in to Claude Code with your Claude plan.',
         models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
-        allowedPermissions: ['read-only'],
+        allowedPermissions: ['read-only', 'ask-approval', 'workspace', 'auto', 'full-access'],
       }
     }
     case 'antigravity-acp': {
@@ -308,7 +308,6 @@ export function listProviderNotifications(
     'antigravity-acp',
     'ollama',
     'openclaw',
-    'kimi-acp',
     'lmstudio',
     'llamacpp',
     'openrouter',

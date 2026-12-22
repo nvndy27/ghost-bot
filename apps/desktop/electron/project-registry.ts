@@ -8,7 +8,7 @@ import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
-import { addWorktree, createRepository, listBranches, worktreeFolder } from './git-create.js'
+import type * as GitCreate from './git-create.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -38,6 +38,9 @@ interface ProjectMainDependencies {
   confirmGitWrite?: (window: BrowserWindow, ticket: z.infer<typeof GitWriteTicket>) => Promise<Electron.MessageBoxReturnValue>
   confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+  picture?: (url: string) => Promise<string | null>
+  /** Injected, so this module stays loadable without a build. */
+  git?: typeof GitCreate
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
 }
 
@@ -84,23 +87,30 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     (await query('list', ProjectList, {})).projects.find(item => item.projectId === projectId && item.availability === 'available')
   register('branches', ProjectKey, async ({ projectId }) => {
     const project = await registered(projectId)
-    return project ? await listBranches(project.path).catch(() => []) : []
+    return project && deps.git ? await deps.git.listBranches(project.path).catch(() => []) : []
+  })
+  // Only the account name leaves the computer, to GitHub, for its public picture.
+  register('icon', ProjectKey, async ({ projectId }) => {
+    const project = await registered(projectId)
+    const owner = project && deps.picture && deps.git ? await deps.git.repositoryOwner(project.path) : null
+    return owner ? await deps.picture!(`https://github.com/${owner}.png?size=40`).catch(() => null) : null
   })
   register('add-worktree', ProjectKey.extend({ branch: z.string().min(1).max(120), from: z.string().max(200).optional() }),
     ({ projectId, branch, from }, guard) => withDialog(async (window) => {
       const project = await registered(projectId)
-      if (!project || !deps.confirmWorktree) return null
-      if ((await deps.confirmWorktree(window, worktreeFolder(project.path, branch), branch)).response !== 1) return null
+      const git = deps.git
+      if (!project || !git || !deps.confirmWorktree) return null
+      if ((await deps.confirmWorktree(window, git.worktreeFolder(project.path, branch), branch)).response !== 1) return null
       guard()
-      const folder = await addWorktree(project.path, branch, from)
+      const folder = await git.addWorktree(project.path, branch, from)
       guard()
       return await query('register-selected', RegistrationResult, { path: folder })
     }))
   register('create', z.strictObject({ name: z.string().regex(/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]{0,63}$/u) }), ({ name }, guard) => withDialog(async (window) => {
     const selection = await deps.choose(window, undefined, 'create')
     guard()
-    if (selection.canceled || selection.filePaths.length !== 1) return null
-    const folder = await createRepository(selection.filePaths[0]!, name)
+    if (!deps.git || selection.canceled || selection.filePaths.length !== 1) return null
+    const folder = await deps.git.createRepository(selection.filePaths[0]!, name)
     guard()
     return await query('register-selected', RegistrationResult, { path: folder })
   }))

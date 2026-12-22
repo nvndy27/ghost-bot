@@ -1,7 +1,7 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import type { Terminal } from '@xterm/xterm'
 
-type Pane = { label: string; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
+type Pane = { label: string; projectId?: string; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
 const panes = new Map<string, Pane>()
 let lastUsed = ''
 
@@ -102,3 +102,20 @@ export function watchBusy(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }
 }
+
+/** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
+export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
+
+/** Recent output of the panes in the project used last; nothing when no pane has any. */
+export function terminalContext(maxChars = 3000): string {
+  const project = panes.get(lastUsed)?.projectId
+  const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
+    .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
+    .map(([id, pane]) => ({ label: pane.label, output: readTerminalOutput(id, 60, maxChars).replace(/```/g, "'''") }))
+    .filter(pane => pane.output)
+  if (!chosen.length) return ''
+  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' +
+    chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
+}
+export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') !== 'off'
+export const setChatSeesTerminal = (on: boolean) => localStorage.setItem('ghost-chat-terminal', on ? 'on' : 'off')

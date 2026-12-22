@@ -44,6 +44,15 @@ const FALLBACK_AVATAR = {
   animation: true,
 }
 
+/** Modes that run commands are kept only for the one runtime that offers them. */
+const mayStore = (runtimeId: string, permission: string) =>
+  runtimeId === 'claude-plan' || (permission !== 'full-access' && permission !== 'auto')
+function assertPermission(runtimeId: string, permission: string) {
+  if (!mayStore(runtimeId, permission)) {
+    throw new DaemonError('PERMISSION_MODE_DISABLED', 'This permission mode is only available to Claude plan chat.', { statusCode: 400 })
+  }
+}
+
 function validateCustomAvatarDataUrl(dataUrl: string): string {
   const prefix = 'data:image/svg+xml;base64,'
   if (!dataUrl.startsWith(prefix)) {
@@ -72,7 +81,7 @@ function rowToBotRecord(row: AgentRow): BotRecord {
   const avatar = avatarCheck.success ? avatarCheck.data : FALLBACK_AVATAR
 
   const permCheck = BotPermissionSchema.safeParse(row.permission_mode)
-  const permission = permCheck.success ? permCheck.data : 'ask-approval'
+  const permission = permCheck.success && mayStore(row.runtime_id as string, permCheck.data) ? permCheck.data : 'ask-approval'
 
   const rawEffort = typeof row.effort === 'string' ? row.effort.trim() : ''
   const effort = /^[a-zA-Z0-9_-]{1,32}$/.test(rawEffort) ? rawEffort : 'medium'
@@ -204,6 +213,7 @@ export class BotRepository {
 
   async createBot(rawInput: CreateBotInput): Promise<BotRecord> {
     const input = CreateBotInputSchema.parse(rawInput)
+    assertPermission(input.runtimeId, input.permission)
     const projectId = this.assertProjectExists(input.projectId)
     const canonicalWorkspace = await validateAndCanonicalizeWorkspace(input.workspacePath)
     const avatar =
@@ -257,6 +267,10 @@ export class BotRepository {
     if (!existing) {
       throw new DaemonError('NOT_FOUND', `Bot ${id} not found`, { statusCode: 404 })
     }
+    // Leaving Claude with a command mode saved drops back to asking; choosing one elsewhere is refused.
+    const nextRuntime = patch.runtimeId ?? existing.runtimeId
+    if (patch.permission) assertPermission(nextRuntime, patch.permission)
+    const nextPermission = patch.permission ?? (mayStore(nextRuntime, existing.permission) ? existing.permission : 'ask-approval')
 
     const nextWorkspace =
       patch.workspacePath !== undefined
@@ -295,7 +309,7 @@ export class BotRepository {
           patch.effort ?? existing.effort,
           nextWorkspace,
           nextProjectId,
-          patch.permission ?? existing.permission,
+          nextPermission,
           now,
           id,
         )

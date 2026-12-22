@@ -8,9 +8,17 @@ import type {
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
+import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 export function UserMessage({ text }: { text: string }) {
-  return <div className="gb-user-bubble">{text}</div>
+  const at = text.lastIndexOf(TERMINAL_MARK)
+  if (at < 0) return <div className="gb-user-bubble">{text}</div>
+  const attached = text.slice(at + TERMINAL_MARK.length)
+  const end = attached.indexOf(']\n')
+  return <div className="gb-user-bubble">{text.slice(0, at)}
+    <details className="gb-terminal-attached"><summary>Terminal attached: {attached.slice(0, end)}</summary>
+      <pre>{attached.slice(end + 2)}</pre></details>
+  </div>
 }
 
 export function StreamingMessage({ text }: { text: string }) {

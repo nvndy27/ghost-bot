@@ -49,7 +49,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const name = session.title
   useEffect(() => {
     if (session.state !== 'live') return
-    return registerTerminal(session.id, { label: name, terminal: () => terminal.current,
+    return registerTerminal(session.id, { label: name, projectId: session.target.projectId, terminal: () => terminal.current,
       send: data => send.current?.(data) ?? Promise.reject(new Error('Not attached')) })
   }, [session.id, session.state, name, terminal, send])
   useEffect(() => { if (active) markTerminalUsed(session.id) }, [active, session.id])

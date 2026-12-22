@@ -1,0 +1,20 @@
+import { useEffect, useState } from 'react'
+
+const key = (projectId: string) => 'ghost-project-icon:' + projectId
+
+/** The repository owner's picture, as Orca shows it; a lettered tile when there is none. */
+export function ProjectIcon({ projectId, name }: { projectId: string; name: string }) {
+  const [source, setSource] = useState(() => localStorage.getItem(key(projectId)) ?? '')
+  useEffect(() => {
+    let current = true
+    if (!localStorage.getItem(key(projectId))) void window.ghostBot?.projectIcon?.(projectId).then(value => {
+      if (!value) return
+      localStorage.setItem(key(projectId), value)
+      if (current) setSource(value)
+    }).catch(() => {})
+    return () => { current = false }
+  }, [projectId])
+  if (source.startsWith('data:image/')) return <img alt="" className="wt-project-icon" src={source} />
+  const hue = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 7)
+  return <span className="wt-project-icon" aria-hidden="true" style={{ background: `hsl(${hue} 45% 38%)` }}>{name.slice(0, 1).toUpperCase()}</span>
+}

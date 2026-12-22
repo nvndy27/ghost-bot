@@ -116,7 +116,7 @@
 .wt-pane-actions .wt-icon { width: 23px; height: 24px; }
 .wt-caption form { min-width: 0; }
 .wt-caption input { max-width: 100%; width: 150px; background: var(--gb-panel); border: 1px solid var(--gb-border); }
-.wt-terminal { min-height: 0; min-width: 0; overflow: hidden; padding: 5px 10px 8px; }
+.wt-terminal { min-height: 0; min-width: 0; overflow: hidden; padding: 0; }
 .wt-terminal .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--gb-border) transparent; }
 .wt-menu { z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ position: fixed; width: 178px; display: grid; gap: 2px; padding: 4px; }
 .wt-menu button { display: flex; align-items: center; gap: 5px; text-align: left; min-height: 28px; }
@@ -676,3 +676,22 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* The shared dialog lays its buttons out in a row; this form reads top to bottom. */
 .wt-close-dialog.wt-new-dialog form { display: block; }
 .wt-new-dialog form p { margin: 0 0 12px; color: var(--gb-muted); font-size: 12px; }
+
+/* One tight group: new terminal, then the agents. */
+.wt-project-actions { gap: 2px; }
+.wt-project-actions > .wt-action[aria-label] { width: 28px; padding: 0; justify-content: center; border-color: transparent; background: none; }
+.wt-project-actions > .wt-action[aria-label]:hover:not(:disabled) { background: var(--gb-surface-active); }
+.wt-usage-page { display: grid; gap: 12px; max-width: 520px; }
+
+/* The toolbar sits in the window title bar. Only its controls stop the window drag. */
+.wt-top-tools { flex: 1; min-width: 0; display: flex; margin: 0 8px; }
+.wt-top-tools[hidden] { display: none; }
+.wt-top-tools .wt-project-bar.wt-workbar { flex: 1; min-width: 0; min-height: 0; height: 30px; padding: 0; border: 0; background: none; }
+.wt-top-tools :is(button, select, summary, input, .wt-center-tabs, .wt-workspace-menu) { app-region: no-drag; }
+/* A lone "Terminal" tab says nothing; it appears once there is a file to switch to. */
+.wt-center-tabs > .wt-center-tab:only-child { display: none; }
+
+.wt-project-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; object-fit: cover; font-size: 10px; font-weight: 700; color: var(--gb-text-on-tile, white); }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-project-row > .wt-project-icon { display: grid; }
+/* FitAddon subtracts this padding, so the last row never touches the pane border. */
+.wt-terminal .xterm { padding: 5px 10px 8px; }

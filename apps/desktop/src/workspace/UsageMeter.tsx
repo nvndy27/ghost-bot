@@ -23,13 +23,10 @@ function Bar({ used, label }: { used: number; label: string }) {
     data-full={used >= 80 || undefined}><i style={{ width: `${Math.min(100, Math.max(0, used))}%` }} /></span>
 }
 
-/** Quota of each connected account, as its own official tool reports it: a chip per account, details on demand. */
-export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
+function useUsage(bridge: GhostBotBridge) {
   const [usage, setUsage] = useState<AgentUsage[]>([])
   const [loading, setLoading] = useState(false)
   const [updated, setUpdated] = useState('')
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
   const load = useCallback(async () => {
     setLoading(true)
     const [clis, chatgpt] = await Promise.all([
@@ -47,6 +44,45 @@ export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
     const timer = setInterval(() => { if (!document.hidden) void load() }, 5 * 60_000)
     return () => clearInterval(timer)
   }, [load])
+  return { usage, loading, updated, load }
+}
+
+function Accounts({ usage }: { usage: AgentUsage[] }) {
+  return <>{usage.map(item => <div key={item.agent} className="wt-usage-provider">
+    <div className="wt-usage-name"><img src={accounts[item.agent].icon} alt="" data-agent={item.agent} width={15} height={15} /><strong>{accounts[item.agent].name}</strong></div>
+    {item.windows.map(window => <div key={window.label} className="wt-usage-row">
+      <div>{window.label}</div>
+      <div>{Math.round(window.usedPercent)}% used</div>
+      <Bar used={window.usedPercent} label={`${accounts[item.agent].name} ${window.label}`} />
+      <small>{formatReset(window.resets)}</small>
+    </div>)}
+  </div>)}</>
+}
+
+/** The same numbers as the status bar, on the Settings page. */
+export function UsagePage({ bridge }: { bridge: GhostBotBridge }) {
+  const { usage, loading, updated, load } = useUsage(bridge)
+  return <div className="gb-settings-pane">
+    <div className="gb-settings-pane-head">
+      <div>
+        <h2 className="gb-settings-heading">Usage</h2>
+        <p className="gb-settings-subheading">Plan limits reported by each official tool.</p>
+      </div>
+      <button type="button" className="wt-action" disabled={loading} onClick={() => void load()}><RefreshCw size={13} aria-hidden="true" /> Refresh</button>
+    </div>
+    <div className="wt-usage-page">
+      <Accounts usage={usage} />
+      {!usage.length && <p>{loading ? 'Checking…' : 'No signed-in tool reports a limit yet. Sign in to Claude Code, Codex or Antigravity.'}</p>}
+      {updated && <small>Updated {updated}</small>}
+    </div>
+  </div>
+}
+
+/** Quota of each connected account, as its own official tool reports it: a chip per account, details on demand. */
+export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
+  const { usage, loading, updated, load } = useUsage(bridge)
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
     const close = (event: Event) => {
@@ -74,15 +110,7 @@ export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
         <strong>Usage</strong><small>{loading ? 'Refreshing…' : `Updated ${updated}`}</small>
         <button type="button" aria-label="Refresh usage" title="Refresh usage" disabled={loading} onClick={() => void load()}><RefreshCw size={13} aria-hidden="true" /></button>
       </div>
-      {usage.map(item => <div key={item.agent} className="wt-usage-provider">
-        <div className="wt-usage-name"><img src={accounts[item.agent].icon} alt="" data-agent={item.agent} width={15} height={15} /><strong>{accounts[item.agent].name}</strong></div>
-        {item.windows.map(window => <div key={window.label} className="wt-usage-row">
-          <div>{window.label}</div>
-          <div>{Math.round(window.usedPercent)}% used</div>
-          <Bar used={window.usedPercent} label={`${accounts[item.agent].name} ${window.label}`} />
-          <small>{formatReset(window.resets)}</small>
-        </div>)}
-      </div>)}
+      <Accounts usage={usage} />
     </div>}
   </div>
 }

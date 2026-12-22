@@ -692,7 +692,7 @@ export class RunOrchestrator {
       })
     }
 
-    if (preBot.permission_mode === 'full-access') {
+    if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
         'Full Access permission mode is disabled in this release.',
@@ -1118,7 +1118,7 @@ export class RunOrchestrator {
         model_id: team.modelId,
         effort: team.effort,
       } : globalBot
-      if (bot.permission_mode === 'full-access') {
+      if ((bot.permission_mode === 'full-access' || bot.permission_mode === 'auto') && bot.runtime_id !== 'claude-plan') {
         throw new DaemonError(
           'PERMISSION_MODE_DISABLED',
           'Full Access permission mode is disabled in this release.',
@@ -1881,7 +1881,8 @@ export class RunOrchestrator {
 
       return {
         outcome: 'proceed' as const,
-        isCodex: runRow.runtime_id === 'codex',
+        // Both wait on a live adapter for the decision.
+        isCodex: runRow.runtime_id === 'codex' || runRow.runtime_id === 'claude-plan',
         argsHash: appRow?.args_hash ?? 'mock',
       }
     })
@@ -3650,6 +3651,32 @@ export class RunOrchestrator {
                 summary: ev.summary,
               },
               timestamp: ev.timestamp,
+            })
+          } else if (ev.type === 'approval.requested') {
+            const now = new Date().toISOString()
+            const summary = redactSecrets(ev.summary)
+            this.dbHandle.sqlite
+              .prepare(
+                `INSERT OR IGNORE INTO approvals (
+                   id, run_id, session_id, agent_id, runtime_generation, account_id,
+                   thread_id, turn_id, provider_request_id, action_type, action_summary,
+                   args_json, args_hash, permission_mode, status, decision_meta_json,
+                   created_at, expires_at, resolved_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, NULL)`,
+              )
+              .run(ev.approvalId, runId, sessionId, agentId, generation, accountKey, activeSession.externalId,
+                ev.approvalId, ev.tool, summary, JSON.stringify({ summary }), ev.argsHash, permission, now, ev.expiresAt)
+            control.liveResolveApproval = (dec) => adapter.resolveApproval(dec)
+            const details = { approvalId: ev.approvalId, title: ev.tool, command: summary, argsHash: ev.argsHash,
+              permissionMode: permission, expiresAt: ev.expiresAt, isMock: false }
+            control.pendingApproval = {
+              spec: { ...details, risk: 'medium', actionType: ev.tool, status: 'pending' },
+              resolve: () => undefined,
+            }
+            this.transitionRun(runId, 'awaiting_approval', {
+              eventKey: `${runtimeId}.evt:${ev.seq}`,
+              type: 'approval.requested',
+              payload: { ...details, tool: ev.tool },
             })
           } else if (ev.type === 'usage.updated') {
             this.eventStore.appendEvent(runId, {

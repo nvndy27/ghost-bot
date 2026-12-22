@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
+import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
 test('Only a Claude.ai plan login counts', () => {
@@ -14,16 +14,21 @@ test('Only a Claude.ai plan login counts', () => {
   }
   assert.equal(inspectClaudeAuth('not json').ready, false)
   const args = claudePrintArgs('sonnet', 'low')
+  assert.equal(args[args.indexOf('--model') + 1], 'claude-sonnet-5-6')
   assert.equal(args[args.indexOf('--tools') + 1], '')
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
 })
 
-test('Claude plan chat is read-only and needs a signed-in plan', () => {
+test('Claude plan chat allows reading and project edits only, on a signed-in plan', () => {
   const policy = new RuntimePolicyBroker()
   const input = { runtimeMode: 'claude-plan', codexVersion: null, authMethod: 'none', canonicalWorkspace: '/tmp' } as const
   assert.equal(policy.authorize({ ...input, requestedPermission: 'read-only' }).allowed, false)
   assert.equal(policy.authorize({ ...input, claudePlanConnected: true, requestedPermission: 'read-only' }).allowed, true)
-  assert.equal(policy.authorize({ ...input, claudePlanConnected: true, requestedPermission: 'workspace' }).allowed, false)
+  assert.equal(policy.authorize({ ...input, claudePlanConnected: true, requestedPermission: 'workspace' }).allowed, true)
+  for (const requestedPermission of ['ask-approval', 'auto', 'full-access'] as const) {
+    assert.equal(policy.authorize({ ...input, claudePlanConnected: true, requestedPermission }).allowed, true)
+    assert.equal(policy.authorize({ ...input, requestedPermission }).allowed, false)
+  }
 })
 
 async function fakeClaude(lines: object[]) {
@@ -68,7 +73,7 @@ test('Streams the plan reply and keeps the conversation', async () => {
   assert.equal(runs[0].filter(e => e.type === 'message.delta').map(e => (e as { text: string }).text).join(''), 'Hello')
   assert.equal(seen.home, '/home/someone')
   assert.equal(seen.key, null)
-  assert.ok(seen.args.includes('--model') && seen.args.includes('sonnet'))
+  assert.ok(seen.args.includes('--model') && seen.args.includes('claude-sonnet-5-6'))
   assert.deepEqual(JSON.parse(seen.stdin), { conversationHistory: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'Hello' }], latestUserMessage: 'second' })
 })
 
@@ -80,4 +85,20 @@ test('Refuses API-key billing and tool use', async () => {
   assert.match(JSON.stringify(tool.runs[0].at(-1)), /CLAUDE_PLAN_TOOL_BLOCKED/)
   const limit = await turn([init(), { type: 'result', subtype: 'success', is_error: true, result: 'Usage limit reached' }])
   assert.match(JSON.stringify(limit.runs[0].at(-1)), /Usage limit reached/)
+})
+
+test('tools exist only inside a project and only for the chosen mode', () => {
+  assert.equal(projectFolder('/home/someone/app', '/home/someone'), '/home/someone/app')
+  assert.equal(projectFolder('/home/someone', '/home/someone'), null)
+  assert.equal(projectFolder('/home', '/home/someone'), null)
+  assert.equal(projectFolder('/', '/home/someone'), null)
+  const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
+  assert.equal(value(claudePrintArgs('sonnet', 'low'), '--tools'), '')
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'read-only'), '--tools'), 'Read,Grep,Glob')
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'read-only'), '--permission-mode'), 'manual')
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'workspace'), '--permission-mode'), 'acceptEdits')
+  assert.doesNotMatch(claudePrintArgs('sonnet', 'low', 'workspace').join(' '), /Bash|bypass/)
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'ask-approval'), '--permission-prompts'), 'host')
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'auto'), '--permission-mode'), 'auto')
+  assert.equal(value(claudePrintArgs('sonnet', 'low', 'full-access'), '--permission-mode'), 'bypassPermissions')
 })

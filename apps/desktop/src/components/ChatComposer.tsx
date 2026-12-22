@@ -16,6 +16,7 @@ import {
   Terminal,
   X,
   Zap,
+  SquareTerminal,
 } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import type { QueuedPromptItem } from '../state/promptQueue.ts'
@@ -30,7 +31,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { listTerminals, readTerminalOutput } from '../workspace/terminalLink.ts'
+import { chatSeesTerminal, listTerminals, readTerminalOutput, setChatSeesTerminal } from '../workspace/terminalLink.ts'
 
 export interface ChatComposerProps {
   bot: WorkspaceBot
@@ -84,19 +85,22 @@ function formatEffortRange(efforts: readonly string[]): string | undefined {
   return `${formatEffortLabel(efforts[0])} – ${formatEffortLabel(efforts[efforts.length - 1])}`
 }
 
-function formatPermissionLabel(mode: PermissionMode): string {
-  switch (mode) {
-    case 'read-only':
-      return 'Read Only'
-    case 'workspace':
-      return 'Workspace Auto'
-    case 'full-access':
-      return 'Full Access'
-    case 'ask-approval':
-    default:
-      return 'Ask Approval'
-  }
+/** Each provider keeps the names its own tool uses. */
+const PERMISSION_NAMES: Record<string, Partial<Record<PermissionMode, [string, string]>>> = {
+  'claude-plan': {
+    'read-only': ['Plan', 'Reads the project and plans'], 'ask-approval': ['Ask', 'Asks you before edits and commands'],
+    workspace: ['Accept edits', 'Edits project files · no commands'], auto: ['Auto', 'Runs commands · anywhere on this computer'],
+    'full-access': ['Bypass', 'No checks · anywhere on this computer'],
+  },
+  codex: { 'read-only': ['Read only', 'No changes'], 'ask-approval': ['Ask', 'Asks before changes and commands'], workspace: ['Workspace', 'Works inside the project'] },
+  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · no commands'] },
 }
+const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
+  'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],
+  workspace: ['Workspace Auto', 'Scoped to workspace'], auto: ['Auto', 'Runs commands'], 'full-access': ['Full Access', 'Full host access'],
+}
+const permissionName = (mode: PermissionMode, runtimeId?: string) =>
+  PERMISSION_NAMES[runtimeId ?? '']?.[mode] ?? DEFAULT_PERMISSION_NAMES[mode] ?? DEFAULT_PERMISSION_NAMES['ask-approval']
 
 function formatEffortLabel(effort: string): string {
   switch (effort.toLowerCase()) {
@@ -163,6 +167,7 @@ export function ChatComposer({
   const textareaRef = useComposerTextareaHeight(draft)
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
+  const [seesTerminal, setSeesTerminal] = useState(chatSeesTerminal)
   const [slashIndex, setSlashIndex] = useState(0)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
@@ -222,11 +227,10 @@ export function ChatComposer({
     }
 
     if (spaceIdx !== -1 && (cmdPrefix === 'permissions' || cmdPrefix === 'perm')) {
-      const perms: Array<{ id: PermissionMode; label: string; detail: string }> = [
-        { id: 'read-only', label: 'Read Only', detail: 'Read-only inspection' },
-        { id: 'ask-approval', label: 'Ask Approval', detail: 'Confirm writes & shell' },
-        { id: 'workspace', label: 'Workspace Auto (Turbo)', detail: 'Auto within workspace' },
-      ]
+      const perms = allowedPermissions.map(id => {
+        const [label, detail] = permissionName(id, bot.runtimeId)
+        return { id, label, detail }
+      })
       return perms
         .filter((p) => allowedPermissions.includes(p.id))
         .filter((p) => p.id.includes(arg) || p.label.toLowerCase().includes(arg))
@@ -508,36 +512,11 @@ export function ChatComposer({
     ...(eff === matchedModel?.defaultEffort ? { detail: 'Provider default' } : {}),
   }))
 
-  const unsupportedPermission = bot.runtimeId === 'antigravity-acp'
-    ? 'Not available in Antigravity’s current permission mode'
-    : 'Not enforced by this runtime'
-  const permissionOptions: ComposerMenuOption[] = [
-    {
-      value: 'read-only',
-      label: 'Read Only',
-      disabled: !allowedPermissions.includes('read-only'),
-    },
-    {
-      value: 'ask-approval',
-      label: 'Ask Approval',
-      detail: allowedPermissions.includes('ask-approval') ? 'Review tool actions' : unsupportedPermission,
-      disabled: !allowedPermissions.includes('ask-approval'),
-    },
-    {
-      value: 'workspace',
-      label: 'Workspace Auto',
-      detail: allowedPermissions.includes('workspace')
-        ? bot.runtimeId === 'antigravity-acp' ? 'File edits only · no shell' : 'Scoped to workspace'
-        : unsupportedPermission,
-      disabled: !allowedPermissions.includes('workspace'),
-    },
-    {
-      value: 'full-access',
-      label: 'Full Access',
-      detail: 'Requires verified host access controls',
-      disabled: true,
-    },
-  ]
+  // Only what this provider can really enforce is listed.
+  const permissionOptions: ComposerMenuOption[] = allowedPermissions.map(value => {
+    const [label, detail] = permissionName(value, bot.runtimeId)
+    return { value, label, detail }
+  })
 
   return (
     <div className="gb-composer-wrap">
@@ -830,13 +809,17 @@ export function ChatComposer({
             </div>
 
             <div className="gb-composer-inline-controls">
+              {listTerminals().length > 0 && <button type="button" className="gb-composer-terminal" aria-pressed={seesTerminal}
+                title={seesTerminal ? 'Recent terminal output is sent with your message. Click to stop.' : 'Terminal output is not sent. Click to include it.'}
+                onClick={() => { setChatSeesTerminal(!seesTerminal); setSeesTerminal(!seesTerminal) }}>
+                <SquareTerminal size={13} aria-hidden="true" /> Terminal</button>}
               <ComposerMenuSelect
                 ariaLabel="Permission mode"
                 title={`Permission modes for ${providerEntry.label}`}
                 headerLabel="Permission mode"
                 searchable={false}
                 value={bot.permission}
-                displayLabel={formatPermissionLabel(bot.permission)}
+                displayLabel={permissionName(bot.permission, bot.runtimeId)[0]}
                 options={permissionOptions}
                 disabled={isStreaming}
                 align="right"

@@ -40,3 +40,12 @@ export async function createRepository(parent: string, name: string) {
   await git(folder, 'commit', '-q', '--allow-empty', '-m', 'Initial commit').catch(() => {})
   return folder
 }
+
+/** The GitHub account a checkout belongs to, from its origin address. */
+export function githubOwner(remote: string): string | null {
+  return /^(?:https:\/\/(?:[^@/]+@)?|git@|ssh:\/\/git@)github\.com[:/]([A-Za-z0-9-]{1,39})\//.exec(remote.trim())?.[1] ?? null
+}
+
+export async function repositoryOwner(repository: string) {
+  return githubOwner(await git(repository, 'config', '--local', '--get', 'remote.origin.url').catch(() => ''))
+}

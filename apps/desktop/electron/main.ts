@@ -13,7 +13,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { parseWindowsDaemonReady } from './daemon-transport.js'
@@ -23,6 +23,7 @@ import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
 import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
+import * as gitCreate from './git-create.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
@@ -660,6 +661,15 @@ function registerIpcHandlers(): void {
         title: purpose === 'create' ? 'Where should the new project folder go?' : defaultPath && purpose !== 'add' ? 'Re-select the registered project folder' : 'Register a Project Directory',
         properties: ['openDirectory', 'createDirectory'],
       })
+    },
+    git: gitCreate,
+    picture: async url => {
+      if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
+      const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
+      const type = response.headers.get('content-type') ?? ''
+      if (!response.ok || !/^image\/(png|jpeg)/.test(type)) return null
+      const body = Buffer.from(await response.arrayBuffer())
+      return body.length > 100_000 ? null : `data:${type.split(';')[0]};base64,${body.toString('base64')}`
     },
     confirmWorktree: (window, folder, branch) => allowed()?.commit ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question', title: 'Create worktree?', message: `Create a worktree for ${branch}?`,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanOutput, pasteData, busyTerminals, noteInput, noteOutput } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 test('pasting into a terminal never presses Enter', () => {
   assert.equal(pasteData('ls -la\n', false), 'ls -la')
@@ -26,4 +26,18 @@ test('a pane is busy only while output keeps coming, and typing echo does not co
   assert.equal(busyTerminals().has('a'), false)
   noteInput('b', 20_000); noteOutput('b', 20_100); noteInput('b', 20_700); noteOutput('b', 20_800)
   assert.equal(busyTerminals().has('b'), false)
+})
+
+test('a chat message carries only the terminals of the project used last', () => {
+  const pane = (projectId: string, label: string, text: string) => ({ label, projectId, send: async () => {},
+    terminal: () => ({ buffer: { active: { length: 1, getLine: () => ({ isWrapped: false, translateToString: () => text }) } } }) as never })
+  const release = [registerTerminal('p1', pane('shop', 'Terminal 1', 'npm test failed')),
+    registerTerminal('p2', pane('other', 'Terminal 2', 'secret of another project'))]
+  markTerminalUsed('p1')
+  const context = terminalContext()
+  assert.ok(context.startsWith(TERMINAL_MARK + 'Terminal 1]'))
+  assert.match(context, /npm test failed/)
+  assert.doesNotMatch(context, /another project/)
+  release.forEach(done => done())
+  assert.equal(terminalContext(), '')
 })

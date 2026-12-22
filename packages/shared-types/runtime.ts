@@ -1,5 +1,5 @@
 // App-level runtime contracts. Provider adapters validate and normalize upstream messages.
-export type PermissionMode = 'read-only' | 'ask-approval' | 'workspace' | 'full-access';
+export type PermissionMode = 'read-only' | 'ask-approval' | 'workspace' | 'auto' | 'full-access';
 export type AuthKind = 'subscription' | 'api-key' | 'local';
 export type AuthState = { status: 'connected' | 'disconnected' | 'pending' | 'error'; detail?: string };
 export interface ModelInfo { id: string; label: string; efforts: string[]; serviceTiers?: string[]; permissionModes: PermissionMode[]; supportsTools: boolean; supportsAttachments: boolean }

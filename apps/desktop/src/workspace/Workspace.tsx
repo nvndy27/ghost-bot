@@ -1,11 +1,12 @@
+import { createPortal } from 'react-dom'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, CircleCheck, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { LayoutGrid, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
-import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
+import { type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
 import { ActivityMascot } from './ActivityMascot.tsx'
@@ -15,7 +16,7 @@ import { trustLabel } from './ProjectSettings.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
-import { readTerminalPreferences, terminalPreferencesChanged, writeTerminalPreferences } from './terminalPreferences.ts'
+import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
@@ -23,6 +24,7 @@ import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { busyTerminals, runInNewTerminal, watchBusy } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
+import { ProjectIcon } from './ProjectIcon.tsx'
 import claudeMark from './runtime/claude.svg'
 import codexMark from './runtime/codex.svg'
 import antigravityMark from './runtime/antigravity.svg'
@@ -127,7 +129,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const [prefs, setPrefs] = useState(readTerminalPreferences)
-  const [shellSaving, setShellSaving] = useState(false)
   const [dark, setDark] = useState(document.documentElement.dataset.theme !== 'light')
   const area = useRef<HTMLDivElement>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
@@ -333,6 +334,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   const busyPanes = useSyncExternalStore(watchBusy, busyTerminals)
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')) }, [])
   const [adding, setAdding] = useState<{ kind: NewKind; projectId?: string }>()
   // Linked worktrees sit under their primary project, not beside it. Learned from each inventory, kept across restarts.
   const [parents, setParents] = useState<Record<string, string>>(() => {
@@ -364,7 +367,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }, [inventoryValue])
   function create(from?: string, edge?: Edge, agent?: AgentCli, past?: AgentSession, reopen?: AgentPane) {
-    if (!terminal || !target || project?.availability !== 'available' || !restored || shellSaving ||
+    if (!terminal || !target || project?.availability !== 'available' || !restored ||
         sessions.length >= maxPanes || (from && !trusted)) return
     void run(async () => {
       if (!trusted) {
@@ -410,7 +413,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   useEffect(() => { void bridge.getPermissions?.().then(value => setShellAllowed(Boolean(value.value?.terminal))) }, [bridge, projectId, visible])
   const shellOpened = useRef(new Set<string>())
   useEffect(() => {
-    if (fixture || !terminal || !target || !restored || busy || shellSaving || project?.availability !== 'available') return
+    if (fixture || !terminal || !target || !restored || busy || project?.availability !== 'available') return
     const key = target.projectId + ':' + (target.worktreeId ?? '')
     const open = sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)
     if (open) shellOpened.current.add(key)
@@ -491,7 +494,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
 
   const available = project?.availability === 'available'
-  const canStart = Boolean(terminal && target && available && restored && sessions.length < maxPanes && !busy && !shellSaving)
+  const canStart = Boolean(terminal && target && available && restored && sessions.length < maxPanes && !busy)
   const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
   const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -574,6 +577,69 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
   const reloadProjects = () => window.dispatchEvent(new Event(projectsChanged))
   const listState = projectListState({ projectsLoaded: Boolean(projects), count: projects?.length ?? 0, registryError, windowsOfflinePreview })
+  const toolbar = <header className="wt-project-bar wt-workbar">
+        <div className="wt-sr-only">
+          <h1>{project?.name ?? 'Local workspace'}</h1>
+        </div>
+        <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
+          onKeyDown={event => moveTab(event, tabKeys, tabKey, 'wt-center-tab-', selectTab)}>
+          {tabKeys.map(key => {
+            const path = key.startsWith('file:') ? key.slice(5) : undefined
+            const name = path?.split('/').at(-1) ?? key
+            const selected = key === tabKey && !diffName
+            return <span className="wt-center-tab" key={key}>
+              <button id={'wt-center-tab-' + key} role="tab" title={path}
+                aria-selected={selected} aria-controls={'wt-center-panel-' + (path ? 'Editor' : key)}
+                tabIndex={key === tabKey ? 0 : -1} onClick={() => selectTab(key)}>
+                {key === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : path
+                  ? <FileText size={15} aria-hidden="true" /> : null} {name}
+                {path && drafts.has(JSON.stringify([projectId, path])) && <span title="Unsaved"> ●</span>}
+              </button>
+              {path && <button className="wt-center-tab-close" aria-label={'Close ' + name} title={'Close ' + name}
+                onClick={() => closeFile(path)}><X size={13} aria-hidden="true" /></button>}
+            </span>
+          })}
+          {diffName && <span className="wt-diff-tab" aria-current="page">
+            <FileText size={15} aria-hidden="true" /> Diff: {diffName}
+            <button className="wt-center-tab-close" aria-label="Close diff tab" onClick={() => setDiffClose(value => value + 1)}><X size={13} aria-hidden="true" /></button>
+          </span>}
+        </nav>
+        <div className="wt-project-spacer" />
+        {project && view === 'Terminal' && <details className="wt-launch-menu wt-workspace-menu"
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+          onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
+          <summary className="wt-action" aria-label="Workspaces" title="Terminal layouts">
+            <LayoutGrid size={15} aria-hidden="true" /><span className="sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
+          <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
+            {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
+              <div key={item.id} className="wt-workspace-tab">
+                <button className="wt-action" aria-pressed={activeWorkspaceId === item.id} onClick={() => {
+                  setWorkspaceId(item.id); setMaximize(undefined)
+                }}>{item.title}</button>
+                {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
+                  aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
+                  onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
+                  <X size={13} aria-hidden="true" />
+                </button>}
+              </div>)}
+            <button className="wt-action" disabled={busy || !restored} onClick={addWorkspace}><Plus size={14} aria-hidden="true" /> Add workspace</button>
+          </div>
+        </details>}
+        <div className="wt-project-actions">
+          {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
+          {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={() => registerProject()}><Plus size={14} aria-hidden="true" /> Register folder</button>}
+          {terminal && project && available && view === 'Terminal' && <>
+            <button className="wt-action" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
+            <Plus size={15} aria-hidden="true" />
+            </button>
+            {tree && !fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
+              aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
+              <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
+        </div>
+        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
+          title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
+          onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
+      </header>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong>{!windowsOfflinePreview && <button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy}
@@ -602,7 +668,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   return next
                 })
               }}>
-              <Folder size={15} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
+              <ProjectIcon projectId={item.projectId} name={item.name} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
             </button>
             {!sidebarCollapsed && !fixture && git && <button className="wt-icon wt-project-remove" disabled={busy}
               aria-label={'New worktree in ' + item.name} title="New worktree" onClick={() => setAdding({ kind: 'worktree', projectId: item.projectId })}>
@@ -684,85 +750,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <button value="remove" onClick={() => closeWorkspace(workspaceToClose)}>Remove workspace</button>
         </form>
       </dialog>}
-      <header className="wt-project-bar wt-workbar">
-        <div className="wt-sr-only">
-          <h1>{project?.name ?? 'Local workspace'}</h1>
-        </div>
-        <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
-          onKeyDown={event => moveTab(event, tabKeys, tabKey, 'wt-center-tab-', selectTab)}>
-          {tabKeys.map(key => {
-            const path = key.startsWith('file:') ? key.slice(5) : undefined
-            const name = path?.split('/').at(-1) ?? key
-            const selected = key === tabKey && !diffName
-            return <span className="wt-center-tab" key={key}>
-              <button id={'wt-center-tab-' + key} role="tab" title={path}
-                aria-selected={selected} aria-controls={'wt-center-panel-' + (path ? 'Editor' : key)}
-                tabIndex={key === tabKey ? 0 : -1} onClick={() => selectTab(key)}>
-                {key === 'Terminal' ? <TerminalSquare size={15} aria-hidden="true" /> : path
-                  ? <FileText size={15} aria-hidden="true" /> : null} {name}
-                {path && drafts.has(JSON.stringify([projectId, path])) && <span title="Unsaved"> ●</span>}
-              </button>
-              {path && <button className="wt-center-tab-close" aria-label={'Close ' + name} title={'Close ' + name}
-                onClick={() => closeFile(path)}><X size={13} aria-hidden="true" /></button>}
-            </span>
-          })}
-          {diffName && <span className="wt-diff-tab" aria-current="page">
-            <FileText size={15} aria-hidden="true" /> Diff: {diffName}
-            <button className="wt-center-tab-close" aria-label="Close diff tab" onClick={() => setDiffClose(value => value + 1)}><X size={13} aria-hidden="true" /></button>
-          </span>}
-        </nav>
-        <div className="wt-project-spacer" />
-        {project && view === 'Terminal' && <details className="wt-launch-menu wt-workspace-menu"
-          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-          onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
-          <summary className="wt-action" aria-label="Workspaces" title="Terminal layouts">
-            <LayoutGrid size={15} aria-hidden="true" /><span className="sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
-          <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
-            {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
-              <div key={item.id} className="wt-workspace-tab">
-                <button className="wt-action" aria-pressed={activeWorkspaceId === item.id} onClick={() => {
-                  setWorkspaceId(item.id); setMaximize(undefined)
-                }}>{item.title}</button>
-                {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
-                  aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
-                  onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
-                  <X size={13} aria-hidden="true" />
-                </button>}
-              </div>)}
-            <button className="wt-action" disabled={busy || !restored} onClick={addWorkspace}><Plus size={14} aria-hidden="true" /> Add workspace</button>
-          </div>
-        </details>}
-        <div className="wt-project-actions">
-          {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
-          {!project && !windowsOfflinePreview && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={() => registerProject()}><Plus size={14} aria-hidden="true" /> Register folder</button>}
-          {terminal && project && available && view === 'Terminal' && <>
-            <button className="wt-action" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
-            <Plus size={15} aria-hidden="true" />
-            </button>
-            <select className="wt-shell-picker" aria-label="Shell for new terminals"
-              title="Shell for new terminals. The system setting uses your Linux login shell if supported."
-              value={prefs.shell} disabled={busy || shellSaving}
-              onChange={async event => {
-                const shell = ShellPreference.parse(event.currentTarget.value)
-                setShellSaving(true)
-                try {
-                  await terminal.setProfile(shell)
-                  writeTerminalPreferences({ ...readTerminalPreferences(), shell })
-                } catch {
-                  setMessage('Could not save the default shell.')
-                  await terminal.setProfile(prefs.shell).catch(() => {})
-                } finally { setShellSaving(false) }
-              }}>
-              <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
-            </select>
-            {tree && !fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
-              aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
-              <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
-        </div>
-        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
-          title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
-          onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
-      </header>
+      {visible && (titleSlot ? createPortal(toolbar, titleSlot) : toolbar)}
       <div className="wt-content wt-content--split">
         <div className="wt-content-primary wt-center">
           <div className="wt-diff-host" ref={setDiffHost} />

@@ -153,6 +153,7 @@ export function mapPermissionToCodex(mode: PermissionMode): {
   approvalPolicy: 'untrusted' | 'on-request' | 'never'
 } {
   switch (mode) {
+    case 'auto': throw new Error('Codex has no auto permission mode')
     case 'read-only':
       return { sandbox: 'read-only', approvalPolicy: 'on-request' }
     case 'ask-approval':
@@ -169,6 +170,7 @@ export function buildCodexSandboxPolicy(
   workspace: string,
 ): Record<string, unknown> {
   switch (mode) {
+    case 'auto': throw new Error('Codex has no auto permission mode')
     case 'read-only':
       return { type: 'readOnly', networkAccess: false }
     case 'ask-approval':
