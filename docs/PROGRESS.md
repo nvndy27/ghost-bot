@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.30: API providers hidden in the chat box
+
+The composer kept its own provider list; it now hides Claude API and Gemini unless the bot uses one.
+
 ## 0.2.29: Antigravity command modes and one-line start row
 
 Antigravity chat offers Auto and Skip permissions behind a warning (Claude Auto/Bypass show it too). Empty view row fixed.

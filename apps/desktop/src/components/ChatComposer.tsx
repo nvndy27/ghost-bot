@@ -480,7 +480,9 @@ export function ChatComposer({
           },
         ]
       : []),
-    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || (p.id !== 'antigravity-acp' && p.id !== 'claude-plan')).map((p) => {
+    ...COMPOSER_PROVIDERS.filter(p => (!isMockMode || (p.id !== 'antigravity-acp' && p.id !== 'claude-plan'))
+      // The API-key providers are offered only to a bot that already uses one.
+      && (!p.id.endsWith('-api') || p.id === activeRuntimeId)).map((p) => {
       const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
       const status = formatProviderBadge(entry.statusText, entry.ready)
       return {

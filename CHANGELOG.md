@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.30
+
+- Claude API and Gemini are also gone from the provider menu in the chat box.
+
 ## 0.2.29
 
 - The Pixel Ghost block above Settings is gone, and the app icon is now the same ghost as in the title bar.
