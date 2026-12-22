@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.32: workspace menu
+
+Restyled the title bar workspace menu.
+
 ## 0.2.31: square terminal sheet
 
 The rounded workspace corner clipped the focused pane outline.
