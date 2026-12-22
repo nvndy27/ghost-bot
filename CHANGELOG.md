@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.41
+
+- Chat: a wider column, coloured headings, code and list markers, more space between lines; file links show their name.
+- Fixed: asking an Antigravity bot again while another of its conversations was still answering failed at once. The second turn now waits for the first.
+
 ## 0.2.39
 
 - Fixed: choosing Auto or Skip permissions in the chat composer changed only the label. The bot kept its old mode and no warning was shown.

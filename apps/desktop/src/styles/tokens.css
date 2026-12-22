@@ -3927,3 +3927,21 @@ select.gb-select:not([multiple]) {
 .gb-settings-fold { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; }
 .gb-settings-fold summary { cursor: pointer; font-size: var(--gb-text-xs); font-weight: 600; }
 .gb-settings-fold[open] summary { margin-bottom: 10px; }
+
+/* Chat reading: a wider column, and headings, names and code that stand apart. */
+.gb-messages-inner.gb-messages-inner, .gb-composer.gb-composer, .gb-composer-shell.gb-composer-shell, .gb-composer--floating.gb-composer--floating { max-width: 1040px; }
+.gb-assistant-turn { line-height: 1.7; }
+.gb-assistant-turn .gb-md-p { margin: 0 0 0.85em; }
+.gb-assistant-turn .gb-md-h { margin: 1.5em 0 0.6em; color: var(--gb-accent); font-weight: 700; }
+.gb-assistant-turn .gb-md-h:first-child { margin-top: 0; }
+.gb-assistant-turn .gb-md-h--1 { font-size: 1.3em; }
+.gb-assistant-turn .gb-md-h--2 { font-size: 1.18em; }
+.gb-assistant-turn .gb-md-h--3, .gb-assistant-turn .gb-md-h--4 { font-size: 1.08em; }
+.gb-assistant-turn .gb-md-list { margin: 0 0 1em; }
+.gb-assistant-turn .gb-md-list li { margin-bottom: 0.45em; }
+.gb-assistant-turn .gb-md-list li::marker { color: var(--gb-accent); font-weight: 700; }
+.gb-assistant-turn .gb-md-code { background: var(--gb-accent-soft); color: var(--gb-accent); border-color: transparent; }
+.gb-assistant-turn .gb-md-pre .gb-md-code, .gb-assistant-turn pre code { background: none; color: inherit; }
+.gb-assistant-turn .gb-md-hr { margin: 1.4em 0; }
+.gb-md-file, .gb-md-link { color: var(--gb-accent); }
+.gb-md-file { border-bottom: 1px dotted currentColor; cursor: help; }

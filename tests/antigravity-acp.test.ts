@@ -113,6 +113,9 @@ createInterface({ input: process.stdin }).on('line', line => {
     const events = await Array.fromAsync(adapter.run({ runId: 'one', session, text: 'say hello' }))
     assert.deepEqual(events.map(e => e.type), ['message.delta', 'run.completed'])
     assert.equal(events[0].type === 'message.delta' && events[0].text, 'ACP fixture reply')
+    // A second conversation asking while the first still runs waits for it.
+    const both = await Promise.all(['q1', 'q2'].map(runId => Array.fromAsync(adapter.run({ runId, session, text: 'say hello' }))))
+    assert.deepEqual(both.map(list => list.at(-1)?.type), ['run.completed', 'run.completed'])
     const blocked = await Array.fromAsync(adapter.run({ runId: 'two', session, text: 'try tool' }))
     assert.equal(blocked[0].type === 'run.failed' && blocked[0].code, 'ANTIGRAVITY_TOOL_BLOCKED')
     const socketPath = join(root, 'ghost.sock')

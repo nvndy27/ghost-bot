@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.41: Antigravity turns queue
+
+A second turn waits instead of failing.
+
 ## 0.2.39: command modes are saved
 
 The composer now sends Auto and Skip permissions to Main.
