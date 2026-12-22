@@ -2,7 +2,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ArrowUpRight, Files, Monitor, SquareArrowOutUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { ArrowUpRight, Monitor, SquareArrowOutUpRight, ChevronDown, ChevronRight, FileText, Folder, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { ShellPreference, type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -578,21 +578,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </div>
             {active && expanded && !sidebarCollapsed && <div className="wt-project-sections">
               {sessions.filter(value => value.target.projectId === projectId).map(value =>
-                <button className="wt-worktree" key={value.id} aria-current={value.id === focus ? 'true' : undefined} title="Show this terminal"
+                <button className="wt-worktree wt-terminal-row" key={value.id} aria-current={value.id === focus ? 'true' : undefined} title="Show this terminal"
                   onClick={() => { setCenterTab('Terminal'); setFocus(value.id) }}>
                   {agentOfTitle(value.title, agentClis)
                     ? <img alt="" className="wt-agent-mark" data-agent={agentOfTitle(value.title, agentClis)} src={agentMarks[agentOfTitle(value.title, agentClis)!]} />
-                    : <TerminalSquare size={15} aria-hidden="true" />}<span>{value.title}<small>{value.state === 'live' ? 'Running' : value.state === 'exited' ? 'Exited' : 'Disconnected'}</small></span>
+                    : <TerminalSquare size={15} aria-hidden="true" />}<span>{value.title}</span>
+                  <i className="wt-dot" data-state={value.state} role="img" aria-label={value.state === 'live' ? 'Running' : value.state === 'exited' ? 'Exited' : 'Disconnected'} />
                 </button>)}
-              <button className="wt-worktree" title="Show the project files in the right panel"
-                aria-current={inspectorOpen && inspectorTab === 'Files' ? 'true' : undefined}
-                onClick={() => { setInspectorTab('Files'); setInspectorOpen(true) }}>
-                <Files size={15} aria-hidden="true" /><span>Files<small>In the right panel</small></span>
-              </button>
-              {canOpenSystemTerminal && <button className="wt-worktree" disabled={busy} onClick={openSystemTerminal}
-                aria-label="Open external terminal" title="Open this folder in your system terminal">
-                <SquareArrowOutUpRight size={15} aria-hidden="true" /><span>External terminal<small>Separate window</small></span>
-              </button>}
               {!terminal && tree && agentButtons}
               {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
                 <summary>Developer tools</summary>
@@ -710,7 +702,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </select>
             <button className="wt-action wt-action-primary" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={14} aria-hidden="true" /> New terminal
-            </button></>}
+            </button>
+          {canOpenSystemTerminal && <button className="wt-action" disabled={busy} onClick={openSystemTerminal}
+            aria-label="Open external terminal" title="Open this folder in your system terminal">
+            <SquareArrowOutUpRight size={15} aria-hidden="true" /></button>}</>}
         </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"

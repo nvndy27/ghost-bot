@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.24
+
+- Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and External terminal is an icon beside New terminal.
+
 ## 0.2.23
 
 - The right panel is Git / Files / Sessions / Browser (the Details tab is gone; its terminal actions moved to the left sidebar), session rows show the last reply, sidebar rows carry agent marks, and the Antigravity mark is the app's own.
