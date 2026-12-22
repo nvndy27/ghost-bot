@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, session, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { locateWindowsCli, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -263,6 +263,8 @@ let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
 const windows = process.platform === 'win32'
+// Terminals and the daemon inherit this; the person's own PATH still comes first.
+if (windows) process.env.PATH = [process.env.PATH, ...windowsCliFolders(homedir())].join(';')
 let windowsSmokeRoot: string | undefined
 let daemonToken = ''
 let quitting = false

@@ -38,6 +38,10 @@ export function locateWindowsShell(profile: ShellProfile): string | null {
   }
 }
 
+/** Where the official installers put their CLIs. They do not all add that folder to PATH, so the app's terminals do. */
+export const windowsCliFolders = (home: string) => [join(home, '.local', 'bin'),
+  ...under(env('LOCALAPPDATA'), 'Programs', 'OpenAI', 'Codex', 'bin'), ...under(env('LOCALAPPDATA'), 'agy', 'bin')]
+
 /** Official CLIs as native programs. The npm `.cmd` wrappers are skipped: they only run through a shell. */
 export function locateWindowsCli(cli: 'claude' | 'codex' | 'antigravity' | 'gh', home: string): string | null {
   const npm = under(env('APPDATA'), 'npm', 'node_modules')
