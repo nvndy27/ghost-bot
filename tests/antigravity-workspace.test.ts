@@ -105,3 +105,17 @@ test('Opt-in real Antigravity initializes an authorized workspace mount without 
     assert.equal(await adapter.hasWorkspaceGrant('fixture', root), false)
   } finally { await adapter.disconnect(); await rm(root, { recursive: true, force: true }) }
 })
+
+test('a folder with a hard link is hidden instead of refusing the whole project', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-agy-hidden-'))
+  const workspace = join(root, 'project')
+  await mkdir(join(workspace, 'data', 'previews', 'node_modules'), { recursive: true })
+  await mkdir(join(workspace, 'src'))
+  try {
+    await writeFile(join(root, 'outside'), 'unchanged')
+    await link(join(root, 'outside'), join(workspace, 'data', 'previews', 'shared'))
+    const mount = await prepareWorkspaceMount(await identifyAntigravityWorkspace(workspace))
+    await mount.dir.close()
+    assert.deepEqual(mount.masks, ['--tmpfs', '/workspace/data/previews', '--remount-ro', '/workspace/data/previews'])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

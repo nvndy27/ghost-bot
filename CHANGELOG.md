@@ -2,6 +2,7 @@
 
 ## 0.2.28
 
+- Antigravity Accept edits no longer refuses a whole project because of a few hard-linked or shared files: the folders holding them are hidden from the agent. Such a file at the project root is still refused.
 - The Claude, Codex and Antigravity buttons stay in the title bar when no terminal is open, and the empty view offers the four ways to start on one line.
 - Switching a bot to Antigravity starts at Read only, so a project with hard-linked or shared files no longer blocks the switch. Choosing Accept edits there names the file that prevents it.
 - Claude API and Gemini API are gone from the provider lists and Accounts; bots that already use them keep them.
