@@ -1,7 +1,7 @@
 import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
-import { armAuto } from './workspace/terminalAgent.ts'
+import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
@@ -306,6 +306,7 @@ export function App({
     teamOrder: [],
   })
   const teamRequestSeqRef = useRef(0)
+  useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
   const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null

@@ -22,6 +22,7 @@ export function projectTerminals(projectId: string): { id: string; label: string
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
     { id, label: pane.label, last: readTerminalOutput(id, 8).split('\n').filter(line => line.trim()).at(-1) ?? '' }))
 }
+export const paneById = (id: string) => panes.get(id)
 export function listTerminals(): { id: string; label: string }[] {
   return [...panes].map(([id, pane]) => ({ id, label: pane.label }))
 }
@@ -118,8 +119,10 @@ export function watchBusy(watcher: () => void): () => void {
 /** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
 export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
-const PROMPT_HELP = 'To have an agent or shell in one of these terminals do something the user asked for, reply with one block, ' +
-  'three backticks + ghost-prompt, first line "to: <terminal name>", then the prompt. The app sends it and returns the result.\n'
+const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. If the user asks to run something in the terminal, ' +
+  'or to ask or tell an agent there to do something, do NOT run it with your own tools. Reply with one fenced block ' +
+  'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
+  'The app sends it and gives you the result.\n'
 
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {

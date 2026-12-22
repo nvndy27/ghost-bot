@@ -1,5 +1,5 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, readTerminalOutput, busyTerminals, pasteData } from './terminalLink.ts'
+import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy } from './terminalLink.ts'
 
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
@@ -80,4 +80,25 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     return report(pane.label, output)
   }
   set(key, { phase: 'error', detail: `${pane.label} is still working after 20 minutes.` })
+}
+
+/** Desktop notification when an agent pane stops after working a while and nobody is looking at it. */
+export function notifyFinished(minimum = 8000, show = (title: string, body: string) => {
+  const notice = new Notification(title, { body })
+  notice.onclick = () => window.focus()
+}): () => void {
+  const since = new Map<string, number>()
+  return watchBusy(() => {
+    const busy = busyTerminals()
+    for (const id of busy) if (!since.has(id)) since.set(id, Date.now())
+    for (const [id, start] of since) {
+      if (busy.has(id)) continue
+      since.delete(id)
+      const pane = paneById(id)
+      if (!pane?.agent || Date.now() - start < minimum) continue
+      if (typeof document !== 'undefined' && document.hasFocus() && pane.terminal()?.element?.offsetParent) continue
+      const output = readTerminalOutput(id, 12)
+      show(`${pane.label} ${waitingFor(output) ? 'needs you' : 'finished'}`, output.split('\n').filter(line => line.trim()).at(-1)?.slice(0, 160) ?? '')
+    }
+  })
 }

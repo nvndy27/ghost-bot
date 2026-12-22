@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { agentState, armAuto, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
 import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
@@ -74,4 +74,22 @@ test('a chat sends by itself only for a fresh message, at most five times in a r
   for (let i = 0; i < 4; i++) { armAuto('s', false); assert.equal(takeAuto('s'), true) }
   armAuto('s', false)
   assert.equal(takeAuto('s'), false)
+})
+
+test('only a long run of an agent pane is announced', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const pane = (label: string, agent: boolean) => ({ label, agent, send: async () => {},
+    terminal: () => ({ buffer: { active: { length: 1, getLine: () => ({ isWrapped: false, translateToString: () => 'all done' }) } } }) as never })
+  const release = [registerTerminal('n1', pane('Claude Code', true)), registerTerminal('n2', pane('Terminal 1', false))]
+  const shown: string[] = []
+  const stop = notifyFinished(8000, title => shown.push(title))
+  const work = (id: string, ms: number) => {
+    for (let at = 0; at <= ms; at += 500) { noteOutput(id); t.mock.timers.tick(500) }
+    t.mock.timers.tick(2000)
+  }
+  work('n1', 2000); work('n2', 12_000)
+  assert.deepEqual(shown, [])
+  work('n1', 12_000)
+  assert.deepEqual(shown, ['Claude Code finished'])
+  stop(); release.forEach(done => done())
 })
