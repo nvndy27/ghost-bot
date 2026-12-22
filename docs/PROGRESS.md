@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-22 — 0.2.27 terminal frame
+
+xterm 6 paints a black layer under the padding added in 0.2.26; it is now transparent and the frame takes the terminal theme colour. Project pictures are queued.
+
 ## 2026-12-22 — 0.2.26 title bar and Settings
 
 Toolbar moved into the window title bar (no more row above the terminals, shell choice now only in Settings), room below the last terminal row, repository owner pictures for projects, and tidier Settings: Terminal has its own page, permissions are under Permissions, Usage shows Claude, Antigravity and ChatGPT, and Kimi is gone from the provider lists. Project pictures are fetched from github.com by Main; only the owner name is sent. Claude chat also gets Plan, Ask, Accept edits, Auto and Bypass (live CLI checks of the folder limit and the approval card; command modes are Claude-plan only), and receives recent terminal output.

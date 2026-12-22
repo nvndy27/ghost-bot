@@ -1,17 +1,24 @@
 import { useEffect, useState } from 'react'
 
 const key = (projectId: string) => 'ghost-project-icon:' + projectId
+// The daemon refuses project inspections that overlap, so pictures are asked for one at a time.
+let queue: Promise<unknown> = Promise.resolve()
+const fetchIcon = (projectId: string) => {
+  const next = queue.then(() => window.ghostBot?.projectIcon?.(projectId)).catch(() => null)
+  queue = next
+  return next
+}
 
 /** The repository owner's picture, as Orca shows it; a lettered tile when there is none. */
 export function ProjectIcon({ projectId, name }: { projectId: string; name: string }) {
   const [source, setSource] = useState(() => localStorage.getItem(key(projectId)) ?? '')
   useEffect(() => {
     let current = true
-    if (!localStorage.getItem(key(projectId))) void window.ghostBot?.projectIcon?.(projectId).then(value => {
+    if (!localStorage.getItem(key(projectId))) void fetchIcon(projectId).then(value => {
       if (!value) return
       localStorage.setItem(key(projectId), value)
       if (current) setSource(value)
-    }).catch(() => {})
+    })
     return () => { current = false }
   }, [projectId])
   if (source.startsWith('data:image/')) return <img alt="" className="wt-project-icon" src={source} />

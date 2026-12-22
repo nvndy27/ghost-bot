@@ -187,6 +187,8 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
   useEffect(() => {
     const terminal = terminalRef.current
     if (terminal) terminal.options = { fontSize: options.fontSize, cursorStyle: options.cursorStyle, theme: options.theme }
+    // The padding around the screen takes the terminal's own colour.
+    if (host.current && options.theme?.background) host.current.style.background = options.theme.background
     if (interactive) resizeRef.current?.()
   }, [interactive, options.fontSize, options.cursorStyle, options.theme])
 
