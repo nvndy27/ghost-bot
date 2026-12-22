@@ -29,7 +29,7 @@ function field(text: string, key: string, first = false): string {
 
 /** A null root means every folder. */
 const inside = (cwd: string, root: string | null) => Boolean(cwd) && (root === null || cwd === root || cwd.startsWith(root + sep))
-const short = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 120)
+const short = (text: string, max = 120) => text.replace(/\s+/g, ' ').trim().slice(0, max)
 const names = (folder: string) => readdir(folder).catch(() => [] as string[])
 
 async function newest(paths: string[], limit: number): Promise<string[]> {
@@ -54,7 +54,7 @@ async function claudeSessions(root: string | null, home: string): Promise<AgentS
     const title = data ? short(field(data.tail, 'aiTitle') || field(data.head, 'aiTitle') || field(data.tail, 'lastPrompt')) : ''
     // Background `claude -p` runs (plugins, scripts) are not conversations to resume.
     if (data && field(data.head, 'entrypoint', true).startsWith('sdk')) continue
-    if (id && data && title && inside(cwd, root)) sessions.push({ agent: 'claude', id, cwd, title, updatedAt: data.mtime })
+    if (id && data && title && inside(cwd, root)) sessions.push({ agent: 'claude', id, cwd, title, updatedAt: data.mtime, summary: lastReply(data.tail) })
   }
   return sessions
 }
@@ -68,6 +68,22 @@ function codexTitle(head: string): string {
       const text = content.map(part => part.text ?? '').find(part => part.trim() && !/^\s*[<#]/.test(part))
       if (text) return short(text)
     } catch { /* cut off at the end of the chunk */ }
+  }
+  return ''
+}
+
+/** The start of the agent's last reply: what the session was doing when it stopped. */
+function lastReply(tail: string): string {
+  const lines = tail.split('\n')
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!
+    if (!line.includes('"role":"assistant"')) continue
+    try {
+      const entry = JSON.parse(line) as { message?: { content?: unknown }; payload?: { content?: unknown } }
+      const content = entry.message?.content ?? entry.payload?.content
+      const text = Array.isArray(content) ? (content as { text?: string }[]).map(part => part.text ?? '').join(' ') : ''
+      if (text.trim()) return short(text.replace(/[*`#>]+/g, ''), 180)
+    } catch { /* first line of the chunk is cut */ }
   }
   return ''
 }
@@ -88,7 +104,7 @@ async function codexSessions(root: string | null, home: string): Promise<AgentSe
     const cwd = data ? field(data.head, 'cwd', true) : ''
     if (!id || !data || !inside(cwd, root)) continue
     const title = codexTitle(data.head)
-    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime })
+    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime, summary: lastReply(data.tail) })
   }
   return sessions
 }

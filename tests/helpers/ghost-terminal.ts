@@ -28,5 +28,5 @@ export function terminalRegions(page: Page) {
 export const showFiles = (page: Page) => terminalRegions(page).inspectorTabs.getByRole('tab', { name: 'Files', exact: true }).click()
 
 export async function openBrowserTab(page: Page) {
-  await page.getByRole('button', { name: 'Open browser', exact: true }).click()
+  await terminalRegions(page).inspectorTabs.getByRole('tab', { name: 'Browser', exact: true }).click()
 }

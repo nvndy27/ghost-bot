@@ -47,7 +47,7 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
             <button type="button" disabled={disabled && !open.has(session.id)} title={`${open.has(session.id) ? 'Show its terminal' : 'Resume in a new terminal'}\n${session.cwd}`}
               onClick={() => { const terminal = open.get(session.id); if (terminal) show(terminal); else resume(session) }}>
               <img alt={session.agent === 'claude' ? 'Claude Code' : 'Codex'} src={session.agent === 'claude' ? claude : codex} data-agent={session.agent} width={16} height={16} />
-              <span><b>{session.title}</b><small>{scope === 'All' && `${session.cwd.split('/').pop()} · `}{new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span>
+              <span><b>{session.title}</b>{session.summary && <i>{session.summary}</i>}<small>{scope === 'All' && `${session.cwd.split('/').pop()} · `}{new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span>
               <em data-open={open.has(session.id) || undefined}>{open.has(session.id) ? 'Open' : 'Resume'}</em>
             </button>
           </li>)}

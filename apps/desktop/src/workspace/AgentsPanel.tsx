@@ -7,8 +7,9 @@ import claude from './runtime/claude.svg'
 import opencode from './runtime/opencode.svg'
 import gemini from './runtime/gemini.svg'
 import kimi from './runtime/kimi.svg'
+import antigravity from './runtime/antigravity.svg'
 
-const marks = { codex, claude, opencode, gemini, kimi, agy: undefined }
+const marks = { codex, claude, opencode, gemini, kimi, agy: antigravity }
 const installation = {
   installed: 'Installed', 'not-installed': 'Missing in system locations', unavailable: 'Unavailable', unverified: 'Unverified executable',
 }

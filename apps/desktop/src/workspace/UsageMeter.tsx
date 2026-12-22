@@ -4,9 +4,9 @@ import type { AgentUsage, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import claude from './runtime/claude.svg'
 import codex from './runtime/codex.svg'
-import gemini from './runtime/gemini.svg'
+import antigravity from './runtime/antigravity.svg'
 
-const accounts = { claude: { name: 'Claude', icon: claude }, antigravity: { name: 'Antigravity', icon: gemini }, codex: { name: 'ChatGPT', icon: codex } }
+const accounts = { claude: { name: 'Claude', icon: claude }, antigravity: { name: 'Antigravity', icon: antigravity }, codex: { name: 'ChatGPT', icon: codex } }
 
 /** "resets in 2h 14m" for a timestamp; a CLI's own wording is kept without its time zone. */
 export function formatReset(resets: string | null, now = Date.now()): string {

@@ -85,7 +85,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
       list.getByRole('tab', { selected: true }).innerText()
     await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
-    // Files and Browser open as closable tabs beside Terminal.
+    // Files open as closable tabs beside Terminal; the browser lives in the right panel.
     await showFiles(page)
     await inspector.getByRole('button', { name: 'notes.txt', exact: true }).click()
     await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
@@ -98,9 +98,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await page.keyboard.press('ArrowRight')
     assert.equal(await selected(workArea), 'notes.txt')
     await page.keyboard.press('End')
-    assert.equal(await selected(workArea), 'Browser')
-    await page.getByRole('button', { name: 'Close Browser', exact: true }).click()
-    assert.equal(await selected(workArea), 'Terminal')
+    assert.equal(await selected(workArea), 'notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
     await inspectorTabs.getByRole('tab', { name: 'Git', exact: true }).click()
 
@@ -110,20 +108,20 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await selected(inspectorTabs), 'Files')
     assert.equal(await focusedId(), 'wt-inspector-tab-Files')
     await page.keyboard.press('End')
-    assert.equal(await selected(inspectorTabs), 'Details')
-    await inspector.getByText(project, { exact: true }).waitFor()
+    assert.equal(await selected(inspectorTabs), 'Browser')
+    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
     await page.keyboard.press('Home')
     assert.equal(await selected(inspectorTabs), 'Git')
     await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await selected(inspectorTabs), 'Details')
+    assert.equal(await selected(inspectorTabs), 'Browser')
 
     // 3. The selected tools persist while switching between Ghost Chat and Ghost Terminal.
     await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
     await botOptions.first().waitFor()
     await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
     await inspector.waitFor()
-    assert.equal(await selected(inspectorTabs), 'Details')
+    assert.equal(await selected(inspectorTabs), 'Browser')
     assert.equal(await selected(workArea), 'notes.txt')
 
     // 4. Inspector resizing via keyboard, clamped to its limits
