@@ -218,11 +218,12 @@ export function RightPanel({
             {bot && (
               <>
                 {artifacts.length > 0 && <hr className="gb-divider" />}
-                <div className="gb-context-card" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="gb-context-card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
                   <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={36} />
-                  <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ minWidth: 0, flex: '1 1 140px' }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{bot.name}</div>
-                    <div className="gb-muted" style={{ fontSize: 11.5 }}>
+                    <div className="gb-muted" style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      title={`${formatProviderLabel(bot.runtimeId)} · ${modelLabel}`}>
                       {formatProviderLabel(bot.runtimeId)} · {modelLabel}
                     </div>
                   </div>

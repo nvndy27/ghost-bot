@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 
 import { GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
+import { markTerminalUsed, registerTerminal } from './terminalLink.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import type { TerminalPreferences } from './terminalPreferences.ts'
 
@@ -43,9 +44,15 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const [drop, setDrop] = useState<Drop | null>(null)
   const menuTrigger = useRef<HTMLButtonElement>(null)
   const menuBox = useRef<HTMLDivElement>(null)
-  const { host, attachment, inputStatus, terminal } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
+  const { host, attachment, inputStatus, terminal, send } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
     { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
   const name = session.title
+  useEffect(() => {
+    if (session.state !== 'live') return
+    return registerTerminal(session.id, { label: name, terminal: () => terminal.current,
+      send: data => send.current?.(data) ?? Promise.reject(new Error('Not attached')) })
+  }, [session.id, session.state, name, terminal, send])
+  useEffect(() => { if (active) markTerminalUsed(session.id) }, [active, session.id])
   const sizeLabel = maximized ? 'Restore pane' : 'Maximize pane'
   const status = session.detail ?? (session.state === 'live' ? inputStatus || attachment : session.state)
 

@@ -20,7 +20,7 @@ interface ProjectMainDependencies {
   authorized: (event: MainEvent) => boolean
   epoch: () => number
   query: Query
-  choose: (window: BrowserWindow, defaultPath?: string) => Promise<Electron.OpenDialogReturnValue>
+  choose: (window: BrowserWindow, defaultPath?: string, purpose?: 'add') => Promise<Electron.OpenDialogReturnValue>
   systemTerminal?: {
     available: () => boolean
     /** The reviewed terminal the user's desktop configuration selects; null when none can be used. */
@@ -68,8 +68,11 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }
 
   register('list', empty, (body) => query('list', ProjectList, body))
-  register('add', empty, (_, guard) => withDialog(async (window) => {
-    const selection = await deps.choose(window)
+  register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
+    // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.
+    const from = near && (await query('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
+    guard()
+    const selection = await deps.choose(window, from, 'add')
     guard()
     if (selection.canceled || selection.filePaths.length !== 1) return null
     return await query('register-selected', RegistrationResult, { path: selection.filePaths[0] })

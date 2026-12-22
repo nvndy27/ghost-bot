@@ -176,7 +176,8 @@ export interface ProjectRegistryBridge {
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>
   openProjectSystemTerminal?(projectId: string, agent?: AgentCli): Promise<boolean>
-  addProject(): Promise<z.infer<typeof RegistrationResult> | null>
+  /** `near` is a registered project whose folder the chooser opens in. */
+  addProject(near?: string): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
   removeProject(projectId: string): Promise<boolean>

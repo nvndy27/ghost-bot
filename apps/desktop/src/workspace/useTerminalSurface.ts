@@ -17,6 +17,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
   const host = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal>(undefined)
   const resizeRef = useRef<() => void>(undefined)
+  const sendRef = useRef<(data: string) => Promise<void>>(undefined)
   const optionsRef = useRef(options)
   optionsRef.current = options
   const interactiveRef = useRef(interactive)
@@ -68,6 +69,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       if (terminal.cols !== size.cols || terminal.rows !== size.rows) void bridge.resize(key, size).catch(() => undefined)
     }
     resizeRef.current = resize
+    sendRef.current = data => key ? bridge.input(key, data) : Promise.reject(new Error('Not attached'))
     const handle = (frame: TerminalFrame) => {
       if (!active || !key || frame.lease !== key.lease || replayGap) return
       if (frame.seq !== nextSeq++) {
@@ -164,6 +166,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       active = false
       clearTimeout(retry)
       resizeRef.current = undefined
+      sendRef.current = undefined
       terminalRef.current = undefined
       observer.disconnect()
       keyboard.dispose()
@@ -181,5 +184,5 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     if (interactive) resizeRef.current?.()
   }, [interactive, options.fontSize, options.cursorStyle, options.theme])
 
-  return { host, attachment, inputStatus, terminal: terminalRef }
+  return { host, attachment, inputStatus, terminal: terminalRef, send: sendRef }
 }

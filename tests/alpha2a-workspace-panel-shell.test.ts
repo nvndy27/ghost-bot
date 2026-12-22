@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
+import { registerTerminalProject, openBrowserTab, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 import { avatarPresets } from '../packages/avatar/presets.ts'
 import {
   WORKSPACE_TABS,
@@ -85,38 +85,36 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
       list.getByRole('tab', { selected: true }).innerText()
     await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
+    // Files and Browser open as closable tabs beside Terminal.
+    await showFiles(page)
+    await inspector.getByRole('button', { name: 'notes.txt', exact: true }).click()
+    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
+    await openBrowserTab(page)
+    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
     await workArea.getByRole('tab', { selected: true }).focus()
     await page.keyboard.press('Home')
     assert.equal(await selected(workArea), 'Terminal')
     assert.equal(await focusedId(), 'wt-center-tab-Terminal')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(workArea), 'Editor')
-    assert.equal(await focusedId(), 'wt-center-tab-Editor')
-    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(workArea), 'Browser')
-    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(workArea), 'Terminal')
+    assert.equal(await selected(workArea), 'notes.txt')
     await page.keyboard.press('End')
     assert.equal(await selected(workArea), 'Browser')
-    await page.keyboard.press('ArrowLeft')
-    assert.equal(await selected(workArea), 'Editor')
+    await page.getByRole('button', { name: 'Close Browser', exact: true }).click()
+    assert.equal(await selected(workArea), 'Terminal')
+    await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
+    await inspectorTabs.getByRole('tab', { name: 'Git', exact: true }).click()
 
     assert.equal(await selected(inspectorTabs), 'Git')
     await inspectorTabs.getByRole('tab', { selected: true }).focus()
     await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(inspectorTabs), 'Output')
-    assert.equal(await focusedId(), 'wt-inspector-tab-Output')
-    await inspector.getByText('No linked bot for this folder.', { exact: false }).waitFor()
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(inspectorTabs), 'Runtimes')
+    assert.equal(await selected(inspectorTabs), 'Files')
+    assert.equal(await focusedId(), 'wt-inspector-tab-Files')
     await page.keyboard.press('End')
     assert.equal(await selected(inspectorTabs), 'Details')
     await inspector.getByText(project, { exact: true }).waitFor()
     await page.keyboard.press('Home')
     assert.equal(await selected(inspectorTabs), 'Git')
-    await inspector.getByText('This folder is not a Git repository. To use Git, add the repository folder itself (the one with .git) as a project.', { exact: true }).waitFor()
+    await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
     await page.keyboard.press('ArrowLeft')
     assert.equal(await selected(inspectorTabs), 'Details')
 
@@ -126,7 +124,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
     await inspector.waitFor()
     assert.equal(await selected(inspectorTabs), 'Details')
-    assert.equal(await selected(workArea), 'Editor')
+    assert.equal(await selected(workArea), 'notes.txt')
 
     // 4. Inspector resizing via keyboard, clamped to its limits
     const inspectorWidth = () => inspector.evaluate((el) => el.getBoundingClientRect().width)

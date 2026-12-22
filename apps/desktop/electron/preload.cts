@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 
 const bridge: GhostBotBridge = {
+  getAgentUsage: () => ipcRenderer.invoke('ghost:workspace:agent-usage', {}),
+  listAgentSessions: (projectId, all) => ipcRenderer.invoke('ghost:workspace:agent-sessions', { projectId, all: all === true }),
+  getPermissions: () => ipcRenderer.invoke('ghost:permissions:get'),
+  setPermissions: (value) => ipcRenderer.invoke('ghost:permissions:set', value),
   listWorkspaceRuntimes: () => ipcRenderer.invoke('ghost:workspace:runtime-catalog', {}),
   workspaceWindowAction: (action) => ipcRenderer.invoke('ghost:workspace:window-action', { action }),
   workspaceWindowMaximized: () => ipcRenderer.invoke('ghost:workspace:window-maximized', {}),
@@ -24,7 +28,7 @@ const bridge: GhostBotBridge = {
     ipcRenderer.invoke('ghost:avatar:import-svg', { rawSvg, label }),
   pickWorkspace: () => ipcRenderer.invoke('ghost:workspace:pick', {}),
   listProjects: () => ipcRenderer.invoke('ghost:project-registry:list', {}),
-  addProject: () => ipcRenderer.invoke('ghost:project-registry:add', {}),
+  addProject: (near) => ipcRenderer.invoke('ghost:project-registry:add', { near }),
   repairProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:repair', { projectId }),
   openProjectSystemTerminal: (projectId, agent) => ipcRenderer.invoke('ghost:project-registry:open-system-terminal', { projectId, ...(agent ? { agent } : {}) }),
   selectProject: async (projectId) => { await ipcRenderer.invoke('ghost:project-registry:select', { projectId }) },

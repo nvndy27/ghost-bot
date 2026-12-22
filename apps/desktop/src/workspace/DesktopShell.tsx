@@ -1,3 +1,4 @@
+import { FirstRunPermissions } from './Permissions.tsx'
 import { useEffect, useMemo, useState } from 'react'
 import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
@@ -93,6 +94,7 @@ export function DesktopShell() {
   )
 
   return <div className="wt-desktop" data-workspace-mode={mode}>
+    <FirstRunPermissions />
     <header className="wt-top">
       <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
       <nav className="wt-mode" aria-label="Global navigation">

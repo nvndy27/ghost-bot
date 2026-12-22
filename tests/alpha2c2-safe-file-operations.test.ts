@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
+import { registerTerminalProject, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
@@ -258,6 +258,7 @@ test('Alpha.2C.2 Electron E2E: native consent, create, save, reload, dirty draft
 
     // Ghost Terminal Files edits the same folder with its own native save confirmation.
     await registerTerminalProject(app, page, ws)
+    await showFiles(page)
     const { explorer, editor } = terminalRegions(page)
     const textarea = editor.getByRole('textbox', { name: 'File contents' })
     const content = (value: string) => page.waitForFunction(

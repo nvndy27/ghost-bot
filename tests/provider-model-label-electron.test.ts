@@ -31,6 +31,8 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
     const page = await app.firstWindow()
     page.setDefaultTimeout(15_000)
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
+    // Outside mock mode a new profile asks for permissions first.
+    await page.getByRole('button', { name: 'Ask every time' }).click()
     const { botId, status } = await page.evaluate(async () => {
       const bridge = window.ghostBot!
       const seed = (await bridge.listBots()).bots[0]!

@@ -3929,3 +3929,7 @@ select.gb-select:not([multiple]) {
 .gb-settings-content .gb-trusted-row small { overflow-wrap: anywhere; }
 .gb-settings-content .gb-trusted-row button.gb-remove { color: var(--gb-danger); }
 .gb-terminal-font { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; color: var(--gb-muted); }
+
+.gb-md-run { display: flex; align-items: center; gap: 8px; margin: -0.2em 0 0.55em; font-size: 12px; color: var(--gb-muted); }
+.gb-md-run button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font: inherit; color: var(--gb-muted); background: transparent; border: 1px solid var(--gb-border); border-radius: 6px; cursor: pointer; }
+.gb-md-run button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }

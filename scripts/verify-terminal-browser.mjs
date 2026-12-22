@@ -40,7 +40,11 @@ try {
   const terminal = () => page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
   const chat = () => page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
   const workArea = page.getByRole('tablist', { name: 'Work area' })
-  const terminalBrowser = () => workArea.getByRole('tab', { name: 'Browser', exact: true }).click()
+  const terminalBrowser = async () => {
+    const tab = workArea.getByRole('tab', { name: 'Browser', exact: true })
+    if (await tab.count()) return tab.click()
+    await page.getByRole('button', { name: 'Open browser', exact: true }).click()
+  }
   const browser = () => page.getByTestId('workspace-browser-tab').filter({ visible: true })
   const chrome = name => browser().getByTestId(name)
   const open = async url => {

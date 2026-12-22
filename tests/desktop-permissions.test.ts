@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { newlyAllowed, readPermissions, skipsGitConfirm, writePermissions } from '../apps/desktop/electron/permissions.ts'
+
+test('permissions: unanswered until valid, loosening is detected, push always asks', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-permissions-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'permissions.json')
+  assert.equal(readPermissions(file), null)
+  await writeFile(file, '{"terminal":true,"push":true}')
+  assert.equal(readPermissions(file), null)
+  const all = { terminal: true, agent: true, save: true, commit: true }
+  writePermissions(file, all)
+  assert.deepEqual(readPermissions(file), all)
+  assert.doesNotMatch(await readFile(file, 'utf8'), /push/)
+  assert.deepEqual(newlyAllowed({ ...all, save: false }, all), ['save'])
+  assert.deepEqual(newlyAllowed(all, { ...all, save: false }), [])
+  assert.equal(skipsGitConfirm(all, 'commit'), true)
+  assert.equal(skipsGitConfirm(all, 'push'), false)
+  assert.equal(skipsGitConfirm(null, 'commit'), false)
+})

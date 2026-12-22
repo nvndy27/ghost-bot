@@ -1,0 +1,72 @@
+/** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
+import type { Terminal } from '@xterm/xterm'
+
+type Pane = { label: string; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
+const panes = new Map<string, Pane>()
+let lastUsed = ''
+
+export function registerTerminal(id: string, pane: Pane): () => void {
+  panes.set(id, pane)
+  return () => { if (panes.get(id) === pane) panes.delete(id) }
+}
+export function markTerminalUsed(id: string): void { lastUsed = id }
+export function listTerminals(): { id: string; label: string }[] {
+  return [...panes].map(([id, pane]) => ({ id, label: pane.label }))
+}
+
+export function readTerminalOutput(id: string, maxLines = 200, maxChars = 12_000): string {
+  const buffer = panes.get(id)?.terminal()?.buffer.active
+  if (!buffer) return ''
+  const lines: string[] = []
+  for (let row = Math.max(0, buffer.length - maxLines); row < buffer.length; row++) {
+    const line = buffer.getLine(row)
+    if (!line) continue
+    const text = line.translateToString(true)
+    if (line.isWrapped && lines.length) lines[lines.length - 1] += text
+    else lines.push(text)
+  }
+  return cleanOutput(lines.join('\n')).slice(-maxChars)
+}
+
+/** Drops what only means something on screen: prompt icons from patched fonts, frames and rules. */
+export function cleanOutput(text: string): string {
+  return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** Bytes to paste so that nothing runs until the user presses Enter; null when that cannot be guaranteed. */
+export function pasteData(command: string, bracketed: boolean): string | null {
+  // Control characters are dropped so the text cannot press Enter or close the paste bracket itself.
+  // eslint-disable-next-line no-control-regex
+  const clean = command.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\n+$/, '')
+  if (!clean || clean.length > 1900) return null
+  if (bracketed) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
+  return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
+}
+
+/** Pastes into the pane used last. Returns the line to show the user. */
+export async function pasteIntoTerminal(command: string): Promise<string> {
+  const pane = panes.get(lastUsed) ?? panes.values().next().value
+  const terminal = pane?.terminal()
+  if (!pane || !terminal) return 'No open terminal. Open one in Terminal first.'
+  const data = pasteData(command, terminal.modes.bracketedPasteMode)
+  if (data === null) return 'This command is too long or has several lines. Copy it instead.'
+  try { await pane.send(data) } catch { return `${pane.label} did not accept the text.` }
+  return `Pasted into ${pane.label}. Press Enter there to run it.`
+}
+
+/** Runs a command the app itself built in a terminal that was just opened, once its pane has attached. */
+export async function runInNewTerminal(id: string, command: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      const pane = panes.get(id)
+      // Typing before the shell draws its prompt prints the command twice; after 6s send it anyway.
+      if (pane && (readTerminalOutput(id) || attempt >= 60)) {
+        await new Promise(done => setTimeout(done, 250))
+        await pane.send(command + '\r')
+        return true
+      }
+    } catch { /* not attached yet */ }
+    await new Promise(done => setTimeout(done, 100))
+  }
+  return false
+}

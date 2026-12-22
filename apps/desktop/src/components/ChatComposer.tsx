@@ -30,6 +30,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { listTerminals, readTerminalOutput } from '../workspace/terminalLink.ts'
 
 export interface ChatComposerProps {
   bot: WorkspaceBot
@@ -257,6 +258,25 @@ export function ChatComposer({
     }
 
     const base: SlashOption[] = [
+      // One entry per open terminal; the output lands in the draft so it can be checked before sending.
+      // Listed even with no terminal, so typing /output never sends it to the model as a message.
+      ...(listTerminals().length ? [] : [{
+        id: 'output:none',
+        label: '/output',
+        detail: 'Open a terminal first, then attach its output',
+        kind: 'command' as const,
+        onSelect: () => onDraftChange(''),
+      }]),
+      ...listTerminals().map((pane) => ({
+        id: `output:${pane.id}`,
+        label: '/output',
+        detail: `Attach recent output of ${pane.label}`,
+        kind: 'command' as const,
+        onSelect: () => {
+          const output = readTerminalOutput(pane.id).replace(/```/g, "'''")
+          onDraftChange(output ? `Terminal "${pane.label}" output:\n\`\`\`\n${output}\n\`\`\`\n` : '')
+        },
+      })),
       ...(onModelChange
         ? [
             {
@@ -322,6 +342,20 @@ export function ChatComposer({
               id: 'cmd-new',
               label: '/new',
               detail: 'Start a fresh conversation',
+              kind: 'command' as const,
+              onSelect: () => {
+                onDraftChange('')
+                onNewChat()
+              },
+            },
+          ]
+        : []),
+      ...(onNewChat
+        ? [
+            {
+              id: 'cmd-clear',
+              label: '/clear',
+              detail: 'Clear the chat (the old one stays in history)',
               kind: 'command' as const,
               onSelect: () => {
                 onDraftChange('')
@@ -533,7 +567,7 @@ export function ChatComposer({
                     <Zap size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   ) : opt.id === 'cmd-compact' ? (
                     <Minimize2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.id === 'cmd-new' ? (
+                  ) : opt.id === 'cmd-new' || opt.id === 'cmd-clear' ? (
                     <SquarePen size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   ) : opt.id === 'cmd-terminal' ? (
                     <Terminal size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
