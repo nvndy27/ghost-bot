@@ -691,7 +691,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 } finally { setShellSaving(false) }
               }}>
               <option value="system">System shell</option><option value="fish">Fish</option><option value="bash">Bash</option>
-            </select></>}
+            </select>
+            {tree && !fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
+              aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
+              <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
         </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
