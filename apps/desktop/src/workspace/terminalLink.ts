@@ -1,7 +1,7 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import type { Terminal } from '@xterm/xterm'
 
-type Pane = { label: string; projectId?: string; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
+type Pane = { label: string; projectId?: string; agent?: boolean; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
 const panes = new Map<string, Pane>()
 let lastUsed = ''
 
@@ -10,6 +10,18 @@ export function registerTerminal(id: string, pane: Pane): () => void {
   return () => { if (panes.get(id) === pane) panes.delete(id) }
 }
 export function markTerminalUsed(id: string): void { lastUsed = id }
+/** The pane a chat means: by name within the bot's project, else the one used last there. */
+export function findTerminal(label: string, projectId?: string): { id: string; pane: Pane } | undefined {
+  const project = projectId ?? panes.get(lastUsed)?.projectId
+  const here = [...panes].filter(([, pane]) => pane.projectId === project)
+  const found = label ? here.find(([, pane]) => pane.label.toLowerCase() === label.toLowerCase())
+    : here.find(([id]) => id === lastUsed) ?? here[0]
+  return found && { id: found[0], pane: found[1] }
+}
+export function projectTerminals(projectId: string): { id: string; label: string; last: string }[] {
+  return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
+    { id, label: pane.label, last: readTerminalOutput(id, 8).split('\n').filter(line => line.trim()).at(-1) ?? '' }))
+}
 export function listTerminals(): { id: string; label: string }[] {
   return [...panes].map(([id, pane]) => ({ id, label: pane.label }))
 }
@@ -106,15 +118,18 @@ export function watchBusy(watcher: () => void): () => void {
 /** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
 export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
+const PROMPT_HELP = 'To have an agent or shell in one of these terminals do something the user asked for, reply with one block, ' +
+  'three backticks + ghost-prompt, first line "to: <terminal name>", then the prompt. The app sends it and returns the result.\n'
+
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
-export function terminalContext(maxChars = 3000): string {
-  const project = panes.get(lastUsed)?.projectId
+export function terminalContext(maxChars = 3000, projectId?: string): string {
+  const project = projectId ?? panes.get(lastUsed)?.projectId
   const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
     .map(([id, pane]) => ({ label: pane.label, output: readTerminalOutput(id, 60, maxChars).replace(/```/g, "'''") }))
     .filter(pane => pane.output)
   if (!chosen.length) return ''
-  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' +
+  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' + PROMPT_HELP +
     chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
 }
 export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') !== 'off'

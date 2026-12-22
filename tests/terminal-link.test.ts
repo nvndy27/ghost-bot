@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { agentState, armAuto, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
 import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
@@ -40,4 +41,37 @@ test('a chat message carries only the terminals of the project used last', () =>
   assert.doesNotMatch(context, /another project/)
   release.forEach(done => done())
   assert.equal(terminalContext(), '')
+})
+
+test('a prompt is never sent to a pane that is asking, and the result comes back when it goes quiet', async () => {
+  let screen = 'Password:'
+  const sent: string[] = []
+  const release = registerTerminal('a', { label: 'Claude Code', projectId: 'shop', agent: true,
+    send: async data => { sent.push(data); if (data === '\r') screen = 'all tests pass' },
+    terminal: () => ({ modes: { bracketedPasteMode: false }, buffer: { active: { length: 1, getLine: () => ({ isWrapped: false, translateToString: () => screen }) } } }) as never })
+  const timing = { poll: 5, quiet: 20, limit: 2000 }
+  const results: string[] = []
+  await runPrompt('k1', 'claude code', 'fix it', 'shop', (_, output) => results.push(output), timing)
+  assert.deepEqual(sent, [])
+  assert.equal(agentState('k1')?.phase, 'error')
+  await runPrompt('k2', 'Claude Code', 'fix it', 'other', () => {}, timing)
+  assert.deepEqual(sent, [])
+  screen = '$'
+  await runPrompt('k3', 'Claude Code', 'fix it', 'shop', (_, output) => results.push(output), timing)
+  assert.deepEqual(sent, ['fix it', '\r'])
+  assert.deepEqual(results, ['all tests pass'])
+  assert.equal(waitingFor('Overwrite file? (y/N)'), 'question')
+  assert.equal(waitingFor('[sudo] password for me:'), 'password')
+  assert.equal(waitingFor('tokens used: 10\ndone'), null)
+  release()
+})
+
+test('a chat sends by itself only for a fresh message, at most five times in a row', () => {
+  assert.equal(takeAuto('s'), false)
+  armAuto('s', true)
+  assert.equal(takeAuto('s'), true)
+  assert.equal(takeAuto('s'), false)
+  for (let i = 0; i < 4; i++) { armAuto('s', false); assert.equal(takeAuto('s'), true) }
+  armAuto('s', false)
+  assert.equal(takeAuto('s'), false)
 })

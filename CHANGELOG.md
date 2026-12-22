@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.36
+
+- Ghost Chat can send a prompt to a Ghost Terminal pane of the same project: it shows a card to confirm (Skip permissions bots send to agent panes by themselves, five times at most), waits, and reads the result back.
+- A pane asking y/N or for a password is never answered; the card asks you to.
+- The Details panel lists the project's terminals.
+
 ## 0.2.35
 
 - Chat panel: project and scope in one card, a full-width bar per plan limit, memories and documents as two counts you can open.

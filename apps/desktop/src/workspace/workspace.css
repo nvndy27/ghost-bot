@@ -746,3 +746,14 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-saved svg { color: var(--gb-muted); }
 .gb-saved strong { font-size: 18px; line-height: 1; }
 .gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-terminal-card { display: grid; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-surface); }
+.gb-terminal-card[data-phase='password'], .gb-terminal-card[data-phase='question'] { border-color: var(--gb-accent); }
+.gb-terminal-card header, .gb-terminal-card footer { display: flex; align-items: center; gap: 8px; }
+.gb-terminal-card p { margin: 0; white-space: pre-wrap; }
+.gb-terminal-card pre { margin: 0; overflow: auto; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-terminal-card textarea { width: 100%; }
+.gb-terminals { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
+.gb-terminals li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.gb-terminals span[data-busy='true'] { color: var(--gb-accent); font-weight: 600; }
+.gb-terminals small { color: var(--gb-muted); }
+.gb-terminals code { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
