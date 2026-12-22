@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { constants as C } from 'node:fs'
-import { lstat, mkdtemp, mkdir, open, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
+import { locateWindowsCli, locateWindowsGit, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { DaemonError } from '../errors.ts'
 import { runGit } from '../workspace/git-process.ts'
 import { snapshotPinnedGit } from '../workspace/git-snapshot.ts'
-import { fdPath, identify, O_PATH, pinDirectory, sameDirectory } from './directory.ts'
+import { C, fdPath, identify, O_PATH, open, pinDirectory, sameDirectory, windows } from './directory.ts'
 import type { RegisteredRoot } from './git.ts'
 
 const git = '/usr/bin/git'
@@ -34,7 +34,7 @@ async function boundedProcess(binary: string, args: readonly string[], env: Node
   outer.throwIfAborted()
   const signal = AbortSignal.any([outer, AbortSignal.timeout(timeout)])
   return await new Promise<string>((resolve, reject) => {
-    const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'ignore'] })
+    const child = spawn(binary, args, { env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     const chunks: Buffer[] = []
     let length = 0
     let refused = false
@@ -64,8 +64,9 @@ async function trustedFile(path: string) {
 
 async function githubAuthorization(home: string, signal: AbortSignal) {
   try {
-    const executable = await trustedFile(gh)
-    const token = (await boundedProcess(executable, ['auth', 'token', '--hostname', 'github.com'], {
+    const executable = windows ? locateWindowsCli('gh', home) : await trustedFile(gh)
+    if (!executable) return undefined
+    const token = (await boundedProcess(executable, ['auth', 'token', '--hostname', 'github.com'], windows ? { ...windowsHostEnv(), USERPROFILE: home, GH_PROMPT_DISABLED: '1' } : {
       HOME: home, GH_CONFIG_DIR: join(home, '.config', 'gh'), PATH: '/usr/bin:/bin', GH_PROMPT_DISABLED: '1',
       ...(process.env.DBUS_SESSION_BUS_ADDRESS ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS } : {}),
     }, signal, 3500, 512)).trim()
@@ -83,7 +84,7 @@ function normalizeRemote(value: string) {
 }
 
 async function withSnapshot<T>(root: RegisteredRoot, signal: AbortSignal, execute: (inputs: Inputs) => Promise<T>) {
-  if (process.platform !== 'linux' || !process.getuid?.()) throw unavailable('Git Push requires an unprivileged Linux desktop.')
+  if (!windows && (process.platform !== 'linux' || !process.getuid?.())) throw unavailable('Git Push requires an unprivileged Linux desktop.')
   const base = await mkdtemp(join(tmpdir(), 'ghost-git-push-'))
   let checkout: Awaited<ReturnType<typeof pinDirectory>> | undefined
   try {
@@ -187,16 +188,16 @@ type TransportFor = (i: Inputs, signal: AbortSignal) => Promise<Transport>
 
 async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string, beforePush?: () => void, anonymousTest = false): Promise<Transport> {
   const test = testRemote !== undefined
-  const destination = test ? '/fixture-remote.git' : i.remote
+  const destination = test ? windows ? testRemote : '/fixture-remote.git' : i.remote
   const protocol = test ? 'file' : 'https'
   const hostHome = process.env.GHOST_BOT_HOST_HOME
   if (!test && !anonymousTest && (!hostHome || await realpath(hostHome).catch(() => '') !== await realpath(userInfo().homedir))) {
-    throw unavailable('GitHub Push is only available in the normal Linux app with a user sign-in.')
+    throw unavailable('GitHub Push is only available in the normal app with a user sign-in.')
   }
   const auth = test || anonymousTest ? undefined : await githubAuthorization(hostHome!, signal)
   let httpsHelper: string | undefined
   let ca: string | undefined
-  if (!test) {
+  if (!test && !windows) {
     for (const prefix of ['/usr/libexec/git-core/', '/usr/lib/git-core/']) {
       httpsHelper = await trustedFile(prefix + 'git-remote-https').catch(() => undefined)
       if (httpsHelper) break
@@ -212,7 +213,30 @@ async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string,
     GIT_ATTR_NOSYSTEM: '1', GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1',
     GIT_ALLOW_PROTOCOL: protocol,
   }
+  // shortcut: no Bubblewrap on Windows, so Git keeps the user's rights here. The snapshot, closed configuration, guard
+  // hook and explicit remote stay the same; use an AppContainer if Git itself must be confined.
+  async function runWindows(args: readonly string[], operation: AbortSignal, vars?: Record<string, string>) {
+    const found = locateWindowsGit()
+    if (!found) throw unavailable('Install Git for Windows to push.')
+    const bin = dirname(found.git)
+    const authConfig = join(i.snapshot, '.ghost-auth')
+    if (auth) await writeFile(authConfig, `[http "https://github.com/"]\nextraHeader = ${auth}\n`, { mode: 0o600 })
+    return await boundedProcess(found.git, ['--no-pager',
+      '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + join(i.snapshot, '.ghost-hooks'), '-c', 'credential.helper=',
+      '-c', `protocol.${protocol}.allow=always`, '-c', 'protocol.allow=never', '-c', 'push.followTags=false',
+      '-c', 'push.recurseSubmodules=no', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'core.longpaths=true',
+      '-c', 'safe.directory=*', ...(auth ? ['-c', 'include.path=' + authConfig] : []),
+      '-c', 'http.sslBackend=schannel', '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
+      '-c', 'http.lowSpeedLimit=1', '-c', 'http.lowSpeedTime=8', '-c', 'http.proxy=', ...args], {
+      SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
+      PATH: [bin, join(found.root, 'usr', 'bin')].join(';'), HOME: i.snapshot, LC_ALL: 'C.UTF-8',
+      GIT_DIR: join(i.snapshot, '.git'), GIT_WORK_TREE: i.snapshot, GIT_EXEC_PATH: join(dirname(bin), 'libexec', 'git-core'),
+      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1',
+      GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: protocol, ...vars,
+    }, operation, args[0] === 'push' ? 30_000 : 15_000)
+  }
   async function run(args: readonly string[], operation: AbortSignal, vars?: Record<string, string>) {
+    if (windows) return await runWindows(args, operation, vars)
     const mounts: string[] = ['--unshare-all', ...(test ? [] : ['--share-net']), '--unshare-user',
       '--disable-userns', '--assert-userns-disabled', '--new-session', '--die-with-parent',
       '--cap-drop', 'ALL', '--clearenv',
@@ -341,8 +365,8 @@ export const applyGitPush = (root: RegisteredRoot, expectedRevision: string, sig
 /** A test-only, fixed bare directory transport. No route or environment can select it. */
 export async function createLocalPushFixture(path: string, beforePush?: () => void) {
   const real = await realpath(path)
-  if (!process.env.NODE_TEST_CONTEXT || !real.startsWith(await realpath(tmpdir()) + '/ghost-push-test-') ||
-      !real.endsWith('/remote.git')) throw new Error('Test-only push fixture')
+  if (!process.env.NODE_TEST_CONTEXT || !real.startsWith(await realpath(tmpdir()) + sep + 'ghost-push-test-') ||
+      !real.endsWith(sep + 'remote.git')) throw new Error('Test-only push fixture')
   return engine((i, signal) => gitTransport(i, signal, real, beforePush))
 }
 

@@ -25,7 +25,7 @@ Get an independent review of the installed terminal path, run the [installed ver
 ## v0.2 candidate: terminal-first acceptance
 
 - [Issue #100](https://github.com/nvndy27/ghost-bot/issues/100): test the disposable checkout from the README on Fedora with physical keyboard input, a split pane and clean exit. Record the exact source SHA.
-- Require exact-candidate hosted checks and maintainer review before merging. Keep Windows labelled as an offline preview until its independent [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
+- Require exact-candidate hosted checks and maintainer review before merging. Do not call Windows supported before its [friends alpha gates](V02_FRIENDS_ALPHA.md) pass.
 
 ## Windows real-account pilot (#122)
 
@@ -33,9 +33,9 @@ Follow the [pilot runbook](WINDOWS_CODEX_PILOT.md); it lists which gates are off
 
 Run the hosted signed-out preflight. Then wire a native Settings sign-in action and validate consent, reconnect and Credential Manager persistence with a standard Windows user. Separately qualify the first live text response and restart without API-key fallback; never reuse Linux sandbox evidence for Windows.
 
-## Issue #96 — Windows offline preview
+## Issue #96 — Windows
 
-Validate the NSIS artifact via the manual CI target `windows-preview`. Compare checksums before later testing on a trusted Windows x64 machine. The preview cannot substitute for signed-production packaging or Windows provider/Terminal engineering.
+Run CI with `target=windows`, then confirm sign-in and a real reply from each plan on a trusted Windows 11 machine. See [Windows](WINDOWS.md).
 
 ## Issue #87 — Browser release verification
 

@@ -27,8 +27,11 @@ function field(text: string, key: string, first = false): string {
   try { return raw ? JSON.parse(raw) as string : '' } catch { return '' }
 }
 
+// Windows CLIs may record the same folder with another letter case.
+const same = (path: string) => sep === '\\' ? path.toLowerCase() : path
 /** A null root means every folder. */
-const inside = (cwd: string, root: string | null) => Boolean(cwd) && (root === null || cwd === root || cwd.startsWith(root + sep))
+const inside = (cwd: string, root: string | null) => Boolean(cwd) &&
+  (root === null || same(cwd) === same(root) || same(cwd).startsWith(same(root) + sep))
 const short = (text: string, max = 120) => text.replace(/\s+/g, ' ').trim().slice(0, max)
 const names = (folder: string) => readdir(folder).catch(() => [] as string[])
 
@@ -40,10 +43,10 @@ async function newest(paths: string[], limit: number): Promise<string[]> {
 async function claudeSessions(root: string | null, home: string): Promise<AgentSession[]> {
   const base = join(home, '.claude', 'projects')
   // Claude Code names the folder after the path with every other character replaced; the cwd check below is exact.
-  const prefix = root?.replace(/[^a-zA-Z0-9]/g, '-')
+  const prefix = root === null ? undefined : same(root.replace(/[^a-zA-Z0-9]/g, '-'))
   const files: string[] = []
   for (const folder of await names(base)) {
-    if (prefix !== undefined && folder !== prefix && !folder.startsWith(prefix + '-')) continue
+    if (prefix !== undefined && same(folder) !== prefix && !same(folder).startsWith(prefix + '-')) continue
     for (const name of await names(join(base, folder))) if (name.endsWith('.jsonl')) files.push(join(base, folder, name))
   }
   const sessions: AgentSession[] = []

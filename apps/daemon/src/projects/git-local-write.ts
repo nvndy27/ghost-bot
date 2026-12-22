@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants as C } from 'node:fs'
-import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, unlink, type FileHandle } from 'node:fs/promises'
+import { link, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, unlink, type FileHandle } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DaemonError } from '../errors.ts'
-import { isSensitiveSegment } from '../workspace/containment.ts'
+import { isSensitiveSegment, unsafeWindowsSegment } from '../workspace/containment.ts'
+import { windowsGit } from '../workspace/git-windows.ts'
 import { snapshotPinnedGit } from '../workspace/git-snapshot.ts'
-import { code, fdPath, identify, mountId, O_PATH, pinDirectory, sameDirectory } from './directory.ts'
+import { C, code, fdPath, identify, mountId, O_PATH, open, pinDirectory, sameDirectory, windows } from './directory.ts'
 import { withGit, type RegisteredRoot } from './git.ts'
 
 type Lookup = Parameters<typeof withGit>[1]
@@ -63,10 +63,14 @@ async function safeBytes(fd: FileHandle, entry: string, limit: number): Promise<
   } finally { await slot.close() }
 }
 
-function run(snapshot: string, args: readonly string[], signal: AbortSignal, author?: Author) {
+async function run(snapshot: string, args: readonly string[], signal: AbortSignal, author?: Author) {
   signal.throwIfAborted()
+  const identity = author && { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email,
+    GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email }
+  const native = windows ? await windowsGit(snapshot, args, identity) : null
+  if (windows && !native) throw unsupported()
   return new Promise<Buffer>((resolve, reject) => {
-    const process = spawn('/usr/bin/bwrap', [
+    const process = native ? spawn(native.command, native.args, native.options) : spawn('/usr/bin/bwrap', [
       '--unshare-all', '--unshare-user', '--unshare-net', '--disable-userns', '--assert-userns-disabled',
       '--die-with-parent', '--new-session', '--cap-drop', 'ALL', '--clearenv',
       '--ro-bind-try', '/usr/lib', '/usr/lib', '--ro-bind-try', '/usr/lib64', '/usr/lib64',
@@ -79,8 +83,7 @@ function run(snapshot: string, args: readonly string[], signal: AbortSignal, aut
         GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1',
         GIT_NO_LAZY_FETCH: '1', GIT_ATTR_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
         GIT_ALLOW_PROTOCOL: '', GIT_EXEC_PATH: '/no-helpers',
-        ...(author && { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email,
-          GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email }),
+        ...identity,
       }).flatMap(([key, value]) => ['--setenv', key, value]),
       '--', limit, '--as=536870912', '--cpu=3', '--fsize=54525952', '--nofile=64', '--core=0', '--',
       git, '--no-pager', '--no-optional-locks', '--literal-pathspecs',
@@ -113,7 +116,8 @@ function run(snapshot: string, args: readonly string[], signal: AbortSignal, aut
 const text = (value: Buffer) => new TextDecoder('utf-8', { fatal: true }).decode(value)
 function validPath(path: string) {
   return Buffer.byteLength(path) <= 512 && !/[\\\p{Cc}\p{Bidi_Control}\ufffd]/u.test(path) &&
-    path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !isSensitiveSegment(part))
+    path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !isSensitiveSegment(part) &&
+      !(windows && unsafeWindowsSegment(part)))
 }
 
 async function statusAt(snapshot: string, signal: AbortSignal) {
@@ -201,10 +205,12 @@ function configFields(data: Buffer | null) {
     if (section === 'commit' && key === 'gpgsign' && !/^(?:false|no|off|0)$/i.test(value)) unsupportedConfig = true
     if (section === 'core' && key === 'hookspath') customHooks = true
     if (section === 'core' && (
-      ['worktree', 'sparsecheckout', 'splitindex', 'autocrlf', 'symlinks', 'excludesfile', 'attributesfile'].includes(key) ||
+      ['worktree', 'sparsecheckout', 'splitindex', 'excludesfile', 'attributesfile'].includes(key) ||
+      // `git init` writes these on Windows, and the snapshot runs with the same values.
+      (['autocrlf', 'symlinks'].includes(key) && !windows) ||
       (key === 'repositoryformatversion' && value !== '0') ||
       (key === 'bare' && !/^(?:false|no|off|0)$/i.test(value)) ||
-      (key === 'filemode' && !/^(?:true|yes|on|1)$/i.test(value)))) unsupportedConfig = true
+      (key === 'filemode' && !windows && !/^(?:true|yes|on|1)$/i.test(value)))) unsupportedConfig = true
     if (section === 'user' && (key === 'name' || key === 'email')) {
       const input = /^"([^"\\]*)"$/.exec(value)?.[1] ?? value
       if (!/[<>\p{Cc}"\\]/u.test(input) && input.length <= 256 && input.trim()) names[key] = input.trim()
@@ -481,7 +487,7 @@ async function validateHooks(gitDir: FileHandle, kind: LocalGitOperation['kind']
         if (code(error) === 'ENOENT') return null
         throw error
       })
-      if (entry && (!entry.isFile() || Boolean(entry.mode & 0o111))) throw hooksConfigured()
+      if (entry && (windows || !entry.isFile() || Boolean(entry.mode & 0o111))) throw hooksConfigured()
     }
   } finally { await dir.close() }
 }

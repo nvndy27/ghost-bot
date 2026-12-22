@@ -1,5 +1,6 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { locateWindowsCli } from '@ghost-bot/shared-types/windows-tools'
 import { AGENT_CLIS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
 
 // Official interactive CLIs, started unmodified and without arguments. Each one keeps its own sign-in, plan and
@@ -8,6 +9,7 @@ const commands: Record<AgentCli, string> = { claude: 'claude', codex: 'codex', a
 
 /** Absolute path of the user's installed CLI, or null. Searches the same folders as the terminal's PATH. */
 export function locateAgentCli(agent: AgentCli, home = homedir(), uid = process.getuid?.()): string | null {
+  if (process.platform === 'win32') return locateWindowsCli(agent, home)
   for (const folder of [`${home}/.local/bin`, '/usr/local/bin', '/usr/bin']) {
     const path = `${folder}/${commands[agent]}`
     try {

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
-import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
+import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
 export function antigravityCliArgs(permission: 'auto' | 'full-access', modelId: string, effort: string): string[] {
@@ -14,10 +14,10 @@ export async function* runAntigravityCli(input: {
   command: string; home: string; cwd: string; args: string[]; prompt: string; signal: AbortSignal
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
-    cwd: input.cwd, signal: input.signal, killSignal: 'SIGTERM', stdio: ['pipe', 'pipe', 'ignore'],
-    env: { HOME: input.home, PATH: `${dirname(input.command)}:/usr/local/bin:/usr/bin:/bin`, LANG: 'C.UTF-8', TERM: 'dumb',
-      DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS },
+    cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+    env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS },
   })
+  stopOnAbort(child, input.signal)
   child.on('error', () => {})
   child.stdin.on('error', () => {})
   const exited = new Promise<void>(resolve => child.on('close', () => resolve()))
@@ -62,6 +62,6 @@ export async function* runAntigravityCli(input: {
     if (!finished) yield input.signal.aborted ? { type: 'run.cancelled' }
       : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: 'Antigravity stopped before finishing. Sign in by running agy once in a terminal.' }
   } finally {
-    if (child.exitCode === null) child.kill('SIGTERM')
+    stopCli(child)
   }
 }

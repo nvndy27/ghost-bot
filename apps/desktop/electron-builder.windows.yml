@@ -1,13 +1,13 @@
+# Same appId as the earlier offline preview, so this installer replaces it.
 appId: dev.ghostbot.desktop.v02windowspreview
-productName: Ghost Bot v0.2 Windows Preview
+productName: Ghost Bot
 executableName: GhostBot
 directories:
-  output: release/v02-windows-preview
+  output: release/v02-windows
   buildResources: build
 files:
   - dist/**/*
-  - dist-electron/main.js
-  - dist-electron/preload.cjs
+  - dist-electron/**/*
   - package.json
 extraResources:
   - from: dist-daemon
@@ -15,14 +15,16 @@ extraResources:
     filter:
       - daemon.mjs
       - xhr-sync-worker.js
+  - from: dist-native-windows
+    to: native-pty
 npmRebuild: false
 win:
   target:
     - target: nsis
       arch:
         - x64
-  artifactName: GhostBot-v02-Windows-Preview-${version}-x64-Setup.exe
-  # Deliberately unsigned preview. No Wine-dependent rcedit step in Linux cross-builds.
+  artifactName: GhostBot-Windows-${version}-x64-Setup.exe
+  # Unsigned. No Wine-dependent rcedit step in Linux cross-builds.
   signAndEditExecutable: false
 nsis:
   oneClick: false
@@ -31,5 +33,5 @@ nsis:
   allowElevation: false
   deleteAppDataOnUninstall: false
 portable:
-  artifactName: GhostBot-v02-Windows-Preview-${version}-x64-Portable.exe
+  artifactName: GhostBot-Windows-${version}-x64-Portable.exe
   requestExecutionLevel: user

@@ -20,9 +20,9 @@
     "package:rpm:terminal-daily-review": "pnpm build && electron-builder --linux dir --config electron-builder.yml -c.directories.output=release/v02-native-daily-review --publish never && node scripts/build-rpm.mjs --native-daily-review",
     "package:rpm:terminal-review": "pnpm build && electron-builder --linux dir --config electron-builder.yml -c.directories.output=release/v02-native-review --publish never && node scripts/build-rpm.mjs --native-review",
     "package:rpm": "pnpm build && electron-builder --linux dir --config electron-builder.yml --publish never && node scripts/build-rpm.mjs",
-    "package:windows": "pnpm build:portable && electron-builder --win nsis --x64 --config electron-builder.windows.yml --publish never",
+    "package:windows": "pnpm build:portable && node scripts/build-windows-pty.mjs && electron-builder --win nsis --x64 --config electron-builder.windows.yml --publish never",
     "build:portable": "vite build && tsc -p tsconfig.electron.json && node scripts/bundle-daemon.mjs",
-    "package:windows:portable": "pnpm build:portable && electron-builder --win portable --x64 --config electron-builder.windows.yml --publish never"
+    "package:windows:portable": "pnpm build:portable && node scripts/build-windows-pty.mjs && electron-builder --win portable --x64 --config electron-builder.windows.yml --publish never"
   },
   "dependencies": {
     "@ghost-bot/avatar": "workspace:*",
@@ -40,6 +40,7 @@
     "@vitejs/plugin-react": "^4.5.2",
     "electron": "45.5.0",
     "electron-builder": "26.0.12",
+    "node-pty": "1.1.0",
     "vite": "^6.3.5"
   }
 }

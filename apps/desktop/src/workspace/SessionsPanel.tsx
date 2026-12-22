@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
+import type { ShellProfile } from '@ghost-bot/shared-types/terminal-fixture'
 import type { AgentSession, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
+import { folderName } from './agentPanes.ts'
 import claude from './runtime/claude.svg'
 import codex from './runtime/codex.svg'
 
 /** The command typed into a new terminal to continue a session; null if it cannot be quoted safely. */
-export function resumeCommand({ agent, id, cwd }: AgentSession): string | null {
+export function resumeCommand({ agent, id, cwd }: AgentSession, shell?: ShellProfile): string | null {
   // eslint-disable-next-line no-control-regex
   if (!/^[0-9a-f-]{36}$/.test(id) || /['\x00-\x1f]/.test(cwd)) return null
-  return `cd '${cwd}' && ${agent === 'claude' ? 'claude --resume' : 'codex resume'} ${id}`
+  const command = `${agent === 'claude' ? 'claude --resume' : 'codex resume'} ${id}`
+  // PowerShell also reads curly quotes as quotes, and cmd replaces %names% inside quotes.
+  if (shell === 'powershell') return /[\u2018-\u201b]/.test(cwd) ? null : `Set-Location -LiteralPath '${cwd}'; if ($?) { ${command} }`
+  if (shell === 'cmd') return /["%]/.test(cwd) ? null : `cd /d "${cwd}" && ${command}`
+  return `cd '${cwd}' && ${command}`
 }
+
+/** Windows paths ignore letter case, and the CLIs may record another one. */
+const inFolder = (cwd: string, folder: string) => folder.includes('\\')
+  ? (cwd.toLowerCase() + '\\').startsWith(folder.toLowerCase() + '\\') : (cwd + '/').startsWith(folder + '/')
 
 const scopes = ['Workspace', 'Project', 'All'] as const
 const scopeHint = { Workspace: 'Sessions in the open worktree', Project: 'Sessions anywhere in this project', All: 'Every session on this computer' }
@@ -33,7 +43,7 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
     return () => { active = false }
   }, [bridge, projectId, scope])
   const shown = scope !== 'Workspace' ? sessions
-    : sessions?.filter(item => item.cwd === workspacePath || item.cwd.startsWith(workspacePath + '/'))
+    : sessions?.filter(item => inFolder(item.cwd, workspacePath))
   return (
     <>
       <div className="wt-scopes" role="group" aria-label="Session scope">
@@ -47,7 +57,7 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
             <button type="button" disabled={disabled && !open.has(session.id)} title={`${open.has(session.id) ? 'Show its terminal' : 'Resume in a new terminal'}\n${session.cwd}`}
               onClick={() => { const terminal = open.get(session.id); if (terminal) show(terminal); else resume(session) }}>
               <img alt={session.agent === 'claude' ? 'Claude Code' : 'Codex'} src={session.agent === 'claude' ? claude : codex} data-agent={session.agent} width={16} height={16} />
-              <span><b>{session.title}</b>{session.summary && <i>{session.summary}</i>}<small>{scope === 'All' && `${session.cwd.split('/').pop()} · `}{new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span>
+              <span><b>{session.title}</b>{session.summary && <i>{session.summary}</i>}<small>{scope === 'All' && `${folderName(session.cwd)} · `}{new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span>
               <em data-open={open.has(session.id) || undefined}>{open.has(session.id) ? 'Open' : 'Resume'}</em>
             </button>
           </li>)}

@@ -169,7 +169,7 @@ export interface DaemonServerOptions {
   dataDir?: string
   runtimeMode?: 'codex' | 'mock'
   terminalFixtureRoot?: string
-  workspaceTerminal?: { root: string; mode: 'review' | 'daily'; shells: Readonly<Record<'bash' | 'fish', string>> }
+  workspaceTerminal?: { root: string; mode: 'review' | 'daily'; shells: ConstructorParameters<typeof TerminalFixtureAuthority>[2] }
   cliFixture?: { root: string; script: URL }
   activityDemo?: { root: string; script: URL }
   antigravityCommand?: string
@@ -234,6 +234,8 @@ async function readWorkspaceRequest<T>(req: IncomingMessage, schema: z.ZodType<T
 
 const ACTIVE_DAEMON_LOCKS = new Set<string>()
 
+const supportedDesktop = process.platform === 'linux' || process.platform === 'win32'
+
 export class GhostBotDaemon {
   private readonly options: DaemonServerOptions
   private readonly runtimeMode: 'codex' | 'mock'
@@ -283,15 +285,15 @@ export class GhostBotDaemon {
     this.runtimeMode = options.runtimeMode ?? 'codex'
     this.antigravity = new AntigravityAcpAdapter(
       options.antigravityCommand ?? null,
-      process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+      supportedDesktop && this.runtimeMode === 'codex' && Boolean(options.socketPath),
       options.hostHome ?? null,
     )
     this.claudePlan = new ClaudePlanCliAdapter(
-      process.platform === 'linux' && this.runtimeMode === 'codex' && options.socketPath ? options.claudeCommand ?? null : null,
+      supportedDesktop && this.runtimeMode === 'codex' && options.socketPath ? options.claudeCommand ?? null : null,
       options.hostHome ?? null,
     )
     this.antigravityRestore = new AntigravityRestore(
-      () => process.platform === 'linux' && this.runtimeMode === 'codex' &&
+      () => supportedDesktop && this.runtimeMode === 'codex' &&
         Boolean(this.options.socketPath && this.options.antigravityCommand) && mayRestoreAntigravity(this.dbHandle),
       () => this.antigravity.connect(),
     )
@@ -472,7 +474,7 @@ export class GhostBotDaemon {
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
     this.workspaceWritesStopping = false
-    this.projectRegistry = process.platform === 'linux' ? new ProjectRegistry(dbHandle) : null
+    this.projectRegistry = supportedDesktop ? new ProjectRegistry(dbHandle) : null
     if (this.projectRegistry && this.options.terminalFixtureRoot && this.options.socketPath && this.runtimeMode === 'mock' &&
         this.options.dataDir === join(this.options.terminalFixtureRoot, 'state')) {
       this.terminalFixture = new TerminalFixtureAuthority(this.options.terminalFixtureRoot, this.projectRegistry)
@@ -505,8 +507,8 @@ export class GhostBotDaemon {
       (input) => this.requireDiscoveryGrant(input),
     )
     this.workspaceOutputService = new WorkspaceOutputService(dbHandle)
-    this.providerSecretStore = this.options.secretStore ?? createDefaultSecretStore()
-    if (process.platform !== 'win32') this.registerPersistentProviderAdapters()
+    this.providerSecretStore = this.options.secretStore ?? createDefaultSecretStore(dirname(dbHandle.dbPath))
+    this.registerPersistentProviderAdapters()
     this.runOrchestrator.setOnRunTerminated((runId, reason) => {
       void this.computerUseService?.revokeByRunId(runId, reason).catch(() => {})
       void this.terminalService?.revokeByRunId(runId, reason).catch(() => {})
@@ -525,7 +527,8 @@ export class GhostBotDaemon {
           resolve()
         })
       })
-      await chmod(this.options.socketPath, 0o600)
+      // A Windows named pipe has no file mode. Its random name and the token protect it.
+      if (process.platform !== 'win32') await chmod(this.options.socketPath, 0o600)
       return { address: this.options.socketPath }
     }
 
@@ -1234,10 +1237,6 @@ export class GhostBotDaemon {
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
-      if (process.platform === 'win32' &&
-          /^\/(?:antigravity|codex|openclaw|ollama|claude|gemini|kimi|lmstudio|llamacpp|openrouter|project-registry|workspace-terminal|terminal-fixture|terminal|computer-use|workspace|mcp|skills)(?:\/|$)/.test(url.pathname)) {
-        throw new DaemonError('WINDOWS_PREVIEW_UNAVAILABLE', 'This capability is unavailable in the Windows offline preview.', { statusCode: 404 })
-      }
       if (this.options.cliFixture && url.pathname !== '/health') {
         if (!this.cliFixture || req.method !== 'POST' || !url.pathname.startsWith('/cli-fixture/')) {
           throw new DaemonError('CLI_FIXTURE_DENIED', 'Endpoint unavailable in the CLI fixture profile.', { statusCode: 404 })

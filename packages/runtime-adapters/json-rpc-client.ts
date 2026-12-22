@@ -109,6 +109,7 @@ export class JsonRpcStdioClient {
     const child = spawn(this.options.command, [...(this.options.args ?? [])], {
       cwd: this.options.cwd,
       env: this.options.env,
+      windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe', ...(this.options.extraFds ?? [])],
     }) as ChildProcessWithoutNullStreams
     this.child = child

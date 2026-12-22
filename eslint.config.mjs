@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/dist-electron/**',
       '**/dist-daemon/**',
       '**/dist-native/**',
+      '**/dist-native-windows/**',
       '**/release/**',
       '**/out/**',
       '**/.vite/**',

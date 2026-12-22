@@ -16,7 +16,7 @@ export async function readAgentUsage(): Promise<AgentUsage[]> {
     const program = locateAgentCli(agent)
     if (!program) return []
     const output = await new Promise<string>(resolve => {
-      execFile(program, [...args], { cwd: tmpdir(), timeout: 30_000, maxBuffer: 64 * 1024 },
+      execFile(program, [...args], { cwd: tmpdir(), timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
         (error, stdout) => resolve(error ? '' : stdout)).stdin?.end()
     })
     const windows = parse(output)

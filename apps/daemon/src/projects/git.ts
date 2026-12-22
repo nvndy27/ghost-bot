@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { constants as C } from 'node:fs'
-import { lstat, mkdtemp, open, opendir, readFile, rm, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdtemp, opendir, readFile, rm, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { ProjectCommitSummary, WorktreeEntry, WorktreeInventory, GitInspection, ProjectGitStatus } from '@ghost-bot/shared-types/project-registry'
@@ -8,7 +7,7 @@ import type { z } from 'zod'
 import { isSensitiveSegment } from '../workspace/containment.ts'
 import { runGit } from '../workspace/git-process.ts'
 import { snapshotPinnedGit } from '../workspace/git-snapshot.ts'
-import { code, directoryPath, fdPath, identify, mountId, O_PATH, pinDirectory, sameDirectory, type DirectoryIdentity } from './directory.ts'
+import { C, code, directoryPath, fdPath, identify, mountId, O_PATH, open, pinDirectory, sameDirectory, windows, type DirectoryIdentity } from './directory.ts'
 
 export interface RegisteredRoot {
   projectId: string
@@ -62,7 +61,7 @@ async function pointer(fd: FileHandle, name: string, base: string, signal: Abort
   if (!text.startsWith(prefix) || !text.endsWith('\n')) throw unsupported()
   const path = text.slice(prefix.length, -1)
   if (!path || /[\p{Cc}\ufffd]/u.test(path)) throw unsupported()
-  return directoryPath.parse(isAbsolute(path) ? path : resolve(base, path))
+  return directoryPath.parse(isAbsolute(path) && !windows ? path : resolve(base, path))
 }
 
 async function head(fd: FileHandle, signal: AbortSignal) {

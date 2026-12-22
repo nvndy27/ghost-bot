@@ -157,7 +157,7 @@ export class WorkspaceGitService {
       signal.throwIfAborted()
       const workspace = await this.files.validateDiscoveryWorkspace(input)
       try {
-        if (process.platform !== 'linux' || process.getuid?.() === 0) {
+        if ((process.platform !== 'linux' && process.platform !== 'win32') || process.getuid?.() === 0) {
           throw new DaemonError('GIT_UNAVAILABLE', 'Git inspection requires a non-root Linux sandbox.', { statusCode: 503 })
         }
         temporary = await mkdtemp(join(tmpdir(), 'ghost-workspace-git-'))
