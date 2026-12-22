@@ -8,6 +8,10 @@ Tool calls and Bot activity are folded.
 
 A second turn waits instead of failing.
 
+## 2026-12-22 — roadmap and backlog cleanup (#69)
+
+Rewrote next steps against 0.2.40, updated the v0.2 roadmap states and corrected two stale terminal entries in known issues. Closed #68 and #74 on existing evidence (PR #145, #153, #162). Documentation only; no tests were re-run for the features described.
+
 ## 0.2.39: command modes are saved
 
 The composer now sends Auto and Skip permissions to Main.
