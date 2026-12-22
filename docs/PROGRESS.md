@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.34: Settings cleanup
+
+Three subscriptions on Accounts, folded MCP form, larger window.
+
 ## 0.2.33: useful Chat details panel
 
 Context tab merged into Details with a context meter and bot activity.

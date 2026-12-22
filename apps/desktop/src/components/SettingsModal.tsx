@@ -29,7 +29,6 @@ import { McpSettingsSection } from './McpSettingsSection.tsx'
 import { MemorySettingsSection } from './MemorySettingsSection.tsx'
 import { RoutinesSettingsSection } from './RoutinesSettingsSection.tsx'
 import { SettingsAccountsSection } from './SettingsAccountsSection.tsx'
-import type { AccountsSubTab } from './SettingsAccountsSection.tsx'
 
 export type LegacySectionId =
   | 'general'
@@ -72,17 +71,16 @@ const NAV_ITEMS: NavItem[] = [
 
 function resolveSectionTarget(section?: LegacySectionId): {
   tab: MainTabId
-  accountsSub?: AccountsSubTab
   dataSub?: DataSubTab
   toolsSub?: ToolsSubTab
 } {
   switch (section) {
     case 'accounts':
-      return { tab: 'accounts', accountsSub: 'connections' }
+      return { tab: 'accounts' }
     case 'usage':
       return { tab: 'usage' }
     case 'models':
-      return { tab: 'accounts', accountsSub: 'models' }
+      return { tab: 'accounts' }
     case 'memory':
       return { tab: 'data', dataSub: 'memory' }
     case 'knowledge':
@@ -151,9 +149,6 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const initialTarget = resolveSectionTarget(initialSection)
   const [activeTab, setActiveTab] = useState<MainTabId>(initialTarget.tab)
-  const [accountsSub, setAccountsSub] = useState<AccountsSubTab>(
-    initialTarget.accountsSub ?? 'connections',
-  )
   const [dataSub, setDataSub] = useState<DataSubTab>(initialTarget.dataSub ?? 'memory')
   const [toolsSub, setToolsSub] = useState<ToolsSubTab>(initialTarget.toolsSub ?? 'mcp')
   const [refreshing, setRefreshing] = useState(false)
@@ -164,7 +159,6 @@ export function SettingsModal({
     if (!open) return
     const target = resolveSectionTarget(initialSection)
     setActiveTab(target.tab)
-    if (target.accountsSub) setAccountsSub(target.accountsSub)
     if (target.dataSub) setDataSub(target.dataSub)
     if (target.toolsSub) setToolsSub(target.toolsSub)
     setConfirmReset(false)
@@ -366,11 +360,8 @@ export function SettingsModal({
 
             {activeTab === 'accounts' && (
               <SettingsAccountsSection
-                activeSubTab={accountsSub}
-                onSelectSubTab={setAccountsSub}
                 providers={providers}
                 runtimeSnapshot={runtimeSnapshot}
-                bots={bots}
                 refreshing={refreshing}
                 onRefresh={handleRefresh}
                 onError={setErrorMsg}

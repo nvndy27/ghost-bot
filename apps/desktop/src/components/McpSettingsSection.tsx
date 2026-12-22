@@ -283,9 +283,9 @@ export function McpSettingsSection({
     <div data-testid="mcp-settings-section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', marginBottom: '12px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{ margin: 0, fontSize: '15.5px' }}>Tools &amp; MCP</h2>
+          <h3 style={{ margin: 0, fontSize: '14px' }}>MCP servers</h3>
           <p className="gb-muted" style={{ margin: '4px 0 0', fontSize: '12.5px' }}>
-            Local STDIO MCP servers run unsandboxed with your OS user privileges, require explicit trust + binary digest pinning, and are permitted only in Ask Approval mode (blocked in Read-Only, Workspace, and Full Access; native Codex MCP remains disabled).
+            Extra tools for bots in Ask mode. They run on this computer with your permissions.
           </p>
         </div>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500, flexShrink: 0, whiteSpace: 'nowrap', cursor: 'pointer', paddingTop: '2px' }}>
@@ -315,7 +315,7 @@ export function McpSettingsSection({
         </div>
       )}
 
-      {secretStatus && (
+      {secretStatus && !secretStatus.available && (
         <div
           data-testid="mcp-keyring-status"
           style={{
@@ -351,17 +351,8 @@ export function McpSettingsSection({
         </div>
       )}
 
-      <div
-        style={{
-          border: '1px solid var(--gb-border)',
-          borderRadius: '8px',
-          padding: '12px',
-          marginBottom: '14px',
-        }}
-      >
-        <div style={{ fontWeight: 600, fontSize: '13.5px', marginBottom: '8px' }}>
-          Register Local STDIO Server
-        </div>
+      <details className="gb-settings-fold">
+        <summary>Add MCP server</summary>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
           <label style={{ fontSize: '12px' }}>
             Scope
@@ -482,7 +473,7 @@ export function McpSettingsSection({
         >
           {busyId === 'register' ? 'Registering…' : 'Register Server'}
         </button>
-      </div>
+      </details>
 
       <div style={{ fontWeight: 600, fontSize: '13.5px', marginBottom: '8px' }}>
         Configured Servers ({servers.length}) {loading ? '· Loading…' : ''}

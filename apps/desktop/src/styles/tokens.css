@@ -1441,9 +1441,9 @@ select option {
 }
 
 .gb-settings-modal {
-  max-width: 780px;
-  width: min(780px, 94vw);
-  height: min(620px, 84dvh);
+  max-width: 940px;
+  width: min(940px, 94vw);
+  height: min(700px, 90dvh);
 }
 
 .gb-modal-head {
@@ -3917,3 +3917,13 @@ select.gb-select:not([multiple]) {
 
 .gb-composer-terminal { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--gb-border); border-radius: 8px; background: none; color: var(--gb-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .gb-composer-terminal[aria-pressed="true"] { color: var(--gb-success); border-color: var(--gb-success); }
+
+/* Settings: a readable column, roomier navigation, folded forms. */
+.gb-settings-modal .gb-settings-nav { width: 200px; gap: 2px; padding: 14px 12px; }
+.gb-settings-modal .gb-settings-nav button { min-height: 34px; border-radius: 8px; }
+.gb-settings-modal .gb-settings-nav button.active { background: var(--gb-accent-soft); color: var(--gb-accent); }
+.gb-settings-modal .gb-settings-content { padding: 24px 32px 32px; }
+.gb-settings-modal .gb-settings-content > * { max-width: 640px; margin-inline: auto; }
+.gb-settings-fold { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; }
+.gb-settings-fold summary { cursor: pointer; font-size: var(--gb-text-xs); font-weight: 600; }
+.gb-settings-fold[open] summary { margin-bottom: 10px; }
