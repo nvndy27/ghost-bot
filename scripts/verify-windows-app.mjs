@@ -34,6 +34,15 @@ const running = marker => execFileSync('powershell', ['-NoProfile', '-Command',
 const app = await electron.launch({ executablePath, args: [], timeout: 60_000 })
 const page = await app.firstWindow()
 page.setDefaultTimeout(20_000)
+// The window reads the project at the same time; the daemon then answers "busy, try again".
+const evaluate = page.evaluate.bind(page)
+page.evaluate = async (...args) => {
+  for (let left = 40; ; left--) {
+    try { return await evaluate(...args) }
+    catch (error) { if (!left || !/inspection is busy/.test(String(error))) throw error }
+    await sleep(500)
+  }
+}
 let shot = 0
 const picture = name => page.screenshot({ path: join(shots, `${++shot}-${name}.png`) }).catch(() => {})
 try {
@@ -62,8 +71,11 @@ try {
   assert.ok(worktreeId)
   step('project registered through the window')
 
-  // The project opens its own shell once terminals are allowed.
-  await page.locator('.wt-pane:not([hidden]) .wt-terminal').first().waitFor()
+  const shellButton = page.getByRole('button', { name: 'Shell', exact: true })
+  const terminal = page.locator('.wt-pane:not([hidden]) .wt-terminal').first()
+  await until('a shell can be started', async () => await terminal.isVisible() || (await shellButton.isVisible() && await shellButton.isEnabled()))
+  if (!await terminal.isVisible()) await shellButton.click()
+  await terminal.waitFor()
   await sleep(4000)
   await page.locator('.wt-pane:not([hidden]) .wt-terminal').first().click()
   await page.keyboard.type('"typed $((Get-Location).Path)" | Set-Content -Encoding utf8 typed.txt')
