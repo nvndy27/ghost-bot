@@ -2117,7 +2117,7 @@ export function App({
   for (const [bId, sessList] of Object.entries(sessionsByBot)) {
     const latest = sessList.filter(s => !s.archivedAt && s.lastMessagePreview)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!, at: latest.updatedAt }
+    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!.replace(/```\w*/g, '').trim(), at: latest.updatedAt }
   }
 
   const activePrivateTask =

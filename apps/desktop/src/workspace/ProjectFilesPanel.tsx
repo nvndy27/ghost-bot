@@ -81,7 +81,7 @@ function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProp
 
 const NO_CHANGES: ReadonlySet<string> = new Set()
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, onOpenFile, changed = NO_CHANGES }: {
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, onOpenFile, onDrafts, changed = NO_CHANGES }: {
   changed?: ReadonlySet<string>
   bridge: GhostBotBridge
   project?: ProjectEntry
@@ -91,11 +91,12 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   explorerHost: HTMLElement | null
   explorerVisible: boolean
   editorVisible: boolean
-  onOpenFile: () => void
+  file?: string
+  onOpenFile: (path: string) => void
+  onDrafts: (keys: ReadonlySet<string>) => void
 }) {
   const projectId = project?.projectId
   const canRead = project?.availability === 'available' && Boolean(bridge.listProjectFiles && bridge.readProjectFile)
-  const [files, setFiles] = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [document, setDocument] = useState<Load<Document>>()
@@ -107,7 +108,6 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   const saveLock = useRef(false)
   const editor = useRef<HTMLTextAreaElement>(null)
   const keyboardTarget = useRef<string | undefined>(undefined)
-  const file = projectId ? files[projectId] : undefined
   const fileKey = JSON.stringify([projectId, file])
   const readKey = JSON.stringify([fileKey, fileRevision])
   const currentFile = document?.key === readKey ? document : undefined
@@ -139,6 +139,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
     }
   }, [editorVisible, fileKey, original, visible])
 
+  useEffect(() => { onDrafts(new Set(Object.keys(drafts))) }, [drafts, onDrafts])
+  useEffect(() => { setDiscardFile(undefined) }, [fileKey])
   const [wrap, setWrap] = useState(false)
   const gutter = useRef<HTMLPreElement>(null)
   const highlight = useRef<HTMLPreElement>(null)
@@ -159,9 +161,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
       keyboardTarget.current = undefined
       editor.current.focus()
     }
-    setDiscardFile(undefined)
-    setFiles(all => ({ ...all, [projectId]: path }))
-    onOpenFile()
+    onOpenFile(path)
   }
 
   function clearDraft() {

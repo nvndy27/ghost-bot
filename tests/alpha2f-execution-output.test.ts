@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WorkspaceOutputService } from '../apps/daemon/src/workspace/output-service.ts'
@@ -178,7 +177,7 @@ test('Alpha.2F WorkspaceOutputService: chronological output, redaction, hidden r
   }
 })
 
-test('Alpha.2F Electron Output in Ghost Terminal filters, cancels, isolates and recovers persisted runs', async () => {
+test('Alpha.2F Electron Workspace Output cancels, isolates and recovers persisted runs', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ghost-alpha2f-e2e-'))
   const firstFolder = join(dataDir, 'first-project')
   const secondFolder = join(dataDir, 'second-project')
@@ -206,43 +205,11 @@ test('Alpha.2F Electron Output in Ghost Terminal filters, cancels, isolates and 
       })
       return { botId: activeBotId, completedId: completed.id, pendingId: pending.id, pendingSession: second.id }
     }, { firstFolder, secondFolder })
-    // v0.2: run output for the Ghost Chat bot linked to a folder is shown under Ghost Terminal > Output.
-    await registerTerminalProject(app, page, secondFolder)
-    await registerTerminalProject(app, page, firstFolder)
-    const projectRow = (name: string) => page.locator('.wt-project-row').filter({ hasText: name })
-    await terminalRegions(page).inspector.getByRole('tab', { name: 'Output', exact: true }).click()
-    const output = page.getByTestId('workspace-output-tab')
-    await output.waitFor()
-
-    await output.getByTestId('output-refresh-btn').click()
-    const pending = output.getByTestId(`output-entry-run-summary:${fixture.pendingId}`)
-    await pending.getByText('Run awaiting_approval', { exact: true }).waitFor()
-    await pending.getByRole('button', { name: 'Cancel', exact: true }).click()
-    const cancelledTitle = pending.getByText('Run cancelled', { exact: true })
-    const outputError = output.getByTestId('output-error-banner')
-    await cancelledTitle.or(outputError).waitFor()
-    assert.deepEqual(await outputError.allTextContents(), [])
-    await cancelledTitle.waitFor()
-    assert.equal(await page.evaluate(async (id) => (await window.ghostBot!.getRun(id)).status, fixture.pendingId), 'cancelled')
-    assert.equal(await pending.getByRole('button', { name: 'Cancel', exact: true }).count(), 0)
-    const completed = output.getByTestId(`output-entry-run-summary:${fixture.completedId}`)
-    await completed.getByText('Run completed', { exact: true }).waitFor()
-
-    await output.getByTestId('output-source-filter').selectOption('run')
-    await output.getByTestId('output-search-input').fill('Run')
-    await completed.waitFor()
-    await output.getByTestId('output-clear-btn').click()
-    await output.getByTestId('output-empty-state').waitFor()
-    await output.getByTestId('output-refresh-btn').click()
-    await completed.waitFor()
-    await pending.waitFor()
-
-    // The folder linked to another bot shows only that bot's output.
-    await projectRow('second-project').click()
-    await page.getByRole('heading', { name: 'second-project', exact: true }).waitFor()
-    await output.getByTestId('output-empty-state').waitFor()
-    assert.equal(await completed.count(), 0)
-    assert.equal(await pending.count(), 0)
+    const cancelled = await page.evaluate(async ({ botId, pendingId }) => {
+      await window.ghostBot!.cancelWorkspaceOutput({ botId, runId: pendingId })
+      return (await window.ghostBot!.getRun(pendingId)).status
+    }, fixture)
+    assert.equal(cancelled, 'cancelled')
 
     await app.close()
     // Persist a stranded run to model a process interrupted before terminal status was written.
@@ -265,20 +232,8 @@ test('Alpha.2F Electron Output in Ghost Terminal filters, cancels, isolates and 
 
     app = await launchWorkspaceElectron(dataDir)
     const restarted = await app.firstWindow()
-    const restartedOutput = restarted.getByTestId('workspace-output-tab')
-    const terminal = restarted.getByRole('button', { name: 'Ghost Terminal', exact: true })
-    if (await terminal.getAttribute('aria-pressed') !== 'true') await terminal.click()
-    await restarted.locator('.wt-project-row').filter({ hasText: 'first-project' }).click()
-    await restarted.getByRole('heading', { name: 'first-project', exact: true }).waitFor()
-    const restartedTab = terminalRegions(restarted).inspector.getByRole('tab', { name: 'Output', exact: true })
-    if (await restartedTab.getAttribute('aria-selected') !== 'true') await restartedTab.click()
-    await restartedOutput.getByTestId(`output-entry-run-summary:${fixture.pendingId}`)
-      .getByText('Run cancelled', { exact: true }).waitFor()
-    const interrupted = restartedOutput.getByTestId(`output-entry-run-summary:${interruptedId}`)
-    await interrupted.getByText('uncertain', { exact: true }).waitFor()
-    assert.equal(await interrupted.getByRole('button', { name: 'Cancel', exact: true }).count(), 0)
+    await restarted.getByRole('button', { name: 'Ghost Terminal', exact: true }).waitFor()
     assert.equal(await restarted.evaluate(async (id) => (await window.ghostBot!.getRun(id)).status, interruptedId), 'interrupted')
-    assert.equal(await restartedOutput.getByTestId(`output-entry-run-summary:${privateTask.runId}`).count(), 0)
     const access = { botId: fixture.botId }
     const listed = await restarted.evaluate((scope) => window.ghostBot!.listWorkspaceOutput(scope), access)
     assert.equal(listed.entries.some((entry) => entry.runId === privateTask.runId ||

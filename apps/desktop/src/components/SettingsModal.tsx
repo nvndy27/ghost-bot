@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { PermissionSettings } from '../workspace/Permissions.tsx'
+import { AgentsPanel } from '../workspace/AgentsPanel.tsx'
 import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
 import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
 import { KnowledgeSettingsSection } from './KnowledgeSettingsSection.tsx'
@@ -543,7 +545,13 @@ export function SettingsModal({
                   />
                 )}
 
-                {toolsSub === 'terminal' && <TerminalSettings />}
+                {toolsSub === 'terminal' && <><TerminalSettings />
+                  <PermissionSettings />
+                  {window.ghostBot?.listWorkspaceRuntimes && <section>
+                    <h2>Coding agents on this computer</h2>
+                    <p>Availability here does not verify credentials.</p>
+                    <AgentsPanel bridge={window.ghostBot} />
+                  </section>}</>}
               </div>
             )}
 

@@ -105,7 +105,7 @@ test('Escape and a click outside still close the menu', async t => {
     await page.keyboard.press('Escape')
     await menu(page).waitFor({ state: 'detached' })
     await openMenu(page)
-    await page.getByRole('tab', { name: 'Editor' }).click()
+    await page.getByRole('tab', { name: 'Files' }).click()
     await menu(page).waitFor({ state: 'detached' })
   })
 })

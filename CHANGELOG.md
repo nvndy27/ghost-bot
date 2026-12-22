@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.22 - 2026-12-22
+
+- Agent panes come back on the same conversation after the app or computer restarts (Claude Code; Codex by its newest session in that folder).
+- Sessions tab: past Claude Code and Codex sessions by workspace, project or all, and resume one.
+- Ghost Chat: `/clear`, `/output` to attach terminal output, "Send to terminal" for shell code (pasted, never run).
+- Right panel is Git, Files, Sessions, Details; account usage in the status bar; a first-run permission dialog.
+
 ## 0.2.21 - 2026-12-22
 
 - Relaunch an agent from its pane menu; one thin dropdown arrow everywhere including Settings; cleaner pane menu.

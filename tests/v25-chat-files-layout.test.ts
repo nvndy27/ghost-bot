@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import type { Locator } from 'playwright-core'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
+import { registerTerminalProject, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 
 // v0.2 moved the file tree and editor out of the Ghost Chat right panel into Ghost Terminal.
 test('Ghost Terminal keeps projects, file explorer, editor and inspector side by side', async () => {
@@ -70,6 +70,7 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       await composer.fill('Review the dashboard loader when I send this.')
 
       await registerTerminalProject(app, page, project)
+      await showFiles(page)
       const { sidebar, explorer, editor, inspector } = terminalRegions(page)
       const source = editor.getByRole('textbox', { name: 'File contents' })
       const entry = (name: string) => explorer.getByRole('button', { name, exact: true })
@@ -122,14 +123,13 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       // Hiding either side panel widens the editor and keeps the unsaved draft.
       await source.fill(draft)
       await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
-      await explorer.waitFor({ state: 'detached' })
       assert.ok((await box(editor)).width > dragged.editorBox.width)
       assert.equal(await source.inputValue(), draft)
       await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
-      await explorer.waitFor()
       const beforeInspector = (await box(editor)).width
       await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()
       await inspector.waitFor({ state: 'hidden' })
+      await explorer.waitFor({ state: 'detached' })
       assert.ok((await box(editor)).width > beforeInspector)
       assert.equal(await source.inputValue(), draft)
       await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()

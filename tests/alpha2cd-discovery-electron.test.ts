@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
+import { registerTerminalProject, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 
 function pdf() {
   const stream = '0 0 30 20 re f\n'
@@ -86,6 +86,7 @@ test('combined Electron discovery uses real grant, search, preview, cancel and k
     await draft.fill('Check the fixture needle before sending.')
     assert.equal(await draft.inputValue(), 'Check the fixture needle before sending.')
     await registerTerminalProject(app, page, workspace)
+    await showFiles(page)
     const { explorer, editor } = terminalRegions(page)
     await explorer.getByRole('button', { name: 'notes.md', exact: true }).click()
     await page.waitForFunction(() =>

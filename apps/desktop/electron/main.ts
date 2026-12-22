@@ -18,6 +18,10 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { parseWindowsDaemonReady } from './daemon-transport.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
+import { readAgentUsage } from './agent-usage.js'
+import { listAgentSessions } from './agent-sessions.js'
+import { ProjectList } from '@ghost-bot/shared-types/project-registry'
+import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
@@ -587,7 +591,47 @@ function systemTerminalAvailable() {
   return !fixtureRoot && nativeTerminalMode !== 'review' && !devOrigin && !quitting && systemTerminalInstalled()
 }
 
+// Read on every use, so a change in Settings applies to the next action.
+const permissionsFile = () => join(app.getPath('userData'), 'permissions.json')
+const allowed = () => readPermissions(permissionsFile())
+const preApproved = (response: number) => Promise.resolve({ response, checkboxChecked: false })
+
 function registerIpcHandlers(): void {
+  ipcMain.handle('ghost:workspace:agent-usage', event => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Usage request unauthorized')
+    // Automated mock runs must not call the person's real accounts.
+    return process.env.GHOST_BOT_RUNTIME_MODE === 'mock' ? [] : readAgentUsage()
+  })
+  ipcMain.handle('ghost:workspace:agent-sessions', async (event, raw) => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Session request unauthorized')
+    const { projectId, all } = z.strictObject({ projectId: z.string().min(1).max(128), all: z.boolean() }).parse(raw)
+    // The folder comes from the registry, never from the window.
+    const { projects } = await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })
+    const project = projects.find(item => item.projectId === projectId)
+    return project && process.env.GHOST_BOT_RUNTIME_MODE !== 'mock' ? listAgentSessions(all ? null : project.path) : []
+  })
+  ipcMain.handle('ghost:permissions:get', event => {
+    if (!isAuthorizedSender(event) || quitting) throw new Error('Permission request unauthorized')
+    const value = allowed()
+    // Automated mock runs drive the app directly; a first-run modal would block them.
+    const automated = process.env.GHOST_BOT_RUNTIME_MODE === 'mock' && !process.env.GHOST_BOT_FIRST_RUN
+    return { value, ask: !value && !automated && !windowsOfflinePreview }
+  })
+  ipcMain.handle('ghost:permissions:set', async (event, params) => {
+    if (!isAuthorizedSender(event) || quitting || !mainWindow) throw new Error('Permission request unauthorized')
+    const next = Permissions.parse(params)
+    const added = newlyAllowed(allowed(), next)
+    if (added.length) {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'warning', title: 'Allow without asking?', message: 'Stop asking before these actions?',
+        detail: added.map(key => '• ' + PERMISSION_LABELS[key]).join('\n') + '\n\nGit push still asks every time.',
+        buttons: ['Cancel', 'Allow'], defaultId: 0, cancelId: 0, noLink: true,
+      })
+      if (answer.response !== 1 || quitting || !isAuthorizedSender(event)) return false
+    }
+    writePermissions(permissionsFile(), next)
+    return true
+  })
   if (windowsOfflinePreview) {
     ipcMain.handle('ghost:project-registry:list', (event, params) => {
       if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
@@ -600,7 +644,7 @@ function registerIpcHandlers(): void {
     authorized: event => !quitting && isAuthorizedSender(event),
     epoch: () => projectNavigationEpoch,
     query: queryDaemon,
-    choose: async (window, defaultPath) => {
+    choose: async (window, defaultPath, purpose) => {
       if (workspaceFixtureRequested) {
         const result = await dialog.showMessageBox(window, {
           title: 'Register a Disposable Project', message: 'Select a disposable fixture checkout.',
@@ -613,7 +657,7 @@ function registerIpcHandlers(): void {
       }
       return dialog.showOpenDialog(window, {
         ...(defaultPath ? { defaultPath } : {}),
-        title: defaultPath ? 'Re-select the registered project folder' : 'Register a Project Directory',
+        title: defaultPath && purpose !== 'add' ? 'Re-select the registered project folder' : 'Register a Project Directory',
         properties: ['openDirectory'],
       })
     },
@@ -633,7 +677,7 @@ function registerIpcHandlers(): void {
       available: systemTerminalAvailable,
       choose: selectSystemTerminal,
       locateAgent: locateAgentCli,
-      confirm: (window, path, terminal, agent) => dialog.showMessageBox(window, agent ? {
+      confirm: (window, path, terminal, agent) => agent && allowed()?.agent ? preApproved(1) : dialog.showMessageBox(window, agent ? {
         type: 'question',
         title: `Open ${agent.name}?`,
         message: `Open ${agent.name} in ${path}?`,
@@ -650,6 +694,7 @@ function registerIpcHandlers(): void {
       open: openProjectSystemTerminal,
     },
     confirmGitWrite: (window, ticket) => {
+      if (skipsGitConfirm(allowed(), ticket.operation)) return preApproved(1)
       const verb = { stage: 'Stage', 'stage-all': 'Stage all', unstage: 'Unstage', commit: 'Commit', push: 'Push' }[ticket.operation]
       const destination = ticket.remote
         ? `\nRemote: ${ticket.remote}\nRemote branch: ${ticket.branch}\nCurrent remote commit: ${ticket.remoteHead ?? 'Branch does not exist'}${ticket.outgoing ? `\nCommits to publish: ${ticket.outgoing.count}${ticket.outgoing.subjects.map(subject => `\n  • ${subject || '(no subject)'}`).join('')}${ticket.outgoing.count > ticket.outgoing.subjects.length ? '\n  …' : ''}` : ''}`
@@ -662,14 +707,14 @@ function registerIpcHandlers(): void {
         buttons: ['Cancel', verb], defaultId: 0, cancelId: 0, noLink: true,
       })
     },
-    confirmFileSave: (window, root, relativePath) => dialog.showMessageBox(window, {
+    confirmFileSave: (window, root, relativePath) => allowed()?.save ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question',
       title: 'Save workspace file?',
       message: 'Save changes to this file?',
       detail: relativePath + '\nProject folder: ' + root + '\n\nThis saves this file only. It does not grant Ghost Chat or a provider any access.',
       buttons: ['Cancel', 'Save file'], defaultId: 0, cancelId: 0, noLink: true,
     }),
-    consent: (window, path) => dialog.showMessageBox(window, {
+    consent: (window, path) => allowed()?.terminal ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'warning',
       title: 'Trust Workspace for Human Shells',
       message: 'Allow manual terminals to start in this folder?',

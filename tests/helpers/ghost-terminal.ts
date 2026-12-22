@@ -17,10 +17,16 @@ export async function registerTerminalProject(app: ElectronApplication, page: Pa
 export function terminalRegions(page: Page) {
   return {
     sidebar: page.getByRole('complementary', { name: 'Projects' }),
-    explorer: page.getByRole('complementary', { name: 'Projects' }).getByRole('region', { name: 'Project file explorer' }),
+    explorer: page.getByRole('complementary', { name: 'Worktree inspector' }).getByRole('region', { name: 'Project file explorer' }),
     workArea: page.getByRole('tablist', { name: 'Work area' }),
     editor: page.getByRole('tabpanel', { name: 'Editor', exact: true }),
     inspector: page.getByRole('complementary', { name: 'Worktree inspector' }),
     inspectorTabs: page.getByRole('tablist', { name: 'Worktree tools' }),
   }
+}
+
+export const showFiles = (page: Page) => terminalRegions(page).inspectorTabs.getByRole('tab', { name: 'Files', exact: true }).click()
+
+export async function openBrowserTab(page: Page) {
+  await page.getByRole('button', { name: 'Open browser', exact: true }).click()
 }

@@ -46,3 +46,22 @@ test('push consumes a daemon ticket only after native confirmation on the same n
   assert.equal(await call(input), 'done')
   assert.deepEqual(calls, ['prepare-write', 'apply-write', 'cancel-write'])
 })
+
+test('add opens the chooser in the registered folder named by id, never a renderer path', async () => {
+  const handlers = new Map<string, (event: never, body: unknown) => Promise<unknown>>()
+  const projectId = randomUUID()
+  const opened: unknown[] = []
+  registerProjectHandlers({
+    handle: (key, listener) => handlers.set(key, listener),
+    authorized: () => true, epoch: () => 0,
+    window: () => ({ isDestroyed: () => false, isFocused: () => true }) as never,
+    choose: async (_window, path, purpose) => { opened.push([path, purpose]); return { canceled: true, filePaths: [] } },
+    consent: async () => ({ response: 0, checkboxChecked: false }),
+    query: async () => ({ projects: [{ projectId, path: '/disposable/parent' }] }) as never,
+  })
+  const add = (body: unknown) => handlers.get('ghost:project-registry:add')!(undefined as never, body)
+  await add({ near: projectId })
+  await add({})
+  await assert.rejects(add({ path: '/etc' }))
+  assert.deepEqual(opened, [['/disposable/parent', 'add'], [undefined, 'add']])
+})

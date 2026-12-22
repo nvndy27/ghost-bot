@@ -2581,8 +2581,16 @@ export const ClaudePlanStatusSchema = z.object({
 })
 export type ClaudePlanStatusDto = z.infer<typeof ClaudePlanStatusSchema>
 
+export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number }
+
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
+  getAgentUsage?(): Promise<AgentUsage[]>
+  /** Past Claude Code and Codex sessions in this project's folder, or in every folder when `all`. */
+  listAgentSessions?(projectId: string, all?: boolean): Promise<AgentSession[]>
+  getPermissions?(): Promise<{ value: DesktopPermissions | null; ask: boolean }>
+  /** False when the person cancels the system confirmation. */
+  setPermissions?(value: DesktopPermissions): Promise<boolean>
   workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
   workspaceWindowMaximized(): Promise<boolean>
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
@@ -3411,3 +3419,10 @@ export const ComputerUseLedgerEntryDtoSchema = z.object({
 
 export * from '@ghost-bot/shared-types/workspace-output'
 export type AppearanceSettingsInput = z.infer<typeof AppearanceSettingsSchema>
+
+export type DesktopPermissions = { terminal: boolean; agent: boolean; save: boolean; commit: boolean }
+
+export type AgentUsage = {
+  agent: 'claude' | 'antigravity' | 'codex'
+  windows: { label: string; usedPercent: number; resets: string | null }[]
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { SendToTerminal } from './SendToTerminal.tsx'
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -241,13 +242,17 @@ export function SafeMarkdown({
         const suffix = isLast ? cursorNode : null
 
         switch (block.kind) {
-          case 'code':
-            return (
+          case 'code': {
+            const pre = (
               <pre key={`b-${idx}`} className="gb-md-pre">
                 <code>{block.text}</code>
                 {suffix}
               </pre>
             )
+            // Not while the reply is still streaming: the command may be half written.
+            if (trailingCursor || !/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)) return pre
+            return <div key={`b-${idx}`}>{pre}<SendToTerminal command={block.text} /></div>
+          }
           case 'hr':
             return <hr key={`b-${idx}`} className="gb-md-hr" />
           case 'heading':

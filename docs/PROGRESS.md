@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.22 (2026-12-22) — Chat and Terminal linked, sessions and usage; scored 9.5/10
+
+Right panel Git/Files/Sessions/Details, first-run permissions, usage chips with a details panel, past Claude Code and Codex sessions with resume, agent panes reopened on their conversation after a restart, `/clear`, `/output` and "Send to terminal" in Chat. The installed build scored 9.5/10 (mean 9.48: A 9.5, B 9.5, C 9.4, D 9.5, E 9.4, F 9.6). Reopening was checked with a real Claude session. Not checked: reopening Codex or Antigravity, resume of a real past session from the list, the embedded browser, approval/error/limit states.
+
 ## UI redesign, wave 12 (2026-12-22) — Tested on the installed app, scored 9.5/10
 
 Relaunch in the agent pane menu, one thin chevron on every select (Settings too), pane menu without stray icons. The installed 0.2.21 scored 9.5/10 on the independent rubric (A 9.4, B 9.5, C 9.4, D 9.5, E 9.6, F 9.5). Open nits: dim Markdown list markers, no end-of-file cue in the editor, heavy 2px focus ring at 1100px, repeated time stamp in Chat, empty band in the Git panel. Not judged: approval, error and limit states, hover, measured contrast, a nested file in the editor.
