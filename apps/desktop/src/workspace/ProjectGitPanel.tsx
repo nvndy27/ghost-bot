@@ -226,7 +226,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     </>}
     {mode === 'changes' && <div className="wt-git-write">
       {!writeState && bridge.inspectProjectGitWrite && listingReady && <WorkspaceState kind="loading" compact title="Checking available Git actions…" />}
-      {writeState?.kind === 'unavailable' && <p>Git actions are unavailable for this checkout. You can still inspect it here.</p>}
+      {writeState?.kind === 'unavailable' && <p>Couldn’t check Git actions for this checkout. <button className="wt-action" onClick={() => setRevision(value => value + 1)}>Check again</button></p>}
       {writeState?.kind === 'ready' && !writeState.branch && <p>Switch to a branch before editing Git state.</p>}
       {writeState?.kind === 'ready' && writeState.branch && <>
         <form className="wt-git-commit-form" onSubmit={event => {

@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-22 — 0.2.23 right panel and sidebar
+
+The right panel is Git / Files / Sessions / Browser (the Details tab is gone; its terminal actions moved to the left sidebar), session rows show the last reply, sidebar rows carry agent marks, and the Antigravity mark is the app's own.
+
+Checked: typecheck, lint, panel shell, browser and session tests; installed RPM screenshots. Not checked: the embedded browser loading a real page from the installed build.
+
 ## 0.2.22 (2026-12-22) — Chat and Terminal linked, sessions and usage; scored 9.5/10
 
 Right panel Git/Files/Sessions/Details, first-run permissions, usage chips with a details panel, past Claude Code and Codex sessions with resume, agent panes reopened on their conversation after a restart, `/clear`, `/output` and "Send to terminal" in Chat. The installed build scored 9.5/10 (mean 9.48: A 9.5, B 9.5, C 9.4, D 9.5, E 9.4, F 9.6). Reopening was checked with a real Claude session. Not checked: reopening Codex or Antigravity, resume of a real past session from the list, the embedded browser, approval/error/limit states.

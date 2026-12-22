@@ -2581,7 +2581,7 @@ export const ClaudePlanStatusSchema = z.object({
 })
 export type ClaudePlanStatusDto = z.infer<typeof ClaudePlanStatusSchema>
 
-export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number }
+export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>

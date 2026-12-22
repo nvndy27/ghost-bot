@@ -91,8 +91,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-    const workArea = page.getByRole('tablist', { name: 'Work area' })
-    const browserTab = workArea.getByRole('tab', { name: 'Browser', exact: true })
+    const browserTab = page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Browser', exact: true })
     await openBrowserTab(page)
     await page.waitForSelector('[data-testid="workspace-browser-tab"]')
 
@@ -169,7 +168,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     assert.equal(blockedOriginRequests, 0)
 
     // Hiding Browser must detach the overlay from the visible panel.
-    await workArea.getByRole('tab', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Files', exact: true }).click()
     let overlayVisible = true
     for (let attempt = 0; attempt < 25 && overlayVisible; attempt++) {
       overlayVisible = await app.evaluate(({ BrowserWindow }, id) => Boolean(

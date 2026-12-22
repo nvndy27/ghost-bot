@@ -608,3 +608,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-sessions b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 400; }
 .wt-sessions em:not([data-open]) { padding: 1px 7px; border: 1px solid var(--gb-border); border-radius: 5px; }
 .wt-sessions button:hover:not(:disabled) em { color: var(--gb-text); border-color: var(--gb-muted); }
+
+/* One icon column for every row under a project. */
+.wt-worktree > svg, .wt-worktree > .wt-agent-mark { flex: none; width: 16px; height: 16px; }
+.wt-project-worktrees > summary svg { flex: none; width: 16px; height: 16px; vertical-align: -3px; margin-right: 8px; color: var(--gb-muted); }
+:root[data-theme="light"] .wt-agent-mark[data-agent="codex"] { filter: brightness(.22); }
+.wt-inspector-body > .gb-browser-tab { height: 100%; }
+.wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
+.wt-project-worktrees > summary { margin-left: -5px; }
+.wt-sessions b { font-weight: 600; }
