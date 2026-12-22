@@ -87,6 +87,22 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: xvfb-run -a dbus-run-session -- timeout --kill-after=10s 10m pnpm -r --no-bail --workspace-concurrency=2 --if-present test
+  windows-daemon:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test --test-timeout=120000 tests/windows-daemon.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
+        timeout-minutes: 4
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
@@ -101,23 +117,18 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Build and daemon tests do not depend on each other; run both, then report the slower or failing one.
-      - name: Build unsigned per-user installer, and test the daemon on Windows
-        shell: pwsh
-        run: |
-          $tests = Start-Job -WorkingDirectory $PWD { node --test --test-timeout=120000 tests/windows-daemon.test.ts 2>&1; "exit=$LASTEXITCODE" }
-          pnpm package:windows
-          $build = $LASTEXITCODE
-          $out = Receive-Job $tests -Wait
-          $out
-          node --test tests/windows-limits.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
-          if ($build -ne 0 -or $LASTEXITCODE -ne 0 -or $out[-1] -ne 'exit=0') { throw 'Windows build or tests failed' }
+      - name: Build unsigned per-user installer
+        timeout-minutes: 8
+        run: pnpm package:windows
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: node --test tests/windows-limits.test.ts
       - name: Install the official Claude Code (signed out)
         shell: pwsh
+        timeout-minutes: 4
         run: irm https://claude.ai/install.ps1 | iex
       - name: Verify the installer and the installed app
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $folder = 'apps/desktop/release/v02-windows'

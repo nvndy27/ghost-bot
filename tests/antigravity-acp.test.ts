@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { AntigravityAcpAdapter, inspectAntigravitySession, supportedAntigravityVersion } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
+import { AntigravityAcpAdapter, inspectAntigravitySession, supportedAntigravityVersion, antigravityProjectReadSettings } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
@@ -172,4 +172,10 @@ createInterface({ input: process.stdin }).on('line', line => {
     await adapter.disconnect()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('project reading allows only reading the mounted project', () => {
+  assert.deepEqual(antigravityProjectReadSettings.permissions.allow, ['read_file(/workspace)'])
+  for (const rule of ['write_file(*)', 'command(*)', 'mcp(*)', 'read_url(*)']) assert.ok(antigravityProjectReadSettings.permissions.deny.includes(rule), rule)
+  assert.equal(antigravityProjectReadSettings.allowNonWorkspaceAccess, false)
 })

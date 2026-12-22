@@ -23,6 +23,7 @@ folder, or on `PATH`.
 - **Codex in Ghost Chat.** The permission modes were checked live with the Linux sandbox only. Codex works in Ghost Terminal.
 - **The bot's own command sandbox, the isolated Computer Use browser, PDF page previews and Antigravity Workspace Auto.**
   They are built on Bubblewrap.
+- **Project files for an Antigravity bot in Read only.** It answers in text there; choose Auto to let it read the project.
 
 ## Known limits
 

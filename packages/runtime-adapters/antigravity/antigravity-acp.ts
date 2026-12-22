@@ -32,6 +32,13 @@ export const antigravityReadOnlySettings = {
   permissions: { deny: ['read_file(*)', 'write_file(*)', 'command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] },
 }
 
+/** Read only inside a project: the folder is mounted read-only and only reading it is allowed. */
+export const antigravityProjectReadSettings = {
+  useG1Credits: false, toolPermission: 'request-review', agentMode: 'plan', allowNonWorkspaceAccess: false,
+  permissions: { allow: ['read_file(/workspace)'],
+    deny: ['write_file(*)', 'command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)', 'read_file(/profile)', 'read_file(/dbus-keyring)'] },
+}
+
 export interface AntigravityStatus {
   ready: boolean
   workspaceAuto: boolean
@@ -187,7 +194,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     await rm(root, { recursive: true, force: true }).catch(() => {})
   }
 
-  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe'): Promise<AcpLease> {
+  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false): Promise<AcpLease> {
     if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install the official Antigravity CLI (agy), then reconnect.')
     const { stdout } = await exec(this.command, ['--version'], {
       timeout: 3000, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
@@ -205,8 +212,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       await mkdir(settingsDir, { recursive: true, mode: 0o700 })
       await mkdir(cwd, { mode: 0o700 })
       const policy = join(settingsDir, 'settings.json')
-      const mode = workspace ? 'accept-edits' : 'plan'
-      const settings = workspace ? {
+      const mode = workspace && !readOnly ? 'accept-edits' : 'plan'
+      const settings = readOnly && workspace ? antigravityProjectReadSettings : workspace ? {
         useG1Credits: false, toolPermission: 'request-review', agentMode: mode, allowNonWorkspaceAccess: false,
         permissions: { allow: ['read_file(/workspace)', 'write_file(/workspace)'],
           deny: ['command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)', 'read_file(/profile)', 'read_file(/dbus-keyring)', 'write_file(/profile)', 'write_file(/tmp)'] },
@@ -217,7 +224,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       stopProxy = proxy?.close
       if (workspace && workspace !== 'probe') mount = await prepareWorkspaceMount(workspace)
       const argv = proxy ? sandboxWorkspaceArgs({
-        workspaceMount: mount ? ['--bind-fd', '3', '/workspace'] : ['--bind', cwd, '/workspace'],
+        workspaceMount: mount ? [readOnly ? '--ro-bind-fd' : '--bind-fd', '3', '/workspace'] : ['--bind', cwd, '/workspace'],
         profile: scratch, policy, proxySocket: proxy.socket, executable: this.command, cliArgs, masks: mount?.masks,
       }) : cliArgs
       let sessionId = ''
@@ -236,6 +243,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           if (!sessionId || p.sessionId !== sessionId) return
           const u = object(p.update)
           if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') {
+            // Stopped on the attempt: a command in this sandbox could still reach the network and the keyring.
             if (!workspace || ['execute', 'fetch', 'switch_mode'].includes(String(u.kind))) onTool?.()
           }
           const content = object(u.content)
@@ -361,16 +369,22 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       return
     }
     try {
-      const workspace = state.config.permission === 'workspace' ? this.workspaceGrants.get(state.config.agentId) : undefined
+      let workspace = state.config.permission === 'workspace' ? this.workspaceGrants.get(state.config.agentId) : undefined
       if (state.config.permission === 'workspace' && (!workspace || !await this.hasWorkspaceGrant(state.config.agentId, state.config.workspace))) {
         throw new AntigravityGateError('Authorize this bot’s workspace before sending edits.')
+      }
+      let readOnly = false
+      if (state.config.permission === 'read-only' && this.status.workspaceAuto && projectFolder(state.config.workspace, this.home)) {
+        // A folder the sandbox cannot take leaves the bot with text only, as before.
+        workspace = await identifyAntigravityWorkspace(state.config.workspace).catch(() => undefined)
+        readOnly = Boolean(workspace)
       }
       lease = await this.open(abort.signal, text => {
         if (Buffer.byteLength(answer) + Buffer.byteLength(text) > MAX_REPLY) {
           overflow = true
           abort.abort()
         } else answer += text
-      }, () => { toolAttempt = true; abort.abort() }, workspace)
+      }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly)
       if (!matchesModel(state.config.modelId, lease.current.model) || lease.current.tier !== this.status.tier) {
         throw new AntigravityGateError('The active subscription or model changed. Reconnect before sending another prompt.')
       }
@@ -383,7 +397,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       }, { signal: abort.signal })
       if (selectedOption(selection, 'thought_level').currentValue !== chosenEffort ||
           selectedOption(selection, 'model').currentValue !== lease.current.model.id ||
-          selectedOption(selection, 'mode').currentValue !== (workspace ? 'accept-edits' : 'plan')) {
+          selectedOption(selection, 'mode').currentValue !== (workspace && !readOnly ? 'accept-edits' : 'plan')) {
         throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
       }
       const history: Turn[] = []
@@ -394,7 +408,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         history.unshift(turn)
       }
       // One text block only: no attachments, filesystem paths, tools or retrieved workspace context.
-      const payload = JSON.stringify({ conversationHistory: history, latestUserMessage: request.text })
+      const rules = ' Never try to run a command or open the web: that ends the reply. If the question needs it, say the user can choose Auto.'
+      const note = !workspace ? 'You have no files and no tools here. Answer in text only and never try a tool: that ends the reply. If the question needs files or commands, say the user can choose Auto.'
+        : readOnly ? `The project is in /workspace. Read its files to answer. You cannot edit files.${rules}`
+          : `The project is in /workspace. You can read and edit its files.${rules}`
+      const payload = JSON.stringify({ note, conversationHistory: history, latestUserMessage: request.text })
       if (Buffer.byteLength(payload) > 2 * MAX_CONTEXT) throw new AntigravityGateError('This message is too large for the text-only Antigravity preview.')
       const start = lease.rpc.request('session/prompt', {
         sessionId: lease.current.id, prompt: [{ type: 'text', text: payload }],
@@ -403,7 +421,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       if (result.stopReason !== 'end_turn' || !answer.trim()) throw new AntigravityGateError('Antigravity did not finish a text reply.')
       state.history = [...history, { role: 'user', content: request.text }, { role: 'assistant', content: answer }].slice(-12) as Turn[]
     } catch (error) {
-      outcome = toolAttempt ? { type: 'run.failed', code: 'ANTIGRAVITY_TOOL_BLOCKED', message: 'Antigravity attempted a tool in text-only chat.' }
+      outcome = toolAttempt ? { type: 'run.failed', code: 'ANTIGRAVITY_TOOL_BLOCKED', message: 'This mode does not allow that tool. ' + (windows ? 'Choose Auto to let Antigravity read files and run commands.'
+        : 'Choose Auto to let Antigravity run commands, or link the bot to a project to let it read files.') }
         : overflow ? { type: 'run.failed', code: 'ANTIGRAVITY_REPLY_LIMIT', message: 'Antigravity reply exceeded the size limit.' }
         : abort.signal.aborted ? { type: 'run.cancelled' }
         : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: safeFailure(error) }
