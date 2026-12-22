@@ -12,7 +12,7 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 
 ## v0.2 release-candidate scope
 
-- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
+- **Embedded terminal in real projects.** Enabled in the installed Linux RPM since 0.2.2 and on Windows since 0.2.40, without independent security review (#72). An ordinary Linux source launch does not enable it. See [native installation requirements](NATIVE_TERMINAL_ACTIVATION.md).
 - **Open — live Windows qualification.** Hosted Windows CI drives the installed app, but proves neither replies on a real plan nor Windows 11 hardware or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
 
 ## Windows Codex pilot (#122)
@@ -133,7 +133,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#72 · Embedded terminals have no independent security review.** The maintainer enabled them in 0.2.2 without one. Developer builds, extracted RPMs and AppImages still do not expose them. Physical typing, IME and long sessions are not formally recorded.
 
-- **#74 · System Terminal vs embedded:** On Linux, the workspace can now open a separate system terminal (the terminal chosen in `xdg-terminals.list` among Ptyxis, Ghostty and kitty; Ptyxis if none matches) for an available registered folder. It is not an integrated pane and does not grant the AI shell access or open the embedded native-release gate. If the directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
+- **#74 · Changed or moved folders:** The separate System Terminal action was removed in 0.2.24; terminals run inside the app. If a directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
 
 - **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly. Reading and human-confirmed saves stay independent of the blocked real embedded shell.
 
