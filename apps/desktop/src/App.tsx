@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
@@ -1389,9 +1390,10 @@ export function App({
         : nextEfforts.includes(activeBot.effort)
           ? activeBot.effort
           : (modelMeta?.defaultEffort ?? (nextEfforts.includes('medium') ? 'medium' : nextEfforts[0]))
-    const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(activeBot.permission)
-      ? activeBot.permission
-      : (nextEntry.allowedPermissions[0] ?? 'read-only')
+    // Each provider keeps its own last choice; a mode it does not have falls back to reading.
+    localStorage.setItem(`ghost-permission:${activeBot.id}:${activeBot.runtimeId}`, activeBot.permission)
+    const kept = (localStorage.getItem(`ghost-permission:${activeBot.id}:${nextEntry.runtimeId}`) ?? activeBot.permission) as PermissionMode
+    const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(kept) ? kept : (nextEntry.allowedPermissions[0] ?? 'read-only')
     reconcileBotSessionForRuntime(activeBot.id, runtimeId)
     setBannerError(null)
     updateActiveBotInline({
@@ -2031,7 +2033,9 @@ export function App({
         return
       }
       if (!overrideText) setDraft('')
-      void dispatchBridgePrompt(activeBot.id, activeSessionId, text)
+      // What the terminal shows goes along with a typed message, unless it was attached by hand or switched off.
+      const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext() : ''
+      void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text)
       return
     }
 
@@ -2117,7 +2121,7 @@ export function App({
   for (const [bId, sessList] of Object.entries(sessionsByBot)) {
     const latest = sessList.filter(s => !s.archivedAt && s.lastMessagePreview)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!.replace(/```\w*/g, '').trim(), at: latest.updatedAt }
+    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!.split('\n\n[Ghost Terminal')[0]!.replace(/```\w*/g, '').trim(), at: latest.updatedAt }
   }
 
   const activePrivateTask =

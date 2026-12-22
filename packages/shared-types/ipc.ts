@@ -242,7 +242,8 @@ export const BotIdSchema = z
   .max(64)
   .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid bot identifier')
 
-export const BotPermissionSchema = z.enum(['read-only', 'ask-approval', 'workspace'])
+/** `auto` and `full-access` run commands; the daemon accepts them for Claude plan chat only. */
+export const BotPermissionSchema = z.enum(['read-only', 'ask-approval', 'workspace', 'auto', 'full-access'])
 
 export const PresetAvatarSchema = z.object({
   kind: z.literal('preset').optional(),
@@ -411,7 +412,8 @@ export const PersonalizationSettingsSchema = z.object({
 })
 
 export const PermissionsSettingsSchema = z.object({
-  defaultPermissionMode: BotPermissionSchema.default('ask-approval'),
+  // A new bot never starts in a mode that runs commands.
+  defaultPermissionMode: z.enum(['read-only', 'ask-approval', 'workspace']).default('ask-approval'),
 })
 
 export const PrivacySettingsSchema = z.object({

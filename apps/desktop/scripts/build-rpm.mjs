@@ -20,7 +20,7 @@ const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpack
 const iconPath = join(desktopDir, 'build', 'icon.svg')
 // 0.x sorts below 1, so a review or fixture build never replaces the release RPM on upgrade.
 const release = dailyReview ? '0.2' : artifactDirectory === 'v02-development' ? '1' : '0.1'
-const rpmFile = `ghost-bot-v02-dev-0.2.24-${release}.x86_64.rpm`
+const rpmFile = `ghost-bot-v02-dev-0.2.26-${release}.x86_64.rpm`
 const outRpmPath = join(desktopDir, 'release', artifactDirectory, rpmFile)
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
@@ -77,7 +77,7 @@ try {
     '%global __objdump /bin/true',
     'AutoReqProv: no',
     'Name: ghost-bot-v02-dev',
-    'Version: 0.2.24',
+    'Version: 0.2.26',
     `Release: ${release}`,
     'Summary: Ghost Bot local-first multi-agent desktop workspace',
     'License: MIT OR Apache-2.0',

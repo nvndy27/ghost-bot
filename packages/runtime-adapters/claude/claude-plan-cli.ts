@@ -1,21 +1,23 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import type {
-  AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
+  AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
-// mode with every tool off. Ghost Bot never reads, stores or forwards the Claude.ai login.
+// mode. Tools are on only inside a project folder, and only the file tools of the chosen mode. Ghost Bot never reads, stores or forwards the Claude.ai login.
 const exec = promisify(execFile)
 const MAX_REPLY = 96 * 1024
 const MAX_CONTEXT = 32 * 1024
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = [['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', 'Haiku']] as const
+const MODELS = [['sonnet', 'Sonnet 5.6'], ['opus', 'Opus 5.6'], ['haiku', 'Haiku 5.5']] as const
+/** The saved id stays short; the run asks for the exact generation the label names. Update both together. */
+const EXACT: Record<string, string> = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-6', haiku: 'claude-haiku-5-5' }
 const PLANS: Record<string, string> = { pro: 'Claude Pro', max: 'Claude Max', ultra: 'Claude Ultra', team: 'Claude Team', enterprise: 'Claude Enterprise' }
 
 export interface ClaudePlanStatus {
@@ -35,7 +37,7 @@ export function inspectClaudeAuth(stdout: string): ClaudePlanStatus {
   const plan = typeof data.subscriptionType === 'string' ? PLANS[data.subscriptionType] : undefined
   if (data.loggedIn !== true || data.authMethod !== 'claude.ai') return signedOut()
   if (!plan) return signedOut('Claude Code is signed in without a Pro, Max, Team or Enterprise plan.')
-  return { ready: true, tier: plan, detail: `Uses your ${plan} limits through Claude Code. Text only; tools are off.`,
+  return { ready: true, tier: plan, detail: `Uses your ${plan} limits through Claude Code. File tools work only inside the bot’s project; no commands.`,
     models: MODELS.map(([id, label]) => ({ id, label, efforts: EFFORTS, defaultEffort: 'medium' })) }
 }
 
@@ -44,10 +46,36 @@ export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
   return { HOME: home, PATH: `${dirname(command)}:/usr/local/bin:/usr/bin:/bin`, LANG: 'C.UTF-8', TERM: 'dumb', DISABLE_AUTOUPDATER: '1' }
 }
 
-export function claudePrintArgs(model: string, effort: string): string[] {
-  return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '',
+const FILE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write']
+const ALL_TOOLS = [...FILE_TOOLS, 'Bash', 'WebFetch', 'WebSearch']
+
+/** Claude Code's own modes. Only `ask` has someone to answer prompts; elsewhere a prompt is a denial. */
+const MODES: Record<string, { mode: string; tools: string[]; ask?: boolean; prompt?: string }> = {
+  // Not `--permission-mode plan`: checked on 2026-12-22, that mode reads files outside the project; manual does not.
+  'read-only': { mode: 'manual', tools: ['Read', 'Grep', 'Glob'], prompt: 'Read the project and answer with a plan. You cannot change files in this mode.' },
+  'ask-approval': { mode: 'manual', tools: ALL_TOOLS, ask: true },
+  workspace: { mode: 'acceptEdits', tools: FILE_TOOLS },
+  // These two run commands as the user, and commands are not confined to the project.
+  auto: { mode: 'auto', tools: ALL_TOOLS },
+  'full-access': { mode: 'bypassPermissions', tools: ALL_TOOLS },
+}
+const APPROVAL_MS = 10 * 60_000
+
+/** A folder that holds the whole home directory is not a project; chat gets no tools there. */
+export function projectFolder(workspace: string | undefined, home: string | null): string | null {
+  if (!workspace || !home) return null
+  const toHome = relative(workspace, home)
+  return toHome.startsWith('..') || isAbsolute(toHome) ? workspace : null
+}
+
+export function claudePrintArgs(model: string, effort: string, permission?: string): string[] {
+  const tools = permission ? MODES[permission] : undefined
+  return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', tools?.tools.join(',') ?? '',
+    ...(tools ? ['--permission-mode', tools.mode, '--permission-prompts', tools.ask ? 'host' : 'none'] : []),
+    ...(tools?.ask ? ['--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'] : []),
+    ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
     '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
-    '--model', model, '--effort', effort]
+    '--model', EXACT[model] ?? model, '--effort', effort]
 }
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -60,6 +88,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   private status = signedOut()
   private readonly sessions = new Map<string, { config: SessionConfig; history: Turn[] }>()
   private readonly active = new Map<string, AbortController>()
+  private readonly approvals = new Map<string, { argsHash: string; answer: (allow: boolean) => void }>()
   private probe?: Promise<ClaudePlanStatus>
   private readonly command: string | null
   private readonly home: string | null
@@ -87,7 +116,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }
   async getAuthStatus(): Promise<AuthState> { return { status: this.status.ready ? 'connected' : 'disconnected', detail: this.status.detail } }
   async listModels(): Promise<ModelInfo[]> {
-    return this.status.models.map(m => ({ ...m, permissionModes: ['read-only'], supportsTools: false, supportsAttachments: false }))
+    return this.status.models.map(m => ({ ...m, permissionModes: Object.keys(MODES) as ModelInfo['permissionModes'], supportsTools: false, supportsAttachments: false }))
   }
   async capabilities() {
     return { streaming: true, cancellation: true, resume: false, approvals: false, usage: false, sandbox: false, models: await this.listModels() }
@@ -97,11 +126,16 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     for (const abort of this.active.values()) abort.abort()
     this.sessions.clear()
   }
-  async resolveApproval(): Promise<void> { throw new Error('Claude plan chat has no tools to approve.') }
+  async resolveApproval(decision: ApprovalDecision): Promise<void> {
+    const pending = this.approvals.get(decision.approvalId)
+    if (!pending || pending.argsHash !== decision.argsHash) throw new Error('That approval is no longer waiting.')
+    pending.answer(decision.decision === 'allow-once')
+  }
   async cancel(id: string): Promise<void> { this.active.get(id)?.abort() }
 
   async createSession(config: SessionConfig): Promise<Session> {
-    if (!this.status.ready || config.permission !== 'read-only') throw new Error('Claude plan chat is text only. Select Read Only.')
+    if (!this.status.ready || !MODES[config.permission]) throw new Error('Claude plan chat does not support this permission mode.')
+    if (config.permission !== 'read-only' && !projectFolder(config.workspace, this.home)) throw new Error('This permission mode needs a bot inside a project folder.')
     if (!MODELS.some(([id]) => id === config.modelId)) throw new Error('Select Sonnet, Opus or Haiku.')
     if (config.effort && !EFFORTS.includes(config.effort)) throw new Error('Select a supported effort level.')
     if (this.sessions.size >= 64) this.sessions.delete(this.sessions.keys().next().value!)
@@ -131,17 +165,27 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       : request.text
     const abort = new AbortController()
     this.active.set(request.runId, abort)
-    const cwd = await mkdtemp(join(tmpdir(), 'ghost-claude-chat-'))
-    const child = spawn(this.command, claudePrintArgs(state.config.modelId, state.config.effort ?? 'medium'), {
+    const project = projectFolder(state.config.workspace, this.home)
+    // Only this throwaway folder is ever removed; a project folder is never touched.
+    const scratch = project ? null : await mkdtemp(join(tmpdir(), 'ghost-claude-chat-'))
+    const cwd = project ?? scratch!
+    const permission = project ? state.config.permission : undefined
+    const allowed = permission ? MODES[permission]!.tools : []
+    const child = spawn(this.command, claudePrintArgs(state.config.modelId, state.config.effort ?? 'medium', permission), {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], signal: abort.signal, killSignal: 'SIGTERM',
     })
-    const timer = setTimeout(() => abort.abort(), 300_000)
+    const asks = Boolean(permission && MODES[permission]!.ask)
+    const timer = setTimeout(() => abort.abort(), permission && permission !== 'read-only' ? 30 * 60_000 : 300_000)
+    const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')
     let stderr = ''
     child.stderr.on('data', (d: Buffer) => { if (stderr.length < 2000) stderr += d.toString() })
     child.on('error', () => {})
     child.stdin.on('error', () => {})
     const exited = new Promise<number | null>(resolve => child.on('close', code => resolve(code)))
-    child.stdin.end(prompt)
+    if (asks) {
+      send({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } })
+      send({ type: 'user', message: { role: 'user', content: prompt } })
+    } else child.stdin.end(prompt)
     let answer = ''
     let outcome: EventPayload | undefined
     try {
@@ -152,9 +196,42 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           outcome = { type: 'run.failed', code: 'CLAUDE_PLAN_NOT_PLAN', message: 'Claude Code is using an API key, not your Claude plan. No reply was used.' }
           abort.abort(); break
         }
+        if (msg.type === 'control_request') {
+          const ask = object(msg.request)
+          const input = object(ask.input)
+          let allow = false
+          if (ask.subtype === 'can_use_tool' && allowed.includes(String(ask.tool_name))) {
+            const approvalId = randomUUID()
+            const argsHash = createHash('sha256').update(JSON.stringify([ask.tool_name, input])).digest('hex')
+            let timeout: NodeJS.Timeout | undefined
+            let stop = () => {}
+            const answered = new Promise<boolean>(resolve => {
+              stop = () => resolve(false)
+              abort.signal.addEventListener('abort', stop, { once: true })
+              timeout = setTimeout(stop, APPROVAL_MS)
+              this.approvals.set(approvalId, { argsHash, answer: resolve })
+            })
+            // The card shows the real command or file, so the user knows what "allow" does.
+            const target = String(input.command ?? input.file_path ?? input.url ?? input.query ?? JSON.stringify(input))
+            yield emit({ type: 'approval.requested', approvalId, tool: String(ask.tool_name), argsHash,
+              summary: `${String(ask.tool_name)}: ${target.slice(0, 1500)}`, expiresAt: new Date(Date.now() + APPROVAL_MS).toISOString() })
+            allow = await answered
+            clearTimeout(timeout)
+            abort.signal.removeEventListener('abort', stop)
+            this.approvals.delete(approvalId)
+          }
+          if (!abort.signal.aborted) send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id,
+            response: allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not allow this.' } } })
+          continue
+        }
         const event = object(msg.event)
-        if (msg.type === 'stream_event' && event.type === 'content_block_start' && object(event.content_block).type === 'tool_use') {
-          outcome = { type: 'run.failed', code: 'CLAUDE_PLAN_TOOL_BLOCKED', message: 'Claude tried to use a tool in text-only chat.' }
+        const block = object(msg.type === 'stream_event' && event.type === 'content_block_start' ? event.content_block : null)
+        if (block.type === 'text' && answer && !answer.endsWith('\n')) {
+          answer += '\n\n'
+          yield emit({ type: 'message.delta', text: '\n\n' })
+        }
+        if (block.type === 'tool_use' && !allowed.includes(String(block.name))) {
+          outcome = { type: 'run.failed', code: 'CLAUDE_PLAN_TOOL_BLOCKED', message: 'Claude tried to use a tool this mode does not allow.' }
           abort.abort(); break
         }
         const delta = object(event.delta)
@@ -167,6 +244,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           yield emit({ type: 'message.delta', text: delta.text })
         }
         if (msg.type === 'result') {
+          if (asks) child.stdin.end()
           outcome = msg.subtype === 'success' && msg.is_error !== true && answer.trim()
             ? { type: 'run.completed' }
             : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: String(msg.result ?? 'Claude did not finish a reply.').slice(0, 300) }
@@ -181,7 +259,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       clearTimeout(timer)
       if (child.exitCode === null) child.kill('SIGTERM')
       this.active.delete(request.runId)
-      await rm(cwd, { recursive: true, force: true }).catch(() => {})
+      if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {})
     }
     if (outcome.type === 'run.completed') {
       state.history = [...history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)

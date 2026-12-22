@@ -15,12 +15,12 @@ import {
   ShieldCheck,
   Gauge,
   SlidersHorizontal,
-  Wrench,
+  SquareTerminal, Wrench,
   X,
 } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { PermissionSettings } from '../workspace/Permissions.tsx'
-import { AgentsPanel } from '../workspace/AgentsPanel.tsx'
+import { UsagePage } from '../workspace/UsageMeter.tsx'
 import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
 import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
 import { KnowledgeSettingsSection } from './KnowledgeSettingsSection.tsx'
@@ -49,9 +49,9 @@ export type LegacySectionId =
   | 'permissions'
   | 'advanced'
 
-type MainTabId = 'general' | 'accounts' | 'usage' | 'data' | 'tools' | 'security' | 'system'
+type MainTabId = 'general' | 'accounts' | 'usage' | 'data' | 'tools' | 'terminal' | 'security' | 'system'
 type DataSubTab = 'memory' | 'knowledge' | 'privacy'
-type ToolsSubTab = 'mcp' | 'routines' | 'browser' | 'terminal'
+type ToolsSubTab = 'mcp' | 'routines' | 'browser'
 
 interface NavItem {
   id: MainTabId
@@ -63,6 +63,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'general', label: 'General', Icon: SlidersHorizontal },
   { id: 'accounts', label: 'Accounts', Icon: KeyRound },
   { id: 'data', label: 'Data & Context', Icon: Database },
+  { id: 'terminal', label: 'Terminal', Icon: SquareTerminal },
   { id: 'tools', label: 'Tools', Icon: Wrench },
   { id: 'security', label: 'Permissions', Icon: ShieldCheck },
   { id: 'usage', label: 'Usage', Icon: Gauge },
@@ -95,7 +96,7 @@ function resolveSectionTarget(section?: LegacySectionId): {
     case 'computer-use':
       return { tab: 'tools', toolsSub: 'browser' }
     case 'terminal':
-      return { tab: 'tools', toolsSub: 'terminal' }
+      return { tab: 'terminal' }
     case 'security':
     case 'permissions':
       return { tab: 'security' }
@@ -361,10 +362,11 @@ export function SettingsModal({
               </div>
             )}
 
-            {(activeTab === 'accounts' || activeTab === 'usage') && (
+            {activeTab === 'usage' && window.ghostBot && <UsagePage bridge={window.ghostBot} />}
+
+            {activeTab === 'accounts' && (
               <SettingsAccountsSection
-                usageOnly={activeTab === 'usage'}
-                activeSubTab={activeTab === 'usage' ? 'usage' : accountsSub}
+                activeSubTab={accountsSub}
                 onSelectSubTab={setAccountsSub}
                 providers={providers}
                 runtimeSnapshot={runtimeSnapshot}
@@ -476,7 +478,7 @@ export function SettingsModal({
                   <div>
                     <h2 className="gb-settings-heading">Tools &amp; Automation</h2>
                     <p className="gb-settings-subheading">
-                      MCP servers, local skills, scheduled routines, isolated browser, and terminal.
+                      MCP servers, local skills, scheduled routines and the isolated browser.
                     </p>
                   </div>
                 </div>
@@ -487,7 +489,6 @@ export function SettingsModal({
                       ['mcp', 'MCP & Skills'],
                       ['routines', 'Routines'],
                       ['browser', 'Browser'],
-                      ['terminal', 'Terminal'],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -545,15 +546,10 @@ export function SettingsModal({
                   />
                 )}
 
-                {toolsSub === 'terminal' && <><TerminalSettings />
-                  <PermissionSettings />
-                  {window.ghostBot?.listWorkspaceRuntimes && <section>
-                    <h2>Coding agents on this computer</h2>
-                    <p>Availability here does not verify credentials.</p>
-                    <AgentsPanel bridge={window.ghostBot} />
-                  </section>}</>}
               </div>
             )}
+
+            {activeTab === 'terminal' && <div className="gb-settings-pane"><TerminalSettings /></div>}
 
             {activeTab === 'security' && (
               <div className="gb-settings-pane">
@@ -565,6 +561,8 @@ export function SettingsModal({
                     </p>
                   </div>
                 </div>
+
+                <PermissionSettings />
 
                 <div className="gb-settings-group-box">
                   <div className="gb-setting-row gb-setting-row-padded">

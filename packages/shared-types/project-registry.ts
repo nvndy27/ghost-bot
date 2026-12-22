@@ -178,6 +178,10 @@ export interface ProjectRegistryBridge {
   openProjectSystemTerminal?(projectId: string, agent?: AgentCli): Promise<boolean>
   /** `near` is a registered project whose folder the chooser opens in. */
   addProject(near?: string): Promise<z.infer<typeof RegistrationResult> | null>
+  projectIcon?(projectId: string): Promise<string | null>
+  listBranches?(projectId: string): Promise<string[]>
+  addWorktree?(input: { projectId: string; branch: string; from?: string }): Promise<z.infer<typeof RegistrationResult> | null>
+  createProject?(name: string): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
   removeProject(projectId: string): Promise<boolean>

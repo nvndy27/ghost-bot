@@ -136,11 +136,11 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         message: `Target bot "${ctx.botId}" not found or archived`,
       }
     }
-    if ((bot.permission as string) === 'full-access') {
+    if (bot.permission === 'full-access' || bot.permission === 'auto') {
       return {
         status: 'failed',
         code: 'AUTONOMOUS_FULL_ACCESS_DENIED',
-        message: 'Autonomous routines cannot run with full-access permission',
+        message: 'Autonomous routines cannot run with a permission that runs commands unattended',
       }
     }
 

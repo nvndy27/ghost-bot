@@ -1,4 +1,5 @@
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import { EMPTY_PROVIDER_CATALOG, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
@@ -158,7 +159,7 @@ export function BotEditorModal({
   >(null)
   const [modelId, setModelId] = useState<string>(MOCK_MODELS[0].id)
   const [effort, setEffort] = useState<string>('medium')
-  const [permission, setPermission] = useState<'read-only' | 'ask-approval' | 'workspace'>(
+  const [permission, setPermission] = useState<PermissionMode>(
     'ask-approval',
   )
   const [workspacePath, setWorkspacePath] = useState('~')
@@ -220,9 +221,7 @@ export function BotEditorModal({
       )
       setModelId(initialBot.modelId)
       setEffort(initialBot.effort?.trim() || 'medium')
-      setPermission(
-        initialBot.permission === 'full-access' ? 'ask-approval' : initialBot.permission,
-      )
+      setPermission(initialBot.permission)
       setWorkspacePath(initialBot.workspacePath)
       setProjectId(initialBot.projectId ?? null)
       setAvatar(initialBot.avatar)
@@ -801,7 +800,7 @@ export function BotEditorModal({
                 <option value="claude-api">Anthropic Claude API (API-key billed)</option>
                 <option value="gemini-api">Google Gemini API (API key)</option>
                 {!isMockMode && <option value="antigravity-acp">Antigravity (Google AI subscription)</option>}
-                <option value="kimi-acp">Kimi Code ACP</option>
+                {initialBot?.runtimeId === 'kimi-acp' && <option value="kimi-acp">Kimi Code ACP</option>}
                 <option value="lmstudio">LM Studio (Local)</option>
                 <option value="llamacpp">llama.cpp Server (Local)</option>
                 <option value="openrouter">OpenRouter API (API-key billed)</option>
@@ -958,12 +957,13 @@ export function BotEditorModal({
                 value={shownPermission}
                 onChange={(e) => {
                   setDirty(true)
-                  setPermission(e.target.value as 'read-only' | 'ask-approval' | 'workspace')
+                  setPermission(e.target.value as PermissionMode)
                 }}
               >
                 <option value="read-only">Read Only</option>
                 <option value="ask-approval" disabled={!allowedPermissions.includes('ask-approval')}>Ask Approval{!allowedPermissions.includes('ask-approval') ? ' (Unavailable)' : ''}</option>
                 <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
+                {(permission === 'auto' || permission === 'full-access') && <option value={permission}>{permission === 'auto' ? 'Auto' : 'Bypass'}</option>}
                 <option value="full-access" disabled>
                   Full Access (Policy Gated)
                 </option>

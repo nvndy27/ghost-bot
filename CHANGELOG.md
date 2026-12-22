@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.26
+
+- The permission menu follows the provider and lists only what it can enforce. Claude chat for a bot inside a project gets **Plan**, **Ask** (an approval card for every edit and command), **Accept edits**, **Auto** and **Bypass**. Auto and Bypass run commands as you, anywhere on the computer; they are never the default and routines cannot use them.
+- Ghost Chat now receives recent output of the project's terminals with each typed message (up to two panes, the last 60 lines each). It is shown folded under the message and the **Terminal** button next to the composer turns it off. Terminal output goes to the model provider.
+- Claude models are labelled and pinned by generation (Sonnet 5.6, Opus 5.6, Haiku 5.5).
+- The chat sidebar no longer grows a `+ Bot / + Team` row on hover; use the project's `+` and `…` buttons.
+- Toolbar moved into the window title bar (no more row above the terminals, shell choice now only in Settings), room below the last terminal row, repository owner pictures for projects, and tidier Settings: Terminal has its own page, permissions are under Permissions, Usage shows Claude, Antigravity and ChatGPT, and Kimi is gone from the provider lists.
+
+## 0.2.25
+
+- Orca-style sidebar: worktrees as cards under their project with one row of terminal chips (spinner while working, tick when idle), and a New dialog that creates a worktree, opens a folder or starts a new project.
+
 ## 0.2.24
 
 - Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and the external terminal is removed, so every terminal runs inside the app. The top bar is icons only, and a project opens with your system shell if you allowed terminals.

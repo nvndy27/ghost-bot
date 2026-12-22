@@ -116,6 +116,8 @@ export function DesktopShell() {
           <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
         {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
       </>}
+      {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
+      <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode !== 'terminal'} />
       <div className="wt-top-end">
         {windowControls}
       </div>

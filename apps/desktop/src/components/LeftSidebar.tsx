@@ -832,28 +832,6 @@ export function LeftSidebar({
                         <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
                           {projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
                           {projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
-                          {visibleChildCount === 0 && !q && (
-                            <div className="gb-project-empty-actions">
-                              {
-                                <button
-                                  type="button"
-                                  className="gb-project-inline-add"
-                                  onClick={() => onCreateBot(proj.projectId)}
-                                >
-                                  + Bot
-                                </button>
-}
-                              {
-                                <button
-                                  type="button"
-                                  className="gb-project-inline-add"
-                                  onClick={() => onCreateTeam(proj.projectId)}
-                                >
-                                  + Team
-                                </button>
-}
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>

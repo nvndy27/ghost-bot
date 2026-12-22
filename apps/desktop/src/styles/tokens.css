@@ -2772,26 +2772,8 @@ select option {
   font-size: 12.5px;
 }
 
-.gb-project-empty-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-}
 
-.gb-project-inline-add {
-  font-size: 11.5px;
-  color: var(--gb-muted);
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px dashed var(--gb-border);
-}
 
-.gb-project-inline-add:hover {
-  color: var(--gb-text);
-  border-color: var(--gb-border-strong, var(--gb-border));
-  background: var(--gb-surface-hover);
-}
 
 .gb-popover-menu {
   position: absolute;
@@ -3894,11 +3876,6 @@ select.gb-select:not([multiple]) {
 .gb-diff--wrap .gb-diff-line { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Redesign wave 5: empty-project add buttons appear on hover or keyboard focus. */
-.gb-project-empty-actions { height: 0; overflow: hidden; padding-block: 0; }
-.gb-project-list > :hover .gb-project-empty-actions, .gb-project-list > :focus-within .gb-project-empty-actions { height: auto; overflow: visible; padding-block: 4px; }
-
-/* Redesign wave 6: the changed part of a paired diff line. */
-.gb-diff-line mark { color: inherit; border-radius: 2px; }
 .gb-diff-line[data-kind='add'] mark { background: color-mix(in srgb, var(--gb-success) 34%, transparent); }
 .gb-diff-line[data-kind='del'] mark { background: color-mix(in srgb, var(--gb-danger) 34%, transparent); }
 
@@ -3933,3 +3910,10 @@ select.gb-select:not([multiple]) {
 .gb-md-run { display: flex; align-items: center; gap: 8px; margin: -0.2em 0 0.55em; font-size: 12px; color: var(--gb-muted); }
 .gb-md-run button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font: inherit; color: var(--gb-muted); background: transparent; border: 1px solid var(--gb-border); border-radius: 6px; cursor: pointer; }
 .gb-md-run button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
+
+.gb-terminal-attached { margin-top: 6px; font-size: 11.5px; color: var(--gb-text-muted, inherit); }
+.gb-terminal-attached summary { cursor: pointer; }
+.gb-terminal-attached pre { max-height: 220px; max-width: 100%; overflow: auto; white-space: pre-wrap; }
+
+.gb-composer-terminal { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--gb-border); border-radius: 8px; background: none; color: var(--gb-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.gb-composer-terminal[aria-pressed="true"] { color: var(--gb-success); border-color: var(--gb-success); }

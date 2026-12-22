@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { noteInput, noteOutput } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bot/shared-types/terminal-fixture'
@@ -79,7 +80,11 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
         return
       }
       const committed = () => { committedSeq = frame.seq; ack = Math.max(ack, frame.seq); void flushAck() }
-      if (frame.kind === 'data') terminal.write(frame.bytes, committed)
+      if (frame.kind === 'data') {
+        // Replayed history is not work being done now.
+        if (frame.seq > shown) noteOutput(id)
+        terminal.write(frame.bytes, committed)
+      }
       else {
         // xterm write callbacks provide the ordering barrier for size and exit controls.
         terminal.write('', () => {
@@ -110,6 +115,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       // Programs also ask the terminal questions, and those answers arrive here even while another pane has the focus.
       // Output replayed after attaching again must not be answered twice.
       if (!key || !interactiveRef.current || committedSeq < shown) return
+      noteInput(id)
       const owned = key
       const bytes = new TextEncoder().encode(text).length
       if (inputBytes + bytes > 1_048_576) {
