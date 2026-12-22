@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-22 — 0.2.24 compact sidebar
+
+Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and the external terminal is removed from the UI (its main-process handler is unreachable and left for a follow-up). The top bar is icons only, and a project opens with the system shell when terminals are allowed.
+
+Checked: typecheck, lint, panel shell and system terminal tests, installed RPM screenshot.
+
 ## 2026-12-22 — 0.2.23 right panel and sidebar
 
 The right panel is Git / Files / Sessions / Browser (the Details tab is gone; its terminal actions moved to the left sidebar), session rows show the last reply, sidebar rows carry agent marks, and the Antigravity mark is the app's own.

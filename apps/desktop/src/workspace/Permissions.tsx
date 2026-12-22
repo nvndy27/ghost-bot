@@ -3,7 +3,7 @@ import type { DesktopPermissions } from '@ghost-bot/shared-types/ipc'
 
 const rows: [keyof DesktopPermissions, string][] = [
   ['terminal', 'Start terminals in folders you added'],
-  ['agent', 'Open Claude Code, Codex or Antigravity in their own window'],
+  ['agent', 'Open Claude Code, Codex or Antigravity in a terminal here'],
   ['save', 'Save files from the editor'],
   ['commit', 'Git stage and commit'],
 ]

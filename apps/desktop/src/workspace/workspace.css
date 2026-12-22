@@ -617,3 +617,15 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
 .wt-project-worktrees > summary { margin-left: -5px; }
 .wt-sessions b { font-weight: 600; }
+
+/* Terminals are one line each; the dot says whether it is still running. */
+.wt-terminal-row { min-height: 30px; }
+.wt-terminal-row > span { flex: 1; min-width: 0; }
+.wt-dot { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gb-muted); }
+.wt-dot[data-state="live"] { background: var(--gb-success); }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-dot { display: none; }
+
+/* The shell choice is a chevron beside "+"; the menu still shows the names. */
+.wt-project-actions .wt-shell-picker { width: 22px; min-width: 0; padding: 0; margin-left: -4px; color: transparent; }
+.wt-project-actions .wt-shell-picker option { color: var(--gb-text); }
+.wt-project-actions .wt-agent-mark { width: 15px; height: 15px; }

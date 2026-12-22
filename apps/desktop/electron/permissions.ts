@@ -8,7 +8,7 @@ export type Permissions = z.infer<typeof Permissions>
 
 export const PERMISSION_LABELS: Record<keyof Permissions, string> = {
   terminal: 'Start terminals in folders you added',
-  agent: 'Open Claude Code, Codex or Antigravity in their own window',
+  agent: 'Open Claude Code, Codex or Antigravity in a terminal here',
   save: 'Save files from the editor',
   commit: 'Git stage and commit',
 }

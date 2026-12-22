@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { projectListState, terminalSurfaceState, type TerminalSurfaceInput } from '../apps/desktop/src/workspace/workspaceStates.ts'
 
 const base: TerminalSurfaceInput = { windowsOfflinePreview: false, registryError: false, projectsLoaded: true,
-  hasTerminal: true, hasTarget: true, trusted: true, canRepair: false, canOpenSystemTerminal: false }
+  hasTerminal: true, hasTarget: true, trusted: true, canRepair: false }
 const state = (patch: Partial<TerminalSurfaceInput>) => terminalSurfaceState({ ...base, ...patch })
 
 test('every workspace state has a clear message and at most one next step', () => {
@@ -17,8 +17,6 @@ test('every workspace state has a clear message and at most one next step', () =
     ['changed, repairable', { availability: 'changed', canRepair: true }, 'error', 'reconnect'],
     ['changed, not repairable', { availability: 'changed' }, 'error', 'register'],
     ['ready', { availability: 'available' }, 'empty', 'start-shell'],
-    ['official CLIs installed', { availability: 'available', hasTerminal: false, canOpenSystemTerminal: true, hasAgents: true }, 'empty', 'external-terminal'],
-    ['no embedded terminal, system terminal ok', { availability: 'available', hasTerminal: false, canOpenSystemTerminal: true }, 'empty', 'external-terminal'],
     ['no embedded terminal, nothing else', { availability: 'available', hasTerminal: false }, 'empty', undefined],
     ['worktree not ready', { availability: 'available', hasTarget: false }, 'empty', undefined],
     ['windows preview', { windowsOfflinePreview: true, availability: 'available' }, 'empty', undefined],
