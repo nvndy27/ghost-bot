@@ -48,9 +48,13 @@ export async function prepareWorkspaceMount(identity: WorkspaceIdentity): Promis
     const anchor = `/proc/self/fd/${dir.fd}`
     const work = [anchor]
     const masks: string[] = []
+    // Folders holding entries that could reach outside are not shown to the agent at all.
+    const hidden: string[] = []
+    const isHidden = (rel: string) => hidden.some(folder => rel === folder || rel.startsWith(folder + sep))
     let count = 0
     while (work.length) {
       const parent = work.pop()!
+      if (isHidden(relative(anchor, parent))) continue
       const scan = await opendir(parent)
       for await (const entry of scan) {
         if (++count > MAX_ENTRIES) throw new Error('Workspace too large to verify; select a smaller project folder.')
@@ -82,12 +86,30 @@ export async function prepareWorkspaceMount(identity: WorkspaceIdentity): Promis
         if (info.dev !== identity.dev || info.uid !== process.getuid?.() ||
             (info.mode & 0o022) !== 0 ||
             (!info.isDirectory() && (!info.isFile() || info.nlink !== 1))) {
-          throw new Error('Workspace contains another mount, shared-writable, special, hard-linked or foreign-owned entries.')
+          const folder = info.isDirectory() ? next : parent
+          if (folder === anchor) {
+            throw new Error(`Antigravity cannot edit files in this project: "${rel}" is hard-linked, shared-writable, special or owned by someone else. Choose Read only, or remove that entry.`)
+          }
+          hidden.push(relative(anchor, folder))
+          if (hidden.length > 200) throw new Error('Too many folders hold hard-linked or shared entries. Choose Read only.')
+          if (folder === parent) break
+          continue
         }
         if (info.isDirectory()) work.push(next)
       }
     }
-    return { dir, masks }
+    // Masks are built as flag and path pairs; one inside a hidden folder would have nothing to mount on.
+    const kept: string[] = []
+    for (let i = 0; i < masks.length;) {
+      const size = masks[i] === '--ro-bind' ? 3 : 2
+      if (!isHidden(masks[i + size - 1]!.slice('/workspace/'.length))) kept.push(...masks.slice(i, i + size))
+      i += size
+    }
+    for (const folder of hidden.filter(folder => !hidden.some(other => folder.startsWith(other + sep)))) {
+      const path = `/workspace/${folder.split(sep).join('/')}`
+      kept.push('--tmpfs', path, '--remount-ro', path)
+    }
+    return { dir, masks: kept }
   } catch (error) {
     await dir.close()
     throw error

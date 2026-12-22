@@ -93,7 +93,8 @@ const PERMISSION_NAMES: Record<string, Partial<Record<PermissionMode, [string, s
     'full-access': ['Bypass', 'No checks · anywhere on this computer'],
   },
   codex: { 'read-only': ['Read only', 'No changes'], 'ask-approval': ['Ask', 'Asks before changes and commands'], workspace: ['Workspace', 'Works inside the project'] },
-  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · no commands'] },
+  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · shared folders hidden'],
+    auto: ['Auto', 'Runs commands · anywhere on this computer'], 'full-access': ['Skip permissions', 'No checks · anywhere on this computer'] },
 }
 const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
   'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],
@@ -479,7 +480,9 @@ export function ChatComposer({
           },
         ]
       : []),
-    ...COMPOSER_PROVIDERS.filter(p => !isMockMode || (p.id !== 'antigravity-acp' && p.id !== 'claude-plan')).map((p) => {
+    ...COMPOSER_PROVIDERS.filter(p => (!isMockMode || (p.id !== 'antigravity-acp' && p.id !== 'claude-plan'))
+      // The API-key providers are offered only to a bot that already uses one.
+      && (!p.id.endsWith('-api') || p.id === activeRuntimeId)).map((p) => {
       const entry = resolveProviderEntry(p.id, isMockMode, runtimeSnapshot, providerCatalog)
       const status = formatProviderBadge(entry.statusText, entry.ready)
       return {

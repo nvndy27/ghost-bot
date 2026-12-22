@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.30
+
+- Claude API and Gemini are also gone from the provider menu in the chat box.
+
+## 0.2.29
+
+- The Pixel Ghost block above Settings is gone, and the app icon is now the same ghost as in the title bar.
+- Antigravity chat gets **Auto** and **Skip permissions** for bots inside a project. Choosing Auto, Bypass or Skip permissions, for Claude or Antigravity, first shows a warning that commands run as you, anywhere on the computer.
+- The empty view really keeps Claude Code, Codex, Antigravity and Shell on one line, with matching buttons.
+
+## 0.2.28
+
+- Antigravity Accept edits no longer refuses a whole project because of a few hard-linked or shared files: the folders holding them are hidden from the agent. Such a file at the project root is still refused.
+- The Claude, Codex and Antigravity buttons stay in the title bar when no terminal is open, and the empty view offers the four ways to start on one line.
+- Switching a bot to Antigravity starts at Read only, so a project with hard-linked or shared files no longer blocks the switch. Choosing Accept edits there names the file that prevents it.
+- Claude API and Gemini API are gone from the provider lists and Accounts; bots that already use them keep them.
+
 ## 0.2.27
 
 - A new or empty workspace opens your shell by itself once the shell is allowed.

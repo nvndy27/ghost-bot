@@ -692,7 +692,7 @@ export class RunOrchestrator {
       })
     }
 
-    if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan') {
+    if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan' && preBot.runtime_id !== 'antigravity-acp') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
         'Full Access permission mode is disabled in this release.',
@@ -1118,7 +1118,7 @@ export class RunOrchestrator {
         model_id: team.modelId,
         effort: team.effort,
       } : globalBot
-      if ((bot.permission_mode === 'full-access' || bot.permission_mode === 'auto') && bot.runtime_id !== 'claude-plan') {
+      if ((bot.permission_mode === 'full-access' || bot.permission_mode === 'auto') && bot.runtime_id !== 'claude-plan' && bot.runtime_id !== 'antigravity-acp') {
         throw new DaemonError(
           'PERMISSION_MODE_DISABLED',
           'Full Access permission mode is disabled in this release.',

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, symlink, link, rm, rename } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { antigravityCliArgs } from '../packages/runtime-adapters/antigravity/antigravity-cli.ts'
 import { identifyAntigravityWorkspace, prepareWorkspaceMount, sandboxWorkspaceArgs, startAntigravityKeyringProxy, workspaceSandboxAvailable } from '../packages/runtime-adapters/antigravity/workspace-sandbox.ts'
 import { AntigravityAcpAdapter } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
@@ -14,7 +15,8 @@ test('Workspace Auto needs explicit authorization; other Antigravity execution m
     antigravityConnected: true, requestedPermission: 'workspace' } as const
   assert.equal(broker.authorize(input).allowed, false)
   assert.equal(broker.authorize({ ...input, antigravityWorkspaceAuthorized: true }).allowed, true)
-  assert.equal(broker.authorize({ ...input, antigravityWorkspaceAuthorized: true, requestedPermission: 'full-access' }).allowed, false)
+  assert.equal(broker.authorize({ ...input, requestedPermission: 'full-access' }).allowed, true)
+  assert.equal(broker.authorize({ ...input, antigravityConnected: false, requestedPermission: 'full-access' }).allowed, false)
   assert.equal(broker.authorize({ ...input, antigravityWorkspaceAuthorized: true, requestedPermission: 'ask-approval' }).allowed, false)
 })
 
@@ -104,4 +106,23 @@ test('Opt-in real Antigravity initializes an authorized workspace mount without 
     await adapter.revokeWorkspace('fixture')
     assert.equal(await adapter.hasWorkspaceGrant('fixture', root), false)
   } finally { await adapter.disconnect(); await rm(root, { recursive: true, force: true }) }
+})
+
+test('a folder with a hard link is hidden instead of refusing the whole project', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-agy-hidden-'))
+  const workspace = join(root, 'project')
+  await mkdir(join(workspace, 'data', 'previews', 'node_modules'), { recursive: true })
+  await mkdir(join(workspace, 'src'))
+  try {
+    await writeFile(join(root, 'outside'), 'unchanged')
+    await link(join(root, 'outside'), join(workspace, 'data', 'previews', 'shared'))
+    const mount = await prepareWorkspaceMount(await identifyAntigravityWorkspace(workspace))
+    await mount.dir.close()
+    assert.deepEqual(mount.masks, ['--tmpfs', '/workspace/data/previews', '--remount-ro', '/workspace/data/previews'])
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('command modes pass the exact Antigravity flags', () => {
+  assert.deepEqual(antigravityCliArgs('auto', 'gemini-helium-high', 'low').slice(-5), ['--model', 'gemini-helium-low', '--mode', 'auto', '-p='])
+  assert.ok(antigravityCliArgs('full-access', 'gemini-helium', 'high').includes('--dangerously-skip-permissions'))
 })

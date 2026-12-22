@@ -188,7 +188,7 @@ function resolveProviderEntryRaw(
         statusText: s?.ready ? s.tier ?? 'Connected' : 'Connect in Settings',
         detail: s?.detail ?? 'Connect Antigravity in Settings → Accounts.',
         models: (s?.models ?? []).map(m => ({ ...m, efforts: [...m.efforts] })),
-        allowedPermissions: s?.workspaceAuto ? ['read-only', 'workspace'] : ['read-only'],
+        allowedPermissions: s?.ready ? ['read-only', ...(s.workspaceAuto ? ['workspace' as const] : []), 'auto', 'full-access'] : ['read-only'],
       }
     }
     case 'gemini-api': {
@@ -303,8 +303,6 @@ export function listProviderNotifications(
   const ids = [
     'codex',
     'claude-plan',
-    'claude-api',
-    'gemini-api',
     'antigravity-acp',
     'ollama',
     'openclaw',

@@ -99,7 +99,7 @@ export class RuntimePolicyBroker {
       (m): m is 'read-only' | 'ask-approval' | 'workspace' => m !== 'full-access',
     )
 
-    if (input.requestedPermission === 'full-access' && input.runtimeMode !== 'claude-plan') {
+    if (input.requestedPermission === 'full-access' && input.runtimeMode !== 'claude-plan' && input.runtimeMode !== 'antigravity-acp') {
       return {
         allowed: false,
         reason: 'Full Access is disabled and rejected by policy',
@@ -155,6 +155,9 @@ export class RuntimePolicyBroker {
     }
     if (input.runtimeMode === 'antigravity-acp') {
       const connected = input.antigravityConnected && input.canonicalWorkspace
+      if (connected && (input.requestedPermission === 'auto' || input.requestedPermission === 'full-access')) {
+        return { allowed: true, reason: 'Antigravity CLI with commands, chosen by the user', verifiedModes: ['read-only', 'auto', 'full-access'] }
+      }
       if (connected && input.requestedPermission === 'workspace' && input.antigravityWorkspaceAuthorized) {
         return { allowed: true, reason: 'Antigravity workspace file edits authorized in the verified sandbox', verifiedModes: ['read-only', 'workspace'] }
       }

@@ -842,9 +842,25 @@ function registerIpcHandlers(): void {
     return queryDaemon('/bots', BotsListResponseSchema)
   })
 
+  async function confirmCommandMode(event: Electron.IpcMainInvokeEvent, mode: 'auto' | 'full-access') {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before choosing this permission mode.')
+    const answer = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: mode === 'auto' ? 'Turn on Auto' : 'Turn off permission checks',
+      message: mode === 'auto' ? 'Let this bot run commands on its own?' : 'Let this bot do anything without asking?',
+      detail: 'Commands run as you and are not limited to the project: the bot can change or delete any of your files, and this cannot be undone. Text it reads, including terminal output sent with your messages, can steer what it runs.' +
+        (mode === 'auto' ? ' The agent applies its own safety checks, which can miss things.' : ' No check of any kind is applied.'),
+      buttons: ['Cancel', mode === 'auto' ? 'Turn on Auto' : 'Skip permissions'],
+      defaultId: 0, cancelId: 0,
+    })
+    if (answer.response !== 1 || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
+  }
+
   ipcMain.handle(IPC_CHANNELS.BOTS_CREATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const input = CreateBotInputSchema.parse(params)
+    if (input.permission === 'auto' || input.permission === 'full-access') await confirmCommandMode(event, input.permission)
     return queryDaemon('/bots', BotRecordSchema, { method: 'POST', body: input })
   })
 
@@ -857,6 +873,10 @@ function registerIpcHandlers(): void {
       const previous = bots.bots.find(bot => bot.id === id)
       const targetRuntime = patch.runtimeId ?? previous?.runtimeId
       const targetPermission = patch.permission ?? previous?.permission
+      if ((targetPermission === 'auto' || targetPermission === 'full-access') &&
+          (targetPermission !== previous?.permission || targetRuntime !== previous?.runtimeId)) {
+        await confirmCommandMode(event, targetPermission)
+      }
       if (targetRuntime === 'antigravity-acp' && targetPermission === 'workspace') {
         const workspace = patch.workspacePath ?? previous?.workspacePath
         if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
