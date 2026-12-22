@@ -459,6 +459,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-chat .gb-center, .wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * {
   border-top: 1px solid var(--gb-border); border-left: 1px solid var(--gb-border); border-top-left-radius: 12px; overflow: hidden;
 }
+/* Terminal panes are square; a rounded sheet would cut their outline. */
+.wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * { border-top-left-radius: 0; }
 .wt-chat .gb-workspace-slot, .wt-chat .gb-right-panel { border-top: 1px solid var(--gb-border); }
 .wt-chat .gb-center { background: var(--gb-canvas); }
 .wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.31
+
+- The focused terminal outline is no longer cut off at the top-left corner.
+
 ## 0.2.30
 
 - Claude API and Gemini are also gone from the provider menu in the chat box.
