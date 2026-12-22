@@ -1,4 +1,4 @@
-param([Parameter(Mandatory = $true)][string]$Installer)
+param([Parameter(Mandatory = $true)][string]$Installer, [string]$Screenshots)
 $ErrorActionPreference = 'Stop'
 $resolved = (Resolve-Path -LiteralPath $Installer).Path
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('ghost-windows-alpha-' + [guid]::NewGuid())
@@ -16,7 +16,8 @@ try {
     $exe = Join-Path $destination 'GhostBot.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing installed GhostBot.exe' }
     if (-not (Test-Path -LiteralPath (Join-Path $destination 'resources/daemon/daemon.mjs') -PathType Leaf)) { throw 'Missing installed daemon' }
-    if (Test-Path -LiteralPath (Join-Path $destination 'resources/native-pty')) { throw 'Linux native PTY resources must not be in the Windows installer' }
+    if (-not (Test-Path -LiteralPath (Join-Path $destination 'resources/native-pty/supervisor.cjs') -PathType Leaf)) { throw 'Missing installed terminal' }
+    if (Test-Path -LiteralPath (Join-Path $destination 'resources/native-pty/launch')) { throw 'Linux terminal files must not be in the Windows installer' }
     # Main makes a unique, owned fixture profile within this temporary root. The
     # installed executable does not use the test user's appData during this smoke.
     $env:TEMP = $temp
@@ -28,6 +29,13 @@ try {
     $ownedChildren = Get-CimInstance Win32_Process -Filter "Name='GhostBot.exe'" | Where-Object { $_.ExecutablePath -eq $exe }
     if ($ownedChildren) { throw 'Installed Ghost Bot left an owned process alive' }
     Write-Output 'WINDOWS_INSTALL_AND_STARTUP_SMOKE_PASSED'
+    if ($Screenshots) {
+        $env:TEMP = $previousTemp
+        $env:TMP = $previousTmp
+        $env:GHOST_BOT_SMOKE_EXIT = $previousSmoke
+        node scripts/verify-windows-app.mjs $exe $Screenshots
+        if ($LASTEXITCODE -ne 0) { throw 'Installed Ghost Bot app check failed' }
+    }
 } finally {
     $env:TEMP = $previousTemp
     $env:TMP = $previousTmp

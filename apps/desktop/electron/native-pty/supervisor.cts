@@ -1,8 +1,9 @@
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LinuxPty } from './pty.cjs';
-import { encode, limits, uint, validRequest, type Frame, type Notice, type Request, type Scope } from './protocol.cjs';
+import type { LinuxPty } from './pty.cjs';
+import type { WindowsPty } from './pty-windows.cjs';
+import { encode, limits, shellArgs, uint, validRequest, type Frame, type Identity, type Notice, type Profile, type Request, type Scope } from './protocol.cjs';
 import { delay, identity, managerEnv, populated, scopeFor, stopScope, unitFor, userEnv } from './scopes.cjs';
 
 type Entry = (Frame extends infer F ? F extends Frame ? Omit<F, 'session' | 'lease'> : never : never);
@@ -11,7 +12,7 @@ type Lease = {
   frames: Map<number, number>; paused: boolean; progress: number;
 };
 type Session = {
-  id: string; pty: LinuxPty; gate: string; state: 'admitting' | 'ready' | 'live' | 'closing' | 'closed';
+  id: string; pty: LinuxPty | WindowsPty; gate: string; project: string; rootId: Identity; state: 'admitting' | 'ready' | 'live' | 'closing' | 'closed';
   scope?: Scope; lease?: Lease; blockedLease?: string; history: Entry[]; retained: number; seq: number;
   paused: boolean; detachedAt: number; cleanup?: Promise<string>; dropped: number; shown: number;
   inputRejected: number; peakRetained: number; peakOutstanding: number; readBytes: number;
@@ -19,11 +20,12 @@ type Session = {
   input: { bytes: Buffer; offset: number }[]; inputBytes: number; inputPeak: number; kernelBytes: number;
   inputTimer?: NodeJS.Timeout; inputStalls: number; inputCancelled: number; outputIncomplete: boolean;
 };
-const profiles = { bash: '/usr/bin/bash', fish: '/usr/bin/fish' } as const;
+const windows = process.platform === 'win32';
+const profiles: Partial<Record<Profile, string>> = { bash: '/usr/bin/bash', fish: '/usr/bin/fish' };
 const sessions = new Map<string, Session>();
 const usedLeases = new Set<string>();
 const work = process.env.GHOST_V23_PTY_ROOT;
-if (!work || !process.send || !process.getuid?.()) throw Error('supervisor requires parent and unprivileged user');
+if (!work || !process.send || !(windows || process.getuid?.())) throw Error('supervisor requires parent and unprivileged user');
 const root = work;
 const production = process.env.GHOST_WORKSPACE_PTY === '1';
 // Set only for the regular profile: shells then use the person's own home, startup files and desktop session.
@@ -205,6 +207,10 @@ function write(s: Session, text: string) {
 }
 
 async function waitAdmission(s: Session): Promise<Scope> {
+  if (windows) {
+    writeFileSync(join(s.gate, 'ready'), '', { flag: 'wx' });
+    return { unit: unitFor(s.id), group: 'windows', dev: '0', ino: '0' };
+  }
   for (let i = 0; i < 170; i++) {
     if (existsSync(join(s.gate, 'ready'))) {
       const scope = await scopeFor(unitFor(s.id));
@@ -219,7 +225,8 @@ async function waitAdmission(s: Session): Promise<Scope> {
 
 async function start(req: Extract<Request, { op: 'start' }>) {
   if (shuttingDown || sessions.has(req.session)) throw Error('session unavailable');
-  const shell = profiles[req.profile];
+  const shell = windows ? 'exePath' in req && req.exePath : profiles[req.profile];
+  if (!shell || (windows && !userHome)) throw Error('shell unavailable');
   if (production !== ('workspacePath' in req)) throw Error('terminal admission mode refused');
   if (req.program && !userHome) throw Error('program launch refused');
   const project = 'workspacePath' in req ? req.workspacePath : join(root, 'checkouts', req.checkout);
@@ -244,21 +251,27 @@ async function start(req: Extract<Request, { op: 'start' }>) {
     sessions.delete(old.id);
   }
   const unit = unitFor(req.session);
-  let pty: LinuxPty;
+  let pty: LinuxPty | WindowsPty;
   const launcher = join(__dirname, 'launch');
   try {
-    pty = new LinuxPty(launcher, [
+    // Each platform's module loads its own native library, so only one of them may be required.
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    if (windows) pty = new (require('./pty-windows.cjs') as typeof import('./pty-windows.cjs')).WindowsPty({
+      file: exe, args: shellArgs(req.profile, req.program), cwd: project, size: req.size, env: userEnv(),
+    });
+    else pty = new (require('./pty.cjs') as typeof import('./pty.cjs')).LinuxPty(launcher, [
       unit, gate, userHome ?? join(gate, 'home'), project, current.dev, current.ino,
       exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, req.exeId.sha256,
       userHome ? 'user' : 'reduced', req.program ?? '-',
     ], root, req.size, userHome ? userEnv() : managerEnv());
+    /* eslint-enable @typescript-eslint/no-require-imports */
   } catch {
     await rm(gate, { recursive: true });
     throw Error('native PTY launch failed');
   }
 
   const s: Session = {
-    id: req.session, pty, gate, state: 'admitting', history: [], retained: 0, seq: 0, paused: false,
+    id: req.session, pty, gate, project, rootId: current, state: 'admitting', history: [], retained: 0, seq: 0, paused: false,
     detachedAt: Date.now(), dropped: 0, shown: 0, inputRejected: 0, peakRetained: 0, peakOutstanding: 0, readBytes: 0,
     admittedBy: Promise.resolve(undefined as never), stopRequested: false,
     input: [], inputBytes: 0, inputPeak: 0, kernelBytes: 0, inputStalls: 0, inputCancelled: 0, outputIncomplete: false,
@@ -306,7 +319,7 @@ function close(s: Session, reason: string): Promise<string> {
   s.cleanup = (async () => {
     const scope = s.scope ?? await s.admittedBy.catch(() => undefined) ?? await scopeFor(unitFor(s.id));
     s.scope = scope;
-    const cleanup = scope ? await stopScope(scope) : 'uncertain';
+    const cleanup = 'stop' in s.pty ? await s.pty.stop() : scope ? await stopScope(scope) : 'uncertain';
     s.pty.sealInput();
     await rm(s.gate, { recursive: true, force: true }).catch(() => {});
     if (cleanup === 'confirmed') {
@@ -352,7 +365,13 @@ async function dispatch(req: Request): Promise<unknown> {
     case 'release': {
       if (s.state !== 'ready' || shuttingDown) throw Error('session unavailable');
       const release = lstatSync(join(s.gate, 'release'));
-      if (!release.isFile() || release.uid !== process.getuid?.() || release.nlink !== 1) throw Error('release not authorized');
+      if (!release.isFile() || (!windows && release.uid !== process.getuid?.()) || release.nlink !== 1) throw Error('release not authorized');
+      if ('begin' in s.pty) {
+        // On Linux the launcher repeats this check itself. Here nothing awaits between the check and the start.
+        const folder = lstatSync(s.project, { bigint: true });
+        if (!folder.isDirectory() || String(folder.dev) !== s.rootId.dev || String(folder.ino) !== s.rootId.ino) throw Error('project folder changed');
+        try { s.pty.begin(); } catch { void close(s, 'native PTY launch failed'); throw Error('native PTY launch failed'); }
+      }
       s.state = 'live';
       s.detachedAt = Date.now();
       return true;

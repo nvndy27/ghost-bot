@@ -10,9 +10,11 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { hostCliEnv } from '../host-cli.ts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
 const exec = promisify(execFile)
+const windows = process.platform === 'win32'
 const MAX_REPLY = 96 * 1024
 const MAX_CONTEXT = 32 * 1024
 const personalTier = /^g1-(plus|pro|ultra)(?:-[a-z0-9]+)*-tier$/
@@ -95,7 +97,9 @@ function matchesModel(requested: string, known: AntigravityStatus['models'][numb
   return requested === known.id || known.efforts.some(effort => requested === `${known.id}-${effort}`)
 }
 
-function isolatedEnv(root: string): NodeJS.ProcessEnv {
+function isolatedEnv(root: string, command: string): NodeJS.ProcessEnv {
+  // Windows keeps the sign-in in Credential Manager, which belongs to the account and not to this folder.
+  if (windows) return hostCliEnv(command, root)
   return {
     HOME: root, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
     XDG_CONFIG_HOME: join(root, 'xdg-config'), XDG_CACHE_HOME: join(root, 'cache'),
@@ -184,9 +188,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   }
 
   private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe'): Promise<AcpLease> {
-    if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install official Antigravity CLI in ~/.local/bin/agy on Linux.')
+    if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install the official Antigravity CLI (agy), then reconnect.')
     const { stdout } = await exec(this.command, ['--version'], {
-      timeout: 3000, maxBuffer: 1024, env: { PATH: '/usr/bin:/bin' }, signal,
+      timeout: 3000, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
     })
     if (!supportedAntigravityVersion(stdout)) throw new AntigravityGateError('Ghost Chat needs Antigravity CLI 1.5.23 or a later 1.x version. Update agy, then reconnect.')
     const root = await mkdtemp(join(tmpdir(), 'ghost-agy-chat-'))
@@ -219,7 +223,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       let sessionId = ''
       rpc = new JsonRpcStdioClient({
         command: proxy?.command ?? this.command, cwd,
-        env: workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root),
+        env: workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command),
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
         defaultTimeoutMs: 14_000, shutdownGraceMs: 1000,
         onServerRequest: ({ method }) => {

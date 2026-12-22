@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Select the existing Linux CI or the Windows offline preview packaging smoke'
+        description: 'Select the existing Linux CI or the Windows build and installed-app check'
         type: choice
-        options: [linux, windows-preview]
+        options: [linux, windows]
         default: linux
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline:
-    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows-preview'
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows'
     # Computer Use needs a nested Chromium user namespace inside the rootless worker.
     runs-on: ubuntu-22.04
     timeout-minutes: 35
@@ -87,8 +87,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: xvfb-run -a dbus-run-session -- timeout --kill-after=10s 10m pnpm -r --no-bail --workspace-concurrency=2 --if-present test
-  windows-preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows-preview'
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -101,26 +101,43 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --test tests/windows-preview-transport.test.ts
-      - name: Build unsigned per-user installer
-        run: pnpm package:windows
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Verify unsigned installer and real post-install startup
+      # Build and daemon tests do not depend on each other; run both, then report the slower or failing one.
+      - name: Build unsigned per-user installer, and test the daemon on Windows
         shell: pwsh
         run: |
-          $folder = 'apps/desktop/release/v02-windows-preview'
+          $tests = Start-Job -WorkingDirectory $PWD { node --test --test-timeout=120000 tests/windows-daemon.test.ts 2>&1; "exit=$LASTEXITCODE" }
+          pnpm package:windows
+          $build = $LASTEXITCODE
+          $out = Receive-Job $tests -Wait
+          $out
+          node --test tests/windows-limits.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
+          if ($build -ne 0 -or $LASTEXITCODE -ne 0 -or $out[-1] -ne 'exit=0') { throw 'Windows build or tests failed' }
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Install the official Claude Code (signed out)
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
+      - name: Verify the installer and the installed app
+        shell: pwsh
+        run: |
+          $folder = 'apps/desktop/release/v02-windows'
           $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
           if ($setups.Length -ne 1) { throw 'Expected exactly one Windows x64 installer' }
-          ./scripts/verify-windows-preview.ps1 -Installer $setups[0].FullName
+          ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots"
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setups[0].FullName).Hash.ToLowerInvariant()
           "$hash  $($setups[0].Name)" | Set-Content -Path "$folder/SHA256SUMS.txt" -Encoding ascii
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-screenshots
+          path: windows-screenshots
+          retention-days: 7
       - name: Keep tested installer as a workflow artifact (no release)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ghost-bot-windows-x64-offline-preview
+          name: ghost-bot-windows-x64
           path: |
-            apps/desktop/release/v02-windows-preview/*-x64-Setup.exe
-            apps/desktop/release/v02-windows-preview/SHA256SUMS.txt
+            apps/desktop/release/v02-windows/*-x64-Setup.exe
+            apps/desktop/release/v02-windows/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7

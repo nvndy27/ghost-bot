@@ -13,7 +13,12 @@ export async function identity(path: string): Promise<Identity> {
   return { dev: entry.dev.toString(), ino: entry.ino.toString() };
 }
 
+// A Windows program inherits its whole environment, so drop what is Ghost Bot's instead of listing what is not.
+const windowsEnv = (): NodeJS.ProcessEnv => Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^(?:GHOST_|ELECTRON_|NODE_OPTIONS$)/i.test(name)));
+
 export function managerEnv(): NodeJS.ProcessEnv {
+  if (process.platform === 'win32') return windowsEnv();
   const runtime = process.env.XDG_RUNTIME_DIR;
   return {
     PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
@@ -30,6 +35,7 @@ const desktopNames = ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_CURRENT_D
 /** The person's own desktop session, for shells they run themselves. Never includes Ghost Bot's settings or tokens. */
 export function userEnv(): NodeJS.ProcessEnv {
   const env = managerEnv();
+  if (process.platform === 'win32') return env;
   for (const name of desktopNames) if (process.env[name]) env[name] = process.env[name];
   return env;
 }
@@ -40,6 +46,8 @@ function systemctl(args: string[], timeout = 1800) {
 
 export async function scopeFor(unit: string): Promise<Scope | undefined> {
   if (!/^ghost-v23-[0-9a-f]{32}\.scope$/.test(unit)) throw Error('invalid unit');
+  // Windows shells belong to the supervisor, and their pseudoconsoles close when it ends.
+  if (process.platform === 'win32') return;
   try {
     const { stdout } = await systemctl(['show', '-p', 'ControlGroup', '--value', unit]);
     const group = stdout.trim();

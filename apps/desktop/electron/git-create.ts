@@ -2,14 +2,15 @@ import { execFile } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { locateWindowsGit } from '@ghost-bot/shared-types/windows-tools'
 
 const run = promisify(execFile)
 
 /** Git for the two things the app creates. Repository hooks never run, and inherited GIT_* settings are dropped. */
 async function git(cwd: string, ...args: string[]) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
-  const { stdout } = await run('git', ['-C', cwd, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
-    { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: 60_000, maxBuffer: 1024 * 1024 })
+  const { stdout } = await run((process.platform === 'win32' && locateWindowsGit()?.git) || 'git', ['-C', cwd, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+    { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true })
   return stdout
 }
 

@@ -5,7 +5,8 @@ import {
   APPROVED_ANTHROPIC_ORIGIN,
   AnthropicClaudeApiAdapter,
 } from '@ghost-bot/runtime-adapters/claude'
-import { CodexAppServerAdapter } from '@ghost-bot/runtime-adapters/codex'
+import { CodexAppServerAdapter, codexCommand } from '@ghost-bot/runtime-adapters/codex'
+import { windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import type { CodexAccountSummary } from '@ghost-bot/runtime-adapters/codex'
 import {
   APPROVED_GEMINI_ORIGIN,
@@ -81,11 +82,12 @@ export interface RuntimeRegistryOptions {
   cacheTtlMs?: number
 }
 
-export async function detectCodexVersion(command = 'codex'): Promise<string | null> {
+export async function detectCodexVersion(command = codexCommand()): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync(command, ['--version'], {
       timeout: 3000,
-      env: { PATH: process.env.PATH },
+      windowsHide: true,
+      env: { ...(process.platform === 'win32' ? windowsHostEnv() : {}), PATH: process.env.PATH },
     })
     const match = /(\d+\.\d+\.\d+)/.exec(stdout)
     return match ? match[1] : stdout.trim() || null
@@ -960,7 +962,7 @@ export class RuntimeRegistry {
       const detected =
         this.options.codexVersionOverride !== undefined
           ? this.options.codexVersionOverride
-          : await detectCodexVersion(this.options.codexCommand ?? 'codex')
+          : await detectCodexVersion(this.options.codexCommand)
       if (this.codexVersion !== undefined && detected !== this.codexVersion) {
         // Runtime version changed: invalidate old client and cached permission evidence.
         this.generation += 1

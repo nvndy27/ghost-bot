@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
 // mode. Tools are on only inside a project folder, and only the file tools of the chosen mode. Ghost Bot never reads, stores or forwards the Claude.ai login.
@@ -43,7 +44,7 @@ export function inspectClaudeAuth(stdout: string): ClaudePlanStatus {
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
 export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
-  return { HOME: home, PATH: `${dirname(command)}:/usr/local/bin:/usr/bin:/bin`, LANG: 'C.UTF-8', TERM: 'dumb', DISABLE_AUTOUPDATER: '1' }
+  return { ...hostCliEnv(command, home), DISABLE_AUTOUPDATER: '1' }
 }
 
 const FILE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write']
@@ -104,7 +105,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   private async check(): Promise<ClaudePlanStatus> {
     if (!this.command || !this.home) return (this.status = signedOut('Install Claude Code in ~/.local/bin/claude.'))
     try {
-      const { stdout } = await exec(this.command, ['auth', 'status', '--json'], { timeout: 15_000, maxBuffer: 64 * 1024, env: claudeEnv(this.command, this.home) })
+      const { stdout } = await exec(this.command, ['auth', 'status', '--json'], { timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true, env: claudeEnv(this.command, this.home) })
       this.status = inspectClaudeAuth(stdout)
     } catch (error) {
       const out = object(error).stdout
@@ -172,8 +173,9 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const permission = project ? state.config.permission : undefined
     const allowed = permission ? MODES[permission]!.tools : []
     const child = spawn(this.command, claudePrintArgs(state.config.modelId, state.config.effort ?? 'medium', permission), {
-      cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], signal: abort.signal, killSignal: 'SIGTERM',
+      cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
+    stopOnAbort(child, abort.signal)
     const asks = Boolean(permission && MODES[permission]!.ask)
     const timer = setTimeout(() => abort.abort(), permission && permission !== 'read-only' ? 30 * 60_000 : 300_000)
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')
@@ -282,7 +284,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       }
     } finally {
       clearTimeout(timer)
-      if (child.exitCode === null) child.kill('SIGTERM')
+      stopCli(child)
       this.active.delete(request.runId)
       if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {})
     }

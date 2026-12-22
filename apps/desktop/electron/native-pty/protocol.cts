@@ -5,7 +5,7 @@ export const limits = {
 } as const;
 
 export type Geometry = { cols: number; rows: number };
-export type Profile = 'bash' | 'fish';
+export type Profile = 'bash' | 'fish' | 'powershell' | 'cmd';
 export type LaunchIdentity = Identity & { birth: string; mount: string };
 export type Scope = { unit: string; group: string; dev: string; ino: string };
 
@@ -22,7 +22,7 @@ export type FrameHeader = { session: string; lease: string; seq: number } & (
 
 export type Command =
   | ({ op: 'start'; session: string; profile: Profile; rootId: LaunchIdentity; exeId: Identity & { sha256: string }; size: Geometry; program?: string } &
-      ({ checkout: string } | { workspacePath: string }))
+      ({ checkout: string } | { workspacePath: string; exePath?: string }))
   | { op: 'attach'; session: string; lease: string }
   | { op: 'release' | 'terminate' | 'stats'; session: string }
   | { op: 'detach' | 'interrupt'; session: string; lease: string }
@@ -45,7 +45,9 @@ export const paths = { index: 'index.html', control: 'terminal:request', frame: 
 export const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 export const uint = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 export const decimal = (v: unknown): v is string => typeof v === 'string' && /^[0-9]{1,22}$/.test(v);
-export const profile = (v: unknown): v is Profile => v === 'bash' || v === 'fish';
+export const profile = (v: unknown): v is Profile => v === 'bash' || (process.platform === 'win32' ? v === 'powershell' || v === 'cmd' : v === 'fish');
+const absolute = (v: unknown): v is string => typeof v === 'string' && v.length <= 4095 && !/\p{Cc}/u.test(v) &&
+  (process.platform === 'win32' ? /^[A-Z]:\\/i.test(v) : v.startsWith('/'));
 export const checkout = (v: unknown): v is string => v === 'checkout-a' || v === 'checkout-b';
 
 export function record(v: unknown): v is Record<string, unknown> {
@@ -69,11 +71,10 @@ export function validRequest(v: unknown): v is Request {
   base.push('session');
   if (v.op === 'start') {
     const location = Object.hasOwn(v, 'checkout') ? ['checkout', checkout(v.checkout)] as const
-      : ['workspacePath', typeof v.workspacePath === 'string' && v.workspacePath.startsWith('/') &&
-        v.workspacePath.length <= 4095 && !/\p{Cc}/u.test(v.workspacePath)] as const;
-    const program = Object.hasOwn(v, 'program') ? ['program'] : [];
-    return location[1] && keys(v, [...base, 'profile', location[0], 'rootId', 'exeId', 'size', ...program]) &&
-      (!program.length || (typeof v.program === 'string' && v.program.startsWith('/') && v.program.length <= 4095 && !/\p{Cc}/u.test(v.program))) &&
+      : ['workspacePath', absolute(v.workspacePath)] as const;
+    const optional = ['program', 'exePath'].filter(name => Object.hasOwn(v, name));
+    return location[1] && keys(v, [...base, 'profile', location[0], 'rootId', 'exeId', 'size', ...optional]) &&
+      optional.every(name => absolute(v[name])) &&
       profile(v.profile) && geometry(v.size) &&
       record(v.rootId) && keys(v.rootId, ['dev', 'ino', 'birth', 'mount']) && decimal(v.rootId.dev) && decimal(v.rootId.ino) &&
       decimal(v.rootId.birth) && decimal(v.rootId.mount) &&
@@ -135,4 +136,11 @@ export function decoder(onFrame: (frame: Frame) => void): (input: Buffer) => voi
       pending = pending.subarray(end);
     }
   };
+}
+
+/** Arguments that open a login shell, or run one program and then leave an ordinary shell in the same pane. */
+export function shellArgs(profile: Profile, program?: string): string[] {
+  if (profile === 'cmd') return program ? ['/K', program] : [];
+  if (profile === 'bash') return ['-l', '-i', ...(program ? ['-c', '"$0"; exec bash -l -i', program.replaceAll('\\', '/')] : [])];
+  return ['-NoLogo', ...(program ? ['-NoExit', '-Command', `& '${program.replaceAll("'", "''")}'`] : [])];
 }

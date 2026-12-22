@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { AgentCli, ProjectTarget } from '@ghost-bot/shared-types/project-registry'
 
 export const SessionId = z.string().regex(/^[a-f0-9]{32}$/)
-export const ShellProfile = z.enum(['bash', 'fish'])
-export const ShellPreference = z.enum(['system', 'bash', 'fish'])
+export const ShellProfile = z.enum(['bash', 'fish', 'powershell', 'cmd'])
+export const ShellPreference = z.enum(['system', 'bash', 'fish', 'powershell', 'cmd'])
 export type ShellPreference = z.infer<typeof ShellPreference>
 export const Geometry = z.strictObject({ cols: z.number().int().min(2).max(300), rows: z.number().int().min(2).max(120) })
 export const LeaseKey = z.strictObject({ session: SessionId, lease: SessionId })
@@ -16,7 +16,9 @@ export const FixtureAdmission = z.strictObject({
   exeId: z.strictObject({ dev: decimal, ino: decimal, sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
 })
 export const WorkspaceTerminalAdmission = FixtureAdmission.omit({ checkout: true }).extend({
-  workspacePath: z.string().max(4095).startsWith('/').refine(path => !/\p{Cc}/u.test(path)),
+  workspacePath: z.string().max(4095).regex(/^(?:\/|[A-Z]:\\)/).refine(path => !/\p{Cc}/u.test(path)),
+  /** Windows only: the shell is not at a fixed path there. */
+  exePath: z.string().max(4095).regex(/^[A-Z]:\\.+\.exe$/i).optional(),
 })
 /** Start an installed agent CLI in the new terminal, optionally shown in one bot's chat. */
 export const TerminalLaunch = z.strictObject({ agent: AgentCli, chat: z.string().min(1).max(128).optional() })

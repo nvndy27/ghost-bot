@@ -44,9 +44,9 @@ export function configureV02Profile(windowsSmokeRoot?: string) {
     mkdirSync(appData, { recursive: true, mode: 0o700 })
     const canonical = realpathSync(appData)
     if (process.platform === 'win32' && !/^[a-z]:\\/i.test(canonical)) {
-      throw new Error('Windows offline preview requires a local per-user application profile')
+      throw new Error('Ghost Bot requires a local per-user application profile')
     }
-    return privateDirectory(fixture ? join(fixture, 'v02-profile') : join(canonical, process.platform === 'win32' ? 'ghost-bot-v02-win-preview' : 'ghost-bot-v02-dev'))
+    return privateDirectory(fixture ? join(fixture, 'v02-profile') : join(canonical, 'ghost-bot-v02-dev'))
   })()
   const electron = privateDirectory(join(root, 'electron'))
   const logs = privateDirectory(join(root, 'logs'))

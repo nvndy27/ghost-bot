@@ -200,8 +200,8 @@ export class TerminalFixtureController {
       entry.admitted = true
       const scope = scopeResult.parse(await supervisor.call({ op: 'start', session: id, size, profile, ...admission,
         ...(program ? { program } : {}) }))
-      if (scope.unit !== unitFor(id) || !scope.group.startsWith('/user.slice/') ||
-          scope.group.includes('..') || !scope.group.endsWith('/' + scope.unit)) throw new Error('Scope identity unavailable')
+      if (scope.unit !== unitFor(id) || (process.platform === 'win32' ? scope.group !== 'windows' : !scope.group.startsWith('/user.slice/') ||
+          scope.group.includes('..') || !scope.group.endsWith('/' + scope.unit))) throw new Error('Scope identity unavailable')
       entry.scope = scope
       guard()
       await this.post('/terminal-fixture/release', z.null(), { session: id })

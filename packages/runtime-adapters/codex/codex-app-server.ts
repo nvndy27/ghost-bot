@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeCodexModel } from '../../shared-types/discovery.ts'
 import { canEnablePermission } from '../../shared-types/permissions.ts'
+import { locateWindowsCli, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import type { RuntimePermissionEvidence } from '../../shared-types/permissions.ts'
 import type {
   AgentEvent,
@@ -74,6 +75,9 @@ interface PendingApproval {
   timer: NodeJS.Timeout
   resolve: (decision: 'accept' | 'decline') => void
 }
+
+/** Windows can only start the native program, not npm's `codex.cmd` wrapper. */
+export const codexCommand = () => (process.platform === 'win32' && locateWindowsCli('codex', homedir())) || 'codex'
 
 function defaultProfileDir(): string {
   const explicit = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
@@ -233,6 +237,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
       await chmod(this.profileDir, 0o700)
       // Build isolated environment: never inherit user ~/.codex or paid API keys.
       const env: NodeJS.ProcessEnv = {
+        ...(process.platform === 'win32' ? { ...windowsHostEnv(), USERPROFILE: this.profileDir } : {}),
         PATH: process.env.PATH,
         HOME: this.profileDir,
         CODEX_HOME: this.profileDir,
@@ -248,7 +253,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
       }
 
       const client = new JsonRpcStdioClient({
-        command: this.options.command ?? 'codex',
+        command: this.options.command ?? codexCommand(),
         args: this.options.args ?? ['app-server', '--listen', 'stdio://'],
         cwd: this.profileDir,
         env,

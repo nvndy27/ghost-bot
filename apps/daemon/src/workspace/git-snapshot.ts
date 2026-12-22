@@ -1,15 +1,14 @@
-import { constants } from 'node:fs'
-import { mkdir, open, opendir, writeFile, type FileHandle } from 'node:fs/promises'
+import { mkdir, opendir, writeFile, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DaemonError } from '../errors.ts'
-import { isSensitiveSegment, walkContainedDirectoryFd } from './containment.ts'
+import { isSensitiveSegment, unsafeWindowsSegment, walkContainedDirectoryFd } from './containment.ts'
 import type { AuthorizedWorkspace } from './files-service.ts'
-import { fdPath, mountId, O_PATH } from '../projects/directory.ts'
+import { C as constants, fdPath, mountId, O_PATH, open, windows } from '../projects/directory.ts'
 
 const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
 const GENERATED_DIRECTORIES = new Set(['node_modules', 'release', 'dist', 'dist-daemon', 'dist-electron', 'dist-native', '.v2.1'])
 const TOP_LEVEL_GIT = new Set(['HEAD', 'index', 'packed-refs', 'shallow', 'refs', 'objects'])
-const childPath = (fd: FileHandle, name: string) => `/proc/self/fd/${fd.fd}/${name}`
+const childPath = (fd: FileHandle, name: string) => `${fdPath(fd)}/${name}`
 const unavailable = (message: string) => new DaemonError('GIT_UNAVAILABLE', message, { statusCode: 422 })
 const overBudget = (message: string) => new DaemonError('GIT_INSPECTION_BUDGET', message, { statusCode: 422 })
 
@@ -49,7 +48,7 @@ export async function snapshotPinnedGit(
 
   async function copy(directory: FileHandle, parts: string[], metadata: boolean, overlay = false): Promise<void> {
     if (parts.length > 14) throw overBudget('Repository exceeds the inspection depth limit.')
-    const dir = await opendir(`/proc/self/fd/${directory.fd}`)
+    const dir = await opendir(fdPath(directory))
     for await (const entry of dir) {
       signal.throwIfAborted()
       if (--entriesRemaining < 0) throw overBudget('Repository exceeds the inspection entry limit.')
@@ -76,7 +75,7 @@ export async function snapshotPinnedGit(
           throw unavailable('Partial clone repositories are unavailable.')
         }
         if (path === '.git/refs/replace') continue
-      } else if (isSensitiveSegment(name) || (options?.writePreview && entry.isDirectory() && GENERATED_DIRECTORIES.has(name))) {
+      } else if (isSensitiveSegment(name) || (windows && unsafeWindowsSegment(name)) || (options?.writePreview && entry.isDirectory() && GENERATED_DIRECTORIES.has(name))) {
         omitted.add(path)
         continue
       }
@@ -138,6 +137,7 @@ export async function snapshotPinnedGit(
   if (common !== admin) await copy(admin, ['.git'], true, true)
   if (!options?.metadataOnly) await copy(root, [], false)
   // This file is constructed by the daemon. Repository config and includes are never consumed.
-  await writeFile(join(target, '.git', 'config'), '[core]\nrepositoryformatversion = 0\nbare = false\nfilemode = true\n', { flag: 'wx', mode: 0o600 })
+  await writeFile(join(target, '.git', 'config'), '[core]\nrepositoryformatversion = 0\nbare = false\n' +
+    (windows ? 'filemode = false\nsymlinks = false\nignorecase = true\n' : 'filemode = true\n'), { flag: 'wx', mode: 0o600 })
   return omitted
 }
