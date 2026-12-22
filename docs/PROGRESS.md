@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.39: command modes are saved
+
+The composer now sends Auto and Skip permissions to Main.
+
 ## 0.2.38: chat drives the terminal
 
 Prompt card, wait and report back, y/N and password left to the user, terminals in Details.
