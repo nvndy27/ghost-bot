@@ -657,10 +657,15 @@ function registerIpcHandlers(): void {
       }
       return dialog.showOpenDialog(window, {
         ...(defaultPath ? { defaultPath } : {}),
-        title: defaultPath && purpose !== 'add' ? 'Re-select the registered project folder' : 'Register a Project Directory',
-        properties: ['openDirectory'],
+        title: purpose === 'create' ? 'Where should the new project folder go?' : defaultPath && purpose !== 'add' ? 'Re-select the registered project folder' : 'Register a Project Directory',
+        properties: ['openDirectory', 'createDirectory'],
       })
     },
+    confirmWorktree: (window, folder, branch) => allowed()?.commit ? preApproved(1) : dialog.showMessageBox(window, {
+      type: 'question', title: 'Create worktree?', message: `Create a worktree for ${branch}?`,
+      detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
+      buttons: ['Cancel', 'Create worktree'], defaultId: 1, cancelId: 0, noLink: true,
+    }),
     removal: {
       confirm: (window, path) => dialog.showMessageBox(window, {
         type: 'warning',

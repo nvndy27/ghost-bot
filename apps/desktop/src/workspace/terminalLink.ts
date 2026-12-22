@@ -70,3 +70,35 @@ export async function runInNewTerminal(id: string, command: string): Promise<boo
   }
   return false
 }
+
+/** Which panes are working: output that keeps coming for a while, not the echo of typing or a single redraw. */
+type Activity = { since: number; last: number; typed: number; timer?: ReturnType<typeof setTimeout> }
+const activity = new Map<string, Activity>()
+const watchers = new Set<() => void>()
+let busy: ReadonlySet<string> = new Set()
+const setBusy = (id: string, on: boolean) => {
+  if (busy.has(id) === on) return
+  const next = new Set(busy)
+  if (on) next.add(id); else next.delete(id)
+  busy = next
+  for (const watcher of watchers) watcher()
+}
+export function noteInput(id: string, now = Date.now()): void {
+  const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
+  activity.set(id, { ...state, typed: now })
+}
+export function noteOutput(id: string, now = Date.now()): void {
+  const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
+  activity.set(id, state)
+  if (now - state.typed < 300) return
+  if (now - state.last > 1500) state.since = now
+  state.last = now
+  if (now - state.since >= 700) setBusy(id, true)
+  clearTimeout(state.timer)
+  state.timer = setTimeout(() => setBusy(id, false), 2000)
+}
+export const busyTerminals = () => busy
+export function watchBusy(watcher: () => void): () => void {
+  watchers.add(watcher)
+  return () => { watchers.delete(watcher) }
+}

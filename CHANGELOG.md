@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.25
+
+- Orca-style sidebar: worktrees as cards under their project with one row of terminal chips (spinner while working, tick when idle), and a New dialog that creates a worktree, opens a folder or starts a new project.
+
 ## 0.2.24
 
 - Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and the external terminal is removed, so every terminal runs inside the app. The top bar is icons only, and a project opens with your system shell if you allowed terminals.

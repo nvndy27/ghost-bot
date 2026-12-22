@@ -11,6 +11,9 @@ export async function registerTerminalProject(app: ElectronApplication, page: Pa
   const terminal = page.getByRole('button', { name: 'Ghost Terminal', exact: true })
   if (await terminal.getAttribute('aria-pressed') !== 'true') await terminal.click()
   await page.getByRole('button', { name: 'Register project', exact: true }).first().click()
+  // The + button opens the New dialog; adding an existing folder is one of its tabs.
+  await page.getByRole('button', { name: 'Open folder', exact: true }).click()
+  await page.getByRole('button', { name: 'Choose folder…', exact: true }).click()
   await page.getByRole('heading', { name: basename(folder), exact: true }).waitFor()
 }
 

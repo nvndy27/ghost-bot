@@ -629,3 +629,30 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-actions .wt-shell-picker { width: 22px; min-width: 0; padding: 0; margin-left: -4px; color: transparent; }
 .wt-project-actions .wt-shell-picker option { color: var(--gb-text); }
 .wt-project-actions .wt-agent-mark { width: 15px; height: 15px; }
+
+/* Worktree cards under a project: name, folder, then what is running there. */
+.wt-card { margin: 0 0 6px 10px; border: 1px solid var(--gb-border); border-radius: 8px; }
+.wt-card[data-current] { border-color: var(--gb-accent); background: var(--gb-surface); }
+.wt-card > .wt-worktree { min-height: 40px; padding: 4px 8px; background: none; }
+.wt-badge { margin-left: 6px; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--gb-muted); }
+.wt-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
+.wt-chip { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--gb-border); border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.wt-chip[aria-current] { background: var(--gb-surface-active); }
+.wt-chip .wt-agent-mark, .wt-chip svg { width: 14px; height: 14px; }
+.wt-chip .wt-dot { margin: 0; width: 6px; height: 6px; }
+.wt-new-dialog { width: min(420px, 90vw); }
+.wt-new-dialog header, .wt-new-tabs { display: flex; align-items: center; gap: 4px; }
+.wt-new-dialog header h2 { flex: 1; margin: 0; }
+.wt-new-tabs { margin: 10px 0; }
+.wt-new-tabs button { padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); cursor: pointer; }
+.wt-new-tabs button[aria-pressed="true"] { background: var(--gb-surface-active); color: var(--gb-text); }
+.wt-new-dialog label { display: grid; gap: 4px; margin-bottom: 10px; }
+.wt-new-dialog :is(input, select) { padding: 7px 9px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-panel); color: var(--gb-text); font: inherit; }
+.wt-new-dialog .wt-new-submit { display: block; margin-left: auto; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--gb-accent); color: var(--gb-on-accent); cursor: pointer; }
+.wt-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wt-chip { flex: none; }
+.wt-spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--gb-warning); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: wt-spin .8s linear infinite; }
+.wt-chip .wt-spin { margin: 0; }
+.wt-chip svg.wt-done { width: 12px; height: 12px; color: var(--gb-success); }
+@keyframes wt-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wt-spin { animation: none; } }
