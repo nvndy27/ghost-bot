@@ -1330,13 +1330,8 @@ export function App({
       if (typeof patch.effort === 'string' && patch.effort.trim()) {
         ipcPatch.effort = patch.effort.trim()
       }
-      if (
-        patch.permission === 'read-only' ||
-        patch.permission === 'ask-approval' ||
-        patch.permission === 'workspace'
-      ) {
-        ipcPatch.permission = patch.permission
-      }
+      // Every mode is sent: Main asks before a command mode, and a refusal puts the old one back below.
+      if (patch.permission !== undefined) ipcPatch.permission = patch.permission
       if (Object.keys(ipcPatch).length > 0) {
         const updatePromise = bridge.updateBot({ id: targetId, patch: ipcPatch })
           .then((updated) => {
