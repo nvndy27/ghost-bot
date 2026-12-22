@@ -320,21 +320,6 @@ hr.gb-divider {
   container-name: gb-center;
 }
 
-.gb-sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 0 2px;
-}
-
-.gb-sidebar-head h1 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
 .gb-search-wrap {
   position: relative;
   display: flex;
@@ -907,96 +892,6 @@ textarea.gb-input {
   margin: 0 1px;
 }
 
-.gb-composer-select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--gb-border) 70%, transparent);
-  background: color-mix(in srgb, var(--gb-canvas) 38%, transparent);
-  color: var(--gb-muted);
-  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
-}
-
-.gb-composer-select-wrap:hover {
-  border-color: var(--gb-border);
-  background: var(--gb-surface-hover);
-  color: var(--gb-text);
-}
-
-.gb-composer-select-wrap select {
-  appearance: none;
-  -webkit-appearance: none;
-  field-sizing: content;
-  background: transparent;
-  border: 0;
-  font-size: 12px;
-  font-weight: 500;
-  color: inherit;
-  padding: 0 16px 0 1px;
-  cursor: pointer;
-  outline: none;
-}
-
-.gb-composer-select-wrap select:hover {
-  background: transparent;
-  color: var(--gb-text);
-}
-
-.gb-composer-select-wrap .gb-select-chevron {
-  position: absolute;
-  right: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: inherit;
-}
-
-.gb-composer-runtime-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--gb-border) 82%, transparent);
-  background: color-mix(in srgb, var(--gb-canvas) 45%, transparent);
-  color: var(--gb-text);
-  font-size: 12.5px;
-  min-width: 0;
-  max-width: 100%;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-
-.gb-composer-runtime-pill:hover {
-  border-color: var(--gb-border);
-  background: color-mix(in srgb, var(--gb-surface-hover) 55%, transparent);
-}
-
-.gb-composer-runtime-pill select {
-  appearance: none;
-  -webkit-appearance: none;
-  field-sizing: content;
-  border: 0;
-  background: transparent;
-  padding: 0 14px 0 1px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--gb-text);
-  cursor: pointer;
-  max-width: 155px;
-  outline: none;
-}
-
-.gb-composer-runtime-sep {
-  color: var(--gb-muted);
-  opacity: 0.55;
-  user-select: none;
-}
-
 .gb-composer-provider-name {
   font-size: 12.5px;
   font-weight: 500;
@@ -1351,23 +1246,6 @@ select option {
   background: color-mix(in srgb, var(--gb-warning) 13%, transparent);
 }
 
-.gb-composer-status-btn {
-  padding: 2px 7px;
-  height: 24px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
-  background: transparent;
-  color: var(--gb-muted);
-  font-size: 11.5px;
-  line-height: 1;
-}
-
-.gb-composer-status-btn:hover:not(:disabled) {
-  color: var(--gb-text);
-  background: var(--gb-surface-hover);
-  border-color: var(--gb-border);
-}
-
 .gb-send-btn {
   width: 32px;
   height: 32px;
@@ -1659,33 +1537,6 @@ select option {
   overflow: hidden;
 }
 
-.gb-settings-hero-card {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--gb-border);
-  background: color-mix(in srgb, var(--gb-surface) 56%, transparent);
-}
-
-.gb-settings-hero-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.gb-settings-hero-title {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.gb-settings-hero-meta {
-  font-size: 12px;
-  color: var(--gb-muted);
-  margin-top: 2px;
-}
-
 .gb-code-hint {
   font-size: 11.5px;
   padding: 7px 10px;
@@ -1797,14 +1648,6 @@ select option {
   font-size: 12px;
 }
 
-.gb-provider-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  font-size: 11.5px;
-  color: var(--gb-muted);
-}
-
 .gb-provider-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1837,21 +1680,6 @@ select option {
 
 .gb-status-muted {
   color: var(--gb-muted);
-}
-
-.gb-usage-window-row {
-  padding: 12px 14px;
-}
-
-.gb-usage-window-row + .gb-usage-window-row {
-  border-top: 1px solid color-mix(in srgb, var(--gb-border) 70%, transparent);
-}
-
-.gb-usage-window-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
 }
 
 .gb-setting-row {
@@ -2016,8 +1844,7 @@ select option {
 .gb-avatar:hover,
 .gb-bot-item:hover .gb-avatar,
 .gb-chat-header-bot:hover .gb-avatar,
-.gb-team-item:hover .gb-avatar,
-.gb-team-member-chip:hover .gb-avatar {
+.gb-team-item:hover .gb-avatar {
   transform: translateY(-2.5px) scale(1.1);
   filter: drop-shadow(0 4px 10px rgba(65, 141, 121, 0.28));
 }
@@ -2048,8 +1875,7 @@ select option {
 .gb-avatar--animated:hover .gb-avatar-body,
 .gb-bot-item:hover .gb-avatar--animated .gb-avatar-body,
 .gb-chat-header-bot:hover .gb-avatar--animated .gb-avatar-body,
-.gb-team-item:hover .gb-avatar--animated .gb-avatar-body,
-.gb-team-member-chip:hover .gb-avatar--animated .gb-avatar-body {
+.gb-team-item:hover .gb-avatar--animated .gb-avatar-body {
   animation: gb-hover-wiggle 0.85s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
 }
 
@@ -2272,15 +2098,6 @@ select option {
   margin: 3px 4px;
 }
 
-.gb-kv {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 12.5px;
-}
-
 .gb-row-action-btn {
   width: 22px;
   height: 22px;
@@ -2400,24 +2217,9 @@ select option {
   gap: 2px;
 }
 
-.gb-conv-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
 .gb-conv-title {
   font-size: 12.5px;
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gb-conv-preview {
-  font-size: 11.5px;
-  color: var(--gb-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2525,38 +2327,6 @@ select option {
 }
 
 /* V0.2 Ghost Chat clean monochrome UI refinement */
-.gb-conv-filters {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
-  background: color-mix(in srgb, var(--gb-surface) 70%, transparent);
-  margin-bottom: 10px;
-}
-
-.gb-conv-filter-tab {
-  padding: 4px 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--gb-muted);
-  border-radius: 6px;
-  border: 0;
-  background: transparent;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.gb-conv-filter-tab:hover:not(:disabled) {
-  color: var(--gb-text);
-  background: color-mix(in srgb, var(--gb-surface-hover) 70%, transparent);
-}
-
-.gb-conv-filter-tab.active {
-  color: var(--gb-text);
-  background: var(--gb-surface-elevated);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-}
 
 .gb-section-head-row {
   display: flex;
@@ -2845,21 +2615,6 @@ select option {
   background: var(--gb-surface-hover);
 }
 
-.gb-compact-select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.gb-compact-select-wrap .gb-select-chevron {
-  position: absolute;
-  right: 1px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--gb-muted);
-}
-
 .gb-composer--floating {
   max-width: 760px;
   border-radius: 20px;
@@ -2997,24 +2752,6 @@ select option {
   flex-direction: column;
 }
 
-.gb-preview-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 24px 14px;
-  border: 1px dashed var(--gb-border);
-  border-radius: 10px;
-  color: var(--gb-muted);
-}
-
-.gb-preview-empty p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 .gb-artifact-pills {
   display: flex;
   flex-wrap: wrap;
@@ -3068,24 +2805,10 @@ select option {
   gap: 8px;
 }
 
-.gb-inspector-card {
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--gb-border) 72%, transparent);
-  background: color-mix(in srgb, var(--gb-surface) 52%, transparent);
-}
-
 .gb-context-card {
   padding: 9px 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gb-border) 72%, transparent);
-  background: var(--gb-surface);
-}
-
-.gb-task-card {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--gb-border);
   background: var(--gb-surface);
 }
 
@@ -3524,10 +3247,6 @@ select option {
     gap: 14px;
   }
 
-  .gb-msg-user {
-    max-width: 86%;
-  }
-
   .gb-composer-wrap {
     padding: 0 14px 12px;
   }
@@ -3664,16 +3383,10 @@ select option {
 }
 
 /* Context describes this conversation; provider accounts and routines stay in Settings. */
-.gb-conversation-context h2 { margin: 0; font-size: 14px; }
-.gb-conversation-context p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; }
-.gb-conversation-context .gb-inspector-card { display: flex; flex-direction: column; gap: 7px; }
-.gb-conversation-context .gb-section-label { margin: 0; }
 .gb-context-details { margin: 0; display: grid; gap: 6px; font-size: 12px; }
 .gb-context-details > div { display: grid; grid-template-columns: minmax(70px, auto) minmax(0, 1fr); gap: 8px; }
 .gb-context-details dt { color: var(--gb-muted); }
 .gb-context-details dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
-.gb-context-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.gb-context-actions .gb-btn-outline { padding: 4px 8px; font-size: 11.5px; }
 .gb-context-references { margin: 0; padding-inline-start: 17px; font-size: 12px; overflow-wrap: anywhere; }
 
 /* Workspace state (empty, loading, error, denied) */
@@ -3789,8 +3502,6 @@ select.gb-select:not([multiple]) {
 }
 
 /* Keyboard focus for controls whose base rule removes the outline. */
-.gb-composer-select-wrap select:focus-visible,
-.gb-composer-runtime-pill select:focus-visible,
 .gb-composer-menu-search input:focus-visible {
   outline: 2px solid var(--gb-accent);
   outline-offset: 2px;
@@ -3864,7 +3575,6 @@ select.gb-select:not([multiple]) {
 .gb-bot-line .gb-bot-name { min-width: 0; }
 .gb-bot-time { flex: none; color: var(--gb-muted); font-size: var(--gb-text-2xs); font-variant-numeric: tabular-nums; }
 .gb-section-toggle { text-transform: none; letter-spacing: 0; font-size: var(--gb-text-xs); }
-.gb-conversation-context .gb-inspector-card { border: 0; border-bottom: 1px solid var(--gb-border); border-radius: 0; background: none; padding-inline: 2px; }
 
 /* Redesign wave 4: diff line numbers, supplied as attributes so copying leaves them out. */
 .gb-diff-line[data-old]::before { content: attr(data-old); }

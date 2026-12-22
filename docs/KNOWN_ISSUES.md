@@ -39,7 +39,7 @@ Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked li
 
 - Routing catalogs expose the offline mock catalog or the active verified Codex subscription catalog. Other provider/account catalogs remain unavailable for team routing. Live Teams remains gated. The Codex catalog path has no live acceptance evidence.
 
-- Original project code and documentation are offered under MIT OR Apache-2.0, subject to copyright holders' authority. This does not license third-party dependencies, screenshots, or trademarks. The tracked files under `design/references/` require separate rights review and must not be redistributed without permission. Review dependency notices and packaged attributions, contributor rights, and Git history for secrets before public binary distribution. No full provenance or security audit was performed by the licensing change.
+- Original project code and documentation are offered under MIT OR Apache-2.0, subject to copyright holders' authority. This does not license third-party dependencies, screenshots, or trademarks. The reference screenshots formerly tracked under `design/references/` remain in the Git history; their rights are unresolved and they must not be redistributed without permission. Review dependency notices and packaged attributions, contributor rights, and Git history for secrets before public binary distribution. No full provenance or security audit was performed by the licensing change.
 
 ## Personal & Friends Alpha release risks (2026-11-27)
 
@@ -84,8 +84,6 @@ Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked li
 - Anthropic Claude API (`AnthropicClaudeApiAdapter`) is implemented and offline-verified, but live API-billed execution and `/v1/models` discovery remain gated by default until explicit user opt-in and API key configuration in OS Secret Service. Claude.ai subscription token extraction/proxying remains prohibited.
 - OpenClaw Gateway probe verified `ws://127.0.0.1:18789` reachability with `operator.read` (`read_only`); a native WebSocket adapter with scoped device pairing and execution controls is not yet implemented.
 - Codex `full-access` (`dangerFullAccess`) remains disabled by default; only `read-only`, `ask-approval`, and `workspace` (with `excludeSlashTmp: true` and `excludeTmpdirEnvVar: true`) are verified.
-- Prototype settings, usage, tools, routines and approvals in `prototype/` remain demonstration data until Phase 1/2 desktop integration.
-- The design screenshots under `design/references/` travel separately from Git while distribution rights are unresolved.
 
 ## Open-source automation acceptance
 
@@ -135,11 +133,11 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#74 · Changed or moved folders:** The separate System Terminal action was removed in 0.2.24; terminals run inside the app. If a directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
 
-- **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly. Reading and human-confirmed saves stay independent of the blocked real embedded shell.
+- **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly.
 
 - **#81 large Git repositories:** a limited worktree list is not an invalid Git layout. Register a missing checkout directly if necessary. The actual Ghost Bot checkout still exceeds the 48 MiB working-changes snapshot budget; the separate read-only Commit history works within its higher metadata-only budget. File browsing and editing are independent of Git inspection.
 
-- **#83 layout is not an activation:** real-project embedded shells are still pending the independent installed-Fedora acceptance. The Changes budget from #81 remains, while Commit history is available for the tested checkout.
+- **#83 layout:** the Changes budget from #81 remains, while Commit history is available for the tested checkout.
 
 - **#85 cross-version launch:** if an older open build owns the shared local profile, close that Ghost Bot window normally before opening the new build. Do not delete the database or lock file to switch versions.
 
