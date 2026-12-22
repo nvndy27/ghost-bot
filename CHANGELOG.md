@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.15 - 2026-12-22
+
+- Shell access wording (allowed or blocked), shorter Data & Context text, diagnostics folded, one look for dropdowns, steadier Git list, aligned editor line numbers.
+
 ## 0.2.14 - 2026-12-21
 
 - Settings: Usage and Permissions; editor line numbers and wrap; readable light terminal; agent menu closes properly; chat suggestions.

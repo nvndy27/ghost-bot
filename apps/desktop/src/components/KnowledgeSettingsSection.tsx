@@ -306,7 +306,7 @@ export function KnowledgeSettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Automatic document retrieval</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Retrieve bounded relevant document chunks at dispatch. Off by default.
+            Add relevant document passages to new replies.
           </div>
         </div>
         <input

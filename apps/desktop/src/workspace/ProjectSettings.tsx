@@ -6,8 +6,8 @@ import { readTerminalPreferences, writeTerminalPreferences, type TerminalPrefere
 
 import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
-  untrusted: 'Untrusted', session: 'Shell allowed this session', remembered: 'Remembered trust',
-  revoked: 'Trust revoked', invalidated: 'Trust needs review', unavailable: 'Unavailable',
+  untrusted: 'Shell blocked', session: 'Shell allowed this session', remembered: 'Shell allowed',
+  revoked: 'Shell blocked', invalidated: 'Shell needs review', unavailable: 'Unavailable',
   'revalidation-required': 'Reauthorization required',
 }
 
@@ -45,8 +45,8 @@ export function TrustedWorkspacesSettings() {
   }
 
   return <section className="gb-trusted-workspaces">
-    <h2>Trusted Workspaces</h2>
-    <p>A trusted folder can open terminals with your account's access. Revoking stops new ones; open terminals stay.</p>
+    <h2>Project folders</h2>
+    <p>An allowed folder can open terminals with your account's access. Blocking stops new ones; open terminals stay.</p>
     {!bridge && <WorkspaceState kind="error" compact title="Workspace registry unavailable." description="Settings cannot read registered folders until the desktop bridge connects." />}
     {bridge && state && <p role="status">{state}</p>}
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
@@ -55,14 +55,14 @@ export function TrustedWorkspacesSettings() {
       {project.availability === 'changed' && bridge?.repairProject
         ? <button disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
         : ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
-          ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Revoke trust</button>
+          ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Block shell</button>
           : <button disabled={busy || project.availability !== 'available'}
           onClick={() => void change(async () => {
             const inventory = await bridge!.listProjectWorktrees(project.projectId)
             if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')
             return bridge!.authorizeProjectShell({ projectId: project.projectId, worktreeId: inventory.worktreeId })
-          })}>Authorize shell access</button>}
-      {bridge && <button disabled={busy}
+          })}>Allow shell</button>}
+      {bridge && <button className="gb-remove" disabled={busy}
         onClick={() => void change(() => bridge.removeProject(project.projectId), 'Could not remove this project. Close its embedded terminals and try again.')}>Remove project</button>}
       </div>
     </div>)}

@@ -219,7 +219,7 @@ export function MemorySettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Enable memory storage</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Allow saving and managing explicit local memory records.
+            Save notes your bots can reuse. Stored on this computer.
           </div>
         </div>
         <input
@@ -234,7 +234,7 @@ export function MemorySettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Automatic retrieval for new runs</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Retrieve bounded active memories at dispatch. Off by default.
+            Add relevant notes to new replies.
           </div>
         </div>
         <input
@@ -252,7 +252,7 @@ export function MemorySettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Include user-wide memory</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Allow bot runs to read explicit user-wide memories alongside bot scope.
+            Let every bot read notes meant for all bots.
           </div>
         </div>
         <input
@@ -270,9 +270,11 @@ export function MemorySettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Send memory to external providers</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Required before including retrieved memory in Codex or other external requests.
-            Deleting local memory later cannot remove data already sent to a provider; start a New
-            chat to avoid reusing an existing provider thread that already received earlier memory.
+            Off keeps notes on this computer.
+            <details>
+              <summary>Learn more</summary>
+              Once a note is sent to a provider, deleting it here cannot remove it there. Start a new chat so an earlier one is not reused.
+            </details>
           </div>
         </div>
         <input

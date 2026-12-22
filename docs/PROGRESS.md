@@ -1,5 +1,9 @@
 # Progress log
 
+## UI redesign, wave 8 (2026-12-22) — Typecheck and lint only; CI runs the suites
+
+Plain wording for shell access and Data & Context, Diagnostics folded away, one select style, Git list kept across tab switches, aligned editor gutter, stacked project actions. The installed app scored 8.2/10 before the last four edits; those were not re-shot.
+
 ## UI redesign, wave 7 (2026-12-21) — Tested
 
 Usage and Permissions entries in Settings with readable limits; agent menu closes by itself; editor line numbers, wrap and path; terminal contrast on light theme; empty chat suggestions; bot read access folded in the Git panel. Every screen of the installed app was captured on a real repository.

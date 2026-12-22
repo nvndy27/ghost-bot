@@ -30,13 +30,15 @@ function labelForTime(raw: string) {
   return Number.isNaN(date.valueOf()) ? '' : date.toLocaleDateString(undefined, { dateStyle: 'medium' })
 }
 
+const lastWriteState = new Map<string, GitWriteState>()
+
 export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, openSystemTerminal, busy, onChangedPaths, diffHost, diffKey, onDiffChange }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
   const [listing, setListing] = useState<GitResult>()
   const [detail, setDetail] = useState<GitResult>()
-  const [writeState, setWriteState] = useState<GitWriteState>()
+  const [writeState, setWriteState] = useState(() => lastWriteState.get(projectId + ':' + worktreeId))
   const [commitMessage, setCommitMessage] = useState('')
   const [pending, setPending] = useState(false)
   const [resultNote, setResultNote] = useState('')
@@ -62,7 +64,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     if (mode !== 'changes' || !listingReady || !inspect) return
     const controller = new AbortController()
     void retryInspection(() => inspect({ projectId, worktreeId }), controller.signal).then(result => {
-      if (!controller.signal.aborted) setWriteState(result)
+      if (controller.signal.aborted) return
+      // Shown while the next check runs; a stale revision is refused by the daemon.
+      lastWriteState.set(projectId + ':' + worktreeId, result)
+      setWriteState(result)
     }).catch(() => { if (!controller.signal.aborted) setWriteState({ kind: 'unavailable' }) })
     return () => controller.abort()
   }, [bridge, projectId, worktreeId, mode, revision, listingReady])
@@ -82,8 +87,6 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       setResultNote(message)
     } finally {
       setDiffTarget(undefined)
-      setWriteState(undefined)
-      setListing(undefined)
       setRevision(value => value + 1)
       setPending(false)
     }
@@ -163,7 +166,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         <button type="button" aria-pressed={mode === 'history'} onClick={() => selectMode('history')}>History</button>
       </div>
       <button type="button" className="wt-icon" title="Refresh Git" aria-label="Refresh Git" onClick={() => {
-        setWriteState(undefined); setListing(undefined); setDetail(undefined); setSelectedCommit(undefined); setRevision(r => r + 1)
+        setDetail(undefined); setSelectedCommit(undefined); setRevision(r => r + 1)
       }}><RefreshCw size={14} aria-hidden="true" /></button>
     </div>
 

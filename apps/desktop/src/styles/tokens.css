@@ -3916,3 +3916,17 @@ select.gb-select:not([multiple]) {
 .gb-chevron-space { display: inline-block; width: 13px; flex: none; }
 .gb-project-status button { margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--gb-accent); cursor: pointer; font-size: inherit; }
 .gb-settings-subtabs[hidden] { display: none; }
+
+/* One look for every select, matching the custom menu buttons. */
+select:not([multiple]) {
+  appearance: none;
+  padding-right: 24px;
+  border-radius: 8px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gb-muted) 50%), linear-gradient(135deg, var(--gb-muted) 50%, transparent 50%);
+  background-position: right 13px center, right 9px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+.gb-settings-content .gb-trusted-row .gb-trusted-actions { flex: none; flex-wrap: nowrap; }
+.gb-settings-content .gb-trusted-row small { overflow-wrap: anywhere; }
+.gb-settings-content .gb-trusted-row button.gb-remove { color: var(--gb-danger); }
