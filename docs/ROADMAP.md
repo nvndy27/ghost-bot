@@ -14,10 +14,10 @@ Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a re
 **Handoff:** Chat's existing “Open Ghost Terminal” navigates to the execution workspace. The next handoff binds only project/worktree/session identity; it does not paste the conversation, execute a command, or share credentials. Terminal links back to the originating chat/task when there is one. Provider and model configuration remains in Settings. No agent should own the same execution twice.
 
 1. **Tested · Disposable human PTY.** Open the development preview, authorize the disposable checkout, create a terminal, split, use input/resize, then close and confirm cleanup. The preview keeps a real PTY inside Ghost Terminal, not inside Ghost Chat. No production project, account, or prompt enters the preview.
-2. **Blocked · Human PTY for registered real projects.** Before enabling the existing New Terminal control for those projects, independently qualify project trust and revocation, checkout identity, exact executable ownership, renderer/navigation binding, shutdown/reload/replay, and packaged Linux behavior. Do not widen the fixture routes or reuse workspace write permission as shell consent.
-   - Issue #72 integrates the reviewed admission path into the current stack. Native Bash/Fish startup and current-worktree identity have a passing disposable harness. A gated Fedora RPM review profile is not normal production availability; do not treat it as closing R6-16 or R6-26.
-3. **Not Started · Manual CLI session handoff.** Once the human PTY gate passes, connect one detected official CLI to an explicit worktree-specific launch action. Validate stop, reconnect and account/permission separation. Ghost Chat text routing (including ACP) stays independent of user-operated shell sessions.
-4. **Not Started · Execution evidence back to Chat.** Link the session/diff/test result to the requesting chat without storing duplicate transcripts or adding an autonomous scheduler. Remote access, fleets and optional budgets are later decisions.
+2. **Implemented · Human PTY for registered real projects.** Enabled in the installed Linux RPM since 0.2.2 by the maintainer’s decision, with folder permission, shell checksum, root-owned installation and cleanup checks; on Windows since 0.2.40. No independent security review has taken place (#72, R6-16 and R6-26 stay open). Developer builds, extracted RPMs and AppImages do not expose it on Linux.
+   - Physical typing, IME and a long agent session are not formally recorded (#100).
+3. **Implemented · CLI sessions.** Claude Code, Codex and Antigravity open in panes of the selected worktree; past Claude Code and Codex sessions can be resumed (0.2.22). Reopening was checked with a real Claude session only.
+4. **In Progress · Chat and Terminal.** Chat reads recent pane output (0.2.26) and can send a prompt to a pane of the same project and read the result back (0.2.38). Agent state is inferred from output; verifying results before they return is not started.
 
 ### Workspace and project removal (#76)
 
@@ -29,12 +29,16 @@ Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a re
 
 ### Git in Ghost Terminal (#68)
 
-- **Implemented · Read-only Git history.** In a registered worktree, Changes shows its current branch, staged/unstaged/untracked counts, latest 25 commits and the selected commit’s message and changed files. An ahead/behind value is explicitly based on the cached matching `origin/<branch>` ref; it is not a remote or push-permission check.
+First slice complete; #68 is closed. The statements below record its scope and limits.
+
+- **Tested · Read-only Git history.** In a registered worktree, Changes shows its current branch, staged/unstaged/untracked counts, latest 25 commits and the selected commit’s message and changed files. An ahead/behind value is explicitly based on the cached matching `origin/<branch>` ref; it is not a remote or push-permission check.
 - **Tested · Stage and commit in supported primary checkouts.** See [Git actions](V02_GIT_ACTIONS.md) for tested scope. Start with explicit file/hunk selection and a review of the exact index and destination worktree. Revalidate project identity, branch, index and HEAD immediately before the native-confirmed write. Specify the signing and hook policy. Prove cancellation, races and refusal of cross-worktree writes in disposable repos.
 - **Tested · Guarded Push.** Verified against a disposable bare repository, anonymous read-only GitHub HTTPS, and one authenticated push to a private disposable GitHub repository (2026-12-21, development build). Separate push from commit. Preview the explicit GitHub remote, branch, commit SHA and expected remote state. Require a fresh native confirmation per push, use supported Git credentials without exposing them to the renderer, and fail closed if branch/remote changed or histories diverge. No force push, deletes, implicit pull/merge, tags or default-branch publication in the first slice. Verify success or uncertainty by checking the exact remote ref; never retry an uncertain push automatically. First qualify against a disposable bare remote, then an explicitly approved test GitHub repository.
 - **Boundary:** Git mutation controls belong to Ghost Terminal. Ghost Chat can link to a commit or worktree; it does not gain a credential bridge or can-push tool. Publishing Ghost Bot development changes via the separate maintainer workflow does not enable Git mutation in the app.
 
 ## Product release track — v0.1 Personal & Friends Alpha
+
+**Historical.** v0.2 above is the active track; v0.2 pre-releases supersede this release plan. The states below are kept as evidence and were not re-verified on 2026-12-22. Open work is listed in [next steps](NEXT_STEPS.md).
 
 Owner scope decision (2026-11-27): the first daily-use build for the maintainer and a small circle of friends is the existing Chat workspace foundation plus **exactly two new feature areas: Group Bot and the right-hand Workspace Panel**. Local-first, open-source-first direction, BYOK/local AI and supported subscription flows; no Ghost Bot account, payment, paid plan, central server or cloud dependency. The source repository is now public, with MIT OR Apache-2.0 selected for original project code and documentation. Asset-rights, dependency attribution and secret/history reviews remain required; public repository visibility does not imply release readiness.
 
@@ -65,7 +69,7 @@ This release track supplements, not replaces or renumbers, Phases 0–6 and the 
 - **Blocked** — Non-empty create, rename, quarantine delete, Ask Approval writes and group writes await safe publication or dedicated authorization.
 - **In Progress** — Alpha.2C.1 workspace search, previews, and selection-to-chat. Workspace modules, isolated PDF rendering and UI await Agent 1 shared integration before end-to-end acceptance.
 - **Tested** — Alpha.2D.1 native-granted, read-only Git Changes. Draft review and convergence remain pending.
-- **Blocked** — Alpha.2D.2 stage, unstage and single-file revert await enforceable protection of the real index and working tree. The Changes tab exposes the gate and supports read-only refresh.
+- **Blocked** — Alpha.2D.2 stage, unstage and single-file revert from the bot’s read-only Changes view. Its disabled buttons were removed (#157); Git writes are available in Ghost Terminal instead (#68).
 - Files/Editor: authorized workspace tree, open multiple files in tabs, syntax highlighting, edit/save, create/rename/delete with appropriate confirmation, file and content search, file-change watching, explicit send-selection-to-chat, preview Markdown/images/SVG/PDF. Handle unsaved/external-change conflicts; root/symlink/path traversal protections, bounded file sizes, binary/secret handling and no privileged renderer filesystem access.
 - Changes: current branch, Git status, modified files, before/after diffs, stage/unstage, confirmed revert and basic commit history. Bind to selected bot/task authorized workspace; no implicit destructive Git operations. Show actual evidence, not fabricated changes.
 - Browser/Live Demo: embedded user-controlled website and localhost preview, URL bar, back/forward/reload, tabs, dev-server HMR when available, desktop/mobile viewport, screenshot, console/DevTools. Separate from the existing isolated Computer Use worker and its approvals; isolate untrusted web content, deny privileged IPC/Node access, restrict navigation/protocols/popups/downloads and manage view lifecycle. No agent-controlled browser or DOM-to-agent automation in this milestone.
@@ -83,7 +87,7 @@ This release track supplements, not replaces or renumbers, Phases 0–6 and the 
 - **Release boundary:** v0.1 Personal & Friends Alpha is ready only when Alpha.0–3 pass for the documented supported scope. No Terminal Workspace, full interactive PTY, advanced AI browser automation, Companion, billing or remote/cloud services are required. Use existing versioning convention; alpha tags/numbering to be coordinated at release.
 
 ### Post-alpha roadmap (deferred, not current assignments)
-- **Not Started** — v0.2 Dual-Mode Workspace: Chat / Terminal switch in upper-left of both layouts; Orca-style project/worktree sidebar, interactive user PTY, CLI registry (including supported agy/Codex/Claude flows), tabs and nested splits, reconnect, usage from official sources. Reuse Alpha.2 workspace tools; retain existing scoped sandbox separately.
+- **In Progress** — v0.2 Dual-Mode Workspace is now the active track; see [v0.2](#v02--ghost-chat-and-ghost-terminal-separate-jobs-one-project).
 - **Not Started** — v0.3 Advanced collaboration: Ghost Council, Bridge, Verify and shared project memory, evidence-driven cross-provider handoff and verification.
 - **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
 
@@ -125,7 +129,8 @@ Gate: one verified subscription path, real streaming, denial yields no side effe
 - **Verified (Offline RC)** (Phase 3D.4 Integrated End-to-End Acceptance) — Verified unified v4/v5/v6->v7 upgrades, combined 27-step Memory+Knowledge+MCP Electron E2E, ~2500-chunk cross-extension responsiveness, and rebuilt AppImage + Fedora RPM packaging; OS Secret Service keyring for MCP `secretRefs` and native Codex MCP (`unsupported_native_mcp`) remain open for follow-up (see [Phase 3D.4 report](extensions/phase-3d4-integrated-acceptance.md)).
 - **Tested** (Provider.7 Unified Multi-Provider Execution) — Resolved `LIVE_INFERENCE_DISABLED` 501 execution gap in `RunOrchestrator`, `RuntimeRegistry`, and `DaemonServer` across `openclaw`, `ollama`, `claude-api`, `gemini-api`, `kimi-acp`, `lmstudio`, `llamacpp`, and `openrouter` while preserving Codex and fail-closed `RuntimePolicyBroker` gating (see [Provider.7 report](extensions/provider7-unified-execution.md)).
 - **Tested** (Alpha.0A Native Chat Closure & Integration Readiness) — Closed A0-01..A0-06 native Chat consistency, atomic preflight/dispatch barriers, structured canonical history role separation, provider daemon-path coverage, and loopback proxy/sandbox checks (see [Alpha.0A report](extensions/alpha0a-native-chat-closure.md)).
-- [ ] OS Secret Service keyring for MCP `secretRefs`, native Codex MCP (`dynamicToolCall`), skills, terminal/artifacts, and audit.
+- [x] OS Secret Service keyring for MCP `secretRefs` (#1).
+- [ ] Native Codex MCP (`dynamicToolCall`, #2), skills, terminal/artifacts, and audit.
 - [ ] Add other supported runtime/provider adapters according to verified matrix.
 Gate: no cross-agent leaks; tool and memory consent validated.
 

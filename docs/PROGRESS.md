@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-22: unused code and stale documents removed
+
+Deleted the unmounted chat file tree, editor and tab modules with their two tests, an unloaded stylesheet, unused CSS rules, mock lists and Computer Use contract types, the offline prototype, `design/avatars/` and the Phase 0 kickoff documents. The reference screenshots are no longer tracked; they remain in Git history. Rewrote the test plan and the app READMEs. Includes the #69 documentation update from PR #201. No behaviour change intended.
+
 ## 0.2.42: quieter tool calls
 
 Tool calls and Bot activity are folded.
@@ -7,6 +11,10 @@ Tool calls and Bot activity are folded.
 ## 0.2.41: Antigravity turns queue
 
 A second turn waits instead of failing.
+
+## 2026-12-22 — roadmap and backlog cleanup (#69)
+
+Rewrote next steps against 0.2.40, updated the v0.2 roadmap states and corrected two stale terminal entries in known issues. Closed #68 and #74 on existing evidence (PR #145, #153, #162). Documentation only; no tests were re-run for the features described.
 
 ## 0.2.39: command modes are saved
 

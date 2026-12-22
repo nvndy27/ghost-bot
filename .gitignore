@@ -21,3 +21,6 @@ dist-native-windows/
 
 .v2.6/
 .v2.7/
+
+# Reference screenshots stay local until their distribution rights are confirmed.
+design/references/
