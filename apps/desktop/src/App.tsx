@@ -1,3 +1,4 @@
+import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -258,6 +259,7 @@ export function App({
 
   const streamTimerRef = useRef<number | null>(null)
   const runPollTimersRef = useRef<Map<string, number>>(new Map())
+  const [sessionStats, setSessionStats] = useState(loadSessionStats)
   const runSeqCursorRef = useRef<Map<string, number>>(new Map())
 
   const prefs: UiPreferences = settings.appearance
@@ -558,6 +560,13 @@ export function App({
 
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
+          setSessionStats(prev => {
+            const stats = addRunEvents(prev[sessionId], collectedEvents)
+            if (!stats || stats === prev[sessionId]) return prev
+            const all = { ...prev, [sessionId]: stats }
+            saveSessionStats(all)
+            return all
+          })
           setMessagesBySession((prev) => {
             const list = prev[sessionId] ?? []
             const targetIdx = assistantMessageId
@@ -2702,6 +2711,8 @@ export function App({
                   messages={activeMessages}
                   isMockMode={isMockMode}
                   projectName={projects.find((project) => project.projectId === activeBot?.projectId)?.name}
+                  stats={activeSessionId ? sessionStats[activeSessionId] : undefined}
+                  onCompact={() => void handleCompactSession()}
                   conversationTitle={activeBot && sessionsByBot[activeBot.id]?.find((session) => session.id === activeSessionId)?.title}
                   onOpenMemorySettings={() => {
                     setSettingsInitialSection('memory')

@@ -801,8 +801,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             setInspectorWidth(width => Math.min(580, Math.max(248, width + (event.key === 'ArrowLeft' ? 16 : -16))))
           }} />}
         <aside className="wt-inspector" id="wt-inspector" style={{ width: inspectorWidth }} hidden={!inspectorOpen} aria-label="Worktree inspector">
-          <header className="wt-inspector-bar"><strong>Worktree</strong>
-          </header>
           <nav className="wt-tab-list wt-inspector-tabs" role="tablist" aria-label="Worktree tools"
             onKeyDown={event => moveTab(event, inspectorTabs, inspectorTab, 'wt-inspector-tab-', setInspectorTab)}>
             {inspectorTabs.map(item => <button key={item} id={'wt-inspector-tab-' + item} role="tab"

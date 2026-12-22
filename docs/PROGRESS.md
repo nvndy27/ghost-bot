@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.33: useful Chat details panel
+
+Context tab merged into Details with a context meter and bot activity.
+
 ## 0.2.32: workspace menu
 
 Restyled the title bar workspace menu.

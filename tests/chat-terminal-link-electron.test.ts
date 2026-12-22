@@ -77,11 +77,11 @@ async function openTerminalFromChat(page: Page) {
 }
 
 // The daemon rate-limits project listings ("inspection is busy"); the app retries, so does the test.
-// The conversation the chat UI shows as open (Context tab, "Conversation" row).
+// The conversation the chat UI shows as open (Details tab, "Conversation" row).
 async function shownConversation(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
-  await inspector.getByRole('tab', { name: 'Context' }).click()
+  await inspector.getByRole('tab', { name: 'Details' }).click()
   return (await inspector.locator('dt').filter({ hasText: /^Conversation$/ }).locator('xpath=following-sibling::dd').first().textContent())?.trim()
 }
 

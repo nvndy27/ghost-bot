@@ -24,18 +24,19 @@ test('Ghost Chat Context explains the selected folder and access without unrelat
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
     const inspector = page.getByTestId('chat-context-panel')
     if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
-    await inspector.getByRole('tab', { name: 'Context' }).click()
-    const context = inspector.getByRole('tabpanel', { name: 'Conversation context' })
-    await context.getByRole('heading', { name: 'Conversation context' }).waitFor()
+    await inspector.getByRole('tab', { name: 'Details' }).click()
+    assert.equal(await inspector.getByRole('tab', { name: 'Context' }).count(), 0)
+    const context = inspector
     await context.getByRole('region', { name: 'Chat scope' }).getByText(checkout, { exact: true }).waitFor()
     await context.getByText('Ask before changes', { exact: true }).waitFor()
+    await context.getByRole('region', { name: 'Context window' }).waitFor()
     await context.getByText('Saved references are unavailable in offline preview.', { exact: true }).waitFor()
     assert.equal(await context.getByRole('button', { name: 'Manage memory' }).count(), 0)
     assert.equal(await context.getByRole('region', { name: 'In progress' }).count(), 0)
     for (const staleLabel of ['Account usage', 'Connected tools', 'Routines', 'Tasks & Delegation']) {
       assert.equal(await context.getByText(staleLabel, { exact: true }).count(), 0)
     }
-    await context.getByRole('button', { name: 'Edit bot settings' }).click()
+    await context.getByRole('button', { name: 'Configure bot' }).click()
     await page.getByRole('dialog', { name: 'Edit bot' }).waitFor()
   } finally {
     await app.close()

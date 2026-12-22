@@ -718,3 +718,17 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-empty .gb-state-actions svg { margin: 0; color: inherit; }
 .wt-empty .wt-agent-mark { width: 15px; height: 15px; }
 @media (max-width: 900px) { .wt-empty .gb-state-actions, .wt-empty .wt-agent-clis { flex-wrap: wrap; } }
+/* Chat details panel cards. */
+.gb-context-panel .gb-context-card p { margin: 4px 0 0; font-size: var(--gb-text-xs); }
+.gb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: var(--gb-text-xs); }
+.gb-card-head button { font-size: var(--gb-text-2xs); padding: 1px 8px; }
+.gb-context-meter { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--gb-surface-hover); }
+.gb-context-meter i { display: block; height: 100%; background: var(--gb-accent); }
+.gb-context-meter[data-full] i { background: var(--gb-warning); }
+.gb-activity, .gb-changed-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
+.gb-changed-files { margin-bottom: 8px; }
+.gb-changed-files button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--gb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-activity li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gb-activity svg { flex: none; color: var(--gb-success); }
+.gb-activity-tool { flex: none; font-weight: 600; }
+.gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
