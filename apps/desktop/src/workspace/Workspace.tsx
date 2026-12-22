@@ -575,7 +575,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                     : <TerminalSquare size={15} aria-hidden="true" />}<span>{value.title}</span>
                   <i className="wt-dot" data-state={value.state} role="img" aria-label={value.state === 'live' ? 'Running' : value.state === 'exited' ? 'Exited' : 'Disconnected'} />
                 </button>)}
-              {!terminal && tree && agentButtons}
               {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
                 <summary>Developer tools</summary>
                 <p>Opens a separate test window, not this project.</p>
