@@ -84,10 +84,10 @@ try {
   await sleep(500)
   await picture('powershell')
   assert.match(readFileSync(join(project, 'typed.txt'), 'utf8'), /typed .*\\my project/)
-  await page.keyboard.type('Get-ChildItem env: | Where-Object Name -match "^(GHOST_|ELECTRON_)" | Out-File env.txt; "end" >> env.txt')
+  await page.keyboard.type('Get-ChildItem env: | Where-Object Name -match "^(GHOST_|ELECTRON_)" | Out-File -Encoding utf8 env.txt; "end" | Out-File -Append -Encoding utf8 env.txt')
   await page.keyboard.press('Enter')
-  await until('the environment is written', () => existsSync(join(project, 'env.txt')) && readFileSync(join(project, 'env.txt'), 'utf16le').includes('end'))
-  assert.doesNotMatch(readFileSync(join(project, 'env.txt'), 'utf16le'), /GHOST_|ELECTRON_/)
+  await until('the environment is written', () => existsSync(join(project, 'env.txt')) && readFileSync(join(project, 'env.txt'), 'utf8').includes('end'))
+  assert.doesNotMatch(readFileSync(join(project, 'env.txt'), 'utf8'), /GHOST_|ELECTRON_/)
   step('PowerShell in the project folder, without Ghost Bot settings')
 
   // Chat-to-terminal and agent panes use the same bridge calls as this.
