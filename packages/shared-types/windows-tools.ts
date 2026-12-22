@@ -14,13 +14,13 @@ const hostNames = ['SystemRoot', 'SystemDrive', 'ComSpec', 'PATHEXT', 'TEMP', 'T
 export const windowsHostEnv = (): NodeJS.ProcessEnv =>
   Object.fromEntries(hostNames.flatMap(name => process.env[name] ? [[name, process.env[name]]] : []))
 
-/** The real git.exe of a Git for Windows install. Its `cmd` wrapper is skipped: ending that would leave Git running. */
+/** The real git.exe of a Git for Windows install (ucrt64 in current versions, mingw64 in older ones). Its `cmd` wrapper is skipped: ending that would leave Git running. */
 export function locateWindowsGit(): { git: string; root: string } | null {
   const roots = [
     ...under(env('ProgramFiles'), 'Git'), ...under(env('LOCALAPPDATA'), 'Programs', 'Git'),
     ...pathFolders().filter(folder => existsSync(join(folder, 'git.exe'))).flatMap(folder => [dirname(folder), dirname(dirname(folder))]),
   ]
-  for (const root of roots) for (const arch of ['mingw64', 'clangarm64']) {
+  for (const root of roots) for (const arch of ['ucrt64', 'mingw64', 'clangarm64']) {
     const git = join(root, arch, 'bin', 'git.exe')
     if (existsSync(git)) return { git, root }
   }
