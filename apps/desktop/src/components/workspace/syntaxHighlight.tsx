@@ -75,7 +75,7 @@ function highlightMarkdown(content: string): ReactNode[] {
     if (/^#{1,6}\s/.test(line)) return [<span key={key++} className="gb-tok-keyword">{line}</span>, end]
     if (/^\s*>/.test(line)) return [<span key={key++} className="gb-tok-comment">{line}</span>, end]
     const marker = /^(\s*(?:[-*+]|\d+\.)\s)(.*)$/.exec(line)
-    const parts: ReactNode[] = marker ? [<span key={key++} className="gb-tok-number">{marker[1]}</span>] : []
+    const parts: ReactNode[] = marker ? [<span key={key++} className="gb-tok-keyword">{marker[1]}</span>] : []
     const rest = marker ? marker[2]! : line
     let last = 0
     for (const match of rest.matchAll(MARKDOWN_INLINE_RE)) {

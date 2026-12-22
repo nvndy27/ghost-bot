@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.19 - 2026-12-22
+
+- Docked commit box, clearer open file in Changes, editor folder prefix, Markdown list colours, Configure label, Today divider.
+
 ## 0.2.17 - 2026-12-22
 
 - Editor colours for code and Markdown, aligned line numbers, one dropdown chevron, highlighted open file, project name tooltips.

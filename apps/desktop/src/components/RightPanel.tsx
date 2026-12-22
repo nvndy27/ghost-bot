@@ -235,7 +235,7 @@ export function RightPanel({
                       title="Configure bot"
                       onClick={onEditBot}
                     >
-                      <Bot size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      <Bot size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Configure
                     </button>
                   )}
                 </div>
