@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.29: Antigravity command modes and one-line start row
+
+Antigravity chat offers Auto and Skip permissions behind a warning (Claude Auto/Bypass show it too). Empty view row fixed.
+
 ## 2026-12-22 — 0.2.28 Antigravity switch and provider list
 
 The sandbox check is unchanged; only the carried-over permission and its message changed. Claude API and Gemini API are hidden, their adapters remain.

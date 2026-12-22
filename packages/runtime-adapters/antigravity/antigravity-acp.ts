@@ -1,5 +1,7 @@
 import { identifyAntigravityWorkspace, prepareWorkspaceMount, sandboxWorkspaceArgs, startAntigravityKeyringProxy, type WorkspaceIdentity } from './workspace-sandbox.ts'
 import { randomUUID } from 'node:crypto'
+import { antigravityCliArgs, runAntigravityCli } from './antigravity-cli.ts'
+import { projectFolder } from '../claude/claude-plan-cli.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -118,7 +120,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   private stopped = false
   private readonly command: string | null
   private readonly allow: boolean
-  constructor(command: string | null, allow = process.platform === 'linux') { this.command = command; this.allow = allow }
+  private readonly home: string | null
+  constructor(command: string | null, allow = process.platform === 'linux', home: string | null = null) { this.command = command; this.allow = allow; this.home = home }
+  private modes(): ('read-only' | 'workspace' | 'auto' | 'full-access')[] {
+    return ['read-only', ...(this.status.workspaceAuto ? ['workspace' as const] : []), ...(this.home ? ['auto' as const, 'full-access' as const] : [])]
+  }
 
   getStatus(): AntigravityStatus { return this.status }
 
@@ -268,7 +274,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }
   async getAuthStatus(): Promise<AuthState> { return { status: this.status.ready ? 'connected' : 'disconnected', detail: this.status.detail } }
   async listModels(): Promise<ModelInfo[]> {
-    return this.status.models.map(model => ({ ...model, permissionModes: this.status.workspaceAuto ? ['read-only', 'workspace'] : ['read-only'], supportsTools: this.status.workspaceAuto, supportsAttachments: false }))
+    return this.status.models.map(model => ({ ...model, permissionModes: this.modes(), supportsTools: this.status.workspaceAuto, supportsAttachments: false }))
   }
   async capabilities() {
     return { streaming: false, cancellation: true, resume: false, approvals: false, usage: false, sandbox: true, models: await this.listModels() }
@@ -293,7 +299,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   }
 
   async createSession(config: SessionConfig): Promise<Session> {
-    if (!this.status.ready || (config.permission !== 'read-only' &&
+    const commands = config.permission === 'auto' || config.permission === 'full-access'
+    if (commands && !projectFolder(config.workspace, this.home)) throw new Error('This permission mode needs a bot inside a project folder.')
+    if (!this.status.ready || (!commands && config.permission !== 'read-only' &&
       (config.permission !== 'workspace' || !await this.hasWorkspaceGrant(config.agentId, config.workspace)))) throw new Error('Antigravity subscription text chat is not authorized.')
     const model = this.status.models.find(m => matchesModel(config.modelId, m))
     if (!model) throw new Error('Select the Gemini model reported by Antigravity.')
@@ -324,6 +332,30 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     let overflow = false
     let toolAttempt = false
     let outcome: EventPayload = { type: 'run.completed' }
+    const permission = state.config.permission
+    if (permission === 'auto' || permission === 'full-access') {
+      const timer = setTimeout(() => abort.abort(), 30 * 60_000)
+      let seq = 0
+      try {
+        const effort = state.config.effort ?? 'medium'
+        const prompt = state.history.length
+          ? JSON.stringify({ conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
+          : request.text
+        for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace,
+          args: antigravityCliArgs(permission, state.config.modelId, effort), prompt, signal: abort.signal })) {
+          if (event.type === 'message.delta') answer += event.text
+          if (event.type === 'run.completed') {
+            state.history = [...state.history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)
+          }
+          yield emit(event, ++seq)
+        }
+      } finally {
+        clearTimeout(timer)
+        this.active = undefined
+        settle()
+      }
+      return
+    }
     try {
       const workspace = state.config.permission === 'workspace' ? this.workspaceGrants.get(state.config.agentId) : undefined
       if (state.config.permission === 'workspace' && (!workspace || !await this.hasWorkspaceGrant(state.config.agentId, state.config.workspace))) {

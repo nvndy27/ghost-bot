@@ -93,7 +93,8 @@ const PERMISSION_NAMES: Record<string, Partial<Record<PermissionMode, [string, s
     'full-access': ['Bypass', 'No checks · anywhere on this computer'],
   },
   codex: { 'read-only': ['Read only', 'No changes'], 'ask-approval': ['Ask', 'Asks before changes and commands'], workspace: ['Workspace', 'Works inside the project'] },
-  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · shared folders hidden'] },
+  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · shared folders hidden'],
+    auto: ['Auto', 'Runs commands · anywhere on this computer'], 'full-access': ['Skip permissions', 'No checks · anywhere on this computer'] },
 }
 const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
   'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],

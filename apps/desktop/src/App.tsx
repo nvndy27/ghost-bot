@@ -1393,7 +1393,8 @@ export function App({
     // Each provider keeps its own last choice; a mode it does not have falls back to reading.
     localStorage.setItem(`ghost-permission:${activeBot.id}:${activeBot.runtimeId}`, activeBot.permission)
     // Antigravity's edit mode checks the whole folder, so it is chosen there and never carried over from elsewhere.
-    const carried = nextEntry.runtimeId === 'antigravity-acp' ? 'read-only' : activeBot.permission
+    // A mode that runs commands is chosen for one provider and never follows to another.
+    const carried = nextEntry.runtimeId === 'antigravity-acp' || activeBot.permission === 'auto' || activeBot.permission === 'full-access' ? 'read-only' : activeBot.permission
     const kept = (localStorage.getItem(`ghost-permission:${activeBot.id}:${nextEntry.runtimeId}`) ?? carried) as PermissionMode
     const nextPermission: PermissionMode = nextEntry.allowedPermissions.includes(kept) ? kept : (nextEntry.allowedPermissions[0] ?? 'read-only')
     reconcileBotSessionForRuntime(activeBot.id, runtimeId)

@@ -56,16 +56,6 @@ function store(key: string, value: string, fixture = true) {
   try { (fixture ? sessionStorage : localStorage).setItem(key, value) } catch { /* presentation can continue without storage */ }
 }
 
-export function PixelGhost() {
-  return <svg viewBox="0 0 120 120" className="wt-pixel" aria-hidden="true">
-    <path fill="currentColor" d="M24 13H34V31H46V25H74V31H86V13H96V20H103V38H96V53H101V85H90V101H75V94H66V108H54V94H45V101H30V85H19V53H24V38H17V20H24Z" />
-    <path fill="var(--gb-sidebar)" d="M39 46H81V51H85V71H81V76H39V71H35V51H39Z" />
-    <path fill="none" stroke="currentColor" strokeWidth="5" d="M43 53L53 61L43 69" />
-    <rect fill="currentColor" x="63" y="66" width="15" height="5" />
-  </svg>
-}
-
-
 export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, windowsOfflinePreview = false }: {
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
@@ -572,7 +562,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Register a folder</button>
-      case 'start-shell': return <button className="gb-btn gb-btn-primary" disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
+      case 'start-shell': return <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -734,7 +724,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
       </Suspense>}
-      <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />
+      {window.ghostActivityDemo && <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />}
       <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
         {fixture && <small>Developer fixture</small>}{window.workspaceTerminalReview && <small>Native terminal review · offline profile</small>}</footer>
     </aside>

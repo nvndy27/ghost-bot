@@ -284,6 +284,7 @@ export class GhostBotDaemon {
     this.antigravity = new AntigravityAcpAdapter(
       options.antigravityCommand ?? null,
       process.platform === 'linux' && this.runtimeMode === 'codex' && Boolean(options.socketPath),
+      options.hostHome ?? null,
     )
     this.claudePlan = new ClaudePlanCliAdapter(
       process.platform === 'linux' && this.runtimeMode === 'codex' && options.socketPath ? options.claudeCommand ?? null : null,

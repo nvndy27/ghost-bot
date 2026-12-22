@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.29
+
+- The Pixel Ghost block above Settings is gone, and the app icon is now the same ghost as in the title bar.
+- Antigravity chat gets **Auto** and **Skip permissions** for bots inside a project. Choosing Auto, Bypass or Skip permissions, for Claude or Antigravity, first shows a warning that commands run as you, anywhere on the computer.
+- The empty view really keeps Claude Code, Codex, Antigravity and Shell on one line, with matching buttons.
+
 ## 0.2.28
 
 - Antigravity Accept edits no longer refuses a whole project because of a few hard-linked or shared files: the folders holding them are hidden from the agent. Such a file at the project root is still refused.

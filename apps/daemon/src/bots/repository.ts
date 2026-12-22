@@ -46,10 +46,10 @@ const FALLBACK_AVATAR = {
 
 /** Modes that run commands are kept only for the one runtime that offers them. */
 const mayStore = (runtimeId: string, permission: string) =>
-  runtimeId === 'claude-plan' || (permission !== 'full-access' && permission !== 'auto')
+  runtimeId === 'claude-plan' || runtimeId === 'antigravity-acp' || (permission !== 'full-access' && permission !== 'auto')
 function assertPermission(runtimeId: string, permission: string) {
   if (!mayStore(runtimeId, permission)) {
-    throw new DaemonError('PERMISSION_MODE_DISABLED', 'This permission mode is only available to Claude plan chat.', { statusCode: 400 })
+    throw new DaemonError('PERMISSION_MODE_DISABLED', 'This permission mode is only available to Claude and Antigravity chat.', { statusCode: 400 })
   }
 }
 
