@@ -3,7 +3,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { LayoutGrid, Check, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -602,18 +602,20 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <summary className="wt-action" aria-label="Workspaces" title="Terminal layouts">
             <LayoutGrid size={15} aria-hidden="true" /><span className="sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
           <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
+            <p className="wt-workspace-menu-title">Workspaces</p>
             {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
               <div key={item.id} className="wt-workspace-tab">
                 <button className="wt-action" aria-pressed={activeWorkspaceId === item.id} onClick={() => {
                   setWorkspaceId(item.id); setMaximize(undefined)
-                }}>{item.title}</button>
+                }}><LayoutGrid size={14} aria-hidden="true" /><span>{item.title}</span>
+                  {activeWorkspaceId === item.id && <Check className="wt-workspace-check" size={14} aria-hidden="true" />}</button>
                 {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
                   aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
                   onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
                   <X size={13} aria-hidden="true" />
                 </button>}
               </div>)}
-            <button className="wt-action" disabled={busy || !restored} onClick={addWorkspace}><Plus size={14} aria-hidden="true" /> Add workspace</button>
+            <button className="wt-action wt-workspace-add" disabled={busy || !restored} onClick={addWorkspace}><Plus size={14} aria-hidden="true" /> Add workspace</button>
           </div>
         </details>}
         <div className="wt-project-actions">

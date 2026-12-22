@@ -459,6 +459,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-chat .gb-center, .wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * {
   border-top: 1px solid var(--gb-border); border-left: 1px solid var(--gb-border); border-top-left-radius: 12px; overflow: hidden;
 }
+/* Terminal panes are square; a rounded sheet would cut their outline. */
+.wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * { border-top-left-radius: 0; }
 .wt-chat .gb-workspace-slot, .wt-chat .gb-right-panel { border-top: 1px solid var(--gb-border); }
 .wt-chat .gb-center { background: var(--gb-canvas); }
 .wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }
@@ -553,8 +555,20 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-center-tabs button { white-space: nowrap; }
 .wt-center-tabs button.wt-center-tab-close, .wt-diff-tab button.wt-center-tab-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--gb-muted); }
 .wt-project-spacer { flex: 1; }
-.wt-workspace-menu > div { min-width: 180px; }
-.wt-workspace-menu > div > .wt-action, .wt-workspace-menu .wt-workspace-tab > .wt-action { flex: 1; justify-content: flex-start; width: 100%; margin: 0; border: 0; background: none; }
+.wt-workspace-menu > div { width: 232px; padding: 6px; border-radius: 12px; box-shadow: var(--gb-shadow-md); }
+.wt-workspace-menu-title { margin: 2px 8px 6px; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+.wt-workspace-menu .wt-workspace-tab { position: relative; border-radius: 8px; }
+.wt-workspace-menu .wt-workspace-tab:hover { background: var(--gb-surface-hover); }
+.wt-workspace-menu .wt-workspace-tab:has([aria-pressed="true"]) { background: var(--gb-accent-soft); }
+.wt-workspace-menu > div .wt-action { display: flex; flex: 1; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 8px; background: none; }
+.wt-workspace-menu .wt-workspace-tab .wt-action span { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close) .wt-action { padding-right: 34px; }
+.wt-workspace-menu .wt-workspace-tab-close { position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); opacity: 0; }
+.wt-workspace-menu .wt-workspace-tab:hover .wt-workspace-tab-close, .wt-workspace-menu .wt-workspace-tab-close:focus-visible { opacity: 1; }
+.wt-workspace-menu .wt-workspace-tab-close:hover { color: var(--gb-danger); background: var(--gb-surface-hover); }
+.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close):hover .wt-workspace-check { opacity: 0; }
+.wt-workspace-menu > div > .wt-workspace-add { margin-top: 6px; border-top: 1px solid var(--gb-border); border-radius: 0; padding-top: 4px; min-height: 36px; color: var(--gb-muted); }
+.wt-workspace-menu > div > .wt-workspace-add:hover:not(:disabled) { color: var(--gb-text); }
 .wt-workspace-menu [aria-pressed="true"] { color: var(--gb-accent); }
 .wt-permission { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .wt-permission-actions { display: flex; justify-content: flex-end; gap: 8px; }

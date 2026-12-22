@@ -1,5 +1,13 @@
 # Progress log
 
+## 0.2.32: workspace menu
+
+Restyled the title bar workspace menu.
+
+## 0.2.31: square terminal sheet
+
+The rounded workspace corner clipped the focused pane outline.
+
 ## 0.2.30: API providers hidden in the chat box
 
 The composer kept its own provider list; it now hides Claude API and Gemini unless the bot uses one.
