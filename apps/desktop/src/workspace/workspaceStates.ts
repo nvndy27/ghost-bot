@@ -1,7 +1,7 @@
 import type { ProjectAvailability } from '@ghost-bot/shared-types/project-registry'
 
 export type WorkspaceStateKind = 'no-project' | 'loading' | 'error' | 'denied' | 'empty'
-export type WorkspaceActionId = 'register' | 'retry' | 'reconnect' | 'start-shell' | 'external-terminal'
+export type WorkspaceActionId = 'register' | 'retry' | 'reconnect' | 'start-shell'
 
 export interface WorkspaceStateSpec {
   kind: WorkspaceStateKind
@@ -21,7 +21,6 @@ export interface TerminalSurfaceInput {
   hasTarget: boolean
   trusted: boolean
   canRepair: boolean
-  canOpenSystemTerminal: boolean
   hasAgents?: boolean
 }
 
@@ -46,10 +45,8 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
       description: 'Check that the folder is mounted and accessible, then try again.', action: 'retry' }
     default: break
   }
-  if (!i.hasTerminal && i.canOpenSystemTerminal && i.hasAgents) return { kind: 'empty', title: 'Start working in this project',
-    description: 'Each tool opens in its own terminal window and uses your own account.', action: 'external-terminal' }
-  if (!i.hasTerminal) return { kind: 'empty', title: 'External terminal only',
-    description: 'Embedded shells aren’t enabled for this checkout.', action: i.canOpenSystemTerminal ? 'external-terminal' : undefined }
+  if (!i.hasTerminal) return { kind: 'empty', title: 'No terminal in this build',
+    description: 'Embedded shells aren’t enabled for this checkout. Files and Git still work.' }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',
     description: 'The worktree is not ready for an embedded shell. You can still inspect the project overview.' }
   if (i.hasAgents) return { kind: 'empty', title: 'Start working in this project',

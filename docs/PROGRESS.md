@@ -2,7 +2,7 @@
 
 ## 2026-12-22 — 0.2.24 compact sidebar
 
-Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and External terminal is an icon beside New terminal.
+Compact left sidebar: one line per terminal with a status dot; the Files row is gone (Files stays in the right panel) and the external terminal is removed from the UI (its main-process handler is unreachable and left for a follow-up). The top bar is icons only, and a project opens with the system shell when terminals are allowed.
 
 Checked: typecheck, lint, panel shell and system terminal tests, installed RPM screenshot.
 

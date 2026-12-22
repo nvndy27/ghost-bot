@@ -624,3 +624,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-dot { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gb-muted); }
 .wt-dot[data-state="live"] { background: var(--gb-success); }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-dot { display: none; }
+
+/* The shell choice is a chevron beside "+"; the menu still shows the names. */
+.wt-project-actions .wt-shell-picker { width: 22px; min-width: 0; padding: 0; margin-left: -4px; color: transparent; }
+.wt-project-actions .wt-shell-picker option { color: var(--gb-text); }
