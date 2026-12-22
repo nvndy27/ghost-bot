@@ -80,7 +80,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inventory, setInventory] = useState<{ projectId: string; value?: WorktreeInventory }>()
   const [bots, setBots] = useState<BotRecord[]>([])
   const [inspectorOpen, setInspectorOpen] = useState(true)
-  const [inspectorWidth, setInspectorWidth] = useState(326)
+  const [inspectorWidth, setInspectorWidth] = useState(380)
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
   const [expanded, setExpanded] = useState(true)
   const [filter, setFilter] = useState('')
@@ -146,8 +146,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const activeWorkspaceId = workspace?.id ?? defaultWorkspace
   const files = (projectId ? openFiles[projectId] : undefined) ?? { open: [] }
   // The stored tab can outlive what it showed (closed, or another project selected).
-  // A page needs more room than a list; widened once, then the person's resizing wins.
-  useEffect(() => { if (inspectorTab === 'Browser') setInspectorWidth(width => Math.max(width, 420)) }, [inspectorTab])
   const view: CenterTab = centerTab === 'Editor' && !files.active ? 'Terminal' : centerTab
   const tabKeys = ['Terminal', ...files.open.map(path => 'file:' + path)]
   const tabKey = view === 'Editor' ? 'file:' + files.active : view

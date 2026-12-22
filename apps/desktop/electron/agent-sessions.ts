@@ -82,7 +82,8 @@ function lastReply(tail: string): string {
       const entry = JSON.parse(line) as { message?: { content?: unknown }; payload?: { content?: unknown } }
       const content = entry.message?.content ?? entry.payload?.content
       const text = Array.isArray(content) ? (content as { text?: string }[]).map(part => part.text ?? '').join(' ') : ''
-      if (text.trim()) return short(text.replace(/[*`#>]+/g, ''), 180)
+      // Plain words only: keep a link's text, drop its address and the Markdown marks.
+      if (text.trim()) return short(text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[*`#>]+|^\s*[-+] /gm, ''), 180)
     } catch { /* first line of the chunk is cut */ }
   }
   return ''

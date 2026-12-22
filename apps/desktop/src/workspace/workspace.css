@@ -615,3 +615,5 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 :root[data-theme="light"] .wt-agent-mark[data-agent="codex"] { filter: brightness(.22); }
 .wt-inspector-body > .gb-browser-tab { height: 100%; }
 .wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
+.wt-project-worktrees > summary { margin-left: -5px; }
+.wt-sessions b { font-weight: 600; }

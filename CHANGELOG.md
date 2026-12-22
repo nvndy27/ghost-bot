@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.23
+
+- The right panel is Git / Files / Sessions / Browser (the Details tab is gone; its terminal actions moved to the left sidebar), session rows show the last reply, sidebar rows carry agent marks, and the Antigravity mark is the app's own.
+
 ## 0.2.22 - 2026-12-22
 
 - Agent panes come back on the same conversation after the app or computer restarts (Claude Code; Codex by its newest session in that folder).
