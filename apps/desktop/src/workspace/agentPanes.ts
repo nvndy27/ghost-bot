@@ -16,7 +16,11 @@ export function readAgentPanes(): AgentPane[] {
   } catch { return [] }
 }
 function write(panes: AgentPane[]): void {
-  try { localStorage.setItem(storageKey, JSON.stringify(panes.slice(-24))) } catch { /* reopening is optional */ }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(panes.slice(-24)))
+    // Chromium saves storage a few seconds late; an installer or a crash does not wait.
+    void (globalThis as { workspaceTerminal?: { keep?(): Promise<void> } }).workspaceTerminal?.keep?.().catch(() => undefined)
+  } catch { /* reopening is optional */ }
 }
 export function saveAgentPane(pane: AgentPane): void { write([...readAgentPanes().filter(item => item.key !== pane.key), pane]) }
 export function forgetAgentPane(terminal: string): void { write(readAgentPanes().filter(item => item.terminal !== terminal)) }

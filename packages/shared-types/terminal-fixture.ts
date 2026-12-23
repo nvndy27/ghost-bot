@@ -40,6 +40,8 @@ export interface WorkspaceTerminalBridge {
   /** The Claude Code conversation running in each terminal, however it was started. */
   agents?(): Promise<RunningAgent[]>
   saved?(sessionId: string): Promise<boolean>
+  /** Writes the page's storage to disk now, so a forced quit cannot lose what was just noted. */
+  keep?(): Promise<void>
   profile(): Promise<ShellProfile>
   setProfile(profile: ShellPreference): Promise<void>
   sessions(): Promise<TerminalSession[]>
