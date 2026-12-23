@@ -94,12 +94,12 @@ describe('Phase 4D.2 Teams Production Hardening', () => {
     }
   })
 
-  it('fails closed with LIVE_TEAMS_GATED when starting or executing Teams outside mock mode', async () => {
+  it('outside mock mode runs only subscription runtimes and never raises a bot permission', async () => {
     const { db, botList, teams, bridge } = await setupHarness('codex')
     try {
       const lead = botList[0]!
       const team = teams.createTeam({
-        name: 'Live Gated Squad',
+        name: 'Live Squad',
         leadBotId: lead.id,
         memberBotIds: [lead.id],
       })
@@ -113,8 +113,7 @@ describe('Phase 4D.2 Teams Production Hardening', () => {
           }),
         (err: unknown) =>
           err instanceof Error &&
-          ((err as Error & { code?: string }).code === 'LIVE_TEAMS_GATED' ||
-            err.message.includes('LIVE_TEAMS_GATED')),
+          err.message.includes('TEAM_RUNTIME_UNSUPPORTED'),
       )
 
       const policy = await bridge.revalidateWorkerPolicy({
@@ -129,7 +128,23 @@ describe('Phase 4D.2 Teams Production Hardening', () => {
         reusePriorApprovals: false,
       })
       assert.equal(policy.allowed, false)
-      assert.equal(policy.reasonCode, 'LIVE_TEAMS_GATED')
+      assert.equal(policy.reasonCode, 'TEAM_RUNTIME_UNSUPPORTED')
+
+      const check = async (runtimeId: string, permission: string, requested: 'read-only' | 'workspace') => {
+        db.sqlite.prepare('UPDATE agents SET runtime_id = ?, permission_mode = ? WHERE id = ?').run(runtimeId, permission, lead.id)
+        return (await bridge.revalidateWorkerPolicy({
+          teamId: team.id, teamRunId: null, taskId: 'task-1', ownerId: 'local-user', assignedBotId: lead.id,
+          requestedPermissionMode: requested, requirePolicyRevalidation: true, noPermissionEscalation: true, reusePriorApprovals: false,
+        })).reasonCode
+      }
+      for (const runtimeId of ['codex', 'claude-plan', 'antigravity-acp']) {
+        assert.equal(await check(runtimeId, 'read-only', 'read-only'), 'POLICY_AUTHORIZED')
+        assert.equal(await check(runtimeId, 'read-only', 'workspace'), 'PERMISSION_ESCALATION_DENIED')
+      }
+      // An API key runtime bills per token: a team never uses one.
+      for (const runtimeId of ['claude-api', 'openrouter', 'gemini']) {
+        assert.equal(await check(runtimeId, 'read-only', 'read-only'), 'TEAM_RUNTIME_UNSUPPORTED')
+      }
     } finally {
       db.close()
     }

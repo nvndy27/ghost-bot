@@ -455,6 +455,8 @@ describe('Phase 4D.3 Final Teams Production Acceptance', () => {
     const liveHarness = await setupHarness('codex')
     try {
       const lead = liveHarness.botList[0]!
+      // A real runtime passes the lead policy check, so the planner gate itself is what refuses.
+      liveHarness.db.sqlite.prepare("UPDATE agents SET runtime_id = 'codex' WHERE id = ?").run(lead.id)
       const team = liveHarness.teams.createTeam({
         name: 'F2 Live Gated',
         leadBotId: lead.id,

@@ -2,9 +2,10 @@ import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
 import { ClaudePlanCliAdapter } from '@ghost-bot/runtime-adapters/claude-plan'
 import { AntigravityRestore, mayRestoreAntigravity, rememberAntigravityConnection } from './runtime/antigravity-restore.ts'
 import { timingSafeEqual } from 'node:crypto'
-import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
+import { chmod, mkdir, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import {
@@ -133,7 +134,7 @@ import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
 import { PrivateTaskChatService } from './teams/private-tasks.ts'
-import { TeamMemberRoutingService } from './teams/member-routing.ts'
+import { TeamMemberRoutingService, pruneArchivedTeamMembers } from './teams/member-routing.ts'
 import { TeamsExecutionBridge } from './teams/execution-bridge.ts'
 import { TeamsService } from './teams/service.ts'
 import { ComputerUseService } from './computer-use/service.ts'
@@ -437,7 +438,31 @@ export class GhostBotDaemon {
     })
     this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
     this.teamsService.reconcileOnStartup()
-    this.teamDiscussion = new TeamDiscussion(dbHandle, this.teamsService, memberRouting, this.runtimeRegistry)
+    dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle))
+    if (this.runtimeMode === 'codex') {
+      // The old default time limits suit mock replies; a real step, with approvals, needs ten minutes.
+      dbHandle.sqlite.prepare(`UPDATE teams SET bounds_json =
+        replace(replace(bounds_json, '"maxDurationMs":120000', '"maxDurationMs":600000'), '"maxDurationMs":300000', '"maxDurationMs":600000')`).run()
+    } // repairs groups broken before deletion removed members
+    this.teamDiscussion = new TeamDiscussion(dbHandle, this.teamsService, memberRouting, this.runtimeRegistry, {
+      bot: (botId) => this.botRepo?.getBot(botId) ?? null,
+      runtime: async (runtimeId) => {
+        // An empty folder, so no member is reading a project. Codex works in it; the policy check needs a path.
+        const folder = join(tmpdir(), 'ghost-bot-group-chat')
+        await mkdir(folder, { recursive: true })
+        if (runtimeId === 'codex') {
+          return { adapter: (await this.runtimeRegistry.getExecutionAdapter()).adapter, workspace: folder }
+        }
+        if (runtimeId !== 'claude-plan' && runtimeId !== 'antigravity-acp') {
+          throw new Error('Group chat works with Codex, Claude and Antigravity bots.')
+        }
+        const { policyInput } = await this.buildProviderPolicyInput(runtimeId, 'read-only', folder)
+        const decision = policyBroker.authorize(policyInput)
+        if (!decision.allowed) throw new Error(decision.reason)
+        // Claude and Antigravity are given no folder, so they have no tools at all.
+        return { adapter: (await this.runtimeRegistry.getUnifiedExecutionAdapter(runtimeId)).adapter, workspace: '' }
+      },
+    })
     this.privateTasks = new PrivateTaskChatService(
       dbHandle,
       this.teamsService,
@@ -2009,6 +2034,7 @@ export class GhostBotDaemon {
                 this.knowledgeService?.archiveKnowledgeForBotInTx(botId, now)
                 this.sidebarRepo?.pruneBotInTx(botId, now)
                 this.sessionRepo?.pruneReadStateForBotInTx(botId, now)
+                if (this.dbHandle) pruneArchivedTeamMembers(this.dbHandle)
                 if (this.mcpService) {
                   archivedMcpIds = this.mcpService.archiveMcpForBotInTx(botId)
                 }

@@ -179,7 +179,9 @@ export interface OfflineTeamDispatch {
   teamRunId: string | null
   botId: string
   accountId: string
-  runtimeId: 'mock-offline' | 'mock'
+  runtimeId: string
+  /** A real provider run: same permission, model and approval checks as a direct chat. */
+  live?: boolean
   modelId: string
   effort: string
   revision: string
@@ -614,7 +616,7 @@ export class RunOrchestrator {
     }
 
     this.assertTeamSession(input.sessionId, team)
-    if (team && this.runtimeRegistry?.getRuntimeMode() !== 'mock') {
+    if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
     const trimmedText = input.text.trim()
@@ -670,7 +672,7 @@ export class RunOrchestrator {
       })
     }
 
-    const preBot = this.dbHandle.sqlite
+    const storedBot = this.dbHandle.sqlite
       .prepare(
         `SELECT id, name, instructions, runtime_id, model_id, effort, workspace_path, permission_mode, archived_at
          FROM agents
@@ -689,6 +691,11 @@ export class RunOrchestrator {
           archived_at: string | null
         }
       | undefined
+
+    // A live group member may run on its own runtime/model override.
+    const preBot = team?.live && storedBot
+      ? { ...storedBot, runtime_id: team.runtimeId, model_id: team.modelId, effort: team.effort }
+      : storedBot
 
     if (!preBot || preBot.archived_at !== null) {
       throw new DaemonError('BOT_NOT_FOUND', `Bot "${preSession.agent_id}" was not found or is archived`, {
@@ -709,9 +716,9 @@ export class RunOrchestrator {
     const providerText = trimmedText + (files?.text ?? '')
     const images = files?.images.length ? files.images : undefined
 
-    const isMockRuntime = Boolean(team) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
-    const isCodexRuntime = !team && preBot.runtime_id === 'codex'
-    const isUnifiedProviderRuntime = !team && UNIFIED_PROVIDER_RUNTIMES.has(preBot.runtime_id)
+    const isMockRuntime = Boolean(team && !team.live) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
+    const isCodexRuntime = (!team || team.live) && preBot.runtime_id === 'codex'
+    const isUnifiedProviderRuntime = (!team || team.live) && UNIFIED_PROVIDER_RUNTIMES.has(preBot.runtime_id)
 
     let codexPreflight: {
       adapter: CodexExecutionClient
@@ -1107,9 +1114,9 @@ export class RunOrchestrator {
 
       if (
         session.agent_id !== preSession.agent_id ||
-        globalBot.runtime_id !== preBot.runtime_id ||
-        globalBot.model_id !== preBot.model_id ||
-        globalBot.effort !== preBot.effort ||
+        globalBot.runtime_id !== storedBot!.runtime_id ||
+        globalBot.model_id !== storedBot!.model_id ||
+        globalBot.effort !== storedBot!.effort ||
         globalBot.permission_mode !== preBot.permission_mode ||
         globalBot.workspace_path !== preBot.workspace_path ||
         globalBot.instructions !== preBot.instructions

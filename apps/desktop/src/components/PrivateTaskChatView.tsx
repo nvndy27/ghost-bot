@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
 import { ArrowLeft, PanelLeft, PanelRight, Square } from 'lucide-react'
 import type { ChatMessage, WorkspaceBot } from '../types/workspace.ts'
+import { friendlyError } from '../state/userText.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { MessageList } from './MessageList.tsx'
+import { taskStatusLabel } from '../state/taskStatus'
 
 export interface PrivateTaskChatViewProps {
   task: PrivateTaskChatRecord
@@ -32,6 +34,8 @@ export function PrivateTaskChatView({
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [approvals, setApprovals] = useState<Array<{ approvalId: string; daemonRunId: string; title: string; command: string }>>([])
+  const [resolving, setResolving] = useState(false)
   const onTaskUpdatedRef = useRef(onTaskUpdated)
   onTaskUpdatedRef.current = onTaskUpdated
   const bridge = window.ghostBot
@@ -45,11 +49,13 @@ export function PrivateTaskChatView({
 
     const sync = async () => {
       try {
-        const [msgRes, listRes] = await Promise.all([
+        const [msgRes, listRes, pending] = await Promise.all([
           bridge.listMessages({ sessionId: task.sessionId!, limit: 200 }),
           bridge.listPrivateTaskChats({ teamId: task.teamId }),
+          bridge.listTeamRunApprovals(task.teamRunId),
         ])
         if (cancelled) return
+        setApprovals(pending.approvals as unknown as typeof approvals)
         setMessages(
           msgRes.messages.map((m) =>
             m.role === 'user'
@@ -106,6 +112,20 @@ export function PrivateTaskChatView({
     }
   }
 
+  const resolveApproval = async (runId: string, approvalId: string, decision: 'approved' | 'denied') => {
+    if (!bridge || resolving) return
+    setResolving(true)
+    setError(null)
+    try {
+      await bridge.resolveApproval({ runId, approvalId, decision })
+      setApprovals((prev) => prev.filter((a) => a.approvalId !== approvalId))
+    } catch (err) {
+      setError(err instanceof Error ? friendlyError(err.message) : 'Failed to answer the approval')
+    } finally {
+      setResolving(false)
+    }
+  }
+
   return (
     <>
       <header className="gb-chat-header" data-testid="private-task-header">
@@ -124,7 +144,7 @@ export function PrivateTaskChatView({
             Group Task · {task.teamName}
           </span>
         </div>
-        <span className="gb-badge">{task.status}</span>
+        <span className="gb-badge">{taskStatusLabel(task.status)}</span>
         {task.routing && <span className="gb-badge">{task.routing.modelId}</span>}
         <div style={{ flex: 1 }} />
         {isActive && (
@@ -163,6 +183,18 @@ export function PrivateTaskChatView({
               {task.errorMessage}
             </p>
           )}
+          {isActive && approvals.map((approval) => (
+            <div key={approval.approvalId} className="gb-card" role="group" aria-label="Pending approval" style={{ display: 'grid', gap: 6 }}>
+              <span>{approval.title}</span>
+              {approval.command && <code>{approval.command}</code>}
+              <div className="gb-approval-actions">
+                <button type="button" className="gb-btn-accent" disabled={resolving}
+                  onClick={() => void resolveApproval(approval.daemonRunId, approval.approvalId, 'approved')}>Approve once</button>
+                <button type="button" className="gb-btn-outline" disabled={resolving}
+                  onClick={() => void resolveApproval(approval.daemonRunId, approval.approvalId, 'denied')}>Deny</button>
+              </div>
+            </div>
+          ))}
           {error && (
             <p role="alert" style={{ margin: 0, color: 'var(--gb-danger)', fontSize: 12 }}>
               {error}

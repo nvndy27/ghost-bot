@@ -24,6 +24,7 @@ async function createFixture(runtimeMode: 'mock' | 'codex' = 'mock') {
   const settingsRepo = new SettingsRepository(db)
   const sessionRepo = new SessionRepository(db)
   const registry = new RuntimeRegistry({ runtimeMode })
+  if (runtimeMode !== 'mock') registry.getTeamRoutingCatalogs = async () => []
   const policyBroker = new RuntimePolicyBroker()
   const orchestrator = new RunOrchestrator(db, {
     runtimeRegistry: registry,
@@ -134,9 +135,10 @@ test('Alpha.1D delegates private task, isolates personal sessions, prevents dupl
   }
 })
 
-test('Alpha.1D gates live Teams and marks interrupted tasks uncertain on restart without silent replay', async () => {
+test('Alpha.1D refuses a live task for a bot with no real runtime and marks interrupted tasks uncertain on restart without silent replay', async () => {
   const liveFx = await createFixture('codex')
   try {
+    // No provider process is started: the seeded bot runs on the mock runtime.
     await assert.rejects(
       liveFx.privateTasks.delegate({
         teamId: liveFx.team.id,
@@ -144,7 +146,7 @@ test('Alpha.1D gates live Teams and marks interrupted tasks uncertain on restart
         objective: 'Live attempt',
         operationId: '00000000-0000-4000-8000-000000000103',
       }),
-      /gated/,
+      /cannot execute/,
     )
   } finally {
     liveFx.db.close()
@@ -230,6 +232,27 @@ test('overlapping private delegations with one operation ID preserve the winning
   } finally {
     winnerGate.resolve()
     loserGate.resolve()
+    fx.db.close()
+    await rm(fx.dataDir, { recursive: true, force: true })
+  }
+})
+
+test('cancelling a waiting task records it as stopped, not as a failure', async () => {
+  const fx = await createFixture('mock')
+  try {
+    const task = await fx.privateTasks.delegate({
+      teamId: fx.team.id, assignedBotId: 'developer', objective: 'Simulate an approval request',
+      operationId: '00000000-0000-4000-8000-000000000199',
+    })
+    const current = () => fx.privateTasks.list({ teamId: fx.team.id }).tasks.find((t) => t.taskId === task.taskId)!
+    const waiting = () => fx.db.sqlite.prepare(`SELECT 1 FROM approvals WHERE status = 'pending'`).get()
+    for (let i = 0; i < 200 && !waiting(); i += 1) await new Promise((r) => setTimeout(r, 25))
+    assert.ok(waiting())
+    const result = await fx.privateTasks.cancel({ teamId: fx.team.id, teamRunId: task.teamRunId, taskId: task.taskId })
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(result.cancelled, true)
+    assert.equal(current().status, 'stopped_by_parent')
+  } finally {
     fx.db.close()
     await rm(fx.dataDir, { recursive: true, force: true })
   }
