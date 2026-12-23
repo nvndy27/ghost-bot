@@ -46,7 +46,7 @@ try {
     BrowserWindow.getAllWindows()[0].focus()
   }, checkout)
   await win.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-  await win.getByRole('button', { name: 'Register project', exact: true }).click()
+  await win.getByRole('button', { name: 'Add project', exact: true }).click()
   await win.getByRole('tab', { name: 'Changes', exact: true }).waitFor({ timeout: 10000 })
   const baseline = await fingerprint(checkout)
   await win.getByRole('tab', { name: 'Changes', exact: true }).click()

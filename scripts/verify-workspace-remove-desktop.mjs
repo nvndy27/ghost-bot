@@ -70,7 +70,7 @@ try {
   await writeFile(join(checkout, 'keep.txt'), 'keep the checkout\n')
   git('init', '-q', '-b', 'main')
   await start(false)
-  await button('Register project').click()
+  await button('Add project').click()
   await page.getByRole('tab', { name: 'Details', exact: true }).click()
   await button('Remove project').waitFor()
   const first = (await projects()).projects[0].projectId
@@ -100,7 +100,7 @@ try {
   assert.equal(await readFile(join(parked, 'keep.txt'), 'utf8'), 'keep the checkout\n')
   await rename(parked, checkout)
   assert.equal(git('symbolic-ref', 'HEAD').toString().trim(), 'refs/heads/main')
-  await button('Register project').click()
+  await button('Add project').click()
   await button('Remove project').waitFor()
   const registration = (await projects()).projects[0]
   assert.notEqual(registration.projectId, first)

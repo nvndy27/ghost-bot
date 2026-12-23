@@ -68,7 +68,7 @@ try {
   const content = (value) => page.waitForFunction(wanted => document.querySelector('[aria-label="File contents"]')?.value === wanted, value)
   const save = () => panel.getByRole('button', { name: 'Save file', exact: true }).click()
   await button('Ghost Terminal').click()
-  await button('Register project').first().click()
+  await button('Add project').first().click()
   await explorer.getByRole('heading', { name: 'Project Files' }).waitFor()
   await inspector.getByRole('tab', { name: 'Changes', selected: true }).waitFor()
   assert.equal(await inspector.getByRole('region', { name: 'Project file explorer' }).count(), 0)
@@ -106,7 +106,7 @@ try {
   await panel.getByText('Save cancelled.', { exact: false }).waitFor()
   assert.equal(await readFile(primaryNote, 'utf8'), 'primary checkout\n')
 
-  await button('Register project').first().click()
+  await button('Add project').first().click()
   await page.getByRole('heading', { name: 'linked', exact: true }).waitFor()
   await entry('notes.txt').click()
   await content('linked checkout\n')

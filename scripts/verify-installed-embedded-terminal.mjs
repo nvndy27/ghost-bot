@@ -110,7 +110,7 @@ async function verify() {
       ids.push(id)
       return id
     }
-    const register = page.getByRole('button', { name: 'Register project', exact: true }).first()
+    const register = page.getByRole('button', { name: 'Add project', exact: true }).first()
     const newTerminal = page.locator('.wt-project-bar').getByRole('button', { name: 'New terminal', exact: true })
     await register.click()
     await page.getByRole('heading', { name: 'primary', exact: true }).waitFor()

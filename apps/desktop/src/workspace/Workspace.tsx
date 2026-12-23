@@ -3,7 +3,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, Check, CircleCheck, Download, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, Trash2, X } from 'lucide-react'
+import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -21,11 +21,11 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, runningAgent, settledOutput, hasWorked, looksRunning } from './terminalLink.ts'
-import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
-import { waitingFor } from './terminalAgent.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
+import { agentCommand, codexSessionFor, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
-import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
+import { ProjectPanel } from './ProjectPanel.tsx'
+import { parseClosed } from './panelRows.ts'
 import claudeMark from './runtime/claude.svg'
 import codexMark from './runtime/codex.svg'
 import antigravityMark from './runtime/antigravity.svg'
@@ -76,8 +76,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [inspectorWidth, setInspectorWidth] = useState(380)
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
-  const [filter, setFilter] = useState('')
-  const [source, setSource] = useState<'All' | 'GitHub' | 'Local'>('All')
   const [centerTab, setCenterTab] = useState<CenterTab>('Terminal')
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -367,7 +365,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [seen, setSeen] = useState<Record<string, WorktreeEntry[]>>(() => {
     try { return JSON.parse(localStorage.getItem('ghost-worktrees') ?? '{}') as Record<string, WorktreeEntry[]> } catch { return {} }
   })
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => parseClosed(getStored('ghost-project-panel-closed', false)))
   useEffect(() => {
     if (inventoryValue?.kind !== 'git') return
     const primary = inventoryValue.worktrees.find(entry => entry.kind === 'primary')?.projectId
@@ -540,8 +538,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const canStart = Boolean(terminal && target && available && restored && !full && !busy)
   const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
-  const fromSource = (projectId: string, wanted: typeof source) => wanted === 'All' || isGitHubProject(projectId) === (wanted === 'GitHub')
-  const visibleProjects = projects?.filter(item => sidebarCollapsed || (fromSource(item.projectId, source) && item.name.toLowerCase().includes(filter.trim().toLowerCase())))
   const branch = projectInventory?.kind === 'git'
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
@@ -624,7 +620,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     switch (id) {
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
-      case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Register a folder</button>
+      case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Add project</button>
       case 'start-shell': return full ? <p role="status">{limitNote}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
@@ -709,133 +705,29 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       </header>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
-      <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy}
-        onClick={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: 'open', projectId: groupId }) }}>
-        <Plus size={16} /></button></header>
-      {!sidebarCollapsed && !fixture && bridge.createProject && <div className="wt-add-row">
-        <button type="button" aria-label="Add a worktree" disabled={busy || !groupId} onClick={() => setAdding({ kind: 'worktree', projectId: groupId })}>
-          <GitBranch size={13} aria-hidden="true" /> Worktree</button>
-        <button type="button" aria-label="Download from GitHub" disabled={busy} onClick={() => setAdding({ kind: 'clone' })}>
-          <Download size={13} aria-hidden="true" /> GitHub</button>
-        {terminal && project && available && <details className="wt-launch-menu"
-          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-          onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
-          <summary aria-label="Start an agent" title={full ? limitNote : 'Start an agent in this worktree'}><Plus size={13} aria-hidden="true" /> Agent</summary>
-          <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
-            <div className="wt-agent-clis" role="group" aria-label="Agents">
-              {agentClis.map(agent => <button key={agent} type="button" className="wt-action" disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
-                <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
-              {shellButtons('wt-action')}
-            </div>
-          </div>
-        </details>}
-      </div>}
-      <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
-        onChange={event => setFilter(event.currentTarget.value)} />
-      {!sidebarCollapsed && !fixture && Boolean(projects?.length) && <div className="wt-source" role="group" aria-label="Show projects from">
-        {(['All', 'GitHub', 'Local'] as const).map(value => <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(value)}>
-          {value} <small>{projects!.filter(item => !parents[item.projectId] && fromSource(item.projectId, value)).length}</small></button>)}
-      </div>}
-      <div className="wt-projects">
-        {visibleProjects?.filter(item => sidebarCollapsed || !parents[item.projectId]).map(item => {
-          const active = item.projectId === groupId
-          const git = active && projectInventory?.kind === 'git' ? projectInventory : undefined
-          // Worktrees the app does not know yet stay folded away; without a list the project is its own single card.
-          const known = git?.worktrees ?? seen[item.projectId]
-          const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary') ?? [undefined]
-          const hidden = known?.filter(entry => !entry.projectId && entry.kind !== 'primary') ?? []
-          const open = !closed.has(item.projectId)
-          const owners = new Set(cards.map(entry => entry?.projectId ?? item.projectId))
-          const asking = new Set(sessions.filter(value => owners.has(value.target.projectId) && value.state === 'live' && !busyPanes.has(value.id)
-            && waitingFor(readTerminalOutput(value.id, 80))).map(value => value.id))
-          return <div className="wt-project" key={item.projectId}>
-            <div className="wt-project-line">
-            <button className="wt-project-row" aria-expanded={open}
-              aria-label={sidebarCollapsed ? item.name : undefined} title={sidebarCollapsed ? item.name : item.path}
-              onClick={() => {
-                if (!active) select(item.projectId)
-                setClosed(current => {
-                  const next = new Set(current)
-                  if (active && open) next.add(item.projectId); else next.delete(item.projectId)
-                  return next
-                })
-              }}>
-              <ProjectIcon projectId={item.projectId} name={item.name} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
-              {asking.size > 0 && <b className="wt-need" aria-label={`${asking.size} waiting for you`} title={`${asking.size} waiting for you`}>{asking.size}</b>}
-            </button>
-            {!sidebarCollapsed && !fixture && git && <button className="wt-icon wt-project-remove" disabled={busy}
-              aria-label={'New worktree in ' + item.name} title="New worktree" onClick={() => setAdding({ kind: 'worktree', projectId: item.projectId })}>
-              <Plus size={14} aria-hidden="true" /></button>}
-            {!sidebarCollapsed && !fixture && <button className="wt-icon wt-project-remove" disabled={busy}
-              aria-label={'Remove ' + item.name + ' from the list'} title="Remove from the list (files are kept)"
-              onClick={() => removeProject(item.projectId)}><X size={14} aria-hidden="true" /></button>}
-            </div>
-            {open && !sidebarCollapsed && <div className="wt-project-sections">
-              {cards.map(entry => {
-                const current = active && (!entry || entry.worktreeId === git?.worktreeId)
-                const owner = entry ? entry.projectId : item.projectId
-                const here = sessions.filter(value => value.target.projectId === owner && (!entry || value.target.worktreeId === entry.worktreeId))
-                const label = entry ? entry.branch ?? 'Detached HEAD' : item.name
-                return <div className="wt-card" key={entry?.worktreeId ?? item.projectId} data-current={current || undefined}>
-                  {entry?.kind === 'linked' && entry.projectId && bridge.removeWorktree && !fixture && <button type="button" className="wt-icon wt-project-remove wt-worktree-remove" disabled={busy}
-                    aria-label={'Remove worktree ' + label} title="Remove worktree (the branch is kept)"
-                    onClick={() => removeProject(entry.projectId!, bridge.removeWorktree!, 'Worktree removed. The branch is kept.')}><Trash2 size={12} aria-hidden="true" /></button>}
-                  <button className="wt-worktree" title={entry?.path ?? item.path} aria-current={current ? 'true' : undefined}
-                    onClick={() => {
-                      if (!entry) select(item.projectId)
-                      else if (entry.projectId) select(entry.projectId)
-                      else openWorktree(item.projectId, entry.worktreeId)
-                    }}>
-                    <GitBranch size={13} aria-hidden="true" />
-                    <span>{label}{entry?.kind === 'linked' && <b className="wt-badge">worktree</b>}
-                      {!entry && <small>Folder</small>}{entry?.locked && <small>Locked</small>}</span>
-                  </button>
-                  {here.length > 0 && <div className="wt-chips">
-                    {[...here.reduce((groups, value) => {
-                      const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected'
-                        : busyPanes.has(value.id) ? 'Working' : asking.has(value.id) ? 'Needs you' : hasWorked(value.id) ? 'Done' : 'Idle'
-                      const agent = agentOfTitle(value.title, agentClis) ?? (value.state === 'live' ? runningAgent(value.id) : undefined)
-                      const key = `${agent ?? ''}|${state}`
-                      return groups.set(key, { agent, state, members: [...groups.get(key)?.members ?? [], value] })
-                    }, new Map<string, { agent: AgentCli | undefined; state: string; members: typeof here }>())].map(([key, { agent, state, members }]) => {
-                      // One chip for each kind of terminal and state; "+N" counts the others, as "In progress" does.
-                      const more = members.length - 1
-                      const at = members.findIndex(value => value.id === focus)
-                      const names = members.map(value => (agent && titles.get(value.id)) || value.title).join(', ')
-                      return <button className="wt-chip" key={key} data-state={state} aria-current={at >= 0 ? 'true' : undefined}
-                        aria-label={names + ', ' + state} title={`${state}: ${names}${more ? ' (click to step through them)' : ''}`}
-                        onClick={() => reveal(members[(at + 1) % members.length]!)}>
-                        {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
-                        {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
-                          : state === 'Done' ? <CircleCheck className="wt-done" aria-hidden="true" />
-                          : state === 'Idle' ? null
-                          : <i className="wt-dot" data-state={state === 'Needs you' ? 'asking' : members[0]!.state} aria-hidden="true" />}
-                        {more > 0 && <small>+{more}</small>}
-                      </button>
-                    })}
-                  </div>}
-                </div>
-              })}
-              {hidden.length > 0 && <details className="wt-discovered">
-                <summary>{hidden.length} more worktree{hidden.length > 1 ? 's' : ''}</summary>
-                <ul>{hidden.map(entry => <li key={entry.worktreeId}><button type="button" title={'Open ' + entry.path} disabled={busy || !bridge.openWorktree}
-                  onClick={() => openWorktree(item.projectId, entry.worktreeId)}>
-                  <GitBranch size={12} aria-hidden="true" /><span>{entry.branch ?? folderName(entry.path)}</span></button></li>)}</ul>
-              </details>}
-              {git?.incomplete && <small className="wt-project-note">Showing a limited worktree list</small>}
-              {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
-                <summary>Developer tools</summary>
-                <p>Opens a separate test window, not this project.</p>
-                <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
-              </details>}
-            </div>}
-            {active && open && item.availability === 'available' && projectInventory?.kind === 'unsupported' && <small className="wt-project-note">Git layout unsupported</small>}
-          </div>
-        })}
-        {listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
+      <ProjectPanel projects={projects} parents={parents} activeGroup={groupId} inventory={projectInventory} seen={seen}
+        sessions={sessions} busyPanes={busyPanes} titles={titles} focus={focus} closed={closed}
+        toggle={(id, shut) => setClosed(current => { const next = new Set(current); if (shut) next.add(id); else next.delete(id); store('ghost-project-panel-closed', JSON.stringify([...next]), false); return next })}
+        collapsed={sidebarCollapsed} busy={busy} fixture={Boolean(fixture)} directoryLabel={directoryLabel}
+        agentOf={title => agentOfTitle(title, agentClis)} agentMarks={agentMarks} select={select} reveal={reveal}
+        openWorktree={bridge.openWorktree ? openWorktree : undefined}
+        register={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: 'open', projectId: groupId }) }}
+        newWorktree={!fixture && bridge.createProject ? id => setAdding({ kind: 'worktree', projectId: id }) : undefined}
+        removeProject={id => removeProject(id)}
+        removeWorktree={bridge.removeWorktree && !fixture ? id => removeProject(id, bridge.removeWorktree!, 'Worktree removed. The branch is kept.') : undefined}
+        launch={terminal && project && available && !fixture ? <div className="wt-agent-clis" role="group" aria-label="Agents">
+          {agentClis.map(agent => <button key={agent} type="button" disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
+            <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
+          {shellButtons('pp-shell')}
+        </div> : undefined}
+        launchNote={full ? limitNote : undefined} launchWhere={branch?.branch ?? project?.name}
+        empty={listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
           action={stateAction(listState.action, reloadProjects)} />}
-        {Boolean(projects?.length) && !visibleProjects?.some(item => sidebarCollapsed || !parents[item.projectId]) && <p>No matching projects.</p>}
-      </div>
+        notes={!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
+          <summary>Developer tools</summary>
+          <p>Opens a separate test window, not this project.</p>
+          <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
+        </details>} />
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
       </Suspense>}

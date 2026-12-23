@@ -56,7 +56,7 @@ try {
   }, { checkout, marker })
   assert.equal(wire, true)
   await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-  await page.getByRole('button', { name: 'Register project', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Add project', exact: true }).first().click()
   const info = await page.evaluate(() => window.ghostBot.getAppInfo())
   assert.equal(info.systemTerminalAvailable, true)
   assert.equal(await page.evaluate(() => typeof window.workspaceTerminal), 'undefined')
