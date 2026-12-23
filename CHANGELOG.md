@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.49
 
 - Stop ends a Claude or Antigravity bot together with the commands it started. On Linux a program that ignored the first request kept running, blocked the next message and held up every other Antigravity bot.
 - Stop shows "Stopping…" at once. If the program really does not end, the message says so instead of "daemon restarted", and what the bot had written stays.
@@ -218,7 +218,7 @@
 
 - Redesigned shell: Chat/Terminal switch in the top bar, two-line chat rows, changed-file marks, simpler Git panel, file diff in the centre, status bar.
 
-## Unreleased
+## 0.2.49
 
 ## 0.2.7 · 2026-12-21
 
