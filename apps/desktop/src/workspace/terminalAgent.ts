@@ -1,5 +1,5 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy } from './terminalLink.ts'
+import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
@@ -64,6 +64,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   const { id, pane } = found
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
   if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it there first.` })
+  if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
   const data = pasteData(prompt, pane.terminal()?.modes.bracketedPasteMode ?? false)
   if (data === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
   stops.delete(key)

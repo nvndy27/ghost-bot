@@ -243,7 +243,8 @@ export function collectBackgroundActivity(
   }
 
   for (const entry of input.runningOutputs) {
-    if (entry.status !== 'running' || entry.source === 'run') continue
+    // Run and tool entries are steps of a reply already listed above.
+    if (entry.status !== 'running' || entry.source === 'run' || entry.source === 'tool') continue
     items.push({
       id: `cmd:${entry.id}`,
       kind: 'command',

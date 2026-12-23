@@ -21,7 +21,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, looksRunning, readTerminalOutput } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
@@ -430,7 +430,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   function closePane(id: string) {
     if (!terminal) return
     const title = sessions.find(item => item.id === id && item.state === 'live')?.title
-    if (title && (busyPanes.has(id) || agentOfTitle(title, agentClis)) && !window.confirm(`${title} is still running. Close it anyway?`)) return
+    if (title && (busyPanes.has(id) || agentOfTitle(title, agentClis) || looksRunning(readTerminalOutput(id, 5))) && !window.confirm(`${title} is still running. Close it anyway?`)) return
     setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, pane => pane !== id) })))
     setMaximize(value => value === id ? undefined : value)
     forgetAgentPane(id)
@@ -619,6 +619,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     }
   }
   const reloadProjects = () => window.dispatchEvent(new Event(projectsChanged))
+  // A folder renamed outside the app is noticed on the way back to it.
+  useEffect(() => {
+    window.addEventListener('focus', reloadProjects)
+    return () => window.removeEventListener('focus', reloadProjects)
+  }, [])
   const listState = projectListState({ projectsLoaded: Boolean(projects), count: projects?.length ?? 0, registryError })
   const toolbar = <header className="wt-project-bar wt-workbar">
         <div className="wt-sr-only">
@@ -893,6 +898,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               busy={busy}
               onChangedPaths={recordChanged}
+              onUnreadable={reloadProjects}
               diffHost={diffHost} diffKey={String(diffClose)} onDiffChange={showDiff} />
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'

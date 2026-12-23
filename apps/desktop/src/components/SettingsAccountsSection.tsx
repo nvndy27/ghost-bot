@@ -98,7 +98,7 @@ export function SettingsAccountsSection({
 
   useEffect(() => {
     loadOptionalProviders()
-  }, [loadOptionalProviders])
+  }, [loadOptionalProviders, runtimeSnapshot])
 
   const handleRefreshAll = () => {
     onRefresh()
@@ -212,7 +212,7 @@ export function SettingsAccountsSection({
                   subtitle={route.id === 'google-antigravity'
                     ? 'Use Antigravity in the Ghost Chat composer'
                     : 'Use Claude in Ghost Chat, Claude Code in Ghost Terminal'}
-                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : 'Not connected'}
+                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : (route.id === 'claude-code' ? claudePlanStatus : antigravityStatus) ? 'Not connected' : 'Checking…'}
                   tone={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}
@@ -221,7 +221,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
                       ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
-                      : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
+                      : 'Sign-in stays in Claude Code; Ghost Bot does not read your password or sign-in token. What you send in Ghost Chat is passed to Claude Code and saved on this computer.'}
                   </p>
                   {route.id === 'google-antigravity' && (
                     <>

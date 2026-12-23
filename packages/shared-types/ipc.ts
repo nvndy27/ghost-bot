@@ -61,6 +61,7 @@ export const IPC_CHANNELS = {
   SESSIONS_CREATE: 'ghost:sessions:create',
   SESSIONS_RENAME: 'ghost:sessions:rename',
   SESSIONS_ARCHIVE: 'ghost:sessions:archive',
+  SESSIONS_UNARCHIVE: 'ghost:sessions:unarchive',
   SESSIONS_SET_ACTIVE: 'ghost:sessions:set-active',
   SESSIONS_MARK_READ: 'ghost:sessions:mark-read',
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
@@ -2652,6 +2653,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   createSession(input: CreateSessionInput): Promise<SessionRecord>
   renameSession(input: RenameSessionInput): Promise<SessionRecord>
   archiveSession(sessionId: string): Promise<{ archivedId: string; activeSessionId: string | null }>
+  unarchiveSession(sessionId: string): Promise<{ restoredId: string }>
   setActiveSession(input: SetActiveSessionInput): Promise<{ agentId: string; activeSessionId: string | null }>
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
-import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
+import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { keepStreamed } from './state/chatStream.ts'
@@ -1385,8 +1385,11 @@ export function App({
   const updateActiveBotInline = (patch: Partial<WorkspaceBot>) => {
     if (!activeBot) return
     const targetId = activeBot.id
-    setBots((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...patch } : b)))
     const bridge = window.ghostBot
+    // Main asks before these; until it agrees, the old mode stays on screen and saved.
+    const asks = Boolean(bridge) && (patch.permission === 'auto' || patch.permission === 'full-access')
+    const apply = () => setBots((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...patch } : b)))
+    if (!asks) apply()
     if (bridge) {
       const ipcPatch: UpdateBotInput['patch'] = {}
       if (patch.runtimeId !== undefined) ipcPatch.runtimeId = patch.runtimeId
@@ -1400,6 +1403,7 @@ export function App({
       if (Object.keys(ipcPatch).length > 0) {
         const updatePromise = bridge.updateBot({ id: targetId, patch: ipcPatch })
           .then((updated) => {
+            if (asks) apply()
             setBots((prev) =>
               prev.map((bot) =>
                 bot.id === updated.id && (!bot.updatedAt || bot.updatedAt < updated.updatedAt)
@@ -1775,12 +1779,28 @@ export function App({
     }
   }
 
+  const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  const undoArchive = async () => {
+    const bridge = window.ghostBot
+    if (!bridge || !archived) return
+    try {
+      await bridge.unarchiveSession(archived.sessionId)
+      const listRes = await listBotConversations(bridge, archived.botId)
+      setSessionsByBot((prev) => ({ ...prev, [archived.botId]: listRes.sessions }))
+      if (archived.botId === activeBot?.id) await handleSelectSession(archived.sessionId)
+      setArchived(null)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+    }
+  }
+
   const handleArchiveSession = async (sessionId: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
     const targetBotId = activeBot.id
     try {
       await bridge.archiveSession(sessionId)
+      setArchived({ botId: targetBotId, sessionId })
       let listRes = await listBotConversations(bridge, targetBotId)
       if (listRes.sessions.length === 0) {
         const created = await bridge.createSession({
@@ -2171,6 +2191,7 @@ export function App({
           : `/${command} was not sent. Type / and choose a command from the list.`)
         return
       }
+      setBannerError(null)
       if (activeSessionIsStreaming) {
         if (files.length) return // The composer says why.
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
@@ -2352,6 +2373,8 @@ export function App({
     queuedPromptsByKey,
   })
 
+  const waitingBotIds = new Set(backgroundActivities.flatMap(item => item.status === 'awaiting_approval' && item.botId ? [item.botId] : []))
+
   const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
     if (item.kind === 'terminal') {
       onOpenTerminal?.()
@@ -2470,6 +2493,7 @@ export function App({
       {!prefs.leftCollapsed && (
         <>
           <LeftSidebar
+          waitingBotIds={waitingBotIds}
             width={prefs.leftWidth}
             bots={bots}
             activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)}
@@ -2681,6 +2705,15 @@ export function App({
               onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
+            {archived && (
+              <div role="status" className="gb-undo-bar">
+                <span>Conversation archived.</span>
+                <button type="button" className="gb-btn-outline" onClick={() => void undoArchive()}>Undo</button>
+                <IconButton label="Dismiss" onClick={() => setArchived(null)}>
+                  <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </IconButton>
+              </div>
+            )}
             {bannerError && (
           <div
             role="alert"
@@ -2733,9 +2766,10 @@ export function App({
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
               report: (label, output) => {
+                const message = terminalReport(label, output)
+                if (!message) return
                 armAuto(activeSessionId, false)
-                void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId,
-                  `Automatic message from Ghost Bot: ${label} finished. Check the result and tell me.${TERMINAL_MARK}${label}]\n--- ${label} ---\n\`\`\`\n${output.slice(-6000).replace(/```/g, "'''")}\n\`\`\``)
+                void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
             } : null}><MessageList

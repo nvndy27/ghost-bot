@@ -657,3 +657,5 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-top-tools .wt-workbar :is(.wt-launch-menu, .wt-project-actions) { display: flex; align-items: center; }
 .wt-top-tools .wt-workbar .wt-action :is(svg, img) { display: block; width: 16px; height: 16px; margin: 0; }
+
+.wt-card:has(> .wt-worktree-remove) > .wt-worktree { padding-right: 30px; }

@@ -34,7 +34,7 @@ import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { chatSeesTerminal, listTerminals, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
+import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
 
 export interface ChatComposerProps {
   bot: WorkspaceBot
@@ -312,7 +312,7 @@ export function ChatComposer({
         detail: `Attach recent output of ${pane.label}`,
         kind: 'command' as const,
         onSelect: () => {
-          const output = readTerminalOutput(pane.id).replace(/```/g, "'''")
+          const output = maskSecrets(readTerminalOutput(pane.id)).replace(/```/g, "'''")
           onDraftChange(output ? `Terminal "${pane.label}" output:\n\`\`\`\n${output}\n\`\`\`\n` : '')
         },
       })),

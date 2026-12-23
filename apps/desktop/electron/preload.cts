@@ -103,6 +103,7 @@ const bridge: GhostBotBridge = {
   createSession: (input) => ipcRenderer.invoke('ghost:sessions:create', input),
   renameSession: (input) => ipcRenderer.invoke('ghost:sessions:rename', input),
   archiveSession: (sessionId) => ipcRenderer.invoke('ghost:sessions:archive', { sessionId }),
+  unarchiveSession: (sessionId) => ipcRenderer.invoke('ghost:sessions:unarchive', { sessionId }),
   setActiveSession: (input) => ipcRenderer.invoke('ghost:sessions:set-active', input),
   markSessionRead: (sessionId) => ipcRenderer.invoke('ghost:sessions:mark-read', { sessionId }),
   getSidebarOrganization: () => ipcRenderer.invoke('ghost:sidebar:get-organization', {}),
