@@ -2589,7 +2589,10 @@ export const AccountIdSchema = z.string().regex(/^[0-9a-f]{8}$/)
 const ProviderAccountsSchema = z.object({ active: AccountIdSchema.nullable(), added: z.array(z.object({ id: AccountIdSchema, label: z.string() })) })
 export const AccountsStateSchema = z.object({ codex: ProviderAccountsSchema, claude: ProviderAccountsSchema, antigravity: ProviderAccountsSchema })
 export type AccountsStateDto = z.infer<typeof AccountsStateSchema>
+export const AccountIdentitiesSchema = z.record(z.string(), z.string().max(160))
+export type AccountIdentitiesDto = z.infer<typeof AccountIdentitiesSchema>
 export interface AccountsBridge {
+  identities(provider: AccountProviderDto): Promise<AccountIdentitiesDto>
   list(): Promise<AccountsStateDto>
   add(provider: AccountProviderDto): Promise<AccountsStateDto>
   signIn(provider: AccountProviderDto, id: string): Promise<AccountsStateDto>

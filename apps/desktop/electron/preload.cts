@@ -183,6 +183,7 @@ const bridge: GhostBotBridge = {
   openAntigravityTerminal: () => ipcRenderer.invoke('ghost:antigravity:open-terminal'),
   accounts: {
     list: () => ipcRenderer.invoke('ghost:accounts:list'),
+    identities: (provider) => ipcRenderer.invoke('ghost:accounts:identities', { provider }),
     add: (provider) => ipcRenderer.invoke('ghost:accounts:add', { provider }),
     signIn: (provider, id) => ipcRenderer.invoke('ghost:accounts:sign-in', { provider, id }),
     select: (provider, id) => ipcRenderer.invoke('ghost:accounts:select', { provider, id }),

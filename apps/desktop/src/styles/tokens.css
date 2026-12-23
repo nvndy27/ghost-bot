@@ -1697,6 +1697,10 @@ select option {
   overflow-wrap: anywhere;
 }
 
+.gb-account-detail {
+  display: block;
+}
+
 .gb-status-pill {
   display: inline-flex;
   align-items: center;

@@ -65,3 +65,29 @@ export function programAccountEnv(program: string | undefined): Record<string, s
   const provider = PROGRAMS[program?.split(/[\\/]/).at(-1)?.replace(/\.exe$/i, '').toLowerCase() ?? '']
   return provider ? activeAccountEnv(provider) : {}
 }
+
+/** The email the CLI itself reports, to name the account; codex reports none. */
+export function accountEmail(provider: AccountProvider, output: string): string | null {
+  if (provider === 'claude') {
+    try {
+      const data = JSON.parse(output) as { email?: unknown }
+      return typeof data.email === 'string' ? data.email.slice(0, 80) : null
+    } catch { return null }
+  }
+  return provider === 'antigravity' ? /Signed in as (\S+@\S+)/.exec(output)?.[1]?.slice(0, 80) ?? null : null
+}
+
+const PLANS: Record<string, string> = { pro: 'Claude Pro', max: 'Claude Max', team: 'Claude Team', enterprise: 'Claude Enterprise' }
+
+/** "email · plan" from what a CLI reports about its sign-in, or null when signed out. */
+export function describeIdentity(provider: AccountProvider, output: string): string | null {
+  if (provider === 'antigravity') return accountEmail(provider, output)
+  try {
+    const data = JSON.parse(output) as Record<string, unknown>
+    const account = (provider === 'codex' ? data.account : data) as Record<string, unknown> | null
+    if (!account || (provider === 'claude' && data.loggedIn !== true)) return null
+    const plan = provider === 'codex' ? account.planType : account.subscriptionType
+    const name = typeof plan !== 'string' ? null : provider === 'codex' ? `ChatGPT ${plan}` : PLANS[plan] ?? plan
+    return [typeof account.email === 'string' ? account.email : null, name].filter(Boolean).join(' · ').slice(0, 120) || null
+  } catch { return null }
+}

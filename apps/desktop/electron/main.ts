@@ -3,7 +3,7 @@ import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalle
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { readNativeTerminalInstall, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
-import { addAccount, cancelSignIn, removeAccount, renameAccount, selectAccount, signInAgain } from './accounts.js'
+import { addAccount, cancelSignIn, readIdentities, removeAccount, renameAccount, selectAccount, signInAgain } from './accounts.js'
 import { readAccounts, type AccountsState } from '@ghost-bot/shared-types/accounts'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -52,7 +52,7 @@ import {
   CreateSessionInputSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
-  AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
+  AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
   EmptyParamsSchema,
   GetMcpPromptInputSchema,
   GetMcpPromptResponseSchema,
@@ -354,6 +354,9 @@ const accountsRoot = fixtureRoot || nativeTerminalMode === 'review' || hostRunti
 if (accountsRoot) process.env.GHOST_BOT_ACCOUNTS_DIR = accountsRoot
 else delete process.env.GHOST_BOT_ACCOUNTS_DIR
 
+const codexProfileDir = hostCodexProfileDir || hostCodexHome ||
+  join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
+
 const hostCli = (cli: 'claude' | 'antigravity', name: string) =>
   (windows && locateWindowsCli(cli, hostHome)) || join(hostHome, '.local', 'bin', windows ? name + '.exe' : name)
 
@@ -377,11 +380,6 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
       : hostSecretStoreMode
-  const codexProfileDir =
-    hostCodexProfileDir ||
-    hostCodexHome ||
-    join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
-
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
@@ -1989,6 +1987,13 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     if (!accountsRoot) throw new Error('Accounts are unavailable in mock mode.')
     return AccountsStateSchema.parse(readAccounts(accountsRoot))
+  })
+  ipcMain.handle('ghost:accounts:identities', async (event, params: unknown) => {
+    if (!isAuthorizedSender(event) || !accountsRoot) throw new Error('Unauthorized IPC sender')
+    const { provider } = z.strictObject({ provider: AccountProviderSchema }).parse(params)
+    // Codex keeps two usual sign-ins: Ghost Chat's own profile and the one its terminals use.
+    const usual = provider === 'codex' ? { chat: codexProfileDir, terminal: hostCodexHome || join(hostHome, '.codex') } : null
+    return AccountIdentitiesSchema.parse(await readIdentities(accountsRoot, provider, usual))
   })
   accountHandler('ghost:accounts:add', z.strictObject({ provider: AccountProviderSchema }),
     async (root, { provider }) => accountChanged(provider, await addAccount(root, provider)))

@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import {
-  accountEnv, accountHome, MAX_ADDED_ACCOUNTS, readAccounts, writeAccounts, type AccountProvider, type AccountsState,
+  accountEmail, accountEnv, accountHome, describeIdentity, MAX_ADDED_ACCOUNTS, readAccounts, writeAccounts, type AccountProvider, type AccountsState,
 } from '@ghost-bot/shared-types/accounts'
 import { locateAgentCli } from './agent-cli.js'
 
@@ -14,15 +14,56 @@ const cli = {
 } as const
 const LOGIN_MS = 5 * 60_000
 
-/** The email the CLI itself reports, to name the account; codex reports none. */
-export function accountEmail(provider: AccountProvider, output: string): string | null {
-  if (provider === 'claude') {
-    try {
-      const data = JSON.parse(output) as { email?: unknown }
-      return typeof data.email === 'string' ? data.email.slice(0, 80) : null
-    } catch { return null }
+/** Codex prints no email, so ask its app-server, the same way its own editor extensions do. */
+function codexAccount(program: string, env: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise(resolve => {
+    const child = spawn(program, ['app-server'], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    let output = ''
+    const done = (result: string) => { clearTimeout(timer); child.kill(); resolve(result) }
+    const timer = setTimeout(() => done(''), 15_000)
+    const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')
+    child.on('error', () => done(''))
+    child.on('close', () => done(''))
+    child.stdin.on('error', () => {})
+    child.stdout.on('data', (data: Buffer) => {
+      const lines = (output + data.toString()).split('\n')
+      output = lines.pop() ?? ''
+      for (const line of lines) {
+        let message: { id?: unknown; result?: unknown }
+        try { message = JSON.parse(line) as typeof message } catch { continue }
+        if (message.id === 1) {
+          send({ method: 'initialized' })
+          send({ id: 2, method: 'account/read', params: { refreshToken: false } })
+        } else if (message.id === 2) done(JSON.stringify(message.result ?? {}))
+      }
+    })
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'ghost-bot', version: '0.2.0' } } })
+  })
+}
+
+async function identity(provider: AccountProvider, program: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const output = provider === 'codex' ? await codexAccount(program, env) : await new Promise<string>(resolve => {
+    execFile(program, [...cli[provider].status], { env, timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
+      (_error, stdout) => resolve(stdout)).stdin?.end()
+  })
+  return describeIdentity(provider, output)
+}
+
+export async function readIdentities(root: string, provider: AccountProvider,
+  usual: { chat: string; terminal: string } | null): Promise<Record<string, string>> {
+  const program = locateAgentCli(cli[provider].agent)
+  if (!program) return {}
+  const of = (home: string) => identity(provider, program, { ...process.env, ...accountEnv(provider, home) })
+  const usualOne = async () => {
+    if (!usual) return identity(provider, program, process.env)
+    const [chat, terminal] = await Promise.all([of(usual.chat), usual.terminal === usual.chat ? null : of(usual.terminal)])
+    return chat && terminal && chat !== terminal ? `Chat: ${chat} · Terminal: ${terminal}`.slice(0, 160) : chat ?? terminal
   }
-  return provider === 'antigravity' ? /Signed in as (\S+@\S+)/.exec(output)?.[1]?.slice(0, 80) ?? null : null
+  const found = await Promise.all([
+    usualOne().then(text => ['usual', text] as const),
+    ...readAccounts(root)[provider].added.map(async ({ id }) => [id, await of(accountHome(root, provider, id))] as const),
+  ])
+  return Object.fromEntries(found.filter((entry): entry is readonly [string, string] => Boolean(entry[1])))
 }
 
 let running: ChildProcess | null = null

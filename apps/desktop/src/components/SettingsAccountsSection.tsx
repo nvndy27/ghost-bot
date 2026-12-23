@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
+  AccountIdentitiesDto,
+  AccountProviderDto,
+  AccountsStateDto,
   AntigravityStatusDto,
   ProviderSummary,
   RuntimeSnapshot,
@@ -8,7 +11,7 @@ import type {
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
-import { AccountList } from './accounts/AccountList.tsx'
+import { AccountList, USUAL_LABEL } from './accounts/AccountList.tsx'
 
 
 export interface SettingsAccountsSectionProps {
@@ -90,6 +93,15 @@ export function SettingsAccountsSection({
   const [antigravityNote, setAntigravityNote] = useState('')
   const terminalTestProfile = Boolean(window.terminalFixture || window.workspaceTerminalReview)
 
+  const [accounts, setAccounts] = useState<AccountsStateDto | null>(null)
+  const [identities, setIdentities] = useState<Partial<Record<AccountProviderDto, AccountIdentitiesDto>>>({})
+  const loadIdentities = useCallback(() => {
+    for (const provider of ['codex', 'claude', 'antigravity'] as const) {
+      window.ghostBot?.accounts?.identities(provider)
+        .then(found => setIdentities(previous => ({ ...previous, [provider]: found }))).catch(() => {})
+    }
+  }, [])
+
   const loadOptionalProviders = useCallback(() => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -99,12 +111,34 @@ export function SettingsAccountsSection({
 
   useEffect(() => {
     loadOptionalProviders()
-  }, [loadOptionalProviders])
+    window.ghostBot?.accounts?.list().then(setAccounts).catch(() => {})
+    loadIdentities()
+  }, [loadOptionalProviders, loadIdentities])
 
   const handleRefreshAll = () => {
     onRefresh()
     loadOptionalProviders()
+    loadIdentities()
   }
+
+  const accountsChanged = (next: AccountsStateDto) => {
+    setAccounts(next)
+    handleRefreshAll()
+  }
+
+  /** Shown on the closed row, so the account in use is visible without opening it. */
+  const inUse = (provider: AccountProviderDto): string => {
+    if (!accounts) return ''
+    const { active, added } = accounts[provider]
+    const name = active ? added.find(item => item.id === active)?.label
+      : identities[provider]?.usual?.split(' · ')[0] ?? USUAL_LABEL
+    return ` · ${name}`
+  }
+
+  const accountList = (provider: AccountProviderDto) => (
+    <AccountList provider={provider} state={accounts} identities={identities[provider] ?? {}}
+      onState={accountsChanged} onError={onError} />
+  )
 
   const toggleExpanded = (id: string) => {
     setExpandedId((prev) => (prev === id ? null : id))
@@ -157,7 +191,7 @@ export function SettingsAccountsSection({
                   testId="chatgpt-subscription-card"
                   title={runtimeSnapshot.runtimeMode === 'mock' ? 'Local Mock Runtime' : 'ChatGPT subscription'}
                   subtitle={runtimeSnapshot.runtimeMode === 'mock' ? runtimeSnapshot.detail
-                    : runtimeSnapshot.planType ? `Codex · ${runtimeSnapshot.planType} plan` : 'Codex'}
+                    : `${runtimeSnapshot.planType ? `Codex · ${runtimeSnapshot.planType} plan` : 'Codex'}${inUse('codex')}`}
                   badgeLabel={runtimeSnapshot.status === 'available' ? 'Connected'
                     : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : runtimeSnapshot.status}
                   tone={authTone(runtimeSnapshot.status)}
@@ -171,7 +205,7 @@ export function SettingsAccountsSection({
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
                 </div>
               )}
-              {runtimeSnapshot.runtimeMode === 'codex' && <AccountList provider="codex" onChanged={handleRefreshAll} onError={onError} />}
+              {runtimeSnapshot.runtimeMode === 'codex' && accountList('codex')}
 
               {runtimeSnapshot.status === 'auth-required' && (
                 <code className="gb-code-hint">
@@ -212,27 +246,19 @@ export function SettingsAccountsSection({
                   key={route.id}
                   testId={`${route.id}-subscription-card`}
                   title={route.title}
-                  subtitle={route.id === 'google-antigravity'
-                    ? 'Use Antigravity in the Ghost Chat composer'
-                    : 'Use Claude in Ghost Chat, Claude Code in Ghost Terminal'}
+                  subtitle={`${route.id === 'google-antigravity'
+                    ? 'Antigravity in Ghost Chat' : 'Claude in Ghost Chat and Terminal'}${inUse(route.id === 'claude-code' ? 'claude' : 'antigravity')}`}
                   badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : 'Not connected'}
                   tone={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}
                 >
-                  <p className="gb-muted gb-provider-note">{route.detail}</p>
-                  <p className="gb-muted gb-provider-note">
-                    {route.id === 'google-antigravity'
-                      ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
-                      : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
-                  </p>
-                  {!terminalTestProfile && <AccountList provider={route.id === 'claude-code' ? 'claude' : 'antigravity'}
-                    onChanged={handleRefreshAll} onError={onError} />}
+                  {!terminalTestProfile && accountList(route.id === 'claude-code' ? 'claude' : 'antigravity')}
                   {route.id === 'google-antigravity' && (
                     <>
                       {!terminalTestProfile && window.ghostBot?.connectAntigravity && (
                         <div className="gb-provider-actions">
-                          <button type="button" className="gb-btn gb-btn-primary gb-btn-sm" disabled={antigravityConnecting}
+                          <button type="button" className={`gb-btn gb-btn-sm${antigravityStatus?.ready ? '' : ' gb-btn-primary'}`} disabled={antigravityConnecting}
                             onClick={() => {
                               const bridge = window.ghostBot
                               if (!bridge?.connectAntigravity) return
@@ -258,6 +284,12 @@ export function SettingsAccountsSection({
                   )}
                   <details className="gb-provider-note gb-settings-help">
                   <summary>{route.id === 'claude-code' ? 'Official CLI setup' : 'Sign-in help'}</summary>
+                  <p className="gb-muted gb-provider-note">{route.detail}</p>
+                  <p className="gb-muted gb-provider-note">
+                    {route.id === 'google-antigravity'
+                      ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
+                      : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
+                  </p>
                   {!terminalTestProfile && route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
                     <>
                       <button type="button" className="gb-btn gb-btn-sm" disabled={antigravityLaunching}

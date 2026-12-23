@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
-  activeAccountEnv, programAccountEnv, readAccounts, writeAccounts,
+  activeAccountEnv, describeIdentity, programAccountEnv, readAccounts, writeAccounts,
 } from '../packages/shared-types/accounts.ts'
 import { claudeEnv } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
 
@@ -37,4 +37,13 @@ test('a damaged or hostile list falls back to the usual sign-in', async t => {
   assert.deepEqual(readAccounts(root).claude, empty)
   await writeFile(join(root, 'accounts.json'), JSON.stringify({ claude: { active: '../..', added: [{ id: '../..', label: 'x' }] } }))
   assert.deepEqual(readAccounts(root).claude, empty)
+})
+
+test('each CLI report becomes "email · plan", and a signed-out one nothing', () => {
+  assert.equal(describeIdentity('claude', '{"loggedIn":true,"email":"a@b.co","subscriptionType":"pro"}'), 'a@b.co · Claude Pro')
+  assert.equal(describeIdentity('claude', '{"loggedIn":false}'), null)
+  assert.equal(describeIdentity('codex', '{"account":{"type":"chatgpt","email":"a@b.co","planType":"free"}}'), 'a@b.co · ChatGPT free')
+  assert.equal(describeIdentity('codex', '{"account":null}'), null)
+  assert.equal(describeIdentity('antigravity', 'Signed in as a@b.co (Google OAuth).'), 'a@b.co')
+  assert.equal(describeIdentity('antigravity', 'Error: not signed in'), null)
 })
