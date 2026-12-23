@@ -2,6 +2,7 @@ import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from '.
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
+import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
 import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
@@ -1174,7 +1175,7 @@ export function App({
     setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
   }
 
-  const handleOpenTerminalForContext = async () => {
+  const handleOpenTerminalForContext = async (terminalId?: string) => {
     // A team chat is the context whenever a team is open, even if a bot was selected earlier.
     const origin: ChatOrigin | undefined = activeTeam
       ? { kind: 'team', id: activeTeam.id, sessionId: null, label: activeTeam.name }
@@ -1198,7 +1199,7 @@ export function App({
       try {
         await bridge.selectProject(targetProjectId)
         setSelectedProjectId(targetProjectId)
-        window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId))
+        window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId, terminalId))
         onOpenTerminal?.(origin)
       } catch {
         setBannerError('Could not open the linked project in Ghost Terminal. Check that it is still registered.')
@@ -2715,7 +2716,7 @@ export function App({
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
-                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? handleOpenTerminalForContext : undefined}
+                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
               ) : null}
             </div>
@@ -2845,6 +2846,8 @@ export function App({
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
             /></TerminalChat.Provider></ChatProject.Provider>
+            {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
+              {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
             <ChatComposer
               bot={activeBot}

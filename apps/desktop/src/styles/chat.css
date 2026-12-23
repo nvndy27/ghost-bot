@@ -143,3 +143,21 @@
 .gb-notebook-output { margin: var(--gb-space-2) 0 0; padding-inline-start: var(--gb-space-3); border-inline-start: 2px solid var(--gb-border); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gb-text-sm); color: var(--gb-muted); }
 .gb-notebook-output[data-failed='true'] { color: var(--gb-danger); }
 @media (prefers-reduced-motion: reduce) { .gb-linked-file > summary::before { transition: none; } }
+
+/* A terminal that waits for an answer, above the message box and under its line in the Terminals card. */
+.gb-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gb-space-2); max-height: 50%; overflow-y: auto; margin: 0 calc(var(--gb-space-4) + 11px) var(--gb-space-3); }
+.gb-questions > .gb-question-card { width: 100%; max-width: var(--gb-chat-column); margin: 0 auto; }
+.gb-question-card > header { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 40px; }
+.gb-question-card > header svg { flex: none; color: var(--gb-warning); }
+.gb-question-card > header strong { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gb-question-card > header span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gb-text-sm); color: var(--gb-muted); }
+.gb-question-card > p { margin-block: 0 var(--gb-space-3); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.gb-question-card > pre { max-height: 180px; padding: var(--gb-space-2) var(--gb-space-3); border-radius: var(--gb-radius-sm); background: var(--gb-surface-hover); color: var(--gb-text); font-size: var(--gb-text-sm); }
+.gb-question-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gb-space-2); margin-bottom: var(--gb-space-3); }
+.gb-question-options > button { display: block; height: auto; min-height: 36px; padding: var(--gb-space-2) var(--gb-space-3); text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.gb-question-options span { color: var(--gb-muted); }
+.gb-question-card > footer > small { flex: 1; min-width: 0; color: var(--gb-muted); }
+.gb-terminals .gb-question-card { margin: var(--gb-space-1) 0 var(--gb-space-2); }
+.gb-terminals .gb-question-card > :not(.gb-terminal-toggle) { margin-inline: var(--gb-space-3); }
+.gb-terminals .gb-question-card > p { margin-block: 0 var(--gb-space-3); }
+@container gb-center (max-width: 640px) { .gb-questions { margin-inline: 11px; } }

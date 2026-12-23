@@ -53,7 +53,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {editing ? <textarea className="gb-input" aria-label="Prompt" value={prompt} rows={Math.min(16, Math.max(4, prompt.split('\n').length + 1))} onChange={event => setPrompt(event.target.value)} />
         : <PromptText text={prompt} />}
       {state?.detail && <pre>{state.detail}</pre>}
-      {(phase === 'password' || phase === 'question') && <small>Answer in the terminal. Chat continues afterwards.</small>}
+      {phase === 'password' && <small>Answer in the terminal. Chat continues afterwards.</small>}
+      {phase === 'question' && <small>Answer above the message box or in the terminal. Chat continues afterwards.</small>}
     </>}
     {/* Buttons only while there is something to do. A prompt is never sent from a folded old card. */}
     {(expanded || running || (phase === 'ready' && reply.latest)) && <footer>

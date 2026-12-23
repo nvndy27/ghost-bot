@@ -52,7 +52,7 @@ export interface RightPanelProps {
   onSelectPrivateTask?: (task: PrivateTaskChatRecord) => void
   onReviewDiff?: (approval: PendingApproval) => void
   onEditBot?: () => void
-  onOpenTerminal?: () => void
+  onOpenTerminal?: (terminalId?: string) => void
   onCollapse?: () => void
 }
 
@@ -275,18 +275,18 @@ export function RightPanel({
                       <div><dt>Working folder</dt><dd className="gb-scope-folder" title={folder}>{folder || 'No folder set'}</dd></div>
                       <div><dt>Access</dt><dd>{permission}</dd></div>
                     </dl>
-                    {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal} />}
-                    {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal} />}
+                    {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal && (() => onOpenTerminal())} />}
+                    {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal && (() => onOpenTerminal())} />}
                   </PanelFold>
                   {/* Beside the fold, not in its heading, so pressing it never opens or closes the card. */}
                   {!bot.projectId && bot.workspacePath === '~' && onEditBot
                     ? <button type="button" className="gb-btn-outline gb-scope-action" onClick={onEditBot}>Set project</button>
-                    : onOpenTerminal && <button type="button" className="gb-btn-outline gb-scope-action" aria-label="Open in Ghost Terminal" title="Open in Ghost Terminal" onClick={onOpenTerminal}>
+                    : onOpenTerminal && <button type="button" className="gb-btn-outline gb-scope-action" aria-label="Open in Ghost Terminal" title="Open in Ghost Terminal" onClick={() => onOpenTerminal()}>
                       <Terminal size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Open terminal
                     </button>}
                 </section>
 
-                {bot.projectId && <ProjectTerminals projectId={bot.projectId} />}
+                {bot.projectId && <ProjectTerminals projectId={bot.projectId} open={onOpenTerminal} />}
 
                 <section className="gb-context-card" aria-label="Context window">
                   <div className="gb-card-head"><strong>Context window</strong>

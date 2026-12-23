@@ -1,23 +1,65 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, lastActivity, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { findTerminal, lastActivity, paneById, projectTerminals, readTerminalOutput, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { asksSecret, hasBox, readChoice, waitingFor, type Choice } from './terminalQuestion.ts'
+export { waitingFor }
 
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
 
 export type AgentState = { phase: 'ready' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string }
 
-/** What the last lines are waiting for. The chat never answers either one itself. */
-export function waitingFor(output: string): 'password' | 'question' | null {
-  const lines = output.split('\n').filter(line => line.trim())
-  if (/(password|passphrase|mật khẩu|verification code|one-time code|\botp\b|\btoken\b)[^\n]{0,40}[:?]\s*$/i.test(lines.slice(-2).join('\n'))) return 'password'
-  return /\(y\/n\)|\[y\/n\]|\(yes\/no[^)]*\)|do you want to\b|❯\s*1\.|press enter to (continue|confirm)|trust (this|the files)/i
-    .test(lines.slice(-8).join('\n')) ? 'question' : null
-}
-
 /** Lines that say nothing about the work: tips, an empty input line, rules and the mode line. */
 const NOISE = /^[^\p{L}\p{N}]*tip:|^\s*[>❯]+\s*$|^\s*[-=_*─━═]{3,}\s*$|^[^\p{L}\p{N}]*(auto mode|accept edits|bypass permissions|plan mode) on\b/iu
 /** The last lines worth showing. Only for the eye: what the pane is waiting for is read from the whole output. */
 export const previewLines = (output: string) => output.split('\n').filter(line => line.trim() && !NOISE.test(line)).slice(-3).join('\n')
+
+/** What a waiting pane asks. Without a choice it could not be read for certain, or it is a secret. */
+export type PaneQuestion = { kind: 'password' | 'question'; text: string; choice: Choice | null }
+export function paneQuestion(id: string): PaneQuestion | null {
+  const output = readTerminalOutput(id, 40)
+  const choice = readChoice(readTerminalScreen(id))
+  const kind = choice && asksSecret(choice) ? 'password' : waitingFor(output) ?? (choice && 'question')
+  return kind && { kind, text: previewLines(output), choice }
+}
+
+/** The one place that decides who answers a waiting pane and where. Today that is always the person, here if the
+ *  question was read for certain, else in the terminal. A mode that answers by itself would be a third result. */
+export const answerIn = (question: PaneQuestion): 'chat' | 'terminal' =>
+  question.kind === 'question' && question.choice ? 'chat' : 'terminal'
+
+/** The project's agent panes that wait for the person. A shell counts only while an agent's question is on its screen. */
+export const waitingPanes = (projectId: string) => projectTerminals(projectId).flatMap(pane => {
+  const question = paneQuestion(pane.id)
+  return question && (question.choice || paneById(pane.id)?.agent) ? [{ ...pane, question }] : []
+})
+
+const answering = new Set<string>()
+/** Marks the chosen option with the arrow keys and presses Enter only once the same question shows it marked.
+ *  Returns what to tell the person when nothing was confirmed. */
+export async function answerPane(id: string, key: string, option: number, timing = { poll: 50, limit: 2000 }): Promise<string> {
+  const pane = paneById(id)
+  if (!pane) return 'This terminal is closed.'
+  if (answering.has(id)) return ''
+  const now = () => {
+    const question = paneQuestion(id)
+    return question && answerIn(question) === 'chat' && question.choice?.key === key ? question.choice : null
+  }
+  const changed = 'The question changed. Nothing was sent.'
+  answering.add(id)
+  try {
+    let choice = now()
+    if (!choice?.options[option]) return changed
+    const steps = option - choice.selected
+    if (steps) await pane.send((steps > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(steps)))
+    for (const started = Date.now(); choice?.selected !== option; choice = now()) {
+      if (Date.now() - started > timing.limit) return choice ? 'The terminal did not take the choice. Answer it there.' : changed
+      await pause(timing.poll)
+    }
+    await pane.send('\r')
+    return ''
+  } catch { return `${pane.label} did not accept the answer.` }
+  finally { answering.delete(id) }
+}
 
 /** Reads the `to: <terminal>` line of a ghost-prompt block. */
 export function parsePrompt(block: string): { to: string; prompt: string } {
@@ -68,7 +110,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   if (!found) return set(key, { phase: 'error', detail: `No open terminal ${to ? `named ${to} ` : ''}in this project.` })
   const { id, pane } = found
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
-  if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it there first.` })
+  if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it first.` })
   if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
   const data = pasteData(prompt, pane.terminal()?.modes.bracketedPasteMode ?? false)
   if (data === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
@@ -77,6 +119,8 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   try {
     await pane.send(data)
     await pause(timing.poll)
+    // A question that came up in the meantime would take this Enter as its answer.
+    if (hasBox(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} asked a question before the prompt was sent. Answer it, then send again.` })
     await pane.send('\r')
     rememberSent(key)
   } catch { return set(key, { phase: 'error', detail: `${pane.label} did not accept the text.` }) }
