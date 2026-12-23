@@ -364,7 +364,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [seen, setSeen] = useState<Record<string, WorktreeEntry[]>>(() => {
     try { return JSON.parse(localStorage.getItem('ghost-worktrees') ?? '{}') as Record<string, WorktreeEntry[]> } catch { return {} }
   })
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(getStored('ghost-project-panel-closed', false) ?? '[]') as string[]))
   useEffect(() => {
     if (inventoryValue?.kind !== 'git') return
     const primary = inventoryValue.worktrees.find(entry => entry.kind === 'primary')?.projectId
@@ -706,7 +706,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <ProjectPanel projects={projects} parents={parents} activeGroup={groupId} inventory={projectInventory} seen={seen}
         sessions={sessions} busyPanes={busyPanes} titles={titles} focus={focus} closed={closed}
-        toggle={(id, shut) => setClosed(current => { const next = new Set(current); if (shut) next.add(id); else next.delete(id); return next })}
+        toggle={(id, shut) => setClosed(current => { const next = new Set(current); if (shut) next.add(id); else next.delete(id); store('ghost-project-panel-closed', JSON.stringify([...next]), false); return next })}
         collapsed={sidebarCollapsed} busy={busy} fixture={Boolean(fixture)} directoryLabel={directoryLabel}
         agentOf={title => agentOfTitle(title, agentClis)} agentMarks={agentMarks} select={select} reveal={reveal}
         openWorktree={bridge.openWorktree ? openWorktree : undefined}

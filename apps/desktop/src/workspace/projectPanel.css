@@ -67,7 +67,7 @@
 .pp-resize:hover { background: var(--gb-accent-soft); }
 .pp-list { container-type: inline-size; }
 @container (max-width: 200px) { .pp-waiting span { display: none; } }
-.pp-list .pp-terminals .pp-terminal[data-state='Waiting for you'] { background: color-mix(in srgb, var(--gb-warning) 12%, transparent); }
+.pp-list .pp-terminals .pp-terminal[data-state='Waiting for you'] { background: color-mix(in srgb, var(--gb-warning) 6%, transparent); }
 .wt-workspace[data-sidebar-collapsed="true"] .pp-list .pp-project-row { position: relative; justify-content: center; padding: var(--gb-space-1) 0; width: 100%; }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .pp-list .pp-project-row > .pp-slot { display: flex; }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .pp-list .pp-project-row > .pp-text { display: none; }
