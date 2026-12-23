@@ -201,6 +201,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         setWorkspaceId(defaultWorkspace)
         setMaximize(undefined)
         setCenterTab('Terminal')
+        if (event.terminalId) { setFocus(event.terminalId); focusAfterCreate.current = event.terminalId }
       }
       void refresh(event)
     }
@@ -752,7 +753,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         </details>}
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
-          {terminal && project && available && view === 'Terminal' && <>
+          {terminal && project && available && <>
             {onWindows && !fixture ? <details className="wt-launch-menu"
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
               onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
@@ -782,12 +783,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         newWorktree={!fixture && bridge.createProject ? id => setAdding({ kind: 'worktree', projectId: id }) : undefined}
         removeProject={id => removeProject(id)}
         removeWorktree={bridge.removeWorktree && !fixture ? id => removeProject(id, bridge.removeWorktree!, 'Worktree removed. The branch is kept.') : undefined}
-        launch={terminal && project && available && !fixture ? <div className="wt-agent-clis" role="group" aria-label="Agents">
-          {agentClis.map(agent => <button key={agent} type="button" disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
-            <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
-          {shellButtons('pp-shell')}
-        </div> : undefined}
-        launchNote={full ? limitNote : undefined} launchWhere={branch?.branch ?? project?.name}
         empty={listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
           action={stateAction(listState.action, reloadProjects)} />}
         notes={!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">

@@ -9,9 +9,9 @@ const IMAGE_MAGIC: Record<string, RegExp> = {
 }
 
 /** Checks the files and splits them: text joins the message the provider reads, images travel beside it. */
-export function prepareAttachments(runtimeId: string, permission: string, attachments: IncomingAttachment[]) {
+export function prepareAttachments(runtimeId: string, attachments: IncomingAttachment[]) {
   const files = attachments.map(file => ({ ...file, name: file.name.replace(/[\r\n\]`]/g, '_'), bytes: Buffer.from(file.data, 'base64') }))
-  const problem = attachmentProblem(runtimeId, permission, files.map(f => ({ name: f.name, mime: f.mime, size: f.bytes.length })))
+  const problem = attachmentProblem(runtimeId, files.map(f => ({ name: f.name, mime: f.mime, size: f.bytes.length })))
   if (problem) throw invalid(problem)
   let text = ''
   const images: { mime: string; data: string }[] = []

@@ -80,3 +80,11 @@ test('an image reads as its link, without a stray "!"', () => {
   assert.doesNotMatch(out, />!<a|!ảnh/)
   assert.match(out, /href="https:\/\/example.com\/a.png"[^>]*>ảnh<\/a> Hay!/)
 })
+
+test('file links show their name on Windows too, and links with brackets stay whole', () => {
+  assert.match(html('[nhạc](C:\\out\\demo.wav)'), /<span class="gb-md-file" title="C:\\out\\demo.wav">\s*nhạc/)
+  assert.match(html('[x](out/demo (1).csv) end'), /title="out\/demo \(1\)\.csv">\s*x\s*<\/span> end/)
+  assert.match(html('![x](demo.mp4)'), /^<p class="gb-md-p"><span/)
+  assert.ok(html('[x](notes.md)').includes('[x](notes.md)'))
+  assert.doesNotMatch(html('[x](javascript:alert(1)//a.csv)'), /<a |gb-md-file/)
+})

@@ -28,6 +28,7 @@ import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.j
 import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
+import { readFilePreview } from './file-preview.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
@@ -46,6 +47,8 @@ import {
   BotRecordSchema,
   BotsListResponseSchema,
   CancelRunResponseSchema,
+  SteerRunBodySchema,
+  SteerRunResponseSchema,
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
@@ -202,6 +205,9 @@ import {
   ListMemoriesResponseSchema,
   ListMessagesParamsSchema,
   ListRunEventsParamsSchema,
+  AgentIdParamsSchema,
+  DeleteArchivedSessionsResponseSchema,
+  DeleteSessionResponseSchema,
   ListSessionsParamsSchema,
   McpCapabilitySnapshotDtoSchema,
   McpConnectionStatusDtoSchema,
@@ -309,6 +315,7 @@ function buildCspHeader(): string {
       `script-src 'self' 'unsafe-inline' ${devOrigin}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
+      "media-src blob:",
       `connect-src 'self' ${devOrigin} ${wsOrigin}`,
       "object-src 'none'",
       "base-uri 'none'",
@@ -320,6 +327,7 @@ function buildCspHeader(): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
+    "media-src blob:",
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -649,6 +657,7 @@ function registerIpcHandlers(): void {
       })
     },
     git: gitCreate,
+    preview: readFilePreview,
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -1257,6 +1266,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams({ agentId: parsed.agentId })
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.archived) qs.set('archived', 'true')
     return queryDaemon(`/sessions?${qs.toString()}`, SessionsListResponseSchema)
   })
 
@@ -1293,6 +1303,18 @@ function registerIpcHandlers(): void {
       z.object({ restoredId: SessionIdSchema }),
       { method: 'POST' },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_DELETE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { sessionId } = SessionIdParamsSchema.parse(params)
+    return queryDaemon(`/sessions/${encodeURIComponent(sessionId)}`, DeleteSessionResponseSchema, { method: 'DELETE', timeoutMs: 30_000 })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_DELETE_ARCHIVED, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const parsed = AgentIdParamsSchema.parse(params)
+    return queryDaemon('/sessions/delete-archived', DeleteArchivedSessionsResponseSchema, { method: 'POST', body: parsed, timeoutMs: 60_000 })
   })
 
   ipcMain.handle(IPC_CHANNELS.SESSIONS_SET_ACTIVE, async (event, params) => {
@@ -1352,6 +1374,16 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { runId } = RunIdParamsSchema.parse(params)
     return queryDaemon(`/runs/${encodeURIComponent(runId)}`, RunRecordSchema)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.RUNS_STEER, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { runId, text } = (params ?? {}) as { runId?: unknown; text?: unknown }
+    const id = RunIdParamsSchema.parse({ runId }).runId
+    return queryDaemon(`/runs/${encodeURIComponent(id)}/steer`, SteerRunResponseSchema, {
+      method: 'POST',
+      body: JSON.stringify(SteerRunBodySchema.parse({ text })),
+    })
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_CANCEL, async (event, params) => {

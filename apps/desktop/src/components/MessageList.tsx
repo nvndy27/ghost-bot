@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -11,6 +11,8 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
+import { followsEnd } from '../state/followEnd.ts'
+import { elapsed } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -38,10 +40,40 @@ export function UserMessage({ text, time }: { text: string; time?: string }) {
   return <div className="gb-user-bubble" title={[time, `Sent with recent output of ${label}`].filter(Boolean).join(' · ')}>{text.slice(0, at)}</div>
 }
 
-export function StreamingMessage({ text }: { text: string }) {
+/** Time to work through waiting text, and the slowest pace, in characters per second. */
+const CATCH_UP_MS = 400
+const SLOWEST = 200
+
+/** One component for a reply being written and a finished one, so the text keeps flowing after the run ends. */
+export function ReplyText({ text, streaming, from }: { text: string; streaming: boolean; from?: number }) {
+  // A reply that was already there when the chat opened is shown whole. `from` is how much of a new one was seen elsewhere.
+  const [shown, setShown] = useState(from ?? text.length)
+  const live = useRef(from !== undefined)
+  if (streaming) live.current = true
+  const length = useRef(text.length)
+  length.current = text.length
+  const waiting = live.current && shown < text.length
+  useEffect(() => {
+    if (!waiting) return
+    if (document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(text.length); return }
+    let last = performance.now()
+    let frame = requestAnimationFrame(function next(now) {
+      const passed = Math.max(0, now - last)
+      last = now
+      setShown((at) => {
+        const left = length.current - at
+        return Math.min(length.current, at + Math.ceil(Math.max(left * passed / CATCH_UP_MS, SLOWEST * passed / 1000)))
+      })
+      frame = requestAnimationFrame(next)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [waiting])
+  let end = waiting ? shown : text.length
+  // Never cut an emoji in half.
+  if (/[\uD800-\uDBFF]/.test(text[end - 1] ?? '')) end -= 1
   return (
-    <div className="gb-assistant-prose" aria-live="polite">
-      <SafeMarkdown text={text} trailingCursor={true} />
+    <div className="gb-assistant-prose" aria-live={streaming ? 'polite' : undefined}>
+      <SafeMarkdown text={text.slice(0, end)} trailingCursor={streaming || waiting} />
     </div>
   )
 }
@@ -85,18 +117,41 @@ function ToolRow({ step }: { step: ToolStep }) {
   return <div className="gb-tool-row">
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
       {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
+        : step.status === 'stopped' ? <Minus size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} />
         : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
           : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
     </span>
     <span className="gb-tool-label" title={step.label}>{step.label}</span>
     {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
+    {step.status === 'stopped' && <span className="gb-muted">no result</span>}
   </div>
+}
+
+/** Counts the seconds since a moment. */
+export function Timer({ since }: { since: string | undefined }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const time = elapsed(since, now)
+  return time ? <time>{time}</time> : null
+}
+
+/** What the bot is doing now and for how long, so a slow reply does not look stuck. */
+function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+  const step = tools?.filter(item => item.status === 'running').at(-1)
+  return <p className="gb-run-progress">
+    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+    <Timer since={since} />
+  </p>
 }
 
 /** Finished steps fold into one line; what is running or failed stays in sight. */
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const done = tools.filter(step => step.status === 'done')
-  const open = tools.filter(step => step.status !== 'done')
+  const over = (step: ToolStep) => step.status === 'done' || step.status === 'stopped'
+  const done = tools.filter(over)
+  const open = tools.filter(step => !over(step))
   return (
     <div className="gb-card gb-tool-card" role="region" aria-label="Tool activity">
       {done.length > 0 && <details className="gb-tool-fold">
@@ -249,6 +304,23 @@ export interface MessageListProps {
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
+  /** Stop was pressed and the reply has not ended yet. */
+  stopping?: boolean
+  /** The bot whose Antigravity reply has to end first. */
+  waitingFor?: string
+}
+
+/** A message added during a reply is shown above it, so the reply and its progress stay at the bottom. */
+function beforeReply(messages: ChatMessage[]): ChatMessage[] {
+  const shown: ChatMessage[] = []
+  for (const message of messages) {
+    let at = shown.length
+    if (message.role === 'user' && message.steered) {
+      if (at > 0 && shown[at - 1]!.role === 'assistant') at -= 1
+    }
+    shown.splice(at, 0, message)
+  }
+  return shown
 }
 
 export function MessageList({
@@ -260,11 +332,14 @@ export function MessageList({
   onUsePrompt,
   onSaveNote,
   footer,
+  stopping = false,
+  waitingFor,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   // Follows the newest text while the reader is at the bottom; scrolling up stops it.
   const follow = useRef(true)
+  const lastTop = useRef(0)
   const [away, setAway] = useState(false)
   const toEnd = () => {
     follow.current = true
@@ -285,41 +360,44 @@ export function MessageList({
   return (
     <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
       const element = box.current!
-      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+      follow.current = followsEnd(element, lastTop.current, follow.current)
+      lastTop.current = element.scrollTop
       setAway(!follow.current)
     }}>
       {messages.length === 0 ? (
         <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
-          {messages.map((msg, index) => {
+          {beforeReply(messages).map((msg, index, shown) => {
             const day = dayLabel(msg.createdAt)
-            const heading = day && day !== dayLabel(messages[index - 1]?.createdAt)
+            const heading = day && day !== dayLabel(shown[index - 1]?.createdAt)
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
               return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+                {msg.steered && <small className="gb-muted">Added while working</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
                   {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}
               </div></Fragment>
             }
             return (
-              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
+                {!msg.streaming && msg.endedAt && elapsed(msg.createdAt, Date.parse(msg.endedAt)) && <p className="gb-run-progress">Worked for {elapsed(msg.createdAt, Date.parse(msg.endedAt))}</p>}
                 {/* What it did comes before what it says. */}
-                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
-                {!msg.streaming && !msg.text.trim() && !msg.approval && <p className="gb-muted">No reply.</p>}
-                {msg.streaming ? (
-                  <StreamingMessage text={msg.text} />
-                ) : (
-                  <AssistantMessage text={msg.text} />
-                )}
+                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.streaming ? msg.tools
+                  : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
+                {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
+                <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
+                {/* Under the last message the footer says it, with Retry. */}
+                {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
@@ -331,7 +409,7 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
-                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === messages.length - 1}>
+                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
                   <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>}
               </div></ReplyContext.Provider></Fragment>

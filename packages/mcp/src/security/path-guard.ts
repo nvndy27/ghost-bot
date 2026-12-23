@@ -20,6 +20,9 @@ const DISALLOWED_PACKAGE_RUNNERS = new Set([
   'zsh',
   'dash',
   'fish',
+  'cmd',
+  'powershell',
+  'pwsh',
 ])
 
 export function validateStoragePathInput(rawPath: string): string {
@@ -154,7 +157,7 @@ export async function validateStdioLaunchPaths(
     throw new McpUnsafePathError('MCP cwd must be an absolute path without NUL bytes')
   }
 
-  const exeName = basename(executablePathInput).toLowerCase()
+  const exeName = basename(executablePathInput).toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/, '')
   if (DISALLOWED_PACKAGE_RUNNERS.has(exeName)) {
     throw new McpUnsafePathError(
       `Disallowed MCP executable "${exeName}": automatic package runners, downloaders, and shells are forbidden`,
@@ -171,7 +174,9 @@ export async function validateStdioLaunchPaths(
   if (typeof process.getuid === 'function' && exeStat.uid !== process.getuid() && exeStat.uid !== 0) {
     throw new McpUnsafePathError('MCP executablePath must be owned by current user or root')
   }
-  if ((exeStat.mode & 0o111) === 0) {
+  // Windows has no execute bit; only a real program file can be started there without a shell.
+  const runnable = process.platform === 'win32' ? /\.exe$/i.test(executablePathInput) : (exeStat.mode & 0o111) !== 0
+  if (!runnable) {
     throw new McpUnsafePathError('MCP executablePath is not marked executable')
   }
 

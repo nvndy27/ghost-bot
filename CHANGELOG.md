@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.49
+
+- Chats can be deleted for good, and archived chats can be seen: the arrow after the bot's name has the tabs Chats and Archived, with search, Restore, Delete and Delete all archived. A chat that is running, or that belongs to a group or a routine, is not deleted. Files in the project and the history kept by Claude, Codex and Antigravity are not touched.
+- Chat: messages can be sent in Bypass (Skip permissions for Antigravity). The Send button stayed off in that mode.
+- MCP servers can be connected on Windows. The program must be an `.exe`; shells and package runners are still refused.
+- A browser session that cannot start no longer leaves its bot marked as running, or a chat that cannot be deleted.
+- A chat or group whose reply has files opens at its end, and stays there while the files load.
+- New routines use the computer's time zone instead of UTC.
+- Terminal, left panel: terminals are one row of counts by agent and shell, split by running, needs you and done, instead of a line each. Press a number to go through its terminals.
+- Terminal: one place to start a terminal, the title bar, also while a file is open. The second button in the left panel is gone.
+- New opens the bot's empty chat if it has one, instead of adding another.
+- Claude and Codex chats: a message sent while the bot works now joins that reply instead of waiting for it to end.
+- Group chat: typing `@` lists members by the start of their name; arrows move, Tab or Enter picks.
+- Group panel: press a member to change their permission, and their model and effort in that group.
+- When Claude Code in a terminal asks something, the chat shows the question, the command it is about and one button per answer. Passwords, codes and questions the app cannot read for certain are answered in the terminal.
+- A prompt from chat no longer goes into a terminal that shows the "Resume from summary" box or any other question.
+- Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.
+- Terminal prompt cards leave out tips, the empty prompt, rules and the mode line, and a folded card has space above its buttons.
+- The In progress card is always shown at the same height, so the chat side panel no longer jumps while a bot works.
+- Chat side panel: the project, Terminals, Bot activity and Plan usage cards fold and stay as you left them. The project card is one line with a small button, and each terminal is one line without its output.
+- Stop ends a Claude or Antigravity bot together with the commands it started. On Linux a program that ignored the first request kept running, blocked the next message and held up every other Antigravity bot.
+- Stop shows "Stopping…" at once. If the program really does not end, the message says so instead of "daemon restarted", and what the bot had written stays.
+- Tool steps no longer spin after a reply has ended, also in older conversations. A step without an answer says "no result".
+- A running reply shows Thinking or what it is doing, with a timer, and keeps "Worked for 8m 51s" when it ends. Groups and delegated tasks have it too. It also says when it is waiting for another Antigravity conversation.
+- Antigravity in Read only and Accept edits shows its reply while it is being written, and a reply it sends only at the end is no longer lost.
+- Replies flow in steadily instead of appearing in blocks. Reduce motion turns this off. A group shows what each bot is writing instead of waiting for all of them.
+- A message waiting in the queue has "Stop and send".
+- A failed reply keeps its reason in the conversation after you send the next message.
+
 ## 0.2.48
 
 - Settings, Accounts: keep the usual sign-in and up to four more for Codex, Claude and Antigravity, and choose which one is in use. There is no automatic switching. Removing an added account deletes only its own folder.
@@ -208,7 +237,7 @@
 
 - Redesigned shell: Chat/Terminal switch in the top bar, two-line chat rows, changed-file marks, simpler Git panel, file diff in the centre, status bar.
 
-## Unreleased
+## 0.2.49
 
 ## 0.2.7 · 2026-12-21
 

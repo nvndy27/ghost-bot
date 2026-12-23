@@ -24,6 +24,8 @@ export interface SessionRecord {
   unread?: boolean
   lastCompletedRunStatus?: RunStatus | null
   lastReadAt?: string | null
+  /** Belongs to a group or a routine, so it cannot be deleted. Only set in the archived list. */
+  linked?: boolean
 }
 
 export interface PersistedMessage {
@@ -73,7 +75,7 @@ const COMPLETED_OR_ATTENTION_RUN_STATUSES = new Set<RunStatus>([
   'awaiting_approval',
 ])
 
-function parseMessageContent(contentJson: string): { text: string; meta?: Record<string, unknown> } {
+export function parseMessageContent(contentJson: string): { text: string; meta?: Record<string, unknown> } {
   try {
     const parsed = JSON.parse(contentJson) as unknown
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -145,6 +147,20 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export const TEAM_SESSION_SETTING_PREFIX = 'teams.child-session:'
 const PERSONAL_SESSION = "NOT EXISTS (SELECT 1 FROM settings WHERE key = 'teams.child-session:' || sessions.id)"
+const SESSION_RUNS = '(SELECT id FROM runs WHERE session_id = sessions.id)'
+/** Work of a group or a routine, which still points at the conversation. The titles cover one that has not run yet. */
+const LINKED_SESSION = `(
+  NOT ${PERSONAL_SESSION}
+  OR EXISTS (SELECT 1 FROM team_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})
+  OR EXISTS (SELECT 1 FROM scheduler_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})
+  OR EXISTS (SELECT 1 FROM scheduler_approval_links WHERE daemon_run_id IN ${SESSION_RUNS})
+  OR EXISTS (SELECT 1 FROM scheduler_tasks WHERE daemon_run_id IN ${SESSION_RUNS})
+  OR EXISTS (SELECT 1 FROM scheduler_routines WHERE sessions.title = 'routine:' || id || ':' || sessions.agent_id)
+  OR EXISTS (SELECT 1 FROM team_runs WHERE sessions.title = 'team:' || id || ':' || sessions.agent_id)
+  OR sessions.title = 'team:standalone:' || sessions.agent_id
+)`
+
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped' }
 
 export class SessionRepository {
   private readonly dbHandle: DatabaseHandle
@@ -353,7 +369,7 @@ export class SessionRepository {
 
   listSessions(
     agentId: string,
-    options?: { limit?: number; offset?: number; includeArchived?: boolean },
+    options?: { limit?: number; offset?: number; includeArchived?: boolean; archivedOnly?: boolean },
   ): { sessions: SessionRecord[]; activeSessionId: string | null; total: number } {
     this.assertActiveBot(agentId)
 
@@ -361,7 +377,11 @@ export class SessionRepository {
     const offset = Math.max(0, Math.floor(options?.offset ?? 0))
     const includeArchived = options?.includeArchived ?? false
 
-    const whereClause = includeArchived
+    const archivedOnly = options?.archivedOnly ?? false
+
+    const whereClause = archivedOnly
+      ? `WHERE agent_id = ? AND archived_at IS NOT NULL AND ${PERSONAL_SESSION}`
+      : includeArchived
       ? `WHERE agent_id = ? AND ${PERSONAL_SESSION}`
       : `WHERE agent_id = ? AND archived_at IS NULL AND ${PERSONAL_SESSION}`
 
@@ -373,17 +393,19 @@ export class SessionRepository {
     const rows = this.dbHandle.sqlite
       .prepare(
         `SELECT id, agent_id, account_id, runtime_id, external_session_id, title, created_at, updated_at, archived_at
+                ${archivedOnly ? `, ${LINKED_SESSION} AS linked` : ''}
          FROM sessions
          ${whereClause}
-         ORDER BY updated_at DESC, created_at DESC, id DESC
+         ORDER BY ${archivedOnly ? 'archived_at' : 'updated_at'} DESC, created_at DESC, id DESC
          LIMIT ? OFFSET ?`,
       )
-      .all(agentId, limit, offset) as unknown as RawSessionRow[]
+      .all(agentId, limit, offset) as unknown as Array<RawSessionRow & { linked?: number }>
 
     const activePlaceholders = ACTIVE_RUN_STATUSES.map(() => '?').join(', ')
     const readAtMap = this.readSessionReadAtMap()
     const sessions: SessionRecord[] = rows.map((row) => {
       const session = rowToSession(row)
+      if (row.linked) session.linked = true
       const lastMsg = this.dbHandle.sqlite
         .prepare(
           `SELECT content_json FROM messages WHERE session_id = ? ORDER BY seq_order DESC, created_at DESC LIMIT 1`,
@@ -411,7 +433,8 @@ export class SessionRepository {
     }
   }
 
-  createSession(input: { agentId: string; title?: string }): SessionRecord {
+  /** `reuseEmpty`: give back the bot's conversation without messages, if there is one, instead of adding another. */
+  createSession(input: { agentId: string; title?: string; reuseEmpty?: boolean }): SessionRecord {
     const bot = this.assertActiveBot(input.agentId)
     const rawTitle = (input.title ?? '').trim()
     const title = (rawTitle.length > 0 ? rawTitle : 'New conversation').slice(0, 120)
@@ -419,6 +442,20 @@ export class SessionRepository {
     const id = `sess_${randomUUID()}`
 
     return this.dbHandle.transaction(() => {
+      const empty = input.reuseEmpty ? this.dbHandle.sqlite.prepare(`SELECT id FROM sessions
+        WHERE agent_id = ? AND archived_at IS NULL AND NOT ${LINKED_SESSION}
+          AND NOT EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id)
+          AND NOT EXISTS ${SESSION_RUNS}
+        ORDER BY updated_at DESC, created_at DESC LIMIT 1`).get(bot.id) as { id: string } | undefined : undefined
+      if (empty) {
+        // The bot may have changed provider since; nothing was said yet, so the conversation can follow.
+        this.dbHandle.sqlite.prepare(`UPDATE sessions SET account_id = 'local', runtime_id = ?, external_session_id = NULL, updated_at = ? WHERE id = ?`)
+          .run(bot.runtimeId, now, empty.id)
+        this.writeActiveSessionMap({ ...this.readActiveSessionMap(), [bot.id]: empty.id })
+        this.writeSessionReadAtMap({ ...this.readSessionReadAtMap(), [empty.id]: now }, now)
+        return this.getSession(empty.id)
+      }
+
       this.dbHandle.sqlite
         .prepare(
           `INSERT INTO sessions (id, agent_id, account_id, runtime_id, external_session_id, title, created_at, updated_at, archived_at)
@@ -554,10 +591,85 @@ export class SessionRepository {
 
   unarchiveSession(sessionId: string): { restoredId: string } {
     this.getSession(sessionId)
-    this.dbHandle.sqlite
-      .prepare('UPDATE sessions SET archived_at = NULL, updated_at = ? WHERE id = ?')
-      .run(new Date().toISOString(), sessionId)
-    return { restoredId: sessionId }
+    const now = new Date().toISOString()
+    return this.dbHandle.transaction(() => {
+      this.dbHandle.sqlite.prepare('UPDATE sessions SET archived_at = NULL, updated_at = ? WHERE id = ?').run(now, sessionId)
+      // Archiving forgot when it was read; without this every restored conversation would come back as unread.
+      this.writeSessionReadAtMap({ ...this.readSessionReadAtMap(), [sessionId]: now }, now)
+      return { restoredId: sessionId }
+    })
+  }
+
+  /** Deletes a personal conversation and everything its runs wrote. Cannot be undone. */
+  deleteSession(sessionId: string): { deletedId: string; activeSessionId: string | null } {
+    return this.dbHandle.transaction(() => {
+      const { agentId } = this.getSession(sessionId)
+      const { linked } = this.dbHandle.sqlite.prepare(`SELECT ${LINKED_SESSION} AS linked FROM sessions WHERE id = ?`)
+        .get(sessionId) as { linked: number }
+      if (linked) {
+        throw new DaemonError('SESSION_LINKED', 'This chat belongs to a group or a routine, so it cannot be deleted', { statusCode: 409 })
+      }
+      this.deleteSessionsInTx(agentId, [sessionId])
+      return { deletedId: sessionId, activeSessionId: this.getActiveSessionId(agentId) }
+    })
+  }
+
+  /** Deletes a bot's archived conversations, all or none. Those of a group or a routine stay. */
+  deleteArchivedSessions(agentId: string): { deletedIds: string[] } {
+    this.assertActiveBot(agentId)
+    return this.dbHandle.transaction(() => {
+      const rows = this.dbHandle.sqlite
+        .prepare(`SELECT id FROM sessions WHERE agent_id = ? AND archived_at IS NOT NULL AND NOT ${LINKED_SESSION}`)
+        .all(agentId) as unknown as { id: string }[]
+      const deletedIds = rows.map((row) => row.id)
+      this.deleteSessionsInTx(agentId, deletedIds)
+      return { deletedIds }
+    })
+  }
+
+  private deleteSessionsInTx(agentId: string, sessionIds: string[]): void {
+    const { sqlite } = this.dbHandle
+    const now = new Date().toISOString()
+    const active = sqlite.prepare(`SELECT 1 FROM runs WHERE session_id = ? AND (status IN (${ACTIVE_RUN_STATUSES.map(() => '?').join(', ')})
+      OR id IN (SELECT run_id FROM cu_sessions WHERE state IN ('created', 'active'))) LIMIT 1`)
+    const runs = '(SELECT id FROM runs WHERE session_id = ?)'
+    // Children first: these tables refuse to lose their run. approvals takes mcp_approval_bindings along, cu_sessions its
+    // approvals and ledger, sessions its messages. usage_records and audit_logs stay: usage totals and the audit trail.
+    const deletes = [
+      `DELETE FROM run_events WHERE run_id IN ${runs}`,
+      `DELETE FROM terminal_commands WHERE run_id IN ${runs}`,
+      `DELETE FROM cu_sessions WHERE run_id IN ${runs}`,
+      `DELETE FROM approvals WHERE run_id IN ${runs}`,
+      'DELETE FROM approvals WHERE session_id = ?',
+      'DELETE FROM runs WHERE session_id = ?',
+      'DELETE FROM sessions WHERE id = ?',
+    ].map((sql) => sqlite.prepare(sql))
+    const audit = sqlite.prepare(`INSERT INTO audit_logs (id, actor, action, target, outcome, redacted_json, timestamp)
+      VALUES (?, 'local-user', 'session.delete', ?, 'success', '{}', ?)`)
+    const readAtMap = this.readSessionReadAtMap()
+    for (const id of sessionIds) {
+      if (active.get(id, ...ACTIVE_RUN_STATUSES)) {
+        throw new DaemonError('ACTIVE_RUN_EXISTS', 'Stop the run before deleting', { statusCode: 409 })
+      }
+      for (const statement of deletes) statement.run(id)
+      audit.run(randomUUID(), id, now)
+      delete readAtMap[id]
+    }
+    this.writeSessionReadAtMap(readAtMap, now)
+    this.leaveSessionsInTx(agentId, sessionIds)
+  }
+
+  /** When the open conversation is among those that went away, the most recent one left is opened. */
+  private leaveSessionsInTx(agentId: string, goneIds: string[]): void {
+    const map = this.readActiveSessionMap()
+    if (!goneIds.includes(map[agentId] ?? '')) return
+    const next = this.dbHandle.sqlite
+      .prepare(`SELECT id FROM sessions WHERE agent_id = ? AND archived_at IS NULL AND ${PERSONAL_SESSION}
+        ORDER BY updated_at DESC, created_at DESC LIMIT 1`)
+      .get(agentId) as { id: string } | undefined
+    if (next) map[agentId] = next.id
+    else delete map[agentId]
+    this.writeActiveSessionMap(map)
   }
 
   archiveSession(sessionId: string): { archivedId: string; activeSessionId: string | null } {
@@ -590,20 +702,7 @@ export class SessionRepository {
         .prepare('UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ?')
         .run(now, now, sessionId)
 
-      const map = this.readActiveSessionMap()
-      if (map[existing.agentId] === sessionId) {
-        const nextRow = this.dbHandle.sqlite
-          .prepare(
-            `SELECT id FROM sessions WHERE agent_id = ? AND archived_at IS NULL ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
-          )
-          .get(existing.agentId) as { id: string } | undefined
-        if (nextRow) {
-          map[existing.agentId] = nextRow.id
-        } else {
-          delete map[existing.agentId]
-        }
-        this.writeActiveSessionMap(map)
-      }
+      this.leaveSessionsInTx(existing.agentId, [sessionId])
 
       const readAtMap = this.readSessionReadAtMap()
       if (readAtMap[sessionId]) {
@@ -643,10 +742,11 @@ export class SessionRepository {
 
     const messages = rows.map(rowToMessage).map((message) => {
       if (message.role !== 'assistant' || !message.runId) return message
-      const tools = this.toolSteps(message.runId)
+      const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
-      return tools.length || references
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}) } }
+      const { endedAt, error } = this.runEnd(message.runId)
+      return tools.length || references || error || endedAt
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}) } }
         : message
     })
     return {
@@ -675,16 +775,25 @@ export class SessionRepository {
     return undefined
   }
 
-  private toolSteps(runId: string): { id: string; label: string; status: 'running' | 'done' | 'failed' }[] {
+  /** When the reply ended and, if it failed, why. */
+  private runEnd(runId: string): { endedAt?: string; error?: string } {
+    const row = this.dbHandle.sqlite.prepare('SELECT status, ended_at, error_json FROM runs WHERE id = ?')
+      .get(runId) as { status: string; ended_at: string | null; error_json: string | null } | undefined
+    const message = row?.status === 'failed' && row.error_json ? (JSON.parse(row.error_json) as { message?: unknown }).message : undefined
+    return { ...(row?.ended_at ? { endedAt: row.ended_at } : {}), ...(typeof message === 'string' ? { error: message } : {}) }
+  }
+
+  /** `ended`: nothing runs any more, so a step that never reported back is `stopped`, not running. */
+  private toolSteps(runId: string, ended: boolean): ToolStep[] {
     const events = this.dbHandle.sqlite
       .prepare(`SELECT seq, type, payload_json FROM run_events
                 WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
       .all(runId) as unknown as { seq: number; type: string; payload_json: string }[]
-    const steps = new Map<string, { id: string; label: string; status: 'running' | 'done' | 'failed' }>()
+    const steps = new Map<string, ToolStep>()
     for (const event of events) {
       const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
       const id = String(payload.toolCallId ?? `tool-${event.seq}`)
-      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: 'running' })
+      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running' })
       else {
         const step = steps.get(id)
         if (step) step.status = toolFailed(payload.summary) ? 'failed' : 'done'

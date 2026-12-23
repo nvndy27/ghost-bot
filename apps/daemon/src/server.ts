@@ -56,8 +56,10 @@ import {
   RoutineScopeParamSchema,
   RoutineTaskParamSchema,
   RunIdSchema,
+  SteerRunBodySchema,
   SearchKnowledgeDocsInputSchema,
   SearchMemoriesIpcInputSchema,
+  AgentIdParamsSchema,
   SessionIdSchema,
   DeleteMcpServerSecretInputSchema,
   DiscoverLocalSkillsInputSchema,
@@ -2397,7 +2399,9 @@ export class GhostBotDaemon {
           const offsetRaw = url.searchParams.get('offset')
           const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined
           const offset = offsetRaw ? Number.parseInt(offsetRaw, 10) : undefined
-          sendJson(res, 200, sessionRepo.listSessions(agentIdCheck.data, { limit, offset }))
+          sendJson(res, 200, sessionRepo.listSessions(agentIdCheck.data, {
+            limit, offset, archivedOnly: url.searchParams.get('archived') === 'true',
+          }))
           return
         }
 
@@ -2428,6 +2432,17 @@ export class GhostBotDaemon {
             200,
             sessionRepo.setActiveSessionId(parsed.data.agentId, parsed.data.sessionId),
           )
+          return
+        }
+
+        if (req.method === 'POST' && url.pathname === '/sessions/delete-archived') {
+          const parsed = AgentIdParamsSchema.safeParse(await readJsonBody(req))
+          if (!parsed.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid bot identifier', { statusCode: 400 })
+          }
+          const result = sessionRepo.deleteArchivedSessions(parsed.data.agentId)
+          for (const id of result.deletedIds) orchestrator.forgetSession(id)
+          sendJson(res, 200, result)
           return
         }
 
@@ -2514,6 +2529,19 @@ export class GhostBotDaemon {
         }
 
         const sessionMatch = /^\/sessions\/([^/]+)$/.exec(url.pathname)
+        if (req.method === 'DELETE' && sessionMatch) {
+          const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionMatch[1]))
+          if (!idCheck.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid session identifier', {
+              statusCode: 400,
+            })
+          }
+          const result = sessionRepo.deleteSession(idCheck.data)
+          orchestrator.forgetSession(result.deletedId)
+          sendJson(res, 200, result)
+          return
+        }
+
         if (req.method === 'PATCH' && sessionMatch) {
           const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionMatch[1]))
           if (!idCheck.success) {
@@ -2548,6 +2576,17 @@ export class GhostBotDaemon {
             )
           }
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
+          return
+        }
+
+        const runSteerMatch = /^\/runs\/([^/]+)\/steer$/.exec(url.pathname)
+        if (req.method === 'POST' && runSteerMatch) {
+          const idCheck = RunIdSchema.safeParse(decodeURIComponent(runSteerMatch[1]))
+          const body = SteerRunBodySchema.safeParse(await readJsonBody(req))
+          if (!idCheck.success || !body.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid message for a running reply', { statusCode: 400 })
+          }
+          sendJson(res, 200, await orchestrator.steerRun(idCheck.data, body.data.text))
           return
         }
 

@@ -228,6 +228,14 @@ export class ComputerUseService {
       throw new DaemonError(decision.reasonCode, decision.reason, { statusCode: 403 })
     }
 
+    if (this.workers.size >= MAX_ACTIVE_CU_SESSIONS) {
+      throw new DaemonError(
+        'CU_SESSION_LIMIT_REACHED',
+        `Maximum active Computer Use sessions (${MAX_ACTIVE_CU_SESSIONS}) reached`,
+        { statusCode: 429 },
+      )
+    }
+
     let authoritativeRunId = input.runId
     if (authoritativeRunId) {
       this.revalidateAuthority({
@@ -265,14 +273,6 @@ export class ComputerUseService {
           nowRunIso,
           nowRunIso,
         )
-    }
-
-    if (this.workers.size >= MAX_ACTIVE_CU_SESSIONS) {
-      throw new DaemonError(
-        'CU_SESSION_LIMIT_REACHED',
-        `Maximum active Computer Use sessions (${MAX_ACTIVE_CU_SESSIONS}) reached`,
-        { statusCode: 429 },
-      )
     }
 
     const sessionId = `cus_${randomUUID()}`
@@ -416,6 +416,7 @@ export class ComputerUseService {
     } catch (err) {
       this.workers.delete(sessionId)
       const stopRes = await worker.emergencyStop().catch(() => ({ confirmed: false }))
+      this.endOwnRun(authoritativeRunId, entry.stopRequested ? 'cancelled' : 'failed')
       if (entry.stopRequested) {
         const stopIso = new Date().toISOString()
         const nextState = stopRes.confirmed ? 'emergency_stopped' : 'interrupted'
@@ -1061,6 +1062,14 @@ export class ComputerUseService {
     return rows.map((r) => this.rowToLedger(r))
   }
 
+  // The run made for a browser session opened from Settings ends with that session; a bot's own run is left alone.
+  private endOwnRun(runId: string, status: 'completed' | 'failed' | 'cancelled' | 'interrupted'): void {
+    if (!runId.startsWith('run_cu_')) return
+    this.dbHandle.sqlite
+      .prepare(`UPDATE runs SET status = ?, ended_at = ? WHERE id = ? AND status = 'running'`)
+      .run(status, new Date().toISOString(), runId)
+  }
+
   async closeSession(sessionId: string): Promise<ComputerUseSessionDto> {
     const session = this.getSession(sessionId)
     const entry = this.workers.get(sessionId)
@@ -1075,6 +1084,7 @@ export class ComputerUseService {
           `UPDATE cu_sessions SET state = 'stopped', updated_at = ?, closed_at = ? WHERE id = ?`,
         )
         .run(nowIso, nowIso, sessionId)
+      this.endOwnRun(session.runId, 'completed')
       this.dbHandle.sqlite
         .prepare(
           `UPDATE cu_action_approvals SET status = 'revoked' WHERE cu_session_id = ? AND status IN ('pending', 'approved')`,
@@ -1133,6 +1143,7 @@ export class ComputerUseService {
          WHERE id = ?`,
       )
       .run(nextState, redactSecrets(reason).slice(0, 240), nowIso, nowIso, sessionId)
+    this.endOwnRun(session.runId, 'cancelled')
 
     this.appendLedger({
       cuSessionId: sessionId,
@@ -1366,6 +1377,7 @@ export class ComputerUseService {
     this.dbHandle.sqlite
       .prepare(`UPDATE cu_sessions SET state = 'interrupted', updated_at = ?, closed_at = ? WHERE id = ?`)
       .run(nowIso, nowIso, sessionId)
+    this.endOwnRun(session.runId, 'interrupted')
     this.dbHandle.sqlite
       .prepare(
         `UPDATE cu_action_approvals SET status = 'revoked' WHERE cu_session_id = ? AND status IN ('pending', 'approved')`,

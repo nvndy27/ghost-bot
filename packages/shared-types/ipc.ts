@@ -62,6 +62,8 @@ export const IPC_CHANNELS = {
   SESSIONS_RENAME: 'ghost:sessions:rename',
   SESSIONS_ARCHIVE: 'ghost:sessions:archive',
   SESSIONS_UNARCHIVE: 'ghost:sessions:unarchive',
+  SESSIONS_DELETE: 'ghost:sessions:delete',
+  SESSIONS_DELETE_ARCHIVED: 'ghost:sessions:delete-archived',
   SESSIONS_SET_ACTIVE: 'ghost:sessions:set-active',
   SESSIONS_MARK_READ: 'ghost:sessions:mark-read',
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
@@ -70,6 +72,7 @@ export const IPC_CHANNELS = {
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
   RUNS_CANCEL: 'ghost:runs:cancel',
+  RUNS_STEER: 'ghost:runs:steer',
   RUNS_EVENTS: 'ghost:runs:events',
   RUNS_RESOLVE_APPROVAL: 'ghost:runs:resolve-approval',
   RUNTIME_RECONNECT: 'ghost:runtime:reconnect',
@@ -591,6 +594,8 @@ export const SessionRecordSchema = z.object({
   unread: z.boolean().optional(),
   lastCompletedRunStatus: RunStatusSchema.nullable().optional(),
   lastReadAt: z.string().nullable().optional(),
+  /** Belongs to a group or a routine, so it cannot be deleted. Only set in the archived list. */
+  linked: z.boolean().optional(),
 })
 
 export type SessionRecord = z.infer<typeof SessionRecordSchema>
@@ -627,6 +632,8 @@ export const ListSessionsParamsSchema = z
     agentId: BotIdSchema,
     limit: z.number().int().min(1).max(100).optional(),
     offset: z.number().int().min(0).optional(),
+    /** Only the archived conversations, instead of only the others. */
+    archived: z.boolean().optional(),
   })
   .strict()
 
@@ -642,6 +649,8 @@ export const CreateSessionInputSchema = z
   .object({
     agentId: BotIdSchema,
     title: z.string().trim().max(120).optional(),
+    /** Open the bot's conversation without messages, if there is one, instead of adding another. */
+    reuseEmpty: z.boolean().optional(),
   })
   .strict()
 
@@ -657,6 +666,10 @@ export const RenameSessionInputSchema = z
 export type RenameSessionInput = z.infer<typeof RenameSessionInputSchema>
 
 export const SessionIdParamsSchema = z.object({ sessionId: SessionIdSchema }).strict()
+export const AgentIdParamsSchema = z.object({ agentId: BotIdSchema }).strict()
+
+export const DeleteSessionResponseSchema = z.object({ deletedId: SessionIdSchema, activeSessionId: SessionIdSchema.nullable() })
+export const DeleteArchivedSessionsResponseSchema = z.object({ deletedIds: z.array(SessionIdSchema) })
 
 export const SetActiveSessionInputSchema = z
   .object({
@@ -778,6 +791,9 @@ export const StartRunResponseSchema = z.object({
 export type StartRunResponse = z.infer<typeof StartRunResponseSchema>
 
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
+
+export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
+export const SteerRunResponseSchema = z.object({ accepted: z.boolean() })
 
 export const CancelRunResponseSchema = z.object({
   run: RunRecordSchema,
@@ -1570,6 +1586,7 @@ export const TeamDiscussionRepliesSchema = z.array(z.object({
   text: z.string().min(1).max(8192),
   round: z.number().int().min(1).max(2).optional(),
   failed: z.boolean().optional(),
+  workedMs: z.number().int().nonnegative().optional(),
 })).min(1).max(24)
 export const PrivateTaskStatusSchema = z.enum([
   'queued',
@@ -1609,7 +1626,9 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
-  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema) }).nullable().optional(),
+  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional(),
+    /** What each member has written so far. */
+    writing: z.array(z.object({ botId: BotIdSchema, round: z.number(), text: z.string() })).optional() }).nullable().optional(),
 })
 export type TeamDiscussionList = z.infer<typeof TeamDiscussionListSchema>
 export type TeamDiscussionSend = z.infer<typeof TeamDiscussionSendSchema>
@@ -2671,11 +2690,13 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   resetSettings(): Promise<AppSettings>
   migrateLocalSettings(legacy: Partial<AppearanceSettingsInput>): Promise<AppSettings>
   getRuntimeSnapshot(refresh?: boolean): Promise<RuntimeSnapshot>
-  listSessions(params: { agentId: string; limit?: number; offset?: number }): Promise<SessionsListResponse>
+  listSessions(params: { agentId: string; limit?: number; offset?: number; archived?: boolean }): Promise<SessionsListResponse>
   createSession(input: CreateSessionInput): Promise<SessionRecord>
   renameSession(input: RenameSessionInput): Promise<SessionRecord>
   archiveSession(sessionId: string): Promise<{ archivedId: string; activeSessionId: string | null }>
   unarchiveSession(sessionId: string): Promise<{ restoredId: string }>
+  deleteSession(sessionId: string): Promise<z.infer<typeof DeleteSessionResponseSchema>>
+  deleteArchivedSessions(agentId: string): Promise<z.infer<typeof DeleteArchivedSessionsResponseSchema>>
   setActiveSession(input: SetActiveSessionInput): Promise<{ agentId: string; activeSessionId: string | null }>
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>
@@ -2684,6 +2705,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
   cancelRun(runId: string): Promise<CancelRunResponse>
+  /** Adds a message to a reply that is being written. */
+  steerRun(runId: string, text: string): Promise<{ accepted: boolean }>
   getRunEvents(params: { runId: string; afterSeq?: number; limit?: number }): Promise<RunEventsResponse>
   resolveApproval(input: ResolveApprovalInput): Promise<ResolveApprovalResponse>
   reconnectRuntime(): Promise<RuntimeSnapshot>

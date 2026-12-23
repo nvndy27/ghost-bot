@@ -19,6 +19,7 @@
     "./activity": "./activity.ts",
     "./attachments": "./attachments.ts",
     "./cli-fixture": "./cli-fixture.ts",
+    "./file-preview": "./file-preview.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

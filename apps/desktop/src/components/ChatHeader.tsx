@@ -1,29 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppInfoResponse, RuntimeSnapshot, SessionRecord } from '@ghost-bot/shared-types/ipc'
+import type { AppInfoResponse, RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Activity,
-  Archive,
   ArrowLeft,
   ArrowRight,
   Bell,
   Bot,
-  Check,
-  CheckCheck,
-  ChevronDown,
   Ellipsis,
   FolderPlus,
   ListTodo,
-  MessageSquare,
   PanelLeft,
   PanelRight,
-  Pencil,
   Plus,
   RefreshCw,
   SquarePen,
   Terminal,
   Users,
-  X,
 } from 'lucide-react'
 import {
   EMPTY_PROVIDER_CATALOG,
@@ -34,9 +27,10 @@ import {
 import type { BackgroundActivityItem } from '../state/promptQueue.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { ConversationMenu, type ConversationMenuProps } from './ConversationMenu.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
-export interface ChatHeaderProps {
+export interface ChatHeaderProps extends Partial<Omit<ConversationMenuProps, 'botId'>> {
   bot: WorkspaceBot | null
   projectName?: string | null
   leftCollapsed: boolean
@@ -52,13 +46,6 @@ export interface ChatHeaderProps {
   onCreateBot?: (projectId?: string | null) => void
   onCreateTeam?: (projectId?: string | null) => void
   onAddProject?: () => void
-  sessions?: SessionRecord[]
-  activeSessionId?: string | null
-  onSelectSession?: (sessionId: string) => void
-  onNewChat?: () => void
-  onRenameSession?: (sessionId: string, title: string) => Promise<void> | void
-  onArchiveSession?: (sessionId: string) => Promise<void> | void
-  onMarkSessionRead?: (sessionId: string) => Promise<void> | void
   onRefreshProviders?: () => Promise<void> | void
   onOpenAccountsSettings?: () => void
   backgroundActivities?: BackgroundActivityItem[]
@@ -66,17 +53,6 @@ export interface ChatHeaderProps {
   onEditBot: () => void
   onToggleLeft: () => void
   onToggleRight: () => void
-}
-
-function formatRunIndicator(s: SessionRecord): string | null {
-  if (s.activeRunId) return 'Running'
-  if (s.unread) {
-    if (s.lastCompletedRunStatus === 'failed') return 'Failed'
-    if (s.lastCompletedRunStatus === 'awaiting_approval') return 'Approval'
-    if (s.lastCompletedRunStatus === 'completed') return 'Done'
-    return 'Unread'
-  }
-  return null
 }
 
 export function ChatHeader({
@@ -96,11 +72,17 @@ export function ChatHeader({
   onCreateTeam,
   onAddProject,
   sessions,
+  archivedSessions,
   activeSessionId,
+  archivedRequest,
+  onLoadArchived,
   onSelectSession,
   onNewChat,
   onRenameSession,
   onArchiveSession,
+  onRestoreSession,
+  onDeleteSession,
+  onDeleteArchived,
   onMarkSessionRead,
   onRefreshProviders,
   onOpenAccountsSettings,
@@ -110,43 +92,24 @@ export function ChatHeader({
   onToggleLeft,
   onToggleRight,
 }: ChatHeaderProps) {
-  const [popoverOpen, setPopoverOpen] = useState(false)
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [refreshingProviders, setRefreshingProviders] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editTitle, setEditTitle] = useState('')
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const wrapRef = useRef<HTMLDivElement | null>(null)
   const createRef = useRef<HTMLDivElement | null>(null)
   const notifRef = useRef<HTMLDivElement | null>(null)
   const activityRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    setPopoverOpen(false)
-    setEditingId(null)
-  }, [bot?.id])
-
-  useEffect(() => {
-    if (!popoverOpen && !notifOpen && !createMenuOpen && !activityOpen) return
+    if (!notifOpen && !createMenuOpen && !activityOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (editingId) {
-          setEditingId(null)
-        } else {
-          setPopoverOpen(false)
-          setCreateMenuOpen(false)
-          setNotifOpen(false)
-          setActivityOpen(false)
-        }
+        setCreateMenuOpen(false)
+        setNotifOpen(false)
+        setActivityOpen(false)
       }
     }
     const onPointerDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setPopoverOpen(false)
-        setEditingId(null)
-      }
       if (createRef.current && !createRef.current.contains(e.target as Node)) {
         setCreateMenuOpen(false)
       }
@@ -163,26 +126,7 @@ export function ChatHeader({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousedown', onPointerDown)
     }
-  }, [popoverOpen, notifOpen, createMenuOpen, activityOpen, editingId])
-
-  const unreadSessionsCount = (sessions ?? []).filter(
-    (s) => s.unread && s.id !== activeSessionId,
-  ).length
-
-  const submitRename = async (sessionId: string) => {
-    const trimmed = editTitle.trim()
-    if (!trimmed || !onRenameSession) {
-      setEditingId(null)
-      return
-    }
-    setBusyId(sessionId)
-    try {
-      await onRenameSession(sessionId, trimmed)
-      setEditingId(null)
-    } finally {
-      setBusyId(null)
-    }
-  }
+  }, [notifOpen, createMenuOpen, activityOpen])
 
   const providerRows = listProviderNotifications(isMockMode, runtimeSnapshot, providerCatalog)
   const connectedCount = providerRows.filter((p) => p.ready).length
@@ -315,171 +259,23 @@ export function ChatHeader({
               <strong className="gb-chat-header-title">{bot.name}</strong>
             </button>
 
-            {sessions && sessions.length > 1 && onSelectSession && (
-              <div className="gb-conv-popover-wrap" ref={wrapRef}>
-                <IconButton
-                  label="Manage conversations"
-                  title="Switch thread"
-                  pressed={popoverOpen}
-                  active={popoverOpen}
-                  onClick={() => setPopoverOpen((v) => !v)}
-                >
-                  <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </IconButton>
-                {unreadSessionsCount > 0 && (
-                  <span
-                    className="gb-unread-pill"
-                    aria-label={`${unreadSessionsCount} unread conversation${unreadSessionsCount === 1 ? '' : 's'}`}
-                  >
-                    {unreadSessionsCount}
-                  </span>
-                )}
-                {popoverOpen && (
-                  <div
-                    className="gb-conv-popover"
-                    role="dialog"
-                    aria-label="Conversations"
-                  >
-                    <div className="gb-conv-popover-head">
-                      <span>Threads ({sessions.length})</span>
-                      {onNewChat && (
-                        <button
-                          type="button"
-                          className="gb-btn-outline gb-icon-inline"
-                          style={{ fontSize: 11.5, padding: '2px 8px' }}
-                          onClick={() => {
-                            onNewChat()
-                            setPopoverOpen(false)
-                          }}
-                        >
-                          <MessageSquare size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>New</span>
-                        </button>
-                      )}
-                    </div>
-                    <div className="gb-conv-list" role="list">
-                      {sessions.map((s) => {
-                        const isActive = s.id === activeSessionId
-                        const isEditing = editingId === s.id
-                        const indicator = formatRunIndicator(s)
-                        const isBusy = busyId === s.id
-
-                        return (
-                          <div
-                            key={s.id}
-                            role="listitem"
-                            className={`gb-conv-item${isActive ? ' active' : ''}`}
-                            data-session-id={s.id}
-                          >
-                            {isEditing ? (
-                              <form
-                                style={{ display: 'flex', gap: 4, flex: 1, minWidth: 0 }}
-                                onSubmit={(e) => {
-                                  e.preventDefault()
-                                  void submitRename(s.id)
-                                }}
-                              >
-                                <input
-                                  type="text"
-                                  value={editTitle}
-                                  maxLength={120}
-                                  aria-label="Rename conversation"
-                                  onChange={(e) => setEditTitle(e.target.value)}
-                                  autoFocus
-                                  style={{ flex: 1, minWidth: 0, fontSize: 12, padding: '3px 6px' }}
-                                />
-                                <IconButton label="Save title" type="submit" disabled={isBusy}>
-                                  <Check size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                </IconButton>
-                                <IconButton
-                                  label="Cancel rename"
-                                  onClick={() => setEditingId(null)}
-                                  disabled={isBusy}
-                                >
-                                  <X size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                </IconButton>
-                              </form>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="gb-conv-select"
-                                  onClick={() => {
-                                    onSelectSession(s.id)
-                                    setPopoverOpen(false)
-                                  }}
-                                >
-                                  <span className="gb-conv-title">
-                                    {s.unread && !isActive && <span className="gb-conv-dot" />}
-                                    {s.title}
-                                  </span>
-                                  <small className="gb-muted" style={{ fontSize: 10, flex: 'none' }}>
-                                    {new Date(s.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                                  </small>
-                                  {indicator && (
-                                    <span className="gb-badge" style={{ fontSize: 10 }}>
-                                      {indicator}
-                                    </span>
-                                  )}
-                                </button>
-                                <div className="gb-conv-actions">
-                                  {s.unread && onMarkSessionRead && (
-                                    <IconButton
-                                      label={`Mark ${s.title} read`}
-                                      title="Mark read"
-                                      disabled={isBusy}
-                                      onClick={async () => {
-                                        setBusyId(s.id)
-                                        try {
-                                          await onMarkSessionRead(s.id)
-                                        } finally {
-                                          setBusyId(null)
-                                        }
-                                      }}
-                                    >
-                                      <CheckCheck size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                    </IconButton>
-                                  )}
-                                  {onRenameSession && (
-                                    <IconButton
-                                      label={`Rename ${s.title}`}
-                                      title="Rename"
-                                      disabled={isBusy}
-                                      onClick={() => {
-                                        setEditingId(s.id)
-                                        setEditTitle(s.title)
-                                      }}
-                                    >
-                                      <Pencil size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                    </IconButton>
-                                  )}
-                                  {onArchiveSession && (
-                                    <IconButton
-                                      label={`Archive ${s.title}`}
-                                      title="Archive"
-                                      disabled={isBusy}
-                                      onClick={async () => {
-                                        setBusyId(s.id)
-                                        try {
-                                          await onArchiveSession(s.id)
-                                        } finally {
-                                          setBusyId(null)
-                                        }
-                                      }}
-                                    >
-                                      <Archive size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                                    </IconButton>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
+            {sessions && onSelectSession && (
+              <ConversationMenu
+                botId={bot.id}
+                sessions={sessions}
+                archivedSessions={archivedSessions}
+                activeSessionId={activeSessionId}
+                archivedRequest={archivedRequest}
+                onLoadArchived={onLoadArchived}
+                onSelectSession={onSelectSession}
+                onNewChat={onNewChat}
+                onRenameSession={onRenameSession}
+                onArchiveSession={onArchiveSession}
+                onRestoreSession={onRestoreSession}
+                onDeleteSession={onDeleteSession}
+                onDeleteArchived={onDeleteArchived}
+                onMarkSessionRead={onMarkSessionRead}
+              />
             )}
           </div>
         ) : (

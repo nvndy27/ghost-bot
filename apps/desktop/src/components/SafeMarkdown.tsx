@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
+import { linkedFile, previewKind } from '@ghost-bot/shared-types/file-preview'
+import { LinkedFile } from './LinkedFile.tsx'
 import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 import { MathText } from './MathText.tsx'
@@ -12,6 +14,11 @@ function isSafeHttpUrl(raw: string): boolean {
     return false
   }
 }
+
+/** [label](target), where the target may be in <> or have one pair of brackets, as in "demo (1).csv". */
+const LINK = /\[([^\]\n]+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/
+const LINK_HERE = new RegExp('^' + LINK.source)
+const LINKS = new RegExp(LINK.source, 'g')
 
 /** Math at the start of `text`. A lone dollar sign is a price or a shell variable, so the closing one must touch the formula. */
 function mathAt(text: string): { source: string; tex: string; display: boolean } | null {
@@ -126,7 +133,8 @@ function renderInline(text: string, prefix: string): ReactNode[] {
     }
 
     // An image is not loaded; drop its "!" so it reads as the link it becomes.
-    if (text[i] === '!' && /^!\[[^\]\n]+\]\((?:https?:\/\/|file:\/\/|\/)[^)\n]*\)/.test(text.slice(i))) {
+    const image = text[i] === '!' && LINK_HERE.exec(text.slice(i + 1))?.[2]?.trim()
+    if (image && (isSafeHttpUrl(image) || linkedFile(image))) {
       flushPlain(i)
       i += 1
       plainStart = i
@@ -134,40 +142,21 @@ function renderInline(text: string, prefix: string): ReactNode[] {
     }
 
     // Safe link: [label](https://...)
-    if (text[i] === '[') {
-      const labelEnd = text.indexOf(']', i + 1)
-      if (labelEnd > i + 1 && text[labelEnd + 1] === '(') {
-        const urlEnd = text.indexOf(')', labelEnd + 2)
-        if (urlEnd > labelEnd + 2) {
-          const url = text.slice(labelEnd + 2, urlEnd).trim()
-          // A file link from an agent cannot be opened here: show its name, not the raw markdown.
-          if (url.startsWith('file://') || url.startsWith('/')) {
-            flushPlain(i)
-            nodes.push(<span key={`${prefix}-f-${tokenIdx++}`} className="gb-md-file" title={url.replace(/^file:\/\//, '')}>
-              {renderInline(text.slice(i + 1, labelEnd), `${prefix}-f${tokenIdx}`)}
-            </span>)
-            i = urlEnd + 1
-            plainStart = i
-            continue
-          }
-          if (isSafeHttpUrl(url)) {
-            flushPlain(i)
-            nodes.push(
-              <a
-                key={`${prefix}-a-${tokenIdx++}`}
-                href={url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="gb-md-link"
-              >
-                {text.slice(i + 1, labelEnd)}
-              </a>,
-            )
-            i = urlEnd + 1
-            plainStart = i
-            continue
-          }
-        }
+    const link = text[i] === '[' ? LINK_HERE.exec(text.slice(i)) : null
+    if (link) {
+      const url = link[2]!.trim()
+      const file = linkedFile(url)
+      if (file || isSafeHttpUrl(url)) {
+        flushPlain(i)
+        // A file is not opened from here: show its name, not the raw markdown. What the chat can show comes under the text.
+        nodes.push(file ? <span key={`${prefix}-f-${tokenIdx++}`} className="gb-md-file" title={file}>
+          {renderInline(link[1]!, `${prefix}-f${tokenIdx}`)}
+        </span> : <a key={`${prefix}-a-${tokenIdx++}`} href={url} target="_blank" rel="noreferrer noopener" className="gb-md-link">
+          {link[1]}
+        </a>)
+        i += link[0].length
+        plainStart = i
+        continue
       }
     }
 
@@ -346,6 +335,19 @@ function renderLinesWithBreaks(lines: string[], prefix: string): ReactNode[] {
   return out
 }
 
+/** Everything written in a block except code. */
+function wordsOf(block: Block): string {
+  switch (block.kind) {
+    case 'heading': return block.text
+    case 'list': return block.items.flat().map(wordsOf).join('\n')
+    case 'table': return [block.head, ...block.rows].flat().join('\n')
+    case 'paragraph': case 'blockquote': return block.lines.join('\n').replace(/`[^`]*`/g, '')
+    default: return ''
+  }
+}
+const filesIn = (block: Block) => [...wordsOf(block).matchAll(LINKS)].map(link => linkedFile(link[2]!.trim()))
+  .filter(path => path !== null && previewKind(path)) as string[]
+
 /**
  * Pure React Markdown renderer (no raw HTML injection).
  */
@@ -368,9 +370,8 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
     return cursorNode ? nested ? cursorNode : <p className="gb-md-p">{cursorNode}</p> : null
   }
 
-  return (
-    <>
-      {blocks.map((block, idx) => {
+  const shown = new Set<string>()
+  const draw = (block: Block, idx: number): ReactNode => {
         const isLast = idx === blocks.length - 1
         const suffix = isLast ? cursorNode : null
 
@@ -455,7 +456,10 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
               </p>
             )
         }
-      })}
-    </>
-  )
+  }
+  return <>{blocks.map((block, idx) => {
+    // Under the text, once each, and not while the address may be half written.
+    const files = streaming || nested ? [] : filesIn(block).filter(path => !shown.has(path) && shown.add(path))
+    return files.length ? <Fragment key={`b-${idx}`}>{draw(block, idx)}{files.map(path => <LinkedFile key={path} path={path} />)}</Fragment> : draw(block, idx)
+  })}</>
 }

@@ -47,6 +47,10 @@ export interface ChatComposerProps {
   fastMode?: boolean
   queuedPrompts?: QueuedPromptItem[]
   onRemoveQueuedPrompt?: (id: string) => void
+  /** Ends the running reply and sends this message next. */
+  onSendQueuedNow?: (id: string) => void
+  /** Stop was pressed and the reply has not ended yet. */
+  stopping?: boolean
   onEditQueuedPrompt?: (id: string) => void
   onClearQueue?: () => void
   onDraftChange: (value: string) => void
@@ -164,6 +168,8 @@ export function ChatComposer({
   fastMode = false,
   queuedPrompts = [],
   onRemoveQueuedPrompt,
+  onSendQueuedNow,
+  stopping = false,
   onEditQueuedPrompt,
   onClearQueue,
   onDraftChange,
@@ -221,13 +227,12 @@ export function ChatComposer({
     providerCatalog,
   )
   const allowedPermissions = providerEntry.allowedPermissions
-  const permissionVerified =
-    bot.permission !== 'full-access' && allowedPermissions.includes(bot.permission)
+  const permissionVerified = allowedPermissions.includes(bot.permission)
   const providerReady = providerEntry.ready && permissionVerified
   const hasDraftText = draft.trim().length > 0
   const fileProblem = readError || (files.length && isMockMode ? 'Offline preview cannot send files.'
     : files.length && isStreaming ? 'Files can be sent after this reply finishes.'
-    : attachmentProblem(bot.runtimeId ?? '', bot.permission, files))
+    : attachmentProblem(bot.runtimeId ?? '', files))
   const canSend = (isMockMode || providerReady) && !isStreaming && (hasDraftText || files.length > 0) && !fileProblem
   const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText && !files.length
   const canSubmit = canSend || canQueue
@@ -623,7 +628,7 @@ export function ChatComposer({
           {queuedPrompts.length > 0 && (
             <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
               <div className="gb-composer-queue-head">
-                <span>Queued ({queuedPrompts.length})</span>
+                <span>Queued ({queuedPrompts.length}), sent when this reply ends</span>
                 {onClearQueue && (
                   <button
                     type="button"
@@ -639,6 +644,11 @@ export function ChatComposer({
                   <div key={item.id} className="gb-composer-queue-item" title={item.text}>
                     <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <span className="gb-composer-queue-text">{item.text}</span>
+                    {onSendQueuedNow && !stopping && (
+                      <button type="button" className="gb-composer-queue-clear gb-composer-send-now" title="Stop this reply and send the message now" onClick={() => onSendQueuedNow(item.id)}>
+                        Stop and send
+                      </button>
+                    )}
                     {onEditQueuedPrompt && (
                       <button
                         type="button"
@@ -904,9 +914,10 @@ export function ChatComposer({
                 canSend={canSend}
                 canQueue={canQueue}
                 stopping={isStreaming}
+                ending={stopping}
                 onStop={onStop}
                 sendLabel="Send message"
-                queueLabel="Queue next prompt"
+                queueLabel={bot.runtimeId === 'claude-plan' || bot.runtimeId === 'codex' ? 'Send into this reply' : 'Queue next prompt'}
                 stopLabel="Stop generation"
                 disabledTitle={
                   isMockMode

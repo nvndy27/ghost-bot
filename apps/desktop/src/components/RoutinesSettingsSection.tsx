@@ -8,6 +8,8 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 
+const localTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
 export interface RoutinesSettingsSectionProps {
   bots: WorkspaceBot[]
   teams: TeamRecordDto[]
@@ -53,7 +55,7 @@ export function RoutinesSettingsSection({
   const [dailyMinute, setDailyMinute] = useState(0)
   const [weeklyDays, setWeeklyDays] = useState('1,3,5')
   const [cronExpr, setCronExpr] = useState('0 9 * * 1-5')
-  const [timezone, setTimezone] = useState('UTC')
+  const [timezone, setTimezone] = useState(localTimezone)
   const [expiresAt, setExpiresAt] = useState('')
   const [missedRunPolicy, setMissedRunPolicy] = useState<'skip' | 'run-once' | 'bounded-catch-up'>('skip')
   const [concurrencyPolicy, setConcurrencyPolicy] = useState<'forbid' | 'allow-bounded'>('forbid')
@@ -157,7 +159,7 @@ export function RoutinesSettingsSection({
     setDailyHour(9)
     setDailyMinute(0)
     setCronExpr('0 9 * * 1-5')
-    setTimezone('UTC')
+    setTimezone(localTimezone)
     setExpiresAt('')
     setMissedRunPolicy('skip')
     setConcurrencyPolicy('forbid')
@@ -255,7 +257,7 @@ export function RoutinesSettingsSection({
           targetType,
           teamId: targetType === 'team' ? teamId : null,
           trigger,
-          timezone: timezone.trim() || 'UTC',
+          timezone: timezone.trim() || localTimezone,
           task: { prompt: prompt.trim(), idempotent: false },
           enabled: enabledOnCreate,
           missedRunPolicy,
@@ -279,7 +281,7 @@ export function RoutinesSettingsSection({
           targetType,
           teamId: targetType === 'team' ? teamId : null,
           trigger,
-          timezone: timezone.trim() || 'UTC',
+          timezone: timezone.trim() || localTimezone,
           task: { prompt: prompt.trim(), idempotent: false },
           missedRunPolicy,
           concurrencyPolicy,
@@ -696,7 +698,7 @@ export function RoutinesSettingsSection({
             </label>
             <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
               <span>IANA Timezone</span>
-              <input type="text" className="gb-search-input" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="UTC or America/New_York" />
+              <input type="text" className="gb-search-input" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Asia/Ho_Chi_Minh" />
             </label>
           </div>
           <div className="gb-muted" style={{ fontSize: 11 }}>

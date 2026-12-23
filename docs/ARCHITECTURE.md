@@ -10,14 +10,12 @@ flowchart TD
  M --> D[Local daemon / workspace controller]
  D --> DB[(SQLite canonical app state)]
  D --> P[Policy and approval broker]
- P --> O[OpenClaw Gateway adapter]
+ P --> K[Claude Code adapter]
  P --> C[Codex App Server adapter]
- P --> A[Other permitted runtime adapters]
- P --> L[Local model adapter]
- O --> S[Runtime enforced tools/sandbox]
+ P --> A[Antigravity adapter]
+ K --> S[Runtime enforced tools/sandbox]
  C --> S
  A --> S
- L --> S
  D --> V[OS credential vault / runtime auth]
 ```
 

@@ -1,6 +1,8 @@
-import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
+import { ChatProject } from './components/LinkedFile.tsx'
+import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
 import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
@@ -97,12 +99,12 @@ declare global {
 
 const DEFAULT_APP_SETTINGS: AppSettings = AppSettingsSchema.parse({})
 
-async function listBotConversations(bridge: GhostBotBridge, agentId: string) {
+async function listBotConversations(bridge: GhostBotBridge, agentId: string, archived = false) {
   const limit = 100
-  const first = await bridge.listSessions({ agentId, limit })
+  const first = await bridge.listSessions({ agentId, limit, archived })
   const sessions = new Map(first.sessions.map((session) => [session.id, session]))
   for (let offset = limit; offset < first.total; offset += limit) {
-    const page = await bridge.listSessions({ agentId, limit, offset })
+    const page = await bridge.listSessions({ agentId, limit, offset, archived })
     for (const session of page.sessions) sessions.set(session.id, session)
   }
   return { ...first, sessions: [...sessions.values()] }
@@ -151,6 +153,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       id: msg.id,
       role: 'user',
       files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
+      steered: msg.meta?.steered === true,
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -159,7 +162,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
   const pendingApproval = isThisRun ? activeRun?.pendingApproval : null
   const displayText =
-    msg.status === 'interrupted' && !msg.text.includes('[Interrupted')
+    msg.status === 'interrupted' && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
       ? `${msg.text}${msg.text ? '\n\n' : ''}[Interrupted — daemon restarted]`
       : msg.text
 
@@ -171,6 +174,8 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    endedAt: typeof msg.meta?.endedAt === 'string' ? msg.meta.endedAt : undefined,
+    error: typeof msg.meta?.error === 'string' ? friendlyError(msg.meta.error) : undefined,
     references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
       ? {
@@ -359,6 +364,8 @@ export function App({
   const dispatchBridgePromptRef = useRef<
     ((botId: string, preferredSessionId: string | null, text: string) => Promise<unknown>) | null
   >(null)
+  /** Conversations stopped by "Stop and send": the waiting message goes out once the reply has ended. */
+  const sendAfterStopRef = useRef(new Set<string>())
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
@@ -698,12 +705,20 @@ export function App({
                 avatarStatus: latestRun.status === 'completed' ? 'completed' : 'idle',
               }
             }
-            return { ...b, statusLabel: 'Thinking...', avatarStatus: 'thinking' }
+            return { ...b, statusLabel: latestRun.status === 'cancelling' ? 'Stopping…' : 'Thinking...', avatarStatus: 'thinking' }
           }),
         )
 
         if (TERMINAL_RUN_STATUSES.has(latestRun.status)) {
           stopPollingRun(run.id)
+          setSessionStats(prev => {
+            const stats = prev[sessionId]
+            const ended = stats && endActivity(stats, run.id)
+            if (!ended || ended === stats) return prev
+            const all = { ...prev, [sessionId]: ended }
+            saveSessionStats(all)
+            return all
+          })
           await refreshSessionMessages(sessionId, latestRun)
           const isCurrentlyViewed =
             !activeTeamIdRef.current &&
@@ -723,7 +738,8 @@ export function App({
             void handleRefreshRuntime().catch(() => undefined)
           }
           const candidateKeys = [`session:${sessionId}`, `pending:${botId}`]
-          if (latestRun.status !== 'completed') {
+          const sendNow = sendAfterStopRef.current.delete(sessionId)
+          if (latestRun.status !== 'completed' && !sendNow) {
             const waiting: string[] = []
             for (const qKey of candidateKeys) {
               for (;;) {
@@ -786,10 +802,7 @@ export function App({
         if (cancelled) return
 
         if (listRes.sessions.length === 0) {
-          const created = await bridge.createSession({
-            agentId: activeBotId,
-            title: 'New conversation',
-          })
+          const created = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
           if (cancelled) return
           listRes = {
             sessions: [created],
@@ -801,12 +814,9 @@ export function App({
         let chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
         if (freshStartRef.current === activeBotId) {
           freshStartRef.current = null
-          let unused = listRes.sessions.find((s) => s.title === 'New conversation' && !s.activeRunId)
-          if (!unused) {
-            unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation' })
-            if (cancelled) return
-            listRes = { ...listRes, sessions: [unused, ...listRes.sessions] }
-          }
+          const unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
+          if (cancelled) return
+          listRes = { ...listRes, sessions: [unused, ...listRes.sessions.filter((s) => s.id !== unused.id)] }
           chosenSessionId = unused.id
         }
         setSessionsByBot((prev) => ({ ...prev, [activeBotId]: listRes.sessions }))
@@ -1159,7 +1169,7 @@ export function App({
     setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
   }
 
-  const handleOpenTerminalForContext = async () => {
+  const handleOpenTerminalForContext = async (terminalId?: string) => {
     // A team chat is the context whenever a team is open, even if a bot was selected earlier.
     const origin: ChatOrigin | undefined = activeTeam
       ? { kind: 'team', id: activeTeam.id, sessionId: null, label: activeTeam.name }
@@ -1183,7 +1193,7 @@ export function App({
       try {
         await bridge.selectProject(targetProjectId)
         setSelectedProjectId(targetProjectId)
-        window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId))
+        window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId, terminalId))
         onOpenTerminal?.(origin)
       } catch {
         setBannerError('Could not open the linked project in Ghost Terminal. Check that it is still registered.')
@@ -1654,16 +1664,14 @@ export function App({
       return
     }
     try {
-      const created = await bridge.createSession({
-        agentId: activeBot.id,
-        title: 'New conversation',
-      })
+      // The daemon gives back the conversation without messages, if there is one, so this may already be in the list.
+      const created = await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? [])],
+        [activeBot.id]: [created, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== created.id)],
       }))
       setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
-      setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
+      setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to create conversation')
     }
@@ -1794,6 +1802,24 @@ export function App({
   }
 
   const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
+  const [archivedRequest, setArchivedRequest] = useState(0)
+  const loadArchived = async (botId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    try {
+      const { sessions } = await listBotConversations(bridge, botId, true)
+      setArchivedByBot((prev) => ({ ...prev, [botId]: sessions }))
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to load archived chats')
+    }
+  }
+  const viewArchived = () => {
+    if (!archived) return
+    if (activeTeamId || activePrivateTaskId || activeBotId !== archived.botId) handleSelectBot(archived.botId)
+    setArchivedRequest((n) => n + 1)
+    setArchived(null)
+  }
   const undoArchive = async () => {
     const bridge = window.ghostBot
     if (!bridge || !archived) return
@@ -1803,43 +1829,89 @@ export function App({
       setSessionsByBot((prev) => ({ ...prev, [archived.botId]: listRes.sessions }))
       if (archived.botId === activeBot?.id) await handleSelectSession(archived.sessionId)
       setArchived(null)
+      await loadArchived(archived.botId)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
     }
   }
 
+  const handleRestoreSession = async (sessionId: string) => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const botId = activeBot.id
+    try {
+      await bridge.unarchiveSession(sessionId)
+      setArchived((prev) => (prev?.sessionId === sessionId ? null : prev))
+      const list = await listBotConversations(bridge, botId)
+      setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
+      await loadArchived(botId)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+    }
+  }
+
+  /** After a conversation left the list: the one on screen stays, otherwise the most recent, otherwise an empty one. */
+  const showWhatIsLeft = async (bridge: GhostBotBridge, botId: string, goneId: string) => {
+    const { sessions: left, activeSessionId: next } = await listBotConversations(bridge, botId)
+    const sessions = left.length ? left : [await bridge.createSession({ agentId: botId, title: 'New conversation', reuseEmpty: true })]
+    setSessionsByBot((prev) => ({ ...prev, [botId]: sessions }))
+    if (activeSessionByBot[botId] === goneId) await handleSelectSession(next ?? sessions[0]!.id)
+  }
+
   const handleArchiveSession = async (sessionId: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
-    const targetBotId = activeBot.id
+    const botId = activeBot.id
     try {
       await bridge.archiveSession(sessionId)
-      setArchived({ botId: targetBotId, sessionId })
-      let listRes = await listBotConversations(bridge, targetBotId)
-      if (listRes.sessions.length === 0) {
-        const created = await bridge.createSession({
-          agentId: targetBotId,
-          title: 'New conversation',
-        })
-        listRes = {
-          sessions: [created],
-          activeSessionId: created.id,
-          total: 1,
-        }
-      }
-      const nextSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
-      setSessionsByBot((prev) => ({ ...prev, [targetBotId]: listRes.sessions }))
-      setActiveSessionByBot((prev) => ({ ...prev, [targetBotId]: nextSessionId }))
-      if (nextSessionId) {
-        const msgRes = await bridge.listMessages({ sessionId: nextSessionId, limit: 200 })
-        setMessagesBySession((prev) => ({
-          ...prev,
-          [nextSessionId]: keepStreamed(prev[nextSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
-        }))
-      }
+      setArchived({ botId, sessionId })
+      await showWhatIsLeft(bridge, botId, sessionId)
+      await loadArchived(botId)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to archive conversation')
     }
+  }
+
+  /** Nothing of a deleted conversation stays behind. Back and Forward hold bots and groups, not conversations. */
+  const forgetSessions = (ids: string[]) => {
+    const keep = <T,>(all: Record<string, T>) =>
+      Object.fromEntries(Object.entries(all).filter(([key]) => !ids.includes(key.replace(/^session:/, ''))))
+    setMessagesBySession(keep)
+    setActiveRunBySession(keep)
+    setInspectionBySession(keep)
+    setDrafts(keep)
+    setFilesByKey(keep)
+    updateQueuedPrompts(keep)
+    setSessionStats((prev) => {
+      const next = keep(prev)
+      saveSessionStats(next)
+      return next
+    })
+    ids.forEach((id) => sendAfterStopRef.current.delete(id))
+    setArchived((prev) => (prev && ids.includes(prev.sessionId) ? null : prev))
+  }
+
+  // A refusal goes to the dialog that asked; trouble afterwards is shown above the chat, because the chat is gone.
+  const handleDeleteSession = async (sessionId: string) => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const botId = activeBot.id
+    await bridge.deleteSession(sessionId)
+    try {
+      await showWhatIsLeft(bridge, botId, sessionId)
+      await loadArchived(botId)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
+    }
+    forgetSessions([sessionId])
+  }
+
+  const handleDeleteArchived = async () => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const { deletedIds } = await bridge.deleteArchivedSessions(activeBot.id)
+    forgetSessions(deletedIds)
+    await loadArchived(activeBot.id)
   }
 
   const handleMarkSessionRead = async (sessionId: string) => {
@@ -1944,7 +2016,10 @@ export function App({
   const handleStopStream = () => {
     const bridge = window.ghostBot
     if (bridge && activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status)) {
-      void bridge.cancelRun(activeSessionRun.id).catch((err: unknown) => {
+      const stopped = activeSessionRun
+      setActiveRunBySession((prev) => ({ ...prev, [stopped.sessionId]: { ...stopped, status: 'cancelling' } }))
+      void bridge.cancelRun(stopped.id).catch((err: unknown) => {
+        sendAfterStopRef.current.delete(stopped.sessionId)
         setBannerError(err instanceof Error ? err.message : 'Failed to cancel run')
       })
       return
@@ -2209,10 +2284,23 @@ export function App({
       if (activeSessionIsStreaming) {
         if (files.length) return // The composer says why.
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
-        if (qKey) {
-          updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
-          if (!overrideText) setDraft('')
+        if (!qKey) return
+        if (!overrideText) setDraft('')
+        const queue = () => updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
+        const run = activeSessionRun
+        // A typed message joins the running reply at once, unless others are already waiting their turn.
+        if (overrideText || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
+          queue()
+          return
         }
+        const botId = activeBot.id
+        const sessionId = activeSessionId
+        void bridge.steerRun(run.id, text).then(async ({ accepted }) => {
+          if (accepted) await refreshSessionMessages(sessionId)
+          // The reply may have ended just now, after which nothing would empty the queue.
+          else if (TERMINAL_RUN_STATUSES.has((await bridge.getRun(run.id)).status)) await dispatchBridgePrompt(botId, sessionId, text)
+          else queue()
+        }).catch(queue)
         return
       }
       if (!overrideText) setDraft('')
@@ -2284,6 +2372,16 @@ export function App({
     }))
     updateActiveBotInline({ statusLabel: 'Ready', avatarStatus: 'idle' })
   }
+
+  // Antigravity answers one conversation at a time, so a second one waits for the first.
+  const waitingFor = (() => {
+    if (activeSessionRun?.runtimeId !== 'antigravity-acp' || !activeSessionIsStreaming) return undefined
+    const last = activeMessages.at(-1)
+    if (last?.role === 'assistant' && (last.text || last.tools?.length)) return undefined
+    const ahead = Object.values(activeRunBySession).find((run) => run && run.id !== activeSessionRun.id && run.runtimeId === 'antigravity-acp'
+      && !TERMINAL_RUN_STATUSES.has(run.status) && run.createdAt < activeSessionRun.createdAt)
+    return ahead ? (bots.find((b) => b.id === ahead.agentId)?.name ?? 'another bot') : undefined
+  })()
 
   const latestTools =
     [...activeMessages]
@@ -2601,7 +2699,7 @@ export function App({
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
             ) : activeTeam ? (
-              <TeamWorkspaceView
+              <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
                 key={activeTeam.id}
                 team={activeTeam}
                 bots={bots}
@@ -2634,7 +2732,7 @@ export function App({
                 onTasksChanged={refreshPrivateTasks}
                 onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-              />
+              /></ChatProject.Provider>
             ) : null}
           </main>
 
@@ -2663,6 +2761,9 @@ export function App({
                   team={activeTeam}
                   bots={bots}
                   isMockMode={isMockMode}
+                  runtimeSnapshot={runtimeSnapshot}
+                  providerCatalog={providerCatalog}
+                  onPermissionChange={(id, permission) => handleEditBot({ id, patch: { permission } })}
                   activeRun={activeTeamRun}
                   tasks={teamTasks}
                   diagnostics={teamDiagnostics}
@@ -2671,7 +2772,7 @@ export function App({
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
-                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? handleOpenTerminalForContext : undefined}
+                  onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
               ) : null}
             </div>
@@ -2708,6 +2809,12 @@ export function App({
                 hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
               }
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
+              archivedSessions={activeBot ? archivedByBot[activeBot.id] : undefined}
+              archivedRequest={archivedRequest}
+              onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
+              onRestoreSession={handleRestoreSession}
+              onDeleteSession={handleDeleteSession}
+              onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
               onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               onOpenAccountsSettings={() => {
@@ -2722,8 +2829,9 @@ export function App({
             />
             {archived && (
               <div role="status" className="gb-undo-bar">
-                <span>Conversation archived.</span>
+                <span>Moved to Archived</span>
                 <button type="button" className="gb-btn-outline" onClick={() => void undoArchive()}>Undo</button>
+                <button type="button" className="gb-btn-outline" onClick={viewArchived}>View archived</button>
                 <IconButton label="Dismiss" onClick={() => setArchived(null)}>
                   <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 </IconButton>
@@ -2776,7 +2884,7 @@ export function App({
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
         ) : activeBot ? (
           <>
-            <TerminalChat.Provider value={hasBridge && activeSessionId ? {
+            <ChatProject.Provider value={activeBot.projectId ?? undefined}><TerminalChat.Provider value={hasBridge && activeSessionId ? {
               sessionId: activeSessionId,
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
@@ -2791,6 +2899,8 @@ export function App({
               bot={activeBot}
               footer={recovery}
               messages={activeMessages}
+              stopping={activeSessionRun?.status === 'cancelling'}
+              waitingFor={waitingFor}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
@@ -2798,7 +2908,9 @@ export function App({
               onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
-            /></TerminalChat.Provider>
+            /></TerminalChat.Provider></ChatProject.Provider>
+            {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
+              {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
             <ChatComposer
               bot={activeBot}
@@ -2809,6 +2921,16 @@ export function App({
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               queuedPrompts={activeQueuedPrompts}
+              stopping={activeSessionRun?.status === 'cancelling'}
+              onSendQueuedNow={hasBridge && activeSessionId && activeSessionIsStreaming ? (id) => {
+                if (!activeQueueKey) return
+                updateQueuedPrompts((prev) => {
+                  const list = prev[activeQueueKey] ?? []
+                  return { ...prev, [activeQueueKey]: [...list.filter((item) => item.id === id), ...list.filter((item) => item.id !== id)] }
+                })
+                sendAfterStopRef.current.add(activeSessionId)
+                handleStopStream()
+              } : undefined}
               onRemoveQueuedPrompt={(id) => {
                 if (!activeQueueKey) return
                 updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)
