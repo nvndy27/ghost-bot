@@ -168,6 +168,8 @@ export function ChatComposer({
   const textareaRef = useComposerTextareaHeight(draft)
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
+  const [attachNote, setAttachNote] = useState(false)
+  useEffect(() => { setAttachNote(false) }, [draft])
   const [seesTerminal, setSeesTerminal] = useState(chatSeesTerminal)
   const [slashIndex, setSlashIndex] = useState(0)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -457,6 +459,8 @@ export function ChatComposer({
       e.preventDefault()
       if (canSubmit) {
         onSend()
+      } else if (!isMockMode && !providerEntry.ready && draft.trim()) {
+        onOpenAccountsSettings?.()
       }
     }
   }
@@ -571,6 +575,9 @@ export function ChatComposer({
             if (canSubmit) onSend()
           }}
         >
+          {attachNote && <p className="gb-muted" role="status" style={{ margin: '0 0 6px', fontSize: '12px' }}>
+            Images and files cannot be attached yet. Put the file in the project and name it in your message.
+          </p>}
           {queuedPrompts.length > 0 && (
             <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
               <div className="gb-composer-queue-head">
@@ -627,6 +634,9 @@ export function ChatComposer({
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.getData('text')) { e.preventDefault(); setAttachNote(true) } }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+            onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setAttachNote(true) } }}
             placeholder={
               isStreaming
                 ? `Type next prompt to queue for ${bot.name}...`

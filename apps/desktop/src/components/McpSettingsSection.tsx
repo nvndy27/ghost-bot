@@ -326,12 +326,12 @@ export function McpSettingsSection({
             fontSize: '12.5px',
           }}
         >
-          <strong>OS Keyring:</strong>{' '}
+          <strong>System password store:</strong>{' '}
           {secretStatus.available
             ? `Available (${secretStatus.backend})`
             : secretStatus.locked
               ? `Locked (${secretStatus.backend})`
-              : `Unavailable (${secretStatus.backend})`}
+              : 'Not available'}
           {secretStatus.reason ? ` — ${secretStatus.reason}` : ' — Secret values stay in OS Secret Service and are never persisted in SQLite or displayed in UI.'}
         </div>
       )}

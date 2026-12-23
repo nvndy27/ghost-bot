@@ -104,6 +104,8 @@ function rowToSession(row: RawSessionRow): SessionRecord {
   }
 }
 
+const toolFailed = (summary: unknown) => /^(failed|error)/i.test(String(summary ?? ''))
+
 function rowToMessage(row: RawMessageRow): PersistedMessage {
   const content = parseMessageContent(row.content_json)
   const role: MessageRole =
@@ -613,12 +615,34 @@ export class SessionRepository {
       )
       .all(sessionId, limit, offset) as unknown as RawMessageRow[]
 
-    const messages = rows.map(rowToMessage)
+    const messages = rows.map(rowToMessage).map((message) => {
+      if (message.role !== 'assistant' || !message.runId) return message
+      const tools = this.toolSteps(message.runId)
+      return tools.length ? { ...message, meta: { ...message.meta, tools } } : message
+    })
     return {
       session,
       messages,
       total,
       hasMore: offset + messages.length < total,
     }
+  }
+
+  private toolSteps(runId: string): { id: string; label: string; status: 'running' | 'done' | 'failed' }[] {
+    const events = this.dbHandle.sqlite
+      .prepare(`SELECT seq, type, payload_json FROM run_events
+                WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
+      .all(runId) as unknown as { seq: number; type: string; payload_json: string }[]
+    const steps = new Map<string, { id: string; label: string; status: 'running' | 'done' | 'failed' }>()
+    for (const event of events) {
+      const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
+      const id = String(payload.toolCallId ?? `tool-${event.seq}`)
+      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: 'running' })
+      else {
+        const step = steps.get(id)
+        if (step) step.status = toolFailed(payload.summary) ? 'failed' : 'done'
+      }
+    }
+    return [...steps.values()]
   }
 }

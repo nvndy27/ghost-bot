@@ -82,6 +82,12 @@ export class TerminalFixtureController {
   private readonly launches = new Map<Promise<unknown>, string>()
   private supervisor?: Supervisor
   private selectedShell: ShellPreference = 'bash'
+  /** Numbered per kind, so the first Claude pane is "Claude Code 1". */
+  private nextTitle(name: string) {
+    const next = (this.counts.get(name) ?? 0) + 1
+    this.counts.set(name, next)
+    return name + ' ' + next
+  }
   private get activeShell() {
     let loginShell: string | null = null
     if (this.selectedShell === 'system') {
@@ -89,7 +95,7 @@ export class TerminalFixtureController {
     }
     return resolveShellPreference(this.selectedShell, loginShell)
   }
-  private sessionCount = 0
+  private readonly counts = new Map<string, number>()
   private consentPending = false
   private stopping = false
   private shutdown?: Promise<boolean>
@@ -199,7 +205,7 @@ export class TerminalFixtureController {
     const supervisor = this.native()
     const profile = launch?.profile ?? this.activeShell
     const id = opaque()
-    const entry: Entry = { view: { id, target, title: (agent ? AGENT_CLI_LABELS[agent] : 'Terminal') + ' ' + (++this.sessionCount), profile, state: 'live',
+    const entry: Entry = { view: { id, target, title: this.nextTitle(agent ? AGENT_CLI_LABELS[agent] : 'Terminal'), profile, state: 'live',
       ...(launch?.chat ? { chat: launch.chat } : {}) },
       starting: true, admitted: false, supervisor }
     this.entries.set(id, entry)

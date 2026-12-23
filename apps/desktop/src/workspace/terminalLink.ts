@@ -101,6 +101,8 @@ export function noteInput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, { ...state, typed: now })
 }
+/** The redraw after a resize is not work: ignore output a little longer than after typing. */
+export const noteResize = (id: string, now = Date.now()) => noteInput(id, now + 500)
 export function noteOutput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, state)

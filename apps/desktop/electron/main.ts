@@ -652,6 +652,11 @@ function registerIpcHandlers(): void {
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
       buttons: ['Cancel', 'Create worktree'], defaultId: 1, cancelId: 0, noLink: true,
     }),
+    confirmWorktreeRemoval: (window, folder) => dialog.showMessageBox(window, {
+      type: 'warning', title: 'Remove worktree?', message: 'Delete this worktree folder?',
+      detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
+      buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
     removal: {
       confirm: (window, path) => dialog.showMessageBox(window, {
         type: 'warning',

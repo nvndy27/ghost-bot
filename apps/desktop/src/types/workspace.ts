@@ -56,6 +56,7 @@ export type ChatMessage =
       role: 'user'
       text: string
       timestamp: string
+      createdAt?: string
     }
   | {
       id: string
@@ -63,6 +64,7 @@ export type ChatMessage =
       text: string
       streaming?: boolean
       timestamp: string
+      createdAt?: string
       tools?: ToolStep[]
       approval?: PendingApproval
     }

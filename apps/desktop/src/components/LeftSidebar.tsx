@@ -27,6 +27,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { foldSearch } from '../state/userText.ts'
 
 /** Time for today, weekday within a week, otherwise the date. */
 function shortTime(iso: string): string {
@@ -114,6 +115,7 @@ export function LeftSidebar({
   onEditBot,
   onDuplicateBot,
   onDeleteBot,
+  isMockMode,
   onTogglePinTeam,
   onMoveTeam,
   onEditTeam,
@@ -131,6 +133,11 @@ export function LeftSidebar({
   const [lost, setLost] = useState<{ botId: string; count: number } | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
+  // 21: the chosen bot, such as a new one, is never left inside a closed project.
+  const activeProjectId = bots.find((b) => b.id === activeBotId)?.projectId
+  useEffect(() => {
+    if (activeProjectId) setCollapsedProjects((prev) => ({ ...prev, [activeProjectId]: false }))
+  }, [activeBotId, activeProjectId])
   const [collapsedSections, setCollapsedSections] = useState<{
     projects: boolean
     conversations: boolean
@@ -176,17 +183,17 @@ export function LeftSidebar({
     organization?.teamOrder ?? [],
   )
 
-  const q = searchQuery.trim().toLowerCase()
+  const q = foldSearch(searchQuery.trim())
   const filteredBots = q
     ? orderedBots.filter(
         (b) =>
-          b.name.toLowerCase().includes(q) ||
-          formatProviderLabel(b.runtimeId).toLowerCase().includes(q),
+          foldSearch(b.name).includes(q) ||
+          foldSearch(formatProviderLabel(b.runtimeId)).includes(q),
       )
     : orderedBots
 
   const filteredTeams = q
-    ? orderedTeams.filter((t) => t.name.toLowerCase().includes(q))
+    ? orderedTeams.filter((t) => foldSearch(t.name).includes(q))
     : orderedTeams
 
   const knownProjectIds = new Set(projects.map((p) => p.projectId))
@@ -912,6 +919,7 @@ export function LeftSidebar({
                   <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
                 <span>Groups</span>
+                {!isMockMode && <small className="gb-muted">· no replies yet</small>}
               </button>
               <button
                 type="button"

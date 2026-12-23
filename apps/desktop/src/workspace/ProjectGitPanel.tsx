@@ -41,6 +41,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const [commitMessage, setCommitMessage] = useState('')
   const [pending, setPending] = useState(false)
   const [resultNote, setResultNote] = useState('')
+  const [resultFailed, setResultFailed] = useState(false)
   const [diffTarget, setDiffTarget] = useState<{ path: string; staged: boolean }>()
   const [fileDiff, setFileDiff] = useState<GitResult>()
 
@@ -75,6 +76,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     if (!bridge.applyProjectGitWrite || pending || busy) return
     setPending(true)
     setResultNote('')
+    setResultFailed(false)
     try {
       const result = await bridge.applyProjectGitWrite({ projectId, worktreeId, action })
       if (result === 'cancelled') return
@@ -84,6 +86,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
       const message = (error instanceof Error ? error.message : 'Git action could not be completed.')
         .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300)
       setResultNote(message)
+      setResultFailed(true)
     } finally {
       setDiffTarget(undefined)
       setRevision(value => value + 1)
@@ -158,6 +161,20 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             <DiffText numbered path={diffTarget.path} testId="project-git-diff" className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
           </>}
         </section>
+  const commitView = <>
+      {selectedCommit && !detail && <p role="status">Opening commit…</p>}
+      {detail?.kind === 'unavailable' && <p role="status">Commit details are no longer available. Refresh history.</p>}
+      {detail?.kind === 'commit' && detail.commit.id === selectedCommit && <section className="wt-git-detail" aria-label="Commit details">
+        <h3>{detail.commit.subject || '(No subject)'}</h3>
+        <code className="wt-git-sha">{detail.commit.id}</code>
+        <pre>{detail.message || '(No message)'}</pre>
+        <h4>Changed files</h4>
+        {detail.files.length ? <ul>{detail.files.map(({ path, status }) => (
+          <li key={path}><code>{status}</code><span>{path}</span></li>
+        ))}</ul> : <p>No files in scope.</p>}
+        {detail.truncated && <p>Details are truncated.</p>}
+      </section>}
+  </>
   return <section className="wt-git-panel" aria-label="Worktree Git">
     <div className="wt-git-toolbar">
       <div className="wt-git-modes" aria-label="Git views">
@@ -208,21 +225,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
                 <small>{commit.author} {labelForTime(commit.date)}</small></span>
               <code title={commit.id}>{commit.id.slice(0, 7)}</code>
             </button>
+            {selectedCommit === commit.id && commitView}
           </li>
         ))}</ul>}
       {listing.truncated && <p className="wt-git-note">Showing up to 25 recent commits.</p>}
-      {selectedCommit && !detail && <p role="status">Opening commit…</p>}
-      {detail?.kind === 'unavailable' && <p role="status">Commit details are no longer available. Refresh history.</p>}
-      {detail?.kind === 'commit' && detail.commit.id === selectedCommit && <section className="wt-git-detail" aria-label="Commit details">
-        <h3>{detail.commit.subject || '(No subject)'}</h3>
-        <code className="wt-git-sha">{detail.commit.id}</code>
-        <pre>{detail.message || '(No message)'}</pre>
-        <h4>Changed files</h4>
-        {detail.files.length ? <ul>{detail.files.map(({ path, status }) => (
-          <li key={path}><code>{status}</code><span>{path}</span></li>
-        ))}</ul> : <p>No files in scope.</p>}
-        {detail.truncated && <p>Details are truncated.</p>}
-      </section>}
     </>}
     {mode === 'changes' && <div className="wt-git-write">
       {!writeState && bridge.inspectProjectGitWrite && listingReady && <WorkspaceState kind="loading" compact title="Checking available Git actions…" />}
@@ -277,7 +283,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
         ))}
         {diffView && (diffHost ? createPortal(diffView, diffHost) : diffView)}
       </>}
-      {resultNote && <p role="status">{resultNote}</p>}
+      {resultNote && <p className="wt-git-result" data-failed={resultFailed || undefined} role={resultFailed ? 'alert' : 'status'}>
+        <span>{resultNote}</span>
+        <button type="button" className="wt-icon" aria-label="Dismiss" title="Dismiss" onClick={() => setResultNote('')}><X size={13} aria-hidden="true" /></button>
+      </p>}
       {pending && <p role="status">Waiting for Git action…</p>}
     </div>}
     {mode === 'changes' && listing?.kind === 'status' && linkedChanges && <details className="wt-git-bot-access"><summary>Bot read access</summary>{linkedChanges}</details>}

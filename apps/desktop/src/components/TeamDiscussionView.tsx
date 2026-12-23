@@ -240,7 +240,7 @@ export function TeamDiscussionView({
             </section>
           )}
           {beforeSeq !== null && <button className="gb-btn-outline" disabled={busy || loadingEarlier} onClick={() => void loadEarlier()}>Load earlier messages</button>}
-          {!available && <p className="gb-muted">Group replies are available in offline mock mode.</p>}
+          {!available && <p className="gb-muted">Group chat with real models is not available yet. A group can be set up now, but it cannot reply.</p>}
           {turns.map((turn) => {
             const summary = turn.taskSummary
             if (summary) {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 import { MathText } from './MathText.tsx'
+import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -96,6 +97,29 @@ function renderInline(text: string, prefix: string): ReactNode[] {
           </em>,
         )
         i = close + 1
+        plainStart = i
+        continue
+      }
+    }
+
+    if (text[i] === '~' && text[i + 1] === '~') {
+      const close = text.indexOf('~~', i + 2)
+      if (close > i + 2 && !text.slice(i + 2, close).includes('\n')) {
+        flushPlain(i)
+        nodes.push(<del key={`${prefix}-s-${tokenIdx++}`}>{renderInline(text.slice(i + 2, close), `${prefix}-s${tokenIdx}`)}</del>)
+        i = close + 2
+        plainStart = i
+        continue
+      }
+    }
+
+    // A bare address, without the punctuation that ends the sentence around it.
+    if (text[i] === 'h' && !/[\w/]/.test(text[i - 1] ?? '')) {
+      const url = /^https?:\/\/[^\s<>()[\]"'`*]+/.exec(text.slice(i))?.[0].replace(/[.,;:!?]+$/, '')
+      if (url && isSafeHttpUrl(url)) {
+        flushPlain(i)
+        nodes.push(<a key={`${prefix}-u-${tokenIdx++}`} href={url} target="_blank" rel="noreferrer noopener" className="gb-md-link">{url}</a>)
+        i += url.length
         plainStart = i
         continue
       }
@@ -346,14 +370,23 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
           case 'code': {
             const pre = (
               <pre key={`b-${idx}`} className="gb-md-pre">
-                <code>{block.text}</code>
+                <code>{streaming || block.text.length > 50_000 ? block.text : highlightCodeLines(block.text, languageOf('code.' + block.lang))}</code>
                 {suffix}
               </pre>
             )
             // Not while the reply is still streaming: the command may be half written.
             if (!streaming && !nested && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
-            if (streaming || !/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)) return pre
-            return <div key={`b-${idx}`}>{pre}<SendToTerminal command={block.text} /></div>
+            if (streaming) return pre
+            return <div key={`b-${idx}`} className="gb-md-codeblock">{pre}
+              <button type="button" className="gb-md-copy" onClick={event => {
+                const button = event.currentTarget
+                void navigator.clipboard.writeText(block.text).then(() => {
+                  button.textContent = 'Copied'
+                  setTimeout(() => { button.textContent = 'Copy' }, 2000)
+                })
+              }}>Copy</button>
+              {/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang) && <SendToTerminal command={block.text} />}
+            </div>
           }
           case 'hr':
             return <hr key={`b-${idx}`} className="gb-md-hr" />
@@ -394,8 +427,11 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
               const cursor = isLast && itemIdx === block.items.length - 1 ? cursorNode : null
               const [head, ...rest] = item
               if (head?.kind !== 'paragraph') return <li key={itemIdx}>{renderBlocks(item, streaming, cursor, true)}</li>
-              return <li key={itemIdx}>
-                {renderLinesWithBreaks(head.lines, `li-${idx}-${itemIdx}`)}
+              const task = /^\[([ xX])\]\s+/.exec(head.lines[0] ?? '')
+              const lines = task ? [head.lines[0]!.slice(task[0].length), ...head.lines.slice(1)] : head.lines
+              return <li key={itemIdx} className={task ? 'gb-md-task' : undefined}>
+                {task && <input type="checkbox" checked={task[1] !== ' '} disabled aria-label={task[1] === ' ' ? 'To do' : 'Done'} />}
+                {renderLinesWithBreaks(lines, `li-${idx}-${itemIdx}`)}
                 {rest.length > 0 ? renderBlocks(rest, streaming, cursor, true) : cursor}
               </li>
             })

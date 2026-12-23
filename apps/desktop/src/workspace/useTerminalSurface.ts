@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { noteInput, noteOutput } from './terminalLink.ts'
+import { noteInput, noteOutput, noteResize } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -49,9 +49,14 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     terminal.attachCustomKeyEventHandler(event => {
       // On Windows Ctrl+V means paste: keep xterm from sending ^V, so the browser's own paste event reaches it.
       if (onWindows && event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyV') return false
-      if (!event.ctrlKey || !event.shiftKey || event.code !== 'KeyC') return true
+      // As Windows Terminal does: with text selected, Ctrl+C copies it, and the next one interrupts.
+      const copiesSelection = onWindows && event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyC' && terminal.hasSelection()
+      if (!copiesSelection && (!event.ctrlKey || !event.shiftKey || event.code !== 'KeyC')) return true
       event.preventDefault()
-      if (event.type === 'keydown' && terminal.hasSelection()) document.execCommand('copy')
+      if (event.type === 'keydown' && terminal.hasSelection()) {
+        document.execCommand('copy')
+        if (copiesSelection) terminal.clearSelection()
+      }
       return false
     })
     let active = true
@@ -78,7 +83,9 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       const suggested = fit.proposeDimensions()
       if (!suggested) return
       const size = { cols: Math.max(2, Math.min(300, suggested.cols)), rows: Math.max(2, Math.min(120, suggested.rows)) }
-      if (terminal.cols !== size.cols || terminal.rows !== size.rows) void bridge.resize(key, size).catch(() => undefined)
+      if (terminal.cols === size.cols && terminal.rows === size.rows) return
+      noteResize(id)
+      void bridge.resize(key, size).catch(() => undefined)
     }
     resizeRef.current = resize
     sendRef.current = data => key ? bridge.input(key, data) : Promise.reject(new Error('Not attached'))

@@ -32,6 +32,7 @@ const bridge: GhostBotBridge = {
   projectIcon: (projectId) => ipcRenderer.invoke('ghost:project-registry:icon', { projectId }),
   listBranches: (projectId) => ipcRenderer.invoke('ghost:project-registry:branches', { projectId }),
   addWorktree: (input) => ipcRenderer.invoke('ghost:project-registry:add-worktree', input),
+  removeWorktree: (projectId) => ipcRenderer.invoke('ghost:project-registry:remove-worktree', { projectId }),
   createProject: (name) => ipcRenderer.invoke('ghost:project-registry:create', { name }),
   repairProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:repair', { projectId }),
   openProjectSystemTerminal: (projectId, agent) => ipcRenderer.invoke('ghost:project-registry:open-system-terminal', { projectId, ...(agent ? { agent } : {}) }),

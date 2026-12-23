@@ -1225,6 +1225,12 @@ export class RunOrchestrator {
         .prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')
         .run(now, input.sessionId)
 
+      // An unnamed conversation takes the start of its first message, without any attached terminal output.
+      const firstWords = redactSecrets(trimmedText.split('\n\n[Ghost Terminal · ')[0]!).replace(/\s+/g, ' ').trim()
+      if (firstWords) this.dbHandle.sqlite
+        .prepare(`UPDATE sessions SET title = ? WHERE id = ? AND title = 'New conversation'`)
+        .run(firstWords.length > 50 ? firstWords.slice(0, 49) + '…' : firstWords, input.sessionId)
+
       this.eventStore.appendEvent(runId, {
         eventKey: 'run.queued',
         type: 'run.queued',

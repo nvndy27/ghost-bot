@@ -42,6 +42,7 @@ interface ProjectMainDependencies {
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
+  confirmWorktreeRemoval?: (window: BrowserWindow, folder: string) => Promise<Electron.MessageBoxReturnValue>
 }
 
 /** Main is the only component with both the native dialog and the authenticated daemon transport. */
@@ -106,6 +107,21 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
       guard()
       return await query('register-selected', RegistrationResult, { path: folder })
     }))
+  register('remove-worktree', ProjectKey, (body, guard) => withDialog(async window => {
+    const project = await registered(body.projectId)
+    const { git, removal } = deps
+    if (!project || !git || !removal || !deps.confirmWorktreeRemoval) return false
+    const remove = await git.removableWorktree(project.path)
+    guard()
+    if ((await deps.confirmWorktreeRemoval(window, project.path)).response !== 1) return false
+    guard()
+    await removal.stopSessions(body.projectId, async () => {
+      guard()
+      await remove()
+      await query('remove', z.null(), body)
+    })
+    return true
+  }))
   register('create', z.strictObject({ name: z.string().regex(/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]{0,63}$/u) }), ({ name }, guard) => withDialog(async (window) => {
     const selection = await deps.choose(window, undefined, 'create')
     guard()

@@ -470,7 +470,7 @@ hr.gb-divider {
   box-sizing: border-box;
   padding: 0 10px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
@@ -524,7 +524,14 @@ hr.gb-divider {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 140px;
+  max-width: 220px;
+}
+
+.gb-activity-count { display: none; }
+@media (max-width: 1100px) {
+  .gb-activity-text { display: none; }
+  .gb-activity-count { display: inline; }
+  .gb-header-project-crumb { max-width: 110px; }
 }
 
 .gb-header-slash {
@@ -646,6 +653,12 @@ hr.gb-divider {
   background: color-mix(in srgb, var(--gb-surface) 88%, transparent);
   border: 1px solid color-mix(in srgb, var(--gb-border) 70%, transparent);
 }
+
+.gb-md-codeblock { position: relative; }
+.gb-md-copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 11px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-surface); color: var(--gb-muted); cursor: pointer; opacity: 0; }
+.gb-md-codeblock:is(:hover, :focus-within) .gb-md-copy { opacity: 1; }
+.gb-md-task { list-style: none; }
+.gb-md-task > input { margin: 0 6px 0 0; }
 
 .gb-md-pre {
   margin: 0.55em 0;
@@ -2044,6 +2057,8 @@ select option {
   opacity: 1;
   pointer-events: auto;
 }
+
+.gb-sidebar-row:is(:hover, :focus-within, .menu-open) .gb-bot-time { display: none; }
 
 .gb-pinned-indicator {
   color: var(--gb-muted);

@@ -152,6 +152,9 @@
 .wt-git-detail h3, .wt-git-detail h4 { margin: 4px 0; overflow-wrap: anywhere; }
 .wt-git-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wt-git-sha { overflow-wrap: anywhere; }
+.wt-new-dialog [role='alert'] { color: var(--gb-danger); }
+.wt-git-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-left: 3px solid var(--gb-success); }
+.wt-git-result[data-failed] { border-left-color: var(--gb-danger); color: var(--gb-danger); }
 .wt-git-detail li { display: flex; gap: 8px; overflow-wrap: anywhere; }
 
 /* Local workspace hierarchy and recovery actions. */
@@ -528,7 +531,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-new-dialog label { display: grid; gap: 4px; margin-bottom: 10px; }
 .wt-new-dialog :is(input, select) { padding: 7px 9px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-panel); color: var(--gb-text); font: inherit; }
 .wt-new-dialog .wt-new-submit { display: block; margin-left: auto; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--gb-accent); color: var(--gb-on-accent); cursor: pointer; }
-.wt-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wt-chips { flex-wrap: wrap; }
+.wt-card { position: relative; }
+.wt-worktree-remove { position: absolute; top: 4px; right: 4px; }
 .wt-chip { flex: none; }
 .wt-spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--gb-warning); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: wt-spin .8s linear infinite; }
 .wt-chip .wt-spin { margin: 0; }
