@@ -278,9 +278,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-inspector-body { flex: 1; height: auto; min-height: 0; padding: 12px; overflow: auto; }
 .wt-inspector-body :is(.wt-git-toolbar, .wt-git-modes) { gap: 4px; }
 .wt-inspector-body .wt-git-modes button { margin-right: 0; padding: 4px 6px; font-size: 11px; }
-.wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.wt-agent-clis { margin-bottom: 8px; }
-.wt-agent-clis svg { margin: 0; }
 .wt-project-bar .wt-agent-clis { margin: 0; flex-wrap: nowrap; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
@@ -670,19 +667,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-card > .wt-worktree > svg { flex: none; }
 .wt-card[data-current] > .wt-worktree { color: var(--gb-text); }
 .wt-card, .wt-card[data-current] { border: 0; background: none; }
-.wt-agents { list-style: none; margin: 0 0 4px 14px; padding: 0 0 0 6px; border-left: 1px solid var(--gb-border); display: grid; gap: 2px; }
-.wt-agents li { min-width: 0; }
-.wt-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.wt-agent:hover { background: var(--gb-surface-hover); }
-.wt-agent[aria-current] { background: var(--gb-surface-active); border-color: var(--gb-border); }
-.wt-agent[data-state='Needs you'] { border-color: var(--gb-warning); }
-.wt-agent > span { flex: 1; min-width: 0; }
-.wt-agent :is(strong, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wt-agent strong { font-size: var(--gb-text-sm); font-weight: 500; }
-.wt-agent small { font-size: var(--gb-text-2xs); color: var(--gb-muted); }
-.wt-agent > .wt-agent-mark, .wt-agent > svg { flex: none; width: 15px; height: 15px; }
-.wt-agent > svg.wt-done { width: 12px; height: 12px; color: var(--gb-success); }
-.wt-agent > .wt-spin, .wt-agent > .wt-dot { flex: none; margin: 0; }
 .wt-dot[data-state='asking'] { background: var(--gb-warning); }
 .wt-need { margin-left: auto; font-size: var(--gb-text-2xs); font-weight: 500; color: var(--gb-warning); white-space: nowrap; }
 .wt-discovered ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 180px; overflow: auto; }
@@ -692,3 +676,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-discovered button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wt-card .wt-worktree-remove { top: 3px; opacity: 0; }
 .wt-card:is(:hover, :focus-within) .wt-worktree-remove { opacity: 1; }
+.wt-add-row { display: flex; gap: 4px; margin: 0 0 8px; }
+.wt-add-row > button, .wt-add-row > details > summary { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; padding: 5px 6px; border: 1px solid var(--gb-border); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: var(--gb-text-xs); white-space: nowrap; cursor: pointer; list-style: none; }
+.wt-add-row > * { flex: 1; min-width: 0; }
+.wt-add-row > details > summary { background: var(--gb-surface-active); font-weight: 600; }
+.wt-add-row > button:hover:not(:disabled), .wt-add-row summary:hover { background: var(--gb-surface-hover); }
+.wt-add-row > button:disabled { opacity: .5; }
+.wt-add-row .wt-launch-menu > div { right: 0; left: auto; }
+.wt-add-row .wt-agent-mark, .wt-add-row .wt-launch-menu svg { flex: none; width: 15px; height: 15px; }
+.wt-chip[data-state='Needs you'] { background: color-mix(in srgb, var(--gb-warning) 14%, transparent); }
+.wt-chip .wt-dot[data-state='asking'] { background: var(--gb-warning); }

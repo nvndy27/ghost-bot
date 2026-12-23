@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, lastActivity, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -33,6 +33,22 @@ test('claude typed into a shell is recognised until it leaves the screen', () =>
   }
   assert.equal(shows('PS C:\\shop> claude\n● Done\n>\n▶▶ auto mode on (shift+tab to cycle)'), 'claude')
   assert.equal(shows('▶▶ auto mode on (shift+tab to cycle)\nbye\nsession saved\nresume with claude --resume\nPS C:\\shop>'), undefined)
+})
+
+test('a task title is kept, a path or program name is not', () => {
+  const title = (raw: string) => { noteTitle('t', raw); return paneTitles().get('t') }
+  assert.equal(title('✳ Sửa UI/UX panel trái'), 'Sửa UI/UX panel trái')
+  for (const raw of ['C:\\Windows\\System32\\cmd.exe', '~/code/shop', '✳ Claude Code', 'pwsh.exe']) assert.equal(title(raw), '')
+})
+
+test('a newly opened terminal is not done until it has worked on something entered', () => {
+  const work = (from: number) => { for (let at = from; at <= from + 800; at += 100) noteOutput('fresh', at) }
+  work(10_000)
+  assert.equal(hasWorked('fresh'), false)
+  noteResize('fresh', 0)
+  noteEnter('fresh')
+  work(20_000)
+  assert.equal(hasWorked('fresh'), true)
 })
 
 test('pasting into a terminal never presses Enter', () => {

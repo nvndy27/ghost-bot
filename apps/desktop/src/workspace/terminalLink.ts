@@ -106,12 +106,18 @@ const activity = new Map<string, Activity>()
 const watchers = new Set<() => void>()
 let busy: ReadonlySet<string> = new Set()
 const setBusy = (id: string, on: boolean) => {
+  if (on && asked.has(id)) worked.add(id)
   if (busy.has(id) === on) return
   const next = new Set(busy)
   if (on) next.add(id); else next.delete(id)
   busy = next
   for (const watcher of watchers) watcher()
 }
+/** A newly opened agent draws for a while too; only work that follows the person's Enter counts as done. */
+const asked = new Set<string>()
+const worked = new Set<string>()
+export const noteEnter = (id: string) => { asked.add(id) }
+export const hasWorked = (id: string) => worked.has(id)
 export function noteInput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, { ...state, typed: now })
@@ -142,7 +148,7 @@ export const paneTitles = () => titles
 export function noteTitle(id: string, raw: string): void {
   const title = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim()
   // A path or a program's own name says nothing about the task.
-  const next = !title || /[\\/]|\.exe$|^(claude( code)?|codex|agy|antigravity)$/i.test(title) ? '' : title.slice(0, 120)
+  const next = !title || /^\s*([a-z]:|~|\/)|\\/i.test(raw) || /\.exe$|^(claude( code)?|codex|agy|antigravity)$/i.test(title) ? '' : title.slice(0, 120)
   if ((titles.get(id) ?? '') === next) return
   titles = new Map(titles).set(id, next)
   for (const watcher of watchers) watcher()

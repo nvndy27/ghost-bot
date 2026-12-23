@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
+import { noteEnter, noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -135,6 +135,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       // Output replayed after attaching again must not be answered twice.
       if (!key || !interactiveRef.current || committedSeq < shown) return
       noteInput(id)
+      if (text.includes('\r')) noteEnter(id)
       const owned = key
       const bytes = new TextEncoder().encode(text).length
       if (inputBytes + bytes > 1_048_576) {

@@ -3,7 +3,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, Check, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, Trash2, X } from 'lucide-react'
+import { LayoutGrid, Check, CircleCheck, Download, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, Trash2, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -21,7 +21,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, runningAgent, settledOutput } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, runningAgent, settledOutput, hasWorked } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -705,6 +705,24 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy}
         onClick={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: 'open', projectId: groupId }) }}>
         <Plus size={16} /></button></header>
+      {!sidebarCollapsed && !fixture && bridge.createProject && <div className="wt-add-row">
+        <button type="button" aria-label="Add a worktree" disabled={busy || !groupId} onClick={() => setAdding({ kind: 'worktree', projectId: groupId })}>
+          <GitBranch size={13} aria-hidden="true" /> Worktree</button>
+        <button type="button" aria-label="Download from GitHub" disabled={busy} onClick={() => setAdding({ kind: 'clone' })}>
+          <Download size={13} aria-hidden="true" /> GitHub</button>
+        {terminal && project && available && <details className="wt-launch-menu"
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+          onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
+          <summary aria-label="Start an agent" title={full ? limitNote : 'Start an agent in this worktree'}><Plus size={13} aria-hidden="true" /> Agent</summary>
+          <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
+            <div className="wt-agent-clis" role="group" aria-label="Agents">
+              {agentClis.map(agent => <button key={agent} type="button" className="wt-action" disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
+                <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
+              {shellButtons('wt-action')}
+            </div>
+          </div>
+        </details>}
+      </div>}
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
       <div className="wt-projects">
@@ -761,22 +779,30 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                     <span>{label}{entry?.kind === 'linked' && <b className="wt-badge">worktree</b>}
                       {!entry && <small>Folder</small>}{entry?.locked && <small>Locked</small>}</span>
                   </button>
-                  {here.length > 0 && <ul className="wt-agents">
-                    {here.map(value => {
-                      const agent = agentOfTitle(value.title, agentClis) ?? (value.state === 'live' ? runningAgent(value.id) : undefined)
+                  {here.length > 0 && <div className="wt-chips">
+                    {[...here.reduce((groups, value) => {
                       const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected'
-                        : busyPanes.has(value.id) ? 'Working' : asking.has(value.id) ? 'Needs you' : 'Idle'
-                      const task = agent && titles.get(value.id)
-                      return <li key={value.id}><button className="wt-agent" data-state={state} aria-current={value.id === focus ? 'true' : undefined}
-                        aria-label={value.title + ', ' + state} title={task || value.title} onClick={() => reveal(value)}>
+                        : busyPanes.has(value.id) ? 'Working' : asking.has(value.id) ? 'Needs you' : hasWorked(value.id) ? 'Done' : 'Idle'
+                      const agent = agentOfTitle(value.title, agentClis) ?? (value.state === 'live' ? runningAgent(value.id) : undefined)
+                      const key = `${agent ?? ''}|${state}`
+                      return groups.set(key, { agent, state, members: [...groups.get(key)?.members ?? [], value] })
+                    }, new Map<string, { agent: AgentCli | undefined; state: string; members: typeof here }>())].map(([key, { agent, state, members }]) => {
+                      // One chip for each kind of terminal and state; "+N" counts the others, as "In progress" does.
+                      const more = members.length - 1
+                      const at = members.findIndex(value => value.id === focus)
+                      const names = members.map(value => (agent && titles.get(value.id)) || value.title).join(', ')
+                      return <button className="wt-chip" key={key} data-state={state} aria-current={at >= 0 ? 'true' : undefined}
+                        aria-label={names + ', ' + state} title={`${state}: ${names}${more ? ' (click to step through them)' : ''}`}
+                        onClick={() => reveal(members[(at + 1) % members.length]!)}>
                         {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
-                        <span><strong>{task || value.title}</strong><small>{task ? value.title + ' · ' : ''}{state}</small></span>
                         {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
-                          : state === 'Idle' ? <CircleCheck className="wt-done" aria-hidden="true" />
-                          : <i className="wt-dot" data-state={state === 'Needs you' ? 'asking' : value.state} aria-hidden="true" />}
-                      </button></li>
+                          : state === 'Done' ? <CircleCheck className="wt-done" aria-hidden="true" />
+                          : state === 'Idle' ? null
+                          : <i className="wt-dot" data-state={state === 'Needs you' ? 'asking' : members[0]!.state} aria-hidden="true" />}
+                        {more > 0 && <small>+{more}</small>}
+                      </button>
                     })}
-                  </ul>}
+                  </div>}
                 </div>
               })}
               {hidden.length > 0 && <details className="wt-discovered">
