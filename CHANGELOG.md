@@ -5,7 +5,8 @@
 - Stop ends a Claude or Antigravity bot together with the commands it started. On Linux a program that ignored the first request kept running, blocked the next message and held up every other Antigravity bot.
 - Stop shows "Stopping…" at once. If the program really does not end, the message says so instead of "daemon restarted", and what the bot had written stays.
 - Tool steps no longer spin after a reply has ended, also in older conversations. A step without an answer says "no result".
-- A running reply shows Thinking or what it is doing, with a timer, and keeps "Worked for 8m 51s" when it ends. It also says when it is waiting for another Antigravity conversation.
+- A running reply shows Thinking or what it is doing, with a timer, and keeps "Worked for 8m 51s" when it ends. Groups and delegated tasks have it too. It also says when it is waiting for another Antigravity conversation.
+- Antigravity in Read only and Accept edits shows its reply while it is being written.
 - A message waiting in the queue has "Stop and send".
 - A failed reply keeps its reason in the conversation after you send the next message.
 

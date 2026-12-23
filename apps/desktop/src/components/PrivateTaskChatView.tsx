@@ -70,6 +70,8 @@ export function PrivateTaskChatView({
                   role: 'assistant',
                   text: m.text,
                   streaming: m.status === 'streaming',
+                  createdAt: m.createdAt,
+                  endedAt: typeof m.meta?.endedAt === 'string' ? m.meta.endedAt : undefined,
                   timestamp: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 },
           ),

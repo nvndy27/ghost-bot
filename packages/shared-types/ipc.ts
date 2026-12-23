@@ -1570,6 +1570,7 @@ export const TeamDiscussionRepliesSchema = z.array(z.object({
   text: z.string().min(1).max(8192),
   round: z.number().int().min(1).max(2).optional(),
   failed: z.boolean().optional(),
+  workedMs: z.number().int().nonnegative().optional(),
 })).min(1).max(24)
 export const PrivateTaskStatusSchema = z.enum([
   'queued',
@@ -1609,7 +1610,7 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
-  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema) }).nullable().optional(),
+  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional() }).nullable().optional(),
 })
 export type TeamDiscussionList = z.infer<typeof TeamDiscussionListSchema>
 export type TeamDiscussionSend = z.infer<typeof TeamDiscussionSendSchema>

@@ -5,9 +5,9 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { friendlyError } from '../state/userText.ts'
+import { elapsed, friendlyError } from '../state/userText.ts'
 import { mentionIds, mentionNames } from '../state/mentions.ts'
-import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
+import { AssistantMessage, CopyMessage, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -36,7 +36,7 @@ export function TeamDiscussionView({
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [busy, setBusy] = useState(false)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
-  const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[] } | null>(null)
+  const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [delegateOpen, setDelegateOpen] = useState(false)
@@ -151,7 +151,7 @@ export function TeamDiscussionView({
     sendingRef.current = true
     setBusy(true)
     setDraft('')
-    setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds })
+    setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds, startedAt: new Date().toISOString() })
     setError(null)
     try {
       const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
@@ -326,6 +326,7 @@ export function TeamDiscussionView({
                       <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
                       {text.trim() && <CopyMessage text={text.trim()} />}
                     </div>
+                    {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
                     <AssistantMessage text={text} />
                   </div>
                 })}
@@ -334,8 +335,9 @@ export function TeamDiscussionView({
           })}
           {pending && <>
             <UserMessage text={mentionNames(pending.text, bots)} />
-            <p className="gb-muted" role="status" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
-              {stopping ? 'Stopping…' : `Discussing… waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}
+            <p className="gb-run-progress" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
+              <span role="status">{stopping ? 'Stopping…' : `Discussing, waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}</span>
+              <Timer since={pending.startedAt} />
             </p>
           </>}
           {error && <div role="alert" className="gb-card gb-team-problem">{error}</div>}

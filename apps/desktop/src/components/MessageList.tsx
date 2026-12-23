@@ -96,18 +96,23 @@ function ToolRow({ step }: { step: ToolStep }) {
   </div>
 }
 
-/** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+/** Counts the seconds since a moment. */
+export function Timer({ since }: { since: string | undefined }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
   const time = elapsed(since, now)
+  return time ? <time>{time}</time> : null
+}
+
+/** What the bot is doing now and for how long, so a slow reply does not look stuck. */
+function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
   const step = tools?.filter(item => item.status === 'running').at(-1)
   return <p className="gb-run-progress">
     <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
-    {time && <time>{time}</time>}
+    <Timer since={since} />
   </p>
 }
 
