@@ -334,7 +334,7 @@ export function TeamDiscussionView({
           })}
           {pending && <>
             <UserMessage text={mentionNames(pending.text, bots)} />
-            <p className="gb-muted" role="status">
+            <p className="gb-muted" role="status" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
               {stopping ? 'Stopping…' : `Discussing… waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}
             </p>
           </>}
