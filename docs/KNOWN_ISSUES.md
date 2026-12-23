@@ -123,6 +123,8 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#4 · Claude plan in Ghost Chat:** it runs the user's own Claude Code in print mode. Anthropic's terms for third-party apps are unclear, so the risk is to the user's account. It is text only (no tools, attachments or file edits) and sends at most the last 12 turns as context. Antigravity works with a personal Google AI Plus, Pro or Ultra plan and CLI 1.5.23 or later 1.x; a real text reply was received on 2026-12-21 with CLI 1.6.1. Only the model selected in Antigravity is offered. A future CLI version may change its behaviour before it is tested here.
 
+- **Command modes outside a project (2026-12-23, maintainer's decision):** Claude and Antigravity bots with no project run Auto, Skip permissions and the other chosen modes in the bot's folder, by default the home folder, with no sandbox. The confirmation for these modes is unchanged. Read only still gets no files there.
+
 - **Agent CLI buttons:** Ghost Terminal looks in `~/.local/bin`, `/usr/local/bin` and `/usr/bin`. A CLI installed elsewhere has no button; open a terminal and type its command. Embedded programs stop when Ghost Bot closes; use the CLI's own resume command afterwards.
 
 - **Ghost Terminal real-project shell:** Works in the installed Fedora RPM. It is not a filesystem sandbox: a shell or agent has your own access. Source builds can use only the disposable checkout.

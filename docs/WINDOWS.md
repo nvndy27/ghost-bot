@@ -31,6 +31,7 @@ folder, or on `PATH`.
   repository configuration stay off, as on Linux.
 - Another program of the same user that swaps a parent folder in the middle of an operation is caught by the identity
   checks before and after it, not by the open itself.
+- If the terminal service stops, its terminals end and the next one starts it again. The cause is in `terminal-supervisor.log` in the app's logs folder.
 - A program that deliberately detaches from its console can outlive its terminal pane.
 
 ## Build and check

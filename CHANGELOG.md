@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.43
+
+- Fixed (Windows): "Uncaught Exception: write ECONNABORTED" when a page in the in-app Browser dropped its connection.
+- Fixed (Windows): closing a terminal that was still printing ended the terminal service, and every later terminal failed to open. The service survives it, starts again if it ever stops, and writes the cause to `terminal-supervisor.log`.
+- Terminals: a failed start leaves no dead entry and says why; clicking a terminal in the project list shows it; ended terminals can be closed and do not count towards the limit of 9; reaching the limit is announced.
+- Windows: choose PowerShell, Command Prompt or Git Bash where a terminal is created.
+- Terminals: closing a pane removes it at once while the process stops behind it, and the session list shows the last answer while it reads the next one.
+- Windows: Ctrl+V pastes in Ghost Terminal. The terminal draws with WebGL where available, so scrolling a full screen does not stutter.
+- Chat: tables, LaTeX formulas, nested lists, list numbering and code inside italics are rendered. Adds KaTeX.
+- Models: Claude and Antigravity bots offer every model the signed-in plan reports, with that model's thinking levels. The bot form no longer lists the demo models for Claude.
+- Fixed: after signing in to Antigravity again, Ghost Bot could report it as signed out.
+- Claude and Antigravity: Auto, Skip permissions and the other chosen modes also work for a bot outside a project folder. They run in the bot's folder, by default your home folder, with no sandbox.
+
 ## 0.2.42
 
 - More than two tool calls in a reply fold into one line. Bot activity in the side panel is closed until opened.

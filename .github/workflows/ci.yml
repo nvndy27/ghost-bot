@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Select the existing Linux CI or the Windows build and installed-app check'
+        description: 'Linux CI, the Windows build and installed-app check, or the Linux release packages'
         type: choice
-        options: [linux, windows]
+        options: [linux, windows, packages]
         default: linux
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline:
-    if: github.event_name != 'workflow_dispatch' || inputs.target != 'windows'
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'linux'
     # Computer Use needs a nested Chromium user namespace inside the rootless worker.
     runs-on: ubuntu-22.04
     timeout-minutes: 35
@@ -103,6 +103,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test --test-timeout=120000 tests/windows-daemon.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
         timeout-minutes: 4
+  linux-packages:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'packages'
+    # An older glibc than any current Fedora, so the native PTY built here also loads there.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm build-essential
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:appimage
+      - run: pnpm package:rpm
+      - name: Install the RPM on Fedora and load its native libraries
+        run: |
+          docker run --rm -v "$PWD/apps/desktop/release/v02-development:/pkg:ro" fedora:latest bash -euc '
+            dnf install -y /pkg/*.rpm
+            app=/opt/GhostBotV02Development
+            for file in "$app/ghost-bot-v02-dev" "$app/resources/native-pty/pty-linux.node"; do
+              ! ldd "$file" | grep "not found"
+            done
+            ELECTRON_RUN_AS_NODE=1 "$app/ghost-bot-v02-dev" -e "require(process.argv[1])" "$app/resources/native-pty/pty-linux.node"
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ghost-bot-linux-x64
+          path: |
+            apps/desktop/release/v02-development/*.rpm
+            apps/desktop/release/v02-development/*.AppImage
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
