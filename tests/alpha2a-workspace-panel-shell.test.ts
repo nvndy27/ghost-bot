@@ -7,30 +7,10 @@ import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 import { registerTerminalProject, openBrowserTab, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 import { avatarPresets } from '../packages/avatar/presets.ts'
 import {
-  WORKSPACE_TABS,
-  getNextWorkspaceTab,
-} from '../apps/desktop/src/components/workspace/workspaceTabs.ts'
-import {
   DEFAULT_PREFERENCES,
   UiPreferencesSchema,
   resolveEffectiveTheme,
 } from '../apps/desktop/src/state/preferences.ts'
-
-test('Alpha.2A workspace tab definitions and keyboard navigation contract', () => {
-  assert.deepEqual(
-    WORKSPACE_TABS.map((t) => t.id),
-    ['overview', 'files', 'changes', 'browser', 'output'],
-  )
-  for (const tab of WORKSPACE_TABS) {
-    assert.equal(tab.implemented, true, `${tab.id} is part of the integrated Workspace`)
-  }
-
-  assert.equal(getNextWorkspaceTab('overview', 'ArrowRight'), 'files')
-  assert.equal(getNextWorkspaceTab('output', 'ArrowRight'), 'overview')
-  assert.equal(getNextWorkspaceTab('overview', 'ArrowLeft'), 'output')
-  assert.equal(getNextWorkspaceTab('browser', 'Home'), 'overview')
-  assert.equal(getNextWorkspaceTab('overview', 'End'), 'output')
-})
 
 test('Alpha.2A preserves UiPreferences compatibility and 12 avatar presets', () => {
   assert.equal(avatarPresets.length, 12)

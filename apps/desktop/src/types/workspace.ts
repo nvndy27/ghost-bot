@@ -83,16 +83,3 @@ export interface WorkspaceBot {
   effort: string
   permission: PermissionMode
 }
-
-export interface MockRoutine {
-  id: string
-  name: string
-  schedule: string
-}
-
-export interface MockTool {
-  id: string
-  name: string
-  kind: 'github' | 'terminal' | 'files'
-  note: string
-}

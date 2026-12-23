@@ -1,15 +1,10 @@
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
-import type { ChatMessage, MockRoutine, MockTool, WorkspaceBot } from '../types/workspace.ts'
+import type { ChatMessage, WorkspaceBot } from '../types/workspace.ts'
 
 export const MOCK_MODELS = [
   { id: 'gpt-6.2-mock', label: 'GPT-6.2', efforts: ['low', 'medium', 'high'] },
   { id: 'codex-mock', label: 'Codex', efforts: ['low', 'medium', 'high'] },
-] as const
-
-export const MOCK_TEAMS = [
-  { id: 'team-dev', name: 'Dev Team' },
-  { id: 'team-personal', name: 'Personal Team' },
 ] as const
 
 const MOCK_PROJECT_ID = '00000000-0000-4000-8000-000000000101'
@@ -156,14 +151,3 @@ export const INITIAL_MOCK_MESSAGES: Record<string, ChatMessage[]> = {
     },
   ],
 }
-
-export const MOCK_ROUTINES: MockRoutine[] = [
-  { id: 'rt-1', name: 'Morning briefing', schedule: 'Daily · 8:00 AM' },
-  { id: 'rt-2', name: 'Project review', schedule: 'Every Monday' },
-]
-
-export const MOCK_TOOLS: MockTool[] = [
-  { id: 'tl-1', name: 'GitHub', kind: 'github', note: 'mock' },
-  { id: 'tl-2', name: 'Terminal', kind: 'terminal', note: 'mock' },
-  { id: 'tl-3', name: 'Local files', kind: 'files', note: 'mock' },
-]

@@ -20,10 +20,6 @@ import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { DaemonError } from '../apps/daemon/src/errors.ts'
 import { WORKSPACE_LIMITS } from '../apps/daemon/src/workspace/contracts.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
-import {
-  WORKSPACE_STORE_LIMITS,
-  WorkspaceFilesStore,
-} from '../apps/desktop/src/components/workspace/workspaceFilesStore.ts'
 
 async function createTempDaemonAndWorkspaces() {
   const root = await mkdtemp(join(tmpdir(), 'ghost-bot-alpha2b-'))
@@ -651,98 +647,4 @@ test('Alpha.2B.1 A2B-FS-03: raw traversal segments rejected & whitespace filenam
   } finally {
     await ctx.cleanup()
   }
-})
-
-test('Alpha.2B.1 A2B-UI-01 & A2B-UI-02: store preserves unsaved buffers across collapse & reconciles in-flight saves', async () => {
-  const store = new WorkspaceFilesStore()
-  const ws1State = store.setContextResolution('bot:bot-1', {
-    authorized: true,
-    workspaceId: 'ws-id-1',
-    canonicalRoot: '/tmp/ws1',
-    ownerKind: 'bot',
-    ownerId: 'bot-1',
-    ownerName: 'Bot 1',
-    canWrite: true,
-    permissionMode: 'workspace',
-    authGeneration: 'gen-1',
-    reason: null,
-  })
-  assert.ok(ws1State)
-
-  store.openOrUpdateTab(ws1State.storageKey, {
-    relativePath: 'README.md',
-    name: 'README.md',
-    savedContent: 'orig',
-    draftContent: 'unsaved-edit',
-    revision: 'rev-1',
-    readOnly: false,
-    language: 'markdown',
-    saving: false,
-    conflictMessage: null,
-    errorMessage: null,
-  })
-
-  const restored = store.getActiveWorkspaceState('bot:bot-1')
-  assert.equal(restored?.tabs[0]?.draftContent, 'unsaved-edit')
-
-  let resolveSave!: (v: {
-    workspaceId: string
-    relativePath: string
-    revision: string
-    sizeBytes: number
-    savedAt: string
-  }) => void
-  const savePromise = store.saveTab(
-    {
-      resolveContext: async () => ws1State.contextInfo,
-      listDirectory: async () => {
-        throw new Error('unused')
-      },
-      readFile: async () => {
-        throw new Error('unused')
-      },
-      saveFile: () =>
-        new Promise((resolve) => {
-          resolveSave = resolve
-        }),
-    },
-    { botId: 'bot-1' },
-    ws1State.storageKey,
-    'README.md',
-  )
-
-  store.setContextResolution('bot:bot-2', {
-    authorized: true,
-    workspaceId: 'ws-id-2',
-    canonicalRoot: '/tmp/ws2',
-    ownerKind: 'bot',
-    ownerId: 'bot-2',
-    ownerName: 'Bot 2',
-    canWrite: true,
-    permissionMode: 'workspace',
-    authGeneration: 'gen-2',
-    reason: null,
-  })
-
-  resolveSave({
-    workspaceId: 'ws-id-1',
-    relativePath: 'README.md',
-    revision: 'rev-2',
-    sizeBytes: 12,
-    savedAt: new Date().toISOString(),
-  })
-  await savePromise
-
-  const afterSaveWs1 = store.getActiveWorkspaceState('bot:bot-1')
-  assert.equal(afterSaveWs1?.tabs[0]?.saving, false)
-  assert.equal(afterSaveWs1?.tabs[0]?.revision, 'rev-2')
-  assert.equal(afterSaveWs1?.tabs[0]?.savedContent, 'unsaved-edit')
-
-  store.setContextResolution('bot:bot-1', {
-    ...ws1State.contextInfo,
-    canWrite: false,
-    permissionMode: 'read-only',
-  })
-  assert.equal(store.getActiveWorkspaceState('bot:bot-1')?.tabs[0]?.readOnly, true)
-  assert.equal(WORKSPACE_STORE_LIMITS.maxRetainedWorkspaces, 6)
 })

@@ -13,7 +13,6 @@ export default tseslint.config(
       '**/release/**',
       '**/out/**',
       '**/.vite/**',
-      'prototype/**',
       'design/**',
       'scripts/**',
     ],

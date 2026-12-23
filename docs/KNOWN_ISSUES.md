@@ -12,7 +12,7 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 
 ## v0.2 release-candidate scope
 
-- **Blocked — regular-project embedded terminal.** A real embedded PTY runs in the disposable Fedora workspace. An ordinary source launch does not enable embedded shells for real registered projects. See [native installation and approval requirements](NATIVE_TERMINAL_ACTIVATION.md).
+- **Embedded terminal in real projects.** Enabled in the installed Linux RPM since 0.2.2 and on Windows since 0.2.40, without independent security review (#72). An ordinary Linux source launch does not enable it. See [native installation requirements](NATIVE_TERMINAL_ACTIVATION.md).
 - **Open — live Windows qualification.** Hosted Windows CI drives the installed app, but proves neither replies on a real plan nor Windows 11 hardware or a signed distribution. See the [friends alpha checklist](V02_FRIENDS_ALPHA.md).
 
 ## Windows Codex pilot (#122)
@@ -39,7 +39,7 @@ Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked li
 
 - Routing catalogs expose the offline mock catalog or the active verified Codex subscription catalog. Other provider/account catalogs remain unavailable for team routing. Live Teams remains gated. The Codex catalog path has no live acceptance evidence.
 
-- Original project code and documentation are offered under MIT OR Apache-2.0, subject to copyright holders' authority. This does not license third-party dependencies, screenshots, or trademarks. The tracked files under `design/references/` require separate rights review and must not be redistributed without permission. Review dependency notices and packaged attributions, contributor rights, and Git history for secrets before public binary distribution. No full provenance or security audit was performed by the licensing change.
+- Original project code and documentation are offered under MIT OR Apache-2.0, subject to copyright holders' authority. This does not license third-party dependencies, screenshots, or trademarks. The reference screenshots formerly tracked under `design/references/` remain in the Git history; their rights are unresolved and they must not be redistributed without permission. Review dependency notices and packaged attributions, contributor rights, and Git history for secrets before public binary distribution. No full provenance or security audit was performed by the licensing change.
 
 ## Personal & Friends Alpha release risks (2026-11-27)
 
@@ -84,8 +84,6 @@ Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked li
 - Anthropic Claude API (`AnthropicClaudeApiAdapter`) is implemented and offline-verified, but live API-billed execution and `/v1/models` discovery remain gated by default until explicit user opt-in and API key configuration in OS Secret Service. Claude.ai subscription token extraction/proxying remains prohibited.
 - OpenClaw Gateway probe verified `ws://127.0.0.1:18789` reachability with `operator.read` (`read_only`); a native WebSocket adapter with scoped device pairing and execution controls is not yet implemented.
 - Codex `full-access` (`dangerFullAccess`) remains disabled by default; only `read-only`, `ask-approval`, and `workspace` (with `excludeSlashTmp: true` and `excludeTmpdirEnvVar: true`) are verified.
-- Prototype settings, usage, tools, routines and approvals in `prototype/` remain demonstration data until Phase 1/2 desktop integration.
-- The design screenshots under `design/references/` travel separately from Git while distribution rights are unresolved.
 
 ## Open-source automation acceptance
 
@@ -135,13 +133,13 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#72 · Embedded terminals have no independent security review.** The maintainer enabled them in 0.2.2 without one. Developer builds, extracted RPMs and AppImages still do not expose them. Physical typing, IME and long sessions are not formally recorded.
 
-- **#74 · System Terminal vs embedded:** On Linux, the workspace can now open a separate system terminal (the terminal chosen in `xdg-terminals.list` among Ptyxis, Ghostty and kitty; Ptyxis if none matches) for an available registered folder. It is not an integrated pane and does not grant the AI shell access or open the embedded native-release gate. If the directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
+- **#74 · Changed or moved folders:** The separate System Terminal action was removed in 0.2.24; terminals run inside the app. If a directory was moved rather than replaced, use Add Project to register its new location. Reconnecting the same path cannot transfer old shell trust.
 
-- **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly. Reading and human-confirmed saves stay independent of the blocked real embedded shell.
+- **#79 Project Files** edits existing UTF-8 text (up to 1 MiB). It does not create, move or delete files, preview binary documents, provide remote access, or keep unsaved edits across restart. Filesystem races from unrelated host processes cannot be serialized by the local daemon; conflict/uncertain outcomes must not be retried blindly.
 
 - **#81 large Git repositories:** a limited worktree list is not an invalid Git layout. Register a missing checkout directly if necessary. The actual Ghost Bot checkout still exceeds the 48 MiB working-changes snapshot budget; the separate read-only Commit history works within its higher metadata-only budget. File browsing and editing are independent of Git inspection.
 
-- **#83 layout is not an activation:** real-project embedded shells are still pending the independent installed-Fedora acceptance. The Changes budget from #81 remains, while Commit history is available for the tested checkout.
+- **#83 layout:** the Changes budget from #81 remains, while Commit history is available for the tested checkout.
 
 - **#85 cross-version launch:** if an older open build owns the shared local profile, close that Ghost Bot window normally before opening the new build. Do not delete the database or lock file to switch versions.
 

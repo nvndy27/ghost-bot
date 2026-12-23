@@ -53,39 +53,20 @@
 .wt-mascot { min-height: 54px; padding-inline: 5px; border-top: 1px solid var(--gb-border); }
 .wt-mascot .wt-pixel { width: 28px; height: 28px; }
 .wt-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.wt-workbar, .wt-tabs { display: flex; align-items: center; min-width: 0; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--gb-border); flex: none; }
+.wt-workbar { display: flex; align-items: center; min-width: 0; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--gb-border); flex: none; }
 .wt-workbar { height: 34px; }
-.wt-tabs { min-height: 30px; overflow-x: auto; }
-.wt-tabs button { white-space: nowrap; height: 27px; padding: 0 7px; color: var(--gb-muted); }
-.wt-tabs [aria-selected="true"] { color: var(--gb-text); background: var(--gb-surface); }
-.wt-tabs .wt-trust { margin-left: auto; }
-.wt-workspaces { flex: 1; display: flex; min-width: 0; align-items: center; overflow: hidden auto; gap: 2px; scrollbar-width: thin; }
-.wt-workspaces button { padding: 0 8px; height: 30px; white-space: nowrap; }
 .wt-workspace-tab { display: flex; align-items: center; flex: none; }
-.wt-workspaces .wt-workspace-tab-close { display: grid; place-items: center; width: 26px; padding: 0; color: var(--gb-muted); }
 .wt-close-dialog { padding: 18px; max-width: calc(100% - 30px); color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; }
 .wt-close-dialog::backdrop { background: rgb(0 0 0 / 58%); }
 .wt-close-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-close-dialog button { border: 1px solid var(--gb-border); }
-.wt-workspaces button[aria-pressed="true"] { background: var(--gb-panel); box-shadow: inset 0 -2px var(--gb-accent); }
-.wt-runtime { flex: none; position: relative; }
-.wt-runtime > button { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; }
-.wt-runtime-card, .wt-menu {
+.wt-menu {
   z-index: 8; background: var(--gb-surface); border: 1px solid var(--gb-border);
   border-radius: 7px; box-shadow: var(--gb-shadow-md);
 }
-.wt-runtime-card {
-  position: absolute; right: 0; top: 30px; width: 268px; padding: 12px;
-  max-height: calc(100dvh - 84px); overflow: auto;
-}
-.wt-runtime-card h2 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
-.wt-runtime-card h2 img { width: 17px; height: 17px; object-fit: contain; }
-:root[data-theme="light"] .wt-runtime-card h2 img[src*="codex"] { filter: brightness(.22); }
-.wt-runtime-card label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.wt-runtime-card select, .gb-terminal-setting select { background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 4px; padding: 4px; }
-.wt-runtime-card p, .wt-runtime-card dt { color: var(--gb-muted); }
-.wt-runtime-card dl, .wt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
-.wt-runtime-card dd, .wt-panel dd { margin: 0; overflow-wrap: anywhere; }
+.gb-terminal-setting select { background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 4px; padding: 4px; }
+.wt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
+.wt-panel dd { margin: 0; overflow-wrap: anywhere; }
 .wt-content { flex: 1; min-height: 0; position: relative; background: var(--gb-panel); }
 .wt-panel { padding: 16px; height: 100%; overflow: auto; }
 .wt-panel h2, .wt-empty h2 { font-size: 15px; font-weight: 600; margin: 0; }
@@ -155,23 +136,14 @@
 /* Ghost Terminal optional resizable Files & Editor side panel */
 .wt-content--split { display: flex; flex-direction: row; min-height: 0; min-width: 0; }
 .wt-content-primary { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.wt-files-resizer {
-  width: 4px; flex: none; cursor: col-resize; background: transparent;
-  border-left: 1px solid var(--gb-border); transition: background-color 120ms ease;
-}
-.wt-files-resizer:hover, .wt-files-resizer:focus-visible { background: var(--gb-accent); outline: none; }
-.wt-files-panel {
-  flex: none; min-width: 240px; max-width: 720px; min-height: 0;
-  display: flex; flex-direction: column; background: var(--gb-canvas);
-}
 
 .wt-git-panel { display: grid; gap: 12px; min-width: 0; }
-.wt-git-toolbar, .wt-git-summary, .wt-git-publish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wt-git-toolbar, .wt-git-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wt-git-toolbar { justify-content: space-between; }
 .wt-git-modes { display: flex; gap: 4px; }
 .wt-git-modes button { cursor: pointer; border: 1px solid var(--gb-border); border-radius: 6px; padding: 5px 9px; }
 .wt-git-modes button[aria-pressed="true"] { background: var(--gb-surface); font-weight: 600; }
-.wt-git-summary span, .wt-git-commit-copy small, .wt-git-note, .wt-git-publish span { color: var(--gb-muted); }
+.wt-git-summary span, .wt-git-commit-copy small, .wt-git-note { color: var(--gb-muted); }
 .wt-git-history, .wt-git-detail ul { list-style: none; padding: 0; margin: 0; }
 .wt-git-history button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; text-align: left; border-bottom: 1px solid var(--gb-border); cursor: pointer; }
 .wt-git-history button:hover, .wt-git-history button[aria-pressed="true"] { background: var(--gb-surface); }
@@ -181,30 +153,18 @@
 .wt-git-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wt-git-sha { overflow-wrap: anywhere; }
 .wt-git-detail li { display: flex; gap: 8px; overflow-wrap: anywhere; }
-.wt-git-publish { border: 1px solid var(--gb-border); padding: 8px 10px; border-radius: 8px; flex-wrap: nowrap; }
-.wt-git-publish p { margin: 0; }
 
 /* Local workspace hierarchy and recovery actions. */
 .wt-project-bar.wt-workbar {
   height: 34px; min-height: 34px; flex: none; padding: 0 6px 0 9px; gap: 6px;
   background: var(--gb-canvas);
 }
-.wt-empty-icon {
-  display: grid; place-items: center; border: 1px solid var(--gb-accent-line); border-radius: 10px;
-  background: var(--gb-accent-soft); color: var(--gb-accent); flex: none;
-}
-.wt-project-heading {
-  flex: 0 1 auto; min-width: 0; max-width: 32%; display: flex; align-items: center; gap: 5px;
-  padding-right: 7px; border-right: 1px solid var(--gb-border);
-}
-.wt-project-heading h1, .wt-branch {
+.wt-branch {
   margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.wt-project-heading h1 { font-size: 12px; font-weight: 650; line-height: 1.3; }
-.wt-eyebrow { font-size: 10px; line-height: 1.3; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--gb-muted); }
 .wt-branch { display: inline-block; color: var(--gb-muted); border: 1px solid var(--gb-border); border-radius: 6px; padding: 0 4px; font-size: 10px; max-width: 100px; }
 .wt-branch svg { vertical-align: text-bottom; }
-.wt-project-actions, .wt-empty-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wt-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .wt-project-actions { flex: none; }
 .wt-workspace .wt-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -214,9 +174,6 @@
 .wt-workspace .wt-action-primary { background: var(--gb-accent-soft); border-color: var(--gb-accent-line); color: var(--gb-accent); font-weight: 650; }
 .wt-workspace .wt-action:hover:not(:disabled) { border-color: var(--gb-accent); }
 .wt-workbar { padding-inline: 12px; min-height: 36px; }
-.wt-tabs { min-height: 35px; padding-inline: 12px; }
-.wt-tabs [aria-selected="true"] { background: var(--gb-accent-soft); color: var(--gb-accent); }
-.wt-tabs .wt-trust { display: inline-flex; align-items: center; gap: 4px; }
 .wt-project-row[aria-current="true"] { box-shadow: inset 2px 0 var(--gb-accent-line); }
 .wt-notice {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -226,42 +183,21 @@
 .wt-notice span { overflow-wrap: anywhere; }
 .wt-notice .wt-icon { width: 22px; height: 22px; }
 .wt-top .wt-icon { height: 25px; }
-@media (max-width: 740px) {
-  .wt-project-heading .wt-branch { display: none; }
-}
 
 .wt-empty { padding: min(3vw, 28px); }
-.wt-empty-card {
-  width: min(100%, 520px); min-width: 0; padding: clamp(13px, 3.5vw, 30px); box-sizing: border-box;
-  border: 1px solid var(--gb-border); border-radius: 14px; background: var(--gb-sidebar);
-  display: grid; justify-items: center; align-content: center; gap: 10px;
-}
-.wt-empty-icon { width: 45px; height: 45px; }
-.wt-empty-icon[data-warning="true"] { color: var(--gb-warning); background: var(--gb-surface); border-color: var(--gb-border); }
-.wt-empty .wt-empty-card svg { margin: 0; color: inherit; }
 .wt-empty h2 { font-size: 19px; line-height: 1.23; }
 .wt-empty p { margin: 0; max-width: 420px; }
-.wt-empty-actions { justify-content: center; }
-.wt-empty-card small { color: var(--gb-muted); }
-.wt-panel-heading { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--gb-border); }
-.wt-panel-heading h2 { margin-top: 3px; font-size: 19px; }
-.wt-panel-heading p { margin: 4px 0 0; color: var(--gb-muted); }
 .wt-git-branch { display: flex; align-items: center; gap: 6px; margin: 0; }
 .wt-git-panel .wt-git-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
 .wt-git-counts > div { padding: 8px; border: 1px solid var(--gb-border); border-radius: 8px; overflow-wrap: anywhere; }
 .wt-git-counts dt { color: var(--gb-muted); font-size: 11px; }
 .wt-git-counts dd { font-size: 17px; font-weight: 650; }
-.wt-git-publish { flex-wrap: wrap; }
-.wt-git-publish > p { flex: 1 1 160px; }
 .wt-pane .wt-pane-actions { opacity: .8; }
 .wt-pane:hover .wt-pane-actions, .wt-pane:focus-within .wt-pane-actions { opacity: 1; }
 .wt-caption { border-bottom: 1px solid var(--gb-border); background: var(--gb-sidebar); }
 .wt-pane[data-focused="true"] .wt-caption { border-bottom-color: var(--gb-accent-line); }
-.wt-files-resizer { touch-action: none; }
-.wt-files-panel { max-width: 48%; min-width: min(240px, 48%); }
 @media (max-height: 560px) {
   .wt-empty { position: relative; min-height: 100%; box-sizing: border-box; }
-  .wt-empty-card { gap: 6px; }
 }
 .wt-tab-list { display: flex; align-items: center; gap: 4px; flex: none; }
 
@@ -270,34 +206,16 @@
   display: flex; flex-direction: column; min-height: 0; flex: 1;
   background: var(--gb-sidebar); overflow: hidden;
 }
-.wt-project-files-bar, .wt-file-directory, .wt-file-editor > header {
+.wt-file-editor > header {
   display: flex; align-items: center; gap: 6px; min-width: 0;
   flex: none; padding: 4px 8px; border-bottom: 1px solid var(--gb-border);
 }
-.wt-project-files-bar { justify-content: space-between; min-height: 44px; }
-.wt-project-files-bar > div { min-width: 0; }
-.wt-project-files-bar h2 {
-  font-size: 12px; font-weight: 650; margin: 0;
-}
-.wt-project-files-bar small, .wt-file-directory code, .wt-file-list button > span, .wt-file-editor strong {
+.wt-file-editor strong {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.wt-project-files-bar small, .wt-file-editor small, .wt-file-list small { color: var(--gb-muted); font-size: 11px; }
-.wt-project-files-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wt-project-files-note, .wt-file-list p { padding: 8px; margin: 0; color: var(--gb-muted); overflow-wrap: anywhere; }
+.wt-file-editor small { color: var(--gb-muted); font-size: 11px; }
+.wt-project-files-note { padding: 8px; margin: 0; color: var(--gb-muted); overflow-wrap: anywhere; }
 div.wt-project-files-note p { margin: 0 0 8px; }
-.wt-file-browser { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wt-project-files-body[data-has-file="true"] .wt-file-browser { flex: 0 1 32%; min-height: 64px; }
-.wt-file-directory code { font-size: 11px; color: var(--gb-muted); }
-.wt-file-list { min-height: 0; flex: 1; overflow: auto; padding: 3px; }
-.wt-file-list ul { list-style: none; margin: 0; padding: 0; }
-.wt-file-list button {
-  width: 100%; min-height: 25px; padding: 3px 5px; display: flex;
-  align-items: center; gap: 5px; font-size: 12px; text-align: left;
-}
-.wt-file-list button svg, .wt-file-list button small { flex: none; }
-.wt-file-list button small { margin-left: auto; }
-.wt-file-list button[aria-current="true"] { background: var(--gb-accent-soft); color: var(--gb-accent); }
 .wt-file-editor {
   display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
   border-top: 1px solid var(--gb-border);
@@ -324,14 +242,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Terminal layout: checkout navigation | work area | worktree inspector. */
 .wt-project-sections { min-width: 0; padding: 5px 0 8px 10px; }
 .wt-explorer-host { min-width: 0; }
-.wt-project-worktrees { margin-top: 6px; min-width: 0; }
-.wt-project-worktrees > summary {
-  cursor: pointer; padding: 5px 6px; border-radius: 5px; color: var(--gb-muted);
-  font-size: 11px; font-weight: 600;
-}
-.wt-project-worktrees > summary:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
-.wt-project-worktrees > summary span { float: right; color: var(--gb-muted); font-weight: 400; }
-.wt-project-worktrees .wt-worktree { min-height: 31px; padding: 4px 4px 4px 8px; }
 .wt-project-actions .wt-action { min-height: 28px; }
 .wt-inspector-toggle { color: var(--gb-muted); }
 .wt-inspector-toggle[aria-expanded="true"] { background: var(--gb-surface-active); color: var(--gb-text); }
@@ -359,44 +269,22 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   border-left: 1px solid var(--gb-border); background: var(--gb-canvas);
 }
 .wt-inspector-resizer:is(:hover, :focus-visible) { background: var(--gb-accent); outline: none; }
-.wt-inspector-bar {
-  display: flex; align-items: center; justify-content: space-between; min-height: 34px;
-  padding: 4px 8px 4px 12px; gap: 6px; border-bottom: 1px solid var(--gb-border);
-}
-.wt-inspector-bar .wt-trust { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .wt-inspector-tabs { flex-wrap: wrap; justify-content: flex-start; gap: 0; font-size: 11px; padding: 0 4px; }
 .wt-inspector-tabs button { padding: 0 6px; }
 .wt-inspector-body { flex: 1; height: auto; min-height: 0; padding: 12px; overflow: auto; }
-.wt-inspector-body .wt-panel-heading { margin-bottom: 10px; }
 .wt-inspector-body :is(.wt-git-toolbar, .wt-git-modes) { gap: 4px; }
 .wt-inspector-body .wt-git-modes button { margin-right: 0; padding: 4px 6px; font-size: 11px; }
-.wt-inspector-body .wt-git-publish { flex-wrap: wrap; }
-.wt-runtime-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.wt-runtime-item { border: 1px solid var(--gb-border); border-radius: 7px; padding: 9px; background: var(--gb-canvas); }
-.wt-runtime-item-name { display: flex; gap: 8px; align-items: center; }
-.wt-runtime-item dl { margin-bottom: 0; }
-.wt-project-detail-actions, .wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.wt-project-detail-actions { justify-content: flex-start; }
+.wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .wt-agent-clis { margin-bottom: 8px; }
 .wt-agent-clis svg { margin: 0; }
 .wt-project-bar .wt-agent-clis { margin: 0; flex-wrap: nowrap; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
 
-.wt-project-actions .wt-shell-picker {
-  height: 28px; min-width: 0; max-width: 110px; padding: 0 6px;
-  border: 1px solid var(--gb-border); border-radius: 6px;
-  color: var(--gb-text); background: var(--gb-surface); font: inherit; font-size: 11px;
-}
-.wt-project-actions .wt-shell-picker:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 1px; }
-
 /* Keep long paths out of intrinsic grid sizing, not just visually clipped. */
 .wt-inspector-body { overflow-x: hidden; }
 .wt-git-panel, .wt-git-write, .wt-git-commit-form { grid-template-columns: minmax(0, 1fr); }
 .wt-git-panel > *, .wt-git-write > *, .wt-git-commit-form label { min-width: 0; }
-.wt-inspector-body .wt-panel-heading[data-compact="true"] { padding-bottom: 8px; margin-bottom: 8px; }
-.wt-inspector-body .wt-panel-heading[data-compact="true"] h2 { font-size: 15px; }
-.wt-inspector-body .wt-panel-heading[data-compact="true"] p { font-size: 11px; }
 .wt-git-branch > svg { flex: none; }
 .wt-git-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-summary > * { min-width: 0; overflow-wrap: anywhere; }
@@ -431,12 +319,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   color: var(--gb-text); background: var(--gb-sidebar); border: 1px solid var(--gb-border); border-radius: 5px; font: inherit;
 }
 .wt-git-commit-form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.wt-inspector-body .wt-git-commit-form button, .wt-inspector-body .wt-git-terminal-link { margin: 0; }
+.wt-inspector-body .wt-git-commit-form button { margin: 0; }
 .wt-git-commit-form .wt-git-quiet { padding: 0; }
-.wt-git-terminal-link { justify-self: start; }
-.wt-empty-card[data-embedded-unavailable="true"] { max-width: 360px; padding: 16px; gap: 7px; }
-.wt-empty-card[data-embedded-unavailable="true"] .wt-empty-icon { width: 32px; height: 32px; }
-.wt-empty-card[data-embedded-unavailable="true"] h2 { font-size: 15px; }
 
 /* "Back to chat" shown only when Terminal was opened from a chat. */
 .wt-top .wt-back-to-chat {
@@ -449,12 +333,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-top .wt-back-to-chat small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); font-size: inherit; }
 .wt-top .wt-back-to-chat:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; }
 
-.gb-claude-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--gb-border); }
-.gb-claude-bar > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
-.gb-claude-screen { flex: 1; }
-.gb-claude-status, .gb-claude-problem { margin: 0; padding: 6px 12px; color: var(--gb-muted); }
-.gb-claude-problem { color: var(--gb-danger); }
-
 /* Inset sheet: round the corner next to each mode's sidebar. */
 .wt-chat .gb-center, .wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * {
   border-top: 1px solid var(--gb-border); border-left: 1px solid var(--gb-border); border-top-left-radius: 12px; overflow: hidden;
@@ -466,7 +344,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }
 
 /* Redesign wave 2: compact rows, icon stage buttons, no repeated panel headings. */
-.wt-panel-note { margin: 0 0 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .wt-inspector-body .wt-git-file-action { width: 26px; padding: 0; justify-content: center; }
 .wt-changed { color: var(--gb-warning); }
 .wt-workspace .wt-inline-file-row { min-height: 26px; }
@@ -516,7 +393,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-files-group h3 .wt-git-stage-all { margin-left: auto; min-height: 22px; font-size: var(--gb-text-2xs); }
 
 /* Redesign wave 7: tabs beside the workspace, two-line history. */
-.wt-project-bar .wt-workspaces { flex: 0 1 auto; }
 .wt-project-bar .wt-project-actions { margin-left: auto; }
 .wt-git-files-group h3 > span { margin-left: 6px; color: var(--gb-muted); }
 .wt-git-commit-copy strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -530,10 +406,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-file-path { color: var(--gb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .wt-git-bot-access summary { cursor: pointer; color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .wt-file-body .wt-file-gutter, .wt-file-editor .wt-file-body .wt-file-text { padding-block: 12px; font: 12px/1.5 ui-monospace, monospace; }
-.wt-project-detail-actions .wt-action-danger { color: var(--gb-danger); }
-.wt-project-detail-actions { flex-direction: column; align-items: stretch; }
-.wt-project-detail-actions .wt-action { justify-content: center; }
-.wt-project-detail-actions .wt-action-danger { order: 1; margin-top: 8px; }
 .wt-file-stack { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
 .wt-file-highlight { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; white-space: pre; color: var(--gb-text); }
 .wt-file-highlight[data-wrap="true"] { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -625,23 +497,16 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* One icon column for every row under a project. */
 .wt-worktree > svg, .wt-worktree > .wt-agent-mark { flex: none; width: 16px; height: 16px; }
-.wt-project-worktrees > summary svg { flex: none; width: 16px; height: 16px; vertical-align: -3px; margin-right: 8px; color: var(--gb-muted); }
 :root[data-theme="light"] .wt-agent-mark[data-agent="codex"] { filter: brightness(.22); }
 .wt-inspector-body > .gb-browser-tab { height: 100%; }
 .wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
-.wt-project-worktrees > summary { margin-left: -5px; }
 .wt-sessions b { font-weight: 600; }
 
 /* Terminals are one line each; the dot says whether it is still running. */
-.wt-terminal-row { min-height: 30px; }
-.wt-terminal-row > span { flex: 1; min-width: 0; }
 .wt-dot { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gb-muted); }
 .wt-dot[data-state="live"] { background: var(--gb-success); }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-dot { display: none; }
 
-/* The shell choice is a chevron beside "+"; the menu still shows the names. */
-.wt-project-actions .wt-shell-picker { width: 22px; min-width: 0; padding: 0; margin-left: -4px; color: transparent; }
-.wt-project-actions .wt-shell-picker option { color: var(--gb-text); }
 .wt-project-actions .wt-agent-mark { width: 15px; height: 15px; }
 
 /* Worktree cards under a project: name, folder, then what is running there. */
