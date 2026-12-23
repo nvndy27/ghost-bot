@@ -1,5 +1,9 @@
 # Progress log
 
+## Unreleased: references for Claude and Antigravity, short titles (2026-12-23)
+
+Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main` on Windows), title and repository tests. Not checked: a live Claude or Antigravity reply that uses a note, and the new UI in a running app.
+
 ## 0.2.46: bug report fixes, local Codex check (2026-12-23)
 
 Fixes for the 0.2.42 bug report, Claude Code `/compact`, the new-version notice, `pnpm verify:codex`, the Codex Windows sandbox, foldable Plan usage, grouped terminal chips and aligned title-bar icons. 0.2.45 was built locally and never released. Still partial or open from the report: images and attachments, per-file commit diff, message-content search, one terminology, console redaction (kept on purpose).

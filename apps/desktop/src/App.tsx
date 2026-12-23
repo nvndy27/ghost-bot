@@ -169,6 +169,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
       ? {
           id: pendingApproval.approvalId,
@@ -1978,7 +1979,6 @@ export function App({
       if (!targetSessionId || targetNeedsFreshEmptySession) {
         const created = await bridge.createSession({
           agentId: botId,
-          title: text.slice(0, 60),
         })
         targetSessionId = created.id
         setSessionsByBot((prev) => ({
@@ -2734,6 +2734,9 @@ export function App({
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
+              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+                await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
+              } : undefined}
             /></TerminalChat.Provider>
 
             <ChatComposer

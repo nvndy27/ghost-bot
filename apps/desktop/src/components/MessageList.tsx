@@ -47,6 +47,21 @@ export function AssistantMessage({ text }: { text: string }) {
   )
 }
 
+function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'saved' | { error: string }>('idle')
+  const save = () => {
+    setState('busy')
+    void onSave(text).then(() => setState('saved'))
+      .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
+  }
+  return <div className="gb-message-note">
+    <button type="button" disabled={state === 'busy' || state === 'saved'} onClick={save}>
+      {state === 'saved' ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
+    </button>
+    {typeof state === 'object' && <span role="alert">{state.error}</span>}
+  </div>
+}
+
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
   const running = [...tools].reverse().find(step => step.status !== 'done' && step.status !== 'failed')
   const failed = tools.filter(step => step.status === 'failed').length
@@ -225,6 +240,8 @@ export interface MessageListProps {
   onReviewDiff: (approval: PendingApproval) => void
   onResolveApproval: (approvalId: string, decision: 'approved' | 'denied') => void
   onUsePrompt: (text: string) => void
+  /** Keeps a message as a note this bot can reuse. */
+  onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
 }
@@ -236,6 +253,7 @@ export function MessageList({
   onReviewDiff,
   onResolveApproval,
   onUsePrompt,
+  onSaveNote,
   footer,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
@@ -273,7 +291,10 @@ export function MessageList({
             const heading = day && day !== dayLabel(messages[index - 1]?.createdAt)
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
-              return <Fragment key={msg.id}>{heading}<UserMessage text={msg.text} time={msg.timestamp} /></Fragment>
+              // Attached terminal output is not part of the note.
+              const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
+              return <Fragment key={msg.id}>{heading}<UserMessage text={msg.text} time={msg.timestamp} />
+                {onSaveNote && said && <SaveNote text={said} onSave={onSaveNote} />}</Fragment>
             }
             return (
               <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
@@ -288,6 +309,11 @@ export function MessageList({
                   <AssistantMessage text={msg.text} />
                 )}
                 {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
+                {msg.references && !msg.streaming && <p className="gb-message-references">
+                  Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
+                    msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
+                </p>}
+                {onSaveNote && !msg.streaming && msg.text.trim() && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 {msg.approval && (
                   <ApprovalCard
                     approval={msg.approval}

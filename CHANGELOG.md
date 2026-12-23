@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Claude and Antigravity bots now receive memory notes and knowledge documents, as untrusted reference data, under the same switches as Codex.
+- Replies say which notes and documents went with them; any message can be saved as a memory note; Settings lists the switches still off.
+- Conversations get a short name made on this computer instead of the raw first message.
+
 ## 0.2.46
 
 - Ghost Terminal: chips of the same kind and state fold into one with "+N"; the title-bar icons line up.

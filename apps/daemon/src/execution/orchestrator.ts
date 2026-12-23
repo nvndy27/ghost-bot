@@ -15,6 +15,7 @@ import type { MemoryService, PreparedExecutionMemoryContext } from '../memory/se
 import { RuntimePolicyBroker, type PolicyAuthorizationInput } from '../runtime/policy-broker.ts'
 import type { CodexExecutionClient, RuntimeRegistry } from '../runtime/registry.ts'
 import { serializeMessageContent, TEAM_SESSION_SETTING_PREFIX } from '../sessions/repository.ts'
+import { conversationTitle } from '../sessions/title.ts'
 import type { SettingsRepository } from '../settings/repository.ts'
 import {
   assembleCombinedExecutionContext,
@@ -1225,11 +1226,11 @@ export class RunOrchestrator {
         .prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')
         .run(now, input.sessionId)
 
-      // An unnamed conversation takes the start of its first message, without any attached terminal output.
-      const firstWords = redactSecrets(trimmedText.split('\n\n[Ghost Terminal · ')[0]!).replace(/\s+/g, ' ').trim()
-      if (firstWords) this.dbHandle.sqlite
+      // An unnamed conversation takes a short name from its first message.
+      const title = conversationTitle(redactSecrets(trimmedText))
+      if (title) this.dbHandle.sqlite
         .prepare(`UPDATE sessions SET title = ? WHERE id = ? AND title = 'New conversation'`)
-        .run(firstWords.length > 50 ? firstWords.slice(0, 49) + '…' : firstWords, input.sessionId)
+        .run(title, input.sessionId)
 
       this.eventStore.appendEvent(runId, {
         eventKey: 'run.queued',

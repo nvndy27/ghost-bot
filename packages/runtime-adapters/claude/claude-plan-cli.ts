@@ -224,10 +224,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_NOTHING_TO_COMPACT', message: 'There is nothing to compact yet. Send a message first.' })
       return
     }
+    // Saved notes and documents travel inside the user turn, labelled as untrusted data; never in the system prompt.
+    const reference = compact ? undefined : request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
     // A resumed session already holds the history. A leading slash is wrapped so it is not read as a command.
-    const prompt = compact || (state.saved && !request.text.startsWith('/')) || (!state.saved && !history.length && !request.text.startsWith('/'))
+    const prompt = compact || (!reference && !request.text.startsWith('/') && (state.saved || !history.length))
       ? request.text
-      : JSON.stringify({ ...(state.saved ? {} : { conversationHistory: history }), latestUserMessage: request.text })
+      : JSON.stringify({ ...(reference ? { referenceData: reference } : {}), ...(state.saved ? {} : { conversationHistory: history }), latestUserMessage: request.text })
     let missing = false
     let compacted = ''
     const abort = new AbortController()

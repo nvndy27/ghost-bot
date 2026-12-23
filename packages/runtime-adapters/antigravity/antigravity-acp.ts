@@ -398,8 +398,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       try {
         const model = this.status.models.find(m => matchesModel(state.config.modelId, m))
         const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
-        const prompt = state.history.length
-          ? JSON.stringify({ conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
+        const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
+        const prompt = state.history.length || reference
+          ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
           : request.text
         for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace || this.home!,
           args: antigravityCliArgs(permission, state.config.modelId, effort), prompt, signal: abort.signal })) {
@@ -451,19 +452,20 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           selectedOption(selection, 'mode').currentValue !== (workspace && !readOnly ? 'accept-edits' : 'plan')) {
         throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
       }
+      const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
       const history: Turn[] = []
-      let bytes = 0
+      let bytes = Buffer.byteLength(reference ?? '') // Older turns make room for saved notes and documents.
       for (const turn of state.history.slice(-12).reverse()) {
         bytes += Buffer.byteLength(turn.content)
         if (bytes > MAX_CONTEXT) break
         history.unshift(turn)
       }
-      // One text block only: no attachments, filesystem paths, tools or retrieved workspace context.
+      // One text block only: no attachments, filesystem paths or tools. Saved notes and documents go in as untrusted data.
       const rules = ' Never try to run a command or open the web: that ends the reply. If the question needs it, say the user can choose Auto.'
       const note = !workspace ? 'You have no files and no tools here. Answer in text only and never try a tool: that ends the reply. If the question needs files or commands, say the user can choose Auto.'
         : readOnly ? `The project is in /workspace. Read its files to answer. You cannot edit files.${rules}`
           : `The project is in /workspace. You can read and edit its files.${rules}`
-      const payload = JSON.stringify({ note, conversationHistory: history, latestUserMessage: request.text })
+      const payload = JSON.stringify({ note, ...(reference ? { referenceData: reference } : {}), conversationHistory: history, latestUserMessage: request.text })
       if (Buffer.byteLength(payload) > 2 * MAX_CONTEXT) throw new AntigravityGateError('This message is too large for the text-only Antigravity preview.')
       const start = lease.rpc.request('session/prompt', {
         sessionId: lease.current.id, prompt: [{ type: 'text', text: payload }],
