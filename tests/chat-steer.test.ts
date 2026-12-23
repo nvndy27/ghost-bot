@@ -19,6 +19,7 @@ test('a message joins a running reply only when its provider takes it', async ()
     const { run } = await orchestrator.startRun({ sessionId: session.id, idempotencyKey: 'k', text: 'Please run slow-cancel test' })
     const controls = (orchestrator as unknown as { activeControls: Map<string, { liveSteer?: (id: string, text: string) => Promise<boolean>; donePromise: Promise<void> }> }).activeControls
 
+    while (orchestrator.getRun(run.id).status !== 'running') await new Promise((resolve) => setTimeout(resolve, 10))
     // The mock provider cannot take one.
     assert.deepEqual(await orchestrator.steerRun(run.id, 'also this'), { accepted: false })
     const taken: string[] = []
