@@ -2,6 +2,8 @@
 
 ## 0.2.46
 
+- Ghost Terminal: chips of the same kind and state fold into one with "+N"; the title-bar icons line up.
+- Plan usage in the chat side panel can be folded; it is open unless you fold it.
 - A newer Codex can be used after `pnpm verify:codex` checks its sandbox and approvals on your computer.
 - Fixed (Windows): Codex chat now starts its Windows sandbox, so writing inside the working folder no longer asks first.
 

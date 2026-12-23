@@ -331,10 +331,12 @@ export function RightPanel({
                   </section>
                 )}
 
-                {!isMockMode && window.ghostBot && <section className="gb-context-card" aria-label="Plan usage">
-                  <div className="gb-card-head"><strong>Plan usage</strong></div>
+                {!isMockMode && window.ghostBot && <details className="gb-context-card gb-activity-fold" aria-label="Plan usage"
+                  open={localStorage.getItem('gb.planUsage') !== 'closed'}
+                  onToggle={event => localStorage.setItem('gb.planUsage', event.currentTarget.open ? 'open' : 'closed')}>
+                  <summary><strong>Plan usage</strong></summary>
                   <UsageList bridge={window.ghostBot} />
-                </section>}
+                </details>}
 
                 <section className="gb-context-card" aria-label="Saved references">
                   <div className="gb-card-head"><strong>Memory and documents</strong></div>

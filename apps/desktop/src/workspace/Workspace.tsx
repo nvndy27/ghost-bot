@@ -750,16 +750,25 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                       <small>{entry ? folderName(entry.path) : 'Folder'}{entry && !entry.projectId ? ' · Not registered' : ''}{entry?.locked ? ' · Locked' : ''}</small></span>
                   </button>
                   {here.length > 0 && <div className="wt-chips">
-                    {here.map(value => {
-                      const agent = agentOfTitle(value.title, agentClis)
+                    {[...here.reduce((groups, value) => {
                       const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected' : busyPanes.has(value.id) ? 'Working' : 'Idle'
-                      return <button className="wt-chip" key={value.id} aria-current={value.id === focus ? 'true' : undefined}
-                        aria-label={value.title + ', ' + state} title={value.title}
-                        onClick={() => reveal(value)}>
+                      const key = `${agentOfTitle(value.title, agentClis) ?? ''}|${state}`
+                      return groups.set(key, [...groups.get(key) ?? [], value])
+                    }, new Map<string, typeof here>())].map(([key, group]) => {
+                      // One chip for each kind of terminal and state; "+N" counts the others, as "In progress" does.
+                      const [kind, state] = key.split('|')
+                      const agent = agentOfTitle(group[0]!.title, agentClis)
+                      const more = group.length - 1
+                      const at = group.findIndex(value => value.id === focus)
+                      const title = group.map(value => value.title).join(', ')
+                      return <button className="wt-chip" key={kind + state} aria-current={at >= 0 ? 'true' : undefined}
+                        aria-label={title + ', ' + state} title={more ? title + ' (click to step through them)' : title}
+                        onClick={() => reveal(group[(at + 1) % group.length]!)}>
                         {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
                         {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
                           : state === 'Idle' ? <CircleCheck className="wt-done" aria-hidden="true" />
-                          : <i className="wt-dot" data-state={value.state} aria-hidden="true" />}
+                          : <i className="wt-dot" data-state={group[0]!.state} aria-hidden="true" />}
+                        {more > 0 && <small>+{more}</small>}
                       </button>
                     })}
                   </div>}

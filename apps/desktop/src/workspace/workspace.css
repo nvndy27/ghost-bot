@@ -636,3 +636,11 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-tool-fold[open] summary { margin-bottom: 8px; }
 .gb-activity-fold summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); }
 .gb-activity-fold[open] summary { margin-bottom: 8px; }
+
+/* Title-bar buttons share one box, so icons of different kinds sit on one line. */
+.wt-top-tools .wt-workbar :is(summary.wt-action, button.wt-action[aria-label], .wt-inspector-toggle) {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; line-height: 0;
+}
+.wt-top-tools .wt-workbar :is(.wt-launch-menu, .wt-project-actions) { display: flex; align-items: center; }
+.wt-top-tools .wt-workbar .wt-action :is(svg, img) { display: block; width: 16px; height: 16px; margin: 0; }
