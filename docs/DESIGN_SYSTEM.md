@@ -56,6 +56,7 @@ Uses the bot chat's messages, replies and composer. The header has the group's a
 
 ### Terminal
 - Left: a tree of project, worktree, then one line per terminal with its state and one menu per project; filter by All, GitHub or Local.
+- Each project folds with the `›` before its menu, is open at first, and stays as it was left. Folded, one wrapping row under the name counts its open terminals per kind (Claude, terminal, Codex, Antigravity): spinner for running, yellow dot for needs you, green check for done, which a new terminal counts as. No `+`; kinds with none open are left out; each kind has a tooltip and a screen reader text.
 - Centre: tabs and split panes, with a 32-high status bar for branch, terminal trust, plan usage and the number of terminals.
 - Right: Git, Files, Sessions, Browser.
 - Git: branch and mode switch compact. Files are split into **To stage** and **Staged** with fixed action columns, file name first and folder second. Long paths never scroll sideways or push buttons out. Commit and Review push stay apart from file actions.

@@ -12,6 +12,20 @@ export function parseClosed(stored: string | null): Set<string> {
   } catch { return new Set() }
 }
 
+export type TypeCounts = { agent: AgentCli | undefined; running: number; waiting: number; done: number }
+/** Claude, plain terminal, Codex, Antigravity. */
+const TYPES = ['claude', undefined, 'codex', 'antigravity'] as const
+
+/** What a folded project shows: one entry per kind that is open. Anything not running or waiting is done, a new terminal included. */
+export function summarize(terminals: { agent: AgentCli | undefined; state: PanelState }[]): TypeCounts[] {
+  return TYPES.flatMap(agent => {
+    const states = terminals.filter(item => item.agent === agent).map(item => item.state)
+    const running = states.filter(state => state === 'Working').length
+    const waiting = states.filter(state => state === 'Waiting for you').length
+    return states.length ? [{ agent, running, waiting, done: states.length - running - waiting }] : []
+  })
+}
+
 /** Past this many terminals in one worktree, rows of the same kind and state share a line. */
 const GROUP_AFTER = 4
 
