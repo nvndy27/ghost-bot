@@ -2,9 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DesktopShell } from './workspace/DesktopShell.tsx'
 import './styles/tokens.css'
+import './styles/chat.css'
+import { applyChatView } from './state/chatView.ts'
 
 const root = createRoot(document.getElementById('root')!)
 const bridge = window.terminalFixture
+applyChatView()
 const cli = window.cliFixture
 if (cli) {
   void import('./CliFixture.tsx').then(({ CliFixture }) => root.render(<CliFixture bridge={cli} />))

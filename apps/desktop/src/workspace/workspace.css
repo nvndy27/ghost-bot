@@ -621,25 +621,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-saved svg { color: var(--gb-muted); }
 .gb-saved strong { font-size: 18px; line-height: 1; }
 .gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-terminal-card { display: grid; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-surface); }
-.gb-terminal-card[data-phase='password'], .gb-terminal-card[data-phase='question'] { border-color: var(--gb-accent); }
-.gb-terminal-card header, .gb-terminal-card footer { display: flex; align-items: center; gap: 8px; }
-.gb-terminal-card p { margin: 0; white-space: pre-wrap; }
-.gb-terminal-card pre { margin: 0; overflow: auto; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-terminal-card textarea { width: 100%; }
-.gb-terminal-card { grid-template-columns: minmax(0, 1fr); }
-.gb-terminal-card header, .gb-terminal-card header strong { min-width: 0; }
-.gb-terminal-card footer { flex-wrap: wrap; }
-.gb-terminal-card pre, .gb-terminal-card p { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Already handled: a quiet line, so the card that still waits for you stands out. */
-.gb-terminal-card:is([data-phase='sent'], [data-phase='done'], [data-phase='stopped']) { background: transparent; padding-block: 7px; }
-.gb-terminal-card:is([data-phase='sent'], [data-phase='done'], [data-phase='stopped']) strong { font-weight: 500; color: var(--gb-muted); }
-:root[data-theme='light'] .gb-terminal-card:is([data-phase='ready'], [data-phase='working'], [data-phase='password'], [data-phase='question'], [data-phase='error']) { background: var(--gb-canvas); box-shadow: var(--gb-shadow-sm); }
-.gb-terminal-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.gb-terminal-toggle svg { flex: none; }
-.gb-terminal-toggle strong { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-terminal-toggle[aria-expanded='true'] svg:first-child { transform: rotate(90deg); }
-.gb-terminal-toggle span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
 .gb-terminals { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .gb-terminals li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 6px 0; }
 .gb-terminals li + li { border-top: 1px solid var(--gb-border); }
@@ -652,9 +633,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-terminals li[data-state='needs you'] small { color: var(--gb-warning); }
 .gb-terminals p { grid-column: 2 / -1; margin: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
 @media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
-.gb-tool-fold summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-tool-fold[open] summary { margin-bottom: 8px; }
 .gb-activity-fold summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); }
 .gb-activity-fold[open] summary { margin-bottom: 8px; }
 

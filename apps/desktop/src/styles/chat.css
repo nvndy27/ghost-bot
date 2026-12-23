@@ -1,0 +1,117 @@
+/* Bot and group conversations. Everything a bot says shares one left edge (--gb-chat-indent); only its avatar sits outside it. */
+:root { --gb-chat-indent: 32px; }
+:root[data-chat-text='small'] { --gb-chat-text: 13px; }
+:root[data-chat-text='large'] { --gb-chat-text: 16px; }
+:root[data-chat-width='narrow'] { --gb-chat-column: 760px; }
+
+.gb-messages { flex: 1; display: flex; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: var(--gb-space-5) var(--gb-space-4); }
+/* The same edges as the messages above, whose scrollbar takes 11px on each side. */
+.gb-composer-wrap { padding: 0 calc(var(--gb-space-4) + 11px) var(--gb-space-4); }
+.gb-messages-inner { display: flex; flex-direction: column; gap: var(--gb-space-3); width: 100%; min-width: 0; max-width: var(--gb-chat-column); margin: 0 auto; overflow-wrap: anywhere; }
+@container gb-center (max-width: 640px) {
+  .gb-messages { padding: var(--gb-space-4) 0; }
+  .gb-composer-wrap { padding: 0 11px var(--gb-space-3); }
+}
+
+.gb-messages-inner > .gb-timestamp { margin: var(--gb-space-3) 0 var(--gb-space-1); }
+
+/* The person's side: the one tinted surface, so their own requests can be found while scrolling. */
+.gb-user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gb-space-1); }
+.gb-user-turn .gb-attachments { justify-content: flex-end; margin: 0; }
+.gb-user-bubble { align-self: flex-end; max-width: min(76%, 720px); padding: var(--gb-space-2) var(--gb-space-4); border-radius: var(--gb-radius-lg) var(--gb-radius-lg) var(--gb-radius-sm) var(--gb-radius-lg); background: color-mix(in srgb, var(--gb-accent) 24%, var(--gb-canvas)); font-size: var(--gb-chat-text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-theme='light'] .gb-user-bubble { background: color-mix(in srgb, var(--gb-accent) 13%, var(--gb-canvas)); }
+
+/* The bot's side */
+.gb-assistant-turn { display: flex; flex-direction: column; gap: var(--gb-space-2); min-width: 0; line-height: 1.7; }
+.gb-assistant-author { display: flex; align-items: center; gap: var(--gb-space-2); font-size: var(--gb-text-md); font-weight: 600; }
+.gb-assistant-author small { font-size: var(--gb-text-xs); font-weight: 400; }
+.gb-assistant-turn > :not(.gb-assistant-author) { margin-left: var(--gb-chat-indent); }
+.gb-assistant-prose { overflow-wrap: anywhere; font-size: var(--gb-chat-text); line-height: 1.7; }
+.gb-message-references { margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); overflow-wrap: anywhere; }
+.gb-assistant-turn .gb-md-p { margin: 0 0 .85em; }
+.gb-assistant-turn :is(.gb-md-p, .gb-md-list, .gb-md-codeblock):last-child { margin-bottom: 0; }
+.gb-assistant-turn .gb-md-h { margin: 1.4em 0 .5em; font-weight: 650; text-wrap: balance; }
+.gb-assistant-turn .gb-md-h:first-child { margin-top: 0; }
+.gb-assistant-turn .gb-md-h--1 { font-size: 1.35em; }
+.gb-assistant-turn .gb-md-h--2 { font-size: 1.2em; }
+.gb-assistant-turn :is(.gb-md-h--3, .gb-md-h--4) { font-size: 1.05em; }
+.gb-assistant-turn .gb-md-list { margin: 0 0 1em; }
+.gb-assistant-turn .gb-md-list li { margin-bottom: .35em; }
+.gb-assistant-turn .gb-md-list li::marker { color: var(--gb-muted); }
+.gb-assistant-turn .gb-md-code { background: var(--gb-surface); color: var(--gb-text); border-color: transparent; }
+.gb-assistant-turn :is(.gb-md-pre .gb-md-code, pre code) { background: none; color: inherit; }
+.gb-assistant-turn .gb-md-hr { margin: 1.4em 0; }
+
+/* What can be done with a message. The row keeps its height, so nothing moves when it appears. */
+.gb-message-actions { display: flex; align-items: center; gap: var(--gb-space-1); min-height: 28px; font-size: var(--gb-text-xs); color: var(--gb-muted); opacity: 0; transition: opacity var(--gb-duration-fast) var(--gb-ease); }
+.gb-message-actions[data-latest='true'], :is(.gb-assistant-turn, .gb-user-turn):is(:hover, :focus-within) > .gb-message-actions, .gb-message-actions:has(:disabled, [role='alert']) { opacity: 1; }
+.gb-assistant-turn > .gb-message-actions { margin-left: calc(var(--gb-chat-indent) - var(--gb-space-2)); }
+.gb-message-actions [role='alert'] { color: var(--gb-danger); }
+.gb-message-action { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 var(--gb-space-2); border: 0; border-radius: var(--gb-radius-sm); background: none; color: var(--gb-muted); font: inherit; font-size: var(--gb-text-xs); font-weight: 400; cursor: pointer; }
+.gb-message-action:hover:not(:disabled) { background: var(--gb-surface-hover); color: var(--gb-text); }
+.gb-assistant-author .gb-message-action { margin-left: auto; }
+
+/* What the bot did: one quiet line */
+.gb-tool-card { padding: 0; border: 0; }
+.gb-tool-fold summary { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 28px; font-size: var(--gb-text-sm); color: var(--gb-muted); cursor: pointer; }
+.gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-tool-fold[open] summary { margin-bottom: var(--gb-space-1); }
+
+/* Anything that waits for the person has the accent edge. */
+.gb-assistant-turn > .gb-card:has(> .gb-approval-actions) { border-color: var(--gb-accent-line); }
+.gb-assistant-turn .gb-approval-actions > button { min-height: 30px; }
+.gb-assistant-turn .gb-approval-actions > :last-child { margin-left: auto; }
+
+/* A prompt for a terminal: who gets it, where it stands, what it says, what to press */
+.gb-terminal-card { display: grid; grid-template-columns: minmax(0, 1fr); margin: var(--gb-space-2) 0; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-md); overflow: hidden; font-size: var(--gb-text-md); }
+.gb-terminal-card > :not(.gb-terminal-toggle) { margin-inline: var(--gb-space-4); }
+.gb-terminal-toggle { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--gb-space-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gb-terminal-toggle:hover { background: var(--gb-surface-hover); }
+.gb-terminal-toggle:focus-visible { outline-offset: -2px; }
+.gb-terminal-toggle svg { flex: none; color: var(--gb-muted); }
+.gb-terminal-toggle svg:last-child { transition: transform var(--gb-duration-fast) var(--gb-ease); }
+.gb-terminal-toggle[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.gb-terminal-toggle strong { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-terminal-toggle span { flex: 1; min-width: 0; font-size: var(--gb-text-sm); color: var(--gb-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-terminal-toggle em { flex: none; font-size: var(--gb-text-xs); font-style: normal; color: var(--gb-muted); }
+.gb-terminal-toggle em::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.gb-terminal-card:is([data-phase='ready']:has(> footer), [data-phase='password'], [data-phase='question']) em { color: var(--gb-warning); }
+.gb-terminal-card[data-phase='error'] em { color: var(--gb-danger); }
+.gb-terminal-card:is([data-phase='sent'], [data-phase='done']) em { color: var(--gb-success); }
+.gb-terminal-card:has(> footer) { border-color: var(--gb-accent-line); }
+.gb-terminal-card:has(> footer) .gb-terminal-toggle { background: var(--gb-accent-soft); }
+.gb-terminal-card pre { max-height: 260px; margin-block: 0 var(--gb-space-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+.gb-terminal-card > small { margin-bottom: var(--gb-space-3); color: var(--gb-muted); }
+.gb-terminal-card > textarea { width: auto; height: auto; margin-block: var(--gb-space-3); padding: var(--gb-space-2) var(--gb-space-3); line-height: 1.6; resize: vertical; }
+.gb-terminal-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gb-space-2); margin-bottom: var(--gb-space-3); }
+.gb-terminal-card .gb-btn-primary { min-width: 88px; }
+.gb-terminal-card .gb-terminal-open { margin: 0 calc(-1 * var(--gb-space-2)) 0 auto; padding-inline: var(--gb-space-2); border-color: transparent; background: none; color: var(--gb-muted); }
+.gb-terminal-card .gb-terminal-open:hover { background: var(--gb-surface-hover); color: var(--gb-text); }
+.gb-prompt-text { margin-block: var(--gb-space-3); }
+.gb-prompt-text p { max-height: 11.2em; margin: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.gb-prompt-text p[data-all='true'] { max-height: none; }
+.gb-prompt-text[data-cut='true'] p { mask-image: linear-gradient(black calc(100% - 3em), transparent); }
+.gb-prompt-text button { min-height: 28px; padding: 0; border: 0; background: none; color: var(--gb-accent); font: inherit; font-size: var(--gb-text-sm); font-weight: 600; cursor: pointer; }
+.gb-prompt-text button:hover { text-decoration: underline; }
+
+.gb-terminal-result { align-self: flex-end; max-width: 100%; font-size: var(--gb-text-xs); color: var(--gb-muted); overflow-wrap: anywhere; }
+.gb-terminal-result summary { min-height: 28px; cursor: pointer; }
+.gb-terminal-result pre { max-width: 100%; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+
+/* The message box: settings are quiet text until pointed at; Send is the one filled button. */
+.gb-composer .gb-composer-menu-trigger, .gb-composer .gb-composer-terminal { height: 30px; padding: 0 var(--gb-space-2); border-color: transparent; border-radius: var(--gb-radius-sm); background: none; font-size: var(--gb-text-xs); font-weight: 500; }
+.gb-composer .gb-composer-menu-trigger:is(:hover:not(:disabled), .open), .gb-composer .gb-composer-terminal:hover { background: var(--gb-surface-hover); }
+.gb-composer .gb-composer-terminal[aria-pressed='true'] { background: var(--gb-accent-soft); color: var(--gb-success); }
+.gb-composer .gb-composer-plus-wrap .gb-icon-btn { width: 30px; height: 30px; }
+.gb-composer .gb-composer-inline-controls { gap: var(--gb-space-1); }
+.gb-composer .gb-composer-inline-controls > :last-child { margin-left: var(--gb-space-1); }
+/* Works without asking: said in colour as well as in words. */
+.gb-composer-inline-controls:is([data-permission='auto'], [data-permission='full-access']) .gb-composer-menu-trigger { color: var(--gb-warning); }
+.gb-jump-latest { font-size: var(--gb-text-xs); box-shadow: var(--gb-shadow-md); }
+
+/* Reading settings in the composer's menu */
+.gb-view-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--gb-space-3); padding: var(--gb-space-1) var(--gb-space-2); font-size: var(--gb-text-xs); color: var(--gb-muted); }
+.gb-view-choice div { display: flex; gap: 2px; }
+.gb-view-choice div button { width: auto; min-height: 28px; padding: 0 var(--gb-space-2); }
+.gb-view-choice button[aria-checked='true'] { background: var(--gb-surface-active); color: var(--gb-text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .gb-message-actions, .gb-terminal-toggle svg:last-child { transition: none; } }
