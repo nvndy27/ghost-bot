@@ -6,16 +6,19 @@ const rows: [keyof DesktopPermissions, string][] = [
   ['agent', 'Open Claude Code, Codex or Antigravity in a terminal here'],
   ['save', 'Save files from the editor'],
   ['commit', 'Git stage and commit'],
+  ['auto', 'Turn on Auto for a bot'],
 ]
-const all: DesktopPermissions = { terminal: true, agent: true, save: true, commit: true }
-const none: DesktopPermissions = { terminal: false, agent: false, save: false, commit: false }
+// Auto is remembered from its own warning, so the first-launch question never offers it.
+const all: DesktopPermissions = { terminal: true, agent: true, save: true, commit: true, auto: false }
+const none: DesktopPermissions = { terminal: false, agent: false, save: false, commit: false, auto: false }
+const firstRunRows = rows.filter(([key]) => key !== 'auto')
 
-function Choices({ value, change }: { value: DesktopPermissions; change: (next: DesktopPermissions) => void }) {
+function Choices({ value, change, shown = rows }: { value: DesktopPermissions; change: (next: DesktopPermissions) => void; shown?: typeof rows }) {
   return <>
-    {rows.map(([key, label]) => <label key={key} className="wt-permission">
+    {shown.map(([key, label]) => <label key={key} className="wt-permission">
       <input type="checkbox" checked={value[key]} onChange={event => change({ ...value, [key]: event.currentTarget.checked })} /> {label}
     </label>)}
-    <p>Ticked actions run without asking again. Git push always asks.</p>
+    <p>Ticked actions run without asking again. Git push and Skip permissions always ask.</p>
   </>
 }
 
@@ -37,7 +40,7 @@ export function FirstRunPermissions() {
   return <dialog ref={dialog} className="wt-close-dialog" aria-labelledby="wt-permissions-heading"
     onCancel={event => event.preventDefault()}>
     <h2 id="wt-permissions-heading">What may Ghost Bot do without asking?</h2>
-    <Choices value={draft} change={setDraft} />
+    <Choices value={draft} change={setDraft} shown={firstRunRows} />
     <p>You can change this later in Settings.</p>
     <div className="wt-permission-actions">
       <button onClick={() => void answer(none)}>Ask every time</button>

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { CONFIRM_URL, modeConfirmHtml } from '../apps/desktop/electron/mode-confirm.ts'
 import { newlyAllowed, readPermissions, skipsGitConfirm, writePermissions } from '../apps/desktop/electron/permissions.ts'
 
 test('permissions: unanswered until valid, loosening is detected, push always asks', async t => {
@@ -12,13 +13,28 @@ test('permissions: unanswered until valid, loosening is detected, push always as
   assert.equal(readPermissions(file), null)
   await writeFile(file, '{"terminal":true,"push":true}')
   assert.equal(readPermissions(file), null)
-  const all = { terminal: true, agent: true, save: true, commit: true }
+  const all = { terminal: true, agent: true, save: true, commit: true, auto: true }
   writePermissions(file, all)
   assert.deepEqual(readPermissions(file), all)
+  // A file from before Auto was remembered keeps its answers and still asks about Auto.
+  await writeFile(file, '{"terminal":true,"agent":true,"save":true,"commit":true}')
+  assert.deepEqual(readPermissions(file), { ...all, auto: false })
+  writePermissions(file, all)
   assert.doesNotMatch(await readFile(file, 'utf8'), /push/)
   assert.deepEqual(newlyAllowed({ ...all, save: false }, all), ['save'])
   assert.deepEqual(newlyAllowed(all, { ...all, save: false }), [])
   assert.equal(skipsGitConfirm(all, 'commit'), true)
   assert.equal(skipsGitConfirm(all, 'push'), false)
   assert.equal(skipsGitConfirm(null, 'commit'), false)
+  assert.deepEqual(newlyAllowed({ ...all, auto: false }, all), ['auto'])
+})
+
+test('mode confirmation: each mode names itself, only two links answer, no script runs', () => {
+  for (const [mode, button, note] of [['auto', 'Turn on Auto', 'will not ask again'], ['full-access', 'Skip permissions', 'asks every time']] as const) {
+    const page = modeConfirmHtml(mode, false)
+    assert.match(page, new RegExp(`href="https://confirm.invalid/no"[^>]*autofocus>Cancel<.*href="${CONFIRM_URL}"[^>]*>${button}<`))
+    assert.ok(page.includes(note) && page.includes('cannot be undone') && page.includes("default-src 'none'"))
+    assert.doesNotMatch(page, /<script| on\w+=/)
+    assert.notEqual(modeConfirmHtml(mode, true), page)
+  }
 })

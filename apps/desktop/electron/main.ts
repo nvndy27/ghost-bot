@@ -13,7 +13,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, session, net } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
@@ -21,6 +21,7 @@ import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
+import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.js'
 import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
@@ -29,6 +30,7 @@ import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
 import { createCliFixtureRoot, registerCliFixture } from './cli-fixture.js'
 import { WorkspaceBrowserController } from './workspace-browser/controller.js'
+import { parseBrowserUrl } from './workspace-browser/network.js'
 import {
   AntigravityStatusSchema,
   ClaudePlanStatusSchema,
@@ -815,19 +817,34 @@ function registerIpcHandlers(): void {
     return queryDaemon('/bots', BotsListResponseSchema)
   })
 
-  async function confirmCommandMode(event: Electron.IpcMainInvokeEvent, mode: 'auto' | 'full-access') {
+  async function askCommandMode(parent: BrowserWindow, mode: CommandMode) {
+    // Only picks the colours; any other answer from the page means dark.
+    const light = await parent.webContents.executeJavaScript('document.documentElement.dataset.theme').catch(() => '') === 'light'
+    const box = new BrowserWindow({
+      parent, modal: true, show: false, frame: false, width: 460, height: 340, useContentSize: true,
+      resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      backgroundColor: light ? '#ecece8' : '#232327',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    })
+    return new Promise<boolean>(resolve => {
+      let accepted = false
+      box.on('closed', () => resolve(accepted))
+      box.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      box.webContents.on('will-navigate', (event, url) => { event.preventDefault(); accepted = url === CONFIRM_URL; box.close() })
+      box.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') box.close() })
+      box.once('ready-to-show', () => box.show())
+      void box.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(modeConfirmHtml(mode, light))).catch(() => box.destroy())
+    })
+  }
+
+  // Auto is asked once and remembered; Skip permissions is asked every time it is turned on.
+  async function confirmCommandMode(event: Electron.IpcMainInvokeEvent, mode: CommandMode) {
+    if (mode === 'auto' && allowed()?.auto) return
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before choosing this permission mode.')
-    const answer = await dialog.showMessageBox(win, {
-      type: 'warning',
-      title: mode === 'auto' ? 'Turn on Auto' : 'Turn off permission checks',
-      message: mode === 'auto' ? 'Let this bot run commands on its own?' : 'Let this bot do anything without asking?',
-      detail: 'Commands run as you and are not limited to the project: the bot can change or delete any of your files, and this cannot be undone. Text it reads, including terminal output sent with your messages, can steer what it runs.' +
-        (mode === 'auto' ? ' The agent applies its own safety checks, which can miss things.' : ' No check of any kind is applied.'),
-      buttons: ['Cancel', mode === 'auto' ? 'Turn on Auto' : 'Skip permissions'],
-      defaultId: 0, cancelId: 0,
-    })
-    if (answer.response !== 1 || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
+    if (!await askCommandMode(win, mode) || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
+    const current = allowed()
+    if (mode === 'auto' && current) writePermissions(permissionsFile(), { ...current, auto: true })
   }
 
   ipcMain.handle(IPC_CHANNELS.BOTS_CREATE, async (event, params) => {
@@ -2709,6 +2726,26 @@ function registerIpcHandlers(): void {
   })
 }
 
+/** An http(s) link the chat may open; null for anything else. */
+function webLink(raw: string) {
+  try { return parseBrowserUrl(raw).href } catch { return null }
+}
+
+// A link opens in the in-app Browser; the system browser only when chosen from the right-click menu.
+async function openInAppBrowser(url: string) {
+  const browser = workspaceBrowser
+  if (!browser || !mainWindow) return
+  const { tabs, active } = await browser.command({ kind: 'state' })
+  // The same page again, else an empty tab, else a new one, else (all four used) the current one.
+  let tabId = (tabs.find(tab => tab.url === url) ?? tabs.find(tab => !tab.url))?.id
+  if (!tabId && tabs.length < 4) tabId = (await browser.command({ kind: 'new' })).active ?? undefined
+  tabId ??= active ?? undefined
+  if (!tabId) return
+  mainWindow.webContents.send('ghost:workspace:show-browser')
+  await browser.command({ kind: 'select', tabId })
+  if (tabs.find(tab => tab.id === tabId)?.url !== url) await browser.command({ kind: 'navigate', tabId, url })
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1440,
@@ -2741,7 +2778,22 @@ function createMainWindow(): BrowserWindow {
     event.preventDefault()
     win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
   })
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // No window is ever opened; a clicked web link goes to the in-app Browser.
+  win.webContents.setWindowOpenHandler(details => {
+    const url = webLink(details.url)
+    if (url) void openInAppBrowser(url).catch(() => {})
+    return { action: 'deny' }
+  })
+  win.webContents.on('context-menu', (_event, params) => {
+    const url = webLink(params.linkURL)
+    if (!url) return
+    Menu.buildFromTemplate([
+      { label: 'Open in app browser', click: () => void openInAppBrowser(url).catch(() => {}) },
+      { label: 'Open in system browser', click: () => void shell.openExternal(url).catch(() => {}) },
+      { type: 'separator' },
+      { label: 'Copy link address', click: () => clipboard.writeText(url) },
+    ]).popup({ window: win })
+  })
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isAllowedNavigationUrl(targetUrl, devOrigin, distIndexUrl)) {
       event.preventDefault()

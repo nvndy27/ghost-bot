@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 export const Permissions = z.strictObject({
   terminal: z.boolean(), agent: z.boolean(), save: z.boolean(), commit: z.boolean(),
+  // Absent in files written before 0.2.44.
+  auto: z.boolean().default(false),
 })
 export type Permissions = z.infer<typeof Permissions>
 
@@ -11,6 +13,7 @@ export const PERMISSION_LABELS: Record<keyof Permissions, string> = {
   agent: 'Open Claude Code, Codex or Antigravity in a terminal here',
   save: 'Save files from the editor',
   commit: 'Git stage and commit',
+  auto: 'Turn a bot to Auto: it then runs commands on its own',
 }
 
 /** null means the person has not answered yet; anything unreadable counts as unanswered. */

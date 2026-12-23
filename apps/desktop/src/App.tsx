@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
@@ -847,6 +847,14 @@ export function App({
       setBannerError(err instanceof Error ? err.message : 'Failed to save appearance preference')
     })
   }
+
+  // A clicked link was opened in the in-app Browser: open the right panel on that tab.
+  const [showBrowser, setShowBrowser] = useState(false)
+  const browserShown = useCallback(() => setShowBrowser(false), [])
+  useEffect(() => window.ghostBot?.onShowWorkspaceBrowser?.(() => setShowBrowser(true)), [])
+  useEffect(() => {
+    if (showBrowser && prefs.rightCollapsed) updateAppearance({ rightCollapsed: false })
+  }, [showBrowser])
 
   const startResize =
     (side: 'left' | 'right') => (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -2716,6 +2724,8 @@ export function App({
                   modelLabel={activeBot && providerModelLabel(
                     resolveProviderEntry(activeBot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog), activeBot.modelId)}
                   activeTasks={latestTools}
+                  showBrowser={showBrowser}
+                  onBrowserShown={browserShown}
                   delegatedTasks={privateTasks}
                   messages={activeMessages}
                   isMockMode={isMockMode}
