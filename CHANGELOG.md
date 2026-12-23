@@ -3,6 +3,7 @@
 ## 0.2.49
 
 - Chats can be deleted for good, and archived chats can be seen: the arrow after the bot's name has the tabs Chats and Archived, with search, Restore, Delete and Delete all archived. A chat that is running, or that belongs to a group or a routine, is not deleted. Files in the project and the history kept by Claude, Codex and Antigravity are not touched.
+- Chat: messages can be sent in Bypass (Skip permissions for Antigravity). The Send button stayed off in that mode.
 - MCP servers can be connected on Windows. The program must be an `.exe`; shells and package runners are still refused.
 - A browser session that cannot start no longer leaves its bot marked as running, or a chat that cannot be deleted.
 - A chat or group whose reply has files opens at its end, and stays there while the files load.

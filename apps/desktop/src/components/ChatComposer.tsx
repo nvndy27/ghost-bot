@@ -227,8 +227,7 @@ export function ChatComposer({
     providerCatalog,
   )
   const allowedPermissions = providerEntry.allowedPermissions
-  const permissionVerified =
-    bot.permission !== 'full-access' && allowedPermissions.includes(bot.permission)
+  const permissionVerified = allowedPermissions.includes(bot.permission)
   const providerReady = providerEntry.ready && permissionVerified
   const hasDraftText = draft.trim().length > 0
   const fileProblem = readError || (files.length && isMockMode ? 'Offline preview cannot send files.'
