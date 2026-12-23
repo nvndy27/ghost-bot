@@ -76,7 +76,8 @@ function ToolRow({ step }: { step: ToolStep }) {
         : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
           : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
     </span>
-    <span title={step.label}>{step.label}{step.status === 'failed' && <span className="gb-tool-failed"> · failed</span>}</span>
+    <span className="gb-tool-label" title={step.label}>{step.label}</span>
+    {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
   </div>
 }
 
@@ -294,6 +295,7 @@ export function MessageList({
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
+                  {onSaveNote && !msg.streaming && msg.text.trim() && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
@@ -305,7 +307,6 @@ export function MessageList({
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
                 </p>}
-                {onSaveNote && !msg.streaming && msg.text.trim() && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 {msg.approval && (
                   <ApprovalCard
                     approval={msg.approval}

@@ -558,6 +558,8 @@ hr.gb-divider {
 }
 
 .gb-messages-inner {
+  min-width: 0;
+  overflow-wrap: anywhere;
   width: 100%;
   max-width: 760px;
   margin: 0 auto;
@@ -586,6 +588,7 @@ hr.gb-divider {
 }
 
 .gb-assistant-turn {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -613,7 +616,9 @@ hr.gb-divider {
 .gb-messages-inner > .gb-attachments { align-self: flex-end; justify-content: flex-end; }
 .gb-message-references { margin: 0; padding-left: 32px; font-size: 12px; color: var(--gb-muted); overflow-wrap: anywhere; }
 .gb-message-note { display: flex; gap: 8px; align-items: center; padding-left: 32px; font-size: 12px; }
-.gb-user-bubble + .gb-message-note { align-self: flex-end; padding-left: 0; }
+/* Sits in the space between messages, so a hidden button leaves no hole. */
+.gb-user-bubble + .gb-message-note { align-self: flex-end; padding-left: 0; margin: -16px 0; }
+.gb-assistant-author .gb-message-note { padding-left: 0; font-weight: 400; }
 .gb-message-note button { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--gb-muted); cursor: pointer; }
 .gb-message-note button:hover:not(:disabled) { text-decoration: underline; }
 /* Out of sight until the message is pointed at or reached by keyboard. */
@@ -696,6 +701,8 @@ hr.gb-divider {
   overflow-x: auto;
 }
 
+/* Words stay whole in cells: a wide table scrolls instead of squeezing a column to one letter. */
+.gb-md-table { overflow-wrap: normal; }
 .gb-md-table table { border-collapse: collapse; font-size: 0.94em; }
 .gb-md-table th,
 .gb-md-table td { padding: 5px 10px; border: 1px solid var(--gb-border); text-align: left; vertical-align: top; }
@@ -783,6 +790,8 @@ hr.gb-divider {
   gap: 6px;
   margin-bottom: 6px;
 }
+
+.gb-approval-title .gb-badge { flex: none; }
 
 .gb-approval-actions {
   display: flex;
@@ -3666,10 +3675,14 @@ select.gb-select:not([multiple]) {
 .gb-md-run button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font: inherit; color: var(--gb-muted); background: transparent; border: 1px solid var(--gb-border); border-radius: 6px; cursor: pointer; }
 .gb-md-run button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
 
-.gb-terminal-result { align-self: flex-end; max-width: 100%; font-size: 12px; color: var(--gb-muted); }
+.gb-terminal-result { align-self: flex-end; max-width: 100%; font-size: 12px; color: var(--gb-muted); overflow-wrap: anywhere; }
+/* A wide line never widens the conversation: it wraps, or scrolls inside its own block. */
+:where(.gb-messages-inner > *, .gb-assistant-turn > *, .gb-assistant-prose > *) { min-width: 0; max-width: 100%; }
+.gb-tool-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-tool-card { border: 0; padding: 0 0 0 32px; }
 .gb-terminal-result summary { cursor: pointer; }
 .gb-terminal-result pre { max-height: 220px; max-width: 100%; overflow: auto; white-space: pre-wrap; }
-.gb-tool-failed { color: var(--gb-danger); }
+.gb-tool-failed { flex: none; color: var(--gb-danger); }
 
 .gb-composer-terminal { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--gb-border); border-radius: 8px; background: none; color: var(--gb-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .gb-composer-terminal[aria-pressed="true"] { color: var(--gb-success); border-color: var(--gb-success); }
