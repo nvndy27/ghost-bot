@@ -17,6 +17,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, n
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { pickUpdate, RELEASES_API, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -652,6 +653,11 @@ function registerIpcHandlers(): void {
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
       buttons: ['Cancel', 'Create worktree'], defaultId: 1, cancelId: 0, noLink: true,
     }),
+    confirmWorktreeRemoval: (window, folder) => dialog.showMessageBox(window, {
+      type: 'warning', title: 'Remove worktree?', message: 'Delete this worktree folder?',
+      detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
+      buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
     removal: {
       confirm: (window, path) => dialog.showMessageBox(window, {
         type: 'warning',
@@ -797,6 +803,24 @@ function registerIpcHandlers(): void {
       agentClis: systemTerminalAvailable() || nativeTerminalMode === 'daily' ? installedAgentClis() : [],
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
+  })
+
+  let availableUpdate: AvailableUpdate | null = null
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    if (!app.isPackaged) return null
+    try {
+      const response = await net.fetch(RELEASES_API, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) })
+      if (response.ok) availableUpdate = pickUpdate(await response.json(), app.getVersion(), process.platform)
+    } catch { /* Offline or rate limited: keep the last answer. */ }
+    return availableUpdate && { version: availableUpdate.version }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    if (availableUpdate) await shell.openExternal(availableUpdate.url)
   })
 
   ipcMain.handle(IPC_CHANNELS.DAEMON_HEALTH, async (event, params) => {
@@ -2778,6 +2802,14 @@ function createMainWindow(): BrowserWindow {
     event.preventDefault()
     win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
   })
+  win.webContents.on('will-prevent-unload', event => {
+    const answer = dialog.showMessageBoxSync(win, {
+      type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
+      message: 'Close Ghost Bot?', detail: 'Terminals are still open or files are not saved. Closing stops the terminals and loses the unsaved changes.',
+    })
+    if (answer === 0) event.preventDefault()
+    else quitting = false
+  })
   // No window is ever opened; a clicked web link goes to the in-app Browser.
   win.webContents.setWindowOpenHandler(details => {
     const url = webLink(details.url)
@@ -2842,6 +2874,10 @@ else app.on('second-instance', () => {
 })
 
 app.whenReady().then(async () => {
+  // Electron's default menu closes the window on Ctrl+W and reloads it on Ctrl+R, losing what was typed.
+  if (app.isPackaged) Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []), { role: 'editMenu' },
+  ]))
   if (!ownsDesktopProfile) return
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({

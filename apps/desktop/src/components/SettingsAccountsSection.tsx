@@ -163,6 +163,13 @@ export function SettingsAccountsSection({
                   expanded={expandedId === 'chatgpt'}
                   onToggle={() => toggleExpanded('chatgpt')}
                 >
+              {runtimeSnapshot.runtimeMode !== 'mock' && runtimeSnapshot.status !== 'available' && runtimeSnapshot.status !== 'auth-required' && (
+                <div className="gb-muted gb-provider-note">
+                  <p>Codex is not ready. {runtimeSnapshot.detail}</p>
+                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again.</p>
+                  <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
+                </div>
+              )}
               {runtimeSnapshot.status === 'auth-required' && (
                 <code className="gb-code-hint">
                   CODEX_HOME=~/.config/ghost-bot/codex-profile codex login --device-auth

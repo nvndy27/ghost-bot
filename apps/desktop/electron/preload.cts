@@ -16,6 +16,8 @@ const bridge: GhostBotBridge = {
     return () => ipcRenderer.removeListener(channel, receive)
   },
   getAppInfo: () => ipcRenderer.invoke('ghost:app:info', {}),
+  getAvailableUpdate: () => ipcRenderer.invoke('ghost:update:check', {}),
+  openAvailableUpdate: () => ipcRenderer.invoke('ghost:update:open', {}),
   getDaemonHealth: () => ipcRenderer.invoke('ghost:daemon:health', {}),
   listProviders: () => ipcRenderer.invoke('ghost:providers:list', {}),
   listBots: () => ipcRenderer.invoke('ghost:bots:list', {}),
@@ -32,6 +34,7 @@ const bridge: GhostBotBridge = {
   projectIcon: (projectId) => ipcRenderer.invoke('ghost:project-registry:icon', { projectId }),
   listBranches: (projectId) => ipcRenderer.invoke('ghost:project-registry:branches', { projectId }),
   addWorktree: (input) => ipcRenderer.invoke('ghost:project-registry:add-worktree', input),
+  removeWorktree: (projectId) => ipcRenderer.invoke('ghost:project-registry:remove-worktree', { projectId }),
   createProject: (name) => ipcRenderer.invoke('ghost:project-registry:create', { name }),
   repairProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:repair', { projectId }),
   openProjectSystemTerminal: (projectId, agent) => ipcRenderer.invoke('ghost:project-registry:open-system-terminal', { projectId, ...(agent ? { agent } : {}) }),

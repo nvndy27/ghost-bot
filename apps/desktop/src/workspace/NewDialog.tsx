@@ -12,6 +12,15 @@ interface Props {
   created: (projectId: string) => void
 }
 
+function createError(kind: NewKind, message: string): string {
+  if (kind !== 'worktree') return /exist/i.test(message) ? 'A folder with that name is already there. Choose another name.'
+    : 'Could not create the project. Use letters, numbers, spaces, dots, dashes or underscores.'
+  if (/already (checked out|used by worktree)/i.test(message)) return 'That branch is already open in another folder.'
+  if (/not a valid (branch|ref) ?name|check-ref-format/i.test(message)) return 'That is not a valid branch name. Spaces and characters such as ~ ^ : ? * are not allowed.'
+  if (/already exists/i.test(message)) return 'The folder for this branch already exists beside the project.'
+  return 'Could not create the worktree. Check that the branch and its folder are not already in use.'
+}
+
 /** One place to add things: a worktree of a project, an existing folder, or a new project. */
 export function NewDialog({ projects, initial, close, openFolder, created }: Props) {
   const bridge = window.ghostBot!
@@ -40,10 +49,8 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
         ? await bridge.addWorktree?.({ projectId, branch: name.trim(), ...(from ? { from } : {}) })
         : await bridge.createProject?.(name.trim())
       if (result) { created(result.projectId); close() }
-    } catch {
-      setError(kind === 'worktree'
-        ? 'Could not create the worktree. Check the branch name, and that the folder and branch are not already in use.'
-        : 'Could not create the project. Use a simple name that is not already a folder there.')
+    } catch (failure) {
+      setError(createError(kind, failure instanceof Error ? failure.message : ''))
     } finally { setPending(false) }
   }
   const tabs: [NewKind, string][] = [['worktree', 'Worktree'], ['open', 'Open folder'], ['project', 'New project']]

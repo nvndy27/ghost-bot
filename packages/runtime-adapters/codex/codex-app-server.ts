@@ -254,7 +254,9 @@ export class CodexAppServerAdapter implements AgentRuntime {
 
       const client = new JsonRpcStdioClient({
         command: this.options.command ?? codexCommand(),
-        args: this.options.args ?? ['app-server', '--listen', 'stdio://'],
+        // Without a Windows sandbox Codex asks before writing even inside the workspace.
+        args: this.options.args ?? [...(process.platform === 'win32' ? ['-c', 'windows.sandbox="unelevated"'] : []),
+          'app-server', '--listen', 'stdio://'],
         cwd: this.profileDir,
         env,
         defaultTimeoutMs: 30_000,

@@ -76,7 +76,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     if (waiting) { set(key, { phase: waiting, detail: `${pane.label}\n${last}` }); changed = Date.now(); continue }
     set(key, { phase: 'working', detail: `${pane.label}\n${last}` })
     if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || Date.now() - changed < timing.quiet) continue
-    set(key, { phase: 'done', detail: pane.label })
+    set(key, { phase: 'done', detail: `${pane.label}\n${last}` })
     return report(pane.label, output)
   }
   set(key, { phase: 'error', detail: `${pane.label} is still working after 20 minutes.` })

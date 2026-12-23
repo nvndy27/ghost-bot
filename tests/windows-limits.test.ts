@@ -9,8 +9,8 @@ import { unsafeWindowsSegment } from '../apps/daemon/src/workspace/containment.t
 // What stays closed on Windows, and the Windows-only rules that any system can check.
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('Codex chat stays closed on Windows until its Windows sandbox is checked live', async () => {
-  assert.match(await read('apps/daemon/src/runtime/policy-broker.ts'), /!codexVersion \|\| process\.platform === 'win32'\) return null/)
+test('on Windows only a check made on that computer opens Codex chat, never the built-in Linux list', async () => {
+  assert.match(await read('apps/daemon/src/runtime/policy-broker.ts'), /!\(process\.platform !== 'win32' && VERIFIED_CODEX_VERSIONS\.has\(normalized\)\) && !isLocallyVerified\(normalized\)/)
 })
 
 test('the signed-out Codex preflight never turns on a turn method or API-key status', async () => {

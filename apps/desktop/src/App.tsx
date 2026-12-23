@@ -5,6 +5,8 @@ import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { keepStreamed } from './state/chatStream.ts'
+import { friendlyError, slashCommand } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
@@ -81,6 +83,7 @@ import {
 import type {
   ChatMessage,
   PendingApproval,
+  ToolStep,
   UiPreferences,
   WorkspaceBot,
 } from './types/workspace.ts'
@@ -130,6 +133,10 @@ const TERMINAL_RUN_STATUSES = new Set([
   'interrupted',
 ])
 
+const COMPACT_PROMPT = 'Summarize this conversation so it can continue in a new one: the goal, what was decided, ' +
+  'what was done (with file names and commands), and what is still open. At most 500 words, in the language of ' +
+  'this conversation. Do not use tools. Reply with the summary only.'
+
 function formatMessageTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'Just now'
@@ -144,6 +151,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       role: 'user',
       text: msg.text,
       timestamp,
+      createdAt: msg.createdAt,
     }
   }
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
@@ -159,12 +167,15 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     text: displayText,
     streaming: msg.status === 'streaming',
     timestamp,
+    createdAt: msg.createdAt,
+    tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
     approval: pendingApproval
       ? {
           id: pendingApproval.approvalId,
           title: pendingApproval.title,
           description: pendingApproval.command,
-          diffTitle: 'Simulated action preview',
+          diffTitle: pendingApproval.isMock === false ? 'Live action preview' : 'Simulated action preview',
+          isMock: pendingApproval.isMock !== false,
           diffText: pendingApproval.command,
           decision: 'pending',
         }
@@ -204,6 +215,7 @@ export function App({
     }
   })
   const settingsWrites = useRef(Promise.resolve())
+  const freshStartRef = useRef<string | null>(null)
   const [bots, setBots] = useState<WorkspaceBot[]>(() => (hasBridge ? [] : INITIAL_MOCK_BOTS))
   const [activeBotId, setActiveBotId] = useState<string | null>(() =>
     hasBridge ? null : 'chief',
@@ -227,7 +239,12 @@ export function App({
   const [inspectionBySession, setInspectionBySession] = useState<
     Record<string, SessionInspectionResponse | null>
   >({})
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(localStorage.getItem('ghost-chat-drafts') ?? '{}') as Record<string, string> } catch { return {} }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('ghost-chat-drafts', JSON.stringify(Object.fromEntries(Object.entries(drafts).filter(([, text]) => text)))) } catch { /* storage full: the draft stays in memory */ }
+  }, [drafts])
   const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
   const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
@@ -251,7 +268,8 @@ export function App({
     hasBridge ? [] : INITIAL_MOCK_PROJECTS,
   )
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
-  const [bannerError, setBannerError] = useState<string | null>(null)
+  const [bannerError, setRawBannerError] = useState<string | null>(null)
+  const setBannerError = useCallback((message: string | null) => setRawBannerError(message && friendlyError(message)), [])
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
@@ -311,6 +329,7 @@ export function App({
   const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
+  useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
   const draft = drafts[draftKey] ?? ''
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
@@ -329,8 +348,9 @@ export function App({
   const providerCatalogRef = useRef<LiveProviderCatalog>(providerCatalog)
   const fastModeByBotRef = useRef<Record<string, boolean>>(fastModeByBot)
   const isMockModeRef = useRef<boolean>(isMockMode)
+  const compactingRef = useRef(false)
   const dispatchBridgePromptRef = useRef<
-    ((botId: string, preferredSessionId: string | null, text: string) => Promise<void>) | null
+    ((botId: string, preferredSessionId: string | null, text: string) => Promise<unknown>) | null
   >(null)
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
@@ -410,6 +430,7 @@ export function App({
           loadedSettings.general.launchBehavior === 'restore'
             ? (botsRes.activeBotId ?? botsRes.bots[0]?.id ?? null)
             : (botsRes.bots[0]?.id ?? null)
+        freshStartRef.current = loadedSettings.general.launchBehavior === 'new-session' ? initialBotId : null
         setActiveBotId(initialBotId)
         if (initialBotId) {
           setNavHistory((prev) =>
@@ -514,7 +535,7 @@ export function App({
     const currentRun = runOverride ?? activeRunBySession[sessionId] ?? null
     setMessagesBySession((prev) => ({
       ...prev,
-      [sessionId]: res.messages.map((m) => persistedToChatMessage(m, currentRun)),
+      [sessionId]: keepStreamed(prev[sessionId], res.messages.map((m) => persistedToChatMessage(m, currentRun))),
     }))
   }
 
@@ -546,6 +567,7 @@ export function App({
       if (!runSeqCursorRef.current.has(activeKey)) return
       try {
         const collectedEvents: Awaited<ReturnType<typeof bridge.getRunEvents>>['events'] = []
+        const fromStart = !runSeqCursorRef.current.has(run.id)
         let afterSeq = runSeqCursorRef.current.get(run.id) ?? 0
         let hasMore = true
         let pages = 0
@@ -579,7 +601,7 @@ export function App({
             const target = list[targetIdx]
             if (!target || target.role !== 'assistant') return prev
 
-            let nextText = target.text
+            let nextText = fromStart && collectedEvents.some((evt) => evt.type === 'message.delta') ? '' : target.text
             let nextTools = target.tools ? [...target.tools] : []
             let nextApproval = target.approval
 
@@ -595,7 +617,7 @@ export function App({
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: 'done' as const } : t,
+                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -693,8 +715,23 @@ export function App({
           if (latestRun.runtimeId === 'codex') {
             void handleRefreshRuntime().catch(() => undefined)
           }
-          if (latestRun.status === 'completed') {
-            const candidateKeys = [`session:${sessionId}`, `pending:${botId}`]
+          const candidateKeys = [`session:${sessionId}`, `pending:${botId}`]
+          if (latestRun.status !== 'completed') {
+            const waiting: string[] = []
+            for (const qKey of candidateKeys) {
+              for (;;) {
+                const { nextItem, nextQueues } = dequeueNextPromptItem(queuedPromptsByKeyRef.current, qKey)
+                if (!nextItem) break
+                waiting.push(nextItem.text)
+                queuedPromptsByKeyRef.current = nextQueues
+              }
+            }
+            if (waiting.length) {
+              setQueuedPromptsByKey(queuedPromptsByKeyRef.current)
+              const key = draftKeyFor(botId, sessionId)
+              setDrafts((previous) => ({ ...previous, [key]: [previous[key], ...waiting].filter(Boolean).join('\n\n') }))
+            }
+          } else {
             for (const qKey of candidateKeys) {
               if (dispatchingQueueKeysRef.current.has(qKey)) continue
               const { nextItem, nextQueues } = dequeueNextPromptItem(
@@ -721,6 +758,9 @@ export function App({
         }
       } catch (err) {
         stopPollingRun(run.id)
+        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: { ...run, status: 'failed' } }))
+        setMessagesBySession((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? []).map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m)) }))
+        setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, statusLabel: 'Error', avatarStatus: 'idle' } : b)))
         setBannerError(err instanceof Error ? err.message : 'Failed to poll run events')
       }
     }
@@ -751,7 +791,17 @@ export function App({
           }
         }
 
-        const chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
+        let chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
+        if (freshStartRef.current === activeBotId) {
+          freshStartRef.current = null
+          let unused = listRes.sessions.find((s) => s.title === 'New conversation' && !s.activeRunId)
+          if (!unused) {
+            unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation' })
+            if (cancelled) return
+            listRes = { ...listRes, sessions: [unused, ...listRes.sessions] }
+          }
+          chosenSessionId = unused.id
+        }
         setSessionsByBot((prev) => ({ ...prev, [activeBotId]: listRes.sessions }))
         setActiveSessionByBot((prev) => ({ ...prev, [activeBotId]: chosenSessionId }))
 
@@ -771,7 +821,7 @@ export function App({
           if (cancelled) return
           setMessagesBySession((prev) => ({
             ...prev,
-            [chosenSessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, activeRun)),
+            [chosenSessionId]: keepStreamed(prev[chosenSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
           }))
           setInspectionBySession((prev) => ({ ...prev, [chosenSessionId]: insp }))
 
@@ -1148,7 +1198,7 @@ export function App({
       const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
       setMessagesBySession((prev) => ({
         ...prev,
-        [sessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, null)),
+        [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
       }))
     } catch { /* the bot or conversation was removed: the ordinary chat view stays */ }
   }
@@ -1598,12 +1648,12 @@ export function App({
     if (!activeBot) return
     const msgs = activeMessages
     if (msgs.length === 0) return
-    const summarySnippet = msgs
-      .slice(-6)
-      .map((m) => `${m.role === 'user' ? 'User' : activeBot.name}: ${m.text.slice(0, 140)}`)
-      .join('\n')
     const bridge = window.ghostBot
     if (!bridge) {
+      const summarySnippet = msgs
+        .slice(-6)
+        .map((m) => `${m.role === 'user' ? 'User' : activeBot.name}: ${m.text.slice(0, 140)}`)
+        .join('\n')
       setMessagesByBot((prev) => ({
         ...prev,
         [activeBot.id]: [
@@ -1617,20 +1667,57 @@ export function App({
       }))
       return
     }
+    // The model writes the summary as an ordinary reply here; the old conversation stays if anything fails.
+    const botId = activeBot.id
+    const sessionId = activeSessionId
+    if (!sessionId || activeSessionIsStreaming || compactingRef.current) return
+    compactingRef.current = true
     try {
+      // Claude compacts its own saved session, and the conversation stays where it is.
+      const session = (sessionsByBotRef.current[botId] ?? []).find((s) => s.id === sessionId)
+      if (session?.runtimeId === 'claude-plan' && activeBot.runtimeId === 'claude-plan') {
+        await dispatchBridgePrompt(botId, sessionId, '/compact', false)
+        return
+      }
+      const started = await dispatchBridgePrompt(botId, sessionId, COMPACT_PROMPT, false)
+      if (!started) return
+      if (started.run.sessionId !== sessionId) {
+        setBannerError('This conversation belongs to another provider, so its model cannot summarize it.')
+        return
+      }
+      let run = started.run
+      while (!TERMINAL_RUN_STATUSES.has(run.status)) {
+        await new Promise((done) => window.setTimeout(done, 500))
+        run = await bridge.getRun(run.id)
+      }
+      let summary = ''
+      let afterSeq = 0
+      for (let more = run.status === 'completed'; more;) {
+        const page = await bridge.getRunEvents({ runId: run.id, afterSeq, limit: 200 })
+        for (const event of page.events) {
+          if (event.type === 'message.delta' && typeof event.payload.delta === 'string') summary += event.payload.delta
+        }
+        afterSeq = page.lastSeq
+        more = page.hasMore && page.events.length > 0
+      }
+      if (!summary.trim()) {
+        setBannerError('No summary was written, so the conversation was not compacted.')
+        return
+      }
       const created = await bridge.createSession({
-        agentId: activeBot.id,
+        agentId: botId,
         title: `Compacted · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       })
-      setSessionsByBot((prev) => ({
-        ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? [])],
-      }))
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
+      setSessionsByBot((prev) => ({ ...prev, [botId]: [created, ...(prev[botId] ?? [])] }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
-      setDraft(`Continuing from compacted context (${msgs.length} prior turns):\n${summarySnippet}`)
+      const text = `Summary of the previous conversation:\n${summary.trim()}\n\n`.slice(0, 32_000)
+      setDrafts((previous) => ({ ...previous, [draftKeyFor(botId, created.id)]: text }))
+      // Someone who has since opened another conversation is not pulled away from it.
+      if (activeSessionIdRef.current === sessionId) setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to compact session')
+    } finally {
+      compactingRef.current = false
     }
   }
 
@@ -1655,7 +1742,7 @@ export function App({
       }
       setMessagesBySession((prev) => ({
         ...prev,
-        [sessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, activeRun)),
+        [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
       }))
       if (activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status)) {
         startPollingRun(activeBot.id, sessionId, activeRun)
@@ -1706,7 +1793,7 @@ export function App({
         const msgRes = await bridge.listMessages({ sessionId: nextSessionId, limit: 200 })
         setMessagesBySession((prev) => ({
           ...prev,
-          [nextSessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, null)),
+          [nextSessionId]: keepStreamed(prev[nextSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
         }))
       }
     } catch (err) {
@@ -1798,6 +1885,21 @@ export function App({
     })
   }
 
+  const refreshRef = useRef(handleRefreshRuntime)
+  refreshRef.current = handleRefreshRuntime
+  useEffect(() => {
+    if (!window.ghostBot) return
+    let last = Date.now()
+    const onFocus = () => {
+      // Checking starts the provider programs, so not on every click back.
+      if (Date.now() - last < 30_000) return
+      last = Date.now()
+      void refreshRef.current().catch(() => undefined)
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
   const handleStopStream = () => {
     const bridge = window.ghostBot
     if (bridge && activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status)) {
@@ -1833,6 +1935,8 @@ export function App({
     botId: string,
     preferredSessionId: string | null,
     text: string,
+    /** False for a prompt the person did not type: a failure then puts nothing in the box. */
+    restore = true,
   ) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1923,8 +2027,13 @@ export function App({
       )
       await refreshSessionMessages(targetSessionId, started.run)
       startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
+      return started
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to start run')
+      // Give back what was typed, unless something new is already in the box.
+      const key = draftKeyFor(botId, preferredSessionId)
+      const typed = text.split(TERMINAL_MARK)[0]!
+      if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2040,8 +2149,18 @@ export function App({
     const bridge = window.ghostBot
     const text = (overrideText ?? draft).trim()
     if (!text) return
+    if (bridge && text.length > 32_000) {
+      setBannerError(`The message is too long (${text.length.toLocaleString()} of 32,000 characters). Shorten it or save it as a file in the project.`)
+      return
+    }
 
     if (bridge) {
+      const command = overrideText ? undefined : slashCommand(text)
+      if (command) {
+        setBannerError(activeSessionIsStreaming ? `/${command} was not sent. Commands run after the reply is finished.`
+          : `/${command} was not sent. Type / and choose a command from the list.`)
+        return
+      }
       if (activeSessionIsStreaming) {
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
         if (qKey) {
@@ -2248,6 +2367,92 @@ export function App({
     }
   }
 
+  const recovery = hasBridge &&
+          activeSessionInspection &&
+          (activeSessionInspection.quarantined ||
+            activeSessionInspection.lastRun?.status === 'interrupted' ||
+            activeSessionInspection.lastRun?.status === 'failed') && (
+            <div
+              role="region"
+              aria-label="Execution recovery"
+              style={{
+                margin: 0,
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--gb-border)',
+                background: 'var(--gb-surface-elevated)',
+                fontSize: '12.5px',
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>
+                {activeSessionInspection.quarantined
+                  ? 'Previous cancellation stop is unconfirmed. Reconnect runtime or start a New chat.'
+                  : activeSessionInspection.lastRun?.status === 'interrupted'
+                    ? 'Previous run was interrupted. Any tool actions may have partially completed.'
+                    : `Previous run failed${activeSessionInspection.lastRun?.error?.message ? `: ${friendlyError(activeSessionInspection.lastRun.error.message)}` : '.'}`}
+              </span>
+              <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
+                {activeSessionInspection.quarantined && (
+                  <button
+                    type="button"
+                    className="gb-btn-outline"
+                    onClick={() => void handleReconnectRuntime()}
+                  >
+                    Reconnect runtime
+                  </button>
+                )}
+                {!activeSessionInspection.quarantined &&
+                  activeSessionInspection.resumable &&
+                  activeSessionInspection.lastRun &&
+                  (activeSessionInspection.hasToolActivity ? (
+                    pendingRetryRunId === activeSessionInspection.lastRun.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="gb-btn-outline"
+                          onClick={() =>
+                            void handleRetryRun(activeSessionInspection.lastRun!.id, true)
+                          }
+                        >
+                          Confirm retry (may repeat tools)
+                        </button>
+                        <button
+                          type="button"
+                          className="gb-btn-outline"
+                          onClick={() => setPendingRetryRunId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="gb-btn-outline"
+                        onClick={() => setPendingRetryRunId(activeSessionInspection.lastRun!.id)}
+                      >
+                        Retry prompt
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      className="gb-btn-outline"
+                      onClick={() => void handleRetryRun(activeSessionInspection.lastRun!.id)}
+                    >
+                      Retry prompt
+                    </button>
+                  ))}
+                <button type="button" className="gb-btn-outline" onClick={() => void handleNewChat()}>
+                  New chat
+                </button>
+              </div>
+            </div>
+          )
+
   return (
     <div className="gb-shell">
       {!prefs.leftCollapsed && (
@@ -2284,6 +2489,7 @@ export function App({
                 setBannerError(err instanceof Error ? err.message : 'Failed to duplicate bot'),
               )
             }
+            countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
             onDeleteBot={(botId) =>
               void handleDeleteBot(botId).catch((err) =>
                 setBannerError(err instanceof Error ? err.message : 'Failed to delete bot'),
@@ -2506,92 +2712,6 @@ export function App({
           </div>
         )}
 
-        {hasBridge &&
-          activeSessionInspection &&
-          (activeSessionInspection.quarantined ||
-            activeSessionInspection.lastRun?.status === 'interrupted' ||
-            activeSessionInspection.lastRun?.status === 'failed') && (
-            <div
-              role="region"
-              aria-label="Execution recovery"
-              style={{
-                margin: '10px 24px 0',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--gb-border)',
-                background: 'var(--gb-surface-elevated)',
-                fontSize: '12.5px',
-                display: 'flex',
-                gap: '8px',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span>
-                {activeSessionInspection.quarantined
-                  ? 'Previous cancellation stop is unconfirmed. Reconnect runtime or start a New chat.'
-                  : activeSessionInspection.lastRun?.status === 'interrupted'
-                    ? 'Previous run was interrupted. Any tool actions may have partially completed.'
-                    : `Previous run failed${activeSessionInspection.lastRun?.error?.message ? `: ${activeSessionInspection.lastRun.error.message}` : '.'}`}
-              </span>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
-                {activeSessionInspection.quarantined && (
-                  <button
-                    type="button"
-                    className="gb-btn-outline"
-                    onClick={() => void handleReconnectRuntime()}
-                  >
-                    Reconnect runtime
-                  </button>
-                )}
-                {!activeSessionInspection.quarantined &&
-                  activeSessionInspection.resumable &&
-                  activeSessionInspection.lastRun &&
-                  (activeSessionInspection.hasToolActivity ? (
-                    pendingRetryRunId === activeSessionInspection.lastRun.id ? (
-                      <>
-                        <button
-                          type="button"
-                          className="gb-btn-outline"
-                          onClick={() =>
-                            void handleRetryRun(activeSessionInspection.lastRun!.id, true)
-                          }
-                        >
-                          Confirm retry (may repeat tools)
-                        </button>
-                        <button
-                          type="button"
-                          className="gb-btn-outline"
-                          onClick={() => setPendingRetryRunId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        onClick={() => setPendingRetryRunId(activeSessionInspection.lastRun!.id)}
-                      >
-                        Retry prompt
-                      </button>
-                    )
-                  ) : (
-                    <button
-                      type="button"
-                      className="gb-btn-outline"
-                      onClick={() => void handleRetryRun(activeSessionInspection.lastRun!.id)}
-                    >
-                      Retry prompt
-                    </button>
-                  ))}
-                <button type="button" className="gb-btn-outline" onClick={() => void handleNewChat()}>
-                  New chat
-                </button>
-              </div>
-            </div>
-          )}
-
         {!botsLoaded ? (
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
         ) : activeBot ? (
@@ -2603,11 +2723,12 @@ export function App({
               report: (label, output) => {
                 armAuto(activeSessionId, false)
                 void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId,
-                  `${label} finished. Check the result and tell me.${TERMINAL_MARK}${label}]\n--- ${label} ---\n\`\`\`\n${output.slice(-6000).replace(/```/g, "'''")}\n\`\`\``)
+                  `Automatic message from Ghost Bot: ${label} finished. Check the result and tell me.${TERMINAL_MARK}${label}]\n--- ${label} ---\n\`\`\`\n${output.slice(-6000).replace(/```/g, "'''")}\n\`\`\``)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
             } : null}><MessageList
               bot={activeBot}
+              footer={recovery}
               messages={activeMessages}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
@@ -2800,6 +2921,7 @@ export function App({
         runtimeSnapshot={runtimeSnapshot}
         providerCatalog={providerCatalog}
         canPickWorkspace={hasBridge}
+        defaultPermission={settings.permissions.defaultPermissionMode}
         canImportSvg={true}
         onSaveCreate={handleCreateBot}
         onSaveEdit={handleEditBot}

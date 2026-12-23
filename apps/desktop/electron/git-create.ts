@@ -21,7 +21,15 @@ export async function listBranches(repository: string) {
 
 /** The folder a new worktree goes in: beside the project, named after both. */
 export const worktreeFolder = (repository: string, branch: string) =>
-  join(dirname(repository), `${basename(repository)}-${branch.replace(/[^\w.-]+/g, '-')}`)
+  join(dirname(repository), `${basename(repository)}-${branch.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, '-')}`)
+
+/** Checks a linked worktree can go, and returns the step that removes it. Never forced; the branch stays. */
+export async function removableWorktree(folder: string) {
+  const [own, common] = (await git(folder, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir')).trim().split('\n')
+  if (!common || own === common) throw new Error('This is the main folder of the repository, not a worktree.')
+  if ((await git(folder, 'status', '--porcelain')).trim()) throw new Error('This worktree has uncommitted changes. Commit or discard them first.')
+  return () => git(common, 'worktree', 'remove', '--', folder)
+}
 
 export async function addWorktree(repository: string, branch: string, from?: string) {
   await git(repository, 'check-ref-format', '--branch', branch)

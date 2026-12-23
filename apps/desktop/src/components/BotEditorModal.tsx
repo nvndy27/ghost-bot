@@ -44,6 +44,8 @@ export interface BotEditorModalProps {
   providerCatalog?: LiveProviderCatalog
   canPickWorkspace: boolean
   canImportSvg: boolean
+  /** The default from Settings, used for a new bot. */
+  defaultPermission?: PermissionMode
   onSaveCreate: (input: CreateBotInput) => Promise<void>
   onSaveEdit: (input: UpdateBotInput) => Promise<void>
   onDuplicate?: (id: string) => Promise<void>
@@ -121,6 +123,7 @@ export function BotEditorModal({
   providerCatalog = EMPTY_PROVIDER_CATALOG,
   canPickWorkspace,
   canImportSvg,
+  defaultPermission = 'ask-approval',
   onSaveCreate,
   onSaveEdit,
   onDuplicate,
@@ -240,7 +243,7 @@ export function BotEditorModal({
       setRuntimeId(preferCodex ? 'codex' : isMockMode ? 'mock-offline' : 'claude-plan')
       setModelId(preferCodex ? runtimeSnapshot.models[0].id : isMockMode ? MOCK_MODELS[0].id : 'sonnet')
       setEffort('medium')
-      setPermission(preferCodex || isMockMode ? 'ask-approval' : 'read-only')
+      setPermission(defaultPermission)
       setProjectId(targetProject?.projectId ?? null)
       setWorkspacePath(targetProject?.path ?? '~')
       setAvatar(DEFAULT_PRESET_AVATAR)
@@ -1053,9 +1056,11 @@ export function BotEditorModal({
                     style={{ padding: '2px 8px', fontSize: '11.5px' }}
                     onClick={() => {
                       setDirty(true)
-                      setName(tpl.name)
-                      setDescription(tpl.description)
-                      setInstructions(tpl.instructions)
+                      const keep = (field: 'name' | 'description' | 'instructions') => (typed: string) =>
+                        !typed.trim() || PROJECT_BOT_TEMPLATES.some((other) => other[field] === typed) ? tpl[field] : typed
+                      setName(keep('name'))
+                      setDescription(keep('description'))
+                      setInstructions(keep('instructions'))
                       updatePreset({ shape: tpl.shape, color: tpl.color })
                     }}
                   >

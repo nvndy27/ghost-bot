@@ -19,6 +19,8 @@ export * from '@ghost-bot/shared-types/workspace-git'
 
 export const IPC_CHANNELS = {
   APP_INFO: 'ghost:app:info',
+  UPDATE_CHECK: 'ghost:update:check',
+  UPDATE_OPEN: 'ghost:update:open',
   DAEMON_HEALTH: 'ghost:daemon:health',
   PROVIDERS_LIST: 'ghost:providers:list',
   BOTS_LIST: 'ghost:bots:list',
@@ -2596,6 +2598,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   workspaceWindowMaximized(): Promise<boolean>
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
+  /** A newer release, or null. Only installed builds look. */
+  getAvailableUpdate?(): Promise<{ version: string } | null>
+  openAvailableUpdate?(): Promise<void>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
   listBots(): Promise<BotsListResponse>

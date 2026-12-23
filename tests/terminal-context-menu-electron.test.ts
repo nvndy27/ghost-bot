@@ -24,6 +24,8 @@ async function withTerminal(t: TestContext, run: (page: Page, app: ElectronAppli
     args: [join(desktop, 'dist-electron', 'main.js'), '--ghost-v25-workspace-fixture', '--disable-webgl'],
     chromiumSandbox: true, timeout: 30_000, env,
   })
+  // Closing with terminals or unsaved files asks first; answer "Close" so the run can end.
+  await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0 })
   try {
     const page = await app.firstWindow()
     page.setDefaultTimeout(10_000)

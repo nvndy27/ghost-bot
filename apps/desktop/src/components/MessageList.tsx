@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, Check, Loader2, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
@@ -11,12 +12,20 @@ import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
-export function UserMessage({ text }: { text: string }) {
+function dayLabel(at: string | undefined): string {
+  if (!at) return ''
+  const date = new Date(at)
+  if (Number.isNaN(date.getTime())) return ''
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000)
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function UserMessage({ text, time }: { text: string; time?: string }) {
   const at = text.lastIndexOf(TERMINAL_MARK)
-  if (at < 0) return <div className="gb-user-bubble">{text}</div>
+  if (at < 0) return <div className="gb-user-bubble" title={time}>{text}</div>
   const attached = text.slice(at + TERMINAL_MARK.length)
   const end = attached.indexOf(']\n')
-  return <div className="gb-user-bubble">{text.slice(0, at)}
+  return <div className="gb-user-bubble" title={time}>{text.slice(0, at)}
     <details className="gb-terminal-attached"><summary>Terminal attached: {attached.slice(0, end)}</summary>
       <pre>{attached.slice(end + 2)}</pre></details>
   </div>
@@ -116,16 +125,16 @@ export function ApprovalCard({
         <span>{approval.title}</span>
         {approval.permissionMode && (
           <span className="gb-badge" style={{ marginLeft: 'auto', fontSize: '11px' }}>
-            {approval.permissionMode}
+            {approval.permissionMode.replace(/-/g, ' ')}
           </span>
         )}
       </div>
-      {approval.actionType && (
+      {approval.actionType && !approval.title.toLowerCase().includes(approval.actionType.toLowerCase()) && (
         <div className="gb-muted" style={{ fontSize: '12px', marginBottom: '4px' }}>
           Action: <code>{approval.actionType}</code>
         </div>
       )}
-      <div>{approval.description}</div>
+      <div style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{approval.description}</div>
       {isPending ? (
         <div className="gb-approval-actions">
           <button
@@ -134,7 +143,7 @@ export function ApprovalCard({
             disabled={isResolving}
             onClick={() => onReviewDiff(approval)}
           >
-            Review diff
+            {/^(diff|---|\+\+\+|@@)/m.test(approval.diffText ?? '') ? 'Review diff' : 'View command'}
           </button>
           <button
             type="button"
@@ -216,6 +225,8 @@ export interface MessageListProps {
   onReviewDiff: (approval: PendingApproval) => void
   onResolveApproval: (approvalId: string, decision: 'approved' | 'denied') => void
   onUsePrompt: (text: string) => void
+  /** Shown after the last message: what went wrong with it, and what to do. */
+  footer?: ReactNode
 }
 
 export function MessageList({
@@ -225,20 +236,47 @@ export function MessageList({
   onReviewDiff,
   onResolveApproval,
   onUsePrompt,
+  footer,
 }: MessageListProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  // Follows the newest text while the reader is at the bottom; scrolling up stops it.
+  const follow = useRef(true)
+  const [away, setAway] = useState(false)
+  const toEnd = () => {
+    follow.current = true
+    setAway(false)
+    if (box.current) box.current.scrollTop = box.current.scrollHeight
+  }
+  // Opening another conversation, or sending, goes to the end.
+  const first = messages[0]?.id
+  const sent = [...messages].reverse().find(message => message.role === 'user')?.id
+  useLayoutEffect(toEnd, [first, sent])
+  useEffect(() => {
+    if (!inner.current) return
+    const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
+    observer.observe(inner.current)
+    return () => observer.disconnect()
+  }, [messages.length === 0])
   return (
-    <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`}>
+    <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
+      const element = box.current!
+      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+      setAway(!follow.current)
+    }}>
       {messages.length === 0 ? (
-        <EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />
+        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
       ) : (
-        <div className="gb-messages-inner">
-          <div className="gb-timestamp">Today</div>
+        <div className="gb-messages-inner" ref={inner}>
           {messages.map((msg, index) => {
+            const day = dayLabel(msg.createdAt)
+            const heading = day && day !== dayLabel(messages[index - 1]?.createdAt)
+              ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
-              return <UserMessage key={msg.id} text={msg.text} />
+              return <Fragment key={msg.id}>{heading}<UserMessage text={msg.text} time={msg.timestamp} /></Fragment>
             }
             return (
-              <ReplyContext.Provider key={msg.id} value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
@@ -257,11 +295,13 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
-              </div></ReplyContext.Provider>
+              </div></ReplyContext.Provider></Fragment>
             )
           })}
+          {footer}
         </div>
       )}
+      {away && messages.length > 0 && <button type="button" className="gb-jump-latest" onClick={toEnd}>Jump to latest</button>}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, Check, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { LayoutGrid, Check, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, Trash2, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -21,7 +21,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
@@ -80,6 +80,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
   const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set())
+  // Electron turns this into a question in the main process; unsaved files and running terminals die with the window.
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => { if (drafts.size > 0 || listTerminals().length > 0) event.preventDefault() }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [drafts])
   const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
   const [agentClis, setAgentClis] = useState<AgentCli[]>([])
   useEffect(() => {
@@ -309,6 +315,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       else if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) setMessage(`Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`)
       else if (message.includes('system terminal is not available')) setMessage('The system terminal is not available. Install Ptyxis, Ghostty or kitty.')
       else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
+      else if (/uncommitted changes|not a worktree|worktree remove/.test(message)) setMessage(message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300))
       else if (message.includes('This shell is not installed')) setMessage('That shell is not installed. Git Bash comes with Git for Windows.')
       else if (message.includes('Close a terminal before opening another')) setMessage(limitNote)
       else if (/supervisor|native PTY|launch denied/i.test(message)) setMessage('The terminal could not start. Try again; the cause is in terminal-supervisor.log in the app’s logs folder.')
@@ -422,6 +429,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   // The pane goes at once: stopping the process tree takes a moment, and must not lock the other buttons meanwhile.
   function closePane(id: string) {
     if (!terminal) return
+    const title = sessions.find(item => item.id === id && item.state === 'live')?.title
+    if (title && (busyPanes.has(id) || agentOfTitle(title, agentClis)) && !window.confirm(`${title} is still running. Close it anyway?`)) return
     setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, pane => pane !== id) })))
     setMaximize(value => value === id ? undefined : value)
     forgetAgentPane(id)
@@ -506,10 +515,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
 
-  const removeProject = (target = project?.projectId) => {
+  const removeProject = (target = project?.projectId, remove = bridge.removeProject, done = 'Project removed. Files and chats kept.') => {
     if (!target) return
     void run(async () => {
-      if (!await bridge.removeProject(target)) return
+      if (!await remove(target)) return
       setProjects(current => current?.filter(item => item.projectId !== target))
       if (target === projectId) {
         setProjectId(projects?.find(item => item.projectId !== target)?.projectId ?? null)
@@ -518,7 +527,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         setMaximize(undefined)
         setCenterTab('Terminal')
       }
-      announce('Project removed. Files and chats kept.')
+      announce(done)
       window.dispatchEvent(new Event(projectsChanged))
     })
   }
@@ -548,6 +557,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
   // Closing a tab keeps any unsaved draft; the file tree still marks it.
   const closeFile = (path: string) => {
+    if (drafts.has(JSON.stringify([projectId, path])) &&
+      !window.confirm(`${path} has unsaved changes. Close the tab? The draft stays until Ghost Bot is closed.`)) return
     if (!projectId) return
     const open = files.open.filter(item => item !== path)
     const active = files.active === path ? open[Math.min(files.open.indexOf(path), open.length - 1)] : files.active
@@ -641,7 +652,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
           onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
           <summary className="wt-action" aria-label="Workspaces" title="Terminal layouts">
-            <LayoutGrid size={15} aria-hidden="true" /><span className="sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
+            <LayoutGrid size={15} aria-hidden="true" /><span className="wt-sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
           <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
             <p className="wt-workspace-menu-title">Workspaces</p>
             {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
@@ -683,7 +694,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <header><strong>Projects</strong><button className="wt-icon" title="Register project" aria-label="Register project" disabled={busy}
-        onClick={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: project && projectInventory?.kind === 'git' ? 'worktree' : 'open', projectId: groupId }) }}>
+        onClick={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: 'open', projectId: groupId }) }}>
         <Plus size={16} /></button></header>
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
@@ -724,6 +735,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 const here = sessions.filter(value => value.target.projectId === owner && (!entry || value.target.worktreeId === entry.worktreeId))
                 const label = entry ? entry.branch ?? 'Detached HEAD' : item.name
                 return <div className="wt-card" key={entry?.worktreeId ?? item.projectId} data-current={current || undefined}>
+                  {entry?.kind === 'linked' && entry.projectId && bridge.removeWorktree && !fixture && <button type="button" className="wt-icon wt-project-remove wt-worktree-remove" disabled={busy}
+                    aria-label={'Remove worktree ' + label} title="Remove worktree (the branch is kept)"
+                    onClick={() => removeProject(entry.projectId!, bridge.removeWorktree!, 'Worktree removed. The branch is kept.')}><Trash2 size={12} aria-hidden="true" /></button>}
                   <button className="wt-worktree" title={entry?.path ?? item.path} aria-current={current ? 'true' : undefined}
                     onClick={() => {
                       if (!entry) select(item.projectId)
@@ -736,16 +750,25 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                       <small>{entry ? folderName(entry.path) : 'Folder'}{entry && !entry.projectId ? ' · Not registered' : ''}{entry?.locked ? ' · Locked' : ''}</small></span>
                   </button>
                   {here.length > 0 && <div className="wt-chips">
-                    {here.map(value => {
-                      const agent = agentOfTitle(value.title, agentClis)
+                    {[...here.reduce((groups, value) => {
                       const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected' : busyPanes.has(value.id) ? 'Working' : 'Idle'
-                      return <button className="wt-chip" key={value.id} aria-current={value.id === focus ? 'true' : undefined}
-                        aria-label={value.title + ', ' + state} title={value.title}
-                        onClick={() => reveal(value)}>
+                      const key = `${agentOfTitle(value.title, agentClis) ?? ''}|${state}`
+                      return groups.set(key, [...groups.get(key) ?? [], value])
+                    }, new Map<string, typeof here>())].map(([key, group]) => {
+                      // One chip for each kind of terminal and state; "+N" counts the others, as "In progress" does.
+                      const [kind, state] = key.split('|')
+                      const agent = agentOfTitle(group[0]!.title, agentClis)
+                      const more = group.length - 1
+                      const at = group.findIndex(value => value.id === focus)
+                      const title = group.map(value => value.title).join(', ')
+                      return <button className="wt-chip" key={kind + state} aria-current={at >= 0 ? 'true' : undefined}
+                        aria-label={title + ', ' + state} title={more ? title + ' (click to step through them)' : title}
+                        onClick={() => reveal(group[(at + 1) % group.length]!)}>
                         {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
                         {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
                           : state === 'Idle' ? <CircleCheck className="wt-done" aria-hidden="true" />
-                          : <i className="wt-dot" data-state={value.state} aria-hidden="true" />}
+                          : <i className="wt-dot" data-state={group[0]!.state} aria-hidden="true" />}
+                        {more > 0 && <small>+{more}</small>}
                       </button>
                     })}
                   </div>}
@@ -875,7 +898,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
                   : project?.availability === 'denied' ? 'Permission denied'
                   : projectInventory?.kind === 'non-git' ? 'This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.'
-                  : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal does not support this Git layout.'
+                  : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal cannot read this folder’s Git data. Check that the folder still exists and was not renamed.'
                   : 'Select an available Git worktree.'}
                 action={project?.availability === 'changed' && canRepair ? stateAction('reconnect', reloadProjects)
                   : projectInventory?.kind === 'non-git' ? <button className="gb-btn gb-btn-primary" disabled={busy} onClick={() => registerProject(project?.projectId)}>Add repository folder</button>

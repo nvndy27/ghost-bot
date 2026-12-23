@@ -32,6 +32,8 @@ export async function launchWorkspaceElectron(dataDir: string, options: { chromi
       ...options.env,
     },
   })
+  // Closing with terminals or unsaved files asks first; answer "Close" so the run can end.
+  await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0 })
   if (!packaged) return app
 
   try {

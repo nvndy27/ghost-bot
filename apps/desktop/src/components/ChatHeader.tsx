@@ -413,6 +413,9 @@ export function ChatHeader({
                                     {s.unread && !isActive && <span className="gb-conv-dot" />}
                                     {s.title}
                                   </span>
+                                  <small className="gb-muted" style={{ fontSize: 10, flex: 'none' }}>
+                                    {new Date(s.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                                  </small>
                                   {indicator && (
                                     <span className="gb-badge" style={{ fontSize: 10 }}>
                                       {indicator}
@@ -488,7 +491,7 @@ export function ChatHeader({
       <div className="gb-header-right">
         {backgroundActivities.length > 0 && (() => {
           const termCount = backgroundActivities.filter(
-            (a) => a.kind === 'terminal' || a.kind === 'command',
+            (a) => a.kind === 'terminal',
           ).length
           const taskCount = backgroundActivities.length - termCount
           const summaryParts: string[] = []
@@ -509,7 +512,8 @@ export function ChatHeader({
                 onClick={() => setActivityOpen((prev) => !prev)}
               >
                 <span className="gb-activity-dot" aria-hidden="true" />
-                <span>{summaryText}</span>
+                <span className="gb-activity-text">{summaryText}</span>
+                <span className="gb-activity-count" aria-hidden="true">{backgroundActivities.length}</span>
               </button>
               {activityOpen && (
                 <div
@@ -567,7 +571,7 @@ export function ChatHeader({
         <div className="gb-notif-wrap" ref={notifRef}>
           <IconButton
             label="Provider status and updates"
-            title="Providers, Usage & App Updates"
+            title="Providers and usage"
             pressed={notifOpen}
             active={notifOpen}
             onClick={() => setNotifOpen((prev) => !prev)}

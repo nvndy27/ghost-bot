@@ -165,6 +165,8 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
       <button autoFocus onClick={() => { setMenu(null); setEditing(true) }}>Rename</button>
+      <button disabled={!terminal.current?.hasSelection()} onClick={() => { void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''); setMenu(null) }}>Copy</button>
+      <button onClick={() => { setMenu(null); void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }) }}>Paste</button>
       {relaunch && <button disabled={!canSplit} onClick={() => { setMenu(null); relaunch.run() }}>{relaunch.label}</button>}
       <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}>Split Right</button>
       <button disabled={!canSplit} onClick={() => { setMenu(null); split('down') }}>Split Down</button>

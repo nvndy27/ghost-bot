@@ -85,7 +85,25 @@ test('Streams the plan reply and keeps the conversation', async () => {
   assert.equal(seen.home, '/home/someone')
   assert.equal(seen.key, null)
   assert.ok(seen.args.includes('--model') && seen.args.includes('claude-sonnet-5-6'))
-  assert.deepEqual(JSON.parse(seen.stdin), { conversationHistory: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'Hello' }], latestUserMessage: 'second' })
+  // Claude Code holds the first turn, so only the new message is sent.
+  assert.ok(seen.args.includes('--resume') && seen.args.includes('--disable-slash-commands'))
+  assert.equal(seen.stdin, 'second')
+})
+
+test('A conversation is saved in Claude Code, and only /compact may run a command', async () => {
+  const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
+  const first = claudePrintArgs('sonnet', 'low', undefined, { id: 'abc', resume: false })
+  assert.equal(value(first, '--session-id'), 'abc')
+  assert.ok(first.includes('--disable-slash-commands') && !first.includes('--no-session-persistence'))
+  const compact = claudePrintArgs('sonnet', 'low', undefined, { id: 'abc', resume: true, compact: true })
+  assert.equal(value(compact, '--resume'), 'abc')
+  assert.equal(compact.includes('--disable-slash-commands'), false)
+
+  const { runs, seen } = await turn([init(), { type: 'system', subtype: 'compact_boundary', compact_metadata: { pre_tokens: 4121, post_tokens: 997 } },
+    { type: 'result', subtype: 'success', result: '' }], ['hi', '/compact'])
+  assert.equal(seen.stdin, '/compact')
+  assert.deepEqual(runs[1]!.map(e => e.type), ['message.delta', 'run.completed'])
+  assert.match(JSON.stringify(runs[1]), /4121 → 997/)
 })
 
 test('Outside a project, a chosen mode runs with its tools in the bot folder and reading alone gets none', async () => {

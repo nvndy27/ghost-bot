@@ -1,19 +1,21 @@
 import { grantFixture } from './cli-fixture/session.ts'
+import { isLocallyVerified } from './codex-verification.ts'
 import type { HostMcpPolicyAdapter } from '@ghost-bot/mcp'
 import { canEnablePermission } from '@ghost-bot/shared-types/permissions'
 import type { RuntimePermissionEvidence } from '@ghost-bot/shared-types/permissions'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 
-// Add a version only after checking all three modes live against it (see docs/SECURITY.md).
+// Add a version only after checking all three modes live against it (see docs/SECURITY.md). Others can be checked
+// on the person's own computer with `pnpm verify:codex`.
 export const VERIFIED_CODEX_VERSIONS = new Set(['0.172.0', '0.179.0'])
 
 export function resolveCodexVerifiedEvidence(
   codexVersion: string | null,
 ): RuntimePermissionEvidence | null {
-  // Those checks were made with the Linux sandbox. Windows uses another one that nobody has checked live yet.
-  if (!codexVersion || process.platform === 'win32') return null
+  if (!codexVersion) return null
   const normalized = codexVersion.trim()
-  if (!VERIFIED_CODEX_VERSIONS.has(normalized)) {
+  // The built-in checks were made with the Linux sandbox. Windows uses another one, so only a local check counts there.
+  if (!(process.platform !== 'win32' && VERIFIED_CODEX_VERSIONS.has(normalized)) && !isLocallyVerified(normalized)) {
     return null
   }
   return {

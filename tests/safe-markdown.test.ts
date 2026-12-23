@@ -51,7 +51,7 @@ test('nested lists stay inside their item', () => {
   const list = '<ul class="gb-md-list">'
   assert.equal(html('- a\n  - b\n    - c\n- d'), `${list}<li>a${list}<li>b${list}<li>c</li></ul></li></ul></li><li>d</li></ul>`)
   assert.match(html('1. a\n   * b\n\n   * c\n2. d'), /<li>a<ul[^>]*><li>b<\/li><li>c<\/li><\/ul><\/li><li>d<\/li><\/ol>/)
-  assert.match(html('1. a\n\n   ```js\n   x\n   ```\n2. b'), /<li>a<pre[^>]*><code>x<\/code><\/pre><\/li><li>b/)
+  assert.match(html('1. a\n\n   ```js\n   x\n   ```\n2. b'), /<li>a<div class="gb-md-codeblock"><pre[^>]*><code>x<\/code><\/pre><button[^>]*>Copy<\/button><\/div><\/li><li>b/)
   assert.match(html('-\ta\n\t- b'), /<li>a<ul/)
   assert.ok(html('- '.repeat(5000) + 'x').length > 0)
 })
@@ -66,4 +66,11 @@ test('HTML and unsafe TeX stay inert, and an odd fence does not hang', () => {
   assert.doesNotMatch(html('$\\href{javascript:alert(1)}{x}$ $\\htmlStyle{color:red}{x}$ $\\text{<img src=x>}$'), /href=|<img|style=/)
   assert.match(html('```js title here\ncode'), /title here/)
   assert.match(html('- a\n  - b', true), /b<span class="gb-streaming-cursor"/)
+})
+
+test('strikethrough, task boxes and bare addresses render', () => {
+  assert.match(html('~~old~~ new'), /<del>old<\/del> new/)
+  assert.match(html('- [x] done\n- [ ] next'), /<input type="checkbox" disabled="" aria-label="Done" checked=""\/>done/)
+  assert.match(html('See https://example.com/a.'), /<a href="https:\/\/example.com\/a"[^>]*>https:\/\/example.com\/a<\/a>\./)
+  assert.doesNotMatch(html('`https://example.com` and javascript:alert(1)'), /<a /)
 })

@@ -9,7 +9,7 @@ const rows: [keyof DesktopPermissions, string][] = [
   ['auto', 'Turn on Auto for a bot'],
 ]
 // Auto is remembered from its own warning, so the first-launch question never offers it.
-const all: DesktopPermissions = { terminal: true, agent: true, save: true, commit: true, auto: false }
+const suggested: DesktopPermissions = { terminal: true, agent: false, save: true, commit: false, auto: false }
 const none: DesktopPermissions = { terminal: false, agent: false, save: false, commit: false, auto: false }
 const firstRunRows = rows.filter(([key]) => key !== 'auto')
 
@@ -26,7 +26,7 @@ function Choices({ value, change, shown = rows }: { value: DesktopPermissions; c
 export function FirstRunPermissions() {
   const bridge = window.ghostBot
   const dialog = useRef<HTMLDialogElement>(null)
-  const [draft, setDraft] = useState(all)
+  const [draft, setDraft] = useState(suggested)
   const [ask, setAsk] = useState(false)
   useEffect(() => {
     void bridge?.getPermissions?.().then(result => setAsk(result.ask)).catch(() => {})
@@ -44,7 +44,7 @@ export function FirstRunPermissions() {
     <p>You can change this later in Settings.</p>
     <div className="wt-permission-actions">
       <button onClick={() => void answer(none)}>Ask every time</button>
-      <button autoFocus onClick={() => void answer(draft)}>Allow ticked</button>
+      <button className="wt-action-primary" autoFocus onClick={() => void answer(draft)}>Allow ticked</button>
     </div>
   </dialog>
 }

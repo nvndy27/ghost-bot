@@ -1,5 +1,15 @@
 # Progress log
 
+## 0.2.46: bug report fixes, local Codex check (2026-12-23)
+
+Fixes for the 0.2.42 bug report, Claude Code `/compact`, the new-version notice, `pnpm verify:codex`, the Codex Windows sandbox, foldable Plan usage, grouped terminal chips and aligned title-bar icons. 0.2.45 was built locally and never released. Still partial or open from the report: images and attachments, per-file commit diff, message-content search, one terminology, console redaction (kept on purpose).
+
+Checked on Windows 11: typecheck and lint; tests that open no window (94 fail as on main, plus the `/compact` test whose fake Claude is a Unix script); the five live Codex 0.180.0 probes; the packaged app with a temporary profile for chat rendering, Plan usage folding and title-bar alignment. Not checked: `/compact` and Codex chat with a real account in the app, grouped chips, the update button against a published release.
+
+## Unreleased: new version notice (2026-12-23)
+
+State: Implemented. The installed app asks GitHub for releases at start and every 6 hours and shows an `Update x.y.z` button in the title bar; clicking opens the Windows installer download (release page elsewhere) in the system browser. Nothing is downloaded or installed by the app. Unit tests cover version and link choice. The button was not seen in an installed build.
+
 ## 0.2.44: mode confirmation, chat links, grouped progress, Windows icon (2026-12-23)
 
 The Auto / Skip permissions confirmation is a Main-owned modal window (`electron/mode-confirm.ts`) instead of the system dialog. A React modal was rejected: the chat page shows untrusted model output and must not be able to answer it. Auto is remembered in `permissions.json` at the maintainer's request; Skip permissions asks each time. A `data:` page cannot signal through `#` links, so the two buttons are links Main stops before they load.

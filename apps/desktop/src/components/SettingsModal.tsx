@@ -153,6 +153,7 @@ export function SettingsModal({
   const [toolsSub, setToolsSub] = useState<ToolsSubTab>(initialTarget.toolsSub ?? 'mcp')
   const [refreshing, setRefreshing] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [retentionError, setRetentionError] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -441,6 +442,7 @@ export function SettingsModal({
                       <div>
                         <div className="gb-row-title">Local audit retention</div>
                         <div className="gb-row-desc">Number of days to keep audit history (1–365).</div>
+                        {retentionError && <div className="gb-row-desc" role="alert" style={{ color: 'var(--gb-danger)' }}>Not saved. Enter a whole number from 1 to 365.</div>}
                       </div>
                       <input
                         type="number"
@@ -451,7 +453,9 @@ export function SettingsModal({
                         value={settings.privacy.retentionDays}
                         onChange={(e) => {
                           const val = Number(e.target.value)
-                          if (Number.isInteger(val) && val >= 1 && val <= 365) {
+                          const valid = Number.isInteger(val) && val >= 1 && val <= 365
+                          setRetentionError(!valid)
+                          if (valid) {
                             runUpdate({ privacy: { retentionDays: val } })
                           }
                         }}
@@ -560,7 +564,7 @@ export function SettingsModal({
                     <div>
                       <div className="gb-row-title">Default permission mode</div>
                       <div className="gb-row-desc">
-                        For new bots. Full access is not available.
+                        For new bots. Full access is chosen per bot, in the chat.
                       </div>
                     </div>
                     <select
@@ -598,7 +602,7 @@ export function SettingsModal({
                   <div>
                     <h2 className="gb-settings-heading">System</h2>
                     <p className="gb-settings-subheading">
-                      Daemon health, diagnostics, and factory reset.
+                      Daemon health, diagnostics, and settings reset.
                     </p>
                   </div>
                 </div>

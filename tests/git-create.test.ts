@@ -4,7 +4,7 @@ import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { addWorktree, createRepository, githubOwner, listBranches } from '../apps/desktop/electron/git-create.ts'
+import { addWorktree, createRepository, githubOwner, listBranches, removableWorktree } from '../apps/desktop/electron/git-create.ts'
 
 test('a new project gets a repository and a worktree beside it, without running its hooks', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ghost-git-create-')))
@@ -23,6 +23,17 @@ test('a new project gets a repository and a worktree beside it, without running 
     await assert.rejects(addWorktree(repo, '-x'))
     await assert.rejects(addWorktree(repo, 'ok', 'no-such-branch'))
     await assert.rejects(createRepository(root, 'shop'))
+    // A Vietnamese branch keeps its name in the folder.
+    const second = await addWorktree(repo, 'tính-năng', 'main')
+    assert.equal(second, join(root, 'shop-tính-năng'))
+    // Removal refuses the main folder and uncommitted work, and keeps the branch.
+    await assert.rejects(removableWorktree(repo), /main folder/)
+    await writeFile(join(second, 'draft.txt'), 'x')
+    await assert.rejects(removableWorktree(second), /uncommitted/)
+    await rm(join(second, 'draft.txt'))
+    await (await removableWorktree(second))()
+    await assert.rejects(access(second))
+    assert.ok((await listBranches(repo)).includes('tính-năng'))
   } finally {
     process.env = saved
     await rm(root, { recursive: true, force: true })

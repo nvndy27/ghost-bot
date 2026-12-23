@@ -1015,7 +1015,7 @@ export class RuntimeRegistry {
         authMethod: 'none',
         planType: null,
         workspaceName: null,
-        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (verified: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}).`,
+        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (built in for Linux: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}). Run "pnpm verify:codex" in the Ghost Bot source folder to check this one.`,
         models: [],
         usageStatus: 'unsupported',
         usageWindows: [],

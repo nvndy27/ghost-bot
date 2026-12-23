@@ -193,7 +193,7 @@ export function ComputerUseSettingsSection({
 
       {/* Discovered Capabilities vs Disabled Features */}
       <div className="gb-card" style={{ display: 'grid', gap: 8 }}>
-        <strong style={{ fontSize: 13 }}>Daemon-Discovered Capabilities</strong>
+        <strong style={{ fontSize: 13 }}>What this computer supports</strong>
         {loading && !capabilities ? (
           <div className="gb-muted" style={{ fontSize: 12 }}>Probing isolated runtime capabilities...</div>
         ) : capabilities ? (
@@ -206,7 +206,7 @@ export function ComputerUseSettingsSection({
             </div>
             <div>
               <div><strong>Virtual Desktop ({capabilities.virtualDesktop.backendKind}):</strong> {capabilities.virtualDesktop.compositorAvailable ? 'Socket PoC only' : 'Unavailable'}</div>
-              <div><strong>VD Frame Capture / Input:</strong> Disabled ({String(capabilities.virtualDesktop.frameCaptureSupported)} / {String(capabilities.virtualDesktop.inputInjectionSupported)})</div>
+              <div><strong>Virtual desktop capture and input:</strong> Off</div>
               <div><strong>Host Desktop Control:</strong> Disabled ({String(capabilities.hostDesktopControlSupported)})</div>
               <div><strong>Live Model-Driven CU:</strong> Disabled ({String(capabilities.liveModelDrivenEnabled)})</div>
             </div>

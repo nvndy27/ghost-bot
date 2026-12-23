@@ -142,7 +142,8 @@ function parseRunError(raw: string | null): RunErrorRecord | null {
       if (typeof obj.code === 'string' && typeof obj.message === 'string') {
         return {
           code: obj.code,
-          message: obj.message,
+          // Runs saved with an empty message must still load.
+          message: obj.message.trim() || 'The run failed without a message.',
           retryable: Boolean(obj.retryable),
         }
       }
@@ -1223,6 +1224,12 @@ export class RunOrchestrator {
       this.dbHandle.sqlite
         .prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')
         .run(now, input.sessionId)
+
+      // An unnamed conversation takes the start of its first message, without any attached terminal output.
+      const firstWords = redactSecrets(trimmedText.split('\n\n[Ghost Terminal · ')[0]!).replace(/\s+/g, ' ').trim()
+      if (firstWords) this.dbHandle.sqlite
+        .prepare(`UPDATE sessions SET title = ? WHERE id = ? AND title = 'New conversation'`)
+        .run(firstWords.length > 50 ? firstWords.slice(0, 49) + '…' : firstWords, input.sessionId)
 
       this.eventStore.appendEvent(runId, {
         eventKey: 'run.queued',
@@ -3465,7 +3472,13 @@ export class RunOrchestrator {
       const sameOwnerRuntime = dispatchSession.runtime_id === runtimeId
 
       let providerSession: Session
-      if (preflight.externalSessionId && sameOwnerRuntime) {
+      // Claude keeps its own copy of the chat. Turns answered by another provider are not in it.
+      const previous = this.dbHandle.sqlite
+        .prepare(`SELECT runtime_id FROM runs WHERE session_id = ? AND id != ? AND status = 'completed' ORDER BY created_at DESC LIMIT 1`)
+        .get(sessionId, runId) as { runtime_id: string } | undefined
+      const claudeBehind = runtimeId === 'claude-plan' && Boolean(previous && previous.runtime_id !== 'claude-plan')
+
+      if (preflight.externalSessionId && sameOwnerRuntime && !claudeBehind) {
         if (this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
           if (typeof maybeResumable.resumeSession === 'function') {
             providerSession = await maybeResumable.resumeSession(
@@ -3491,7 +3504,7 @@ export class RunOrchestrator {
                   history: reconstructedHistory,
                 }
               : sessionConfig
-          if (typeof maybeResumable.resumeSession === 'function' && (!isCrossProviderSession || prevConfigMatch)) {
+          if (typeof maybeResumable.resumeSession === 'function' && (!isCrossProviderSession || prevConfigMatch || runtimeId === 'claude-plan')) {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,
               seededConfig,

@@ -311,7 +311,7 @@ async function inspectProjectHistory(view: GitView, snapshot: string, branch: st
       }
     }
     return { kind: 'commit', commit, message: cleanGitText(body.output, 8192, true).trim(), files,
-      truncated: truncated || diff.truncated || body.truncated || body.output.length > 8192 || files.length === 250 }
+      truncated: diff.truncated || body.truncated || body.output.length > 8192 || files.length === 250 }
   }
 
   let comparison: Extract<GitResult, { kind: 'history' }>['comparison'] = null

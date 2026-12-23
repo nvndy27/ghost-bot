@@ -27,6 +27,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { foldSearch } from '../state/userText.ts'
 
 /** Time for today, weekday within a week, otherwise the date. */
 function shortTime(iso: string): string {
@@ -48,6 +49,7 @@ type RowMenuState =
   | null
 
 export interface LeftSidebarProps {
+  countConversations?: (botId: string) => Promise<number>
   width: number
   bots: WorkspaceBot[]
   activeBotId: string | null
@@ -88,6 +90,7 @@ export interface LeftSidebarProps {
 }
 
 export function LeftSidebar({
+  countConversations,
   width,
   bots,
   activeBotId,
@@ -112,6 +115,7 @@ export function LeftSidebar({
   onEditBot,
   onDuplicateBot,
   onDeleteBot,
+  isMockMode,
   onTogglePinTeam,
   onMoveTeam,
   onEditTeam,
@@ -126,8 +130,14 @@ export function LeftSidebar({
 }: LeftSidebarProps) {
   const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
   const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
+  const [lost, setLost] = useState<{ botId: string; count: number } | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
+  // 21: the chosen bot, such as a new one, is never left inside a closed project.
+  const activeProjectId = bots.find((b) => b.id === activeBotId)?.projectId
+  useEffect(() => {
+    if (activeProjectId) setCollapsedProjects((prev) => ({ ...prev, [activeProjectId]: false }))
+  }, [activeBotId, activeProjectId])
   const [collapsedSections, setCollapsedSections] = useState<{
     projects: boolean
     conversations: boolean
@@ -173,17 +183,17 @@ export function LeftSidebar({
     organization?.teamOrder ?? [],
   )
 
-  const q = searchQuery.trim().toLowerCase()
+  const q = foldSearch(searchQuery.trim())
   const filteredBots = q
     ? orderedBots.filter(
         (b) =>
-          b.name.toLowerCase().includes(q) ||
-          formatProviderLabel(b.runtimeId).toLowerCase().includes(q),
+          foldSearch(b.name).includes(q) ||
+          foldSearch(formatProviderLabel(b.runtimeId)).includes(q),
       )
     : orderedBots
 
   const filteredTeams = q
-    ? orderedTeams.filter((t) => t.name.toLowerCase().includes(q))
+    ? orderedTeams.filter((t) => foldSearch(t.name).includes(q))
     : orderedTeams
 
   const knownProjectIds = new Set(projects.map((p) => p.projectId))
@@ -383,12 +393,19 @@ export function LeftSidebar({
             {onDeleteBot && (
               <>
                 <div className="gb-popover-sep" role="separator" />
+                {confirmDelete && (
+                  <p className="gb-muted gb-delete-warning">
+                    Deletes {bot.name} and {lost?.botId !== bot.id ? 'its conversations' : `${lost.count} conversation${lost.count === 1 ? '' : 's'}`}. This cannot be undone.
+                  </p>
+                )}
                 {confirmDelete ? (
                   <button
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => {
+                    onClick={event => {
+                      // It replaces "Delete bot" under the pointer, so a double-click would confirm by itself.
+                      if (event.detail > 1) return
                       closeRowMenu()
                       void onDeleteBot(bot.id)
                     }}
@@ -401,7 +418,10 @@ export function LeftSidebar({
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => setConfirmDangerKey(dangerKey)}
+                    onClick={() => {
+                      setConfirmDangerKey(dangerKey)
+                      void countConversations?.(bot.id).then((count) => setLost({ botId: bot.id, count })).catch(() => {})
+                    }}
                   >
                     <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <span>Delete bot</span>
@@ -899,6 +919,7 @@ export function LeftSidebar({
                   <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
                 <span>Groups</span>
+                {!isMockMode && <small className="gb-muted">· no replies yet</small>}
               </button>
               <button
                 type="button"

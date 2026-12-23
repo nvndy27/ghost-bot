@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.46
+
+- Ghost Terminal: chips of the same kind and state fold into one with "+N"; the title-bar icons line up.
+- Plan usage in the chat side panel can be folded; it is open unless you fold it.
+- A newer Codex can be used after `pnpm verify:codex` checks its sandbox and approvals on your computer.
+- Fixed (Windows): Codex chat now starts its Windows sandbox, so writing inside the working folder no longer asks first.
+
+## 0.2.45
+
+- Ghost Bot says when a newer release exists and opens its download.
+- Chat follows new messages, with "Jump to latest" after scrolling up. Messages are grouped by day. A failed reply shows its reason and Retry in the conversation.
+- `/compact` uses Claude Code's own summary for Claude bots. Conversations are named after their first message.
+- Stop or a failed reply returns waiting messages to the input box. An unknown `/` command is no longer sent to the model.
+- Terminal output is no longer attached to chat messages unless the Terminal button is on.
+- Ctrl+W and Ctrl+R no longer close or reload the app. Deleting a bot cannot be confirmed by a double-click.
+- Projects: "Remove worktree" deletes the folder of a clean linked worktree and keeps the branch. Vietnamese branch names keep their letters in the folder name.
+- Terminals: closing a busy or agent pane asks first; Copy and Paste in the right-click menu; on Windows Ctrl+C copies selected text.
+- Editor and Git: Tab indents, closing an unsaved file asks, commit details open under the commit.
+- First run pre-ticks only starting terminals and saving files.
+- Markdown: strikethrough, task boxes, bare links, coloured code with a Copy button.
+- Right panel (Browser and Sessions) alignment, and smaller fixes to Settings, search, small windows and labels.
+
 ## 0.2.44
 
 - Auto and Skip permissions are confirmed in a Ghost Bot window instead of the system dialog. Auto is asked once and remembered; Settings, "Allowed without asking", turns the question back on. Skip permissions still asks every time it is turned on.

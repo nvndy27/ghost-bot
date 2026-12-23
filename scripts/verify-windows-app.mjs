@@ -32,6 +32,8 @@ const running = marker => execFileSync('powershell', ['-NoProfile', '-Command',
   `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${marker}*' -and $_.ProcessId -ne $PID }).Count`], { encoding: 'utf8' }).trim() !== '0'
 
 const app = await electron.launch({ executablePath, args: [], timeout: 60_000 })
+// Closing with terminals or unsaved files asks first; answer "Close" so the run can end.
+await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0 })
 const page = await app.firstWindow()
 page.setDefaultTimeout(20_000)
 // The window reads the project at the same time; the daemon then answers "busy, try again".

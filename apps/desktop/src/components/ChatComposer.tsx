@@ -31,7 +31,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { chatSeesTerminal, listTerminals, readTerminalOutput, setChatSeesTerminal } from '../workspace/terminalLink.ts'
+import { chatSeesTerminal, listTerminals, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
 
 export interface ChatComposerProps {
   bot: WorkspaceBot
@@ -168,6 +168,8 @@ export function ChatComposer({
   const textareaRef = useComposerTextareaHeight(draft)
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
+  const [attachNote, setAttachNote] = useState(false)
+  useEffect(() => { setAttachNote(false) }, [draft])
   const [seesTerminal, setSeesTerminal] = useState(chatSeesTerminal)
   const [slashIndex, setSlashIndex] = useState(0)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -457,6 +459,8 @@ export function ChatComposer({
       e.preventDefault()
       if (canSubmit) {
         onSend()
+      } else if (!isMockMode && !providerEntry.ready && draft.trim()) {
+        onOpenAccountsSettings?.()
       }
     }
   }
@@ -571,6 +575,9 @@ export function ChatComposer({
             if (canSubmit) onSend()
           }}
         >
+          {attachNote && <p className="gb-muted" role="status" style={{ margin: '0 0 6px', fontSize: '12px' }}>
+            Images and files cannot be attached yet. Put the file in the project and name it in your message.
+          </p>}
           {queuedPrompts.length > 0 && (
             <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
               <div className="gb-composer-queue-head">
@@ -627,6 +634,9 @@ export function ChatComposer({
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.getData('text')) { e.preventDefault(); setAttachNote(true) } }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+            onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setAttachNote(true) } }}
             placeholder={
               isStreaming
                 ? `Type next prompt to queue for ${bot.name}...`
@@ -635,6 +645,11 @@ export function ChatComposer({
             aria-label={`Message ${bot.name}`}
           />
 
+          {draft.length > 28_000 && (
+            <p className={draft.length > 32_000 ? 'gb-composer-limit over' : 'gb-composer-limit'} role="status">
+              {draft.length.toLocaleString()} / 32,000 characters. Save long text as a file in the project and ask the bot to read it.
+            </p>
+          )}
           <div className="gb-composer-footer">
             <div className="gb-composer-selectors">
               {hasMenuActions && (
@@ -814,7 +829,14 @@ export function ChatComposer({
             <div className="gb-composer-inline-controls">
               {listTerminals().length > 0 && <button type="button" className="gb-composer-terminal" aria-pressed={seesTerminal}
                 title={seesTerminal ? 'Recent terminal output is sent with your message. Click to stop.' : 'Terminal output is not sent. Click to include it.'}
-                onClick={() => { setChatSeesTerminal(!seesTerminal); setSeesTerminal(!seesTerminal) }}>
+                onClick={() => {
+                  if (!seesTerminal && !localStorage.getItem('ghost-chat-terminal-explained')) {
+                    const preview = terminalContext(600).trim() || '(the terminals have no output yet)'
+                    if (!window.confirm(`Recent terminal output will go to the model with each message. Text that looks like a key is hidden.\n\nThis would be sent now:\n\n${preview.slice(-1500)}`)) return
+                    localStorage.setItem('ghost-chat-terminal-explained', '1')
+                  }
+                  setChatSeesTerminal(!seesTerminal); setSeesTerminal(!seesTerminal)
+                }}>
                 <SquareTerminal size={13} aria-hidden="true" /> Terminal</button>}
               <ComposerMenuSelect
                 ariaLabel="Permission mode"

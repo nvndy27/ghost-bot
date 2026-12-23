@@ -7,6 +7,7 @@ import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
+import { UpdateNotice } from './UpdateNotice.tsx'
 import './workspace.css'
 
 type Mode = 'chat' | 'terminal'
@@ -116,6 +117,7 @@ export function DesktopShell() {
       {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
       <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode !== 'terminal'} />
       <div className="wt-top-end">
+        <UpdateNotice />
         {windowControls}
       </div>
     </header>

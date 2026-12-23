@@ -143,6 +143,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   useEffect(() => { setDiscardFile(undefined) }, [fileKey])
   const [wrap, setWrap] = useState(false)
   const gutter = useRef<HTMLPreElement>(null)
+  const leaving = useRef(false)
   const highlight = useRef<HTMLPreElement>(null)
   function toggleDirectory(path: string) {
     const key = JSON.stringify([projectId, path])
@@ -263,8 +264,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
           </header>
           {draft && discardFile === fileKey && <div className="wt-file-discard" role="group" aria-label="Confirm discard">
             <span>Discard your unsaved changes and reload from disk?</span>
-            <button className="wt-action" type="button" onClick={() => setDiscardFile(undefined)}>Keep editing</button>
-            <button className="wt-action wt-action-primary" type="button" onClick={discard}>Discard draft</button>
+            <button className="wt-action wt-action-primary" type="button" onClick={() => setDiscardFile(undefined)}>Keep editing</button>
+            <button className="wt-action" type="button" onClick={discard}>Discard draft</button>
           </div>}
           {!original ? <p className="wt-project-files-note" role="status">{currentFile?.error
             ? 'This file could not be opened. It may be unsupported, too large, or no longer available.'
@@ -273,7 +274,16 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
             {!wrap && <pre className="wt-file-gutter" aria-hidden="true" ref={gutter}>{Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n')}</pre>}
             <div className="wt-file-stack">
             <pre className="wt-file-highlight" aria-hidden="true" ref={highlight} data-wrap={wrap}>{text.length < 200_000 ? highlightCodeLines(text, languageOf(file)) : text}{'\n'}</pre>
-            <textarea key={fileKey} ref={editor} className="wt-file-text" aria-label="File contents" spellCheck={false} wrap={wrap ? 'soft' : 'off'}
+            <textarea key={fileKey} ref={editor} title="Tab indents. Press Escape, then Tab, to leave the editor."
+              onKeyDown={event => {
+                if (event.key === 'Escape') { leaving.current = true; return }
+                if (event.key === 'Tab' && !leaving.current && !event.shiftKey && !event.ctrlKey && !event.altKey && editable && !saving) {
+                  event.preventDefault()
+                  // Keeps the editor's own undo history, unlike setting the value.
+                  globalThis.document.execCommand('insertText', false, /^\t/m.test(text) ? '\t' : '  ')
+                }
+                leaving.current = false
+              }} className="wt-file-text" aria-label="File contents" spellCheck={false} wrap={wrap ? 'soft' : 'off'}
               onScroll={event => {
                 const { scrollTop, scrollLeft } = event.currentTarget
                 if (gutter.current) gutter.current.scrollTop = scrollTop

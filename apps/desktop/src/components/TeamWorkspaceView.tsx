@@ -142,7 +142,7 @@ export function TeamWorkspaceView({
           <div className="gb-team-header-label">
             <strong title={team.name}>{team.name}</strong>
             <small className="gb-muted">
-              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Live discussion unavailable'}
+              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Replies not available yet'}
               {runIsActive ? ' · Task running' : ''}
             </small>
           </div>
