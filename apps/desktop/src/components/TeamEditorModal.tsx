@@ -1,3 +1,4 @@
+import { friendlyError } from '../state/userText.ts'
 import { TeamAvatarEditor } from './TeamAvatarEditor.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -31,7 +32,7 @@ const DEFAULT_BOUNDS = {
   maxDepth: 3,
   maxAttempts: 2,
   maxTokens: 12000,
-  maxDurationMs: 120000,
+  maxDurationMs: 600000,
   maxConcurrentTasks: 2,
   maxTasksPerRun: 12,
 }
@@ -160,6 +161,10 @@ export function TeamEditorModal({
       setErrorMsg('Select at least one team member.')
       return
     }
+    if (normalizedMembers.length > 12) {
+      setErrorMsg(`A group holds up to 12 bots. Untick ${normalizedMembers.length - 12}.`)
+      return
+    }
 
     const bounds = {
       maxDepth: Math.max(1, Math.min(5, Math.trunc(maxDepth))),
@@ -197,7 +202,7 @@ export function TeamEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save team.')
+      setErrorMsg(err instanceof Error ? friendlyError(err.message) : 'Failed to save team.')
     } finally {
       setSubmitting(false)
     }

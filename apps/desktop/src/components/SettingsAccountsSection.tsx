@@ -109,11 +109,12 @@ export function SettingsAccountsSection({
     bridge.getClaudePlanStatus?.().then(setClaudePlanStatus).catch(() => {})
   }, [])
 
+  useEffect(() => { loadOptionalProviders() }, [loadOptionalProviders, runtimeSnapshot])
+  // Identities start each CLI, so they are read once, not on every status change.
   useEffect(() => {
-    loadOptionalProviders()
     window.ghostBot?.accounts?.list().then(setAccounts).catch(() => {})
     loadIdentities()
-  }, [loadOptionalProviders, loadIdentities, runtimeSnapshot])
+  }, [loadIdentities])
 
   const handleRefreshAll = () => {
     onRefresh()
@@ -288,7 +289,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
                       ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
-                      : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
+                      : 'Sign-in stays in Claude Code; Ghost Bot does not read your password or sign-in token. What you send in Ghost Chat is passed to Claude Code and saved on this computer.'}
                   </p>
                   {!terminalTestProfile && route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
                     <>

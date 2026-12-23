@@ -3,6 +3,25 @@
 ## Duet test findings on 0.2.46 (2026-12-23)
 
 Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.
+## 2026-12-23 — Group bot report N1–N15 (branch fix/group-bots, base d6321b8)
+
+Implemented, not committed: N1–N12, N14, N15 from the 0.2.46 screenshot report. Typecheck, build and lint pass.
+Non-window group/bot/approval tests: 39 of 42 pass; the 3 failures also occur without the change.
+Not verified: no window test or visual check.
+
+Live group discussion (maintainer asked for it on 2026-12-23): Codex, Claude plan and Antigravity members reply in text, read-only.
+Claude and Antigravity get no folder and so no tools. Codex gets an empty temporary folder; its read-only sandbox can still read
+files before the app sees the tool event and stops that reply. Team Run and private task delegation stay gated.
+Walkthrough in the built app with a temporary profile: 12 mock steps passed; live runs passed with Claude plan (haiku) and
+Antigravity members. Codex was not signed in there and is untested. Fixed from that walkthrough: live Claude/Antigravity members
+were all refused (policy needs a folder path), and cancelling a private task could record it as failed.
+
+Later the same day the maintainer asked for full group function, so Team Run and private task delegation now run on Codex,
+Claude plan and Antigravity through the normal run path: the bot's own permission, workspace and approvals apply. Old default
+team time limits (2 and 5 minutes) are raised to 10 minutes in real mode. Live app checks with Claude plan (haiku): delegation
+with approval wrote a file, cancel, Team Run 3/3 steps, member model change, leave and return while running then stop, one
+failing member. Codex not tested (not signed in in the temporary profile). Fixed: "@Name" reached the model as a bot id.
+Statements above that live Teams stay gated are superseded.
 
 ## 0.2.47: in-app update on Windows (2026-12-23)
 

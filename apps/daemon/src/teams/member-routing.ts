@@ -13,6 +13,32 @@ import { DaemonError } from '../errors.ts'
 
 const rowSchema = z.object({ override: TeamMemberRoutingOverrideSchema, revision: z.uuid() })
 const storageKey = (teamId: string, botId: string) => `teams.member-routing:${teamId}:${botId}`
+/** Drops archived bots from every group; a group left with nobody is archived. Run inside a transaction. */
+export function pruneArchivedTeamMembers(db: DatabaseHandle): void {
+  const live = db.sqlite.prepare('SELECT 1 FROM agents WHERE id = ? AND archived_at IS NULL')
+  const teams = db.sqlite.prepare('SELECT id, lead_bot_id, member_bot_ids_json FROM teams WHERE archived_at IS NULL')
+    .all() as Array<{ id: string; lead_bot_id: string; member_bot_ids_json: string }>
+  for (const team of teams) {
+    const members = JSON.parse(team.member_bot_ids_json) as string[]
+    const next = members.filter((id) => live.get(id))
+    if (next.length === members.length) continue
+    const now = new Date().toISOString()
+    if (!next.length) {
+      db.sqlite.prepare('UPDATE teams SET archived_at = ?, updated_at = ? WHERE id = ?').run(now, now, team.id)
+      continue
+    }
+    const lead = next.includes(team.lead_bot_id) ? team.lead_bot_id : next[0]
+    db.sqlite.prepare('UPDATE teams SET lead_bot_id = ?, leader_agent_id = ?, member_bot_ids_json = ?, updated_at = ? WHERE id = ?')
+      .run(lead, lead, JSON.stringify(next), now, team.id)
+    db.sqlite.prepare('DELETE FROM team_members WHERE team_id = ?').run(team.id)
+    for (const id of next) {
+      db.sqlite.prepare('INSERT INTO team_members (team_id, agent_id, role) VALUES (?, ?, ?)')
+        .run(team.id, id, id === lead ? 'lead' : 'member')
+    }
+    clearRemovedMemberRouting(db, team.id, members, next)
+  }
+}
+
 type CatalogLoader = () => Promise<TeamMemberRoutingDto['catalogs']>
 
 export function clearRemovedMemberRouting(db: DatabaseHandle, teamId: string, previous: readonly string[], next: readonly string[]): void {
@@ -59,7 +85,8 @@ export class TeamMemberRoutingService {
     return {
       override: stored?.override ?? null,
       effective: { runtimeId, accountId, modelId, effort },
-      supported: Boolean(model?.efforts.includes(effort)),
+      // Some models have no effort levels at all.
+      supported: Boolean(model && (!model.efforts.length || model.efforts.includes(effort))),
       revision: JSON.stringify([state.teamUpdatedAt, bot.updatedAt, stored?.revision ?? null]),
       catalogs,
     }

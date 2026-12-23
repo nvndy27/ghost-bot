@@ -5,8 +5,12 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { friendlyError } from '../state/userText.ts'
+import { mentionIds, mentionNames } from '../state/mentions.ts'
+import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { taskStatusLabel } from '../state/taskStatus'
 
 const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_approval', 'cancelling'])
 
@@ -30,7 +34,8 @@ export function TeamDiscussionView({
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [busy, setBusy] = useState(false)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
-  const [statusLabel, setStatusLabel] = useState<string | null>(null)
+  const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[] } | null>(null)
+  const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [delegateOpen, setDelegateOpen] = useState(false)
   const [delegateBotId, setDelegateBotId] = useState<string>(team.memberBotIds[0] ?? team.leadBotId)
@@ -39,8 +44,10 @@ export function TeamDiscussionView({
   const [privateTasks, setPrivateTasks] = useState<PrivateTaskChatRecord[]>([])
   const requestRef = useRef<{ text: string; operationId: string } | null>(null)
   const delegateOpRef = useRef<{ key: string; operationId: string } | null>(null)
+  const sendingRef = useRef(false)
+  const endRef = useRef<HTMLDivElement>(null)
   const bridge = window.ghostBot
-  const available = Boolean(bridge && isMockMode)
+  const available = Boolean(bridge)
 
   useEffect(() => {
     setDelegateBotId((cur) => (team.memberBotIds.includes(cur) ? cur : (team.memberBotIds[0] ?? team.leadBotId)))
@@ -56,8 +63,13 @@ export function TeamDiscussionView({
         return [...result.turns, ...previous.filter((turn) => !known.has(turn.id))]
       })
       setBeforeSeq(result.nextBeforeSeq)
+      // A turn started before this view was opened is still running in the daemon.
+      if (result.active && !sendingRef.current) {
+        setPending(result.active)
+        setBusy(true)
+      }
     }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? err.message : 'Group discussion history unavailable')
+      if (active) setError(err instanceof Error ? friendlyError(err.message) : 'Group discussion history unavailable')
     })
     return () => { active = false }
   }, [bridge, team.id])
@@ -102,31 +114,61 @@ export function TeamDiscussionView({
     }
   }, [bridge, team.id, shouldPollTasks])
 
+  // Follow a turn this view did not send; its own send() settles by itself.
+  useEffect(() => {
+    if (!bridge || !pending || sendingRef.current) return
+    const timer = window.setInterval(() => {
+      void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
+        if (result.active) return
+        setTurns((previous) => {
+          const known = new Set(result.turns.map((turn) => turn.id))
+          return [...previous.filter((turn) => !known.has(turn.id)), ...result.turns].sort((a, b) => a.seq - b.seq)
+        })
+        setPending(null)
+        setStopping(false)
+        setBusy(false)
+      }).catch(() => {})
+    }, 800)
+    return () => window.clearInterval(timer)
+  }, [bridge, team.id, pending])
+
+  const lastTurnId = turns.at(-1)?.id
+  useEffect(() => {
+    // Only the message list moves; scrollIntoView would also shift the window around it.
+    const list = endRef.current?.closest('.gb-messages')
+    if (list) list.scrollTop = list.scrollHeight
+  }, [lastTurnId, pending, error])
+
   async function send() {
-    const text = draft.trim()
+    const text = mentionIds(draft.trim(), team.memberBotIds, bots)
     if (!bridge || !available || !text || busy) return
     const request = requestRef.current?.text === text ? requestRef.current : { text, operationId: crypto.randomUUID() }
     requestRef.current = request
+    const typed = draft
+    const mentioned = team.memberBotIds.filter((id) => text.includes(`@${id}`))
+    sendingRef.current = true
     setBusy(true)
-    setStatusLabel(rounds === 2 ? 'Discussing (2 rounds)…' : 'Discussing…')
+    setDraft('')
+    setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds })
     setError(null)
     try {
       const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
       setTurns((previous) => previous.some((entry) => entry.id === turn.id) ? previous : [...previous, turn])
-      setDraft('')
       requestRef.current = null
-      setStatusLabel(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send group message')
-      setStatusLabel(null)
+      setDraft((current) => current || typed)
+      setError(err instanceof Error ? friendlyError(err.message) : 'Could not send group message')
     } finally {
+      sendingRef.current = false
+      setPending(null)
+      setStopping(false)
       setBusy(false)
     }
   }
 
   async function confirmDelegation() {
     const objective = delegateObjective.trim()
-    if (!bridge || !available || !objective || delegating) return
+    if (!bridge || !objective || delegating) return
     const opKey = `${delegateBotId}:${objective}`
     const op = delegateOpRef.current?.key === opKey
       ? delegateOpRef.current
@@ -147,7 +189,7 @@ export function TeamDiscussionView({
       delegateOpRef.current = null
       onTasksChanged?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delegate task')
+      setError(err instanceof Error ? friendlyError(err.message) : 'Could not delegate task')
     } finally {
       setDelegating(false)
     }
@@ -155,8 +197,8 @@ export function TeamDiscussionView({
 
   async function cancelDiscussion() {
     if (!bridge || !busy) return
-    const operationId = requestRef.current?.operationId
-    setStatusLabel('Stopping…')
+    const operationId = pending?.operationId
+    setStopping(true)
     try {
       await bridge.cancelTeamDiscussion({ teamId: team.id, operationId })
     } catch {
@@ -210,7 +252,7 @@ export function TeamDiscussionView({
                         {task.objective}
                       </span>
                     </div>
-                    <span className="gb-badge">{task.status}</span>
+                    <span className="gb-badge">{taskStatusLabel(task.status)}</span>
                     {onOpenPrivateTask && (
                       <button
                         type="button"
@@ -229,7 +271,7 @@ export function TeamDiscussionView({
                         onClick={() => void bridge.cancelPrivateTaskChat({ teamId: team.id, teamRunId: task.teamRunId, taskId: task.taskId }).then(() => {
                           onTasksChanged?.()
                           return bridge.listPrivateTaskChats({ teamId: team.id }).then((r) => setPrivateTasks(r.tasks))
-                        }).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not cancel task'))}
+                        }).catch((err: unknown) => setError(err instanceof Error ? friendlyError(err.message) : 'Could not cancel task'))}
                       >
                         Cancel
                       </button>
@@ -240,7 +282,7 @@ export function TeamDiscussionView({
             </section>
           )}
           {beforeSeq !== null && <button className="gb-btn-outline" disabled={busy || loadingEarlier} onClick={() => void loadEarlier()}>Load earlier messages</button>}
-          {!available && <p className="gb-muted">Group chat with real models is not available yet. A group can be set up now, but it cannot reply.</p>}
+          {!isMockMode && <p className="gb-muted">Group replies are text only. A delegated task works with that bot’s own permission. Both use your plan limits.</p>}
           {turns.map((turn) => {
             const summary = turn.taskSummary
             if (summary) {
@@ -258,9 +300,9 @@ export function TeamDiscussionView({
                     <div className="gb-discussion-bubble gb-task-summary-bubble">
                       <div className="gb-task-summary-heading">
                         <strong>{summary.objective}</strong>
-                        <small className="gb-muted">{summary.status.replaceAll('_', ' ')}</small>
+                        <small className="gb-muted">{taskStatusLabel(summary.status)}</small>
                       </div>
-                      {turn.replies.map((reply, idx) => <p key={`${reply.botId}-${idx}`}>{reply.text}</p>)}
+                      {turn.replies.map((reply, idx) => <div key={`${reply.botId}-${idx}`}><SafeMarkdown text={reply.text} /></div>)}
                       {summary.blocker && <p className="gb-task-summary-blocker">Blocker: {summary.blocker}</p>}
                       {onOpenPrivateTask && linkedTask && (
                         <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
@@ -274,7 +316,7 @@ export function TeamDiscussionView({
             }
             return (
               <section className="gb-discussion-turn" key={turn.id}>
-                <p className="gb-discussion-bubble gb-discussion-user" aria-label="Your message">{turn.text}</p>
+                <p className="gb-discussion-bubble gb-discussion-user" aria-label="Your message">{mentionNames(turn.text, bots)}</p>
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
                   return <div className="gb-discussion-reply" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
@@ -284,15 +326,21 @@ export function TeamDiscussionView({
                         <strong>{bot?.name ?? reply.botId}</strong>
                         <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
                       </div>
-                      <p className="gb-discussion-bubble">{reply.text}</p>
+                      <div className="gb-discussion-bubble gb-discussion-markdown"><SafeMarkdown text={mentionNames(reply.text, bots)} /></div>
                     </div>
                   </div>
                 })}
               </section>
             )
           })}
-          {statusLabel && <p className="gb-muted" role="status">{statusLabel}</p>}
+          {pending && <>
+            <p className="gb-discussion-bubble gb-discussion-user" aria-label="Your message">{mentionNames(pending.text, bots)}</p>
+            <p className="gb-muted" role="status">
+              {stopping ? 'Stopping…' : `Discussing… waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}
+            </p>
+          </>}
           {error && <p role="alert">{error}</p>}
+          <div ref={endRef} />
         </div>
       </div>
       {delegateOpen && (
@@ -345,7 +393,7 @@ export function TeamDiscussionView({
                 type="button"
                 className="gb-btn-accent"
                 aria-label="Confirm task delegation"
-                disabled={!available || delegating || !delegateObjective.trim()}
+                disabled={delegating || !delegateObjective.trim()}
                 onClick={() => void confirmDelegation()}
               >
                 {delegating ? 'Delegating…' : 'Confirm delegation'}
@@ -372,14 +420,14 @@ export function TeamDiscussionView({
               onMention={(memberId) => {
                 setDraft((previous) => {
                   const text = previous.trimEnd()
-                  const next = `${text}${text ? ' ' : ''}@${memberId} `
+                  const next = `${text}${text ? ' ' : ''}${mentionNames(`@${memberId}`, bots)} `
                   return next.length <= 4000 ? next : previous
                 })
                 textareaRef.current?.focus()
               }} />
             <ComposerSendButton canSend={available && !busy && Boolean(draft.trim())} stopping={busy}
               onStop={() => void cancelDiscussion()} sendLabel="Send to group" stopLabel="Stop"
-              disabledTitle={available ? 'Enter a group message' : 'Group replies require offline mock mode'} />
+              disabledTitle="Enter a group message" />
           </div>
         </form>
       </div>

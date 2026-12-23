@@ -12,7 +12,7 @@ import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
 import { SessionRepository } from '../apps/daemon/src/sessions/repository.ts'
 import { TeamDiscussion } from '../apps/daemon/src/teams/discussion.ts'
 import { TeamsExecutionBridge } from '../apps/daemon/src/teams/execution-bridge.ts'
-import { TeamMemberRoutingService } from '../apps/daemon/src/teams/member-routing.ts'
+import { pruneArchivedTeamMembers, TeamMemberRoutingService } from '../apps/daemon/src/teams/member-routing.ts'
 import { TeamsService } from '../apps/daemon/src/teams/service.ts'
 
 async function createFixture() {
@@ -220,6 +220,96 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
       fx.discussion.send({ teamId: fx.team.id, operationId: round1Op, text: '@all rounds', rounds: 2 }),
       /different text or round count/,
     )
+  } finally {
+    fx.db.close()
+    await rm(fx.dataDir, { recursive: true, force: true })
+  }
+})
+
+test('one failing member costs only its reply; a deleted bot leaves its groups', async () => {
+  const fx = await createFixture()
+  try {
+    const flaky = (failing: string[]) => new TeamDiscussion(fx.db, fx.teams, fx.routing, {
+      getOfflineDiscussionRuntime: () => ({
+        id: 'mock-offline',
+        createSession: async (cfg: SessionConfig): Promise<Session> => ({ id: cfg.agentId, externalId: 'x', runtimeId: 'mock-offline' }),
+        async *run(req: AgentRequest): AsyncIterable<AgentEvent> {
+          const base = { runId: req.runId, seq: 1, timestamp: new Date().toISOString() }
+          if (failing.includes(req.session.id)) throw new Error('API Error: 529 overloaded_error')
+          yield { ...base, type: 'message.delta', text: 'ok' }
+          yield { ...base, type: 'run.completed' }
+        },
+        cancel: async () => {},
+      }),
+      getGeneration: () => 1,
+    } as unknown as RuntimeRegistry)
+
+    const turn = await flaky(['developer']).send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000009', text: 'hi' })
+    assert.deepEqual(turn.replies.map((r) => [r.botId, r.failed ?? false]), [['chief', false], ['developer', true]])
+    await assert.rejects(
+      flaky(['chief', 'developer']).send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000010', text: 'hi' }),
+      /529/,
+    )
+
+    new BotRepository(fx.db).deleteBot('chief', { onArchiveBot: () => pruneArchivedTeamMembers(fx.db) })
+    const team = fx.teams.getTeam(fx.team.id)
+    assert.equal(team.leadBotId, 'developer')
+    assert.deepEqual(team.memberBotIds, ['developer'])
+    fx.teams.updateTeam({ teamId: team.id, name: 'Still editable' })
+  } finally {
+    fx.db.close()
+    await rm(fx.dataDir, { recursive: true, force: true })
+  }
+})
+
+test('a real group answers in text only and a member that reaches for a tool loses just its reply', async () => {
+  const fx = await createFixture()
+  try {
+    const prompts: string[] = []
+    const registry = {
+      getOfflineDiscussionRuntime: () => null,
+      getRuntimeMode: () => 'codex',
+      getGeneration: () => 1,
+    } as unknown as RuntimeRegistry
+    const models = [{ id: 'sonnet', label: 'Sonnet', efforts: ['medium'] }]
+    const routing = new TeamMemberRoutingService(fx.db, new BotRepository(fx.db), async () =>
+      [{ runtimeId: 'claude-plan', accountId: 'claude-plan:personal', models }])
+    fx.db.sqlite.prepare("UPDATE agents SET runtime_id = 'claude-plan', model_id = 'sonnet', effort = 'medium'").run()
+    const discussion = new TeamDiscussion(fx.db, fx.teams, routing, registry, {
+      bot: (id) => ({ name: id === 'chief' ? 'Chief' : 'Dev', instructions: `I am ${id}` }),
+      runtime: async () => ({
+        workspace: '',
+        adapter: {
+          id: 'claude-plan',
+          createSession: async (cfg: SessionConfig): Promise<Session> => {
+            assert.equal(cfg.permission, 'read-only')
+            assert.equal(cfg.workspace, '')
+            return { id: cfg.agentId, externalId: 'x', runtimeId: 'claude-plan' }
+          },
+          async *run(req: AgentRequest): AsyncIterable<AgentEvent> {
+            const base = { runId: req.runId, seq: 1, timestamp: new Date().toISOString() }
+            prompts.push(req.text)
+            if (req.session.id === 'developer') yield { ...base, type: 'tool.started', tool: 'shell', callId: 'c', summary: 'x' }
+            yield { ...base, type: 'message.delta', text: 'hello' }
+            yield { ...base, type: 'run.completed' }
+          },
+          cancel: async () => {},
+        } as unknown as AgentRuntime,
+      }),
+    })
+
+    const turn = await discussion.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000020', text: 'first' })
+    assert.deepEqual(turn.replies.map((r) => [r.botId, r.failed ?? false]), [['chief', false], ['developer', true]])
+    await discussion.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000021', text: '@chief second' })
+    assert.match(prompts.at(-1)!, /@Chief second/)
+
+    const key = `ghp_${'a1B2'.repeat(9)}`
+    const send = { teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000022', text: `@chief key ${key}` }
+    const saved = await discussion.send(send)
+    assert.equal((await discussion.send(send)).id, saved.id)
+    assert.ok(!prompts.join('').includes(key))
+    assert.ok(!JSON.stringify(fx.db.sqlite.prepare('SELECT * FROM team_discussion_turns').all()).includes(key))
+    assert.match(prompts.at(-1)!, /I am chief[\s\S]*User: first[\s\S]*Chief: hello[\s\S]*second/)
   } finally {
     fx.db.close()
     await rm(fx.dataDir, { recursive: true, force: true })

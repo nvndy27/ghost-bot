@@ -62,7 +62,8 @@ export function TeamMemberRouting({ team, bots, expanded }: { team: TeamRecordDt
             ))}
           </select>
         </label>
-        {routing && <>
+        {routing && routing.catalogs.length === 0 && <p className="gb-muted">Choosing a model per member is not available with real models yet. Each member uses its own bot settings.</p>}
+        {routing && routing.catalogs.length > 0 && <>
           <p>{routing.supported ? 'Effective' : 'Unavailable'}: {routing.effective.runtimeId} · {routing.effective.modelId} · {routing.effective.effort}</p>
           <label>
             Provider runtime

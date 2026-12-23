@@ -680,11 +680,22 @@ export class RuntimeRegistry {
       ]
       return ['mock-offline', 'mock'].map((runtimeId) => ({ runtimeId, accountId: 'mock-account', models }))
     }
+    const catalogs: import('@ghost-bot/shared-types/ipc').TeamMemberRoutingDto['catalogs'] = []
     if (snapshot.status === 'available' && snapshot.authStatus === 'connected' &&
         snapshot.authMethod === 'chatgpt' && this.lastAccountKey) {
-      return [{ runtimeId: 'codex', accountId: this.lastAccountKey, models: snapshot.models }]
+      catalogs.push({ runtimeId: 'codex', accountId: this.lastAccountKey, models: snapshot.models })
     }
-    return []
+    for (const [runtimeId, accountId] of [['claude-plan', 'claude-plan:personal'], ['antigravity-acp', 'antigravity:personal']] as const) {
+      const adapter = this.persistentAdapters.get(runtimeId)
+      if (!adapter) continue
+      // Claude's sign-in check sends no message but takes seconds, so only until it has succeeded once.
+      let auth = await adapter.getAuthStatus()
+      if (auth.status !== 'connected' && runtimeId === 'claude-plan') auth = await adapter.authenticate()
+      if (auth.status !== 'connected') continue
+      const models = (await adapter.listModels()).map(({ id, label, efforts }) => ({ id, label, efforts }))
+      catalogs.push({ runtimeId, accountId, models })
+    }
+    return catalogs
   }
 
   async listProviders(): Promise<ProviderSummary[]> {

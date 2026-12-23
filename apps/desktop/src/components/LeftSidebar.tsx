@@ -28,6 +28,7 @@ import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { foldSearch } from '../state/userText.ts'
+import { taskStatusLabel } from '../state/taskStatus'
 
 /** Time for today, weekday within a week, otherwise the date. */
 function shortTime(iso: string): string {
@@ -86,7 +87,6 @@ export interface LeftSidebarProps {
   onRemoveProject?: (projectId: string) => Promise<void> | void
   onOpenSettings: () => void
   onCollapse?: () => void
-  isMockMode: boolean
   showSettingsButton?: boolean
 }
 
@@ -117,7 +117,6 @@ export function LeftSidebar({
   onEditBot,
   onDuplicateBot,
   onDeleteBot,
-  isMockMode,
   onTogglePinTeam,
   onMoveTeam,
   onEditTeam,
@@ -922,7 +921,6 @@ export function LeftSidebar({
                   <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
                 <span>Groups</span>
-                {!isMockMode && <small className="gb-muted">· no replies yet</small>}
               </button>
               <button
                 type="button"
@@ -978,7 +976,7 @@ export function LeftSidebar({
                       {bot?.name ?? task.assignedBotId}: {task.objective}
                     </span>
                   </span>
-                  <span className="gb-badge">{task.status}</span>
+                  <span className="gb-badge">{taskStatusLabel(task.status)}</span>
                 </button>
               )
             })}

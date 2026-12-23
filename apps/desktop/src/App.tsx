@@ -1051,6 +1051,16 @@ export function App({
     }
   }
 
+  // A task finishes in the daemon whichever chat is open, so the sidebar asks while any is unfinished.
+  const hasUnfinishedTask = privateTasks.some((t) => ['queued', 'running', 'awaiting_approval', 'cancelling'].includes(t.status))
+  useEffect(() => {
+    if (!hasUnfinishedTask) return
+    const timer = window.setInterval(() => {
+      void window.ghostBot?.listPrivateTaskChats({}).then((res) => setPrivateTasks(res.tasks)).catch(() => {})
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [hasUnfinishedTask])
+
   const clearTeamWorkspaceState = () => {
     teamRequestSeqRef.current += 1
     setTeamRuns([])
@@ -1234,7 +1244,7 @@ export function App({
         maxDepth: 3,
         maxAttempts: 2,
         maxTokens: 12000,
-        maxDurationMs: 120000,
+        maxDurationMs: 600000,
         maxConcurrentTasks: 2,
         maxTasksPerRun: 12,
       },
@@ -1307,7 +1317,7 @@ export function App({
 
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeTeam || startingTeamRun) return
+    if (!bridge || !activeTeam || startingTeamRun) return false
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
@@ -1325,8 +1335,10 @@ export function App({
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
       await loadTeamWorkspace(activeTeam.id, runId)
+      return true
     } catch (err) {
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to start team run')
+      setTeamRunError(err instanceof Error ? friendlyError(err.message) : 'Failed to start team run')
+      return false
     } finally {
       setStartingTeamRun(false)
     }
@@ -1554,6 +1566,7 @@ export function App({
     if (bridge) {
       const res = await bridge.deleteBot(id)
       setBots((prev) => prev.filter((b) => b.id !== res.deletedId))
+      void refreshTeams()
       setActiveBotId(res.activeBotId)
       setSessionsByBot((prev) => {
         const next = { ...prev }
@@ -2550,7 +2563,6 @@ export function App({
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
-            isMockMode={isMockMode}
             showSettingsButton
           />
           <div

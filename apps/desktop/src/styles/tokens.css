@@ -2336,6 +2336,9 @@ select option {
   background: var(--gb-surface); font-size: 14px; line-height: 1.5;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+.gb-discussion-markdown { white-space: normal; }
+.gb-discussion-markdown > :first-child { margin-top: 0; }
+.gb-discussion-markdown > :last-child { margin-bottom: 0; }
 .gb-discussion-user {
   justify-self: end; max-width: min(84%, 60ch);
   background: color-mix(in srgb, var(--gb-surface), var(--gb-text) 7%); border-radius: 14px 5px 14px 14px;
@@ -2740,6 +2743,8 @@ select option {
   padding: 0 10px 0 14px;
   border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 75%, transparent);
 }
+
+.gb-context-panel-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .gb-context-panel-title {
   display: flex;

@@ -81,7 +81,7 @@ export function validateBounds(partial?: Partial<TeamExecutionBounds>): TeamExec
     maxDepth: partial?.maxDepth ?? 3,
     maxAttempts: partial?.maxAttempts ?? 2,
     maxTokens: partial?.maxTokens ?? 50_000,
-    maxDurationMs: partial?.maxDurationMs ?? 300_000,
+    maxDurationMs: partial?.maxDurationMs ?? 600_000,
     maxConcurrentTasks: partial?.maxConcurrentTasks ?? 3,
     maxTasksPerRun: partial?.maxTasksPerRun ?? 25,
     maxMessages: partial?.maxMessages ?? 200,

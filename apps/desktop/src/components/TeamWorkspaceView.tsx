@@ -27,7 +27,7 @@ export interface TeamWorkspaceViewProps {
   rightCollapsed: boolean
   onSelectRun: (teamRunId: string) => void
   onPreviewPlan: (goal: string) => Promise<void>
-  onStartRun: (goal: string) => Promise<void>
+  onStartRun: (goal: string) => Promise<boolean>
   onCancelRun: (teamRunId: string) => Promise<void>
   onResolveApproval: (runId: string, approvalId: string, decision: 'approved' | 'denied') => Promise<void>
   onEditTeam: () => void
@@ -40,6 +40,8 @@ export interface TeamWorkspaceViewProps {
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
+
+const stepName = (planKey: string) => planKey === '__root__' ? 'goal' : planKey.replaceAll('_', ' ')
 
 function isRunActive(status: string): boolean {
   return (
@@ -101,8 +103,7 @@ export function TeamWorkspaceView({
   const handleSubmitGoal = async () => {
     const trimmed = goalInput.trim()
     if (!trimmed || startingRun) return
-    await onStartRun(trimmed)
-    setGoalInput('')
+    if (await onStartRun(trimmed)) setGoalInput('')
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -142,7 +143,7 @@ export function TeamWorkspaceView({
           <div className="gb-team-header-label">
             <strong title={team.name}>{team.name}</strong>
             <small className="gb-muted">
-              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Replies not available yet'}
+              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Your plans'}
               {runIsActive ? ' · Task running' : ''}
             </small>
           </div>
@@ -357,22 +358,11 @@ export function TeamWorkspaceView({
                     </div>
                     {previewLayers.length > 0 ? (
                       previewLayers.map((layer, idx) => {
-                        const layerTasks = Array.isArray(layer.tasks)
-                          ? (layer.tasks as Array<Record<string, unknown>>)
-                          : []
+                        const planKeys = Array.isArray(layer.planKeys) ? (layer.planKeys as string[]) : []
                         return (
                           <div key={idx} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                             <span className="gb-badge">Layer {idx + 1}</span>
-                            {layerTasks.map((lt) => {
-                              const pk = asString(lt.planKey, 'task')
-                              const bid = asString(lt.assignedBotId)
-                              const bname = botById.get(bid)?.name ?? bid
-                              return (
-                                <span key={pk} className="gb-badge">
-                                  {pk} → {bname}
-                                </span>
-                              )
-                            })}
+                            {planKeys.map((key) => <span key={key} className="gb-badge">{stepName(key)}</span>)}
                           </div>
                         )
                       })
@@ -411,7 +401,7 @@ export function TeamWorkspaceView({
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                             <span style={{ fontSize: 12 }}>
-                              <strong>{planKey}</strong> · {assignedName}
+                              <strong>{stepName(planKey)}</strong> · {assignedName}
                             </span>
                             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                               <span className="gb-badge">dep: {depState}</span>
@@ -442,11 +432,11 @@ export function TeamWorkspaceView({
             ) : (
               messages.map((msg, idx) => {
                 const msgId = asString(msg.id, String(idx))
-                const fromBotId = asString(msg.fromBotId)
-                const senderRole = asString(msg.senderRole, 'worker')
+                const fromBotId = asString(msg.authorBotId)
+                const senderRole = asString(msg.senderType, 'worker')
                 const senderName = fromBotId ? (botById.get(fromBotId)?.name ?? fromBotId) : senderRole
                 const content = asString(msg.content, '')
-                const isWorker = senderRole === 'worker' || (fromBotId !== '' && fromBotId !== team.leadBotId)
+                const isWorker = msg.untrusted === true
                 return (
                   <div key={msgId} className="gb-card" style={{ display: 'grid', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -466,6 +456,7 @@ export function TeamWorkspaceView({
       </div>
 
       <div className="gb-composer-wrap">
+        {!isMockMode && <p className="gb-muted" role="note">Each bot works with its own permission and uses your plan limits.</p>}
         <div className="gb-composer gb-composer--narrow">
           <textarea
             rows={2}

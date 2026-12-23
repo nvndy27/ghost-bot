@@ -2218,6 +2218,8 @@ function registerIpcHandlers(): void {
     return queryDaemon('/teams/discussion/send', TeamDiscussionTurnSchema, {
       method: 'POST',
       body: TeamDiscussionSendSchema.parse(input),
+      // Longer than the daemon's own ten-minute limit on a turn.
+      timeoutMs: 610_000,
     })
   })
 
@@ -2232,6 +2234,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.TEAM_TASKS_DELEGATE, async (event, input) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/teams/tasks/delegate', PrivateTaskChatRecordSchema, {
+      timeoutMs: 60_000,
       method: 'POST',
       body: DelegateTeamTaskInputSchema.parse(input),
     })
@@ -2248,6 +2251,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.TEAM_TASKS_CANCEL_PRIVATE, async (event, input) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/teams/tasks/cancel-private', CancelPrivateTaskResponseSchema, {
+      timeoutMs: 60_000,
       method: 'POST',
       body: CancelPrivateTaskInputSchema.parse(input),
     })
@@ -2256,6 +2260,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.TEAM_MEMBER_ROUTING_GET, async (event, input) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/teams/member-routing/get', TeamMemberRoutingDtoSchema, {
+      timeoutMs: 60_000,
       method: 'POST',
       body: TeamMemberRoutingKeySchema.parse(input),
     })
@@ -2264,6 +2269,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.TEAM_MEMBER_ROUTING_SET, async (event, input) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/teams/member-routing/set', TeamMemberRoutingDtoSchema, {
+      timeoutMs: 60_000,
       method: 'POST',
       body: SetTeamMemberRoutingSchema.parse(input),
     })
@@ -2348,6 +2354,7 @@ function registerIpcHandlers(): void {
     assertBoundedTeamsIpcPayload(params)
     const parsed = StartTeamRunIpcInputSchema.parse(params)
     return queryDaemon(`/teams/${encodeURIComponent(parsed.teamId)}/runs`, TeamStartRunResponseDtoSchema, {
+      timeoutMs: 60_000,
       method: 'POST',
       body: {
         goal: parsed.goal,

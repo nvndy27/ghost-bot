@@ -109,6 +109,7 @@ function hashPrompt(prompt: string, targetBotId: string, parentTaskId: string | 
 }
 
 export class DelegationEngine {
+  private readonly cancelling = new Set<string>()
   private readonly repository: TeamRepository
 
   constructor(repository: TeamRepository) {
@@ -586,7 +587,8 @@ export class DelegationEngine {
           return db.transaction(() => {
             const latest = this.getTask(task.id, ownerId)
             // Late callback guard: never reopen terminal or mismatched-attempt tasks
-            if (latest.status !== 'running' || latest.attempt !== task.attempt) {
+            // A task being cancelled is recorded by the cancel, not by the run it just stopped.
+            if (latest.status !== 'running' || latest.attempt !== task.attempt || this.cancelling.has(task.id)) {
               return latest
             }
 
@@ -711,7 +713,7 @@ export class DelegationEngine {
           const errIso = new Date(nowMs).toISOString()
           return db.transaction(() => {
             const latest = this.getTask(task.id, ownerId)
-            if (latest.status !== 'running' || latest.attempt !== task.attempt) return latest
+            if (latest.status !== 'running' || latest.attempt !== task.attempt || this.cancelling.has(task.id)) return latest
             // Dispatcher exception does not prove external execution stopped: mark uncertain & retain reservation
             db.sqlite
               .prepare(
@@ -784,6 +786,7 @@ export class DelegationEngine {
     }
 
     const cancelConfirmations = new Map<string, TeamCancellationResult>()
+    for (const id of subtreeIds) this.cancelling.add(id)
     for (const id of subtreeIds) {
       const row = rowById.get(id)
       if (row && (row.status === 'running' || row.status === 'awaiting_approval')) {
@@ -812,7 +815,7 @@ export class DelegationEngine {
     }
 
     const nowIso = new Date(nowMs).toISOString()
-    return db.transaction(() => {
+    const result = db.transaction(() => {
       let stoppedChildrenCount = 0
       let uncertainCount = 0
 
@@ -867,6 +870,8 @@ export class DelegationEngine {
         uncertainCount,
       }
     })
+    for (const id of subtreeIds) this.cancelling.delete(id)
+    return result
   }
 
   cancelTaskWithPropagation(
