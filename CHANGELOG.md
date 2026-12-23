@@ -2,6 +2,8 @@
 
 ## 0.2.49
 
+- Chats can be deleted for good, and archived chats can be seen: the arrow after the bot's name has the tabs Chats and Archived, with search, Restore, Delete and Delete all archived. A chat that is running, or that belongs to a group or a routine, is not deleted. Files in the project and the history kept by Claude, Codex and Antigravity are not touched.
+- New opens the bot's empty chat if it has one, instead of adding another.
 - When Claude Code in a terminal asks something, the chat shows the question, the command it is about and one button per answer. Passwords, codes and questions the app cannot read for certain are answered in the terminal.
 - A prompt from chat no longer goes into a terminal that shows the "Resume from summary" box or any other question.
 - Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.

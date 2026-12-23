@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-23: archived chats and deleting for good (branch ui/chat-panel-fold)
+
+- `deleteSession` and `deleteArchivedSessions` in `sessions/repository.ts` delete in one transaction, children first, with foreign keys on: run_events, terminal_commands, cu_sessions (its approvals and ledger follow), approvals (mcp_approval_bindings follow), runs, then the session with its messages. The id also leaves `ui.activeSessionByBot.v1`, `ui.sessionReadAt.v1` and the list of runs that did not stop.
+- Kept on purpose: usage_records, so totals stay right, and audit_logs, which gets one `session.delete` line with the id and no text. Saved memories stay too. scheduler_tasks and the group and routine links are never touched, because their chats are refused (409 SESSION_LINKED). A test lists every foreign key to sessions, runs and approvals and fails when a migration adds one.
+- Checked on Windows in a packaged copy with its own profile and a stand-in Claude: New five times, search, archive, Undo with its draft, View archived, Restore with messages, Esc and focus in the dialog, delete the open chat, a running one (refused), all archived, the last one, by keyboard only, after a restart; then the database: no broken keys, no rows without a chat.
+- Not checked: the window tests in `tests/`. On Windows they ignore their temporary folder and would open the developer profile. Refusing a routine's chat is tested in the daemon, not on screen.
+
 ## 2026-12-23: answering an agent from chat (branch ui/chat-panel-fold)
 
 - `terminalQuestion.ts` reads the box on the pane's screen and gives up unless every part is certain. `answerPane` moves the mark with the arrow keys and presses Enter only when the same question shows the chosen option marked. `answerIn` is the one place that decides who answers; a full-auto mode would go there.

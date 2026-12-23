@@ -203,6 +203,9 @@ import {
   ListMemoriesResponseSchema,
   ListMessagesParamsSchema,
   ListRunEventsParamsSchema,
+  AgentIdParamsSchema,
+  DeleteArchivedSessionsResponseSchema,
+  DeleteSessionResponseSchema,
   ListSessionsParamsSchema,
   McpCapabilitySnapshotDtoSchema,
   McpConnectionStatusDtoSchema,
@@ -1261,6 +1264,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams({ agentId: parsed.agentId })
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.archived) qs.set('archived', 'true')
     return queryDaemon(`/sessions?${qs.toString()}`, SessionsListResponseSchema)
   })
 
@@ -1297,6 +1301,18 @@ function registerIpcHandlers(): void {
       z.object({ restoredId: SessionIdSchema }),
       { method: 'POST' },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_DELETE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { sessionId } = SessionIdParamsSchema.parse(params)
+    return queryDaemon(`/sessions/${encodeURIComponent(sessionId)}`, DeleteSessionResponseSchema, { method: 'DELETE', timeoutMs: 30_000 })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_DELETE_ARCHIVED, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const parsed = AgentIdParamsSchema.parse(params)
+    return queryDaemon('/sessions/delete-archived', DeleteArchivedSessionsResponseSchema, { method: 'POST', body: parsed, timeoutMs: 60_000 })
   })
 
   ipcMain.handle(IPC_CHANNELS.SESSIONS_SET_ACTIVE, async (event, params) => {

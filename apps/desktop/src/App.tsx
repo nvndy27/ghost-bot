@@ -99,12 +99,12 @@ declare global {
 
 const DEFAULT_APP_SETTINGS: AppSettings = AppSettingsSchema.parse({})
 
-async function listBotConversations(bridge: GhostBotBridge, agentId: string) {
+async function listBotConversations(bridge: GhostBotBridge, agentId: string, archived = false) {
   const limit = 100
-  const first = await bridge.listSessions({ agentId, limit })
+  const first = await bridge.listSessions({ agentId, limit, archived })
   const sessions = new Map(first.sessions.map((session) => [session.id, session]))
   for (let offset = limit; offset < first.total; offset += limit) {
-    const page = await bridge.listSessions({ agentId, limit, offset })
+    const page = await bridge.listSessions({ agentId, limit, offset, archived })
     for (const session of page.sessions) sessions.set(session.id, session)
   }
   return { ...first, sessions: [...sessions.values()] }
@@ -801,10 +801,7 @@ export function App({
         if (cancelled) return
 
         if (listRes.sessions.length === 0) {
-          const created = await bridge.createSession({
-            agentId: activeBotId,
-            title: 'New conversation',
-          })
+          const created = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
           if (cancelled) return
           listRes = {
             sessions: [created],
@@ -816,12 +813,9 @@ export function App({
         let chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
         if (freshStartRef.current === activeBotId) {
           freshStartRef.current = null
-          let unused = listRes.sessions.find((s) => s.title === 'New conversation' && !s.activeRunId)
-          if (!unused) {
-            unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation' })
-            if (cancelled) return
-            listRes = { ...listRes, sessions: [unused, ...listRes.sessions] }
-          }
+          const unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
+          if (cancelled) return
+          listRes = { ...listRes, sessions: [unused, ...listRes.sessions.filter((s) => s.id !== unused.id)] }
           chosenSessionId = unused.id
         }
         setSessionsByBot((prev) => ({ ...prev, [activeBotId]: listRes.sessions }))
@@ -1669,16 +1663,14 @@ export function App({
       return
     }
     try {
-      const created = await bridge.createSession({
-        agentId: activeBot.id,
-        title: 'New conversation',
-      })
+      // The daemon gives back the conversation without messages, if there is one, so this may already be in the list.
+      const created = await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? [])],
+        [activeBot.id]: [created, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== created.id)],
       }))
       setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
-      setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
+      setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to create conversation')
     }
@@ -1809,6 +1801,24 @@ export function App({
   }
 
   const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
+  const [archivedRequest, setArchivedRequest] = useState(0)
+  const loadArchived = async (botId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    try {
+      const { sessions } = await listBotConversations(bridge, botId, true)
+      setArchivedByBot((prev) => ({ ...prev, [botId]: sessions }))
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to load archived chats')
+    }
+  }
+  const viewArchived = () => {
+    if (!archived) return
+    if (activeTeamId || activePrivateTaskId || activeBotId !== archived.botId) handleSelectBot(archived.botId)
+    setArchivedRequest((n) => n + 1)
+    setArchived(null)
+  }
   const undoArchive = async () => {
     const bridge = window.ghostBot
     if (!bridge || !archived) return
@@ -1818,43 +1828,89 @@ export function App({
       setSessionsByBot((prev) => ({ ...prev, [archived.botId]: listRes.sessions }))
       if (archived.botId === activeBot?.id) await handleSelectSession(archived.sessionId)
       setArchived(null)
+      await loadArchived(archived.botId)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
     }
   }
 
+  const handleRestoreSession = async (sessionId: string) => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const botId = activeBot.id
+    try {
+      await bridge.unarchiveSession(sessionId)
+      setArchived((prev) => (prev?.sessionId === sessionId ? null : prev))
+      const list = await listBotConversations(bridge, botId)
+      setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
+      await loadArchived(botId)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+    }
+  }
+
+  /** After a conversation left the list: the one on screen stays, otherwise the most recent, otherwise an empty one. */
+  const showWhatIsLeft = async (bridge: GhostBotBridge, botId: string, goneId: string) => {
+    const { sessions: left, activeSessionId: next } = await listBotConversations(bridge, botId)
+    const sessions = left.length ? left : [await bridge.createSession({ agentId: botId, title: 'New conversation', reuseEmpty: true })]
+    setSessionsByBot((prev) => ({ ...prev, [botId]: sessions }))
+    if (activeSessionByBot[botId] === goneId) await handleSelectSession(next ?? sessions[0]!.id)
+  }
+
   const handleArchiveSession = async (sessionId: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
-    const targetBotId = activeBot.id
+    const botId = activeBot.id
     try {
       await bridge.archiveSession(sessionId)
-      setArchived({ botId: targetBotId, sessionId })
-      let listRes = await listBotConversations(bridge, targetBotId)
-      if (listRes.sessions.length === 0) {
-        const created = await bridge.createSession({
-          agentId: targetBotId,
-          title: 'New conversation',
-        })
-        listRes = {
-          sessions: [created],
-          activeSessionId: created.id,
-          total: 1,
-        }
-      }
-      const nextSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
-      setSessionsByBot((prev) => ({ ...prev, [targetBotId]: listRes.sessions }))
-      setActiveSessionByBot((prev) => ({ ...prev, [targetBotId]: nextSessionId }))
-      if (nextSessionId) {
-        const msgRes = await bridge.listMessages({ sessionId: nextSessionId, limit: 200 })
-        setMessagesBySession((prev) => ({
-          ...prev,
-          [nextSessionId]: keepStreamed(prev[nextSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
-        }))
-      }
+      setArchived({ botId, sessionId })
+      await showWhatIsLeft(bridge, botId, sessionId)
+      await loadArchived(botId)
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to archive conversation')
     }
+  }
+
+  /** Nothing of a deleted conversation stays behind. Back and Forward hold bots and groups, not conversations. */
+  const forgetSessions = (ids: string[]) => {
+    const keep = <T,>(all: Record<string, T>) =>
+      Object.fromEntries(Object.entries(all).filter(([key]) => !ids.includes(key.replace(/^session:/, ''))))
+    setMessagesBySession(keep)
+    setActiveRunBySession(keep)
+    setInspectionBySession(keep)
+    setDrafts(keep)
+    setFilesByKey(keep)
+    updateQueuedPrompts(keep)
+    setSessionStats((prev) => {
+      const next = keep(prev)
+      saveSessionStats(next)
+      return next
+    })
+    ids.forEach((id) => sendAfterStopRef.current.delete(id))
+    setArchived((prev) => (prev && ids.includes(prev.sessionId) ? null : prev))
+  }
+
+  // A refusal goes to the dialog that asked; trouble afterwards is shown above the chat, because the chat is gone.
+  const handleDeleteSession = async (sessionId: string) => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const botId = activeBot.id
+    await bridge.deleteSession(sessionId)
+    try {
+      await showWhatIsLeft(bridge, botId, sessionId)
+      await loadArchived(botId)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
+    }
+    forgetSessions([sessionId])
+  }
+
+  const handleDeleteArchived = async () => {
+    const bridge = window.ghostBot
+    if (!activeBot || !bridge) return
+    const { deletedIds } = await bridge.deleteArchivedSessions(activeBot.id)
+    forgetSessions(deletedIds)
+    await loadArchived(activeBot.id)
   }
 
   const handleMarkSessionRead = async (sessionId: string) => {
@@ -2736,6 +2792,12 @@ export function App({
                 hasBridge ? (sid, title) => handleRenameSession(sid, title) : undefined
               }
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
+              archivedSessions={activeBot ? archivedByBot[activeBot.id] : undefined}
+              archivedRequest={archivedRequest}
+              onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
+              onRestoreSession={handleRestoreSession}
+              onDeleteSession={handleDeleteSession}
+              onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
               onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               onOpenAccountsSettings={() => {
@@ -2750,8 +2812,9 @@ export function App({
             />
             {archived && (
               <div role="status" className="gb-undo-bar">
-                <span>Conversation archived.</span>
+                <span>Moved to Archived</span>
                 <button type="button" className="gb-btn-outline" onClick={() => void undoArchive()}>Undo</button>
+                <button type="button" className="gb-btn-outline" onClick={viewArchived}>View archived</button>
                 <IconButton label="Dismiss" onClick={() => setArchived(null)}>
                   <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 </IconButton>

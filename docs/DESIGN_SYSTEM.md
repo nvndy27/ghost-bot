@@ -38,6 +38,9 @@ Search, then three foldable sections: Projects, Conversations, Groups, each with
 
 ### Bot chat
 - Header 46 high: sidebar, back, forward and new on the left; avatar and name in the centre; running tasks, More and the bell on the right. The bell lists only Codex, Claude and Antigravity.
+- The arrow after the bot's name is always there (`ConversationMenu.tsx`). Its menu has two tabs with their numbers, Chats and Archived, each with a search by name. A row is one line: name and time; on hover or keyboard focus the time gives way to Rename, Archive, Delete, or to Restore, Delete. New is beside the tabs, "Delete all archived" at the end of Archived.
+- Deleting always asks first, with the name of the chat or the number of chats, "You can't undo this", and the focus on Cancel. A refusal is shown in that dialog. Archiving does not ask: a bar says "Moved to Archived" with Undo and View archived.
+- A bot has at most one empty chat from New: pressing it again opens the same one.
 - The person's messages are tinted bubbles on the right. A bot has its avatar outside the text, then name and time, and everything it says on one left edge with no bubble.
 - While a bot works, a line under the reply shows what it is doing and a timer from 1s: `Thinking 12s`, `Running Bash 1m 20s`. The timer never restarts within a reply. When the reply ends, `Worked for 2m 51s` stays above it.
 - Reply text flows in steadily, catching up within about half a second, and keeps flowing to its end after the reply is done. Reduce motion shows it at once.

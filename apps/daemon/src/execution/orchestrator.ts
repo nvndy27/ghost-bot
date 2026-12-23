@@ -407,6 +407,17 @@ export class RunOrchestrator {
     }
   }
 
+  /** Drops what is remembered about a deleted conversation. The provider's own history is not touched. */
+  forgetSession(sessionId: string): void {
+    this.clearQuarantineForSession(sessionId)
+    this.activeUnifiedProcessSessions.delete(sessionId)
+    this.sessionCodexThreads.delete(sessionId)
+    this.lastUnifiedConfigBySession.delete(sessionId)
+    for (const key of this.sessionUnifiedAccounts.keys()) {
+      if (key.startsWith(`${sessionId}:`)) this.sessionUnifiedAccounts.delete(key)
+    }
+  }
+
   private clearAllQuarantine(): void {
     if (this.sessionsWithUnconfirmedStop.size > 0) {
       this.sessionsWithUnconfirmedStop.clear()

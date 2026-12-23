@@ -62,6 +62,8 @@ export const IPC_CHANNELS = {
   SESSIONS_RENAME: 'ghost:sessions:rename',
   SESSIONS_ARCHIVE: 'ghost:sessions:archive',
   SESSIONS_UNARCHIVE: 'ghost:sessions:unarchive',
+  SESSIONS_DELETE: 'ghost:sessions:delete',
+  SESSIONS_DELETE_ARCHIVED: 'ghost:sessions:delete-archived',
   SESSIONS_SET_ACTIVE: 'ghost:sessions:set-active',
   SESSIONS_MARK_READ: 'ghost:sessions:mark-read',
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
@@ -591,6 +593,8 @@ export const SessionRecordSchema = z.object({
   unread: z.boolean().optional(),
   lastCompletedRunStatus: RunStatusSchema.nullable().optional(),
   lastReadAt: z.string().nullable().optional(),
+  /** Belongs to a group or a routine, so it cannot be deleted. Only set in the archived list. */
+  linked: z.boolean().optional(),
 })
 
 export type SessionRecord = z.infer<typeof SessionRecordSchema>
@@ -627,6 +631,8 @@ export const ListSessionsParamsSchema = z
     agentId: BotIdSchema,
     limit: z.number().int().min(1).max(100).optional(),
     offset: z.number().int().min(0).optional(),
+    /** Only the archived conversations, instead of only the others. */
+    archived: z.boolean().optional(),
   })
   .strict()
 
@@ -642,6 +648,8 @@ export const CreateSessionInputSchema = z
   .object({
     agentId: BotIdSchema,
     title: z.string().trim().max(120).optional(),
+    /** Open the bot's conversation without messages, if there is one, instead of adding another. */
+    reuseEmpty: z.boolean().optional(),
   })
   .strict()
 
@@ -657,6 +665,10 @@ export const RenameSessionInputSchema = z
 export type RenameSessionInput = z.infer<typeof RenameSessionInputSchema>
 
 export const SessionIdParamsSchema = z.object({ sessionId: SessionIdSchema }).strict()
+export const AgentIdParamsSchema = z.object({ agentId: BotIdSchema }).strict()
+
+export const DeleteSessionResponseSchema = z.object({ deletedId: SessionIdSchema, activeSessionId: SessionIdSchema.nullable() })
+export const DeleteArchivedSessionsResponseSchema = z.object({ deletedIds: z.array(SessionIdSchema) })
 
 export const SetActiveSessionInputSchema = z
   .object({
@@ -2674,11 +2686,13 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   resetSettings(): Promise<AppSettings>
   migrateLocalSettings(legacy: Partial<AppearanceSettingsInput>): Promise<AppSettings>
   getRuntimeSnapshot(refresh?: boolean): Promise<RuntimeSnapshot>
-  listSessions(params: { agentId: string; limit?: number; offset?: number }): Promise<SessionsListResponse>
+  listSessions(params: { agentId: string; limit?: number; offset?: number; archived?: boolean }): Promise<SessionsListResponse>
   createSession(input: CreateSessionInput): Promise<SessionRecord>
   renameSession(input: RenameSessionInput): Promise<SessionRecord>
   archiveSession(sessionId: string): Promise<{ archivedId: string; activeSessionId: string | null }>
   unarchiveSession(sessionId: string): Promise<{ restoredId: string }>
+  deleteSession(sessionId: string): Promise<z.infer<typeof DeleteSessionResponseSchema>>
+  deleteArchivedSessions(agentId: string): Promise<z.infer<typeof DeleteArchivedSessionsResponseSchema>>
   setActiveSession(input: SetActiveSessionInput): Promise<{ agentId: string; activeSessionId: string | null }>
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>
