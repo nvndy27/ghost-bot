@@ -31,11 +31,17 @@ export type LeaseKey = z.infer<typeof LeaseKey>
 export type FixtureTargets = z.infer<typeof FixtureTargets>
 export type TerminalSession = { id: string; title: string; target: Target; profile: ShellProfile; state: 'live' | 'exited' | 'disconnected'; detail?: string
   /** Bot id: shown in that bot's Ghost Chat instead of a Ghost Terminal pane. */ chat?: string }
+export type RunningAgent = { terminal: string; sessionId: string; cwd: string }
 export type TerminalFrame = LeaseKey & { seq: number } & (
   { kind: 'data'; bytes: Uint8Array } | { kind: 'size'; size: Geometry } | { kind: 'exit'; code: number; signal: number }
 )
 export type TerminalNotice = LeaseKey & { kind: 'gap' | 'detached' }
 export interface WorkspaceTerminalBridge {
+  /** The Claude Code conversation running in each terminal, however it was started. */
+  agents?(): Promise<RunningAgent[]>
+  saved?(sessionId: string): Promise<boolean>
+  /** Writes the page's storage to disk now, so a forced quit cannot lose what was just noted. */
+  keep?(): Promise<void>
   profile(): Promise<ShellProfile>
   setProfile(profile: ShellPreference): Promise<void>
   sessions(): Promise<TerminalSession[]>

@@ -1,17 +1,26 @@
+import type { ReactNode } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { Activity, PanelRight, RefreshCw, Terminal } from 'lucide-react'
+import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
+import { PanelRight, Pencil, RefreshCw, Terminal } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { taskStatusLabel } from '../state/taskStatus.ts'
+import { UsageList } from '../workspace/UsageMeter.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
+import { permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { TeamAvatar } from './TeamAvatar.tsx'
+import { TeamMemberRouting } from './TeamMemberRouting.tsx'
 
 export interface TeamRightPanelProps {
   width: number
   team: TeamRecordDto
   bots: WorkspaceBot[]
+  isMockMode: boolean
   activeRun: Record<string, unknown> | null
   tasks: Array<Record<string, unknown>>
   diagnostics: Record<string, unknown> | null
   aggregateUsage: Record<string, unknown> | null
+  onEditTeam: () => void
   onRefresh: () => void
   onCollapse: () => void
   /** Only given when the team has a registered project. */
@@ -19,179 +28,53 @@ export interface TeamRightPanelProps {
   onOpenTerminal?: () => void
 }
 
-function asNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
+const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null
+const asString = (value: unknown) => typeof value === 'string' ? value : ''
 
-function asString(value: unknown, fallback = 'none'): string {
-  return typeof value === 'string' && value.length > 0 ? value : fallback
+/** A card that stays open or closed the way it was left. */
+function PanelFold({ id, title, hint, startsOpen = false, children }: {
+  id: string; title: string; hint?: string; startsOpen?: boolean; children: ReactNode
+}) {
+  const key = `gb.teamPanel.${id}`
+  return <details className="gb-context-card gb-activity-fold" aria-label={title}
+    open={(localStorage.getItem(key) ?? (startsOpen ? 'open' : 'closed')) === 'open'}
+    onToggle={(event) => localStorage.setItem(key, event.currentTarget.open ? 'open' : 'closed')}>
+    <summary><strong>{title}</strong>{hint && <span className="gb-muted">{hint}</span>}</summary>
+    {children}
+  </details>
 }
 
 export function TeamRightPanel({
   width,
   team,
   bots,
+  isMockMode,
   activeRun,
   tasks,
   diagnostics,
   aggregateUsage,
+  onEditTeam,
   onRefresh,
   onCollapse,
   projectName,
   onOpenTerminal,
 }: TeamRightPanelProps) {
-  const botById = new Map(bots.map((b) => [b.id, b]))
+  const count = (...statuses: string[]) => tasks.filter((task) => statuses.includes(asString(task.status))).length
+  const done = count('completed')
+  const uncertain = count('uncertain')
+  // Only what is happening is listed; a row of zeros says nothing.
+  const progress = ([
+    ['Working', count('running')],
+    ['Waiting for approval', count('awaiting_approval')],
+    ['Queued', count('pending', 'queued')],
+    ['Failed or blocked', count('blocked', 'failed', 'denied')],
+  ] as const).filter(([, value]) => value > 0)
 
-  const counts = {
-    active: tasks.filter((t) => t.status === 'running' || t.status === 'awaiting_approval').length,
-    queued: tasks.filter((t) => t.status === 'pending' || t.status === 'queued').length,
-    completed: tasks.filter((t) => t.status === 'completed').length,
-    blocked: tasks.filter((t) => t.status === 'blocked' || t.status === 'failed' || t.status === 'denied').length,
-    uncertain: tasks.filter((t) => t.status === 'uncertain').length,
-  }
-
-  const reportedTokens = asNumber(aggregateUsage?.totalTokens)
-  const reportedDurationMs = asNumber(aggregateUsage?.totalDurationMs)
-  const unknownUsageCount = asNumber(aggregateUsage?.unknownUsageCount) ?? 0
-  const maxTokens = asNumber(team.bounds.maxTokens)
-  const maxDurationMs = asNumber(team.bounds.maxDurationMs)
-  const maxConcurrent = asNumber(team.bounds.maxConcurrentTasks)
-
-  const runStatus = activeRun ? asString(activeRun.status, 'unknown') : 'idle'
-  const quarantineReason = diagnostics ? asString(diagnostics.quarantineReason, '') : ''
-  const cancellationState = diagnostics ? asString(diagnostics.cancellationState, '') : ''
-
-  const overview = (
-    <section aria-label="Team activity panel">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span className="gb-section-label gb-icon-inline" style={{ margin: 0 }}>
-          <Activity size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          <span>Team Activity</span>
-        </span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <IconButton label="Refresh team activity" onClick={onRefresh}>
-            <RefreshCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
-
-      {onOpenTerminal && (
-        <div className="gb-team-overview-section" style={{ display: 'grid', gap: 6 }}>
-          {projectName && <div className="gb-muted" style={{ fontSize: 11.5 }}>Project: {projectName}</div>}
-          <button
-            type="button"
-            className="gb-btn-outline gb-icon-inline"
-            style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
-            onClick={onOpenTerminal}
-          >
-            <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            <span>Open in Ghost Terminal</span>
-          </button>
-        </div>
-      )}
-
-      <div className="gb-team-overview-section" style={{ display: 'grid', gap: 8 }}>
-        <div className="gb-section-label" style={{ margin: 0 }}>
-          Members ({team.memberBotIds.length})
-        </div>
-        <div style={{ display: 'grid', gap: 6 }}>
-          {team.memberBotIds.map((memberId) => {
-            const bot = botById.get(memberId)
-            const isLead = memberId === team.leadBotId
-            const name = `${bot?.name ?? memberId}${isLead ? ' · Lead' : ''}`
-            const metadata = bot ? `${bot.modelId} default · ${bot.permission}` : 'Unavailable'
-            return (
-              <div key={memberId} className="gb-overview-member">
-                {bot && <BotAvatar config={bot.avatar} status="idle" size={26} />}
-                <div className="gb-overview-member-label">
-                  <span title={name}>{name}</span>
-                  <small className="gb-muted" title={metadata}>{metadata}</small>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="gb-team-overview-section" style={{ display: 'grid', gap: 6, fontSize: 12 }}>
-        <div className="gb-section-label" style={{ margin: 0 }}>
-          Task Progress & Concurrency
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Run status</span>
-          <strong>{runStatus}</strong>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Active / Queued</span>
-          <span>
-            {counts.active} / {counts.queued}
-          </span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Completed / Blocked</span>
-          <span>
-            {counts.completed} / {counts.blocked}
-          </span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Uncertain</span>
-          <span>{counts.uncertain}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Concurrency limit</span>
-          <span>{maxConcurrent ?? '—'}</span>
-        </div>
-      </div>
-
-      <details className="gb-team-overview-section">
-        <summary>Budget and usage details</summary>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Estimated token cap</span>
-          <span>{maxTokens !== null ? maxTokens.toLocaleString() : '—'}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Actual reported tokens</span>
-          <span>{reportedTokens !== null ? reportedTokens.toLocaleString() : 'Unknown'}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Estimated duration cap</span>
-          <span>{maxDurationMs !== null ? `${Math.round(maxDurationMs / 1000)}s` : '—'}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Actual reported duration</span>
-          <span>{reportedDurationMs !== null ? `${reportedDurationMs}ms` : 'Unknown'}</span>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span className="gb-muted">Unknown usage tasks</span>
-          <span>{unknownUsageCount}</span>
-        </div>
-        <div className="gb-muted" style={{ fontSize: 11 }}>
-          Memory sharing: {team.memorySharingPolicy}
-        </div>
-      </details>
-
-      {(quarantineReason || cancellationState || counts.uncertain > 0) && (
-        <div
-          className="gb-team-overview-section"
-          style={{
-            display: 'grid',
-            gap: 4,
-            fontSize: 12,
-            borderColor: 'var(--gb-danger)',
-          }}
-        >
-          <strong style={{ color: 'var(--gb-danger)' }}>Safety & Quarantine</strong>
-          {cancellationState && <div>Cancellation: {cancellationState}</div>}
-          {quarantineReason && <div>Quarantine: {quarantineReason}</div>}
-          {counts.uncertain > 0 && (
-            <div className="gb-muted">
-              {counts.uncertain} uncertain task(s) will not be auto-replayed.
-            </div>
-          )}
-        </div>
-      )}
-    </section>
-  )
+  const reportedTokens = asNumber(aggregateUsage?.totalTokens) ?? 0
+  const reportedDurationMs = asNumber(aggregateUsage?.totalDurationMs) ?? 0
+  const quarantineReason = asString(diagnostics?.quarantineReason)
+  const cancellationState = asString(diagnostics?.cancellationState)
+  const members = `${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'}`
 
   return (
     <aside
@@ -200,17 +83,85 @@ export function TeamRightPanel({
       aria-label="Team context panel"
       data-testid="team-context-panel"
     >
-      <div className="gb-context-panel-head">
-        <div className="gb-context-panel-title">
-          <strong>Context</strong>
-          <span className="gb-muted">{team.name}</span>
-        </div>
-        <IconButton label="Close context panel" onClick={onCollapse}>
+      <div className="gb-right-panel-topbar">
+        <strong className="gb-team-panel-title">Details</strong>
+        <IconButton label="Refresh team activity" onClick={onRefresh}>
+          <RefreshCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="Close context panel" title="Hide panel" onClick={onCollapse}>
           <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>
       </div>
       <div className="gb-context-body">
-        {overview}
+        <section className="gb-context-section" aria-label="Team activity panel">
+          <div className="gb-context-card gb-overview-member">
+            <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={36} />
+            <div className="gb-overview-member-label">
+              <strong title={team.name}>{team.name}</strong>
+              <small className="gb-muted" title={team.description || undefined}>{team.description || members}</small>
+            </div>
+            <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-edit" aria-label="Edit team" onClick={onEditTeam}>
+              <Pencil size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Configure
+            </button>
+          </div>
+
+          {(quarantineReason || cancellationState || uncertain > 0) && (
+            <section className="gb-context-card gb-team-panel-alert" aria-label="Needs review">
+              <strong>Needs review</strong>
+              {cancellationState && <p>Cancellation: {cancellationState}</p>}
+              {quarantineReason && <p>Quarantine: {quarantineReason}</p>}
+              {uncertain > 0 && <p>{uncertain} {uncertain === 1 ? 'task' : 'tasks'} ended without a clear result and will not be run again automatically.</p>}
+            </section>
+          )}
+
+          {(activeRun || tasks.length > 0) && (
+            <PanelFold id="run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
+              <dl className="gb-context-details">
+                <div><dt>Done</dt><dd>{done} of {tasks.length}</dd></div>
+                {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                {reportedTokens > 0 && <div><dt>Tokens used</dt><dd>{reportedTokens.toLocaleString()}</dd></div>}
+                {reportedDurationMs > 0 && <div><dt>Time spent</dt><dd>{(reportedDurationMs / 1000).toFixed(1)}s</dd></div>}
+              </dl>
+            </PanelFold>
+          )}
+
+          <PanelFold id="members" title="Members" startsOpen hint={String(team.memberBotIds.length)}>
+            <div className="gb-team-panel-members">
+              {team.memberBotIds.map((memberId) => {
+                const bot = bots.find((entry) => entry.id === memberId)
+                const model = bot && (bot.modelId && bot.modelId !== 'none' ? bot.modelId : 'no model chosen')
+                const metadata = bot ? `${formatProviderLabel(bot.runtimeId)} · ${model}` : 'Unavailable'
+                return (
+                  <div key={memberId} className="gb-overview-member">
+                    {bot && <BotAvatar config={bot.avatar} status="idle" size={26} />}
+                    <div className="gb-overview-member-label">
+                      <span title={bot?.name ?? memberId}>{bot?.name ?? memberId}{memberId === team.leadBotId && <small className="gb-muted"> · Lead</small>}</span>
+                      <small className="gb-muted" title={metadata}>{metadata}</small>
+                    </div>
+                    {bot && <span className="gb-badge" title="What this bot may do">{permissionName(bot.permission, bot.runtimeId)[0]}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </PanelFold>
+
+          <TeamMemberRouting team={team} bots={bots} />
+
+          {onOpenTerminal && (
+            <section className="gb-context-card" aria-label="Project">
+              <div className="gb-card-head"><strong>{projectName ?? 'Project'}</strong></div>
+              <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-terminal" onClick={onOpenTerminal}>
+                <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                <span>Open in Ghost Terminal</span>
+              </button>
+            </section>
+          )}
+
+          {!isMockMode && window.ghostBot && (
+            <PanelFold id="usage" title="Plan usage"><UsageList bridge={window.ghostBot} /></PanelFold>
+          )}
+
+        </section>
       </div>
     </aside>
   )

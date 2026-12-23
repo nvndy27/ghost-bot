@@ -8,21 +8,12 @@ import type { AvatarConfig, AvatarEyeStyle, PresetAvatarConfig } from '@ghost-bo
 import type { CreateBotInput, RuntimeSnapshot, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { X } from 'lucide-react'
+import '../styles/editors.css'
 import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
-import type { AvatarStatus, WorkspaceBot } from '../types/workspace.ts'
+import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-
-const AVATAR_STATES: AvatarStatus[] = [
-  'idle',
-  'thinking',
-  'working',
-  'approval',
-  'sleeping',
-  'completed',
-  'error',
-]
 
 const DEFAULT_PRESET_AVATAR: PresetAvatarConfig = {
   kind: 'preset',
@@ -169,7 +160,8 @@ export function BotEditorModal({
   const [projectId, setProjectId] = useState<string | null>(null)
   const [avatar, setAvatar] = useState<AvatarConfig>(DEFAULT_PRESET_AVATAR)
   const [avatarCustomizeOpen, setAvatarCustomizeOpen] = useState(false)
-  const [previewState, setPreviewState] = useState<AvatarStatus>('idle')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [folderError, setFolderError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -249,7 +241,8 @@ export function BotEditorModal({
       setAvatar(DEFAULT_PRESET_AVATAR)
     }
     setAvatarCustomizeOpen(false)
-    setPreviewState('idle')
+    setNameError(null)
+    setFolderError(null)
       setDirty(false)
       setConfirmDiscard(false)
       setConfirmDelete(false)
@@ -334,12 +327,12 @@ export function BotEditorModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmedName = name.trim()
-    if (!trimmedName) {
-      setErrorMsg('Bot name is required.')
-      return
-    }
-    if (!workspacePath.trim()) {
-      setErrorMsg('Workspace path is required.')
+    setNameError(trimmedName ? null : 'Give the bot a name.')
+    setFolderError(workspacePath.trim() ? null : 'Choose a folder for this bot to work in.')
+    if (!trimmedName || !workspacePath.trim()) {
+      const field = modalRef.current?.querySelector<HTMLInputElement>(trimmedName ? '[name="bot-folder"]' : '[name="bot-name"]')
+      field?.closest('details')?.setAttribute('open', '')
+      field?.focus()
       return
     }
     if (runtimeId === 'antigravity-acp' && !antigravityModel) {
@@ -395,12 +388,7 @@ export function BotEditorModal({
 
   return (
     <div className="gb-modal-backdrop" role="dialog" aria-modal="true" aria-label={mode === 'create' ? 'Create bot' : 'Edit bot'}>
-      <div
-        ref={modalRef}
-        tabIndex={-1}
-        className="gb-modal"
-        style={{ maxWidth: '560px' }}
-      >
+      <div ref={modalRef} tabIndex={-1} className="gb-modal gb-editor">
         <div className="gb-modal-head">
           <strong>{mode === 'create' ? 'Create bot' : `Edit ${initialBot?.name ?? 'bot'}`}</strong>
           <IconButton label="Close bot editor" onClick={attemptClose}>
@@ -408,333 +396,113 @@ export function BotEditorModal({
           </IconButton>
         </div>
 
-        <form
-          onSubmit={(e) => void handleSubmit(e)}
-          style={{ padding: '14px 18px', overflowY: 'auto', display: 'grid', gap: '10px' }}
-        >
-          {errorMsg && (
-            <div
-              role="alert"
-              style={{
-                padding: '7px 10px',
-                borderRadius: '8px',
-                border: '1px solid var(--gb-danger)',
-                color: 'var(--gb-danger)',
-                fontSize: '12.5px',
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          {confirmDiscard && (
-            <div
-              role="alert"
-              style={{
-                padding: '8px 10px',
-                borderRadius: '8px',
-                border: '1px solid var(--gb-border)',
-                background: 'var(--gb-surface)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                fontSize: '12.5px',
-              }}
-            >
-              <span>Discard unsaved changes?</span>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  onClick={() => setConfirmDiscard(false)}
-                >
-                  Keep editing
-                </button>
-                <button type="button" className="gb-btn-accent" onClick={onClose}>
-                  Discard
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Compact Identity + Avatar Header */}
-          <div
-            style={{
-              background: 'var(--gb-surface)',
-              borderRadius: '10px',
-              padding: '10px 12px',
-              display: 'grid',
-              gap: '9px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <BotAvatar
-                config={avatar}
-                status={previewState}
-                size={60}
-                label="Bot avatar live preview"
-              />
-              <div style={{ flex: 1, display: 'grid', gap: '7px', minWidth: 0 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: '8px' }}>
-                  <label style={{ display: 'grid', gap: '3px', fontSize: '12px' }}>
-                    <span>Bot name *</span>
-                    <input
-                      type="text"
-                      data-autofocus
-                      required
-                      maxLength={60}
-                      value={name}
-                      onChange={(e) => {
-                        setDirty(true)
-                        setName(e.target.value)
-                      }}
-                      placeholder="e.g. Security Auditor"
-                    />
-                  </label>
-                  <label style={{ display: 'grid', gap: '3px', fontSize: '12px' }}>
-                    <span>Short description</span>
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={description}
-                      onChange={(e) => {
-                        setDirty(true)
-                        setDescription(e.target.value)
-                      }}
-                      placeholder="Role summary"
-                    />
-                  </label>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '8px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {avatar.kind !== 'custom' ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      {AVATAR_COLOR_PALETTE.slice(0, 8).map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          aria-label={`Color ${hex}`}
-                          aria-pressed={presetAvatar.color.toLowerCase() === hex.toLowerCase()}
-                          onClick={() => updatePreset({ color: hex })}
-                          style={{
-                            width: '24px',
-                            height: '24px',
-                            borderRadius: '50%',
-                            padding: 0,
-                            background: hex,
-                            border:
-                              presetAvatar.color.toLowerCase() === hex.toLowerCase()
-                                ? '2px solid var(--gb-text)'
-                                : '1px solid var(--gb-border)',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <small className="gb-muted" style={{ fontSize: '11px' }}>
-                      Custom SVG active
-                    </small>
-                  )}
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                    {avatar.kind !== 'custom' && (
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        style={{ padding: '2px 8px', fontSize: '11.5px' }}
-                        onClick={handleRandomize}
-                      >
-                        Randomize
+        <form className="gb-editor-form" noValidate onSubmit={(e) => void handleSubmit(e)}>
+          <div className="gb-editor-body">
+            <div className="gb-editor-identity">
+              <button type="button" className="gb-editor-avatar" aria-label="Change look"
+                aria-expanded={avatarCustomizeOpen} onClick={() => setAvatarCustomizeOpen((previous) => !previous)}>
+                <span className="gb-editor-face">
+                  <BotAvatar config={avatar} status="idle" size={56} label="Bot avatar live preview" />
+                </span>
+                Change look
+              </button>
+              <div className="gb-editor-identity-fields">
+                <label className="gb-editor-field">
+                  Name
+                  <input type="text" name="bot-name" data-autofocus maxLength={60} value={name} aria-invalid={Boolean(nameError)}
+                    placeholder="e.g. Security Auditor"
+                    onChange={(e) => { setDirty(true); setName(e.target.value); setNameError(null) }} />
+                </label>
+                {nameError && <p role="alert" className="gb-editor-error">{nameError}</p>}
+                <label className="gb-editor-field">
+                  Role in one line
+                  <input type="text" maxLength={160} value={description} placeholder="e.g. Reviews code for security problems"
+                    onChange={(e) => { setDirty(true); setDescription(e.target.value) }} />
+                </label>
+                {mode === 'create' && (
+                  <div className="gb-editor-chips">
+                    <span className="gb-editor-hint">Start from</span>
+                    {PROJECT_BOT_TEMPLATES.map((tpl) => (
+                      <button key={tpl.label} type="button" className="gb-btn-outline" title={tpl.description}
+                        onClick={() => {
+                          setDirty(true)
+                          setNameError(null)
+                          const keep = (field: 'name' | 'description' | 'instructions') => (typed: string) =>
+                            !typed.trim() || PROJECT_BOT_TEMPLATES.some((other) => other[field] === typed) ? tpl[field] : typed
+                          setName(keep('name'))
+                          setDescription(keep('description'))
+                          setInstructions(keep('instructions'))
+                          updatePreset({ shape: tpl.shape, color: tpl.color })
+                        }}>
+                        {tpl.label}
                       </button>
-                    )}
-                    <label
-                      className="gb-btn-outline"
-                      style={{
-                        padding: '2px 8px',
-                        fontSize: '11.5px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        cursor: canImportSvg ? 'pointer' : 'not-allowed',
-                        opacity: canImportSvg ? 1 : 0.5,
-                      }}
-                    >
-                      <span>Import SVG</span>
-                      <input
-                        type="file"
-                        accept=".svg,image/svg+xml"
-                        disabled={!canImportSvg}
-                        onChange={(e) => void handleSvgFileChange(e)}
-                        style={{ display: 'none' }}
-                        aria-label="Import custom SVG avatar"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={avatarCustomizeOpen ? 'gb-btn-accent' : 'gb-btn-outline'}
-                      style={{ padding: '2px 8px', fontSize: '11.5px' }}
-                      aria-expanded={avatarCustomizeOpen}
-                      onClick={() => setAvatarCustomizeOpen((prev) => !prev)}
-                    >
-                      {avatarCustomizeOpen ? 'Hide avatar' : 'Customize'}
-                    </button>
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
             {avatarCustomizeOpen && (
-              <div
-                style={{
-                  paddingTop: '8px',
-                  borderTop: '1px solid var(--gb-border)',
-                  display: 'grid',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      className={avatar.kind !== 'custom' ? 'gb-btn-accent' : 'gb-btn-outline'}
-                      style={{ padding: '2px 8px', fontSize: '11px' }}
-                      onClick={() => updatePreset({})}
-                    >
-                      Preset
-                    </button>
-                    {avatar.kind !== 'custom' && (
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        style={{ padding: '2px 8px', fontSize: '11px' }}
-                        onClick={handleResetAvatar}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                  {avatar.kind !== 'custom' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                      <small className="gb-muted" style={{ fontSize: '11px' }}>State:</small>
-                      {AVATAR_STATES.map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          className={previewState === st ? 'gb-btn-accent' : 'gb-btn-outline'}
-                          style={{ padding: '1px 6px', fontSize: '10.5px' }}
-                          onClick={() => setPreviewState(st)}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              <div className="gb-editor-section-body">
+                <div className="gb-editor-chips">
+                  <button type="button" className="gb-btn-outline" onClick={handleRandomize}>Surprise me</button>
+                  <label className="gb-btn-outline">
+                    Import SVG
+                    <input type="file" accept=".svg,image/svg+xml" hidden disabled={!canImportSvg}
+                      onChange={(e) => void handleSvgFileChange(e)} aria-label="Import custom SVG avatar" />
+                  </label>
+                  <button type="button" className="gb-btn-outline" onClick={handleResetAvatar}>Reset</button>
                 </div>
-
-                {avatar.kind !== 'custom' && (
-                  <>
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-                        gap: '5px',
-                      }}
-                    >
-                      {avatarPresets.map((p) => {
-                        const selected = presetAvatar.shape === p.id
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            aria-label={`Shape ${p.name}`}
-                            aria-pressed={selected}
-                            onClick={() => updatePreset({ shape: p.id })}
-                            style={{
-                              border: selected
-                                ? '2px solid var(--gb-accent)'
-                                : '1px solid var(--gb-border)',
-                              padding: '4px',
-                              display: 'flex',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            <BotAvatar
-                              config={{ ...presetAvatar, shape: p.id, animation: false }}
-                              size={26}
-                            />
-                          </button>
-                        )
-                      })}
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', fontSize: '12px' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <span>Eyes</span>
-                        <select
-                          aria-label="Avatar eyes"
-                          value={presetAvatar.eyes}
-                          onChange={(e) => updatePreset({ eyes: e.target.value as AvatarEyeStyle })}
-                        >
-                          <option value="classic">Classic</option>
-                          <option value="round">Round</option>
-                          <option value="happy">Happy</option>
-                          <option value="sleepy">Sleepy</option>
-                        </select>
-                      </label>
-
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <span>Tilt ({presetAvatar.rotation}°)</span>
-                        <input
-                          type="range"
-                          aria-label="Avatar rotation"
-                          min={-20}
-                          max={20}
-                          value={presetAvatar.rotation}
-                          onChange={(e) => updatePreset({ rotation: Number(e.target.value) })}
-                        />
-                      </label>
-
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <input
-                          type="checkbox"
-                          checked={presetAvatar.animation}
-                          onChange={(e) => updatePreset({ animation: e.target.checked })}
-                        />
-                        <span>Animate</span>
-                      </label>
-                    </div>
-                  </>
-                )}
+                <div className="gb-editor-shapes" role="group" aria-label="Avatar shape">
+                  {avatarPresets.map((p) => (
+                    <button key={p.id} type="button" aria-label={`Shape ${p.name}`} title={p.name}
+                      aria-pressed={avatar.kind !== 'custom' && presetAvatar.shape === p.id} onClick={() => updatePreset({ shape: p.id })}>
+                      <BotAvatar config={{ ...presetAvatar, shape: p.id, animation: false }} size={28} />
+                    </button>
+                  ))}
+                </div>
+                <div className="gb-editor-swatches" role="group" aria-label="Avatar color">
+                  {AVATAR_COLOR_PALETTE.map((hex) => (
+                    <button key={hex} type="button" aria-label={`Color ${hex}`} style={{ background: hex }}
+                      aria-pressed={avatar.kind !== 'custom' && presetAvatar.color.toLowerCase() === hex.toLowerCase()}
+                      onClick={() => updatePreset({ color: hex })} />
+                  ))}
+                </div>
+                <div className="gb-editor-grid">
+                  <label className="gb-editor-field">
+                    Eyes
+                    <select aria-label="Avatar eyes" value={presetAvatar.eyes}
+                      onChange={(e) => updatePreset({ eyes: e.target.value as AvatarEyeStyle })}>
+                      <option value="classic">Classic</option>
+                      <option value="round">Round</option>
+                      <option value="happy">Happy</option>
+                      <option value="sleepy">Sleepy</option>
+                    </select>
+                  </label>
+                  <label className="gb-editor-field">
+                    Tilt ({presetAvatar.rotation}°)
+                    <input type="range" aria-label="Avatar rotation" min={-20} max={20} value={presetAvatar.rotation}
+                      onChange={(e) => updatePreset({ rotation: Number(e.target.value) })} />
+                  </label>
+                </div>
+                <label className="gb-editor-check">
+                  <input type="checkbox" checked={presetAvatar.animation} onChange={(e) => updatePreset({ animation: e.target.checked })} />
+                  Animate
+                </label>
               </div>
             )}
-          </div>
 
-          <label style={{ display: 'grid', gap: '3px', fontSize: '12.5px' }}>
-            <span>Instructions</span>
-            <textarea
-              rows={2}
-              maxLength={4000}
-              value={instructions}
-              onChange={(e) => {
-                setDirty(true)
-                setInstructions(e.target.value)
-              }}
-              placeholder="System instructions and behavior"
-            />
-          </label>
+            <label className="gb-editor-field">
+              How it should work
+              <textarea rows={3} maxLength={4000} value={instructions}
+                placeholder="e.g. Check the code before answering, keep changes small, say what you did not test."
+                onChange={(e) => { setDirty(true); setInstructions(e.target.value) }} />
+            </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
-              <span>Runtime</span>
+            <div>
+              <div className="gb-editor-grid">
+                <label className="gb-editor-field">
+              Runs on
               <select
                 data-testid="bot-runtime-select"
                 value={runtimeId}
@@ -810,18 +578,9 @@ export function BotEditorModal({
                 {initialBot?.runtimeId === 'llamacpp' && <option value="llamacpp">llama.cpp Server (Local)</option>}
                 {initialBot?.runtimeId === 'openrouter' && <option value="openrouter">OpenRouter API (API-key billed)</option>}
               </select>
-            </label>
-
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
-              <span>
-                {runtimeId === 'ollama'
-                  ? 'Model (Ollama)'
-                  : runtimeId === 'claude-api'
-                    ? 'Model (Claude API)'
-                    : runtimeId === 'gemini-api'
-                      ? 'Model (Gemini API)'
-                      : 'Model'}
-              </span>
+                </label>
+                <label className="gb-editor-field">
+              Model
               <select
                 data-testid="bot-model-select"
                 value={runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId}
@@ -897,10 +656,9 @@ export function BotEditorModal({
                   </>
                 )}
               </select>
-            </label>
-
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
-              <span>Effort</span>
+                </label>
+                <label className="gb-editor-field">
+              Effort
               {(() => {
                 const supportedEfforts: string[] =
                   runtimeId === 'antigravity-acp' ? antigravityModel?.efforts ?? [] : runtimeId === 'codex'
@@ -954,10 +712,9 @@ export function BotEditorModal({
                   </select>
                 )
               })()}
-            </label>
-
-            <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px' }}>
-              <span>Permission</span>
+                </label>
+                <label className="gb-editor-field">
+              Permission
               <select
                 value={shownPermission}
                 onChange={(e) => {
@@ -970,119 +727,76 @@ export function BotEditorModal({
                 <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
                 {(permission === 'auto' || permission === 'full-access') && <option value={permission}>{permission === 'auto' ? 'Auto' : 'Bypass'}</option>}
                 <option value="full-access" disabled>
-                  Full Access (Policy Gated)
+                  Full access (not available)
                 </option>
               </select>
-            </label>
-          </div>
-
-          <div style={{ display: 'grid', gap: '6px', fontSize: '12.5px' }}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: projects.length > 0 ? '180px 1fr' : '1fr',
-                gap: '8px',
-                alignItems: 'end',
-              }}
-            >
-              {projects.length > 0 && (
-                <label style={{ display: 'grid', gap: '3px' }}>
-                  <span>Project scope</span>
-                  <select
-                    value={projectId ?? ''}
-                    onChange={(e) => {
-                      const nextId = e.target.value || null
-                      setDirty(true)
-                      setProjectId(nextId)
-                      if (nextId) {
-                        const target = projects.find((p) => p.projectId === nextId)
-                        if (target) setWorkspacePath(target.path)
-                      }
-                    }}
-                  >
-                    <option value="">Personal (No project)</option>
-                    {projects.map((proj) => (
-                      <option key={proj.projectId} value={proj.projectId}>
-                        {proj.name}
-                      </option>
-                    ))}
-                  </select>
                 </label>
-              )}
-
-              <div style={{ display: 'grid', gap: '3px' }}>
-                <span>Workspace path</span>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <input
-                    type="text"
-                    style={{ flex: 1, minWidth: 0 }}
-                    value={workspacePath}
-                    onChange={(e) => {
-                      setDirty(true)
-                      setWorkspacePath(e.target.value)
-                    }}
-                  />
-                  {canPickWorkspace && (
-                    <button
-                      type="button"
-                      className="gb-btn-outline"
-                      style={{ padding: '0 10px', whiteSpace: 'nowrap' }}
-                      onClick={() => {
-                        void onPickWorkspace().then((chosen) => {
-                          if (chosen) {
-                            setDirty(true)
-                            setWorkspacePath(chosen)
-                          }
-                        })
-                      }}
-                    >
-                      Choose
-                    </button>
-                  )}
-                </div>
               </div>
+              {(shownPermission === 'auto' || shownPermission === 'full-access') && (
+                <p className="gb-editor-error" style={{ color: 'var(--gb-warning)', marginTop: 'var(--gb-space-2)' }}>
+                  This bot acts on its own, without asking you, anywhere on this computer.
+                </p>
+              )}
             </div>
 
-            {mode === 'create' && projectId && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <span className="gb-muted" style={{ fontSize: '11.5px' }}>
-                  Quick-fill role (optional):
-                </span>
-                {PROJECT_BOT_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.label}
-                    type="button"
-                    className="gb-btn-outline"
-                    style={{ padding: '2px 8px', fontSize: '11.5px' }}
-                    onClick={() => {
-                      setDirty(true)
-                      const keep = (field: 'name' | 'description' | 'instructions') => (typed: string) =>
-                        !typed.trim() || PROJECT_BOT_TEMPLATES.some((other) => other[field] === typed) ? tpl[field] : typed
-                      setName(keep('name'))
-                      setDescription(keep('description'))
-                      setInstructions(keep('instructions'))
-                      updatePreset({ shape: tpl.shape, color: tpl.color })
-                    }}
-                  >
-                    {tpl.label}
-                  </button>
-                ))}
+            <details className="gb-editor-section">
+              <summary>Folder and project <span title={workspacePath}>{workspacePath === '~' ? 'Home folder' : workspacePath.split(/[\\/]/).filter(Boolean).at(-1) ?? workspacePath}</span></summary>
+              <div className="gb-editor-section-body">
+                {projects.length > 0 && (
+                  <label className="gb-editor-field">
+                    Project
+                    <select value={projectId ?? ''}
+                      onChange={(e) => {
+                        const nextId = e.target.value || null
+                        setDirty(true)
+                        setProjectId(nextId)
+                        const target = projects.find((p) => p.projectId === nextId)
+                        if (target) setWorkspacePath(target.path)
+                      }}>
+                      <option value="">No project</option>
+                      {projects.map((proj) => <option key={proj.projectId} value={proj.projectId}>{proj.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                <div className="gb-editor-field">
+                  Folder it works in
+                  <div className="gb-editor-path">
+                    <input type="text" name="bot-folder" aria-label="Folder it works in" value={workspacePath} aria-invalid={Boolean(folderError)}
+                      onChange={(e) => { setDirty(true); setWorkspacePath(e.target.value); setFolderError(null) }} />
+                    {canPickWorkspace && (
+                      <button type="button" className="gb-btn-outline"
+                        onClick={() => {
+                          void onPickWorkspace().then((chosen) => {
+                            if (chosen) {
+                              setDirty(true)
+                              setWorkspacePath(chosen)
+                              setFolderError(null)
+                            }
+                          })
+                        }}>
+                        Choose
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {folderError && <p role="alert" className="gb-editor-error">{folderError}</p>}
               </div>
-            )}
+            </details>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              marginTop: '4px',
-              paddingTop: '12px',
-              borderTop: '1px solid var(--gb-border)',
-            }}
-          >
-            <div style={{ display: 'flex', gap: '6px' }}>
+          <div className="gb-editor-foot">
+            {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
+            {confirmDiscard ? (
+              <div role="alert" className="gb-editor-discard">
+                <span>Discard unsaved changes?</span>
+                <div className="gb-editor-chips">
+                  <button type="button" className="gb-btn-outline" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+                  <button type="button" className="gb-btn-outline gb-btn-danger" onClick={onClose}>Discard</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="gb-editor-foot-start">
               {mode === 'edit' && initialBot && onDuplicate && (
                 <button
                   type="button"
@@ -1131,16 +845,15 @@ export function BotEditorModal({
                   Confirm delete
                 </button>
               )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="button" className="gb-btn-outline" onClick={attemptClose}>
-                Cancel
-              </button>
-              <button type="submit" className="gb-btn-accent" disabled={submitting}>
-                {submitting ? 'Saving...' : mode === 'create' ? 'Create bot' : 'Save changes'}
-              </button>
-            </div>
+                </div>
+                <button type="button" className="gb-btn-outline" onClick={attemptClose}>
+                  Cancel
+                </button>
+                <button type="submit" className="gb-btn-accent" disabled={submitting}>
+                  {submitting ? 'Saving...' : mode === 'create' ? 'Create bot' : 'Save changes'}
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>

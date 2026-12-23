@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.48
+
+- Settings, Accounts: keep the usual sign-in and up to four more for Codex, Claude and Antigravity, and choose which one is in use. There is no automatic switching. Removing an added account deletes only its own folder.
+- Groups: bots answer with your own plans (Codex, Claude, Antigravity), text only in the discussion. Team runs and delegated tasks work with real plans too. **Each bot keeps its own permission in a group: one set to Auto or Bypass works without asking.**
+- Groups: a failing bot no longer loses the other replies, a deleted bot leaves its groups, and a running turn is still shown and can be stopped after you leave and return.
+- The group chat is laid out like a bot chat, with a Discussion / Team run switch and foldable cards in the side panel.
+- Terminal: projects are a tree of branches and terminals, filtered by All, GitHub or Local. Download a project from a GitHub link. A terminal waiting for an answer says so.
+- Text shaped like a key (`sk-`, `ghp_`, `Bearer`, key assignments) is hidden before it reaches a model, in chat, groups and terminal results. A command containing a hidden key is refused instead of being run.
+- Auto and Bypass show in the chat only after you confirm them. Archiving a conversation asks first and can be undone. Closing a busy terminal asks first.
+- The project list waits for a free slot instead of reporting "Project registry unavailable".
+- Fixed: long content widening the chat, sent terminal prompts still showing Send, a dead web address opening a blank page, and smaller fixes to labels, scrolling and small windows. The light theme has stronger contrast.
+- Agent terminals come back after an update or a forced quit, in every branch and in the same places, including Claude started by hand in a terminal. One that cannot reopen says why and offers Try again, instead of quietly starting an empty conversation. An Antigravity conversation cannot be reopened this way.
+- Groups have no token limit. A stuck team run stops after one hour, and Stop works before that. Limits you can set yourself will come later.
+- New windows for making a group or a bot: look, name, members with their model and permission, who leads and who answers first.
+- Bot chat: one left edge for every reply and card, Copy and Save to memory under each message, long terminal prompts shown whole, and text size and column width in the + menu.
+- Terminal side panel: one row per terminal with its state, clearer buttons and one menu per project.
+
+## 0.2.47
+
+- Windows installer version: Update downloads the new release inside Ghost Bot, then "Restart to update" installs it. This version itself is still installed by hand.
+- Attach images and text files to Codex, Claude and Antigravity bots (button, drop, paste). Anything a bot cannot receive is refused before sending.
+- Terminal prompts and results fold to one line, finished tool steps fold to "Ran N steps", and terminal context added by the app is no longer shown.
+- Claude and Antigravity bots now receive memory notes and knowledge documents, as untrusted reference data, under the same switches as Codex.
+- Replies say which notes and documents went with them; any message can be saved as a memory note; Settings lists the switches still off.
+- Conversations get a short name made on this computer instead of the raw first message.
+
 ## 0.2.46
 
 - Ghost Terminal: chips of the same kind and state fold into one with "+N"; the title-bar icons line up.

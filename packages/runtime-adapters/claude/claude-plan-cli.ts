@@ -9,6 +9,7 @@ import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
+import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
 // mode with only the tools of the chosen mode. Outside a project folder, Plan (read only) gets no tools. Ghost Bot never reads, stores or forwards the Claude.ai login.
@@ -60,7 +61,7 @@ export function inspectClaudeModels(value: unknown): ClaudeModel[] {
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
 export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
-  return { ...hostCliEnv(command, home), DISABLE_AUTOUPDATER: '1' }
+  return { ...hostCliEnv(command, home), ...activeAccountEnv('claude'), DISABLE_AUTOUPDATER: '1' }
 }
 
 const FILE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write']
@@ -88,11 +89,12 @@ export function projectFolder(workspace: string | undefined, home: string | null
 /** Saved by Claude Code under this id, so a later turn resumes it and `/compact` has something to compact. */
 export type ClaudeSaved = { id: string; resume: boolean; compact?: boolean }
 
-export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved): string[] {
+export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved, images = false): string[] {
   const tools = permission ? MODES[permission] : undefined
   return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', tools?.tools.join(',') ?? '',
     ...(tools ? ['--permission-mode', tools.mode, '--permission-prompts', tools.ask ? 'host' : 'none'] : []),
-    ...(tools?.ask ? ['--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'] : []),
+    ...(tools?.ask || images ? ['--input-format', 'stream-json'] : []),
+    ...(tools?.ask ? ['--permission-prompt-tool', 'stdio'] : []),
     ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
     '--strict-mcp-config', '--setting-sources', '',
     // Only the compact turn may run a command; typed messages stay plain text.
@@ -118,6 +120,14 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   constructor(command: string | null, home: string | null) { this.command = command; this.home = home }
 
   getStatus(): ClaudePlanStatus { return this.status }
+
+  /** Another account has none of the saved conversations: they start again from the history Ghost Bot keeps. */
+  async accountChanged(): Promise<ClaudePlanStatus> {
+    for (const abort of this.active.values()) abort.abort()
+    for (const state of this.sessions.values()) state.saved = false
+    await this.probe
+    return this.connect()
+  }
 
   connect(): Promise<ClaudePlanStatus> {
     if (!this.probe) this.probe = this.check().finally(() => { this.probe = undefined })
@@ -206,9 +216,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     let seq = 0
     const emit = (payload: EventPayload): AgentEvent => ({ ...payload, seq: ++seq, timestamp: new Date().toISOString(), runId: request.runId })
     const state = this.sessions.get(request.session.externalId)
-    if (request.session.runtimeId !== this.id || !state || !this.status.ready || !this.command || !this.home ||
-        (request.attachments?.length ?? 0) > 0) {
-      yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_GATED', message: 'Connect Claude Code in Settings → Accounts. Attachments are not supported.' })
+    if (request.session.runtimeId !== this.id || !state || !this.status.ready || !this.command || !this.home) {
+      yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_GATED', message: 'Connect Claude Code in Settings → Accounts.' })
       return
     }
     const history: Turn[] = []
@@ -224,10 +233,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_NOTHING_TO_COMPACT', message: 'There is nothing to compact yet. Send a message first.' })
       return
     }
+    // Saved notes and documents travel inside the user turn, labelled as untrusted data; never in the system prompt.
+    const reference = compact ? undefined : request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
     // A resumed session already holds the history. A leading slash is wrapped so it is not read as a command.
-    const prompt = compact || (state.saved && !request.text.startsWith('/')) || (!state.saved && !history.length && !request.text.startsWith('/'))
+    const prompt = compact || (!reference && !request.text.startsWith('/') && (state.saved || !history.length))
       ? request.text
-      : JSON.stringify({ ...(state.saved ? {} : { conversationHistory: history }), latestUserMessage: request.text })
+      : JSON.stringify({ ...(reference ? { referenceData: reference } : {}), ...(state.saved ? {} : { conversationHistory: history }), latestUserMessage: request.text })
     let missing = false
     let compacted = ''
     const abort = new AbortController()
@@ -244,7 +255,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const allowed = permission ? MODES[permission]!.tools : []
     const model = this.status.models.find(({ id }) => id === state.config.modelId)
     const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
-    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }), {
+    const images = request.attachments ?? []
+    const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(image => (
+      { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))] : prompt
+    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, Boolean(images.length)), {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
     stopOnAbort(child, abort.signal)
@@ -258,8 +272,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const exited = new Promise<number | null>(resolve => child.on('close', code => resolve(code)))
     if (asks) {
       send({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } })
-      send({ type: 'user', message: { role: 'user', content: prompt } })
-    } else child.stdin.end(prompt)
+      send({ type: 'user', message: { role: 'user', content } })
+    } else child.stdin.end(images.length ? JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n' : prompt)
     let answer = ''
     let outcome: EventPayload | undefined
     let contextTokens: number | undefined

@@ -18,9 +18,24 @@ export function findTerminal(label: string, projectId?: string): { id: string; p
     : here.find(([id]) => id === lastUsed) ?? here[0]
   return found && { id: found[0], pane: found[1] }
 }
-export function projectTerminals(projectId: string): { id: string; label: string; last: string }[] {
+export function projectTerminals(projectId: string): { id: string; label: string; title: string; last: string }[] {
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
-    { id, label: pane.label, last: readTerminalOutput(id, 8).split('\n').filter(line => line.trim()).at(-1) ?? '' }))
+    { id, label: pane.label, title: titles.get(id) ?? '', last: lastActivity(readTerminalOutput(id, 80)) }))
+}
+/** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
+ *  Only for what the pane looks like; nothing is sent to it on the strength of this.
+ *  shortcut: Claude only, and not before it shows a mode line; add Codex and agy when theirs are confirmed. */
+export function runningAgent(id: string): 'claude' | undefined {
+  const bottom = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).slice(-4).join('\n')
+  return /shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(bottom) ? 'claude' : undefined
+}
+/** What an agent draws around its work: the mode line, the input line, tips and timers. */
+const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
+const TIMER = /^\S\s.*(…\s*\(\d|\bfor \d+m?\s*\d*s\b)/
+/** The line that says what is going on: an agent's last message if it marks them, else the last real line. */
+export function lastActivity(output: string): string {
+  const lines = output.split('\n').map(line => line.trim()).filter(line => line && !CHROME.test(line) && !TIMER.test(line))
+  return ([...lines].reverse().find(line => /^[●•⏺]\s/.test(line)) ?? lines.at(-1) ?? '').replace(/^[●•⏺⎿└]\s*/, '')
 }
 export const paneById = (id: string) => panes.get(id)
 export function listTerminals(): { id: string; label: string }[] {
@@ -31,7 +46,10 @@ export function readTerminalOutput(id: string, maxLines = 200, maxChars = 12_000
   const buffer = panes.get(id)?.terminal()?.buffer.active
   if (!buffer) return ''
   const lines: string[] = []
-  for (let row = Math.max(0, buffer.length - maxLines); row < buffer.length; row++) {
+  // Counted from the last written row: the empty rest of the screen is not output.
+  let end = buffer.length
+  while (end > 0 && !buffer.getLine(end - 1)?.translateToString(true).trim()) end--
+  for (let row = Math.max(0, end - maxLines); row < end; row++) {
     const line = buffer.getLine(row)
     if (!line) continue
     const text = line.translateToString(true)
@@ -62,6 +80,7 @@ export async function pasteIntoTerminal(command: string): Promise<string> {
   const pane = panes.get(lastUsed) ?? panes.values().next().value
   const terminal = pane?.terminal()
   if (!pane || !terminal) return 'No open terminal. Open one in Terminal first.'
+  if (hasHiddenSecret(command)) return HIDDEN_SECRET_REFUSAL
   const data = pasteData(command, terminal.modes.bracketedPasteMode)
   if (data === null) return 'This command is too long or has several lines. Copy it instead.'
   try { await pane.send(data) } catch { return `${pane.label} did not accept the text.` }
@@ -91,12 +110,18 @@ const activity = new Map<string, Activity>()
 const watchers = new Set<() => void>()
 let busy: ReadonlySet<string> = new Set()
 const setBusy = (id: string, on: boolean) => {
+  if (on && asked.has(id)) worked.add(id)
   if (busy.has(id) === on) return
   const next = new Set(busy)
   if (on) next.add(id); else next.delete(id)
   busy = next
   for (const watcher of watchers) watcher()
 }
+/** A newly opened agent draws for a while too; only work that follows the person's Enter counts as done. */
+const asked = new Set<string>()
+const worked = new Set<string>()
+export const noteEnter = (id: string) => { asked.add(id) }
+export const hasWorked = (id: string) => worked.has(id)
 export function noteInput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, { ...state, typed: now })
@@ -111,9 +136,33 @@ export function noteOutput(id: string, now = Date.now()): void {
   state.last = now
   if (now - state.since >= 700) setBusy(id, true)
   clearTimeout(state.timer)
-  state.timer = setTimeout(() => setBusy(id, false), 2000)
+  state.timer = setTimeout(() => {
+    setBusy(id, false)
+    // A short burst never counts as work, yet it can be a question: let watchers look once it is quiet.
+    settled++
+    for (const watcher of watchers) watcher()
+  }, 2000)
 }
 export const busyTerminals = () => busy
+let settled = 0
+export const settledOutput = () => settled
+/** What an agent says it is working on: the title it sets on its terminal, without spinner marks. */
+let titles: ReadonlyMap<string, string> = new Map()
+export const paneTitles = () => titles
+export function noteTitle(id: string, raw: string): void {
+  const title = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim()
+  // A path or a program's own name says nothing about the task.
+  const next = !title || /^\s*([a-z]:|~|\/)|\\/i.test(raw) || /\.exe$|^(claude( code)?|codex|agy|antigravity)$/i.test(title) ? '' : title.slice(0, 120)
+  if ((titles.get(id) ?? '') === next) return
+  titles = new Map(titles).set(id, next)
+  for (const watcher of watchers) watcher()
+}
+/** A shell is idle when its last line is a prompt. */
+// shortcut: prompts ending in $ # > % or ❯ only; other prompt styles get an extra question.
+export const looksRunning = (output: string) => {
+  const last = output.split('\n').filter(line => line.trim()).at(-1)
+  return last !== undefined && !/[$#>%❯]\s*$/.test(last)
+}
 export function watchBusy(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }
@@ -132,7 +181,7 @@ export const maskSecrets = (text: string) => text
   .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
   .replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)/g, '[hidden]')
   .replace(/(Bearer\s+)[\w.~+/=-]{12,}/gi, '$1[hidden]')
-  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|api_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
+  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|mat_?khau|api_?key|access_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
 
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {
@@ -145,5 +194,14 @@ export function terminalContext(maxChars = 3000, projectId?: string): string {
   return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' + PROMPT_HELP +
     chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
 }
+/** The message that hands a finished terminal back to the bot; none while Terminal is off. */
+export function terminalReport(label: string, output: string): string | null {
+  if (!chatSeesTerminal()) return null
+  const seen = maskSecrets(output).slice(-6000).replace(/```/g, "'''")
+  return 'Automatic message from Ghost Bot: ' + label + ' finished. Check the result and tell me.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
+}
+// M9: a hidden secret is a placeholder, never something to type into a shell.
+export const hasHiddenSecret = (text: string) => /\[(REDACTED|hidden( private key)?)\]/.test(text)
+export const HIDDEN_SECRET_REFUSAL = 'Not run: a secret in this command was hidden. Type it in the terminal yourself.'
 export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') === 'on'
 export const setChatSeesTerminal = (on: boolean) => localStorage.setItem('ghost-chat-terminal', on ? 'on' : 'off')

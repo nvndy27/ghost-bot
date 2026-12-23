@@ -517,15 +517,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-actions .wt-agent-mark { width: 15px; height: 15px; }
 
 /* Worktree cards under a project: name, folder, then what is running there. */
-.wt-card { margin: 0 0 6px 10px; border: 1px solid var(--gb-border); border-radius: 8px; }
-.wt-card[data-current] { border-color: var(--gb-accent); background: var(--gb-surface); }
-.wt-card > .wt-worktree { min-height: 40px; padding: 4px 8px; background: none; }
 .wt-badge { margin-left: 6px; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--gb-muted); }
-.wt-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
-.wt-chip { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--gb-border); border-radius: 6px; background: none; color: inherit; cursor: pointer; }
-.wt-chip[aria-current] { background: var(--gb-surface-active); }
-.wt-chip .wt-agent-mark, .wt-chip svg { width: 14px; height: 14px; }
-.wt-chip .wt-dot { margin: 0; width: 6px; height: 6px; }
 .wt-new-dialog { width: min(420px, 90vw); }
 .wt-new-dialog header, .wt-new-tabs { display: flex; align-items: center; gap: 4px; }
 .wt-new-dialog header h2 { flex: 1; margin: 0; }
@@ -535,13 +527,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-new-dialog label { display: grid; gap: 4px; margin-bottom: 10px; }
 .wt-new-dialog :is(input, select) { padding: 7px 9px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-panel); color: var(--gb-text); font: inherit; }
 .wt-new-dialog .wt-new-submit { display: block; margin-left: auto; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--gb-accent); color: var(--gb-on-accent); cursor: pointer; }
-.wt-chips { flex-wrap: wrap; }
-.wt-card { position: relative; }
 .wt-worktree-remove { position: absolute; top: 4px; right: 4px; }
-.wt-chip { flex: none; }
 .wt-spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--gb-warning); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: wt-spin .8s linear infinite; }
-.wt-chip .wt-spin { margin: 0; }
-.wt-chip svg.wt-done { width: 12px; height: 12px; color: var(--gb-success); }
 @keyframes wt-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wt-spin { animation: none; } }
 
@@ -550,17 +537,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-row { font-weight: 700; background: none; }
 .wt-project-line .wt-project-remove { opacity: 0; }
 .wt-project-line:is(:hover, :focus-within) .wt-project-remove { opacity: 1; }
-.wt-card { margin: 0 0 4px; border-color: transparent; border-radius: 10px; }
-.wt-card[data-current] { border-color: var(--gb-border); background: var(--gb-surface-active); }
-.wt-card > .wt-worktree { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; }
 .wt-card > .wt-worktree > :is(.wt-dot, .wt-spin) { margin: 5px 0 0; }
-.wt-card > .wt-worktree > .wt-dot[data-state="none"] { background: transparent; border: 1px solid var(--gb-muted); box-sizing: border-box; }
-.wt-card > .wt-worktree > span { flex: 1; min-width: 0; }
-.wt-chips { margin: 0 8px 8px 22px; padding: 2px; border: 1px solid var(--gb-border); border-radius: 8px; }
-.wt-chip { border: 0; }
-.wt-discovered { margin: 0 8px 6px; color: var(--gb-muted); font-size: 11.5px; }
-.wt-discovered summary { cursor: pointer; padding: 4px 0; }
-.wt-discovered ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
 /* The shared dialog lays its buttons out in a row; this form reads top to bottom. */
 .wt-close-dialog.wt-new-dialog form { display: block; }
 .wt-new-dialog form p { margin: 0 0 12px; color: var(--gb-muted); font-size: 12px; }
@@ -586,8 +563,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* xterm paints this layer black; under the padding it showed as a frame. */
 .wt-terminal .xterm .xterm-viewport { background-color: transparent; }
 /* The ways to start sit on one line. */
-.wt-empty .gb-state-actions { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 8px; }
-.wt-empty .wt-agent-clis { flex-wrap: nowrap; gap: 8px; margin: 0; }
+.wt-empty .gb-state { max-width: 480px; }
+.wt-empty .gb-state-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 100%; }
+.wt-empty .wt-agent-clis { flex-basis: 100%; gap: 8px; margin: 0; }
 .wt-empty .gb-state-actions button { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
 .wt-empty .gb-state-actions svg { margin: 0; color: inherit; }
 .wt-empty .wt-agent-mark { width: 15px; height: 15px; }
@@ -620,20 +598,18 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-saved svg { color: var(--gb-muted); }
 .gb-saved strong { font-size: 18px; line-height: 1; }
 .gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-terminal-card { display: grid; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-surface); }
-.gb-terminal-card[data-phase='password'], .gb-terminal-card[data-phase='question'] { border-color: var(--gb-accent); }
-.gb-terminal-card header, .gb-terminal-card footer { display: flex; align-items: center; gap: 8px; }
-.gb-terminal-card p { margin: 0; white-space: pre-wrap; }
-.gb-terminal-card pre { margin: 0; overflow: auto; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-terminal-card textarea { width: 100%; }
-.gb-terminals { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
-.gb-terminals li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-.gb-terminals span[data-busy='true'] { color: var(--gb-accent); font-weight: 600; }
-.gb-terminals small { color: var(--gb-muted); }
-.gb-terminals code { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-tool-fold summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-tool-fold[open] summary { margin-bottom: 8px; }
+.gb-terminals { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gb-terminals li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 6px 0; }
+.gb-terminals li + li { border-top: 1px solid var(--gb-border); }
+.gb-terminals i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
+.gb-terminals li[data-state='working'] i { border: 2px solid var(--gb-warning); border-right-color: transparent; animation: wt-spin .8s linear infinite; }
+.gb-terminals li[data-state='needs you'] i { border: 0; background: var(--gb-warning); }
+.gb-terminals :is(strong, p) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-terminals strong { font-size: var(--gb-text-sm); font-weight: 500; }
+.gb-terminals small { font-size: var(--gb-text-2xs); color: var(--gb-muted); }
+.gb-terminals li[data-state='needs you'] small { color: var(--gb-warning); }
+.gb-terminals p { grid-column: 2 / -1; margin: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+@media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
 .gb-activity-fold summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); }
 .gb-activity-fold[open] summary { margin-bottom: 8px; }
 
@@ -644,3 +620,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-top-tools .wt-workbar :is(.wt-launch-menu, .wt-project-actions) { display: flex; align-items: center; }
 .wt-top-tools .wt-workbar .wt-action :is(svg, img) { display: block; width: 16px; height: 16px; margin: 0; }
+
+/* Project, then branch, then what runs there. */
+.wt-dot[data-state='asking'] { background: var(--gb-warning); }
+.wt-card:is(:hover, :focus-within) .wt-worktree-remove { opacity: 1; }

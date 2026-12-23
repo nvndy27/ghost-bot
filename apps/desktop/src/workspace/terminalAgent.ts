@@ -1,10 +1,10 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy } from './terminalLink.ts'
+import { findTerminal, lastActivity, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
 
-export type AgentState = { phase: 'ready' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string }
+export type AgentState = { phase: 'ready' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string }
 
 /** What the last lines are waiting for. The chat never answers either one itself. */
 export function waitingFor(output: string): 'password' | 'question' | null {
@@ -24,7 +24,16 @@ const states = new Map<string, AgentState>()
 const stops = new Set<string>()
 const watchers = new Set<() => void>()
 const set = (key: string, state: AgentState) => { states.set(key, state); for (const watcher of watchers) watcher() }
-export const agentState = (key: string) => states.get(key)
+/** Which prompts were delivered survives a restart, so a sent card never offers Send as if new. */
+const SENT_KEY = 'ghost-terminal-sent'
+const SENT: AgentState = { phase: 'sent', detail: '' }
+function sentKeys(): string[] {
+  try { return JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]') as string[] } catch { return [] }
+}
+function rememberSent(key: string): void {
+  try { localStorage.setItem(SENT_KEY, JSON.stringify([...sentKeys().filter(item => item !== key), key].slice(-500))) } catch { /* known for this run only */ }
+}
+export const agentState = (key: string) => states.get(key) ?? (sentKeys().includes(key) ? SENT : undefined)
 export function watchAgents(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }
@@ -55,6 +64,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   const { id, pane } = found
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
   if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it there first.` })
+  if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
   const data = pasteData(prompt, pane.terminal()?.modes.bracketedPasteMode ?? false)
   if (data === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
   stops.delete(key)
@@ -63,6 +73,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     await pane.send(data)
     await pause(timing.poll)
     await pane.send('\r')
+    rememberSent(key)
   } catch { return set(key, { phase: 'error', detail: `${pane.label} did not accept the text.` }) }
   const started = Date.now()
   let seen = '', changed = started
@@ -98,7 +109,7 @@ export function notifyFinished(minimum = 8000, show = (title: string, body: stri
       if (!pane?.agent || Date.now() - start < minimum) continue
       if (typeof document !== 'undefined' && document.hasFocus() && pane.terminal()?.element?.offsetParent) continue
       const output = readTerminalOutput(id, 12)
-      show(`${pane.label} ${waitingFor(output) ? 'needs you' : 'finished'}`, output.split('\n').filter(line => line.trim()).at(-1)?.slice(0, 160) ?? '')
+      show(`${pane.label} ${waitingFor(output) ? 'needs you' : 'finished'}`, lastActivity(output).slice(0, 160))
     }
   })
 }

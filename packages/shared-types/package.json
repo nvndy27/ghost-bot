@@ -15,7 +15,9 @@
     "./native-terminal-policy": "./native-terminal-policy.ts",
     "./terminal-fixture": "./terminal-fixture.ts",
     "./windows-tools": "./windows-tools.ts",
+    "./accounts": "./accounts.ts",
     "./activity": "./activity.ts",
+    "./attachments": "./attachments.ts",
     "./cli-fixture": "./cli-fixture.ts",
     "./ipc": "./ipc.ts"
   },

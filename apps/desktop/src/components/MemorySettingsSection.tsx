@@ -1,3 +1,4 @@
+import { SendStatus } from './SendStatus.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
@@ -247,13 +248,11 @@ export function MemorySettingsSection({
           }
         />
       </div>
-      {settings.memory.enabled && !(settings.memory.automaticRetrieval && settings.memory.externalProviderConsent) && (
-        <p className="gb-muted" role="status" style={{ fontSize: '12px', margin: '4px 0 8px' }}>
-          {settings.memory.automaticRetrieval
-            ? 'Cloud models do not read these notes yet. Turn on “Send memory to external providers” to allow it.'
-            : 'Bots do not read these notes yet. Turn on “Automatic retrieval for new runs”.'}
-        </p>
-      )}
+      <SendStatus what="notes" switches={[
+        ['Enable memory storage', settings.memory.enabled],
+        ['Automatic retrieval for new runs', settings.memory.automaticRetrieval],
+        ['Send memory to external providers', settings.memory.externalProviderConsent],
+      ]} />
 
       <div className="gb-setting-row">
         <div>

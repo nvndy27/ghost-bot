@@ -3,6 +3,7 @@ import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
+import { activeAccount } from '@ghost-bot/shared-types/accounts'
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
 const CHUNK = 256 * 1024
@@ -41,7 +42,7 @@ async function newest(paths: string[], limit: number): Promise<string[]> {
 }
 
 async function claudeSessions(root: string | null, home: string): Promise<AgentSession[]> {
-  const base = join(home, '.claude', 'projects')
+  const base = join(activeAccount('claude')?.home ?? join(home, '.claude'), 'projects')
   // Claude Code names the folder after the path with every other character replaced; the cwd check below is exact.
   const prefix = root === null ? undefined : same(root.replace(/[^a-zA-Z0-9]/g, '-'))
   const files: string[] = []
@@ -100,7 +101,7 @@ async function codexSessions(root: string | null, home: string): Promise<AgentSe
       else if (name.startsWith('rollout-') && name.endsWith('.jsonl')) files.push(join(folder, name))
     }
   }
-  await walk(join(home, '.codex', 'sessions'), 0)
+  await walk(join(activeAccount('codex')?.home ?? join(home, '.codex'), 'sessions'), 0)
   const sessions: AgentSession[] = []
   for (const path of await newest(files, 200)) {
     const id = UUID.exec(path.slice(path.lastIndexOf(sep)))?.[0]

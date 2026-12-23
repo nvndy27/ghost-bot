@@ -80,8 +80,8 @@ export function validateBounds(partial?: Partial<TeamExecutionBounds>): TeamExec
   const bounds: TeamExecutionBounds = {
     maxDepth: partial?.maxDepth ?? 3,
     maxAttempts: partial?.maxAttempts ?? 2,
-    maxTokens: partial?.maxTokens ?? 50_000,
-    maxDurationMs: partial?.maxDurationMs ?? 300_000,
+    maxTokens: partial?.maxTokens ?? 0,
+    maxDurationMs: partial?.maxDurationMs ?? 3_600_000,
     maxConcurrentTasks: partial?.maxConcurrentTasks ?? 3,
     maxTasksPerRun: partial?.maxTasksPerRun ?? 25,
     maxMessages: partial?.maxMessages ?? 200,
@@ -99,10 +99,10 @@ export function validateBounds(partial?: Partial<TeamExecutionBounds>): TeamExec
   }
   if (
     !Number.isInteger(bounds.maxTokens) ||
-    bounds.maxTokens < 100 ||
+    (bounds.maxTokens !== 0 && bounds.maxTokens < 100) ||
     bounds.maxTokens > MAX_TOKENS_LIMIT
   ) {
-    throw new TeamError('INVALID_BOUNDS', `maxTokens must be 100..${MAX_TOKENS_LIMIT}`)
+    throw new TeamError('INVALID_BOUNDS', `maxTokens must be 0 (no limit) or 100..${MAX_TOKENS_LIMIT}`)
   }
   if (
     !Number.isInteger(bounds.maxDurationMs) ||

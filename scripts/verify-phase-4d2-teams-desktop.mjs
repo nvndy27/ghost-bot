@@ -45,9 +45,8 @@ try {
 
     // 3. Preview DAG Plan
     await page.getByLabel('Team goal input').fill('Audit local repository documentation')
-    await page.getByRole('button', { name: 'Preview DAG Plan' }).click()
-    await page.waitForSelector('text=Plan Preview', { timeout: 5000 })
-    await page.waitForSelector('text=Layer 1', { timeout: 5000 })
+    await page.getByRole('button', { name: 'Preview plan' }).click()
+    await page.waitForSelector('text=Plan preview', { timeout: 5000 })
 
     // 4. Start Team Run and wait for completion
     await page.getByRole('button', { name: 'Start team run' }).click()

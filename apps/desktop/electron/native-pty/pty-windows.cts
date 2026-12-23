@@ -32,6 +32,7 @@ export class WindowsPty {
     });
   }
 
+  get pid() { return this.pty?.pid ?? 0; }
   onData(listener: WindowsPty['data']) { this.data = listener; }
   onExit(listener: WindowsPty['exit']) { this.exit = listener; }
   pause() { this.pty?.pause(); }

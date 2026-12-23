@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LinuxPty } from './pty.cjs';
@@ -223,6 +223,21 @@ async function waitAdmission(s: Session): Promise<Scope> {
   throw Error('verified scope admission unavailable');
 }
 
+// The supervisor ships on its own, so this repeats shared-types/accounts.ts: the account a program is opened with.
+function accountEnv(program: string | undefined): NodeJS.ProcessEnv {
+  const name = program?.split(/[\\/]/).at(-1)?.replace(/\.exe$/i, '').toLowerCase()
+  const provider = name === 'agy' ? 'antigravity' : name === 'claude' || name === 'codex' ? name : null
+  if (!provider || !userHome) return {}
+  const root = join(userHome, '.config', 'ghost-bot', 'accounts')
+  let id: unknown
+  try { id = JSON.parse(readFileSync(join(root, 'accounts.json'), 'utf8'))?.[provider]?.active } catch { return {} }
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}$/.test(id)) return {}
+  const home = join(root, provider, id)
+  if (provider === 'claude') return { CLAUDE_CONFIG_DIR: home }
+  if (provider === 'codex') return { CODEX_HOME: home }
+  return { HOME: home, USERPROFILE: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: 'true' }
+}
+
 async function start(req: Extract<Request, { op: 'start' }>) {
   if (shuttingDown || sessions.has(req.session)) throw Error('session unavailable');
   const shell = windows ? 'exePath' in req && req.exePath : profiles[req.profile];
@@ -257,13 +272,13 @@ async function start(req: Extract<Request, { op: 'start' }>) {
     // Each platform's module loads its own native library, so only one of them may be required.
     /* eslint-disable @typescript-eslint/no-require-imports */
     if (windows) pty = new (require('./pty-windows.cjs') as typeof import('./pty-windows.cjs')).WindowsPty({
-      file: exe, args: shellArgs(req.profile, req.program), cwd: project, size: req.size, env: userEnv(),
+      file: exe, args: shellArgs(req.profile, req.program), cwd: project, size: req.size, env: { ...userEnv(), ...accountEnv(req.program) },
     });
     else pty = new (require('./pty.cjs') as typeof import('./pty.cjs')).LinuxPty(launcher, [
       unit, gate, userHome ?? join(gate, 'home'), project, current.dev, current.ino,
       exe, exeId.dev, exeId.ino, '--registered', current.birth, current.mount, req.exeId.sha256,
       userHome ? 'user' : 'reduced', req.program ?? '-',
-    ], root, req.size, userHome ? userEnv() : managerEnv());
+    ], root, req.size, userHome ? { ...userEnv(), ...accountEnv(req.program) } : managerEnv());
     /* eslint-enable @typescript-eslint/no-require-imports */
   } catch {
     await rm(gate, { recursive: true });
@@ -380,6 +395,7 @@ async function dispatch(req: Request): Promise<unknown> {
     }
     case 'terminate': return close(s, 'terminated');
     case 'stats': return {
+      pid: (s.pty as unknown as { pid?: number } | undefined)?.pid ?? 0,
       retained: s.retained, records: s.history.length, dropped: s.dropped, readBytes: s.readBytes,
       outstanding: s.lease?.outstanding ?? 0, peakRetained: s.peakRetained,
       peakOutstanding: s.peakOutstanding, paused: s.paused, inputRejected: s.inputRejected,

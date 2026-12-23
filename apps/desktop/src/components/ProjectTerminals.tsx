@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { busyTerminals, projectTerminals } from '../workspace/terminalLink.ts'
+import { busyTerminals, projectTerminals, readTerminalOutput } from '../workspace/terminalLink.ts'
+import { waitingFor } from '../workspace/terminalAgent.ts'
 
 /** The project's Ghost Terminal panes, live, beside the chat. */
 export function ProjectTerminals({ projectId }: { projectId: string }) {
@@ -12,10 +13,16 @@ export function ProjectTerminals({ projectId }: { projectId: string }) {
   if (!panes.length) return null
   return <section className="gb-context-card" aria-label="Terminals">
     <div className="gb-card-head"><strong>Terminals</strong></div>
-    <ul className="gb-terminals">{panes.map(pane => <li key={pane.id}>
-      <span data-busy={busyTerminals().has(pane.id)}>{pane.label}</span>
-      <small>{busyTerminals().has(pane.id) ? 'working' : 'idle'}</small>
-      <code>{pane.last}</code>
-    </li>)}</ul>
+    <ul className="gb-terminals">{panes.map(pane => {
+      const state = busyTerminals().has(pane.id) ? 'working' : waitingFor(readTerminalOutput(pane.id, 80)) ? 'needs you' : 'idle'
+      // With a task title the pane's name moves down beside what it is doing.
+      const detail = [pane.title && pane.label, pane.last].filter(Boolean).join(' · ')
+      return <li key={pane.id} data-state={state}>
+        <i aria-hidden="true" />
+        <strong title={pane.title || pane.label}>{pane.title || pane.label}</strong>
+        <small>{state}</small>
+        {detail && <p title={detail}>{detail}</p>}
+      </li>
+    })}</ul>
   </section>
 }

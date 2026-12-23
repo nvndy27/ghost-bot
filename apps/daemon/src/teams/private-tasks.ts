@@ -1,3 +1,4 @@
+import { LIVE_TEAM_RUNTIMES } from './execution-bridge.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import type {
   CancelPrivateTaskInput,
@@ -86,19 +87,12 @@ export class PrivateTaskChatService {
       if (existingRecord) return existingRecord
     }
 
-    if (!this.isMockRuntime()) {
-      throw new DaemonError(
-        'LIVE_TEAMS_GATED',
-        'Private Task Chat delegation is gated outside offline mock mode',
-        { statusCode: 403 },
-      )
-    }
-
     const memberChoice = await this.routing.get({ teamId: team.id, botId: input.assignedBotId })
     if (
       !memberChoice.supported ||
       !memberChoice.effective.accountId ||
-      !['mock', 'mock-offline'].includes(memberChoice.effective.runtimeId)
+      !(this.isMockRuntime() ? ['mock', 'mock-offline'].includes(memberChoice.effective.runtimeId)
+        : LIVE_TEAM_RUNTIMES.has(memberChoice.effective.runtimeId))
     ) {
       throw new DaemonError(
         'TEAM_ROUTING_UNAVAILABLE',

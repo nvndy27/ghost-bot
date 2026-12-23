@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { antigravityCliArgs, runAntigravityCli } from './antigravity-cli.ts'
 import { projectFolder } from '../claude/claude-plan-cli.ts'
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -11,6 +11,7 @@ import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv } from '../host-cli.ts'
+import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
 const exec = promisify(execFile)
@@ -131,6 +132,14 @@ export async function carrySignInMarker(home: string, isolated: string): Promise
   await writeFile(join(isolated, marker), '')
 }
 
+const TOKEN = join('antigravity-cli', 'antigravity-oauth-token-unified')
+/** An added account keeps its sign-in in a file; `agy acp` reads it from the Gemini folder it is given. */
+export async function carryAccountToken(accountHome: string, geminiDir: string): Promise<void> {
+  await mkdir(join(geminiDir, 'antigravity-cli'), { recursive: true, mode: 0o700 })
+  await copyFile(join(accountHome, '.gemini', TOKEN), join(geminiDir, TOKEN))
+  await copyFile(join(accountHome, '.gemini', TOKEN + '-session'), join(geminiDir, TOKEN + '-session')).catch(() => {})
+}
+
 function isolatedEnv(root: string, command: string): NodeJS.ProcessEnv {
   // Windows keeps the sign-in in Credential Manager, which belongs to the account and not to this folder.
   if (windows) return hostCliEnv(command, root)
@@ -243,7 +252,10 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     try {
       await mkdir(settingsDir, { recursive: true, mode: 0o700 })
       await mkdir(cwd, { mode: 0o700 })
-      if (this.home) await carrySignInMarker(this.home, scratch)
+      const account = activeAccount('antigravity')
+      if (account) await carryAccountToken(account.home, profile)
+      else if (this.home) await carrySignInMarker(this.home, scratch)
+      const tokenStore: NodeJS.ProcessEnv = account ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: 'true' } : {}
       const policy = join(settingsDir, 'settings.json')
       const mode = workspace && !readOnly ? 'accept-edits' : 'plan'
       const settings = readOnly && workspace ? antigravityProjectReadSettings : workspace ? {
@@ -263,7 +275,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       let sessionId = ''
       rpc = new JsonRpcStdioClient({
         command: proxy?.command ?? this.command, cwd,
-        env: workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command),
+        env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command)), ...tokenStore },
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
         defaultTimeoutMs: 14_000, shutdownGraceMs: 1000,
         onServerRequest: ({ method }) => {
@@ -377,9 +389,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       yield emit({ type: 'run.cancelled' })
       return
     }
-    if (request.session.runtimeId !== this.id || !state || this.stopped ||
-        !this.status.ready || (request.attachments?.length ?? 0) > 0) {
-      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts; attachments are not supported.' })
+    const images = request.attachments ?? []
+    // Images go over ACP only: `agy -p`, used by Auto and Skip permissions, takes text.
+    if (request.session.runtimeId !== this.id || !state || this.stopped || !this.status.ready ||
+        (images.length && (state.config.permission === 'auto' || state.config.permission === 'full-access'))) {
+      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: images.length ? 'Antigravity can receive images in Read only or Accept edits.' : 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts.' })
       return
     }
     const abort = new AbortController()
@@ -398,8 +412,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       try {
         const model = this.status.models.find(m => matchesModel(state.config.modelId, m))
         const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
-        const prompt = state.history.length
-          ? JSON.stringify({ conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
+        const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
+        const prompt = state.history.length || reference
+          ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
           : request.text
         for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace || this.home!,
           args: antigravityCliArgs(permission, state.config.modelId, effort), prompt, signal: abort.signal })) {
@@ -451,22 +466,24 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           selectedOption(selection, 'mode').currentValue !== (workspace && !readOnly ? 'accept-edits' : 'plan')) {
         throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
       }
+      const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
       const history: Turn[] = []
-      let bytes = 0
+      let bytes = Buffer.byteLength(reference ?? '') // Older turns make room for saved notes and documents.
       for (const turn of state.history.slice(-12).reverse()) {
         bytes += Buffer.byteLength(turn.content)
         if (bytes > MAX_CONTEXT) break
         history.unshift(turn)
       }
-      // One text block only: no attachments, filesystem paths, tools or retrieved workspace context.
+      // One text block only: no attachments, filesystem paths or tools. Saved notes and documents go in as untrusted data.
       const rules = ' Never try to run a command or open the web: that ends the reply. If the question needs it, say the user can choose Auto.'
       const note = !workspace ? 'You have no files and no tools here. Answer in text only and never try a tool: that ends the reply. If the question needs files or commands, say the user can choose Auto.'
         : readOnly ? `The project is in /workspace. Read its files to answer. You cannot edit files.${rules}`
           : `The project is in /workspace. You can read and edit its files.${rules}`
-      const payload = JSON.stringify({ note, conversationHistory: history, latestUserMessage: request.text })
+      const payload = JSON.stringify({ note, ...(reference ? { referenceData: reference } : {}), conversationHistory: history, latestUserMessage: request.text })
       if (Buffer.byteLength(payload) > 2 * MAX_CONTEXT) throw new AntigravityGateError('This message is too large for the text-only Antigravity preview.')
       const start = lease.rpc.request('session/prompt', {
-        sessionId: lease.current.id, prompt: [{ type: 'text', text: payload }],
+        sessionId: lease.current.id,
+        prompt: [{ type: 'text', text: payload }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
       }, { signal: abort.signal, timeoutMs: 115_000 })
       const result = object(await start)
       if (result.stopReason !== 'end_turn' || !answer.trim()) throw new AntigravityGateError('Antigravity did not finish a text reply.')

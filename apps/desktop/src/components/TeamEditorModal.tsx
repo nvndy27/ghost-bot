@@ -1,9 +1,16 @@
+import { friendlyError } from '../state/userText.ts'
 import { TeamAvatarEditor } from './TeamAvatarEditor.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { CreateTeamIpcInput, TeamAppearance, TeamRecordDto, UpdateTeamIpcInput } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
+import '../styles/editors.css'
+import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import { BotAvatar } from './BotAvatar.tsx'
+import { permissionName } from './ChatComposer.tsx'
+import { TeamAvatar } from './TeamAvatar.tsx'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -21,17 +28,17 @@ export interface TeamEditorModalProps {
   onClose: () => void
 }
 
-const PROJECT_TEAM_TEMPLATES: readonly { name: string; description: string }[] = [
-  { name: 'Team Design', description: 'UI, layout, design tokens, and visual polish' },
-  { name: 'Team Dev', description: 'Implementation, refactoring, and code review' },
-  { name: 'Team Test', description: 'Testing, verification, and regression checks' },
+const TEAM_TEMPLATES: readonly { name: string; description: string }[] = [
+  { name: 'Design', description: 'UI, layout, design tokens, and visual polish' },
+  { name: 'Development', description: 'Implementation, refactoring, and code review' },
+  { name: 'Testing', description: 'Testing, verification, and regression checks' },
 ]
 
 const DEFAULT_BOUNDS = {
   maxDepth: 3,
   maxAttempts: 2,
-  maxTokens: 12000,
-  maxDurationMs: 120000,
+  maxTokens: 0, // no limit
+  maxDurationMs: 3_600_000,
   maxConcurrentTasks: 2,
   maxTasksPerRun: 12,
 }
@@ -59,13 +66,14 @@ export function TeamEditorModal({
   const [memberBotIds, setMemberBotIds] = useState<string[]>([])
   const [maxDepth, setMaxDepth] = useState(DEFAULT_BOUNDS.maxDepth)
   const [maxAttempts, setMaxAttempts] = useState(DEFAULT_BOUNDS.maxAttempts)
-  const [maxTokens, setMaxTokens] = useState(DEFAULT_BOUNDS.maxTokens)
   const [maxDurationMs, setMaxDurationMs] = useState(DEFAULT_BOUNDS.maxDurationMs)
   const [maxConcurrentTasks, setMaxConcurrentTasks] = useState(DEFAULT_BOUNDS.maxConcurrentTasks)
   const [maxTasksPerRun, setMaxTasksPerRun] = useState(DEFAULT_BOUNDS.maxTasksPerRun)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [fieldError, setFieldError] = useState<{ name?: string; members?: string }>({})
+  const [lookOpen, setLookOpen] = useState(false)
 
   useEffect(() => {
     if (!open) {
@@ -77,6 +85,8 @@ export function TeamEditorModal({
     initKeyRef.current = nextInitKey
 
     setErrorMsg(null)
+    setFieldError({})
+    setLookOpen(false)
     setConfirmArchive(false)
     setAvatarBusy(false)
     setAppearance(initialTeam?.appearance ?? { mode: 'auto' })
@@ -88,7 +98,6 @@ export function TeamEditorModal({
       setMemberBotIds(initialTeam.memberBotIds)
       setMaxDepth(initialTeam.bounds.maxDepth ?? DEFAULT_BOUNDS.maxDepth)
       setMaxAttempts(initialTeam.bounds.maxAttempts ?? DEFAULT_BOUNDS.maxAttempts)
-      setMaxTokens(initialTeam.bounds.maxTokens ?? DEFAULT_BOUNDS.maxTokens)
       setMaxDurationMs(initialTeam.bounds.maxDurationMs ?? DEFAULT_BOUNDS.maxDurationMs)
       setMaxConcurrentTasks(initialTeam.bounds.maxConcurrentTasks ?? DEFAULT_BOUNDS.maxConcurrentTasks)
       setMaxTasksPerRun(initialTeam.bounds.maxTasksPerRun ?? DEFAULT_BOUNDS.maxTasksPerRun)
@@ -107,7 +116,6 @@ export function TeamEditorModal({
       setMemberBotIds(defaultMembers)
       setMaxDepth(DEFAULT_BOUNDS.maxDepth)
       setMaxAttempts(DEFAULT_BOUNDS.maxAttempts)
-      setMaxTokens(DEFAULT_BOUNDS.maxTokens)
       setMaxDurationMs(DEFAULT_BOUNDS.maxDurationMs)
       setMaxConcurrentTasks(DEFAULT_BOUNDS.maxConcurrentTasks)
       setMaxTasksPerRun(DEFAULT_BOUNDS.maxTasksPerRun)
@@ -145,26 +153,22 @@ export function TeamEditorModal({
     e.preventDefault()
     if (avatarBusy) return
     const trimmedName = name.trim()
-    if (!trimmedName) {
-      setErrorMsg('Team name is required.')
-      return
+    const normalizedMembers = !leadBotId || memberBotIds.includes(leadBotId) ? memberBotIds : [leadBotId, ...memberBotIds]
+    const problems = {
+      name: trimmedName ? undefined : 'Give the group a name.',
+      members: !leadBotId || normalizedMembers.length === 0 ? 'Add at least one bot.'
+        : normalizedMembers.length > 12 ? `A group holds up to 12 bots. Remove ${normalizedMembers.length - 12}.` : undefined,
     }
-    if (!leadBotId) {
-      setErrorMsg('Select a Chief of Staff bot.')
-      return
-    }
-    const normalizedMembers = memberBotIds.includes(leadBotId)
-      ? memberBotIds
-      : [leadBotId, ...memberBotIds]
-    if (normalizedMembers.length === 0) {
-      setErrorMsg('Select at least one team member.')
+    setFieldError(problems)
+    if (problems.name || problems.members) {
+      modalRef.current?.querySelector(problems.name ? '[name="team-name"]' : '.gb-editor-members')?.scrollIntoView({ block: 'center' })
       return
     }
 
     const bounds = {
       maxDepth: Math.max(1, Math.min(5, Math.trunc(maxDepth))),
       maxAttempts: Math.max(1, Math.min(5, Math.trunc(maxAttempts))),
-      maxTokens: Math.max(100, Math.min(500_000, Math.trunc(maxTokens))),
+      maxTokens: DEFAULT_BOUNDS.maxTokens,
       maxDurationMs: Math.max(1000, Math.min(3_600_000, Math.trunc(maxDurationMs))),
       maxConcurrentTasks: Math.max(1, Math.min(10, Math.trunc(maxConcurrentTasks))),
       maxTasksPerRun: Math.max(1, Math.min(100, Math.trunc(maxTasksPerRun))),
@@ -197,7 +201,7 @@ export function TeamEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save team.')
+      setErrorMsg(err instanceof Error ? friendlyError(err.message) : 'Failed to save team.')
     } finally {
       setSubmitting(false)
     }
@@ -217,6 +221,9 @@ export function TeamEditorModal({
     }
   }
 
+  const botById = (id: string) => bots.find((bot) => bot.id === id)
+  const others = bots.filter((bot) => !memberBotIds.includes(bot.id))
+
   return (
     <div
       className="gb-modal-backdrop"
@@ -225,323 +232,183 @@ export function TeamEditorModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div
-        ref={modalRef}
-        className="gb-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="team-editor-title"
-        style={{ width: 'min(620px, 94vw)', maxHeight: '88vh', overflow: 'auto' }}
-      >
+      <div ref={modalRef} className="gb-modal gb-editor" role="dialog" aria-modal="true" aria-labelledby="team-editor-title">
         <div className="gb-modal-head">
-          <strong id="team-editor-title">
-            {mode === 'create' ? 'Create Team' : `Edit Team · ${initialTeam?.name ?? ''}`}
-          </strong>
+          <strong id="team-editor-title">{mode === 'create' ? 'New group' : 'Edit group'}</strong>
           <IconButton label="Close team editor" onClick={onClose}>
             <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} style={{ padding: 20, display: 'grid', gap: 14 }}>
-          {errorMsg && (
-            <div
-              role="alert"
-              style={{
-                padding: '8px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--gb-danger)',
-                color: 'var(--gb-danger)',
-                fontSize: 13,
-              }}
-            >
-              {errorMsg}
+        <form className="gb-editor-form" noValidate onSubmit={(e) => void handleSubmit(e)}>
+          <div className="gb-editor-body">
+            <div className="gb-editor-identity">
+              <button type="button" className="gb-editor-avatar" aria-label="Change look"
+                aria-expanded={lookOpen} onClick={() => setLookOpen((previous) => !previous)}>
+                <span className="gb-editor-face">
+                  <TeamAvatar appearance={appearance} memberIds={memberBotIds} bots={bots} size={52} />
+                </span>
+                Change look
+              </button>
+              <div className="gb-editor-identity-fields">
+                <label className="gb-editor-field">
+                  Group name
+                  <input type="text" name="team-name" data-autofocus value={name} maxLength={120}
+                    aria-invalid={Boolean(fieldError.name)} placeholder="e.g. Research and review"
+                    onChange={(e) => { setName(e.target.value); setFieldError((previous) => ({ ...previous, name: undefined })) }} />
+                </label>
+                {fieldError.name && <p role="alert" className="gb-editor-error">{fieldError.name}</p>}
+                {mode === 'create' && (
+                  <div className="gb-editor-chips">
+                    <span className="gb-editor-hint">Start from</span>
+                    {TEAM_TEMPLATES.map((template) => (
+                      <button key={template.name} type="button" className="gb-btn-outline" title={template.description}
+                        onClick={() => {
+                          const untouched = (value: string, field: 'name' | 'description') =>
+                            !value.trim() || TEAM_TEMPLATES.some((other) => other[field] === value)
+                          setName((value) => untouched(value, 'name') ? template.name : value)
+                          setDescription((value) => untouched(value, 'description') ? template.description : value)
+                          setFieldError((previous) => ({ ...previous, name: undefined }))
+                        }}>
+                        {template.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
 
-          {projects.length > 0 && (
-            <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span>Project scope</span>
-                <select
-                  value={projectId ?? ''}
-                  onChange={(e) => setProjectId(e.target.value || null)}
-                  style={{
-                    borderRadius: 8,
-                    border: '1px solid var(--gb-border)',
-                    background: 'var(--gb-surface)',
-                    color: 'var(--gb-text)',
-                    padding: '8px 10px',
-                    font: 'inherit',
-                  }}
-                >
-                  <option value="">Personal Team (No project)</option>
-                  {projects.map((proj) => (
-                    <option key={proj.projectId} value={proj.projectId}>
-                      {proj.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {lookOpen && <TeamAvatarEditor appearance={appearance} onChange={setAppearance} onBusyChange={setAvatarBusy} />}
 
-              {mode === 'create' && projectId && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className="gb-muted" style={{ fontSize: 11.5 }}>
-                    Quick-fill team (optional):
-                  </span>
-                  {PROJECT_TEAM_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.name}
-                      type="button"
-                      className="gb-btn-outline"
-                      style={{ padding: '2px 8px', fontSize: 11.5 }}
+            <section aria-label="Members">
+              <div className="gb-editor-heading">
+                <h3>Members ({memberBotIds.length})</h3>
+                <span className="gb-editor-hint">Bots reply from top to bottom</span>
+              </div>
+              <ul className="gb-editor-members">
+                {memberBotIds.map((id, index) => {
+                  const bot = botById(id)
+                  const label = bot?.name ?? id
+                  const isLead = id === leadBotId
+                  const unattended = bot && (bot.permission === 'auto' || bot.permission === 'full-access')
+                  const model = bot && bot.modelId && bot.modelId !== 'none' ? formatModelDisplayName(bot.modelId) : 'no model chosen'
+                  return (
+                    <li key={id} className="gb-editor-member">
+                      {bot ? <BotAvatar config={bot.avatar} status="idle" size={32} /> : <span />}
+                      <div className="gb-editor-member-label">
+                        <strong title={label}>{label}</strong>
+                        {bot
+                          ? <small className="gb-muted">{formatProviderLabel(bot.runtimeId)} · {model} · {permissionName(bot.permission, bot.runtimeId)[0]}</small>
+                          : <small className="gb-muted">This bot is no longer available</small>}
+                        {unattended && <small className="gb-editor-unattended">Acts on its own, without asking</small>}
+                      </div>
+                      <div className="gb-editor-member-actions">
+                        <button type="button" className="gb-btn-outline gb-editor-lead" aria-pressed={isLead}
+                          aria-label={isLead ? `${label} leads the group` : `Make ${label} the lead`}
+                          title="The lead plans Team Runs and writes the summary" onClick={() => handleLeadChange(id)}>
+                          {isLead ? 'Lead' : 'Make lead'}
+                        </button>
+                        <IconButton label={`Move ${label} up`} title="Reply earlier" disabled={index === 0} onClick={() => moveMember(id, -1)}>
+                          <ArrowUp size={ICON_SIZE.xs} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton label={`Move ${label} down`} title="Reply later" disabled={index === memberBotIds.length - 1} onClick={() => moveMember(id, 1)}>
+                          <ArrowDown size={ICON_SIZE.xs} aria-hidden="true" />
+                        </IconButton>
+                        <IconButton label={`Remove ${label}`} title={isLead ? 'Choose another lead first' : 'Remove'} disabled={isLead} onClick={() => toggleMember(id)}>
+                          <X size={ICON_SIZE.xs} aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+              {fieldError.members && <p role="alert" className="gb-editor-error">{fieldError.members}</p>}
+              {others.length > 0 && (
+                <div className="gb-editor-chips" role="group" aria-label="Add a bot" style={{ marginTop: 'var(--gb-space-3)' }}>
+                  <span className="gb-editor-hint">Add</span>
+                  {others.map((bot) => (
+                    <button key={bot.id} type="button" className="gb-btn-outline" aria-label={`Add ${bot.name}`}
                       onClick={() => {
-                        setName(tpl.name)
-                        setDescription(tpl.description)
-                      }}
-                    >
-                      {tpl.name}
+                        toggleMember(bot.id)
+                        if (!leadBotId) handleLeadChange(bot.id)
+                        setFieldError((previous) => ({ ...previous, members: undefined }))
+                      }}>
+                      <BotAvatar config={bot.avatar} status="idle" size={20} />
+                      {bot.name}
                     </button>
                   ))}
                 </div>
               )}
-            </div>
-          )}
+            </section>
 
-          <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-            <span>Team name</span>
-            <input
-              type="text"
-              data-autofocus
-              className="gb-search-input gb-field-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Research & Verification Squad"
-              maxLength={120}
-              required
-            />
-          </label>
+            <details className="gb-editor-section">
+              <summary>Purpose and project <span>{description || 'Optional'}</span></summary>
+              <div className="gb-editor-section-body">
+                <label className="gb-editor-field">
+                  What this group is for
+                  <textarea value={description} rows={2} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
+                </label>
+                {projects.length > 0 && (
+                  <label className="gb-editor-field">
+                    Project
+                    <select value={projectId ?? ''} onChange={(e) => setProjectId(e.target.value || null)}>
+                      <option value="">No project</option>
+                      {projects.map((project) => <option key={project.projectId} value={project.projectId}>{project.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </details>
 
-          <TeamAvatarEditor appearance={appearance} bots={bots} memberIds={memberBotIds}
-            onChange={setAppearance} onBusyChange={setAvatarBusy} />
-
-          <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-            <span>Description</span>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional team purpose and coordination scope"
-              rows={2}
-              maxLength={1000}
-              style={{
-                width: '100%',
-                borderRadius: 8,
-                border: '1px solid var(--gb-border)',
-                background: 'var(--gb-surface)',
-                color: 'var(--gb-text)',
-                padding: '8px 10px',
-                font: 'inherit',
-                resize: 'vertical',
-              }}
-            />
-          </label>
-
-          <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-            <span>Chief of Staff (Lead Bot)</span>
-            <select
-              value={leadBotId}
-              onChange={(e) => handleLeadChange(e.target.value)}
-              style={{
-                borderRadius: 8,
-                border: '1px solid var(--gb-border)',
-                background: 'var(--gb-surface)',
-                color: 'var(--gb-text)',
-                padding: '8px 10px',
-                font: 'inherit',
-              }}
-            >
-              {bots.map((bot) => (
-                <option key={bot.id} value={bot.id}>
-                  {bot.name} ({bot.permission})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-            <span>Team members ({memberBotIds.length} selected)</span>
-            <small>2–6 members recommended. Advanced groups support up to 12.</small>
-            <div
-              style={{
-                display: 'grid',
-                gap: 6,
-                maxHeight: 150,
-                overflow: 'auto',
-                padding: 10,
-                borderRadius: 8,
-                border: '1px solid var(--gb-border)',
-                background: 'var(--gb-surface)',
-              }}
-            >
-              {[...memberBotIds.map((id) => bots.find((bot) => bot.id === id)).filter((bot) => bot !== undefined),
-                ...bots.filter((bot) => !memberBotIds.includes(bot.id))].map((bot) => {
-                const isLead = bot.id === leadBotId
-                const checked = isLead || memberBotIds.includes(bot.id)
-                return (
-                  <div
-                    key={bot.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      cursor: isLead ? 'default' : 'pointer',
-                    }}
-                  >
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={isLead}
-                        onChange={() => toggleMember(bot.id)}
-                      />
-                      <span>{bot.name}{isLead ? ' · Lead' : ''}</span>
-                    </label>
-                    {checked && <span className="gb-icon-inline">
-                      <IconButton label={`Move ${bot.name} earlier in group`} disabled={memberBotIds.indexOf(bot.id) <= 0}
-                        onClick={() => moveMember(bot.id, -1)}><ArrowUp size={ICON_SIZE.xs} /></IconButton>
-                      <IconButton label={`Move ${bot.name} later in group`} disabled={memberBotIds.indexOf(bot.id) >= memberBotIds.length - 1}
-                        onClick={() => moveMember(bot.id, 1)}><ArrowDown size={ICON_SIZE.xs} /></IconButton>
-                    </span>}
-                  </div>
-                )
-              })}
-            </div>
+            <details className="gb-editor-section">
+              <summary>Team Run limits <span>{maxConcurrentTasks} at once</span></summary>
+              <div className="gb-editor-section-body gb-editor-grid">
+                {([
+                  ['Bots working at once', maxConcurrentTasks, setMaxConcurrentTasks, 1, 10],
+                  ['Steps per run', maxTasksPerRun, setMaxTasksPerRun, 1, 100],
+                  ['Tries per step', maxAttempts, setMaxAttempts, 1, 5],
+                  ['Hand-off depth', maxDepth, setMaxDepth, 1, 5],
+                ] as const).map(([label, value, set, min, max]) => (
+                  <label key={label} className="gb-editor-field">
+                    {label}
+                    <input type="number" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
+                  </label>
+                ))}
+                <label className="gb-editor-field">
+                  Stop a run after (minutes)
+                  <input type="number" min={1} max={60} value={Math.round(maxDurationMs / 60_000)}
+                    onChange={(e) => setMaxDurationMs(Number(e.target.value) * 60_000)} />
+                </label>
+              </div>
+            </details>
           </div>
 
-          <details className="gb-team-editor-advanced">
-            <summary>Advanced settings</summary>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max depth (1-5)</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={1}
-                  max={5}
-                  value={maxDepth}
-                  onChange={(e) => setMaxDepth(Number(e.target.value))}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max attempts (1-5)</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={1}
-                  max={5}
-                  value={maxAttempts}
-                  onChange={(e) => setMaxAttempts(Number(e.target.value))}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max concurrent (1-10)</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={1}
-                  max={10}
-                  value={maxConcurrentTasks}
-                  onChange={(e) => setMaxConcurrentTasks(Number(e.target.value))}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max tokens</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={100}
-                  max={500000}
-                  value={maxTokens}
-                  onChange={(e) => setMaxTokens(Number(e.target.value))}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max duration (ms)</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={1000}
-                  max={3600000}
-                  value={maxDurationMs}
-                  onChange={(e) => setMaxDurationMs(Number(e.target.value))}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-                <span className="gb-muted">Max tasks / run</span>
-                <input
-                  type="number"
-                  className="gb-search-input"
-                  min={1}
-                  max={100}
-                  value={maxTasksPerRun}
-                  onChange={(e) => setMaxTasksPerRun(Number(e.target.value))}
-                />
-              </label>
-            </div>
-          </details>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              paddingTop: 6,
-            }}
-          >
-            <div>
-              {mode === 'edit' && initialTeam && onArchive && (
-                confirmArchive ? (
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      className="gb-btn-outline"
-                      style={{ borderColor: 'var(--gb-danger)', color: 'var(--gb-danger)' }}
-                      disabled={submitting}
-                      onClick={() => void handleArchive()}
-                    >
+          <div className="gb-editor-foot">
+            {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
+            {mode === 'edit' && initialTeam && onArchive && (
+              <div className="gb-editor-foot-start">
+                {confirmArchive ? (
+                  <>
+                    <button type="button" className="gb-btn-outline gb-btn-danger" disabled={submitting} onClick={() => void handleArchive()}>
                       Confirm archive
                     </button>
-                    <button
-                      type="button"
-                      className="gb-btn-outline"
-                      disabled={submitting}
-                      onClick={() => setConfirmArchive(false)}
-                    >
-                      Cancel
+                    <button type="button" className="gb-btn-outline" disabled={submitting} onClick={() => setConfirmArchive(false)}>
+                      Keep group
                     </button>
-                  </div>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    className="gb-btn-outline"
-                    disabled={submitting}
-                    onClick={() => setConfirmArchive(true)}
-                  >
-                    Archive team
+                  <button type="button" className="gb-btn-outline" disabled={submitting} onClick={() => setConfirmArchive(true)}>
+                    Archive group
                   </button>
-                )
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="gb-btn-outline" onClick={onClose} disabled={submitting}>
-                Cancel
-              </button>
-              <button type="submit" className="gb-btn-accent" disabled={submitting || avatarBusy}>
-                {submitting ? 'Saving...' : mode === 'create' ? 'Create Team' : 'Save Team'}
-              </button>
-            </div>
+                )}
+              </div>
+            )}
+            <button type="button" className="gb-btn-outline" onClick={onClose} disabled={submitting}>
+              Cancel
+            </button>
+            <button type="submit" className="gb-btn-accent" disabled={submitting || avatarBusy}>
+              {submitting ? 'Saving...' : mode === 'create' ? 'Create group' : 'Save group'}
+            </button>
           </div>
         </form>
       </div>

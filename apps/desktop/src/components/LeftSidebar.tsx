@@ -28,6 +28,7 @@ import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { foldSearch } from '../state/userText.ts'
+import { taskStatusLabel } from '../state/taskStatus'
 
 /** Time for today, weekday within a week, otherwise the date. */
 function shortTime(iso: string): string {
@@ -61,6 +62,7 @@ export interface LeftSidebarProps {
   activePrivateTaskId?: string | null
   organization?: SidebarOrganization
   unreadCountByBot?: Record<string, number>
+  waitingBotIds?: ReadonlySet<string>
   lastByBot?: Record<string, { text: string; at: string }>
   teamsLoading?: boolean
   teamsError?: string | null
@@ -85,7 +87,6 @@ export interface LeftSidebarProps {
   onRemoveProject?: (projectId: string) => Promise<void> | void
   onOpenSettings: () => void
   onCollapse?: () => void
-  isMockMode: boolean
   showSettingsButton?: boolean
 }
 
@@ -102,6 +103,7 @@ export function LeftSidebar({
   activePrivateTaskId = null,
   organization,
   unreadCountByBot = {},
+  waitingBotIds,
   lastByBot = {},
   teamsLoading = false,
   teamsError = null,
@@ -115,7 +117,6 @@ export function LeftSidebar({
   onEditBot,
   onDuplicateBot,
   onDeleteBot,
-  isMockMode,
   onTogglePinTeam,
   onMoveTeam,
   onEditTeam,
@@ -233,6 +234,7 @@ export function LeftSidebar({
     const isPinned = pinnedBotSet.has(bot.id)
     const unreadCount = unreadCountByBot[bot.id] ?? 0
     const last = lastByBot[bot.id]
+    const waiting = waitingBotIds?.has(bot.id) ? 'Approval needed' : null
     const providerHint =
       bot.runtimeId && bot.runtimeId !== 'mock-offline'
         ? formatProviderLabel(bot.runtimeId)
@@ -263,13 +265,13 @@ export function LeftSidebar({
           <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={compact ? 26 : 30} />
           {compact ? <span className="gb-bot-meta gb-bot-meta--inline">
             <span className="gb-bot-name">{bot.name}</span>
-            {providerHint && <span className="gb-bot-status">{providerHint}</span>}
+            {(waiting ?? providerHint) && <span className="gb-bot-status" data-waiting={waiting ? true : undefined}>{waiting ?? providerHint}</span>}
           </span> : <span className="gb-bot-meta">
             <span className="gb-bot-line">
               <span className="gb-bot-name">{bot.name}</span>
               {last && <time className="gb-bot-time" dateTime={last.at}>{shortTime(last.at)}</time>}
             </span>
-            <span className="gb-bot-status">{last?.text ?? (bot.description || providerHint)}</span>
+            <span className="gb-bot-status" data-waiting={waiting ? true : undefined}>{waiting ?? last?.text ?? (bot.description || providerHint)}</span>
           </span>}
           {isPinned && (
             <Pin
@@ -919,7 +921,6 @@ export function LeftSidebar({
                   <ChevronDown size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
                 <span>Groups</span>
-                {!isMockMode && <small className="gb-muted">· no replies yet</small>}
               </button>
               <button
                 type="button"
@@ -975,7 +976,7 @@ export function LeftSidebar({
                       {bot?.name ?? task.assignedBotId}: {task.objective}
                     </span>
                   </span>
-                  <span className="gb-badge">{task.status}</span>
+                  <span className="gb-badge">{taskStatusLabel(task.status)}</span>
                 </button>
               )
             })}

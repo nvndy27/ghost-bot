@@ -17,6 +17,8 @@ type Props = {
   linkedChanges?: ReactNode
   busy?: boolean
   onChangedPaths?: (paths: string[]) => void
+  /** The folder may be gone: whoever lists projects should look again. */
+  onUnreadable?: () => void
   /** Where to show a file diff; inside the panel when absent. */
   diffHost?: HTMLElement | null
   /** The open diff closes when this changes. */
@@ -31,7 +33,7 @@ function labelForTime(raw: string) {
 
 const lastWriteState = new Map<string, GitWriteState>()
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, diffHost, diffKey, onDiffChange }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, onUnreadable, diffHost, diffKey, onDiffChange }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -49,6 +51,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
   const branch = listing?.kind === 'status' ? listing.branch : writeState?.kind === 'ready' ? writeState.branch : undefined
   const listingReady = Boolean(listing)
+  useEffect(() => { if (listing?.kind === 'unavailable') onUnreadable?.() }, [listing])
   const [wrap, setWrap] = useState(true)
   const diffName = diffTarget?.path.slice(diffTarget.path.lastIndexOf('/') + 1)
   useEffect(() => {
@@ -190,7 +193,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     {listing?.kind === 'unavailable' && (mode === 'history' || writeState?.kind === 'unavailable') && <WorkspaceState kind="empty" compact title={listing.reason === 'snapshot-budget'
       ? mode === 'changes' ? 'Working changes exceed the safe inspection limit. Try History instead.'
         : 'Repository history exceeds the safe inspection limit.'
-      : 'Git inspection is unavailable for this worktree. If it is a linked worktree, add its main repository as a project too.'} />}
+      : 'Git inspection is unavailable. Check that the folder still exists and was not renamed. If it is a linked worktree, add its main repository as a project too.'} />}
     {mode === 'changes' && branch !== undefined && <p className="wt-git-branch" title={branch ?? undefined}>
       <GitBranch size={14} aria-hidden="true" /><span>{branch ?? 'Detached HEAD'}</span>
     </p>}

@@ -22,7 +22,7 @@ const COPY = {
 // The values of the matching --gb-* tokens in src/styles/tokens.css; this page cannot load that file.
 const THEMES = {
   dark: { surface: '#232327', text: '#ececef', muted: '#a1a1aa', border: 'rgba(255,255,255,.09)', hover: 'rgba(255,255,255,.06)', accent: '#557d6c', danger: '#b84242', mark: '#d96b6b' },
-  light: { surface: '#ecece8', text: '#1f1f22', muted: '#64646c', border: 'rgba(0,0,0,.09)', hover: 'rgba(0,0,0,.05)', accent: '#3f6f5d', danger: '#b84242', mark: '#b84242' },
+  light: { surface: '#eef0f3', text: '#17181c', muted: '#555a64', border: 'rgba(17,24,39,.13)', hover: 'rgba(0,0,0,.05)', accent: '#13795b', danger: '#c2302e', mark: '#c2302e' },
 } as const
 
 // Never loaded: Main stops the navigation and reads which link it was. (A data: page cannot use "#" links.)

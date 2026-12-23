@@ -614,11 +614,12 @@ export class CodexAppServerAdapter implements AgentRuntime {
       }
       const { approvalPolicy } = mapPermissionToCodex(config.permission)
       const sandboxPolicy = buildCodexSandboxPolicy(config.permission, canonicalWorkspace)
-      const turnInput: Array<{ type: 'text'; text: string }> = []
+      const turnInput: Array<{ type: 'text'; text: string } | { type: 'image'; url: string }> = []
       if (resolvedReferenceContext && resolvedReferenceContext.trim().length > 0) {
         turnInput.push({ type: 'text', text: resolvedReferenceContext })
       }
       turnInput.push({ type: 'text', text: request.text })
+      for (const image of request.attachments ?? []) turnInput.push({ type: 'image', url: `data:${image.mime};base64,${image.data}` })
       const turnRes = await client.request<Record<string, unknown>>('turn/start', {
         threadId: active.threadId,
         input: turnInput,

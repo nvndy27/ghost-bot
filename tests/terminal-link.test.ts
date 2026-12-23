@@ -1,7 +1,55 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+
+const stored = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
+
+test('watchers hear about a short burst once the pane is quiet', async () => {
+  const before = settledOutput()
+  noteOutput('burst', 10_000)
+  await new Promise(done => setTimeout(done, 2100))
+  assert.equal(settledOutput(), before + 1)
+})
+
+test('the line shown for a terminal is what it is doing, not the agent\'s footer', () => {
+  const screen = '● Reading the sidebar code\n  and its tests\n✻ Pouncing… (2m 25s · ↓ 9.3k tokens)\n  └ Tip: use /btw\n>\n▶▶ auto mode on (shift+tab to cycle) · esc to interrupt'
+  assert.equal(lastActivity(screen), 'Reading the sidebar code')
+  assert.equal(lastActivity('PS C:\\shop> npm test\nall tests pass\n⏵⏵ accept edits on'), 'all tests pass')
+  assert.equal(lastActivity('Trust this repository?\nenter to confirm · esc to cancel'), 'Trust this repository?')
+  assert.equal(lastActivity('PS C:\\shop>'), '')
+})
+
+test('claude typed into a shell is recognised until it leaves the screen', () => {
+  const shows = (screen: string) => {
+    const lines = screen.split('\n')
+    const release = registerTerminal('shell', { label: 'Terminal 3', send: async () => {}, terminal: () => ({ buffer: { active: {
+      length: lines.length, getLine: (row: number) => ({ isWrapped: false, translateToString: () => lines[row]! }) } } }) as never })
+    const agent = runningAgent('shell')
+    release()
+    return agent
+  }
+  assert.equal(shows('PS C:\\shop> claude\n● Done\n>\n▶▶ auto mode on (shift+tab to cycle)'), 'claude')
+  assert.equal(shows('▶▶ auto mode on (shift+tab to cycle)\nbye\nsession saved\nresume with claude --resume\nPS C:\\shop>'), undefined)
+})
+
+test('a task title is kept, a path or program name is not', () => {
+  const title = (raw: string) => { noteTitle('t', raw); return paneTitles().get('t') }
+  assert.equal(title('✳ Sửa UI/UX panel trái'), 'Sửa UI/UX panel trái')
+  for (const raw of ['C:\\Windows\\System32\\cmd.exe', '~/code/shop', '✳ Claude Code', 'pwsh.exe']) assert.equal(title(raw), '')
+})
+
+test('a newly opened terminal is not done until it has worked on something entered', () => {
+  const work = (from: number) => { for (let at = from; at <= from + 800; at += 100) noteOutput('fresh', at) }
+  work(10_000)
+  assert.equal(hasWorked('fresh'), false)
+  noteResize('fresh', 0)
+  noteEnter('fresh')
+  work(20_000)
+  assert.equal(hasWorked('fresh'), true)
+})
 
 test('pasting into a terminal never presses Enter', () => {
   assert.equal(pasteData('ls -la\n', false), 'ls -la')
@@ -60,6 +108,10 @@ test('a prompt is never sent to a pane that is asking, and the result comes back
   await runPrompt('k3', 'Claude Code', 'fix it', 'shop', (_, output) => results.push(output), timing)
   assert.deepEqual(sent, ['fix it', '\r'])
   assert.deepEqual(results, ['all tests pass'])
+  // Delivered prompts are remembered; refused ones are not.
+  assert.equal(stored.get('ghost-terminal-sent'), '["k3"]')
+  stored.set('ghost-terminal-sent', '["before-restart"]')
+  assert.equal(agentState('before-restart')?.phase, 'sent')
   assert.equal(waitingFor('Overwrite file? (y/N)'), 'question')
   assert.equal(waitingFor('[sudo] password for me:'), 'password')
   assert.equal(waitingFor('tokens used: 10\ndone'), null)

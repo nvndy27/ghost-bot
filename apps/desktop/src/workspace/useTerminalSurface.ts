@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { noteInput, noteOutput, noteResize } from './terminalLink.ts'
+import { noteEnter, noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -7,7 +7,7 @@ import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bo
 import '@xterm/xterm/css/xterm.css'
 
 export const terminalThemes = { dark: { background: '#1a1a1d', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' },
-light: { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
+light: { background: '#ffffff', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
   black: '#333', brightBlack: '#555', red: '#9d3939', green: '#396c38', yellow: '#875a19', blue: '#315e95',
   magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
   brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',
@@ -39,6 +39,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(host.current)
+    terminal.onTitleChange(title => noteTitle(id, title))
     // Draw on the GPU: the DOM renderer stutters when scrolling a full colored screen. Without WebGL, DOM stays.
     try {
       const webgl = new WebglAddon()
@@ -134,6 +135,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       // Output replayed after attaching again must not be answered twice.
       if (!key || !interactiveRef.current || committedSeq < shown) return
       noteInput(id)
+      if (text.includes('\r')) noteEnter(id)
       const owned = key
       const bytes = new TextEncoder().encode(text).length
       if (inputBytes + bytes > 1_048_576) {

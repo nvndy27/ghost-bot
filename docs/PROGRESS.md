@@ -1,12 +1,73 @@
 # Progress log
 
+## 2026-12-23: bot chat layout (branch ui/048-chat)
+
+- One left edge for replies, steps and cards; tinted user bubbles; copy and save under each message; a long terminal prompt opens in the page instead of scrolling inside a box; Auto and Bypass are shown in the warning colour; text size and column width in the composer menu.
+- Checked: typecheck, lint, chat and terminal-link tests, headless Chrome with sample data (dark, light, 520px, empty, streaming, approval). Edges differ by at most 1px. Not checked: the Electron window. `chat-conversation-context` timed out after 50 s in its Electron window; not compared with the base.
+## 2026-12-23 — agent terminals come back after an update (branch fix/048-resume)
+
+Root cause: on restart no saved terminal was live, so the layout was pruned to nothing; panes reopened only for the worktree being viewed; agents typed or switched with /resume by hand were never recorded; a failed resume silently started an empty conversation.
+
+Also fixed: panes reopened before the Terminal view was first shown were squeezed to their minimum size and lost their first lines; a forced quit within seconds of opening a pane lost it (storage is now flushed on each change).
+
+Now: the layout keeps each saved pane's place, every worktree's panes reopen one at a time, the running Claude conversation of each shell is recorded from ~/.claude/sessions, and a pane that cannot reopen says why with Try again / Start a new one / Remove.
+
+Checked: tests/agent-panes.test.ts; unpacked Windows build with a temporary profile and a stand-in claude, force-killed and reopened (5 agents, 2 worktrees). Not checked: the real Claude, Codex and Antigravity CLIs; an installer update; hand-typed agents on Linux.
+
+## Duet test findings on 0.2.46 (2026-12-23)
+
+Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.
+## 2026-12-23: group chat laid out like a bot chat (branch feat/team-chat-ui)
+
+- Discussion and Team run use the bot chat's message, reply and composer styles. A labelled switch replaces the icon that swapped the two views, and the More menu is gone.
+- The side panel is made of foldable cards that remember their state. Team run shows only when there is one, and only counts above zero. Member model settings moved into the panel.
+- Checked: typecheck, lint, headless Chrome with sample data (dark, light, narrow). Eight team and computer-use tests fail the same with and without this change. Not checked: the Electron window, a live group, the updated verify scripts.
+
+## 2026-12-23 — Group bot report N1–N15 (branch fix/group-bots, base d6321b8)
+
+Implemented, not committed: N1–N12, N14, N15 from the 0.2.46 screenshot report. Typecheck, build and lint pass.
+Non-window group/bot/approval tests: 39 of 42 pass; the 3 failures also occur without the change.
+Not verified: no window test or visual check.
+
+Live group discussion (maintainer asked for it on 2026-12-23): Codex, Claude plan and Antigravity members reply in text, read-only.
+Claude and Antigravity get no folder and so no tools. Codex gets an empty temporary folder; its read-only sandbox can still read
+files before the app sees the tool event and stops that reply. Team Run and private task delegation stay gated.
+Walkthrough in the built app with a temporary profile: 12 mock steps passed; live runs passed with Claude plan (haiku) and
+Antigravity members. Codex was not signed in there and is untested. Fixed from that walkthrough: live Claude/Antigravity members
+were all refused (policy needs a folder path), and cancelling a private task could record it as failed.
+
+Later the same day the maintainer asked for full group function, so Team Run and private task delegation now run on Codex,
+Claude plan and Antigravity through the normal run path: the bot's own permission, workspace and approvals apply. Old default
+team time limits (2 and 5 minutes) are raised to 10 minutes in real mode. Live app checks with Claude plan (haiku): delegation
+with approval wrote a file, cancel, Team Run 3/3 steps, member model change, leave and return while running then stop, one
+failing member. Codex not tested (not signed in in the temporary profile). Fixed: "@Name" reached the model as a bot id.
+Statements above that live Teams stay gated are superseded.
+
+## 0.2.47: in-app update on Windows (2026-12-23)
+
+`electron-updater` downloads and installs on request. Releases must now carry `latest.yml` and the installer `.blockmap` beside the Setup file. Checked: typecheck, lint, update-check test, Windows build, and in the packaged app with a temporary profile that a missing `latest.yml` falls back to the browser link. Not checked: a real download and silent install, which needs a published release newer than the installed one.
+
+## 0.2.47: attachments and a quieter chat (2026-12-23)
+
+Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main`), attachment rule tests, and in an isolated packaged app: folding, hidden terminal context, keyboard toggles, button/drop/paste attach, thumbnail, daemon rejection. Not checked: a real file reaching Codex, Claude or Antigravity, and a live streaming reply.
+
+## 0.2.47: references for Claude and Antigravity, short titles (2026-12-23)
+
+Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main` on Windows), title and repository tests. Not checked: a live Claude or Antigravity reply that uses a note, and the new UI in a running app.
+
+## 2026-12-23 · Several accounts per provider
+
+**Implemented.** Settings → Accounts keeps the usual sign-in and up to four added ones for Codex, Claude and Antigravity; one per provider is in use, chosen by hand. There is no automatic switching. Each added account is a folder under `~/.config/ghost-bot/accounts`, signed in with the CLI's own login. Antigravity needs `AGY_CLI_FORCE_FILE_TOKEN_STORAGE`: without it every folder shares one keyring entry.
+
+Checked on Windows 11 with a second ChatGPT (free) and Google (AI Plus) account: the Codex adapter and the Antigravity ACP adapter connect with each; the usual `agy` sign-in is unchanged. Claude: only folder separation is checked, no second account. Not checked: sign-in started from the app window, the Accounts screen itself, a chat reply or terminal on an added account, Linux. No prompt was sent.
+
 ## 0.2.46: bug report fixes, local Codex check (2026-12-23)
 
 Fixes for the 0.2.42 bug report, Claude Code `/compact`, the new-version notice, `pnpm verify:codex`, the Codex Windows sandbox, foldable Plan usage, grouped terminal chips and aligned title-bar icons. 0.2.45 was built locally and never released. Still partial or open from the report: images and attachments, per-file commit diff, message-content search, one terminology, console redaction (kept on purpose).
 
 Checked on Windows 11: typecheck and lint; tests that open no window (94 fail as on main, plus the `/compact` test whose fake Claude is a Unix script); the five live Codex 0.180.0 probes; the packaged app with a temporary profile for chat rendering, Plan usage folding and title-bar alignment. Not checked: `/compact` and Codex chat with a real account in the app, grouped chips, the update button against a published release.
 
-## Unreleased: new version notice (2026-12-23)
+## 0.2.47: new version notice (2026-12-23)
 
 State: Implemented. The installed app asks GitHub for releases at start and every 6 hours and shows an `Update x.y.z` button in the title bar; clicking opens the Windows installer download (release page elsewhere) in the system browser. Nothing is downloaded or installed by the app. Unit tests cover version and link choice. The button was not seen in an installed build.
 

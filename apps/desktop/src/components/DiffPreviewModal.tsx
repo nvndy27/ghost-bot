@@ -32,11 +32,11 @@ export function DiffPreviewModal({
           </IconButton>
         </div>
         <DiffText text={approval.diffText} className="gb-diff--modal" />
-        <div style={{ padding: '10px 18px', borderTop: '1px solid var(--gb-border)' }}>
+        {approval.isMock !== false && <div style={{ padding: '10px 18px', borderTop: '1px solid var(--gb-border)' }}>
           <small className="gb-muted">
             Simulated diff preview — no actual filesystem changes are made in mock mode.
           </small>
-        </div>
+        </div>}
       </div>
     </div>
   )

@@ -8,9 +8,11 @@ const run = promisify(execFile)
 
 /** Git for the two things the app creates. Repository hooks never run, and inherited GIT_* settings are dropped. */
 async function git(cwd: string, ...args: string[]) {
+  // A clone downloads a whole repository; everything else is local.
+  const limit = args[0] === 'clone' ? 10 * 60_000 : 60_000
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
   const { stdout } = await run((process.platform === 'win32' && locateWindowsGit()?.git) || 'git', ['-C', cwd, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
-    { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true })
+    { env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout: limit, maxBuffer: 1024 * 1024, windowsHide: true })
   return stdout
 }
 
@@ -47,6 +49,22 @@ export async function createRepository(parent: string, name: string) {
   await git(folder, 'init', '-q', '-b', 'main')
   // Worktrees need a first commit; without a configured identity the folder is still a usable project.
   await git(folder, 'commit', '-q', '--allow-empty', '-m', 'Initial commit').catch(() => {})
+  return folder
+}
+
+/** `https://github.com/owner/repo` or `owner/repo`; anything else is refused. */
+export function githubRepository(address: string): { url: string; name: string } | null {
+  const match = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9-]{1,39})\/([A-Za-z0-9_.-]{1,100}?)(?:\.git)?\/?$/.exec(address.trim())
+  const [, owner, name] = match ?? []
+  return owner && name && !/^\.+$/.test(name) ? { url: `https://github.com/${owner}/${name}.git`, name } : null
+}
+
+/** Downloads a GitHub repository into `parent`. Git refuses a folder that already has files in it. */
+export async function cloneRepository(parent: string, address: string) {
+  const repository = githubRepository(address)
+  if (!repository) throw new Error('Not a GitHub repository address')
+  const folder = join(parent, repository.name)
+  await git(parent, 'clone', '--quiet', '--', repository.url, folder)
   return folder
 }
 

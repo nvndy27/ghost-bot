@@ -1,16 +1,20 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Check, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
   ToolStep,
   WorkspaceBot,
 } from '../types/workspace.ts'
+import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
+
+/** How the app starts the message it sends when a terminal agent finishes. */
+const AUTO_REPORT = 'Automatic message from Ghost Bot: '
 
 function dayLabel(at: string | undefined): string {
   if (!at) return ''
@@ -25,10 +29,13 @@ export function UserMessage({ text, time }: { text: string; time?: string }) {
   if (at < 0) return <div className="gb-user-bubble" title={time}>{text}</div>
   const attached = text.slice(at + TERMINAL_MARK.length)
   const end = attached.indexOf(']\n')
-  return <div className="gb-user-bubble" title={time}>{text.slice(0, at)}
-    <details className="gb-terminal-attached"><summary>Terminal attached: {attached.slice(0, end)}</summary>
-      <pre>{attached.slice(end + 2)}</pre></details>
-  </div>
+  const label = attached.slice(0, end)
+  // A result the app sent back is one line until opened.
+  if (text.startsWith(AUTO_REPORT)) return <details className="gb-terminal-result" title={time}>
+    <summary>Terminal result: {label}</summary><pre>{attached.slice(end + 2)}</pre>
+  </details>
+  // Terminal context the app added to a typed message stays out of the conversation.
+  return <div className="gb-user-bubble" title={[time, `Sent with recent output of ${label}`].filter(Boolean).join(' · ')}>{text.slice(0, at)}</div>
 }
 
 export function StreamingMessage({ text }: { text: string }) {
@@ -47,43 +54,56 @@ export function AssistantMessage({ text }: { text: string }) {
   )
 }
 
+function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'saved' | { error: string }>('idle')
+  const save = () => {
+    setState('busy')
+    void onSave(text).then(() => setState('saved'))
+      .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
+  }
+  const saved = state === 'saved'
+  const Icon = saved ? BookmarkCheck : Bookmark
+  return <>
+    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved} onClick={save}>
+      <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      {saved ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
+    </button>
+    {typeof state === 'object' && <span role="alert">{state.error}</span>}
+  </>
+}
+
+export function CopyMessage({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
+  const Icon = copied ? Check : Copy
+  return <button type="button" className="gb-message-action" onClick={copy}>
+    <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />{copied ? 'Copied' : 'Copy'}
+  </button>
+}
+
+function ToolRow({ step }: { step: ToolStep }) {
+  return <div className="gb-tool-row">
+    <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+      {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
+        : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
+          : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
+    </span>
+    <span className="gb-tool-label" title={step.label}>{step.label}</span>
+    {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
+  </div>
+}
+
+/** Finished steps fold into one line; what is running or failed stays in sight. */
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const running = [...tools].reverse().find(step => step.status !== 'done' && step.status !== 'failed')
-  const failed = tools.filter(step => step.status === 'failed').length
-  const list = (
-      <div className="gb-tool-list">
-        {tools.map((step) => (
-          <div key={step.id} className="gb-tool-row">
-            <span
-              className={
-                step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'
-              }
-              aria-hidden="true"
-              style={{ display: 'inline-flex', alignItems: 'center' }}
-            >
-              {step.status === 'done' ? (
-                <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
-              ) : step.status === 'failed' ? (
-                <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
-              ) : (
-                <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />
-              )}
-            </span>
-            <span>{step.label}</span>
-          </div>
-        ))}
-      </div>
-  )
-  // A long run of calls is one line until opened.
+  const done = tools.filter(step => step.status === 'done')
+  const open = tools.filter(step => step.status !== 'done')
   return (
-    <div className="gb-card" role="region" aria-label="Tool activity">
-      {tools.length <= 2 ? list : <details className="gb-tool-fold">
-        <summary>
-          {running ? <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" /> : <Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" />}
-          <span>{running ? `${running.label} · ${tools.length} steps` : `Ran ${tools.length} steps`}{failed ? ` · ${failed} failed` : ''}</span>
-        </summary>
-        {list}
+    <div className="gb-card gb-tool-card" role="region" aria-label="Tool activity">
+      {done.length > 0 && <details className="gb-tool-fold">
+        <summary><Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" /><span>Ran {done.length} {done.length === 1 ? 'step' : 'steps'}</span></summary>
+        <div className="gb-tool-list">{done.map(step => <ToolRow key={step.id} step={step} />)}</div>
       </details>}
+      {open.length > 0 && <div className="gb-tool-list">{open.map(step => <ToolRow key={step.id} step={step} />)}</div>}
     </div>
   )
 }
@@ -139,11 +159,11 @@ export function ApprovalCard({
         <div className="gb-approval-actions">
           <button
             type="button"
-            className="gb-btn-outline"
+            className="gb-btn-accent"
             disabled={isResolving}
-            onClick={() => onReviewDiff(approval)}
+            onClick={() => onResolve(approval.id, 'approved')}
           >
-            {/^(diff|---|\+\+\+|@@)/m.test(approval.diffText ?? '') ? 'Review diff' : 'View command'}
+            {isResolving ? 'Resolving...' : 'Approve once'}
           </button>
           <button
             type="button"
@@ -155,11 +175,11 @@ export function ApprovalCard({
           </button>
           <button
             type="button"
-            className="gb-btn-accent"
+            className="gb-btn-outline"
             disabled={isResolving}
-            onClick={() => onResolve(approval.id, 'approved')}
+            onClick={() => onReviewDiff(approval)}
           >
-            {isResolving ? 'Resolving...' : 'Approve once'}
+            {/^(diff|---|\+\+\+|@@)/m.test(approval.diffText ?? '') ? 'Review diff' : 'View command'}
           </button>
         </div>
       ) : (
@@ -225,6 +245,8 @@ export interface MessageListProps {
   onReviewDiff: (approval: PendingApproval) => void
   onResolveApproval: (approvalId: string, decision: 'approved' | 'denied') => void
   onUsePrompt: (text: string) => void
+  /** Keeps a message as a note this bot can reuse. */
+  onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
 }
@@ -236,6 +258,7 @@ export function MessageList({
   onReviewDiff,
   onResolveApproval,
   onUsePrompt,
+  onSaveNote,
   footer,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
@@ -256,6 +279,7 @@ export function MessageList({
     if (!inner.current) return
     const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
     observer.observe(inner.current)
+    observer.observe(box.current!)
     return () => observer.disconnect()
   }, [messages.length === 0])
   return (
@@ -273,7 +297,13 @@ export function MessageList({
             const heading = day && day !== dayLabel(messages[index - 1]?.createdAt)
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
-              return <Fragment key={msg.id}>{heading}<UserMessage text={msg.text} time={msg.timestamp} /></Fragment>
+              // Attached terminal output is not part of the note.
+              const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
+              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+                {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
+                {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
+                  {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}
+              </div></Fragment>
             }
             return (
               <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
@@ -282,12 +312,18 @@ export function MessageList({
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
+                {/* What it did comes before what it says. */}
+                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
+                {!msg.streaming && !msg.text.trim() && !msg.approval && <p className="gb-muted">No reply.</p>}
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (
                   <AssistantMessage text={msg.text} />
                 )}
-                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
+                {msg.references && !msg.streaming && <p className="gb-message-references">
+                  Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
+                    msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
+                </p>}
                 {msg.approval && (
                   <ApprovalCard
                     approval={msg.approval}
@@ -295,6 +331,9 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
+                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === messages.length - 1}>
+                  <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
+                </div>}
               </div></ReplyContext.Provider></Fragment>
             )
           })}

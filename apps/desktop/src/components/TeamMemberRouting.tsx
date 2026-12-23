@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { TeamMemberRoutingDto, TeamMemberRoutingOverride, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 
-export function TeamMemberRouting({ team, bots, expanded }: { team: TeamRecordDto; bots: WorkspaceBot[]; expanded?: boolean }) {
+export function TeamMemberRouting({ team, bots }: { team: TeamRecordDto; bots: WorkspaceBot[] }) {
   const [selection, setSelection] = useState(team.leadBotId)
   const [routing, setRouting] = useState<TeamMemberRoutingDto | null>(null)
   const [override, setOverride] = useState<TeamMemberRoutingOverride>({})
@@ -47,10 +47,10 @@ export function TeamMemberRouting({ team, bots, expanded }: { team: TeamRecordDt
   }
 
   return (
-    <details className="gb-team-card" open={expanded}>
-      <summary>Member model settings</summary>
+    <details className="gb-context-card gb-activity-fold gb-team-routing">
+      <summary><strong>Member model settings</strong></summary>
       <fieldset disabled={saving}>
-        <legend>Team-scoped configuration</legend>
+        <legend className="gb-muted">Used in this group only</legend>
         <label>
           Member
           <select aria-label="Member" value={botId} onChange={(event) => {
@@ -62,7 +62,8 @@ export function TeamMemberRouting({ team, bots, expanded }: { team: TeamRecordDt
             ))}
           </select>
         </label>
-        {routing && <>
+        {routing && routing.catalogs.length === 0 && <p className="gb-muted">Choosing a model per member is not available with real models yet. Each member uses its own bot settings.</p>}
+        {routing && routing.catalogs.length > 0 && <>
           <p>{routing.supported ? 'Effective' : 'Unavailable'}: {routing.effective.runtimeId} · {routing.effective.modelId} · {routing.effective.effort}</p>
           <label>
             Provider runtime

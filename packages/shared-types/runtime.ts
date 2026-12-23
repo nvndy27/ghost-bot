@@ -13,7 +13,8 @@ export interface AgentRequest {
   session: Session
   text: string
   serviceTier?: string
-  attachments?: string[]
+  /** Images sent with the message, base64. Text files are already part of `text`. */
+  attachments?: { mime: string; data: string }[]
   referenceContext?: string
   /** Trusted daemon-internal callback invoked immediately before transport dispatch. Never exposed to IPC. */
   prepareReferenceContext?: () => Promise<string | undefined>

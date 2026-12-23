@@ -130,6 +130,22 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     guard()
     return await query('register-selected', RegistrationResult, { path: folder })
   }))
+  register('clone', z.strictObject({ address: z.string().max(200) }), ({ address }, guard) => withDialog(async (window) => {
+    if (!deps.git?.githubRepository(address)) throw new Error('Not a GitHub repository address')
+    const selection = await deps.choose(window, undefined, 'create')
+    guard()
+    if (selection.canceled || selection.filePaths.length !== 1) return null
+    const folder = await deps.git.cloneRepository(selection.filePaths[0]!, address)
+    guard()
+    return await query('register-selected', RegistrationResult, { path: folder })
+  }))
+  // A worktree git already lists for a registered project: the window names it, git says where it is.
+  register('open-worktree', ProjectKey.extend({ worktreeId: z.string().max(200) }), async ({ projectId, worktreeId }, guard) => {
+    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
+    guard()
+    return entry ? await query('register-selected', RegistrationResult, { path: entry.path }) : null
+  })
   register('repair', ProjectKey, (body, guard) => withDialog(async window => {
     const registry = await query('list', ProjectList, {})
     const project = registry.projects.find(item => item.projectId === body.projectId)

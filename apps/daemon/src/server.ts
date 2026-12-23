@@ -2,15 +2,17 @@ import { AntigravityAcpAdapter } from '@ghost-bot/runtime-adapters/antigravity'
 import { ClaudePlanCliAdapter } from '@ghost-bot/runtime-adapters/claude-plan'
 import { AntigravityRestore, mayRestoreAntigravity, rememberAntigravityConnection } from './runtime/antigravity-restore.ts'
 import { timingSafeEqual } from 'node:crypto'
-import { chmod, open, readFile, realpath, unlink } from 'node:fs/promises'
+import { chmod, mkdir, open, readFile, realpath, unlink } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import {
   AppearanceSettingsSchema,
   AppSettingsPatchSchema,
   BotIdSchema,
+  AccountProviderSchema,
   ComputerUseEmergencyStopInputSchema,
   ComputerUseObserveInputSchema,
   ComputerUseSessionIdParamSchema,
@@ -133,7 +135,7 @@ import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
 import { PrivateTaskChatService } from './teams/private-tasks.ts'
-import { TeamMemberRoutingService } from './teams/member-routing.ts'
+import { TeamMemberRoutingService, liftTeamLimits, pruneArchivedTeamMembers } from './teams/member-routing.ts'
 import { TeamsExecutionBridge } from './teams/execution-bridge.ts'
 import { TeamsService } from './teams/service.ts'
 import { ComputerUseService } from './computer-use/service.ts'
@@ -395,6 +397,7 @@ export class GhostBotDaemon {
     this.botRepo = new BotRepository(dbHandle)
     this.settingsRepo = new SettingsRepository(dbHandle)
     this.sessionRepo = new SessionRepository(dbHandle)
+    this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
@@ -436,7 +439,27 @@ export class GhostBotDaemon {
     })
     this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
     this.teamsService.reconcileOnStartup()
-    this.teamDiscussion = new TeamDiscussion(dbHandle, this.teamsService, memberRouting, this.runtimeRegistry)
+    dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle)) // repairs groups broken before deletion removed members
+    liftTeamLimits(dbHandle)
+    this.teamDiscussion = new TeamDiscussion(dbHandle, this.teamsService, memberRouting, this.runtimeRegistry, {
+      bot: (botId) => this.botRepo?.getBot(botId) ?? null,
+      runtime: async (runtimeId) => {
+        // An empty folder, so no member is reading a project. Codex works in it; the policy check needs a path.
+        const folder = join(tmpdir(), 'ghost-bot-group-chat')
+        await mkdir(folder, { recursive: true })
+        if (runtimeId === 'codex') {
+          return { adapter: (await this.runtimeRegistry.getExecutionAdapter()).adapter, workspace: folder }
+        }
+        if (runtimeId !== 'claude-plan' && runtimeId !== 'antigravity-acp') {
+          throw new Error('Group chat works with Codex, Claude and Antigravity bots.')
+        }
+        const { policyInput } = await this.buildProviderPolicyInput(runtimeId, 'read-only', folder)
+        const decision = policyBroker.authorize(policyInput)
+        if (!decision.allowed) throw new Error(decision.reason)
+        // Claude and Antigravity are given no folder, so they have no tools at all.
+        return { adapter: (await this.runtimeRegistry.getUnifiedExecutionAdapter(runtimeId)).adapter, workspace: '' }
+      },
+    })
     this.privateTasks = new PrivateTaskChatService(
       dbHandle,
       this.teamsService,
@@ -1742,6 +1765,18 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'POST' && url.pathname === '/accounts/changed') {
+        const input = z.strictObject({ provider: AccountProviderSchema }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Unknown provider.', { statusCode: 400 })
+        if (input.data.provider === 'codex') {
+          await this.runtimeRegistry.reconnect()
+          await this.runOrchestrator?.reconnectRuntime()
+        } else if (input.data.provider === 'claude') await this.claudePlan.accountChanged()
+        else if ((await this.antigravity.connect()).ready) rememberAntigravityConnection(this.dbHandle)
+        sendJson(res, 200, true)
+        return
+      }
+
       if (req.method === 'POST' && url.pathname === '/antigravity/connect') {
         if (this.runtimeMode !== 'codex' || !this.options.socketPath) {
           throw new DaemonError('ANTIGRAVITY_GATED', 'Antigravity is disabled in mock or non-desktop mode.', { statusCode: 403 })
@@ -2008,6 +2043,7 @@ export class GhostBotDaemon {
                 this.knowledgeService?.archiveKnowledgeForBotInTx(botId, now)
                 this.sidebarRepo?.pruneBotInTx(botId, now)
                 this.sessionRepo?.pruneReadStateForBotInTx(botId, now)
+                if (this.dbHandle) pruneArchivedTeamMembers(this.dbHandle)
                 if (this.mcpService) {
                   archivedMcpIds = this.mcpService.archiveMcpForBotInTx(botId)
                 }
@@ -2423,6 +2459,18 @@ export class GhostBotDaemon {
           return
         }
 
+        const sessionUnarchiveMatch = /^\/sessions\/([^/]+)\/unarchive$/.exec(url.pathname)
+        if (req.method === 'POST' && sessionUnarchiveMatch) {
+          const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionUnarchiveMatch[1]))
+          if (!idCheck.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid session identifier', {
+              statusCode: 400,
+            })
+          }
+          sendJson(res, 200, sessionRepo.unarchiveSession(idCheck.data))
+          return
+        }
+
         const sessionReadMatch = /^\/sessions\/([^/]+)\/read$/.exec(url.pathname)
         if (req.method === 'POST' && sessionReadMatch) {
           const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionReadMatch[1]))
@@ -2490,7 +2538,7 @@ export class GhostBotDaemon {
         }
 
         if (req.method === 'POST' && url.pathname === '/runs') {
-          const body = await readJsonBody(req)
+          const body = await readJsonBody(req, 15 * 1024 * 1024) // Room for attached files (10 MB, base64).
           const parsed = StartRunInputSchema.safeParse(body)
           if (!parsed.success) {
             throw new DaemonError(

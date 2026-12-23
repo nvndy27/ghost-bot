@@ -1,6 +1,5 @@
 /** The agent panes that are open, kept across restarts so each one can be reopened on the same conversation. */
 import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
-import type { ShellProfile } from '@ghost-bot/shared-types/terminal-fixture'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 
 export type AgentPane = {
@@ -17,7 +16,11 @@ export function readAgentPanes(): AgentPane[] {
   } catch { return [] }
 }
 function write(panes: AgentPane[]): void {
-  try { localStorage.setItem(storageKey, JSON.stringify(panes.slice(-24))) } catch { /* reopening is optional */ }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(panes.slice(-24)))
+    // Chromium saves storage a few seconds late; an installer or a crash does not wait.
+    void (globalThis as { workspaceTerminal?: { keep?(): Promise<void> } }).workspaceTerminal?.keep?.().catch(() => undefined)
+  } catch { /* reopening is optional */ }
 }
 export function saveAgentPane(pane: AgentPane): void { write([...readAgentPanes().filter(item => item.key !== pane.key), pane]) }
 export function forgetAgentPane(terminal: string): void { write(readAgentPanes().filter(item => item.terminal !== terminal)) }
@@ -27,12 +30,34 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** The last part of a folder path, as either system writes it. */
 export const folderName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
-/** Typed into a new shell. `||` starts a new conversation when the old one has nothing saved yet. */
-export function agentCommand(agent: AgentCli, sessionId: string | undefined, reopen: boolean, shell?: ShellProfile): string {
+/** After a restart no saved terminal is live yet: its place in the layout is kept until the pane is reopened. */
+export function withWaiting<T extends { id: string }>(live: T[]) {
+  const ids = new Set(live.map(item => item.id))
+  return [...live, ...readAgentPanes().filter(pane => !ids.has(pane.terminal)).map(pane => ({ id: pane.terminal, target: { projectId: pane.projectId } }))]
+}
+
+/** Records what is running where; returns false when nothing changed. A conversation lives in one pane only. */
+export function noteRunningAgents(running: { terminal: string; sessionId: string; cwd: string }[],
+  terminals: { id: string; target: { projectId: string; worktreeId?: string | null } }[]): boolean {
+  let panes = readAgentPanes(), changed = false
+  const live = new Set(terminals.map(item => item.id))
+  for (const agent of running) {
+    const session = terminals.find(item => item.id === agent.terminal)
+    const old = panes.find(item => item.terminal === agent.terminal)
+    if (!session || (old?.agent === 'claude' && old.sessionId === agent.sessionId && old.cwd === agent.cwd)) continue
+    panes = panes.filter(item => item !== old && (item.sessionId !== agent.sessionId || live.has(item.terminal)))
+    panes.push({ key: old?.key ?? crypto.randomUUID(), projectId: session.target.projectId, worktreeId: session.target.worktreeId ?? undefined,
+      agent: 'claude', terminal: agent.terminal, started: old?.started ?? Date.now(), sessionId: agent.sessionId, cwd: agent.cwd })
+    changed = true
+  }
+  if (changed) write(panes)
+  return changed
+}
+
+/** Typed into a new shell. Reopening never falls back to an empty conversation: the CLI's own error stays on screen. */
+export function agentCommand(agent: AgentCli, sessionId: string | undefined, reopen: boolean): string {
   const id = sessionId && ID.test(sessionId) ? sessionId : undefined
-  // Windows PowerShell 5.1 has no `||`.
-  if (agent === 'claude' && id && reopen && shell === 'powershell') return `claude --resume ${id}; if (-not $?) { claude --session-id ${id} }`
-  if (agent === 'claude') return !id ? 'claude' : reopen ? `claude --resume ${id} || claude --session-id ${id}` : `claude --session-id ${id}`
+  if (agent === 'claude') return !id ? 'claude' : reopen ? `claude --resume ${id}` : `claude --session-id ${id}`
   if (agent === 'codex') return reopen && id ? `codex resume ${id}` : 'codex'
   return 'agy'
 }

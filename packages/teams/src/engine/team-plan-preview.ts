@@ -38,7 +38,7 @@ export function previewTeamPlan(team: TeamRecord, plan: TeamTaskPlan): TeamPlanP
       byLayer.set(layer, list)
       members.add(t.assignedBotId)
 
-      const est = t.tokenBudget ?? defaultPerTaskTokens
+      const est = team.bounds.maxTokens > 0 ? t.tokenBudget ?? defaultPerTaskTokens : 0
       estimatedTokenAllocation[t.planKey] = est
       totalEstimatedTokens += est
     }
@@ -51,7 +51,7 @@ export function previewTeamPlan(team: TeamRecord, plan: TeamTaskPlan): TeamPlanP
     const maxPossibleConcurrency = Math.min(unboundedPeakWidth, team.bounds.maxConcurrentTasks)
 
     const warnings: string[] = []
-    if (totalEstimatedTokens > team.bounds.maxTokens) {
+    if (team.bounds.maxTokens > 0 && totalEstimatedTokens > team.bounds.maxTokens) {
       warnings.push(
         `Estimated token allocation (${totalEstimatedTokens}) exceeds team maxTokens (${team.bounds.maxTokens})`,
       )

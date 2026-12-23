@@ -115,7 +115,7 @@ export async function createBrowserProxy(scope: BrowserScope) {
         })
         outgoing.on('socket', watch)
         outgoing.on('error', () => {
-          if (!response.headersSent) response.writeHead(502).end()
+          if (!response.headersSent) response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end('This address did not answer.')
           else response.destroy()
         })
         response.once('close', () => outgoing.destroy())

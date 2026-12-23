@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentCommand, codexSessionFor, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
+import { agentCommand, codexSessionFor, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
+import { restoreLayouts } from '../apps/desktop/src/workspace/terminalLayouts.ts'
+import { geometry, leaf } from '../apps/desktop/src/workspace/layout.ts'
+import { claudeByShell } from '../apps/desktop/electron/agent-running.ts'
 
 const id = '11111111-2222-4333-8444-555555555555'
 test('a reopened pane continues its own conversation', () => {
   assert.equal(agentCommand('claude', id, false), `claude --session-id ${id}`)
-  assert.equal(agentCommand('claude', id, true), `claude --resume ${id} || claude --session-id ${id}`)
+  assert.equal(agentCommand('claude', id, true), `claude --resume ${id}`)
   assert.equal(agentCommand('codex', id, true), `codex resume ${id}`)
   assert.equal(agentCommand('codex', 'x; rm -rf /', true), 'codex')
 })
@@ -15,4 +18,42 @@ test('codex takes the newest unclaimed session of its folder', () => {
   const found = codexSessionFor(pane, [session('other', 30, '/q'), session('held', 25), session('mine', 20), session('old', 5)],
     [{ ...pane, key: 'b', sessionId: 'held' }])
   assert.equal(found, 'mine')
+})
+
+const stored = new Map<string, string>()
+globalThis.localStorage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) } as Storage
+const t1 = '1'.repeat(32), t2 = '2'.repeat(32)
+const pane = (key: string, terminal: string, worktreeId: string): AgentPane => ({ key, terminal, worktreeId, projectId: 'p', agent: 'claude', started: 1, sessionId: id })
+
+test('after a restart the layout keeps the place of every saved agent pane, in any worktree', () => {
+  stored.clear()
+  saveAgentPane(pane('a', t1, 'w1'))
+  saveAgentPane(pane('b', t2, 'w2'))
+  const tree = { type: 'split', id: 's', axis: 'horizontal', fraction: .5, first: { type: 'pane', id: t1 }, second: { type: 'pane', id: t2 } }
+  const saved = JSON.stringify([{ id: 'workspace', projectId: 'p', title: 'W', tree }])
+  assert.deepEqual(restoreLayouts(saved, []), [])
+  const kept = restoreLayouts(saved, withWaiting([]))[0]!.tree as typeof tree
+  assert.deepEqual([kept.first, kept.second], [tree.first, tree.second])
+})
+test('an agent typed or switched by hand is what gets reopened', () => {
+  stored.clear()
+  const other = id.replaceAll('1', '9')
+  const terminals = [{ id: t1, target: { projectId: 'p', worktreeId: 'w1' } }]
+  assert.equal(noteRunningAgents([{ terminal: t1, sessionId: id, cwd: '/p' }], terminals), true)
+  assert.equal(noteRunningAgents([{ terminal: t1, sessionId: id, cwd: '/p' }], terminals), false)
+  saveAgentPane(pane('dead', t2, 'w1'))
+  stored.set('ghost-agent-panes', JSON.stringify(readAgentPanes().map(item => item.key === 'dead' ? { ...item, sessionId: other } : item)))
+  // /resume in pane 1 picks up the conversation a lost pane was holding: it must not open twice.
+  assert.equal(noteRunningAgents([{ terminal: t1, sessionId: other, cwd: '/p' }], terminals), true)
+  assert.deepEqual(readAgentPanes().map(item => [item.terminal, item.sessionId]), [[t1, other]])
+})
+test('no pane is sized before the terminal area has been measured', () => {
+  assert.equal(geometry(leaf(t1), 0, 0).leaves.size, 0)
+  assert.equal(geometry(leaf(t1), 800, 500).leaves.size, 1)
+})
+test('each shell gets the claude it started, not one that claude started itself', () => {
+  const table = new Map([[10, { parent: 1, name: 'powershell.exe' }], [11, { parent: 10, name: 'claude.exe' }],
+    [12, { parent: 11, name: 'bash.exe' }], [13, { parent: 12, name: 'claude.exe' }], [20, { parent: 1, name: 'cmd.exe' }], [21, { parent: 20, name: 'notepad.exe' }]])
+  const claude = (pid: number) => ({ pid, sessionId: String(pid), cwd: '/p' })
+  assert.deepEqual([...claudeByShell([10, 20], [claude(13), claude(11), claude(21), claude(99)], table)], [[10, claude(11)]])
 })

@@ -11,7 +11,7 @@ import {
 } from '@ghost-bot/shared-types/ipc'
 import type { AgentRuntime } from '@ghost-bot/shared-types/runtime'
 import type { DatabaseHandle } from '../db/client.ts'
-import { DaemonError } from '../errors.ts'
+import { DaemonError, redactSecrets } from '../errors.ts'
 import type { RuntimeRegistry } from '../runtime/registry.ts'
 import type { TeamMemberRoutingService } from './member-routing.ts'
 import type { TeamsService } from './service.ts'
@@ -26,9 +26,18 @@ interface DiscussionRow {
 
 interface ActiveDiscussionState {
   operationId: string
+  text: string
+  botIds: string[]
   controller: AbortController
-  runtime: AgentRuntime
-  activeRunIds: Set<string>
+  activeRuns: Map<string, DiscussionRuntime>
+}
+
+type DiscussionRuntime = Pick<AgentRuntime, 'createSession' | 'run' | 'cancel'>
+
+/** Real subscription runtimes, supplied by the daemon. Group chat there is text only. */
+export interface LiveDiscussion {
+  runtime(runtimeId: string): Promise<{ adapter: DiscussionRuntime; workspace: string }>
+  bot(botId: string): { name: string; instructions: string } | null
 }
 
 const MAX_ACTIVE_DISCUSSIONS = 4
@@ -37,6 +46,8 @@ const MAX_REPLY_CHARS = 8192
 const MAX_TURN_TOTAL_CHARS = 24_576
 const DEFAULT_DURATION_MS = 30_000
 const MAX_DURATION_MS = 120_000
+// Real models answer in turns of two; a whole group can take minutes.
+export const LIVE_DURATION_MS = 10 * 60_000
 
 function toTurn(row: DiscussionRow): TeamDiscussionTurn {
   return {
@@ -86,9 +97,11 @@ export class TeamDiscussion {
   private readonly teams: TeamsService
   private readonly routing: TeamMemberRoutingService
   private readonly runtime: RuntimeRegistry
+  private readonly live?: LiveDiscussion
   private readonly activeTurns = new Map<string, ActiveDiscussionState>()
 
-  constructor(db: DatabaseHandle, teams: TeamsService, routing: TeamMemberRoutingService, runtime: RuntimeRegistry) {
+  constructor(db: DatabaseHandle, teams: TeamsService, routing: TeamMemberRoutingService, runtime: RuntimeRegistry, live?: LiveDiscussion) {
+    this.live = live
     this.db = db
     this.teams = teams
     this.routing = routing
@@ -118,7 +131,12 @@ export class TeamDiscussion {
       }
       return turn
     }).reverse()
-    return { turns, nextBeforeSeq: rows.length > 20 ? turns[0].seq : null }
+    const running = this.activeTurns.get(input.teamId)
+    return {
+      turns,
+      nextBeforeSeq: rows.length > 20 ? turns[0].seq : null,
+      active: running ? { operationId: running.operationId, text: running.text, botIds: running.botIds } : null,
+    }
   }
 
   async cancel(input: TeamDiscussionCancel): Promise<TeamDiscussionCancelResponse> {
@@ -128,9 +146,7 @@ export class TeamDiscussion {
       return { teamId: input.teamId, cancelled: false }
     }
     active.controller.abort(new Error('cancelled'))
-    await Promise.all(
-      [...active.activeRunIds].map((runId) => active.runtime.cancel(runId).catch(() => {})),
-    )
+    await this.stopRuns(active)
     return { teamId: input.teamId, cancelled: true }
   }
 
@@ -138,18 +154,32 @@ export class TeamDiscussion {
     const entries = [...this.activeTurns.values()]
     for (const active of entries) {
       active.controller.abort(new Error('daemon_stopping'))
-      await Promise.all(
-        [...active.activeRunIds].map((runId) => active.runtime.cancel(runId).catch(() => {})),
-      )
+      await this.stopRuns(active)
     }
     this.activeTurns.clear()
   }
 
+  private async stopRuns(active: ActiveDiscussionState): Promise<void> {
+    await Promise.all([...active.activeRuns].map(([runId, runtime]) => runtime.cancel(runId).catch(() => {})))
+  }
+
+  /** Earlier turns, so each member answers as part of one conversation. */
+  private transcript(teamId: string): string {
+    const rows = this.list({ teamId }).turns.slice(-6)
+    return rows.map((turn) => [
+      turn.taskSummary ? '' : `User: ${turn.text.slice(0, 600)}`,
+      ...turn.replies.filter((r) => !r.failed).map((r) => `${this.live?.bot(r.botId)?.name ?? r.botId}: ${r.text.slice(0, 600)}`),
+    ].filter(Boolean).join('\n')).map(redactSecrets).join('\n').slice(-6000)
+  }
+
   async send(input: TeamDiscussionSend): Promise<TeamDiscussionTurn> {
+    // A pasted key is hidden once, so what is sent, stored, shown and compared on retry is the same text.
+    input = { ...input, text: redactSecrets(input.text) }
     const team = this.teams.getTeam(input.teamId)
-    const runtime = this.runtime.getOfflineDiscussionRuntime()
-    if (!runtime || team.archivedAt) {
-      throw new DaemonError('TEAM_DISCUSSION_GATED', 'Group discussion is available only in offline mock mode for active teams', { statusCode: 403 })
+    const mock = this.runtime.getOfflineDiscussionRuntime()
+    const live = !mock && this.live && this.runtime.getRuntimeMode() === 'codex' ? this.live : null
+    if ((!mock && !live) || team.archivedAt) {
+      throw new DaemonError('TEAM_DISCUSSION_GATED', 'Group discussion is not available for this group', { statusCode: 403 })
     }
     const mentions = new Set([...input.text.matchAll(/(?:^|\s)@([a-zA-Z0-9_-]+)(?![a-zA-Z0-9_-])/g)].map((match) => match[1]))
     if ([...mentions].some((id) => id !== 'all' && !team.memberBotIds.includes(id))) {
@@ -180,38 +210,39 @@ export class TeamDiscussion {
     }
 
     const concurrency = Math.max(1, Math.min(MAX_DISCUSSION_CONCURRENCY, team.bounds.maxConcurrentTasks || MAX_DISCUSSION_CONCURRENCY))
-    const durationLimitMs = Math.max(1_000, Math.min(MAX_DURATION_MS, team.bounds.maxDurationMs || DEFAULT_DURATION_MS))
+    const durationLimitMs = live ? LIVE_DURATION_MS : Math.max(1_000, Math.min(MAX_DURATION_MS, team.bounds.maxDurationMs || DEFAULT_DURATION_MS))
     // Bounded character output cap across all member replies in this turn (not exact provider token accounting).
-    const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, (team.bounds.maxTokens || 6000) * 4))
+    const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, team.bounds.maxTokens ? team.bounds.maxTokens * 4 : MAX_TURN_TOTAL_CHARS))
 
     const generation = this.runtime.getGeneration()
     const controller = new AbortController()
     const state: ActiveDiscussionState = {
       operationId: input.operationId,
+      text: input.text,
+      botIds: targets,
       controller,
-      runtime,
-      activeRunIds: new Set<string>(),
+      activeRuns: new Map(),
     }
+    const history = live ? this.transcript(team.id) : ''
     this.activeTurns.set(team.id, state)
 
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
       controller.abort(new Error('timeout'))
-      for (const runId of state.activeRunIds) {
-        void runtime.cancel(runId).catch(() => {})
-      }
+      void this.stopRuns(state)
     }, durationLimitMs)
 
     try {
       const resolved = await Promise.all(targets.map(async (botId) => {
         const key = { teamId: team.id, botId }
         const choice = await this.routing.get(key)
-        if (!choice.supported || !choice.effective.accountId ||
-            !['mock', 'mock-offline'].includes(choice.effective.runtimeId)) {
+        // A real group keeps going when one member cannot run; the offline one refuses up front.
+        if (mock && (!choice.supported || !choice.effective.accountId ||
+            !['mock', 'mock-offline'].includes(choice.effective.runtimeId))) {
           throw new DaemonError('TEAM_ROUTING_UNAVAILABLE', 'A targeted member cannot use offline discussion', { statusCode: 409 })
         }
-        return { key, choice, accountId: choice.effective.accountId }
+        return { key, choice }
       }))
 
       let reservedChars = 0
@@ -228,9 +259,7 @@ export class TeamDiscussion {
         if (!controller.signal.aborted) {
           controller.abort(new Error('sibling_failed'))
         }
-        for (const runId of state.activeRunIds) {
-          void runtime.cancel(runId).catch(() => {})
-        }
+        void this.stopRuns(state)
       }
 
       const runMemberRound = async (
@@ -239,26 +268,46 @@ export class TeamDiscussion {
         round: 1 | 2,
       ): Promise<TeamDiscussionTurn['replies'][number]> => {
         assertNotAborted()
-        if (generation !== this.runtime.getGeneration() || !this.runtime.getOfflineDiscussionRuntime()) {
-          throw new DaemonError('TEAM_ROUTING_CHANGED', 'Offline runtime changed during discussion', { statusCode: 409 })
+        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+          throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed during discussion', { statusCode: 409 })
+        }
+        const { supported, effective } = target.choice
+        if (live && (!supported || !effective.accountId)) {
+          throw new Error('Connect this bot\'s account and check its model and effort.')
         }
         this.routing.revalidate(target.key, target.choice)
+        const { adapter: runtime, workspace } = mock
+          ? { adapter: mock, workspace: '' }
+          : await live!.runtime(effective.runtimeId)
+        const profile = live?.bot(target.key.botId)
+        const draft = !live ? promptText : [
+          `You are ${profile?.name ?? target.key.botId}, one of several AI assistants in a group chat.`,
+          profile?.instructions.slice(0, 4000) ?? '',
+          'Reply with plain chat text only. Do not use tools, run commands or read files.',
+          history ? `Earlier messages, for context only:\n${history}` : '',
+          promptText,
+        ].filter(Boolean).join('\n\n')
+        // People type names; a model given "@bot-1a2b" does not know that means itself.
+        const request = !live ? draft : draft.replace(/@([a-zA-Z0-9_-]+)/g, (whole, id: string) => {
+          const name = team.memberBotIds.includes(id) ? live.bot(id)?.name : undefined
+          return name ? `@${name}` : whole
+        })
         const session = await runtime.createSession({
           agentId: target.key.botId,
-          accountId: target.accountId,
+          accountId: effective.accountId!,
           modelId: target.choice.effective.modelId,
           effort: target.choice.effective.effort,
           permission: 'read-only',
-          workspace: '',
+          workspace,
           instructions: '',
         })
         assertNotAborted()
         let text = ''
         let completed = false
         const runId = randomUUID()
-        state.activeRunIds.add(runId)
+        state.activeRuns.set(runId, runtime)
         try {
-          for await (const event of runtime.run({ runId, session, text: promptText })) {
+          for await (const event of runtime.run({ runId, session, text: request })) {
             assertNotAborted()
             if (event.type === 'message.delta') {
               const remainingTurnBudget = Math.max(0, totalCharBudget - reservedChars)
@@ -276,12 +325,19 @@ export class TeamDiscussion {
                 timedOut ? 'Group discussion exceeded time budget' : 'Group discussion stopped',
                 { statusCode: timedOut ? 504 : 499 },
               )
+            } else if (event.type === 'run.failed') {
+              throw new Error(event.message)
+            } else if (live && event.type === 'usage.updated') {
+              continue
+            } else if (live) {
+              await runtime.cancel(runId).catch(() => {})
+              throw new Error('Tried to use a tool. Group chat is text only.')
             } else {
               throw new DaemonError('TEAM_DISCUSSION_EVENT_REJECTED', 'Offline discussion received a disallowed event', { statusCode: 502 })
             }
           }
         } finally {
-          state.activeRunIds.delete(runId)
+          state.activeRuns.delete(runId)
         }
         if (!completed || !text.trim()) {
           throw new DaemonError('TEAM_DISCUSSION_INCOMPLETE', 'Offline discussion did not complete', { statusCode: 502 })
@@ -295,12 +351,34 @@ export class TeamDiscussion {
         }
       }
 
+      // A provider failure costs that member its reply only. Stops, timeouts and policy refusals still end the turn.
+      const failures: unknown[] = []
+      const attempt: typeof runMemberRound = async (target, promptText, round) => {
+        try {
+          return await runMemberRound(target, promptText, round)
+        } catch (err) {
+          if (controller.signal.aborted || (err instanceof DaemonError && err.code !== 'TEAM_DISCUSSION_INCOMPLETE')) throw err
+          failures.push(err)
+          const reason = redactSecrets(err instanceof Error ? err.message : 'unknown error').slice(0, 300)
+          return {
+            botId: target.key.botId,
+            routing: target.choice.effective,
+            revision: target.choice.revision,
+            text: `Could not reply: ${reason}`,
+            round,
+            failed: true,
+          }
+        }
+      }
+
       const round1Replies = await runWithConcurrencyLimit(
         resolved,
         concurrency,
-        (target) => runMemberRound(target, input.text, 1),
+        (target) => attempt(target, input.text, 1),
         abortActiveTurn,
       )
+      // Nobody answered: keep the message in the composer so it can be sent again.
+      if (round1Replies.every((reply) => reply.failed)) throw failures[0]
 
       const replies: TeamDiscussionTurn['replies'] = [...round1Replies]
 
@@ -310,11 +388,11 @@ export class TeamDiscussion {
           concurrency,
           (target) => {
             const peerNotes = round1Replies
-              .filter((r) => r.botId !== target.key.botId)
+              .filter((r) => r.botId !== target.key.botId && !r.failed)
               .map((r) => `@${r.botId}: ${r.text.slice(0, 240)}`)
               .join(' | ')
             const rebuttalPrompt = `Rebuttal round for: ${input.text.slice(0, 600)} [Peers: ${peerNotes.slice(0, 1200)}]`
-            return runMemberRound(target, rebuttalPrompt, 2)
+            return attempt(target, rebuttalPrompt, 2)
           },
           abortActiveTurn,
         )
@@ -323,9 +401,9 @@ export class TeamDiscussion {
 
       return this.db.transaction(() => {
         assertNotAborted()
-        for (const { key, choice } of resolved) this.routing.revalidate(key, choice)
-        if (generation !== this.runtime.getGeneration() || !this.runtime.getOfflineDiscussionRuntime()) {
-          throw new DaemonError('TEAM_ROUTING_CHANGED', 'Offline runtime changed before saving discussion', { statusCode: 409 })
+        for (const { key, choice } of resolved) if (choice.supported) this.routing.revalidate(key, choice)
+        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+          throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed before saving discussion', { statusCode: 409 })
         }
         const id = randomUUID()
         const createdAt = new Date().toISOString()

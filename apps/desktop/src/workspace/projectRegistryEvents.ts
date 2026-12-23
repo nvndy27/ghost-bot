@@ -4,17 +4,20 @@ export const projectsChanged = 'ghost-workspace-projects-changed'
 
 /** Chat explicitly requested a different terminal checkout; ordinary refreshes do not change it. */
 export class TerminalProjectSelectedEvent extends Event {
-  constructor(readonly projectId: string) { super(projectsChanged) }
+  readonly projectId: string
+  constructor(projectId: string) { super(projectsChanged); this.projectId = projectId }
 }
 
 const refreshes = new WeakMap<Event, ReturnType<ProjectRegistryBridge['listProjects']>>()
 
 /** Share one project listing per renderer notification across Chat, Terminal and Settings. */
 export function refreshProjects(bridge: ProjectRegistryBridge, event?: Event) {
-  if (!event) return bridge.listProjects()
+  // The daemon refuses the list while two other inspections run, so wait for a slot instead of failing.
+  const list = () => retryInspection(() => bridge.listProjects(), new AbortController().signal)
+  if (!event) return list()
   const pending = refreshes.get(event)
   if (pending) return pending
-  const refresh = bridge.listProjects()
+  const refresh = list()
   refreshes.set(event, refresh)
   return refresh
 }

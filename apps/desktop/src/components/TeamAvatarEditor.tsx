@@ -1,7 +1,11 @@
 import { useRef, useState } from 'react'
+import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
+import type { PresetAvatarConfig } from '@ghost-bot/avatar/presets'
 import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
-import type { WorkspaceBot } from '../types/workspace.ts'
-import { TeamAvatar } from './TeamAvatar.tsx'
+import { BotAvatar } from './BotAvatar.tsx'
+
+// The palette's fourth entry is the default teal.
+const DEFAULT_LOOK: PresetAvatarConfig = { kind: 'preset', shape: 'ghost', color: AVATAR_COLOR_PALETTE[3], eyes: 'classic', rotation: 0, animation: false }
 
 function crop(image: HTMLImageElement, position: number): string {
   const canvas = document.createElement('canvas')
@@ -14,10 +18,8 @@ function crop(image: HTMLImageElement, position: number): string {
   return canvas.toDataURL('image/png')
 }
 
-export function TeamAvatarEditor({ appearance, bots, memberIds, onChange, onBusyChange }: {
+export function TeamAvatarEditor({ appearance, onChange, onBusyChange }: {
   appearance: TeamAppearance
-  bots: WorkspaceBot[]
-  memberIds: string[]
   onChange: (appearance: TeamAppearance) => void
   onBusyChange: (busy: boolean) => void
 }) {
@@ -26,6 +28,13 @@ export function TeamAvatarEditor({ appearance, bots, memberIds, onChange, onBusy
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const operation = useRef(0)
+  const preset = appearance.mode === 'bot' && appearance.avatar.kind === 'preset' ? appearance.avatar : null
+
+  const pick = (patch: Partial<PresetAvatarConfig>) => {
+    setSource(null)
+    setError(null)
+    onChange({ mode: 'bot', avatar: { ...(preset ?? DEFAULT_LOOK), ...patch } })
+  }
 
   async function chooseImage() {
     const bridge = window.ghostBot
@@ -43,7 +52,7 @@ export function TeamAvatarEditor({ appearance, bots, memberIds, onChange, onBusy
       if (id !== operation.current) return
       if (!image.naturalWidth || !image.naturalHeight ||
           image.naturalWidth > 3072 || image.naturalHeight > 3072 ||
-          image.naturalWidth * image.naturalHeight > 4000000) throw new Error('Image dimensions exceed the limit')
+          image.naturalWidth * image.naturalHeight > 4000000) throw new Error('This image is too large')
       const normalized = crop(image, 50)
       setPosition(50)
       setSource(image)
@@ -59,39 +68,40 @@ export function TeamAvatarEditor({ appearance, bots, memberIds, onChange, onBusy
   }
 
   return (
-    <fieldset className="gb-team-avatar-editor" disabled={busy}>
-      <legend>Group avatar</legend>
-      <TeamAvatar appearance={appearance} memberIds={memberIds} bots={bots} size={64} />
-      <label>
-        Bot avatar snapshot
-        <select aria-label="Bot avatar snapshot" value="" onChange={(event) => {
-          const bot = bots.find((entry) => entry.id === event.target.value)
-          if (bot) {
-            setError(null)
-            setSource(null)
-            onChange({ mode: 'bot', avatar: bot.avatar })
-          }
-        }}>
-          <option value="">Choose a bot</option>
-          {bots.map((bot) => <option value={bot.id} key={bot.id}>{bot.name}</option>)}
-        </select>
-      </label>
-      <button type="button" className="gb-btn-outline" onClick={() => void chooseImage()} disabled={!window.ghostBot}>Upload image</button>
-      <button type="button" className="gb-btn-outline" onClick={() => {
-        setSource(null)
-        setError(null)
-        onChange({ mode: 'auto' })
-      }} disabled={appearance.mode === 'auto'}>Reset to Auto</button>
-      {source && <label>
-        Square crop position
-        <input type="range" min="0" max="100" value={position} aria-label="Square crop position"
+    <div className="gb-editor-section-body">
+      <div className="gb-editor-chips">
+        <button type="button" className="gb-btn-outline" disabled={appearance.mode === 'auto'}
+          onClick={() => { setSource(null); setError(null); onChange({ mode: 'auto' }) }}>
+          Show members&apos; faces
+        </button>
+        <button type="button" className="gb-btn-outline" disabled={busy || !window.ghostBot} onClick={() => void chooseImage()}>
+          Upload image
+        </button>
+      </div>
+      <div className="gb-editor-shapes" role="group" aria-label="Group shape">
+        {avatarPresets.map((entry) => (
+          <button key={entry.id} type="button" aria-label={`Shape ${entry.name}`} title={entry.name}
+            aria-pressed={preset?.shape === entry.id} onClick={() => pick({ shape: entry.id })}>
+            <BotAvatar config={{ ...(preset ?? DEFAULT_LOOK), shape: entry.id }} size={28} />
+          </button>
+        ))}
+      </div>
+      <div className="gb-editor-swatches" role="group" aria-label="Group color">
+        {AVATAR_COLOR_PALETTE.map((hex) => (
+          <button key={hex} type="button" aria-label={`Color ${hex}`} style={{ background: hex }}
+            aria-pressed={preset?.color.toLowerCase() === hex.toLowerCase()} onClick={() => pick({ color: hex })} />
+        ))}
+      </div>
+      {source && <label className="gb-editor-field">
+        Crop position
+        <input type="range" min="0" max="100" value={position}
           onChange={(event) => {
             const next = Number(event.target.value)
             setPosition(next)
             onChange({ mode: 'upload', dataUrl: crop(source, next) })
           }} />
       </label>}
-      {error && <p role="alert">{error}</p>}
-    </fieldset>
+      {error && <p role="alert" className="gb-editor-error">{error}</p>}
+    </div>
   )
 }

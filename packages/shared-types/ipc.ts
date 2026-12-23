@@ -61,6 +61,7 @@ export const IPC_CHANNELS = {
   SESSIONS_CREATE: 'ghost:sessions:create',
   SESSIONS_RENAME: 'ghost:sessions:rename',
   SESSIONS_ARCHIVE: 'ghost:sessions:archive',
+  SESSIONS_UNARCHIVE: 'ghost:sessions:unarchive',
   SESSIONS_SET_ACTIVE: 'ghost:sessions:set-active',
   SESSIONS_MARK_READ: 'ghost:sessions:mark-read',
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
@@ -756,6 +757,12 @@ export const StartRunInputSchema = z
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
+    attachments: z.array(z.object({
+      name: z.string().min(1).max(200),
+      mime: z.string().max(100),
+      data: z.string().max(7_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+      thumbnail: z.string().max(40_000).regex(/^data:image\/jpeg;base64,/).optional(),
+    }).strict()).max(5).optional(),
   })
   .strict()
 
@@ -1445,7 +1452,8 @@ export const TeamBoundsInputSchema = z
   .object({
     maxDepth: z.number().int().min(0).max(5).optional(),
     maxAttempts: z.number().int().min(1).max(5).optional(),
-    maxTokens: z.number().int().min(100).max(500_000).optional(),
+    // 0 means no limit.
+    maxTokens: z.number().int().min(0).max(500_000).optional(),
     maxDurationMs: z.number().int().min(1000).max(3_600_000).optional(),
     maxConcurrentTasks: z.number().int().min(1).max(6).optional(),
     maxTasksPerRun: z.number().int().min(1).max(100).optional(),
@@ -1561,6 +1569,7 @@ export const TeamDiscussionRepliesSchema = z.array(z.object({
   revision: z.string().max(256),
   text: z.string().min(1).max(8192),
   round: z.number().int().min(1).max(2).optional(),
+  failed: z.boolean().optional(),
 })).min(1).max(24)
 export const PrivateTaskStatusSchema = z.enum([
   'queued',
@@ -1600,6 +1609,7 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
+  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema) }).nullable().optional(),
 })
 export type TeamDiscussionList = z.infer<typeof TeamDiscussionListSchema>
 export type TeamDiscussionSend = z.infer<typeof TeamDiscussionSendSchema>
@@ -2583,6 +2593,25 @@ export const ClaudePlanStatusSchema = z.object({
   models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()), defaultEffort: z.string() })).max(64),
 })
 export type ClaudePlanStatusDto = z.infer<typeof ClaudePlanStatusSchema>
+export const AccountProviderSchema = z.enum(['codex', 'claude', 'antigravity'])
+export type AccountProviderDto = z.infer<typeof AccountProviderSchema>
+export const AccountIdSchema = z.string().regex(/^[0-9a-f]{8}$/)
+const ProviderAccountsSchema = z.object({ active: AccountIdSchema.nullable(), added: z.array(z.object({ id: AccountIdSchema, label: z.string() })) })
+export const AccountsStateSchema = z.object({ codex: ProviderAccountsSchema, claude: ProviderAccountsSchema, antigravity: ProviderAccountsSchema })
+export type AccountsStateDto = z.infer<typeof AccountsStateSchema>
+export const AccountIdentitiesSchema = z.record(z.string(), z.string().max(160))
+export type AccountIdentitiesDto = z.infer<typeof AccountIdentitiesSchema>
+export interface AccountsBridge {
+  identities(provider: AccountProviderDto): Promise<AccountIdentitiesDto>
+  list(): Promise<AccountsStateDto>
+  add(provider: AccountProviderDto): Promise<AccountsStateDto>
+  signIn(provider: AccountProviderDto, id: string): Promise<AccountsStateDto>
+  select(provider: AccountProviderDto, id: string | null): Promise<AccountsStateDto>
+  rename(provider: AccountProviderDto, id: string, label: string): Promise<AccountsStateDto>
+  /** Asks first. Returns the unchanged list when the person cancels. */
+  remove(provider: AccountProviderDto, id: string): Promise<AccountsStateDto>
+  cancelSignIn(): Promise<void>
+}
 
 export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
@@ -2599,8 +2628,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   /** A newer release, or null. Only installed builds look. */
-  getAvailableUpdate?(): Promise<{ version: string } | null>
-  openAvailableUpdate?(): Promise<void>
+  getAvailableUpdate?(): Promise<{ version: string; ready: boolean } | null>
+  /** Downloads, then on the next call installs. 'ready' when downloaded; otherwise the browser was opened. */
+  openAvailableUpdate?(): Promise<'ready' | undefined>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
   listBots(): Promise<BotsListResponse>
@@ -2645,6 +2675,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   createSession(input: CreateSessionInput): Promise<SessionRecord>
   renameSession(input: RenameSessionInput): Promise<SessionRecord>
   archiveSession(sessionId: string): Promise<{ archivedId: string; activeSessionId: string | null }>
+  unarchiveSession(sessionId: string): Promise<{ restoredId: string }>
   setActiveSession(input: SetActiveSessionInput): Promise<{ agentId: string; activeSessionId: string | null }>
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>
@@ -2710,6 +2741,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   openTerminalPreview?(): Promise<'started' | 'cancelled' | 'already-open'>
   getAntigravityStatus?(): Promise<AntigravityStatusDto>
   getClaudePlanStatus?(): Promise<ClaudePlanStatusDto>
+  accounts?: AccountsBridge
   connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>

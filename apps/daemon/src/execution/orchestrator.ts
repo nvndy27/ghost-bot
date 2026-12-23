@@ -15,6 +15,8 @@ import type { MemoryService, PreparedExecutionMemoryContext } from '../memory/se
 import { RuntimePolicyBroker, type PolicyAuthorizationInput } from '../runtime/policy-broker.ts'
 import type { CodexExecutionClient, RuntimeRegistry } from '../runtime/registry.ts'
 import { serializeMessageContent, TEAM_SESSION_SETTING_PREFIX } from '../sessions/repository.ts'
+import { conversationTitle } from '../sessions/title.ts'
+import { prepareAttachments, type IncomingAttachment } from './attachments.ts'
 import type { SettingsRepository } from '../settings/repository.ts'
 import {
   assembleCombinedExecutionContext,
@@ -74,6 +76,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  attachments?: IncomingAttachment[]
 }
 
 export interface StartRunResult {
@@ -176,7 +179,9 @@ export interface OfflineTeamDispatch {
   teamRunId: string | null
   botId: string
   accountId: string
-  runtimeId: 'mock-offline' | 'mock'
+  runtimeId: string
+  /** A real provider run: same permission, model and approval checks as a direct chat. */
+  live?: boolean
   modelId: string
   effort: string
   revision: string
@@ -611,10 +616,11 @@ export class RunOrchestrator {
     }
 
     this.assertTeamSession(input.sessionId, team)
-    if (team && this.runtimeRegistry?.getRuntimeMode() !== 'mock') {
+    if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
-    const trimmedText = input.text.trim()
+    // Redacted once here, so the provider receives exactly what is stored and shown.
+    const trimmedText = redactSecrets(input.text.trim())
     if (!trimmedText) {
       throw new DaemonError('INVALID_INPUT', 'Message text cannot be empty', {
         statusCode: 400,
@@ -667,7 +673,7 @@ export class RunOrchestrator {
       })
     }
 
-    const preBot = this.dbHandle.sqlite
+    const storedBot = this.dbHandle.sqlite
       .prepare(
         `SELECT id, name, instructions, runtime_id, model_id, effort, workspace_path, permission_mode, archived_at
          FROM agents
@@ -687,6 +693,11 @@ export class RunOrchestrator {
         }
       | undefined
 
+    // A live group member may run on its own runtime/model override.
+    const preBot = team?.live && storedBot
+      ? { ...storedBot, runtime_id: team.runtimeId, model_id: team.modelId, effort: team.effort }
+      : storedBot
+
     if (!preBot || preBot.archived_at !== null) {
       throw new DaemonError('BOT_NOT_FOUND', `Bot "${preSession.agent_id}" was not found or is archived`, {
         statusCode: 404,
@@ -701,9 +712,14 @@ export class RunOrchestrator {
       )
     }
 
-    const isMockRuntime = Boolean(team) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
-    const isCodexRuntime = !team && preBot.runtime_id === 'codex'
-    const isUnifiedProviderRuntime = !team && UNIFIED_PROVIDER_RUNTIMES.has(preBot.runtime_id)
+    // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
+    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, preBot.permission_mode, input.attachments) : undefined
+    const providerText = trimmedText + (files?.text ?? '')
+    const images = files?.images.length ? files.images : undefined
+
+    const isMockRuntime = Boolean(team && !team.live) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
+    const isCodexRuntime = (!team || team.live) && preBot.runtime_id === 'codex'
+    const isUnifiedProviderRuntime = (!team || team.live) && UNIFIED_PROVIDER_RUNTIMES.has(preBot.runtime_id)
 
     let codexPreflight: {
       adapter: CodexExecutionClient
@@ -1099,9 +1115,9 @@ export class RunOrchestrator {
 
       if (
         session.agent_id !== preSession.agent_id ||
-        globalBot.runtime_id !== preBot.runtime_id ||
-        globalBot.model_id !== preBot.model_id ||
-        globalBot.effort !== preBot.effort ||
+        globalBot.runtime_id !== storedBot!.runtime_id ||
+        globalBot.model_id !== storedBot!.model_id ||
+        globalBot.effort !== storedBot!.effort ||
         globalBot.permission_mode !== preBot.permission_mode ||
         globalBot.workspace_path !== preBot.workspace_path ||
         globalBot.instructions !== preBot.instructions
@@ -1199,7 +1215,7 @@ export class RunOrchestrator {
         .run(
           userMessageId,
           input.sessionId,
-          serializeMessageContent(trimmedText),
+          serializeMessageContent(trimmedText, files && { attachments: files.shown }),
           baseOrder + 1,
           now,
           now,
@@ -1225,11 +1241,11 @@ export class RunOrchestrator {
         .prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')
         .run(now, input.sessionId)
 
-      // An unnamed conversation takes the start of its first message, without any attached terminal output.
-      const firstWords = redactSecrets(trimmedText.split('\n\n[Ghost Terminal · ')[0]!).replace(/\s+/g, ' ').trim()
-      if (firstWords) this.dbHandle.sqlite
+      // An unnamed conversation takes a short name from its first message.
+      const title = conversationTitle(redactSecrets(trimmedText))
+      if (title) this.dbHandle.sqlite
         .prepare(`UPDATE sessions SET title = ? WHERE id = ? AND title = 'New conversation'`)
-        .run(firstWords.length > 50 ? firstWords.slice(0, 49) + '…' : firstWords, input.sessionId)
+        .run(title, input.sessionId)
 
       this.eventStore.appendEvent(runId, {
         eventKey: 'run.queued',
@@ -1285,7 +1301,8 @@ export class RunOrchestrator {
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
           assistantMessageId: txResult.assistantMessageId,
-          prompt: trimmedText,
+          prompt: providerText,
+          ...(images ? { images } : {}),
           modelId: txResult.modelId,
           effort: txResult.effort,
           ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
@@ -1304,7 +1321,8 @@ export class RunOrchestrator {
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
           assistantMessageId: txResult.assistantMessageId,
-          prompt: trimmedText,
+          prompt: providerText,
+          ...(images ? { images } : {}),
           modelId: txResult.modelId,
           effort: txResult.effort,
           ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
@@ -2709,6 +2727,7 @@ export class RunOrchestrator {
     agentId: string
     assistantMessageId: string
     prompt: string
+    images?: { mime: string; data: string }[]
     modelId: string
     effort: string
     serviceTier?: string
@@ -2950,6 +2969,7 @@ export class RunOrchestrator {
         runId,
         session: providerSession,
         text: effectivePrompt,
+        ...(params.images ? { attachments: params.images } : {}),
         ...(serviceTier ? { serviceTier } : {}),
         prepareReferenceContext: async () => {
           if (signal.aborted || this.stopping) {
@@ -3299,6 +3319,7 @@ export class RunOrchestrator {
     agentId: string
     assistantMessageId: string
     prompt: string
+    images?: { mime: string; data: string }[]
     modelId: string
     effort: string
     serviceTier?: string
@@ -3623,6 +3644,7 @@ export class RunOrchestrator {
           runId,
           session: activeSession,
           text: prompt,
+          ...(params.images ? { attachments: params.images } : {}),
           ...(serviceTier ? { serviceTier } : {}),
           prepareReferenceContext: buildPrepareReferenceContext(),
         })) {

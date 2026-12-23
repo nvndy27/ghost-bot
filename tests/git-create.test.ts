@@ -4,7 +4,7 @@ import { access, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { addWorktree, createRepository, githubOwner, listBranches, removableWorktree } from '../apps/desktop/electron/git-create.ts'
+import { addWorktree, createRepository, githubOwner, githubRepository, listBranches, removableWorktree } from '../apps/desktop/electron/git-create.ts'
 
 test('a new project gets a repository and a worktree beside it, without running its hooks', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ghost-git-create-')))
@@ -38,6 +38,13 @@ test('a new project gets a repository and a worktree beside it, without running 
     process.env = saved
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('only a GitHub repository address can be downloaded', () => {
+  const wanted = { url: 'https://github.com/me/shop.git', name: 'shop' }
+  for (const address of ['https://github.com/me/shop', 'https://github.com/me/shop.git', ' me/shop/ ']) assert.deepEqual(githubRepository(address), wanted)
+  for (const address of ['https://gitlab.com/me/shop', 'https://github.com.evil.test/me/shop', 'file:///c/shop', 'ext::sh -c x',
+    '--upload-pack=x', 'me/..', 'https://github.com/me/shop/tree/main', 'git@github.com:me/shop.git']) assert.equal(githubRepository(address), null)
 })
 
 test('only a GitHub origin names an owner', () => {

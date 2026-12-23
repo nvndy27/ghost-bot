@@ -1,8 +1,9 @@
 import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
+import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
-import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
+import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { keepStreamed } from './state/chatStream.ts'
@@ -149,6 +150,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     return {
       id: msg.id,
       role: 'user',
+      files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -169,6 +171,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
       ? {
           id: pendingApproval.approvalId,
@@ -331,6 +334,10 @@ export function App({
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
   const draft = drafts[draftKey] ?? ''
+  // Picked files stay with their conversation and only in memory.
+  const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
+  const chatFiles = filesByKey[draftKey] ?? []
+  const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
@@ -1044,6 +1051,16 @@ export function App({
     }
   }
 
+  // A task finishes in the daemon whichever chat is open, so the sidebar asks while any is unfinished.
+  const hasUnfinishedTask = privateTasks.some((t) => ['queued', 'running', 'awaiting_approval', 'cancelling'].includes(t.status))
+  useEffect(() => {
+    if (!hasUnfinishedTask) return
+    const timer = window.setInterval(() => {
+      void window.ghostBot?.listPrivateTaskChats({}).then((res) => setPrivateTasks(res.tasks)).catch(() => {})
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [hasUnfinishedTask])
+
   const clearTeamWorkspaceState = () => {
     teamRequestSeqRef.current += 1
     setTeamRuns([])
@@ -1226,8 +1243,8 @@ export function App({
       bounds: input.bounds ?? {
         maxDepth: 3,
         maxAttempts: 2,
-        maxTokens: 12000,
-        maxDurationMs: 120000,
+        maxTokens: 0,
+        maxDurationMs: 3600000,
         maxConcurrentTasks: 2,
         maxTasksPerRun: 12,
       },
@@ -1294,13 +1311,13 @@ export function App({
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
-      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Failed to preview DAG plan')
+      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Could not preview the plan')
     }
   }
 
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeTeam || startingTeamRun) return
+    if (!bridge || !activeTeam || startingTeamRun) return false
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
@@ -1317,9 +1334,12 @@ export function App({
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
+      setTeamPlanPreview(null)
       await loadTeamWorkspace(activeTeam.id, runId)
+      return true
     } catch (err) {
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to start team run')
+      setTeamRunError(err instanceof Error ? friendlyError(err.message) : 'Failed to start team run')
+      return false
     } finally {
       setStartingTeamRun(false)
     }
@@ -1378,8 +1398,11 @@ export function App({
   const updateActiveBotInline = (patch: Partial<WorkspaceBot>) => {
     if (!activeBot) return
     const targetId = activeBot.id
-    setBots((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...patch } : b)))
     const bridge = window.ghostBot
+    // Main asks before these; until it agrees, the old mode stays on screen and saved.
+    const asks = Boolean(bridge) && (patch.permission === 'auto' || patch.permission === 'full-access')
+    const apply = () => setBots((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...patch } : b)))
+    if (!asks) apply()
     if (bridge) {
       const ipcPatch: UpdateBotInput['patch'] = {}
       if (patch.runtimeId !== undefined) ipcPatch.runtimeId = patch.runtimeId
@@ -1393,6 +1416,7 @@ export function App({
       if (Object.keys(ipcPatch).length > 0) {
         const updatePromise = bridge.updateBot({ id: targetId, patch: ipcPatch })
           .then((updated) => {
+            if (asks) apply()
             setBots((prev) =>
               prev.map((bot) =>
                 bot.id === updated.id && (!bot.updatedAt || bot.updatedAt < updated.updatedAt)
@@ -1543,6 +1567,7 @@ export function App({
     if (bridge) {
       const res = await bridge.deleteBot(id)
       setBots((prev) => prev.filter((b) => b.id !== res.deletedId))
+      void refreshTeams()
       setActiveBotId(res.activeBotId)
       setSessionsByBot((prev) => {
         const next = { ...prev }
@@ -1768,12 +1793,28 @@ export function App({
     }
   }
 
+  const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  const undoArchive = async () => {
+    const bridge = window.ghostBot
+    if (!bridge || !archived) return
+    try {
+      await bridge.unarchiveSession(archived.sessionId)
+      const listRes = await listBotConversations(bridge, archived.botId)
+      setSessionsByBot((prev) => ({ ...prev, [archived.botId]: listRes.sessions }))
+      if (archived.botId === activeBot?.id) await handleSelectSession(archived.sessionId)
+      setArchived(null)
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+    }
+  }
+
   const handleArchiveSession = async (sessionId: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
     const targetBotId = activeBot.id
     try {
       await bridge.archiveSession(sessionId)
+      setArchived({ botId: targetBotId, sessionId })
       let listRes = await listBotConversations(bridge, targetBotId)
       if (listRes.sessions.length === 0) {
         const created = await bridge.createSession({
@@ -1937,6 +1978,7 @@ export function App({
     text: string,
     /** False for a prompt the person did not type: a failure then puts nothing in the box. */
     restore = true,
+    files: ChatFile[] = [],
   ) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1978,7 +2020,6 @@ export function App({
       if (!targetSessionId || targetNeedsFreshEmptySession) {
         const created = await bridge.createSession({
           agentId: botId,
-          title: text.slice(0, 60),
         })
         targetSessionId = created.id
         setSessionsByBot((prev) => ({
@@ -2015,6 +2056,7 @@ export function App({
         sessionId: targetSessionId,
         idempotencyKey,
         text,
+        ...(files.length ? { attachments: files.map(({ name, mime, data, thumbnail }) => ({ name, mime, data, ...(thumbnail ? { thumbnail } : {}) })) } : {}),
         ...(useFastTier ? { serviceTier: 'fast' } : {}),
       })
 
@@ -2034,6 +2076,7 @@ export function App({
       const key = draftKeyFor(botId, preferredSessionId)
       const typed = text.split(TERMINAL_MARK)[0]!
       if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
+      if (files.length) setFilesByKey((previous) => ({ ...previous, [key]: files }))
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2147,7 +2190,8 @@ export function App({
   const handleSendMock = (overrideText?: string) => {
     if (!activeBot) return
     const bridge = window.ghostBot
-    const text = (overrideText ?? draft).trim()
+    const files = overrideText ? [] : chatFiles
+    const text = (overrideText ?? draft).trim() || (files.length ? 'See the attached files.' : '')
     if (!text) return
     if (bridge && text.length > 32_000) {
       setBannerError(`The message is too long (${text.length.toLocaleString()} of 32,000 characters). Shorten it or save it as a file in the project.`)
@@ -2161,7 +2205,9 @@ export function App({
           : `/${command} was not sent. Type / and choose a command from the list.`)
         return
       }
+      setBannerError(null)
       if (activeSessionIsStreaming) {
+        if (files.length) return // The composer says why.
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
         if (qKey) {
           updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
@@ -2173,7 +2219,8 @@ export function App({
       // What the terminal shows goes along with a typed message, unless it was attached by hand or switched off.
       const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext(3000, activeBot.projectId ?? undefined) : ''
       if (!overrideText && activeSessionId) armAuto(activeSessionId, true)
-      void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text)
+      if (files.length) setChatFiles(() => [])
+      void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text, true, files)
       return
     }
 
@@ -2340,6 +2387,8 @@ export function App({
     queuedPromptsByKey,
   })
 
+  const waitingBotIds = new Set(backgroundActivities.flatMap(item => item.status === 'awaiting_approval' && item.botId ? [item.botId] : []))
+
   const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
     if (item.kind === 'terminal') {
       onOpenTerminal?.()
@@ -2458,6 +2507,7 @@ export function App({
       {!prefs.leftCollapsed && (
         <>
           <LeftSidebar
+          waitingBotIds={waitingBotIds}
             width={prefs.leftWidth}
             bots={bots}
             activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)}
@@ -2514,7 +2564,6 @@ export function App({
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
             onCollapse={() => updateAppearance({ leftCollapsed: true })}
-            isMockMode={isMockMode}
             showSettingsButton
           />
           <div
@@ -2613,10 +2662,12 @@ export function App({
                   width={prefs.rightWidth}
                   team={activeTeam}
                   bots={bots}
+                  isMockMode={isMockMode}
                   activeRun={activeTeamRun}
                   tasks={teamTasks}
                   diagnostics={teamDiagnostics}
                   aggregateUsage={teamAggregateUsage}
+                  onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
@@ -2669,6 +2720,15 @@ export function App({
               onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
+            {archived && (
+              <div role="status" className="gb-undo-bar">
+                <span>Conversation archived.</span>
+                <button type="button" className="gb-btn-outline" onClick={() => void undoArchive()}>Undo</button>
+                <IconButton label="Dismiss" onClick={() => setArchived(null)}>
+                  <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </IconButton>
+              </div>
+            )}
             {bannerError && (
           <div
             role="alert"
@@ -2721,9 +2781,10 @@ export function App({
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
               report: (label, output) => {
+                const message = terminalReport(label, output)
+                if (!message) return
                 armAuto(activeSessionId, false)
-                void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId,
-                  `Automatic message from Ghost Bot: ${label} finished. Check the result and tell me.${TERMINAL_MARK}${label}]\n--- ${label} ---\n\`\`\`\n${output.slice(-6000).replace(/```/g, "'''")}\n\`\`\``)
+                void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
             } : null}><MessageList
@@ -2734,6 +2795,9 @@ export function App({
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
+              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+                await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
+              } : undefined}
             /></TerminalChat.Provider>
 
             <ChatComposer
@@ -2806,6 +2870,8 @@ export function App({
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
+              files={chatFiles}
+              onFilesChange={setChatFiles}
               onStop={handleStopStream}
             />
           </>
