@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.46
+
+- A newer Codex can be used after `pnpm verify:codex` checks its sandbox and approvals on your computer.
+- Fixed (Windows): Codex chat now starts its Windows sandbox, so writing inside the working folder no longer asks first.
+
 ## 0.2.45
 
 - Ghost Bot says when a newer release exists and opens its download.
