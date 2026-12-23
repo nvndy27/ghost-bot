@@ -702,3 +702,4 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-discovered[open] summary::before { transform: rotate(90deg); }
 .wt-discovered summary:hover { background: var(--gb-surface-hover); color: var(--gb-text); }
 .wt-discovered ul { margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--gb-border); }
+.wt-card:has(> .wt-worktree-remove) > .wt-worktree { padding-right: 30px; }

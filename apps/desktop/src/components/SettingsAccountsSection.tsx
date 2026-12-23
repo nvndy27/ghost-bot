@@ -113,7 +113,7 @@ export function SettingsAccountsSection({
     loadOptionalProviders()
     window.ghostBot?.accounts?.list().then(setAccounts).catch(() => {})
     loadIdentities()
-  }, [loadOptionalProviders, loadIdentities])
+  }, [loadOptionalProviders, loadIdentities, runtimeSnapshot])
 
   const handleRefreshAll = () => {
     onRefresh()
@@ -248,7 +248,7 @@ export function SettingsAccountsSection({
                   title={route.title}
                   subtitle={`${route.id === 'google-antigravity'
                     ? 'Antigravity in Ghost Chat' : 'Claude in Ghost Chat and Terminal'}${inUse(route.id === 'claude-code' ? 'claude' : 'antigravity')}`}
-                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : 'Not connected'}
+                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : (route.id === 'claude-code' ? claudePlanStatus : antigravityStatus) ? 'Not connected' : 'Checking…'}
                   tone={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'ok' : 'muted'}
                   expanded={expandedId === route.id}
                   onToggle={() => toggleExpanded(route.id)}

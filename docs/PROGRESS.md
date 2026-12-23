@@ -1,5 +1,9 @@
 # Progress log
 
+## Duet test findings on 0.2.46 (2026-12-23)
+
+Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.
+
 ## 0.2.47: in-app update on Windows (2026-12-23)
 
 `electron-updater` downloads and installs on request. Releases must now carry `latest.yml` and the installer `.blockmap` beside the Setup file. Checked: typecheck, lint, update-check test, Windows build, and in the packaged app with a temporary profile that a missing `latest.yml` falls back to the browser link. Not checked: a real download and silent install, which needs a published release newer than the installed one.

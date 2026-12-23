@@ -3766,3 +3766,9 @@ select.gb-select:not([multiple]) {
   max-width: 220px;
   font-size: 12px;
 }
+
+.gb-preview-card { min-width: 0; overflow-wrap: anywhere; }
+.gb-preview-card .gb-preview-code, .gb-preview-card .gb-preview-code *, .gb-diff--modal, .gb-diff--modal * { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.gb-preview-card .gb-badge { flex: none; }
+.gb-bot-status[data-waiting] { color: var(--gb-warning); font-weight: 600; }
+.gb-undo-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 24px 0; font-size: var(--gb-text-sm); color: var(--gb-muted); }

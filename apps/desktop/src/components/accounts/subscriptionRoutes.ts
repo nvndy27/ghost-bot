@@ -4,7 +4,7 @@ export const subscriptionRoutes = [
     id: 'claude-code',
     title: 'Claude subscription',
     runtime: 'Claude Code',
-    detail: 'Use Claude Pro or Max through the official Claude Code CLI. In Ghost Terminal, press "Claude Code" in a project. In Ghost Chat, choose "Claude" in the provider menu: replies come from your signed-in Claude Code, text only, and use your plan limits. Anthropic’s terms on third-party apps are unclear; use it for your own chats only.',
+    detail: 'Use Claude Pro or Max through the official Claude Code CLI. In Ghost Terminal, press "Claude Code" in a project. In Ghost Chat, choose "Claude" in the provider menu: replies come from your signed-in Claude Code and use your plan limits. What the bot may do follows the permission mode under the message box. Anthropic’s terms on third-party apps are unclear; use it for your own chats only.',
     signIn: 'claude auth login --claudeai',
     launch: 'claude',
     verify: 'Run /status and confirm subscription authentication before sending a prompt.',

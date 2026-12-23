@@ -74,3 +74,9 @@ test('strikethrough, task boxes and bare addresses render', () => {
   assert.match(html('See https://example.com/a.'), /<a href="https:\/\/example.com\/a"[^>]*>https:\/\/example.com\/a<\/a>\./)
   assert.doesNotMatch(html('`https://example.com` and javascript:alert(1)'), /<a /)
 })
+
+test('an image reads as its link, without a stray "!"', () => {
+  const out = html('![ảnh](https://example.com/a.png) Hay!')
+  assert.doesNotMatch(out, />!<a|!ảnh/)
+  assert.match(out, /href="https:\/\/example.com\/a.png"[^>]*>ảnh<\/a> Hay!/)
+})

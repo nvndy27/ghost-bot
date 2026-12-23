@@ -8,6 +8,7 @@ import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Bot,
   Check,
+  CircleAlert,
   FileText,
   Brain,
   Eye,
@@ -307,7 +308,7 @@ export function RightPanel({
                   <summary><strong>Bot activity</strong><span className="gb-muted">last {Math.min(10, stats.activity.length)}</span></summary>
                   <ul className="gb-activity">
                     {stats.activity.slice(-10).reverse().map(item => <li key={item.id} title={item.summary || item.tool}>
-                      {item.done ? <Check size={12} aria-label="Done" /> : <Loader2 size={12} className="gb-spin" aria-label="Running" />}
+                      {item.failed ? <CircleAlert size={12} className="gb-tool-failed" aria-label="Failed" /> : item.done ? <Check size={12} aria-label="Done" /> : <Loader2 size={12} className="gb-spin" aria-label="Running" />}
                       <span className="gb-activity-tool">{item.tool}</span><code>{item.summary}</code></li>)}
                   </ul>
                 </details>}

@@ -2437,6 +2437,18 @@ export class GhostBotDaemon {
           return
         }
 
+        const sessionUnarchiveMatch = /^\/sessions\/([^/]+)\/unarchive$/.exec(url.pathname)
+        if (req.method === 'POST' && sessionUnarchiveMatch) {
+          const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionUnarchiveMatch[1]))
+          if (!idCheck.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid session identifier', {
+              statusCode: 400,
+            })
+          }
+          sendJson(res, 200, sessionRepo.unarchiveSession(idCheck.data))
+          return
+        }
+
         const sessionReadMatch = /^\/sessions\/([^/]+)\/read$/.exec(url.pathname)
         if (req.method === 'POST' && sessionReadMatch) {
           const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionReadMatch[1]))

@@ -552,6 +552,14 @@ export class SessionRepository {
     }
   }
 
+  unarchiveSession(sessionId: string): { restoredId: string } {
+    this.getSession(sessionId)
+    this.dbHandle.sqlite
+      .prepare('UPDATE sessions SET archived_at = NULL, updated_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), sessionId)
+    return { restoredId: sessionId }
+  }
+
   archiveSession(sessionId: string): { archivedId: string; activeSessionId: string | null } {
     const existing = this.getSession(sessionId)
     if (existing.archivedAt !== null) {

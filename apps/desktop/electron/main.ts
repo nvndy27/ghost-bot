@@ -1285,6 +1285,16 @@ function registerIpcHandlers(): void {
     )
   })
 
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_UNARCHIVE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { sessionId } = SessionIdParamsSchema.parse(params)
+    return queryDaemon(
+      `/sessions/${encodeURIComponent(sessionId)}/unarchive`,
+      z.object({ restoredId: SessionIdSchema }),
+      { method: 'POST' },
+    )
+  })
+
   ipcMain.handle(IPC_CHANNELS.SESSIONS_SET_ACTIVE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = SetActiveSessionInputSchema.parse(params)

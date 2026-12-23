@@ -617,7 +617,8 @@ export class RunOrchestrator {
     if (team && this.runtimeRegistry?.getRuntimeMode() !== 'mock') {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
-    const trimmedText = input.text.trim()
+    // Redacted once here, so the provider receives exactly what is stored and shown.
+    const trimmedText = redactSecrets(input.text.trim())
     if (!trimmedText) {
       throw new DaemonError('INVALID_INPUT', 'Message text cannot be empty', {
         statusCode: 400,

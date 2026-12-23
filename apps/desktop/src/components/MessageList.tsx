@@ -273,6 +273,7 @@ export function MessageList({
     if (!inner.current) return
     const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
     observer.observe(inner.current)
+    observer.observe(box.current!)
     return () => observer.disconnect()
   }, [messages.length === 0])
   return (
@@ -306,6 +307,7 @@ export function MessageList({
                 </div>
                 {/* What it did comes before what it says. */}
                 {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
+                {!msg.streaming && !msg.text.trim() && !msg.approval && <p className="gb-muted">No reply.</p>}
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (

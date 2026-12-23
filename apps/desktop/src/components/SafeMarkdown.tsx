@@ -125,6 +125,14 @@ function renderInline(text: string, prefix: string): ReactNode[] {
       }
     }
 
+    // An image is not loaded; drop its "!" so it reads as the link it becomes.
+    if (text[i] === '!' && /^!\[[^\]\n]+\]\((?:https?:\/\/|file:\/\/|\/)[^)\n]*\)/.test(text.slice(i))) {
+      flushPlain(i)
+      i += 1
+      plainStart = i
+      continue
+    }
+
     // Safe link: [label](https://...)
     if (text[i] === '[') {
       const labelEnd = text.indexOf(']', i + 1)
