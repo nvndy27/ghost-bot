@@ -67,9 +67,9 @@ try {
     await settings.waitFor({ state: 'hidden' })
   }
   await button('Ghost Terminal').click()
-  await button('Register project').click()
+  await button('Add project').click()
   await visibleProject('linked-project-with-a-long-name').waitFor()
-  await button('Register project').click()
+  await button('Add project').click()
   await visibleProject('other-project').waitFor()
   await page.evaluate(async () => {
     const { projects } = await window.ghostBot.listProjects()

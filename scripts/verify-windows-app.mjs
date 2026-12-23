@@ -64,7 +64,7 @@ try {
   step('real mode, terminal bridge present ' + JSON.stringify(info.agentClis))
 
   await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-  await page.getByRole('button', { name: 'Register project', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Add project', exact: true }).first().click()
   await page.getByRole('button', { name: 'Open folder', exact: true }).click()
   await page.getByRole('button', { name: 'Choose folder…', exact: true }).click()
   await page.getByRole('heading', { name: 'my project', exact: true }).waitFor()

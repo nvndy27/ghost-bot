@@ -4,6 +4,14 @@ import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 export type PanelState = 'Waiting for you' | 'Working' | 'Done' | 'Idle' | 'Exited' | 'Disconnected'
 export type PanelRow = { agent: AgentCli | undefined; state: PanelState; members: TerminalSession[] }
 
+/** The folded projects as stored; anything else stored there means none, so the terminal still opens. */
+export function parseClosed(stored: string | null): Set<string> {
+  try {
+    const value: unknown = JSON.parse(stored ?? '[]')
+    return new Set(Array.isArray(value) ? value.filter(item => typeof item === 'string') : [])
+  } catch { return new Set() }
+}
+
 /** Past this many terminals in one worktree, rows of the same kind and state share a line. */
 const GROUP_AFTER = 4
 

@@ -171,7 +171,7 @@ export function ProjectPanel(props: {
 
   return <>
     {!collapsed && width > 0 && <style>{`.wt-workspace:not([data-sidebar-collapsed="true"]) { grid-template-columns: ${width}px minmax(0, 1fr); }`}</style>}
-    <header><strong>Projects</strong>{(collapsed || !projects?.length) && <button type="button" className="wt-icon" title="Register project" aria-label="Register project"
+    <header><strong>Projects</strong>{(collapsed || !projects?.length) && <button type="button" className="wt-icon" title="Open a folder, download from GitHub or create a project" aria-label="Add project"
       disabled={props.busy} onClick={props.register}><Plus size={16} aria-hidden="true" /></button>}</header>
     {!collapsed && Boolean(projects?.length) && <div className="pp-top">
       {props.launch && <details className="pp-launch wt-launch-menu"
@@ -182,8 +182,9 @@ export function ProjectPanel(props: {
           {props.launchNote ? <p role="status">{props.launchNote}</p> : props.launchWhere && <p>Opens in <strong>{props.launchWhere}</strong></p>}{props.launch}
         </div>
       </details>}
-      <button type="button" className="pp-register" disabled={props.busy} onClick={props.register}>
-        {!props.launch && <Plus size={16} aria-hidden="true" />}Register project</button>
+      <button type="button" className="pp-register" disabled={props.busy} onClick={props.register}
+        title="Open a folder, download from GitHub or create a project" aria-label="Add project">
+        {!props.launch && <Plus size={16} aria-hidden="true" />}Add project</button>
     </div>}
     {!collapsed && primaries.length > 3 && <input className="pp-search" type="search" aria-label="Filter projects" placeholder="Filter projects"
       value={filter} onChange={event => setFilter(event.currentTarget.value)} />}

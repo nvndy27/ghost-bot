@@ -25,6 +25,7 @@ import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, 
 import { agentCommand, codexSessionFor, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
+import { parseClosed } from './panelRows.ts'
 import claudeMark from './runtime/claude.svg'
 import codexMark from './runtime/codex.svg'
 import antigravityMark from './runtime/antigravity.svg'
@@ -364,7 +365,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [seen, setSeen] = useState<Record<string, WorktreeEntry[]>>(() => {
     try { return JSON.parse(localStorage.getItem('ghost-worktrees') ?? '{}') as Record<string, WorktreeEntry[]> } catch { return {} }
   })
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(getStored('ghost-project-panel-closed', false) ?? '[]') as string[]))
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => parseClosed(getStored('ghost-project-panel-closed', false)))
   useEffect(() => {
     if (inventoryValue?.kind !== 'git') return
     const primary = inventoryValue.worktrees.find(entry => entry.kind === 'primary')?.projectId
