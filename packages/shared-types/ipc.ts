@@ -2599,8 +2599,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   /** A newer release, or null. Only installed builds look. */
-  getAvailableUpdate?(): Promise<{ version: string } | null>
-  openAvailableUpdate?(): Promise<void>
+  getAvailableUpdate?(): Promise<{ version: string; ready: boolean } | null>
+  /** Downloads, then on the next call installs. 'ready' when downloaded; otherwise the browser was opened. */
+  openAvailableUpdate?(): Promise<'ready' | undefined>
   getDaemonHealth(): Promise<DaemonHealthResponse>
   listProviders(): Promise<ProviderSummary[]>
   listBots(): Promise<BotsListResponse>

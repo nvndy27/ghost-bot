@@ -1,5 +1,9 @@
 # Progress log
 
+## 0.2.47: in-app update on Windows (2026-12-23)
+
+`electron-updater` downloads and installs on request. Releases must now carry `latest.yml` and the installer `.blockmap` beside the Setup file. Checked: typecheck, lint, update-check test, Windows build, and in the packaged app with a temporary profile that a missing `latest.yml` falls back to the browser link. Not checked: a real download and silent install, which needs a published release newer than the installed one.
+
 ## 0.2.46: bug report fixes, local Codex check (2026-12-23)
 
 Fixes for the 0.2.42 bug report, Claude Code `/compact`, the new-version notice, `pnpm verify:codex`, the Codex Windows sandbox, foldable Plan usage, grouped terminal chips and aligned title-bar icons. 0.2.45 was built locally and never released. Still partial or open from the report: images and attachments, per-file commit diff, message-content search, one terminology, console redaction (kept on purpose).

@@ -271,6 +271,7 @@ if (windows) process.env.PATH = [process.env.PATH, ...windowsCliFolders(homedir(
 let windowsSmokeRoot: string | undefined
 let daemonToken = ''
 let quitting = false
+let installingUpdate = false
 const cliFixtureRequested = process.argv.includes('--ghost-v24-runtime-fixture')
 const activityDemoRequested = process.argv.includes('--ghost-v26-activity-demo')
 const workspaceFixtureRequested = activityDemoRequested || process.argv.includes('--ghost-v25-workspace-fixture')
@@ -806,6 +807,7 @@ function registerIpcHandlers(): void {
   })
 
   let availableUpdate: AvailableUpdate | null = null
+  let downloadedUpdate: string | null = null
   ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -814,13 +816,38 @@ function registerIpcHandlers(): void {
       const response = await net.fetch(RELEASES_API, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) })
       if (response.ok) availableUpdate = pickUpdate(await response.json(), app.getVersion(), process.platform)
     } catch { /* Offline or rate limited: keep the last answer. */ }
-    return availableUpdate && { version: availableUpdate.version }
+    return availableUpdate && { version: availableUpdate.version, ready: availableUpdate.version === downloadedUpdate }
   })
 
   ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
-    if (availableUpdate) await shell.openExternal(availableUpdate.url)
+    const update = availableUpdate
+    if (!update) return
+    // Only the installed Windows app can replace itself; the portable file and Linux download by hand.
+    if (process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_DIR) return void await shell.openExternal(update.url)
+    try {
+      const { autoUpdater } = (await import('electron-updater')).default
+      autoUpdater.autoDownload = false
+      autoUpdater.autoInstallOnAppQuit = false
+      if (downloadedUpdate !== update.version) {
+        // latest.yml sits beside the installer and carries the checksum the download is checked against.
+        autoUpdater.setFeedURL({ provider: 'generic', url: new URL('.', update.url).href })
+        await autoUpdater.checkForUpdates()
+        await autoUpdater.downloadUpdate()
+        downloadedUpdate = update.version
+        return 'ready' as const
+      }
+      const answer = await dialog.showMessageBox({
+        type: 'question', buttons: ['Restart and update', 'Later'], defaultId: 1, cancelId: 1,
+        message: `Install Ghost Bot ${update.version} now?`, detail: 'Ghost Bot closes and opens again. Running terminals stop and unsaved files are lost.',
+      })
+      if (answer.response === 0) { installingUpdate = true; autoUpdater.quitAndInstall(true, true) }
+      return 'ready' as const
+    } catch (error) {
+      console.error('Automatic update failed:', error instanceof Error ? error.message : error)
+      await shell.openExternal(update.url)
+    }
   })
 
   ipcMain.handle(IPC_CHANNELS.DAEMON_HEALTH, async (event, params) => {
@@ -2803,6 +2830,7 @@ function createMainWindow(): BrowserWindow {
     win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
   })
   win.webContents.on('will-prevent-unload', event => {
+    if (installingUpdate) return event.preventDefault() // Already confirmed.
     const answer = dialog.showMessageBoxSync(win, {
       type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
       message: 'Close Ghost Bot?', detail: 'Terminals are still open or files are not saved. Closing stops the terminals and loses the unsaved changes.',

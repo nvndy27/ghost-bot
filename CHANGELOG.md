@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.47
+
+- Windows installer version: Update downloads the new release inside Ghost Bot, then "Restart to update" installs it. This version itself is still installed by hand.
+
 ## 0.2.46
 
 - Ghost Terminal: chips of the same kind and state fold into one with "+N"; the title-bar icons line up.

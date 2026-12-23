@@ -18,6 +18,10 @@ extraResources:
   - from: dist-native-windows
     to: native-pty
 npmRebuild: false
+# Writes latest.yml and app-update.yml for the in-app update. Upload latest.yml with every release.
+publish:
+  provider: generic
+  url: https://github.com/nvndy27/ghost-bot/releases/latest/download
 win:
   target:
     - target: nsis
