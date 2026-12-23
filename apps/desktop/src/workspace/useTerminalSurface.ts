@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { noteInput, noteOutput, noteResize } from './terminalLink.ts'
+import { noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -39,6 +39,7 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(host.current)
+    terminal.onTitleChange(title => noteTitle(id, title))
     // Draw on the GPU: the DOM renderer stutters when scrolling a full colored screen. Without WebGL, DOM stays.
     try {
       const webgl = new WebglAddon()

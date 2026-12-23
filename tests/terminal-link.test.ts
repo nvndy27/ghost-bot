@@ -1,11 +1,39 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, lastActivity, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
+
+test('watchers hear about a short burst once the pane is quiet', async () => {
+  const before = settledOutput()
+  noteOutput('burst', 10_000)
+  await new Promise(done => setTimeout(done, 2100))
+  assert.equal(settledOutput(), before + 1)
+})
+
+test('the line shown for a terminal is what it is doing, not the agent\'s footer', () => {
+  const screen = '● Reading the sidebar code\n  and its tests\n✻ Pouncing… (2m 25s · ↓ 9.3k tokens)\n  └ Tip: use /btw\n>\n▶▶ auto mode on (shift+tab to cycle) · esc to interrupt'
+  assert.equal(lastActivity(screen), 'Reading the sidebar code')
+  assert.equal(lastActivity('PS C:\\shop> npm test\nall tests pass\n⏵⏵ accept edits on'), 'all tests pass')
+  assert.equal(lastActivity('Trust this repository?\nenter to confirm · esc to cancel'), 'Trust this repository?')
+  assert.equal(lastActivity('PS C:\\shop>'), '')
+})
+
+test('claude typed into a shell is recognised until it leaves the screen', () => {
+  const shows = (screen: string) => {
+    const lines = screen.split('\n')
+    const release = registerTerminal('shell', { label: 'Terminal 3', send: async () => {}, terminal: () => ({ buffer: { active: {
+      length: lines.length, getLine: (row: number) => ({ isWrapped: false, translateToString: () => lines[row]! }) } } }) as never })
+    const agent = runningAgent('shell')
+    release()
+    return agent
+  }
+  assert.equal(shows('PS C:\\shop> claude\n● Done\n>\n▶▶ auto mode on (shift+tab to cycle)'), 'claude')
+  assert.equal(shows('▶▶ auto mode on (shift+tab to cycle)\nbye\nsession saved\nresume with claude --resume\nPS C:\\shop>'), undefined)
+})
 
 test('pasting into a terminal never presses Enter', () => {
   assert.equal(pasteData('ls -la\n', false), 'ls -la')

@@ -21,8 +21,9 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, runningAgent, settledOutput } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
+import { waitingFor } from './terminalAgent.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import claudeMark from './runtime/claude.svg'
@@ -351,6 +352,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => { await bridge.selectProject(id); setProjectId(id); setWorkspaceId(defaultWorkspace); setMaximize(undefined) })
   }
   const busyPanes = useSyncExternalStore(watchBusy, busyTerminals)
+  const titles = useSyncExternalStore(watchBusy, paneTitles)
+  useSyncExternalStore(watchBusy, settledOutput)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')) }, [])
   const [adding, setAdding] = useState<{ kind: NewKind; projectId?: string }>()
@@ -572,6 +575,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setDiffName(name)
   }, [])
   const openProjectSettings = () => openSettings('security')
+  const openWorktree = (primary: string, worktreeId: string) => void run(async () => {
+    const result = await bridge.openWorktree?.({ projectId: primary, worktreeId })
+    if (!result) { setMessage('That worktree could not be opened.'); return }
+    window.dispatchEvent(new Event(projectsChanged))
+    await bridge.selectProject(result.projectId); setProjectId(result.projectId); setWorkspaceId(defaultWorkspace); setMaximize(undefined)
+  })
   const registerProject = (near?: string) => void run(async () => {
     const registration = await bridge.addProject(near)
     if (!registration) return
@@ -707,6 +716,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary') ?? [undefined]
           const hidden = known?.filter(entry => !entry.projectId && entry.kind !== 'primary') ?? []
           const open = !closed.has(item.projectId)
+          const owners = new Set(cards.map(entry => entry?.projectId ?? item.projectId))
+          const asking = new Set(sessions.filter(value => owners.has(value.target.projectId) && value.state === 'live' && !busyPanes.has(value.id)
+            && waitingFor(readTerminalOutput(value.id, 80))).map(value => value.id))
           return <div className="wt-project" key={item.projectId}>
             <div className="wt-project-line">
             <button className="wt-project-row" aria-expanded={open}
@@ -720,6 +732,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 })
               }}>
               <ProjectIcon projectId={item.projectId} name={item.name} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
+              {asking.size > 0 && <b className="wt-need">{asking.size} need{asking.size > 1 ? '' : 's'} you</b>}
             </button>
             {!sidebarCollapsed && !fixture && git && <button className="wt-icon wt-project-remove" disabled={busy}
               aria-label={'New worktree in ' + item.name} title="New worktree" onClick={() => setAdding({ kind: 'worktree', projectId: item.projectId })}>
@@ -742,42 +755,35 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                     onClick={() => {
                       if (!entry) select(item.projectId)
                       else if (entry.projectId) select(entry.projectId)
-                      else setMessage('Register this worktree through the native project chooser first.')
+                      else openWorktree(item.projectId, entry.worktreeId)
                     }}>
-                    {here.some(value => busyPanes.has(value.id)) ? <i className="wt-spin" role="img" aria-label="Working" />
-                      : <i className="wt-dot" data-state={here.some(value => value.state === 'live') ? 'live' : 'none'} aria-hidden="true" />}
-                    <span>{label}{entry?.kind === 'primary' && <b className="wt-badge">primary</b>}
-                      <small>{entry ? folderName(entry.path) : 'Folder'}{entry && !entry.projectId ? ' · Not registered' : ''}{entry?.locked ? ' · Locked' : ''}</small></span>
+                    <GitBranch size={13} aria-hidden="true" />
+                    <span>{label}{entry?.kind === 'linked' && <b className="wt-badge">worktree</b>}
+                      {!entry && <small>Folder</small>}{entry?.locked && <small>Locked</small>}</span>
                   </button>
-                  {here.length > 0 && <div className="wt-chips">
-                    {[...here.reduce((groups, value) => {
-                      const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected' : busyPanes.has(value.id) ? 'Working' : 'Idle'
-                      const key = `${agentOfTitle(value.title, agentClis) ?? ''}|${state}`
-                      return groups.set(key, [...groups.get(key) ?? [], value])
-                    }, new Map<string, typeof here>())].map(([key, group]) => {
-                      // One chip for each kind of terminal and state; "+N" counts the others, as "In progress" does.
-                      const [kind, state] = key.split('|')
-                      const agent = agentOfTitle(group[0]!.title, agentClis)
-                      const more = group.length - 1
-                      const at = group.findIndex(value => value.id === focus)
-                      const title = group.map(value => value.title).join(', ')
-                      return <button className="wt-chip" key={kind + state} aria-current={at >= 0 ? 'true' : undefined}
-                        aria-label={title + ', ' + state} title={more ? title + ' (click to step through them)' : title}
-                        onClick={() => reveal(group[(at + 1) % group.length]!)}>
+                  {here.length > 0 && <ul className="wt-agents">
+                    {here.map(value => {
+                      const agent = agentOfTitle(value.title, agentClis) ?? (value.state === 'live' ? runningAgent(value.id) : undefined)
+                      const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected'
+                        : busyPanes.has(value.id) ? 'Working' : asking.has(value.id) ? 'Needs you' : 'Idle'
+                      const task = agent && titles.get(value.id)
+                      return <li key={value.id}><button className="wt-agent" data-state={state} aria-current={value.id === focus ? 'true' : undefined}
+                        aria-label={value.title + ', ' + state} title={task || value.title} onClick={() => reveal(value)}>
                         {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
+                        <span><strong>{task || value.title}</strong><small>{task ? value.title + ' · ' : ''}{state}</small></span>
                         {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
                           : state === 'Idle' ? <CircleCheck className="wt-done" aria-hidden="true" />
-                          : <i className="wt-dot" data-state={group[0]!.state} aria-hidden="true" />}
-                        {more > 0 && <small>+{more}</small>}
-                      </button>
+                          : <i className="wt-dot" data-state={state === 'Needs you' ? 'asking' : value.state} aria-hidden="true" />}
+                      </button></li>
                     })}
-                  </div>}
+                  </ul>}
                 </div>
               })}
               {hidden.length > 0 && <details className="wt-discovered">
-                <summary>Hiding {hidden.length} discovered worktree{hidden.length > 1 ? 's' : ''}</summary>
-                <ul>{hidden.map(entry => <li key={entry.worktreeId} title={entry.path}>{entry.branch ?? folderName(entry.path)}</li>)}</ul>
-                <p>Add one with the + button, under “Open folder”.</p>
+                <summary>{hidden.length} more worktree{hidden.length > 1 ? 's' : ''}</summary>
+                <ul>{hidden.map(entry => <li key={entry.worktreeId}><button type="button" title={'Open ' + entry.path} disabled={busy || !bridge.openWorktree}
+                  onClick={() => openWorktree(item.projectId, entry.worktreeId)}>
+                  <GitBranch size={12} aria-hidden="true" /><span>{entry.branch ?? folderName(entry.path)}</span></button></li>)}</ul>
               </details>}
               {git?.incomplete && <small className="wt-project-note">Showing a limited worktree list</small>}
               {!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">

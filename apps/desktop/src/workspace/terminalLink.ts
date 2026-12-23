@@ -18,9 +18,24 @@ export function findTerminal(label: string, projectId?: string): { id: string; p
     : here.find(([id]) => id === lastUsed) ?? here[0]
   return found && { id: found[0], pane: found[1] }
 }
-export function projectTerminals(projectId: string): { id: string; label: string; last: string }[] {
+export function projectTerminals(projectId: string): { id: string; label: string; title: string; last: string }[] {
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
-    { id, label: pane.label, last: readTerminalOutput(id, 8).split('\n').filter(line => line.trim()).at(-1) ?? '' }))
+    { id, label: pane.label, title: titles.get(id) ?? '', last: lastActivity(readTerminalOutput(id, 80)) }))
+}
+/** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
+ *  Only for what the pane looks like; nothing is sent to it on the strength of this.
+ *  shortcut: Claude only, and not before it shows a mode line; add Codex and agy when theirs are confirmed. */
+export function runningAgent(id: string): 'claude' | undefined {
+  const bottom = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).slice(-4).join('\n')
+  return /shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(bottom) ? 'claude' : undefined
+}
+/** What an agent draws around its work: the mode line, the input line, tips and timers. */
+const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
+const TIMER = /^\S\s.*(…\s*\(\d|\bfor \d+m?\s*\d*s\b)/
+/** The line that says what is going on: an agent's last message if it marks them, else the last real line. */
+export function lastActivity(output: string): string {
+  const lines = output.split('\n').map(line => line.trim()).filter(line => line && !CHROME.test(line) && !TIMER.test(line))
+  return ([...lines].reverse().find(line => /^[●•⏺]\s/.test(line)) ?? lines.at(-1) ?? '').replace(/^[●•⏺⎿└]\s*/, '')
 }
 export const paneById = (id: string) => panes.get(id)
 export function listTerminals(): { id: string; label: string }[] {
@@ -111,9 +126,27 @@ export function noteOutput(id: string, now = Date.now()): void {
   state.last = now
   if (now - state.since >= 700) setBusy(id, true)
   clearTimeout(state.timer)
-  state.timer = setTimeout(() => setBusy(id, false), 2000)
+  state.timer = setTimeout(() => {
+    setBusy(id, false)
+    // A short burst never counts as work, yet it can be a question: let watchers look once it is quiet.
+    settled++
+    for (const watcher of watchers) watcher()
+  }, 2000)
 }
 export const busyTerminals = () => busy
+let settled = 0
+export const settledOutput = () => settled
+/** What an agent says it is working on: the title it sets on its terminal, without spinner marks. */
+let titles: ReadonlyMap<string, string> = new Map()
+export const paneTitles = () => titles
+export function noteTitle(id: string, raw: string): void {
+  const title = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim()
+  // A path or a program's own name says nothing about the task.
+  const next = !title || /[\\/]|\.exe$|^(claude( code)?|codex|agy|antigravity)$/i.test(title) ? '' : title.slice(0, 120)
+  if ((titles.get(id) ?? '') === next) return
+  titles = new Map(titles).set(id, next)
+  for (const watcher of watchers) watcher()
+}
 export function watchBusy(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }

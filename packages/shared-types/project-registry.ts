@@ -182,6 +182,8 @@ export interface ProjectRegistryBridge {
   listBranches?(projectId: string): Promise<string[]>
   addWorktree?(input: { projectId: string; branch: string; from?: string }): Promise<z.infer<typeof RegistrationResult> | null>
   createProject?(name: string): Promise<z.infer<typeof RegistrationResult> | null>
+  cloneProject?(address: string): Promise<z.infer<typeof RegistrationResult> | null>
+  openWorktree?(input: { projectId: string; worktreeId: string }): Promise<z.infer<typeof RegistrationResult> | null>
   selectProject(projectId: string): Promise<void>
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
   removeWorktree?(projectId: string): Promise<boolean>

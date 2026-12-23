@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 
-export type NewKind = 'worktree' | 'open' | 'project'
+export type NewKind = 'worktree' | 'open' | 'clone' | 'project'
 type Created = { projectId: string } | null
 
 interface Props {
@@ -13,6 +13,9 @@ interface Props {
 }
 
 function createError(kind: NewKind, message: string): string {
+  if (kind === 'clone') return /address/i.test(message) ? 'Paste a GitHub link such as https://github.com/owner/repo.'
+    : /already exists and is not an empty/i.test(message) ? 'A folder with that name already has files in it. Choose another place.'
+    : 'Could not download. Check the link, your connection, and that you are allowed to see the repository.'
   if (kind !== 'worktree') return /exist/i.test(message) ? 'A folder with that name is already there. Choose another name.'
     : 'Could not create the project. Use letters, numbers, spaces, dots, dashes or underscores.'
   if (/already (checked out|used by worktree)/i.test(message)) return 'That branch is already open in another folder.'
@@ -47,19 +50,20 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
     try {
       const result: Created | undefined = kind === 'worktree'
         ? await bridge.addWorktree?.({ projectId, branch: name.trim(), ...(from ? { from } : {}) })
+        : kind === 'clone' ? await bridge.cloneProject?.(name.trim())
         : await bridge.createProject?.(name.trim())
       if (result) { created(result.projectId); close() }
     } catch (failure) {
       setError(createError(kind, failure instanceof Error ? failure.message : ''))
     } finally { setPending(false) }
   }
-  const tabs: [NewKind, string][] = [['worktree', 'Worktree'], ['open', 'Open folder'], ['project', 'New project']]
+  const tabs: [NewKind, string][] = [['worktree', 'Worktree'], ['open', 'Open folder'], ['clone', 'From GitHub'], ['project', 'New project']]
   return <dialog ref={dialog} className="wt-close-dialog wt-new-dialog" aria-labelledby="wt-new-heading" onClose={close}>
     <header><h2 id="wt-new-heading">New</h2>
       <button type="button" className="wt-icon" aria-label="Close" onClick={close}><X size={15} aria-hidden="true" /></button></header>
     <div className="wt-new-tabs" role="group" aria-label="What to add">
       {tabs.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value}
-        onClick={() => { setKind(value); setError('') }}>{label}</button>)}
+        onClick={() => { setKind(value); setName(''); setError('') }}>{label}</button>)}
     </div>
     <form onSubmit={event => void submit(event)}>
       {kind === 'worktree' && <>
@@ -74,13 +78,17 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
         <p>A new folder is created beside the project. An existing branch is checked out as it is.</p>
       </>}
       {kind === 'open' && <p>Add a folder that is already on this computer.</p>}
+      {kind === 'clone' && <>
+        <label>Repository link<input autoFocus required value={name} placeholder="https://github.com/owner/repo" onChange={event => { setName(event.currentTarget.value); setError('') }} /></label>
+        <p>{pending ? 'Downloading. A large repository takes a few minutes.' : 'You choose where it goes next. Private repositories use your Git sign-in.'}</p>
+      </>}
       {kind === 'project' && <>
         <label>Name<input autoFocus required value={name} placeholder="my-app" onChange={event => setName(event.currentTarget.value)} /></label>
         <p>You choose where it goes next. A Git repository is started in it.</p>
       </>}
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="wt-new-submit" disabled={pending || (kind === 'worktree' && !projectId)}>
-        {kind === 'worktree' ? 'Create worktree' : kind === 'open' ? 'Choose folder…' : 'Create project'}</button>
+        {kind === 'worktree' ? 'Create worktree' : kind === 'open' ? 'Choose folder…' : kind === 'clone' ? (pending ? 'Downloading…' : 'Download') : 'Create project'}</button>
     </form>
   </dialog>
 }

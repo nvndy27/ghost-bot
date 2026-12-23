@@ -1,5 +1,5 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy } from './terminalLink.ts'
+import { findTerminal, lastActivity, paneById, readTerminalOutput, busyTerminals, pasteData, watchBusy } from './terminalLink.ts'
 
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
@@ -108,7 +108,7 @@ export function notifyFinished(minimum = 8000, show = (title: string, body: stri
       if (!pane?.agent || Date.now() - start < minimum) continue
       if (typeof document !== 'undefined' && document.hasFocus() && pane.terminal()?.element?.offsetParent) continue
       const output = readTerminalOutput(id, 12)
-      show(`${pane.label} ${waitingFor(output) ? 'needs you' : 'finished'}`, output.split('\n').filter(line => line.trim()).at(-1)?.slice(0, 160) ?? '')
+      show(`${pane.label} ${waitingFor(output) ? 'needs you' : 'finished'}`, lastActivity(output).slice(0, 160))
     }
   })
 }

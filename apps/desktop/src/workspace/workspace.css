@@ -639,11 +639,18 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-terminal-toggle strong { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gb-terminal-toggle[aria-expanded='true'] svg:first-child { transform: rotate(90deg); }
 .gb-terminal-toggle span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
-.gb-terminals { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
-.gb-terminals li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
-.gb-terminals span[data-busy='true'] { color: var(--gb-accent); font-weight: 600; }
-.gb-terminals small { color: var(--gb-muted); }
-.gb-terminals code { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-terminals { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gb-terminals li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 6px 0; }
+.gb-terminals li + li { border-top: 1px solid var(--gb-border); }
+.gb-terminals i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
+.gb-terminals li[data-state='working'] i { border: 2px solid var(--gb-warning); border-right-color: transparent; animation: wt-spin .8s linear infinite; }
+.gb-terminals li[data-state='needs you'] i { border: 0; background: var(--gb-warning); }
+.gb-terminals :is(strong, p) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-terminals strong { font-size: var(--gb-text-sm); font-weight: 500; }
+.gb-terminals small { font-size: var(--gb-text-2xs); color: var(--gb-muted); }
+.gb-terminals li[data-state='needs you'] small { color: var(--gb-warning); }
+.gb-terminals p { grid-column: 2 / -1; margin: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+@media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
 .gb-tool-fold summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); color: var(--gb-muted); }
 .gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gb-tool-fold[open] summary { margin-bottom: 8px; }
@@ -657,3 +664,31 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-top-tools .wt-workbar :is(.wt-launch-menu, .wt-project-actions) { display: flex; align-items: center; }
 .wt-top-tools .wt-workbar .wt-action :is(svg, img) { display: block; width: 16px; height: 16px; margin: 0; }
+
+/* Project, then branch, then what runs there. */
+.wt-card > .wt-worktree { align-items: center; min-height: 28px; padding: 3px 8px; color: var(--gb-muted); font-weight: 600; }
+.wt-card > .wt-worktree > svg { flex: none; }
+.wt-card[data-current] > .wt-worktree { color: var(--gb-text); }
+.wt-card, .wt-card[data-current] { border: 0; background: none; }
+.wt-agents { list-style: none; margin: 0 0 4px 14px; padding: 0 0 0 6px; border-left: 1px solid var(--gb-border); display: grid; gap: 2px; }
+.wt-agents li { min-width: 0; }
+.wt-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wt-agent:hover { background: var(--gb-surface-hover); }
+.wt-agent[aria-current] { background: var(--gb-surface-active); border-color: var(--gb-border); }
+.wt-agent[data-state='Needs you'] { border-color: var(--gb-warning); }
+.wt-agent > span { flex: 1; min-width: 0; }
+.wt-agent :is(strong, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wt-agent strong { font-size: var(--gb-text-sm); font-weight: 500; }
+.wt-agent small { font-size: var(--gb-text-2xs); color: var(--gb-muted); }
+.wt-agent > .wt-agent-mark, .wt-agent > svg { flex: none; width: 15px; height: 15px; }
+.wt-agent > svg.wt-done { width: 12px; height: 12px; color: var(--gb-success); }
+.wt-agent > .wt-spin, .wt-agent > .wt-dot { flex: none; margin: 0; }
+.wt-dot[data-state='asking'] { background: var(--gb-warning); }
+.wt-need { margin-left: auto; font-size: var(--gb-text-2xs); font-weight: 500; color: var(--gb-warning); white-space: nowrap; }
+.wt-discovered ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 180px; overflow: auto; }
+.wt-discovered button { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); font: inherit; text-align: left; cursor: pointer; }
+.wt-discovered button:hover:not(:disabled) { background: var(--gb-surface-hover); color: var(--gb-text); }
+.wt-discovered button svg { flex: none; }
+.wt-discovered button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wt-card .wt-worktree-remove { top: 3px; opacity: 0; }
+.wt-card:is(:hover, :focus-within) .wt-worktree-remove { opacity: 1; }
