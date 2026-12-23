@@ -2,7 +2,7 @@ import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 
 export type PanelState = 'Waiting for you' | 'Working' | 'Done' | 'Idle' | 'Exited' | 'Disconnected'
-export type PanelRow = { agent: AgentCli | undefined; state: PanelState; members: TerminalSession[] }
+export type PanelRow = { agent: AgentCli | undefined; state: PanelState; session: TerminalSession }
 
 /** The folded projects as stored; anything else stored there means none, so the terminal still opens. */
 export function parseClosed(stored: string | null): Set<string> {
@@ -12,31 +12,17 @@ export function parseClosed(stored: string | null): Set<string> {
   } catch { return new Set() }
 }
 
-export type TypeCounts = { agent: AgentCli | undefined; running: number; waiting: number; done: number }
+export type CountState = 'Working' | 'Waiting for you' | 'Done'
+export type KindGroup = { agent: AgentCli | undefined; states: { state: CountState; members: PanelRow[] }[] }
 /** Claude, plain terminal, Codex, Antigravity. */
-const TYPES = ['claude', undefined, 'codex', 'antigravity'] as const
+const KINDS = ['claude', undefined, 'codex', 'antigravity'] as const
+const STATES = ['Working', 'Waiting for you', 'Done'] as const
+/** Anything not running or waiting counts as done, a new terminal included. */
+const countState = (state: PanelState): CountState => state === 'Working' || state === 'Waiting for you' ? state : 'Done'
 
-/** What a folded project shows: one entry per kind that is open. Anything not running or waiting is done, a new terminal included. */
-export function summarize(terminals: { agent: AgentCli | undefined; state: PanelState }[]): TypeCounts[] {
-  return TYPES.flatMap(agent => {
-    const states = terminals.filter(item => item.agent === agent).map(item => item.state)
-    const running = states.filter(state => state === 'Working').length
-    const waiting = states.filter(state => state === 'Waiting for you').length
-    return states.length ? [{ agent, running, waiting, done: states.length - running - waiting }] : []
-  })
-}
-
-/** Past this many terminals in one worktree, rows of the same kind and state share a line. */
-const GROUP_AFTER = 4
-
-/** One line for each terminal while they are few; a terminal that waits for the person always keeps its own. */
-export function groupRows(rows: PanelRow[]): PanelRow[] {
-  if (rows.length <= GROUP_AFTER) return rows
-  const grouped = new Map<string, PanelRow>()
-  for (const row of rows) {
-    const key = row.state === 'Waiting for you' ? row.members[0]!.id : `${row.agent ?? ''}|${row.state}`
-    const found = grouped.get(key)
-    if (found) found.members.push(...row.members); else grouped.set(key, { ...row, members: [...row.members] })
-  }
-  return [...grouped.values()]
+/** One entry per kind that is open, split by state. */
+export function groupByKind(rows: PanelRow[]): KindGroup[] {
+  return KINDS.map(agent => ({ agent, states: STATES.map(state => ({ state,
+    members: rows.filter(row => row.agent === agent && countState(row.state) === state) })).filter(group => group.members.length) }))
+    .filter(kind => kind.states.length)
 }

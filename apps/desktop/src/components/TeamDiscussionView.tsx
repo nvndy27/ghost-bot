@@ -6,6 +6,7 @@ import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, friendlyError } from '../state/userText.ts'
+import { followsEnd } from '../state/followEnd.ts'
 import { mentionIds, mentionNames } from '../state/mentions.ts'
 import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
@@ -158,7 +159,8 @@ export function TeamDiscussionView({
     const list = endRef.current?.closest('.gb-messages')
     if (!list || !endRef.current?.parentElement) return
     follow.current = true
-    const onScroll = () => { follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80 }
+    let lastTop = list.scrollTop
+    const onScroll = () => { follow.current = followsEnd(list, lastTop, follow.current); lastTop = list.scrollTop }
     const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
     list.addEventListener('scroll', onScroll)
     observer.observe(endRef.current.parentElement)

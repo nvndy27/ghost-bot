@@ -3,6 +3,12 @@
 ## 0.2.49
 
 - Chats can be deleted for good, and archived chats can be seen: the arrow after the bot's name has the tabs Chats and Archived, with search, Restore, Delete and Delete all archived. A chat that is running, or that belongs to a group or a routine, is not deleted. Files in the project and the history kept by Claude, Codex and Antigravity are not touched.
+- MCP servers can be connected on Windows. The program must be an `.exe`; shells and package runners are still refused.
+- A browser session that cannot start no longer leaves its bot marked as running, or a chat that cannot be deleted.
+- A chat or group whose reply has files opens at its end, and stays there while the files load.
+- New routines use the computer's time zone instead of UTC.
+- Terminal, left panel: terminals are one row of counts by agent and shell, split by running, needs you and done, instead of a line each. Press a number to go through its terminals.
+- Terminal: one place to start a terminal, the title bar, also while a file is open. The second button in the left panel is gone.
 - New opens the bot's empty chat if it has one, instead of adding another.
 - When Claude Code in a terminal asks something, the chat shows the question, the command it is about and one button per answer. Passwords, codes and questions the app cannot read for certain are answered in the terminal.
 - A prompt from chat no longer goes into a terminal that shows the "Resume from summary" box or any other question.

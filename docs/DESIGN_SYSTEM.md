@@ -59,8 +59,10 @@ Search, then three foldable sections: Projects, Conversations, Groups, each with
 Uses the bot chat's messages, replies and composer. The header has the group's avatar and member count on the left and a Discussion / Team run switch on the right. Each bot's reply is shown while it is written. Below them: "Discussing, waiting for A, B" (those that have written nothing yet), then "Writing", with the timer; each reply keeps its own "Worked for". The right panel has foldable cards: group with Configure, Members, Member model settings, Plan usage.
 
 ### Terminal
-- Left: a tree of project, worktree, then one line per terminal with its state and one menu per project; filter by All, GitHub or Local.
-- Each project folds with the `›` before its menu, is open at first, and stays as it was left. Folded, one wrapping row under the name counts its open terminals per kind (Claude, terminal, Codex, Antigravity): spinner for running, yellow dot for needs you, green check for done, which a new terminal counts as. No `+`; kinds with none open are left out; each kind has a tooltip and a screen reader text.
+- Left: a tree of project and worktree, with one menu per project; filter by All, GitHub or Local.
+- Terminals in the left panel are laid out **across**, never as a list with a line each. Under a worktree is one wrapping row: per kind (Claude, terminal, Codex, Antigravity) its icon, then each state with its number: spinner for running, yellow dot for needs you, green check for done, which a new terminal counts as. Kinds and states with none are left out. Pressing a number opens the next terminal in it; its tooltip has their names. Names are on the tabs and panes in the centre.
+- The left panel has only Add project. A terminal or agent is started from the title bar (`+` for shells, then one icon per agent), which stays there while a file is open. Do not add a second New terminal button on the left.
+- Each project folds with the `›` before its menu, is open at first, and stays as it was left. Folded, it hides its worktrees and shows the same row for the whole project.
 - Centre: tabs and split panes, with a 32-high status bar for branch, terminal trust, plan usage and the number of terminals.
 - Right: Git, Files, Sessions, Browser.
 - Git: branch and mode switch compact. Files are split into **To stage** and **Staged** with fixed action columns, file name first and folder second. Long paths never scroll sideways or push buttons out. Commit and Review push stay apart from file actions.

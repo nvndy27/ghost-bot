@@ -11,6 +11,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
+import { followsEnd } from '../state/followEnd.ts'
 import { elapsed } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
@@ -325,6 +326,7 @@ export function MessageList({
   const inner = useRef<HTMLDivElement>(null)
   // Follows the newest text while the reader is at the bottom; scrolling up stops it.
   const follow = useRef(true)
+  const lastTop = useRef(0)
   const [away, setAway] = useState(false)
   const toEnd = () => {
     follow.current = true
@@ -345,7 +347,8 @@ export function MessageList({
   return (
     <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
       const element = box.current!
-      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+      follow.current = followsEnd(element, lastTop.current, follow.current)
+      lastTop.current = element.scrollTop
       setAway(!follow.current)
     }}>
       {messages.length === 0 ? (

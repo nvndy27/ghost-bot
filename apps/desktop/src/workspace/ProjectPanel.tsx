@@ -3,9 +3,9 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
-import { hasWorked, lastActivity, readTerminalOutput, runningAgent } from './terminalLink.ts'
+import { hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
-import { groupRows, summarize, type PanelRow, type PanelState, type TypeCounts } from './panelRows.ts'
+import { groupByKind, type PanelRow, type PanelState } from './panelRows.ts'
 import './projectPanel.css'
 
 const widthKey = 'ghost-project-panel-width'
@@ -37,11 +37,6 @@ export function ProjectPanel(props: {
   newWorktree?: (projectId: string) => void
   removeProject: (projectId: string) => void
   removeWorktree?: (projectId: string) => void
-  /** The buttons that start an agent or a shell; absent when no terminal can be started here. */
-  launch?: ReactNode
-  /** Why the buttons are disabled, shown in the menu itself. */
-  launchNote?: string
-  launchWhere?: string
   /** What the list shows while it has nothing to list. */
   empty?: ReactNode
   notes?: ReactNode
@@ -68,40 +63,30 @@ export function ProjectPanel(props: {
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
     : hasWorked(session.id) ? 'Done' : 'Idle'
   const kindOf = (session: TerminalSession) => props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
-  const rowsOf = (here: TerminalSession[]) => groupRows(here.map(session => ({ agent: kindOf(session), state: stateOf(session), members: [session] })))
+  const rowsOf = (here: TerminalSession[]): PanelRow[] => here.map(session => ({ agent: kindOf(session), state: stateOf(session), session }))
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
     : <TerminalSquare size={16} aria-hidden="true" />
   const stateMark = (state: PanelState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
     : state === 'Done' ? <CircleCheck size={14} className="pp-done" aria-hidden="true" />
     : state === 'Waiting for you' ? <i className="pp-dot" aria-hidden="true" /> : null
 
-  const summaryOf = ({ agent, running, waiting, done }: TypeCounts) => {
-    const counts = ([[running, 'running', 'Working'], [waiting, 'needs you', 'Waiting for you'], [done, 'done', 'Done']] as const).filter(([count]) => count)
-    const text = `${agent ? AGENT_CLI_LABELS[agent] : 'Terminal'}: ${counts.map(([count, word]) => `${count} ${word}`).join(', ')}`
-    return <span className="pp-kind" key={agent ?? 'terminal'} role="img" aria-label={text} title={text}>
-      <span className="pp-slot">{mark(agent)}</span>
-      {counts.map(([count, word, state]) => <span className="pp-count" key={word}>{stateMark(state)}{count}</span>)}
-    </span>
-  }
-
-  const terminalRow = ({ agent, state, members }: PanelRow) => {
-    const at = members.findIndex(session => session.id === props.focus)
-    const first = members[Math.max(at, 0)]!
-    const task = agent && props.titles.get(first.id)
-    const name = (task || first.title) + (members.length > 1 ? ` +${members.length - 1}` : '')
-    // A waiting screen ends in its answer choices, which say less than the state itself.
-    const doing = state === 'Working' ? lastActivity(screen(first.id)) : ''
-    const detail = [state, doing.replace(/^[●•⏺❯>\s]+/, '')].filter(Boolean).join(' · ')
-    return <li key={first.id}>
-      <button type="button" className="pp-terminal" data-state={state} aria-current={at >= 0 ? 'true' : undefined}
-        title={members.map(session => [agent && props.titles.get(session.id), session.title].filter(Boolean).join(' — ')).join('\n')}
-        onClick={() => props.reveal(members[(at + 1) % members.length]!)}>
-        <span className="pp-slot">{mark(agent)}</span>
-        <span className="pp-text"><strong>{name}</strong><small>{detail}</small></span>
-        <span className="pp-slot">{stateMark(state)}</span>
-      </button>
-    </li>
-  }
+  // One wrapping row: each kind with its states and how many. Pressing a count opens the next terminal in it.
+  const words = { Working: 'running', 'Waiting for you': 'needs you', Done: 'done' }
+  const kindRow = (label: string, here: TerminalSession[]) => here.length > 0 && <div className="pp-kinds" role="group" aria-label={label}>
+    {groupByKind(rowsOf(here)).map(({ agent, states }) => {
+      const kind = agent ? AGENT_CLI_LABELS[agent] : 'Terminal'
+      return <span className="pp-kind" key={agent ?? 'terminal'}>
+        <span className="pp-slot" title={kind}>{mark(agent)}</span>
+        {states.map(({ state, members }) => {
+          const at = members.findIndex(row => row.session.id === props.focus)
+          return <button type="button" className="pp-count" key={state} data-state={state} aria-current={at >= 0 ? 'true' : undefined}
+            aria-label={`${kind}: ${members.length} ${words[state]}`}
+            title={members.map(row => `${[agent && props.titles.get(row.session.id), row.session.title].filter(Boolean).join(' — ')} (${row.state})`).join('\n')}
+            onClick={() => props.reveal(members[(at + 1) % members.length]!.session)}>{stateMark(state)}{members.length}</button>
+        })}
+      </span>
+    })}
+  </div>
 
   const more = (key: string, label: string) => <button type="button" className="pp-more" aria-label={label} title={label}
     aria-expanded={menu === key} onClick={() => setMenu(open => open === key ? undefined : key)}><Ellipsis size={16} aria-hidden="true" /></button>
@@ -123,7 +108,6 @@ export function ProjectPanel(props: {
     const owners = new Set([item.projectId, ...Object.keys(parents).filter(id => parents[id] === item.projectId)])
     const mine = sessions.filter(session => owners.has(session.target.projectId))
     const waiting = mine.filter(session => stateOf(session) === 'Waiting for you').length
-    const summary = open || collapsed ? [] : summarize(mine.map(session => ({ agent: kindOf(session), state: stateOf(session) })))
     const search = (finding[item.projectId] ?? '').trim().toLowerCase()
     const found = hidden.filter(entry => (entry.branch ?? entry.path).toLowerCase().includes(search))
     return <section className="pp-project" key={item.projectId}>
@@ -139,7 +123,7 @@ export function ProjectPanel(props: {
           title={open ? 'Collapse' : 'Expand'} onClick={() => props.toggle(item.projectId, open)}><ChevronRight size={16} aria-hidden="true" /></button>}
         {!collapsed && !props.fixture && more(item.projectId, 'Actions for ' + item.name)}
       </div>
-      {summary.length > 0 && <div className="pp-summary" role="group" aria-label={'Open terminals in ' + item.name}>{summary.map(summaryOf)}</div>}
+      {!open && !collapsed && kindRow('Terminals in ' + item.name, mine)}
       {!collapsed && actions(item.projectId, [
         ...(git && props.newWorktree ? [['New worktree', () => props.newWorktree!(item.projectId)] as [string, () => void]] : []),
         ['Remove from list…', () => props.removeProject(item.projectId), true],
@@ -163,7 +147,7 @@ export function ProjectPanel(props: {
               {entry.kind === 'linked' && entry.projectId && props.removeWorktree && more(key, 'Actions for worktree ' + label)}
             </div>}
             {actions(key, [['Remove worktree…', () => props.removeWorktree!(entry!.projectId!), true]])}
-            {here.length > 0 && <ul className="pp-terminals">{rowsOf(here).map(terminalRow)}</ul>}
+            {kindRow('Terminals in ' + (entry ? label : item.name), here)}
           </div>
         })}
         {hidden.length > 0 && <details className="pp-hidden">
@@ -188,17 +172,9 @@ export function ProjectPanel(props: {
     <header><strong>Projects</strong>{(collapsed || !projects?.length) && <button type="button" className="wt-icon" title="Open a folder, download from GitHub or create a project" aria-label="Add project"
       disabled={props.busy} onClick={props.register}><Plus size={16} aria-hidden="true" /></button>}</header>
     {!collapsed && Boolean(projects?.length) && <div className="pp-top">
-      {props.launch && <details className="pp-launch wt-launch-menu"
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-        onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-        <summary><Plus size={16} aria-hidden="true" />New terminal</summary>
-        <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
-          {props.launchNote ? <p role="status">{props.launchNote}</p> : props.launchWhere && <p>Opens in <strong>{props.launchWhere}</strong></p>}{props.launch}
-        </div>
-      </details>}
       <button type="button" className="pp-register" disabled={props.busy} onClick={props.register}
         title="Open a folder, download from GitHub or create a project" aria-label="Add project">
-        {!props.launch && <Plus size={16} aria-hidden="true" />}Add project</button>
+        <Plus size={16} aria-hidden="true" />Add project</button>
     </div>}
     {!collapsed && primaries.length > 3 && <input className="pp-search" type="search" aria-label="Filter projects" placeholder="Filter projects"
       value={filter} onChange={event => setFilter(event.currentTarget.value)} />}
