@@ -23,8 +23,8 @@ test('old prompt titles are shortened, typed names are kept, and a reply says wh
     assert.equal(sessions.getSession(auto.id).title, 'Explain how the update check works and…')
     assert.equal(sessions.getSession(named.id).title, 'My own name')
 
-    db.sqlite.prepare(`INSERT INTO runs (id, session_id, agent_id, idempotency_key, runtime_id, model_id, permission_mode, status, created_at, effort)
-      VALUES ('run_refs', ?, 'developer', 'k', 'mock', 'm', 'read-only', 'completed', ?, 'low')`).run(auto.id, now)
+    db.sqlite.prepare(`INSERT INTO runs (id, session_id, agent_id, idempotency_key, runtime_id, model_id, permission_mode, status, created_at, effort, config_snapshot_json, started_at)
+      VALUES ('run_refs', ?, 'developer', 'k', 'mock', 'm', 'read-only', 'completed', ?, 'low', '{}', ?)`).run(auto.id, now, now)
     db.sqlite.prepare(`INSERT INTO messages (id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id)
       VALUES ('msg_reply', ?, 'assistant', ?, 2, 'complete', ?, ?, 'run_refs')`).run(auto.id, serializeMessageContent('Done'), now, now)
     db.sqlite.prepare(`INSERT INTO run_events (id, run_id, seq, event_key, type, payload_json, timestamp) VALUES ('evt_refs', 'run_refs', 1, 'c', 'run.context_prepared', ?, ?)`)
