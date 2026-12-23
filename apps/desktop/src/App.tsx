@@ -1,4 +1,4 @@
-import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import type { ChatFile } from './components/Attachments.tsx'
@@ -159,7 +159,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
   const pendingApproval = isThisRun ? activeRun?.pendingApproval : null
   const displayText =
-    msg.status === 'interrupted' && !msg.text.includes('[Interrupted')
+    msg.status === 'interrupted' && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
       ? `${msg.text}${msg.text ? '\n\n' : ''}[Interrupted — daemon restarted]`
       : msg.text
 
@@ -171,6 +171,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    error: typeof msg.meta?.error === 'string' ? friendlyError(msg.meta.error) : undefined,
     references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
       ? {
@@ -359,6 +360,8 @@ export function App({
   const dispatchBridgePromptRef = useRef<
     ((botId: string, preferredSessionId: string | null, text: string) => Promise<unknown>) | null
   >(null)
+  /** Conversations stopped by "Stop and send": the waiting message goes out once the reply has ended. */
+  const sendAfterStopRef = useRef(new Set<string>())
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
@@ -698,12 +701,20 @@ export function App({
                 avatarStatus: latestRun.status === 'completed' ? 'completed' : 'idle',
               }
             }
-            return { ...b, statusLabel: 'Thinking...', avatarStatus: 'thinking' }
+            return { ...b, statusLabel: latestRun.status === 'cancelling' ? 'Stopping…' : 'Thinking...', avatarStatus: 'thinking' }
           }),
         )
 
         if (TERMINAL_RUN_STATUSES.has(latestRun.status)) {
           stopPollingRun(run.id)
+          setSessionStats(prev => {
+            const stats = prev[sessionId]
+            const ended = stats && endActivity(stats, run.id)
+            if (!ended || ended === stats) return prev
+            const all = { ...prev, [sessionId]: ended }
+            saveSessionStats(all)
+            return all
+          })
           await refreshSessionMessages(sessionId, latestRun)
           const isCurrentlyViewed =
             !activeTeamIdRef.current &&
@@ -723,7 +734,8 @@ export function App({
             void handleRefreshRuntime().catch(() => undefined)
           }
           const candidateKeys = [`session:${sessionId}`, `pending:${botId}`]
-          if (latestRun.status !== 'completed') {
+          const sendNow = sendAfterStopRef.current.delete(sessionId)
+          if (latestRun.status !== 'completed' && !sendNow) {
             const waiting: string[] = []
             for (const qKey of candidateKeys) {
               for (;;) {
@@ -1944,7 +1956,10 @@ export function App({
   const handleStopStream = () => {
     const bridge = window.ghostBot
     if (bridge && activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status)) {
-      void bridge.cancelRun(activeSessionRun.id).catch((err: unknown) => {
+      const stopped = activeSessionRun
+      setActiveRunBySession((prev) => ({ ...prev, [stopped.sessionId]: { ...stopped, status: 'cancelling' } }))
+      void bridge.cancelRun(stopped.id).catch((err: unknown) => {
+        sendAfterStopRef.current.delete(stopped.sessionId)
         setBannerError(err instanceof Error ? err.message : 'Failed to cancel run')
       })
       return
@@ -2284,6 +2299,16 @@ export function App({
     }))
     updateActiveBotInline({ statusLabel: 'Ready', avatarStatus: 'idle' })
   }
+
+  // Antigravity answers one conversation at a time, so a second one waits for the first.
+  const waitingFor = (() => {
+    if (activeSessionRun?.runtimeId !== 'antigravity-acp' || !activeSessionIsStreaming) return undefined
+    const last = activeMessages.at(-1)
+    if (last?.role === 'assistant' && (last.text || last.tools?.length)) return undefined
+    const ahead = Object.values(activeRunBySession).find((run) => run && run.id !== activeSessionRun.id && run.runtimeId === 'antigravity-acp'
+      && !TERMINAL_RUN_STATUSES.has(run.status) && run.createdAt < activeSessionRun.createdAt)
+    return ahead ? (bots.find((b) => b.id === ahead.agentId)?.name ?? 'another bot') : undefined
+  })()
 
   const latestTools =
     [...activeMessages]
@@ -2791,6 +2816,8 @@ export function App({
               bot={activeBot}
               footer={recovery}
               messages={activeMessages}
+              stopping={activeSessionRun?.status === 'cancelling'}
+              waitingFor={waitingFor}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
@@ -2809,6 +2836,16 @@ export function App({
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               queuedPrompts={activeQueuedPrompts}
+              stopping={activeSessionRun?.status === 'cancelling'}
+              onSendQueuedNow={hasBridge && activeSessionId && activeSessionIsStreaming ? (id) => {
+                if (!activeQueueKey) return
+                updateQueuedPrompts((prev) => {
+                  const list = prev[activeQueueKey] ?? []
+                  return { ...prev, [activeQueueKey]: [...list.filter((item) => item.id === id), ...list.filter((item) => item.id !== id)] }
+                })
+                sendAfterStopRef.current.add(activeSessionId)
+                handleStopStream()
+              } : undefined}
               onRemoveQueuedPrompt={(id) => {
                 if (!activeQueueKey) return
                 updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)

@@ -5,6 +5,7 @@ export function ComposerSendButton({
   canSend,
   canQueue = false,
   stopping,
+  ending = false,
   onStop,
   sendLabel,
   queueLabel = 'Queue next prompt',
@@ -14,6 +15,8 @@ export function ComposerSendButton({
   canSend: boolean
   canQueue?: boolean
   stopping: boolean
+  /** Stop was pressed and the program is being ended. */
+  ending?: boolean
   onStop: () => void
   sendLabel: string
   queueLabel?: string
@@ -36,8 +39,9 @@ export function ComposerSendButton({
         type="button"
         className="gb-send-btn gb-stop-btn"
         onClick={onStop}
-        title={stopLabel}
-        aria-label={stopLabel}
+        disabled={ending}
+        title={ending ? 'Stopping…' : stopLabel}
+        aria-label={ending ? 'Stopping' : stopLabel}
       >
         <Square size={13} strokeWidth={2} fill="currentColor" aria-hidden="true" />
       </button>

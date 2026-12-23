@@ -14,7 +14,7 @@ import type { McpService } from '../mcp/service.ts'
 import type { MemoryService, PreparedExecutionMemoryContext } from '../memory/service.ts'
 import { RuntimePolicyBroker, type PolicyAuthorizationInput } from '../runtime/policy-broker.ts'
 import type { CodexExecutionClient, RuntimeRegistry } from '../runtime/registry.ts'
-import { serializeMessageContent, TEAM_SESSION_SETTING_PREFIX } from '../sessions/repository.ts'
+import { parseMessageContent, serializeMessageContent, TEAM_SESSION_SETTING_PREFIX } from '../sessions/repository.ts'
 import { conversationTitle } from '../sessions/title.ts'
 import { prepareAttachments, type IncomingAttachment } from './attachments.ts'
 import type { SettingsRepository } from '../settings/repository.ts'
@@ -1652,7 +1652,7 @@ export class RunOrchestrator {
                   assistantMessageId: '',
                   terminalStatus: 'interrupted',
                   messageStatus: 'interrupted',
-                  accumulatedText: '[Cancellation acknowledgement timed out]',
+                  accumulatedText: [this.assistantText(runId), '[Stopped, but the program has not confirmed that it ended]'].filter(Boolean).join('\n\n'),
                   error: {
                     code: 'CANCEL_ACK_TIMEOUT',
                     message: 'Runtime did not acknowledge cancellation within timeout.',
@@ -2106,6 +2106,13 @@ export class RunOrchestrator {
       })
     })
     this.onRunTerminated?.(params.runId, `run_${params.terminalStatus}`)
+  }
+
+  /** What the bot had written so far. */
+  private assistantText(runId: string): string {
+    const row = this.dbHandle.sqlite.prepare(`SELECT content_json FROM messages WHERE run_id = ? AND role = 'assistant'`)
+      .get(runId) as { content_json: string } | undefined
+    return row ? parseMessageContent(row.content_json).text : ''
   }
 
   private flushAssistantBuffer(assistantMessageId: string, text: string): void {

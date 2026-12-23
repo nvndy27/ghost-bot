@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Stop ends a Claude or Antigravity bot together with the commands it started. On Linux a program that ignored the first request kept running, blocked the next message and held up every other Antigravity bot.
+- Stop shows "Stopping…" at once. If the program really does not end, the message says so instead of "daemon restarted", and what the bot had written stays.
+- Tool steps no longer spin after a reply has ended, also in older conversations. A step without an answer says "no result".
+- A running reply shows what it is doing and for how long, and when it is waiting for another Antigravity conversation.
+- A message waiting in the queue has "Stop and send".
+- A failed reply keeps its reason in the conversation after you send the next message.
+
 ## 0.2.48
 
 - Settings, Accounts: keep the usual sign-in and up to four more for Codex, Claude and Antigravity, and choose which one is in use. There is no automatic switching. Removing an added account deletes only its own folder.

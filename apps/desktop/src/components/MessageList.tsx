@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -85,18 +85,36 @@ function ToolRow({ step }: { step: ToolStep }) {
   return <div className="gb-tool-row">
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
       {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
+        : step.status === 'stopped' ? <Minus size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} />
         : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
           : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
     </span>
     <span className="gb-tool-label" title={step.label}>{step.label}</span>
     {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
+    {step.status === 'stopped' && <span className="gb-muted">no result</span>}
   </div>
+}
+
+/** What the bot is doing now and for how long, so a slow reply does not look stuck. */
+function RunProgress({ since, tools, stopping, waitingFor }: { since: string | undefined; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.floor((now - Date.parse(since ?? '')) / 1000))
+  const step = tools?.filter(item => item.status === 'running').at(-1)
+  return <p className="gb-run-progress">
+    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : 'Working'}</span>
+    {seconds >= 3 && <time>{seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}</time>}
+  </p>
 }
 
 /** Finished steps fold into one line; what is running or failed stays in sight. */
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const done = tools.filter(step => step.status === 'done')
-  const open = tools.filter(step => step.status !== 'done')
+  const over = (step: ToolStep) => step.status === 'done' || step.status === 'stopped'
+  const done = tools.filter(over)
+  const open = tools.filter(step => !over(step))
   return (
     <div className="gb-card gb-tool-card" role="region" aria-label="Tool activity">
       {done.length > 0 && <details className="gb-tool-fold">
@@ -249,6 +267,10 @@ export interface MessageListProps {
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
+  /** Stop was pressed and the reply has not ended yet. */
+  stopping?: boolean
+  /** The bot whose Antigravity reply has to end first. */
+  waitingFor?: string
 }
 
 export function MessageList({
@@ -260,6 +282,8 @@ export function MessageList({
   onUsePrompt,
   onSaveNote,
   footer,
+  stopping = false,
+  waitingFor,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -313,13 +337,17 @@ export function MessageList({
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
                 {/* What it did comes before what it says. */}
-                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
-                {!msg.streaming && !msg.text.trim() && !msg.approval && <p className="gb-muted">No reply.</p>}
+                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.streaming ? msg.tools
+                  : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
+                {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (
                   <AssistantMessage text={msg.text} />
                 )}
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
+                {/* Under the last message the footer says it, with Retry. */}
+                {msg.error && !(footer && index === messages.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}

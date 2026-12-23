@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
+import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
@@ -15,7 +15,7 @@ export async function* runAntigravityCli(input: {
   command: string; home: string; cwd: string; args: string[]; prompt: string; signal: AbortSignal
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
-    cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
+    cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: ownGroup,
     env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ...activeAccountEnv('antigravity') },
   })
   stopOnAbort(child, input.signal)
@@ -27,7 +27,7 @@ export async function* runAntigravityCli(input: {
   let contextTokens = 0
   const tools = new Set<string>()
   try {
-    for await (const line of createInterface({ input: child.stdout })) {
+    for await (const line of createInterface({ input: child.stdout, signal: input.signal })) {
       let message: { event?: string; result?: { status?: string; error?: string }
         step_update?: { step_index?: number; state?: string; step_type?: string; text_delta?: unknown; tool_name?: string
           tool_info?: { parameters?: Record<string, unknown> }; usage?: Record<string, unknown> } }
@@ -49,6 +49,7 @@ export async function* runAntigravityCli(input: {
             yield { type: 'tool.started', tool, callId, summary: String(input.CommandLine ?? input.TargetFile ?? input.AbsolutePath ?? input.Query ?? '').slice(0, 200) }
           }
           if (step.state === 'DONE') yield { type: 'tool.completed', tool, callId, summary: 'ok' }
+          else if (/ERROR|FAIL|CANCEL|REJECT|DENIED/i.test(step.state ?? '')) yield { type: 'tool.completed', tool, callId, summary: 'failed' }
         }
       }
       if (message.event === 'result') {
@@ -59,6 +60,7 @@ export async function* runAntigravityCli(input: {
           : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: String(message.result?.error ?? 'Antigravity did not finish a reply.').slice(0, 300) }
       }
     }
+    child.stdout.resume()
     await exited
     if (!finished) yield input.signal.aborted ? { type: 'run.cancelled' }
       : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: 'Antigravity stopped before finishing. Sign in by running agy once in a terminal.' }

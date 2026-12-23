@@ -42,6 +42,10 @@
 .gb-assistant-turn :is(.gb-md-pre .gb-md-code, pre code) { background: none; color: inherit; }
 .gb-assistant-turn .gb-md-hr { margin: 1.4em 0; }
 
+.gb-run-progress { display: flex; gap: var(--gb-space-2); margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
+.gb-run-progress time { font-variant-numeric: tabular-nums; }
+.gb-run-error { margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-danger); overflow-wrap: anywhere; }
+
 /* What can be done with a message. The row keeps its height, so nothing moves when it appears. */
 .gb-message-actions { display: flex; align-items: center; gap: var(--gb-space-1); min-height: 28px; font-size: var(--gb-text-xs); color: var(--gb-muted); opacity: 0; transition: opacity var(--gb-duration-fast) var(--gb-ease); }
 .gb-message-actions[data-latest='true'], :is(.gb-assistant-turn, .gb-user-turn):is(:hover, :focus-within) > .gb-message-actions, .gb-message-actions:has(:disabled, [role='alert']) { opacity: 1; }

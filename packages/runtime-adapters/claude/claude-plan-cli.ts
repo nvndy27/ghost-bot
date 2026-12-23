@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
+import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
@@ -259,7 +259,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(image => (
       { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))] : prompt
     const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, Boolean(images.length)), {
-      cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+      cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
     })
     stopOnAbort(child, abort.signal)
     const asks = Boolean(permission && MODES[permission]!.ask)
@@ -279,7 +279,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     let contextTokens: number | undefined
     const tools = new Map<string, string>()
     try {
-      for await (const line of createInterface({ input: child.stdout })) {
+      for await (const line of createInterface({ input: child.stdout, signal: abort.signal })) {
         let msg: Record<string, unknown>
         try { msg = object(JSON.parse(line)) } catch { continue }
         if (msg.type === 'system' && msg.subtype === 'init' && msg.apiKeySource !== 'none') {
@@ -370,9 +370,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           outcome = msg.subtype === 'success' && msg.is_error !== true && answer.trim()
             ? { type: 'run.completed' }
             : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: (String(msg.result ?? '').trim() || 'Claude did not finish a reply.').slice(0, 300) }
+          break
         }
       }
-      const code = await exited
+      child.stdout.resume()
+      // The reply is in: a command Claude left running may hold the output open, so it gets 5 seconds, not forever.
+      const code = await (outcome ? Promise.race([exited, new Promise<null>(resolve => setTimeout(resolve, 5000, null).unref())]) : exited)
       missing = state.saved && !answer && stderr.includes('No conversation found')
       if (!outcome) {
         outcome = abort.signal.aborted ? { type: 'run.cancelled' }
