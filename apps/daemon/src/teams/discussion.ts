@@ -31,6 +31,7 @@ interface ActiveDiscussionState {
   botIds: string[]
   controller: AbortController
   activeRuns: Map<string, DiscussionRuntime>
+  writing: { botId: string; round: number; text: string }[]
 }
 
 type DiscussionRuntime = Pick<AgentRuntime, 'createSession' | 'run' | 'cancel'>
@@ -136,7 +137,7 @@ export class TeamDiscussion {
     return {
       turns,
       nextBeforeSeq: rows.length > 20 ? turns[0].seq : null,
-      active: running ? { operationId: running.operationId, text: running.text, botIds: running.botIds, startedAt: running.startedAt } : null,
+      active: running ? { operationId: running.operationId, text: running.text, botIds: running.botIds, startedAt: running.startedAt, writing: running.writing } : null,
     }
   }
 
@@ -224,6 +225,7 @@ export class TeamDiscussion {
       startedAt: new Date().toISOString(),
       controller,
       activeRuns: new Map(),
+      writing: [],
     }
     const history = live ? this.transcript(team.id) : ''
     this.activeTurns.set(team.id, state)
@@ -306,6 +308,8 @@ export class TeamDiscussion {
         })
         assertNotAborted()
         let text = ''
+        const writing = { botId: target.key.botId, round, text }
+        state.writing.push(writing)
         let completed = false
         const runId = randomUUID()
         state.activeRuns.set(runId, runtime)
@@ -318,6 +322,7 @@ export class TeamDiscussion {
               if (maxAllowed > 0) {
                 const chunk = event.text.slice(0, maxAllowed)
                 text += chunk
+                writing.text = text
                 reservedChars += chunk.length
               }
             } else if (event.type === 'run.completed') {

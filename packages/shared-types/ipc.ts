@@ -1610,7 +1610,9 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
-  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional() }).nullable().optional(),
+  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional(),
+    /** What each member has written so far. */
+    writing: z.array(z.object({ botId: BotIdSchema, round: z.number(), text: z.string() })).optional() }).nullable().optional(),
 })
 export type TeamDiscussionList = z.infer<typeof TeamDiscussionListSchema>
 export type TeamDiscussionSend = z.infer<typeof TeamDiscussionSendSchema>

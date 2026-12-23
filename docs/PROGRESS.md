@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-23: replies flow in steadily (branch fix/steady-replies)
+
+- From the maintainer's patch: text that arrives in blocks is shown at a steady pace, and a reply agy sends only with its result is no longer lost. Added: Reduce motion in Settings is honoured, the pace does not restart with every new piece, groups show each member's text while it is written, and a group no longer pulls a reader who scrolled up to the end.
+- Checked on Windows in a packaged copy with a stand-in Claude sending blocks of 675 characters: at most 27 characters per frame in a bot chat and a group, the end stays in view, reading higher up is not interrupted, Reduce motion shows blocks at once. Window-free tests have no new failures. Not checked: two rounds in a group on screen, a long real reply in the app.
+
 ## 2026-12-23: one design source (branch docs/one-design-source)
 
 - Old interface work kept coming back: the main checkout was 50 commits behind, the rules sent agents to a 139 KB log with every old redesign and to old screenshots, and the design document had outdated sizes. Now `docs/DESIGN_SYSTEM.md` describes the current screens, `design/current/` has their pictures, and AGENTS.md makes it the only design source, updated in the same commit.

@@ -40,12 +40,13 @@ Search, then three foldable sections: Projects, Conversations, Groups, each with
 - Header 46 high: sidebar, back, forward and new on the left; avatar and name in the centre; running tasks, More and the bell on the right. The bell lists only Codex, Claude and Antigravity.
 - The person's messages are tinted bubbles on the right. A bot has its avatar outside the text, then name and time, and everything it says on one left edge with no bubble.
 - While a bot works, a line under the reply shows what it is doing and a timer from 1s: `Thinking 12s`, `Running Bash 1m 20s`. The timer never restarts within a reply. When the reply ends, `Worked for 2m 51s` stays above it.
+- Reply text flows in steadily, catching up within about half a second, and keeps flowing to its end after the reply is done. Reduce motion shows it at once.
 - Finished tool steps fold to "Ran N steps". Copy and Save to memory sit under the message.
 - Composer: attach and + first, then provider, model and effort; permission mode and the round Send button on the right. Send becomes Stop while the bot works, and says "Stopping…" at once. A waiting message offers "Stop and send". Auto and Bypass are in the warning colour. Text size and column width are in the + menu.
 - Right panel: Details and Browser. Details is a column of cards: bot with Configure, Project, Context window, Bot activity, Plan usage, Memory and documents.
 
 ### Group chat
-Uses the bot chat's messages, replies and composer. The header has the group's avatar and member count on the left and a Discussion / Team run switch on the right. While waiting: "Discussing, waiting for A, B" with the timer; each reply keeps its own "Worked for". The right panel has foldable cards: group with Configure, Members, Member model settings, Plan usage.
+Uses the bot chat's messages, replies and composer. The header has the group's avatar and member count on the left and a Discussion / Team run switch on the right. Each bot's reply is shown while it is written. Below them: "Discussing, waiting for A, B" (those that have written nothing yet), then "Writing", with the timer; each reply keeps its own "Worked for". The right panel has foldable cards: group with Configure, Members, Member model settings, Plan usage.
 
 ### Terminal
 - Left: a tree of project, worktree, then one line per terminal with its state and one menu per project; filter by All, GitHub or Local.

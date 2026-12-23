@@ -44,6 +44,20 @@ test('Stop ends the program and the command it started, and the turn reports it'
   }
 })
 
+test('a reply that agy sends only with its result is shown, and a streamed one is not repeated', async () => {
+  for (const [streamed, expected] of [['', ['Hello']], [`console.log(JSON.stringify({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: 'Hello' } }));`, ['Hello']]] as const) {
+    const dir = await mkdtemp(join(tmpdir(), 'ghost-reply-'))
+    const script = join(dir, 'agy.cjs')
+    await writeFile(script, streamed + `console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Hello' } }))`)
+    const text: string[] = []
+    for await (const event of runAntigravityCli({ command: process.execPath, home: dir, cwd: dir, args: [script], prompt: 'x', signal: new AbortController().signal })) {
+      if (event.type === 'message.delta') text.push(event.text)
+    }
+    assert.deepEqual(text, expected)
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 })
+  }
+})
+
 test('a tool step that failed is reported as failed', async () => {
   const fake = await fakeAgy(`step(1, 'ERROR'); console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS' } })); setInterval(() => {}, 1000)`)
   const abort = new AbortController()

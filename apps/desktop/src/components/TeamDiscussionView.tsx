@@ -7,7 +7,7 @@ import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, friendlyError } from '../state/userText.ts'
 import { mentionIds, mentionNames } from '../state/mentions.ts'
-import { AssistantMessage, CopyMessage, Timer, UserMessage } from './MessageList.tsx'
+import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -37,6 +37,11 @@ export function TeamDiscussionView({
   const [busy, setBusy] = useState(false)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
+  const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
+  const writingRef = useRef(writing)
+  writingRef.current = writing
+  /** The turn that ended in this view and what was already shown of it, so its last words flow in too. */
+  const settled = useRef<{ id: string; writing: typeof writing } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [delegateOpen, setDelegateOpen] = useState(false)
@@ -116,12 +121,18 @@ export function TeamDiscussionView({
     }
   }, [bridge, team.id, shouldPollTasks])
 
-  // Follow a turn this view did not send; its own send() settles by itself.
+  // Shows what the members are writing, and settles a turn this view did not send; its own send() settles by itself.
   useEffect(() => {
-    if (!bridge || !pending || sendingRef.current) return
+    setWriting([])
+    if (!bridge || !pending) return
+    let current = true
     const timer = window.setInterval(() => {
       void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
-        if (result.active) return
+        if (!current) return
+        if (result.active) { setWriting(result.active.writing ?? []); return }
+        if (sendingRef.current) return
+        const last = result.turns.at(-1)
+        if (last) settled.current = { id: last.id, writing: writingRef.current }
         setTurns((previous) => {
           const known = new Set(result.turns.map((turn) => turn.id))
           return [...previous.filter((turn) => !known.has(turn.id)), ...result.turns].sort((a, b) => a.seq - b.seq)
@@ -130,16 +141,33 @@ export function TeamDiscussionView({
         setStopping(false)
         setBusy(false)
       }).catch(() => {})
-    }, 800)
-    return () => window.clearInterval(timer)
+    }, 400)
+    return () => { current = false; window.clearInterval(timer) }
   }, [bridge, team.id, pending])
 
   const lastTurnId = turns.at(-1)?.id
-  useEffect(() => {
+  const empty = turns.length === 0 && !pending
+  // The end stays in view while the reader is there; scrolling up stops it, sending goes back.
+  const follow = useRef(true)
+  const toEnd = () => {
     // Only the message list moves; scrollIntoView would also shift the window around it.
     const list = endRef.current?.closest('.gb-messages')
     if (list) list.scrollTop = list.scrollHeight
-  }, [lastTurnId, pending, error])
+  }
+  useEffect(() => {
+    const list = endRef.current?.closest('.gb-messages')
+    if (!list || !endRef.current?.parentElement) return
+    follow.current = true
+    const onScroll = () => { follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80 }
+    const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
+    list.addEventListener('scroll', onScroll)
+    observer.observe(endRef.current.parentElement)
+    return () => { observer.disconnect(); list.removeEventListener('scroll', onScroll) }
+  }, [team.id, empty])
+  useEffect(() => { if (pending) { follow.current = true; toEnd() } }, [pending])
+  useEffect(() => { if (follow.current) toEnd() }, [lastTurnId, error])
+
+  const unheard = pending?.botIds.filter((id) => !writing.some((entry) => entry.botId === id && entry.text)) ?? []
 
   async function send() {
     const text = mentionIds(draft.trim(), team.memberBotIds, bots)
@@ -155,6 +183,7 @@ export function TeamDiscussionView({
     setError(null)
     try {
       const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
+      settled.current = { id: turn.id, writing: writingRef.current }
       setTurns((previous) => previous.some((entry) => entry.id === turn.id) ? previous : [...previous, turn])
       requestRef.current = null
     } catch (err) {
@@ -327,7 +356,8 @@ export function TeamDiscussionView({
                       {text.trim() && <CopyMessage text={text.trim()} />}
                     </div>
                     {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
-                    <AssistantMessage text={text} />
+                    <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
+                      ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
                   </div>
                 })}
               </Fragment>
@@ -335,8 +365,19 @@ export function TeamDiscussionView({
           })}
           {pending && <>
             <UserMessage text={mentionNames(pending.text, bots)} />
+            {writing.map((entry) => {
+              const bot = bots.find((b) => b.id === entry.botId)
+              return <div className="gb-assistant-turn" key={`${entry.botId}-${entry.round}`} style={entry.text ? undefined : { display: 'none' }}>
+                <div className="gb-assistant-author">
+                  {bot && <BotAvatar config={bot.avatar} status="working" size={24} />}
+                  <span>{bot?.name ?? entry.botId}</span>
+                  {entry.round === 2 && <small className="gb-muted">Round 2</small>}
+                </div>
+                <ReplyText text={mentionNames(entry.text, bots)} streaming />
+              </div>
+            })}
             <p className="gb-run-progress" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
-              <span role="status">{stopping ? 'Stopping…' : `Discussing, waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}</span>
+              <span role="status">{stopping ? 'Stopping…' : !unheard.length ? 'Writing' : `Discussing, waiting for ${unheard.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}</span>
               <Timer since={pending.startedAt} />
             </p>
           </>}

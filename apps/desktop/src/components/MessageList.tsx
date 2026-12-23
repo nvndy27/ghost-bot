@@ -39,10 +39,40 @@ export function UserMessage({ text, time }: { text: string; time?: string }) {
   return <div className="gb-user-bubble" title={[time, `Sent with recent output of ${label}`].filter(Boolean).join(' · ')}>{text.slice(0, at)}</div>
 }
 
-export function StreamingMessage({ text }: { text: string }) {
+/** Time to work through waiting text, and the slowest pace, in characters per second. */
+const CATCH_UP_MS = 400
+const SLOWEST = 200
+
+/** One component for a reply being written and a finished one, so the text keeps flowing after the run ends. */
+export function ReplyText({ text, streaming, from }: { text: string; streaming: boolean; from?: number }) {
+  // A reply that was already there when the chat opened is shown whole. `from` is how much of a new one was seen elsewhere.
+  const [shown, setShown] = useState(from ?? text.length)
+  const live = useRef(from !== undefined)
+  if (streaming) live.current = true
+  const length = useRef(text.length)
+  length.current = text.length
+  const waiting = live.current && shown < text.length
+  useEffect(() => {
+    if (!waiting) return
+    if (document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(text.length); return }
+    let last = performance.now()
+    let frame = requestAnimationFrame(function next(now) {
+      const passed = Math.max(0, now - last)
+      last = now
+      setShown((at) => {
+        const left = length.current - at
+        return Math.min(length.current, at + Math.ceil(Math.max(left * passed / CATCH_UP_MS, SLOWEST * passed / 1000)))
+      })
+      frame = requestAnimationFrame(next)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [waiting])
+  let end = waiting ? shown : text.length
+  // Never cut an emoji in half.
+  if (/[\uD800-\uDBFF]/.test(text[end - 1] ?? '')) end -= 1
   return (
-    <div className="gb-assistant-prose" aria-live="polite">
-      <SafeMarkdown text={text} trailingCursor={true} />
+    <div className="gb-assistant-prose" aria-live={streaming ? 'polite' : undefined}>
+      <SafeMarkdown text={text.slice(0, end)} trailingCursor={streaming || waiting} />
     </div>
   )
 }
@@ -347,11 +377,7 @@ export function MessageList({
                 {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.streaming ? msg.tools
                   : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
                 {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
-                {msg.streaming ? (
-                  <StreamingMessage text={msg.text} />
-                ) : (
-                  <AssistantMessage text={msg.text} />
-                )}
+                <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
                 {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
                 {/* Under the last message the footer says it, with Retry. */}
                 {msg.error && !(footer && index === messages.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
