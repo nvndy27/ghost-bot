@@ -69,6 +69,12 @@ function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Pr
   </div>
 }
 
+function CopyMessage({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
+  return <div className="gb-message-note"><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
+}
+
 function ToolRow({ step }: { step: ToolStep }) {
   return <div className="gb-tool-row">
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
@@ -86,7 +92,7 @@ export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
   const done = tools.filter(step => step.status === 'done')
   const open = tools.filter(step => step.status !== 'done')
   return (
-    <div className="gb-card" role="region" aria-label="Tool activity">
+    <div className="gb-card gb-tool-card" role="region" aria-label="Tool activity">
       {done.length > 0 && <details className="gb-tool-fold">
         <summary><Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" /><span>Ran {done.length} {done.length === 1 ? 'step' : 'steps'}</span></summary>
         <div className="gb-tool-list">{done.map(step => <ToolRow key={step.id} step={step} />)}</div>
@@ -295,14 +301,16 @@ export function MessageList({
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
+                  {!msg.streaming && msg.text.trim() && <CopyMessage text={msg.text.trim()} />}
                   {onSaveNote && !msg.streaming && msg.text.trim() && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>
+                {/* What it did comes before what it says. */}
+                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
                 {msg.streaming ? (
                   <StreamingMessage text={msg.text} />
                 ) : (
                   <AssistantMessage text={msg.text} />
                 )}
-                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}

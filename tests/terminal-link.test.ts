@@ -3,6 +3,10 @@ import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } 
 import { test } from 'node:test'
 import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
+const stored = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } } })
+
 test('pasting into a terminal never presses Enter', () => {
   assert.equal(pasteData('ls -la\n', false), 'ls -la')
   assert.equal(pasteData('a\nb', false), null)
@@ -60,6 +64,10 @@ test('a prompt is never sent to a pane that is asking, and the result comes back
   await runPrompt('k3', 'Claude Code', 'fix it', 'shop', (_, output) => results.push(output), timing)
   assert.deepEqual(sent, ['fix it', '\r'])
   assert.deepEqual(results, ['all tests pass'])
+  // Delivered prompts are remembered; refused ones are not.
+  assert.equal(stored.get('ghost-terminal-sent'), '["k3"]')
+  stored.set('ghost-terminal-sent', '["before-restart"]')
+  assert.equal(agentState('before-restart')?.phase, 'sent')
   assert.equal(waitingFor('Overwrite file? (y/N)'), 'question')
   assert.equal(waitingFor('[sudo] password for me:'), 'password')
   assert.equal(waitingFor('tokens used: 10\ndone'), null)

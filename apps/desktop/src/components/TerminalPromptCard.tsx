@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import { ChevronRight, SquareTerminal } from 'lucide-react'
+import { Check, ChevronRight, SquareTerminal } from 'lucide-react'
 import { agentState, parsePrompt, runPrompt, stopPrompt, takeAuto, watchAgents } from '../workspace/terminalAgent.ts'
 import { findTerminal } from '../workspace/terminalLink.ts'
 
@@ -35,7 +35,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const running = phase === 'working' || phase === 'password' || phase === 'question'
   const target = findTerminal(parsed.to, chat.projectId)?.pane.label ?? (parsed.to || 'terminal')
   const title = {
-    ready: `Send to ${target}`, working: `${target} is working…`, password: `${target} needs a password`,
+    ready: `Send to ${target}`, sent: `Sent to ${target}`, working: `${target} is working…`, password: `${target} needs a password`,
     question: `${target} is asking you`, done: `${target} finished`, stopped: 'Stopped', error: 'Not sent',
   }[phase]
 
@@ -43,7 +43,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const expanded = open ?? (editing || (phase === 'ready' && reply.latest) || phase === 'password' || phase === 'question' || phase === 'error')
   return <section className="gb-terminal-card" data-phase={phase} aria-label="Terminal prompt">
     <header><button type="button" className="gb-terminal-toggle" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
-      <ChevronRight size={14} aria-hidden="true" /><SquareTerminal size={14} aria-hidden="true" /><strong role="status">{title}</strong>
+      <ChevronRight size={14} aria-hidden="true" />
+      {phase === 'sent' || phase === 'done' ? <Check size={14} aria-hidden="true" /> : <SquareTerminal size={14} aria-hidden="true" />}<strong role="status">{title}</strong>
       {!expanded && <span>{prompt.split('\n')[0]}</span>}
     </button></header>
     {expanded && <>
@@ -52,8 +53,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {state?.detail && <pre>{state.detail}</pre>}
       {(phase === 'password' || phase === 'question') && <small>Answer in the terminal. Chat continues afterwards.</small>}
     </>}
-    {/* A prompt is never sent from a folded old card: open it first and read it. */}
-    {(expanded || reply.latest || running) && <footer>
+    {/* Buttons only while there is something to do. A prompt is never sent from a folded old card. */}
+    {(expanded || running || (phase === 'ready' && reply.latest)) && <footer>
       {!running && <button type="button" className="gb-btn gb-btn-primary" onClick={() => { setEditing(false); run() }}>{phase === 'ready' ? 'Send' : 'Send again'}</button>}
       {!running && <button type="button" className="gb-btn" onClick={() => { setEditing(!editing); setOpen(true) }}>{editing ? 'Cancel' : 'Edit'}</button>}
       {running && <button type="button" className="gb-btn" onClick={() => stopPrompt(key)}>Stop</button>}

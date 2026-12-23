@@ -630,6 +630,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-terminal-card header, .gb-terminal-card header strong { min-width: 0; }
 .gb-terminal-card footer { flex-wrap: wrap; }
 .gb-terminal-card pre, .gb-terminal-card p { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Already handled: a quiet line, so the card that still waits for you stands out. */
+.gb-terminal-card:is([data-phase='sent'], [data-phase='done'], [data-phase='stopped']) { background: transparent; padding-block: 7px; }
+.gb-terminal-card:is([data-phase='sent'], [data-phase='done'], [data-phase='stopped']) strong { font-weight: 500; color: var(--gb-muted); }
+:root[data-theme='light'] .gb-terminal-card:is([data-phase='ready'], [data-phase='working'], [data-phase='password'], [data-phase='question'], [data-phase='error']) { background: var(--gb-canvas); box-shadow: var(--gb-shadow-sm); }
 .gb-terminal-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gb-terminal-toggle svg { flex: none; }
 .gb-terminal-toggle strong { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -4,7 +4,7 @@ import { findTerminal, paneById, readTerminalOutput, busyTerminals, pasteData, w
 /** Replies a chat may send by itself before it has to ask again. */
 export const MAX_AUTO = 5
 
-export type AgentState = { phase: 'ready' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string }
+export type AgentState = { phase: 'ready' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string }
 
 /** What the last lines are waiting for. The chat never answers either one itself. */
 export function waitingFor(output: string): 'password' | 'question' | null {
@@ -24,7 +24,16 @@ const states = new Map<string, AgentState>()
 const stops = new Set<string>()
 const watchers = new Set<() => void>()
 const set = (key: string, state: AgentState) => { states.set(key, state); for (const watcher of watchers) watcher() }
-export const agentState = (key: string) => states.get(key)
+/** Which prompts were delivered survives a restart, so a sent card never offers Send as if new. */
+const SENT_KEY = 'ghost-terminal-sent'
+const SENT: AgentState = { phase: 'sent', detail: '' }
+function sentKeys(): string[] {
+  try { return JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]') as string[] } catch { return [] }
+}
+function rememberSent(key: string): void {
+  try { localStorage.setItem(SENT_KEY, JSON.stringify([...sentKeys().filter(item => item !== key), key].slice(-500))) } catch { /* known for this run only */ }
+}
+export const agentState = (key: string) => states.get(key) ?? (sentKeys().includes(key) ? SENT : undefined)
 export function watchAgents(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }
@@ -63,6 +72,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     await pane.send(data)
     await pause(timing.poll)
     await pane.send('\r')
+    rememberSent(key)
   } catch { return set(key, { phase: 'error', detail: `${pane.label} did not accept the text.` }) }
   const started = Date.now()
   let seen = '', changed = started

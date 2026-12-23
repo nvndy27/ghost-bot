@@ -7,7 +7,7 @@ import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bo
 import '@xterm/xterm/css/xterm.css'
 
 export const terminalThemes = { dark: { background: '#1a1a1d', foreground: '#e4e4e4', cursor: '#dedede', selectionBackground: '#46546a' },
-light: { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
+light: { background: '#ffffff', foreground: '#272727', cursor: '#333', selectionBackground: '#b8cbdf',
   black: '#333', brightBlack: '#555', red: '#9d3939', green: '#396c38', yellow: '#875a19', blue: '#315e95',
   magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
   brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',

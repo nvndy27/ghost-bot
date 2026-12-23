@@ -874,7 +874,7 @@ function registerIpcHandlers(): void {
     const box = new BrowserWindow({
       parent, modal: true, show: false, frame: false, width: 460, height: 340, useContentSize: true,
       resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      backgroundColor: light ? '#ecece8' : '#232327',
+      backgroundColor: light ? '#eef0f3' : '#232327',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     })
     return new Promise<boolean>(resolve => {
