@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentCommand, codexSessionFor, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
 import { restoreLayouts } from '../apps/desktop/src/workspace/terminalLayouts.ts'
+import { geometry, leaf } from '../apps/desktop/src/workspace/layout.ts'
 import { claudeByShell } from '../apps/desktop/electron/agent-running.ts'
 
 const id = '11111111-2222-4333-8444-555555555555'
@@ -45,6 +46,10 @@ test('an agent typed or switched by hand is what gets reopened', () => {
   // /resume in pane 1 picks up the conversation a lost pane was holding: it must not open twice.
   assert.equal(noteRunningAgents([{ terminal: t1, sessionId: other, cwd: '/p' }], terminals), true)
   assert.deepEqual(readAgentPanes().map(item => [item.terminal, item.sessionId]), [[t1, other]])
+})
+test('no pane is sized before the terminal area has been measured', () => {
+  assert.equal(geometry(leaf(t1), 0, 0).leaves.size, 0)
+  assert.equal(geometry(leaf(t1), 800, 500).leaves.size, 1)
 })
 test('each shell gets the claude it started, not one that claude started itself', () => {
   const table = new Map([[10, { parent: 1, name: 'powershell.exe' }], [11, { parent: 10, name: 'claude.exe' }],

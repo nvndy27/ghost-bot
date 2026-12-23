@@ -359,6 +359,12 @@ export class TerminalFixtureController {
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('agents', empty, () => this.runningAgents())
     register('saved', z.string().max(64), id => claudeSaved(id))
+    // The page's own write reaches this process a moment after it was made, hence the second flush.
+    register('keep', empty, () => {
+      const session = this.owner.window()?.webContents.session
+      session?.flushStorageData()
+      setTimeout(() => session?.flushStorageData(), 250)
+    })
     register('profile', empty, () => this.activeShell)
     register('set-profile', ShellPreference, (profile) => { this.selectedShell = profile })
     register('create', z.strictObject({ target: Target, size: Geometry, launch: TerminalLaunch.optional() }), async ({ target, size, launch: options }, guard) => {

@@ -13,6 +13,7 @@ function listen<T>(route: string, listener: (value: T) => void) {
 export const terminalBridge: WorkspaceTerminalBridge = {
   agents: () => invoke('agents'),
   saved: id => invoke('saved', id),
+  keep: () => invoke('keep'),
   profile: () => invoke('profile'),
   setProfile: profile => invoke('set-profile', profile),
   sessions: () => invoke('sessions'),

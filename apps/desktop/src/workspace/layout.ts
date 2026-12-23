@@ -97,7 +97,8 @@ export type Divider = { id: string; axis: Axis; rect: Rect; bounds: Rect; first:
 export function geometry(tree: Node | null, width: number, height: number) {
   const leaves = new Map<string, Rect>()
   const dividers: Divider[] = []
-  if (!tree) return { leaves, dividers, width, height }
+  // Not measured yet (the view was never shown): a pane drawn at its minimum size would lose its terminal's output.
+  if (!tree || !width || !height) return { leaves, dividers, width, height }
   const required = minimum(tree)
   width = Math.max(required.width, width)
   height = Math.max(required.height, height)
