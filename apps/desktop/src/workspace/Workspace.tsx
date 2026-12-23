@@ -25,7 +25,7 @@ import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, 
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
-import { ProjectIcon } from './ProjectIcon.tsx'
+import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
 import claudeMark from './runtime/claude.svg'
 import codexMark from './runtime/codex.svg'
 import antigravityMark from './runtime/antigravity.svg'
@@ -77,6 +77,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorWidth, setInspectorWidth] = useState(380)
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
   const [filter, setFilter] = useState('')
+  const [source, setSource] = useState<'All' | 'GitHub' | 'Local'>('All')
   const [centerTab, setCenterTab] = useState<CenterTab>('Terminal')
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -539,7 +540,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const canStart = Boolean(terminal && target && available && restored && !full && !busy)
   const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
-  const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
+  const fromSource = (projectId: string, wanted: typeof source) => wanted === 'All' || isGitHubProject(projectId) === (wanted === 'GitHub')
+  const visibleProjects = projects?.filter(item => sidebarCollapsed || (fromSource(item.projectId, source) && item.name.toLowerCase().includes(filter.trim().toLowerCase())))
   const branch = projectInventory?.kind === 'git'
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
@@ -725,6 +727,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       </div>}
       <input className="wt-search" aria-label="Filter projects" placeholder="Filter projects" value={filter}
         onChange={event => setFilter(event.currentTarget.value)} />
+      {!sidebarCollapsed && !fixture && Boolean(projects?.length) && <div className="wt-source" role="group" aria-label="Show projects from">
+        {(['All', 'GitHub', 'Local'] as const).map(value => <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(value)}>
+          {value} <small>{projects!.filter(item => !parents[item.projectId] && fromSource(item.projectId, value)).length}</small></button>)}
+      </div>}
       <div className="wt-projects">
         {visibleProjects?.filter(item => sidebarCollapsed || !parents[item.projectId]).map(item => {
           const active = item.projectId === groupId
@@ -823,7 +829,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         })}
         {listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
           action={stateAction(listState.action, reloadProjects)} />}
-        {Boolean(projects?.length) && !visibleProjects?.length && <p>No matching projects.</p>}
+        {Boolean(projects?.length) && !visibleProjects?.some(item => sidebarCollapsed || !parents[item.projectId]) && <p>No matching projects.</p>}
       </div>
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />

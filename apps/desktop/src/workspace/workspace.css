@@ -692,3 +692,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-chip .wt-dot[data-state='asking'] { background: var(--gb-warning); }
 .wt-chips { width: fit-content; max-width: calc(100% - 30px); }
 .wt-need { min-width: 16px; padding: 0 5px; border-radius: 8px; background: var(--gb-warning); color: var(--gb-canvas); text-align: center; }
+.wt-source { display: flex; gap: 2px; margin: -3px 2px 10px; padding: 2px; border: 1px solid var(--gb-border); border-radius: 8px; }
+.wt-source button { flex: 1; min-width: 0; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); font: inherit; font-size: var(--gb-text-xs); white-space: nowrap; cursor: pointer; }
+.wt-source button:hover { background: var(--gb-surface-hover); }
+.wt-source button[aria-pressed='true'] { background: var(--gb-surface-active); color: var(--gb-text); font-weight: 600; }
+.wt-source small { font-size: var(--gb-text-2xs); opacity: .7; }
+.wt-discovered summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; list-style: none; font-size: var(--gb-text-xs); }
+.wt-discovered summary::before { content: '›'; width: 12px; text-align: center; font-size: 15px; line-height: 1; transition: transform .12s; }
+.wt-discovered[open] summary::before { transform: rotate(90deg); }
+.wt-discovered summary:hover { background: var(--gb-surface-hover); color: var(--gb-text); }
+.wt-discovered ul { margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--gb-border); }
