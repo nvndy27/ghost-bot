@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.48
+
+- Settings, Accounts: keep the usual sign-in and up to four more for Codex, Claude and Antigravity, and choose which one is in use. There is no automatic switching. Removing an added account deletes only its own folder.
+- Groups: bots answer with your own plans (Codex, Claude, Antigravity), text only in the discussion. Team runs and delegated tasks work with real plans too. **Each bot keeps its own permission in a group: one set to Auto or Bypass works without asking.**
+- Groups: a failing bot no longer loses the other replies, a deleted bot leaves its groups, and a running turn is still shown and can be stopped after you leave and return.
+- The group chat is laid out like a bot chat, with a Discussion / Team run switch and foldable cards in the side panel.
+- Terminal: projects are a tree of branches and terminals, filtered by All, GitHub or Local. Download a project from a GitHub link. A terminal waiting for an answer says so.
+- Text shaped like a key (`sk-`, `ghp_`, `Bearer`, key assignments) is hidden before it reaches a model, in chat, groups and terminal results. A command containing a hidden key is refused instead of being run.
+- Auto and Bypass show in the chat only after you confirm them. Archiving a conversation asks first and can be undone. Closing a busy terminal asks first.
+- The project list waits for a free slot instead of reporting "Project registry unavailable".
+- Fixed: long content widening the chat, sent terminal prompts still showing Send, a dead web address opening a blank page, and smaller fixes to labels, scrolling and small windows. The light theme has stronger contrast.
+
 ## 0.2.47
 
 - Windows installer version: Update downloads the new release inside Ghost Bot, then "Restart to update" installs it. This version itself is still installed by hand.
