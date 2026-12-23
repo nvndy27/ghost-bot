@@ -88,6 +88,7 @@
 .gb-terminal-card > small { margin-bottom: var(--gb-space-3); color: var(--gb-muted); }
 .gb-terminal-card > textarea { width: auto; height: auto; margin-block: var(--gb-space-3); padding: var(--gb-space-2) var(--gb-space-3); line-height: 1.6; resize: vertical; }
 .gb-terminal-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gb-space-2); margin-bottom: var(--gb-space-3); }
+.gb-terminal-toggle + footer { margin-top: var(--gb-space-3); }
 .gb-terminal-card .gb-btn-primary { min-width: 88px; }
 .gb-terminal-card .gb-terminal-open { margin: 0 calc(-1 * var(--gb-space-2)) 0 auto; padding-inline: var(--gb-space-2); border-color: transparent; background: none; color: var(--gb-muted); }
 .gb-terminal-card .gb-terminal-open:hover { background: var(--gb-surface-hover); color: var(--gb-text); }

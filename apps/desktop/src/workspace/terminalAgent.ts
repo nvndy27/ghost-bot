@@ -14,6 +14,11 @@ export function waitingFor(output: string): 'password' | 'question' | null {
     .test(lines.slice(-8).join('\n')) ? 'question' : null
 }
 
+/** Lines that say nothing about the work: tips, an empty input line, rules and the mode line. */
+const NOISE = /^[^\p{L}\p{N}]*tip:|^\s*[>❯]+\s*$|^\s*[-=_*─━═]{3,}\s*$|^[^\p{L}\p{N}]*(auto mode|accept edits|bypass permissions|plan mode) on\b/iu
+/** The last lines worth showing. Only for the eye: what the pane is waiting for is read from the whole output. */
+export const previewLines = (output: string) => output.split('\n').filter(line => line.trim() && !NOISE.test(line)).slice(-3).join('\n')
+
 /** Reads the `to: <terminal>` line of a ghost-prompt block. */
 export function parsePrompt(block: string): { to: string; prompt: string } {
   const match = /^\s*to:[ \t]*(.+)\n/i.exec(block)
@@ -83,7 +88,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     const output = readTerminalOutput(id, 40)
     if (output !== seen) { seen = output; changed = Date.now() }
     const waiting = waitingFor(output)
-    const last = output.split('\n').filter(line => line.trim()).slice(-3).join('\n')
+    const last = previewLines(output)
     if (waiting) { set(key, { phase: waiting, detail: `${pane.label}\n${last}` }); changed = Date.now(); continue }
     set(key, { phase: 'working', detail: `${pane.label}\n${last}` })
     if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || Date.now() - changed < timing.quiet) continue
