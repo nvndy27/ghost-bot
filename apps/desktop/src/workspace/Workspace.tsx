@@ -620,7 +620,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     switch (id) {
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
-      case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Register a folder</button>
+      case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Add project</button>
       case 'start-shell': return full ? <p role="status">{limitNote}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }

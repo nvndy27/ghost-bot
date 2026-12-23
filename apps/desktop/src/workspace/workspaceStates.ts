@@ -28,7 +28,7 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
     if (i.registryError) return { kind: 'error', title: 'Project registry unavailable', description: 'Ghost Bot could not read your registered folders.', action: 'retry' }
     if (!i.projectsLoaded) return { kind: 'loading', title: 'Loading local projects…', description: 'Checking your local project registry.' }
     return { kind: 'no-project', title: 'Open a local project',
-      description: 'Register a folder to browse its worktrees, inspect Git history, and use local shells.', action: 'register' }
+      description: 'Add a project to browse its worktrees, inspect Git history, and use local shells.', action: 'register' }
   }
   switch (i.availability) {
     case 'changed': return { kind: 'error', title: 'Folder identity changed',
@@ -58,5 +58,5 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
 export function projectListState(i: { projectsLoaded: boolean; count: number; registryError: boolean }): WorkspaceStateSpec | undefined {
   if (i.registryError) return { kind: 'error', title: 'Registry unavailable', description: 'Could not load projects.', action: 'retry' }
   if (!i.projectsLoaded) return { kind: 'loading', title: 'Loading projects…', description: '' }
-  if (i.count === 0) return { kind: 'no-project', title: 'No projects registered', description: 'Register a folder to get started.', action: 'register' }
+  if (i.count === 0) return { kind: 'no-project', title: 'No projects registered', description: 'Add a project to get started.', action: 'register' }
 }
