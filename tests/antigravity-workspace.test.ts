@@ -124,5 +124,6 @@ test('a folder with a hard link is hidden instead of refusing the whole project'
 
 test('command modes pass the exact Antigravity flags', () => {
   assert.deepEqual(antigravityCliArgs('auto', 'gemini-helium-high', 'low').slice(-5), ['--model', 'gemini-helium-low', '--mode', 'auto', '-p='])
+  assert.ok(antigravityCliArgs('auto', 'claude-plain', '').includes('claude-plain'))
   assert.ok(antigravityCliArgs('full-access', 'gemini-helium', 'high').includes('--dangerously-skip-permissions'))
 })

@@ -237,7 +237,7 @@ export function SettingsAccountsSection({
                             }}>
                             {antigravityConnecting ? 'Connecting…' : antigravityStatus?.ready ? 'Reconnect Antigravity' : 'Connect Antigravity'}
                           </button>
-                          {antigravityStatus?.ready && <small>{antigravityStatus.tier} · {antigravityStatus.models[0]?.label}</small>}
+                          {antigravityStatus?.ready && <small>{antigravityStatus.tier} · {antigravityStatus.models.map(model => model.label).join(', ')}</small>}
                         </div>
                       )}
                       {antigravityStatus?.ready && <p className="gb-muted gb-provider-note">In Ghost Chat, select Antigravity under Provider, then send a message as usual.</p>}

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { AntigravityAcpAdapter, inspectAntigravitySession, supportedAntigravityVersion, antigravityProjectReadSettings } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
+import { AntigravityAcpAdapter, carrySignInMarker, inspectAntigravitySession, supportedAntigravityVersion, antigravityProjectReadSettings } from '../packages/runtime-adapters/antigravity/antigravity-acp.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
@@ -26,12 +26,32 @@ test('Only allowlisted personal tier and provider-discovered Gemini model qualif
   assert.deepEqual(inspectAntigravitySession(session).model, {
     id: 'gemini-4-test', label: 'Gemini Fixture', efforts: ['low', 'high'], defaultEffort: 'high',
   })
-  assert.throws(() => inspectAntigravitySession({ ...session, configOptions: [] }), /Gemini/)
+  assert.deepEqual(inspectAntigravitySession(session).offered, ['gemini-4-test'])
+  assert.throws(() => inspectAntigravitySession({ ...session, configOptions: [] }), /usable model/)
+  // Models from other makers count when agy offers them, also in groups and without thinking levels.
+  const claude = inspectAntigravitySession({ ...session, configOptions: [{ id: 'model', currentValue: 'claude-opus-test',
+    options: [{ group: 'a', options: [{ value: 'gemini-4-test' }] }, { group: 'b', options: [{ value: 'claude-opus-test', name: 'Claude Opus' }] }] }] })
+  assert.deepEqual([claude.model, claude.offered], [{ id: 'claude-opus-test', label: 'Claude Opus', efforts: [], defaultEffort: '' }, ['gemini-4-test', 'claude-opus-test']])
 })
 
 test('Antigravity CLI versions from 1.5.23 within 1.x are accepted', () => {
   for (const version of ['1.5.23\n', '1.5.27', '1.6.1', '1.10.0']) assert.equal(supportedAntigravityVersion(version), true, version)
   for (const version of ['1.5.22', '1.4.99', '2.0.0', '0.9.9', '1.6', '1.6.1-beta', '']) assert.equal(supportedAntigravityVersion(version), false, version)
+})
+
+test('the separate home gets the sign-in marker, empty, only when the real home has it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ghost-agy-marker-'))
+  try {
+    await mkdir(join(root, 'home', '.gemini'), { recursive: true })
+    await mkdir(join(root, 'isolated'))
+    await carrySignInMarker(join(root, 'home'), join(root, 'isolated'))
+    assert.deepEqual(await readdir(join(root, 'isolated')), [])
+    await writeFile(join(root, 'home', '.gemini', 'antigravity-unified-session'), 'private')
+    await carrySignInMarker(join(root, 'home'), join(root, 'isolated'))
+    assert.equal(await readFile(join(root, 'isolated', '.gemini', 'antigravity-unified-session'), 'utf8'), '')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('Antigravity authorization is opt-in and read-only', () => {
@@ -61,11 +81,12 @@ const emit = x => console.log(JSON.stringify({jsonrpc:'2.0',...x}))
 const update = update => emit({method:'session/update', params:{sessionId:'fixture', update}})
 let waiting = null
 let effort = 'high'
+let model = 'gemini-4-test'
 let mode = 'default'
 const opts = () => [
-  { id: 'model', currentValue: 'gemini-4-test', options: [{value: 'gemini-4-test', name: 'Gemini Test'}] },
+  { id: 'model', currentValue: model, options: [{value: 'gemini-4-test', name: 'Gemini Test'}, {value: 'gemini-4-other', name: 'Gemini Other'}, {value: 'gemini-4-refused'}, {value: 'claude-plain', name: 'Claude Plain'}] },
   { id: 'mode', currentValue: mode },
-  { id: 'thought_level', currentValue: effort, options: ['low','medium','high','xhigh'].map(value => ({value})) },
+  ...model === 'claude-plain' ? [] : [{ id: 'thought_level', currentValue: effort, options: (model === 'gemini-4-other' ? ['low','high'] : ['low','medium','high','xhigh']).map(value => ({value})) }],
 ]
 createInterface({ input: process.stdin }).on('line', line => {
   const msg = JSON.parse(line), p=msg.params
@@ -86,6 +107,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     reply({sessionId:'fixture',_meta:{antigravity:{tier:{id:'g1-pro-tier'}}},
       configOptions:opts()})
   } else if (msg.method === 'session/set_config_option') {
+    if (p.configId === 'model' && p.value !== 'gemini-4-refused') { model = p.value; effort = 'high' }
     if (p.configId === 'mode') mode = p.value
     if (p.configId === 'thought_level') effort = p.value
     reply({configOptions:opts()})
@@ -98,6 +120,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       update({sessionUpdate:'tool_call',toolCallId:'fixture-tool'})
       return
     }
+    assert.equal(model, latest === 'other model' ? 'gemini-4-other' : 'gemini-4-test')
     waiting = msg.id
     emit({id:'permission',method:'session/request_permission',params:{sessionId:'fixture'}})
   }
@@ -113,6 +136,13 @@ createInterface({ input: process.stdin }).on('line', line => {
     const events = await Array.fromAsync(adapter.run({ runId: 'one', session, text: 'say hello' }))
     assert.deepEqual(events.map(e => e.type), ['message.delta', 'run.completed'])
     assert.equal(events[0].type === 'message.delta' && events[0].text, 'ACP fixture reply')
+    // Every model agy lets this account select is offered, each with its own thinking levels.
+    assert.deepEqual((await adapter.listModels()).map(m => [m.id, m.efforts]),
+      [['gemini-4-test', ['low', 'medium', 'high', 'xhigh']], ['gemini-4-other', ['low', 'high']], ['claude-plain', []]])
+    const other = { accountId: 'fixture', agentId: 'fixture', modelId: 'gemini-4-other', workspace: '/not-forwarded', permission: 'read-only' as const, instructions: '' }
+    await assert.rejects(adapter.createSession({ ...other, effort: 'medium' }), /thinking level/)
+    const switched = await adapter.createSession({ ...other, effort: 'low' })
+    assert.equal((await Array.fromAsync(adapter.run({ runId: 'other', session: switched, text: 'other model' }))).at(-1)?.type, 'run.completed')
     // A second conversation asking while the first still runs waits for it.
     const both = await Promise.all(['q1', 'q2'].map(runId => Array.fromAsync(adapter.run({ runId, session, text: 'say hello' }))))
     assert.deepEqual(both.map(list => list.at(-1)?.type), ['run.completed', 'run.completed'])

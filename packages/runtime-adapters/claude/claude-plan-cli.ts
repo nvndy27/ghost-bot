@@ -11,13 +11,14 @@ import type {
 import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
-// mode. Tools are on only inside a project folder, and only the file tools of the chosen mode. Ghost Bot never reads, stores or forwards the Claude.ai login.
+// mode with only the tools of the chosen mode. Outside a project folder, Plan (read only) gets no tools. Ghost Bot never reads, stores or forwards the Claude.ai login.
 const exec = promisify(execFile)
 const MAX_REPLY = 96 * 1024
 const MAX_CONTEXT = 32 * 1024
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+/** Used only when an older Claude Code does not list its models. */
 const MODELS = [['sonnet', 'Sonnet 5.6'], ['opus', 'Opus 5.6'], ['haiku', 'Haiku 5.5']] as const
-/** The saved id stays short; the run asks for the exact generation the label names. Update both together. */
+/** The saved id stays short; the run asks for the exact generation the label names. */
 const EXACT: Record<string, string> = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-6', haiku: 'claude-haiku-5-5' }
 const PLANS: Record<string, string> = { pro: 'Claude Pro', max: 'Claude Max', ultra: 'Claude Ultra', team: 'Claude Team', enterprise: 'Claude Enterprise' }
 
@@ -25,8 +26,9 @@ export interface ClaudePlanStatus {
   ready: boolean
   detail: string
   tier: string | null
-  models: { id: string; label: string; efforts: string[]; defaultEffort: string }[]
+  models: ClaudeModel[]
 }
+type ClaudeModel = { id: string; label: string; efforts: string[]; defaultEffort: string; exact?: string }
 
 const signedOut = (detail = 'Sign in to Claude Code with your Claude plan (run claude once), then reconnect.'): ClaudePlanStatus =>
   ({ ready: false, detail, tier: null, models: [] })
@@ -38,8 +40,22 @@ export function inspectClaudeAuth(stdout: string): ClaudePlanStatus {
   const plan = typeof data.subscriptionType === 'string' ? PLANS[data.subscriptionType] : undefined
   if (data.loggedIn !== true || data.authMethod !== 'claude.ai') return signedOut()
   if (!plan) return signedOut('Claude Code is signed in without a Pro, Max, Team or Enterprise plan.')
-  return { ready: true, tier: plan, detail: `Uses your ${plan} limits through Claude Code. File tools work only inside the bot’s project; no commands.`,
+  return { ready: true, tier: plan, detail: `Uses your ${plan} limits through Claude Code. The permission chosen in the chat decides which tools it may use.`,
     models: MODELS.map(([id, label]) => ({ id, label, efforts: EFFORTS, defaultEffort: 'medium' })) }
+}
+
+/** The models Claude Code offers this plan, from its answer to `initialize`. */
+export function inspectClaudeModels(value: unknown): ClaudeModel[] {
+  const list = Array.isArray(value) ? value.map(object) : []
+  return list.flatMap(model => {
+    const { value: id, displayName, resolvedModel, supportedEffortLevels: levels } = model
+    // "default" repeats one of the others.
+    if (typeof id !== 'string' || id === 'default' || !/^[a-z0-9][a-z0-9._[\]-]{0,95}$/i.test(id) || model.disabled === true) return []
+    const efforts = Array.isArray(levels) ? EFFORTS.filter(level => levels.includes(level)) : []
+    return [{ id, label: typeof displayName === 'string' && displayName ? displayName.slice(0, 100) : id, efforts,
+      defaultEffort: efforts.includes('medium') ? 'medium' : efforts[0] ?? '',
+      ...(typeof resolvedModel === 'string' && /^[a-z0-9][a-z0-9._[\]-]{0,95}$/i.test(resolvedModel) ? { exact: resolvedModel } : {}) }]
+  }).slice(0, 64)
 }
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
@@ -62,7 +78,7 @@ const MODES: Record<string, { mode: string; tools: string[]; ask?: boolean; prom
 }
 const APPROVAL_MS = 10 * 60_000
 
-/** A folder that holds the whole home directory is not a project; chat gets no tools there. */
+/** A folder that holds the whole home directory is not a project; reading gets no tools there. */
 export function projectFolder(workspace: string | undefined, home: string | null): string | null {
   if (!workspace || !home) return null
   const toHome = relative(workspace, home)
@@ -76,7 +92,7 @@ export function claudePrintArgs(model: string, effort: string, permission?: stri
     ...(tools?.ask ? ['--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'] : []),
     ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
     '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
-    '--model', EXACT[model] ?? model, '--effort', effort]
+    '--model', EXACT[model] ?? model, ...(effort ? ['--effort', effort] : [])]
 }
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -106,12 +122,36 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     if (!this.command || !this.home) return (this.status = signedOut('Install Claude Code in ~/.local/bin/claude.'))
     try {
       const { stdout } = await exec(this.command, ['auth', 'status', '--json'], { timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true, env: claudeEnv(this.command, this.home) })
-      this.status = inspectClaudeAuth(stdout)
+      const status = inspectClaudeAuth(stdout)
+      const models = status.ready ? await this.discover(this.command, this.home) : []
+      this.status = models.length ? { ...status, models } : status
     } catch (error) {
       const out = object(error).stdout
       this.status = typeof out === 'string' && out.trim() ? inspectClaudeAuth(out) : signedOut('Claude Code is not installed or could not start.')
     }
     return this.status
+  }
+
+  /** Only the handshake: no message is sent, so no plan limit is used. */
+  private async discover(command: string, home: string): Promise<ClaudeModel[]> {
+    const child = spawn(command, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '',
+      '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'],
+    { cwd: tmpdir(), env: claudeEnv(command, home), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    const timer = setTimeout(() => stopCli(child), 15_000)
+    child.on('error', () => {})
+    child.stdin.on('error', () => {})
+    child.stdin.end(JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } }) + '\n')
+    try {
+      for await (const line of createInterface({ input: child.stdout })) {
+        let message: Record<string, unknown>
+        try { message = object(JSON.parse(line)) } catch { continue }
+        if (message.type === 'control_response') return inspectClaudeModels(object(object(message.response).response).models)
+      }
+      return []
+    } finally {
+      clearTimeout(timer)
+      stopCli(child)
+    }
   }
 
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }
@@ -136,9 +176,9 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
 
   async createSession(config: SessionConfig): Promise<Session> {
     if (!this.status.ready || !MODES[config.permission]) throw new Error('Claude plan chat does not support this permission mode.')
-    if (config.permission !== 'read-only' && !projectFolder(config.workspace, this.home)) throw new Error('This permission mode needs a bot inside a project folder.')
-    if (!MODELS.some(([id]) => id === config.modelId)) throw new Error('Select Sonnet, Opus or Haiku.')
-    if (config.effort && !EFFORTS.includes(config.effort)) throw new Error('Select a supported effort level.')
+    const model = this.status.models.find(({ id }) => id === config.modelId)
+    if (!model) throw new Error('Select a model your Claude plan offers.')
+    if (config.effort && model.efforts.length && !model.efforts.includes(config.effort)) throw new Error('Select a supported effort level.')
     if (this.sessions.size >= 64) this.sessions.delete(this.sessions.keys().next().value!)
     const id = randomUUID()
     this.sessions.set(id, { config, history: (config.history ?? []).slice(-12) })
@@ -166,13 +206,17 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       : request.text
     const abort = new AbortController()
     this.active.set(request.runId, abort)
-    const project = projectFolder(state.config.workspace, this.home)
+    // The person chose a mode with tools, so it also works in the bot's folder outside a project, even the home folder.
+    // Reading alone is the default mode: there it still takes a project before anything on this computer is readable.
+    const project = state.config.permission === 'read-only' ? projectFolder(state.config.workspace, this.home) : state.config.workspace || this.home
     // Only this throwaway folder is ever removed; a project folder is never touched.
     const scratch = project ? null : await mkdtemp(join(tmpdir(), 'ghost-claude-chat-'))
     const cwd = project ?? scratch!
     const permission = project ? state.config.permission : undefined
     const allowed = permission ? MODES[permission]!.tools : []
-    const child = spawn(this.command, claudePrintArgs(state.config.modelId, state.config.effort ?? 'medium', permission), {
+    const model = this.status.models.find(({ id }) => id === state.config.modelId)
+    const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
+    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission), {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
     stopOnAbort(child, abort.signal)
