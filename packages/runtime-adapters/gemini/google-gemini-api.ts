@@ -468,9 +468,6 @@ export class GoogleGeminiApiAdapter implements AgentRuntime {
       }
       return
     }
-    if (request.attachments && request.attachments.length > 0) {
-      throw new Error('Google Gemini API read-only integration does not support attachments')
-    }
 
     let apiKey: string | null = null
     try {
@@ -541,7 +538,9 @@ export class GoogleGeminiApiAdapter implements AgentRuntime {
 
     const contents = [
       ...boundedHistory.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
-      { role: 'user' as const, parts: [{ text: request.text }] },
+      { role: 'user' as const, parts: [
+        ...(request.attachments ?? []).map(image => ({ inlineData: { mimeType: image.mime, data: image.data } })), { text: request.text },
+      ] },
     ]
 
     try {

@@ -327,6 +327,7 @@ export class KimiAcpAdapter implements AgentRuntime {
   private transport: KimiAcpTransport | null = null
   private negotiatedProtocolVersion: number | null = null
   private negotiatedLoadSession = false
+  private negotiatedImages = false
   private negotiatedModels: ModelInfo[] = []
   private authenticated = false
   private readonly sessions = new Map<string, KimiSessionState>()
@@ -434,6 +435,7 @@ export class KimiAcpAdapter implements AgentRuntime {
         : {}
     this.negotiatedProtocolVersion = proto
     this.negotiatedLoadSession = agentCaps.loadSession === true
+    this.negotiatedImages = (agentCaps.promptCapabilities as { image?: unknown } | undefined)?.image === true
     this.authenticated = initRes?.authenticated !== false
 
     const rawModels = Array.isArray(initRes?.models) ? initRes.models : []
@@ -644,6 +646,17 @@ export class KimiAcpAdapter implements AgentRuntime {
     }
 
     const transport = await this.ensureInitialized()
+    if (request.attachments?.length && !this.negotiatedImages) {
+      yield {
+        type: 'run.failed',
+        runId: request.runId,
+        seq: 1,
+        timestamp: new Date().toISOString(),
+        code: 'KIMI_IMAGES_UNSUPPORTED',
+        message: 'The installed Kimi CLI does not accept images. Update it and try again.',
+      }
+      return
+    }
     state.activeRunId = request.runId
     state.lastRunId = request.runId
 
@@ -801,7 +814,8 @@ export class KimiAcpAdapter implements AgentRuntime {
         'session/prompt',
         {
           sessionId: state.sessionId,
-          prompt: [{ type: 'text', text: request.text }],
+          prompt: [{ type: 'text', text: request.text },
+            ...(request.attachments ?? []).map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
         },
         this.maxDurationMs,
       )

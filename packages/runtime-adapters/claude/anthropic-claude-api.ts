@@ -410,9 +410,6 @@ export class AnthropicClaudeApiAdapter implements AgentRuntime {
       }
       return
     }
-    if (request.attachments && request.attachments.length > 0) {
-      throw new Error('Anthropic Claude API read-only integration does not support attachments')
-    }
     let apiKey: string | null = null
     try {
       apiKey = this.resolveApiKey()
@@ -481,7 +478,9 @@ export class AnthropicClaudeApiAdapter implements AgentRuntime {
     }
     const messages = [
       ...boundedHistory,
-      { role: 'user' as const, content: request.text },
+      { role: 'user' as const, content: request.attachments?.length
+        ? [...request.attachments.map(image => ({ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } })), { type: 'text', text: request.text }]
+        : request.text },
     ]
 
     try {

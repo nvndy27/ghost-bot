@@ -233,7 +233,7 @@ export function ChatComposer({
   const hasDraftText = draft.trim().length > 0
   const fileProblem = readError || (files.length && isMockMode ? 'Offline preview cannot send files.'
     : files.length && isStreaming ? 'Files can be sent after this reply finishes.'
-    : attachmentProblem(bot.runtimeId ?? '', bot.permission, files))
+    : attachmentProblem(bot.runtimeId ?? '', files))
   const canSend = (isMockMode || providerReady) && !isStreaming && (hasDraftText || files.length > 0) && !fileProblem
   const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText && !files.length
   const canSubmit = canSend || canQueue

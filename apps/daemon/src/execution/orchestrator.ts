@@ -714,7 +714,7 @@ export class RunOrchestrator {
     }
 
     // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
-    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, preBot.permission_mode, input.attachments) : undefined
+    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, input.attachments) : undefined
     const providerText = trimmedText + (files?.text ?? '')
     const images = files?.images.length ? files.images : undefined
 

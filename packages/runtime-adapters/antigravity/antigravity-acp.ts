@@ -1,6 +1,6 @@
 import { identifyAntigravityWorkspace, prepareWorkspaceMount, sandboxWorkspaceArgs, startAntigravityKeyringProxy, type WorkspaceIdentity } from './workspace-sandbox.ts'
 import { randomUUID } from 'node:crypto'
-import { antigravityCliArgs, runAntigravityCli } from './antigravity-cli.ts'
+import { antigravityCliArgs, runAntigravityCli, saveImages } from './antigravity-cli.ts'
 import { projectFolder } from '../claude/claude-plan-cli.ts'
 import { execFile } from 'node:child_process'
 import { access, copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -390,10 +390,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       return
     }
     const images = request.attachments ?? []
-    // Images go over ACP only: `agy -p`, used by Auto and Skip permissions, takes text.
-    if (request.session.runtimeId !== this.id || !state || this.stopped || !this.status.ready ||
-        (images.length && (state.config.permission === 'auto' || state.config.permission === 'full-access'))) {
-      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: images.length ? 'Antigravity can receive images in Read only or Accept edits.' : 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts.' })
+    if (request.session.runtimeId !== this.id || !state || this.stopped || !this.status.ready) {
+      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts.' })
       return
     }
     const abort = new AbortController()
@@ -412,15 +410,18 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const permission = state.config.permission
     if (permission === 'auto' || permission === 'full-access') {
       const timer = setTimeout(() => abort.abort(), 30 * 60_000)
+      let saved: Awaited<ReturnType<typeof saveImages>> | undefined
       try {
+        if (images.length) saved = await saveImages(images)
+        const text = request.text + (saved?.note ?? '')
         const model = this.status.models.find(m => matchesModel(state.config.modelId, m))
         const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
         const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
         const prompt = state.history.length || reference
-          ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: request.text })
-          : request.text
+          ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: text })
+          : text
         for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace || this.home!,
-          args: antigravityCliArgs(permission, state.config.modelId, effort), prompt, signal: abort.signal })) {
+          args: antigravityCliArgs(permission, state.config.modelId, effort, saved?.dir), prompt, signal: abort.signal })) {
           if (event.type === 'message.delta') answer += event.text
           if (event.type === 'run.completed') {
             state.history = [...state.history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)
@@ -429,6 +430,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         }
       } finally {
         clearTimeout(timer)
+        if (saved) await rm(saved.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
         this.active = undefined
         settle()
       }

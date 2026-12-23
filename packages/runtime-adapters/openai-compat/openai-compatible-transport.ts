@@ -600,9 +600,6 @@ export class OpenAiCompatibleRuntimeBase implements AgentRuntime {
       }
       return
     }
-    if (request.attachments && request.attachments.length > 0) {
-      throw new Error(`${this.label} read-only integration does not support attachments`)
-    }
     if (this.activeControllers.size >= this.maxConcurrentRuns) {
       yield {
         type: 'run.failed',
@@ -644,12 +641,14 @@ export class OpenAiCompatibleRuntimeBase implements AgentRuntime {
       historyBytes += turnBytes
       boundedHistory.unshift(turn)
     }
-    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string | Record<string, unknown>[] }> = []
     if (state.config.instructions.trim()) {
       messages.push({ role: 'system', content: state.config.instructions.trim() })
     }
     for (const t of boundedHistory) messages.push(t)
-    messages.push({ role: 'user', content: request.text })
+    messages.push({ role: 'user', content: request.attachments?.length
+      ? [{ type: 'text', text: request.text }, ...request.attachments.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.data}` } }))]
+      : request.text })
 
     try {
       // Pre-request revalidation immediately before dispatch

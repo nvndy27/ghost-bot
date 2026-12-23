@@ -87,6 +87,8 @@ Statements above that live Teams stay gated are superseded.
 
 Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main`), attachment rule tests, and in an isolated packaged app: folding, hidden terminal context, keyboard toggles, button/drop/paste attach, thumbnail, daemon rejection. Not checked: a real file reaching Codex, Claude or Antigravity, and a live streaming reply.
 
+Branch `fix/images-every-provider`: images are accepted in every permission mode and by every provider with a live chat path (not OpenClaw). In Auto and Skip permissions, `agy` takes text only, so images are saved to a temporary folder it may read and removed after the reply. Kimi gets images only if its CLI reports support. Checked with a real image: Antigravity (Gemini Neon) in Auto, Skip permissions and Read only. Request format only, no real call: Claude API, Gemini API, Ollama, LM Studio (same code for llama.cpp and OpenRouter), Kimi. A model without vision still returns its own error.
+
 ## 0.2.47: references for Claude and Antigravity, short titles (2026-12-23)
 
 Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main` on Windows), title and repository tests. Not checked: a live Claude or Antigravity reply that uses a note, and the new UI in a running app.
