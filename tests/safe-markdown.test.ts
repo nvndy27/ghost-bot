@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import test, { after } from 'node:test'
+
+const desktop = createRequire(new URL('../apps/desktop/package.json', import.meta.url))
+const { createServer } = await import(new URL(`file:///${desktop.resolve('vite').replaceAll('\\', '/').replace(/^\//, '')}`).href)
+  .then(module => module.createServer ? module : module.default)
+const vite = await createServer({ root: fileURLToPath(new URL('../apps/desktop', import.meta.url)), configFile: false, logLevel: 'error',
+  appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: 'automatic' } })
+after(() => vite.close())
+const { SafeMarkdown } = await vite.ssrLoadModule('/src/components/SafeMarkdown.tsx')
+const { createElement } = desktop('react')
+const { renderToStaticMarkup } = desktop('react-dom/server')
+const html = (text: string, trailingCursor = false): string => renderToStaticMarkup(createElement(SafeMarkdown, { text, trailingCursor }))
+
+test('tables render as tables, with alignment, escaped pipes and short rows', () => {
+  const out = html('Before\n| Name | Count |\n|:---|---:|\n| `a` \\| b | 1 |\n| **c** |\n\nAfter')
+  assert.match(out, /<p[^>]*>Before<\/p>.*<table>.*<\/table>.*<p[^>]*>After<\/p>/s)
+  assert.match(out, /<th scope="col" style="text-align:right">Count<\/th>/)
+  assert.match(out, /<code class="gb-md-code">a<\/code> \| b<\/td>/)
+  assert.match(out, /<strong[^>]*>c<\/strong><\/td><td style="text-align:right"><\/td>/)
+  assert.doesNotMatch(html('a | b\nplain'), /<table>/)
+})
+
+test('LaTeX renders as MathML', () => {
+  assert.match(html('A $\\rightarrow$ B'), /<mo[^>]*>→<\/mo>/)
+  assert.match(html('$\\approx$'), /≈/)
+  assert.match(html('$2 \\times 30$'), /<mn>2<\/mn><mo>×<\/mo><mn>30<\/mn>/)
+  assert.match(html('$\\text{phút mỗi ngày}$'), /<mtext>phút\u00a0mỗi\u00a0ngày<\/mtext>/)
+  assert.match(html('\\(x^2\\)'), /<msup>/)
+  assert.match(html('Sum:\n$$\n\\frac{a}{b}\n$$\nend'), /gb-md-math.*<mfrac>.*<p[^>]*>end/s)
+  assert.match(html('| a |\n|---|\n| $\\alpha$ |'), /<td><span><math/)
+})
+
+test('dollar signs that are not math, and formulas KaTeX refuses, stay as written', () => {
+  for (const text of ['It costs $5 and $10.', 'echo $HOME and $PATH', '$HOME/$USER', '\\$5$', '$\\nope{$']) {
+    assert.doesNotMatch(html(text), /<math/, text)
+    assert.ok(html(text).includes(text), text)
+  }
+  assert.match(html('`$\\alpha$`'), /<code[^>]*>\$\\alpha\$<\/code>/)
+})
+
+test('ordered lists keep counting across blank lines and bullets', () => {
+  assert.equal(html('1. a\n\n2. b\n\n3. c').match(/<ol/g)?.length, 1)
+  const out = html('1. a\n- x\n- y\n\n2. b\n\nText\n\n3. c')
+  assert.deepEqual([...out.matchAll(/<ol[^>]*start="(\d+)"/g)].map(match => match[1]), ['1', '2', '3'])
+})
+
+test('nested lists stay inside their item', () => {
+  const list = '<ul class="gb-md-list">'
+  assert.equal(html('- a\n  - b\n    - c\n- d'), `${list}<li>a${list}<li>b${list}<li>c</li></ul></li></ul></li><li>d</li></ul>`)
+  assert.match(html('1. a\n   * b\n\n   * c\n2. d'), /<li>a<ul[^>]*><li>b<\/li><li>c<\/li><\/ul><\/li><li>d<\/li><\/ol>/)
+  assert.match(html('1. a\n\n   ```js\n   x\n   ```\n2. b'), /<li>a<pre[^>]*><code>x<\/code><\/pre><\/li><li>b/)
+  assert.match(html('-\ta\n\t- b'), /<li>a<ul/)
+  assert.ok(html('- '.repeat(5000) + 'x').length > 0)
+})
+
+test('italic text renders the code and bold inside it', () => {
+  assert.equal(html('*see `a*b.ts` and **this***'), '<p class="gb-md-p"><em>see <code class="gb-md-code">a*b.ts</code> and <strong class="gb-md-strong">this</strong></em></p>')
+  assert.equal(html('2 * 3 * 4'), '<p class="gb-md-p">2 * 3 * 4</p>')
+})
+
+test('HTML and unsafe TeX stay inert, and an odd fence does not hang', () => {
+  assert.doesNotMatch(html('| <img src=x onerror=alert(1)> |\n|---|\n| <b>x</b> |'), /<img|<b>/)
+  assert.doesNotMatch(html('$\\href{javascript:alert(1)}{x}$ $\\htmlStyle{color:red}{x}$ $\\text{<img src=x>}$'), /href=|<img|style=/)
+  assert.match(html('```js title here\ncode'), /title here/)
+  assert.match(html('- a\n  - b', true), /b<span class="gb-streaming-cursor"/)
+})

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
+import { MathText } from './MathText.tsx'
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -9,6 +10,23 @@ function isSafeHttpUrl(raw: string): boolean {
   } catch {
     return false
   }
+}
+
+/** Math at the start of `text`. A lone dollar sign is a price or a shell variable, so the closing one must touch the formula. */
+function mathAt(text: string): { source: string; tex: string; display: boolean } | null {
+  const match = /^\$\$([^$]+)\$\$/.exec(text) ?? /^\\\[([^]+?)\\\]/.exec(text) ??
+    /^\$(?!\s)((?:\\.|[^$`\\\n])+)(?<!\s)\$(?![A-Za-z0-9])/.exec(text) ?? /^\\\((.+?)\\\)/.exec(text)
+  return match && { source: match[0], tex: match[1], display: /^(?:\$\$|\\\[)/.test(match[0]) }
+}
+
+/** The star that ends an italic run, past any code and bold inside it. */
+function italicEnd(text: string, from: number): number {
+  for (let i = from; i < text.length && text[i] !== '\n'; i++) {
+    if (text[i] === '`') i = Math.max(i, text.indexOf('`', i + 1))
+    else if (text[i] === '*' && text[i + 1] === '*' && text.indexOf('**', i + 2) > 0) i = text.indexOf('**', i + 2) + 1
+    else if (text[i] === '*') return i
+  }
+  return -1
 }
 
 function renderInline(text: string, prefix: string): ReactNode[] {
@@ -40,6 +58,17 @@ function renderInline(text: string, prefix: string): ReactNode[] {
       }
     }
 
+    if ((text[i] === '$' && text[i - 1] !== '\\') || (text[i] === '\\' && (text[i + 1] === '(' || text[i + 1] === '['))) {
+      const math = mathAt(text.slice(i))
+      if (math) {
+        flushPlain(i)
+        nodes.push(<MathText key={`${prefix}-m-${tokenIdx++}`} {...math} />)
+        i += math.source.length
+        plainStart = i
+        continue
+      }
+    }
+
     // Bold: **...**
     if (text[i] === '*' && text[i + 1] === '*') {
       const close = text.indexOf('**', i + 2)
@@ -58,12 +87,12 @@ function renderInline(text: string, prefix: string): ReactNode[] {
 
     // Italic: *...* (require non-whitespace inner edge to preserve arithmetic/globs)
     if (text[i] === '*' && text[i + 1] !== '*' && text[i + 1] !== undefined && text[i + 1] !== ' ') {
-      const close = text.indexOf('*', i + 1)
-      if (close > i + 1 && text[close - 1] !== ' ' && !text.slice(i + 1, close).includes('\n')) {
+      const close = italicEnd(text, i + 1)
+      if (close > i + 1 && text[close - 1] !== ' ') {
         flushPlain(i)
         nodes.push(
           <em key={`${prefix}-i-${tokenIdx++}`}>
-            {text.slice(i + 1, close)}
+            {renderInline(text.slice(i + 1, close), `${prefix}-i${tokenIdx}`)}
           </em>,
         )
         i = close + 1
@@ -120,13 +149,57 @@ function renderInline(text: string, prefix: string): ReactNode[] {
 type Block =
   | { kind: 'code'; lang: string; text: string }
   | { kind: 'heading'; level: number; text: string }
-  | { kind: 'ul'; items: string[] }
-  | { kind: 'ol'; items: string[] }
+  | { kind: 'list'; start: number | null; items: Block[][] }
+  | { kind: 'table'; head: string[]; align: ('left' | 'center' | 'right' | undefined)[]; rows: string[][] }
+  | { kind: 'math'; tex: string; source: string }
   | { kind: 'blockquote'; lines: string[] }
   | { kind: 'hr' }
   | { kind: 'paragraph'; lines: string[] }
 
-function parseBlocks(markdown: string): Block[] {
+const indentOf = (line: string) => line.length - line.trimStart().length
+const untab = (line: string) => line.replace(/^[ \t]+/, space => space.replace(/\t/g, '    '))
+const listMarker = /^(\s*)([-*]|(\d{1,9})\.)\s+(.*)$/
+const cells = (line: string) => line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'))
+
+function tableAt(lines: string[], i: number): boolean {
+  if (!lines[i].includes('|') || !lines[i + 1]?.includes('|')) return false
+  const rule = cells(lines[i + 1])
+  return rule.every(cell => /^:?-+:?$/.test(cell)) && rule.length === cells(lines[i]).length
+}
+
+/** One list from line `i`. Lines indented by two or more belong to the item above, which is how nested lists arrive. */
+function parseList(lines: string[], i: number, depth: number): { block: Block; next: number } {
+  const first = listMarker.exec(untab(lines[i]))!
+  const base = first[1].length
+  const items: Block[][] = []
+  while (i < lines.length) {
+    const marker = listMarker.exec(untab(lines[i]))
+    if (!marker || marker[1].length > base + 1 || Boolean(marker[3]) !== Boolean(first[3])) break
+    const content = [marker[4]]
+    let width = 0
+    i += 1
+    while (i < lines.length) {
+      let next = i
+      while (next < lines.length && !lines[next].trim()) next += 1
+      const line = next < lines.length ? untab(lines[next]) : ''
+      const indent = indentOf(line)
+      if (!line || indent < base + 2) {
+        // A blank line does not end the list when its next item follows.
+        const sibling = listMarker.exec(line)
+        if (sibling && Boolean(sibling[3]) === Boolean(first[3])) i = next
+        break
+      }
+      width ||= indent
+      while (i < next) { content.push(''); i += 1 }
+      content.push(line.slice(Math.min(indent, width)))
+      i += 1
+    }
+    items.push(parseBlocks(content.join('\n'), depth + 1))
+  }
+  return { block: { kind: 'list', start: first[3] ? Number(first[3]) : null, items }, next: i }
+}
+
+function parseBlocks(markdown: string, depth = 0): Block[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
   let i = 0
@@ -176,33 +249,47 @@ function parseBlocks(markdown: string): Block[] {
       continue
     }
 
-    if (/^\s*[-*]\s+/.test(line)) {
-      const items: string[] = []
-      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*]\s+/, ''))
-        i += 1
-      }
-      blocks.push({ kind: 'ul', items })
+    // shortcut: 20 levels of nesting, deeper ones stay text so a hostile reply cannot exhaust the stack.
+    if (depth < 20 && listMarker.test(line)) {
+      const { block, next } = parseList(lines, i, depth)
+      blocks.push(block)
+      i = next
       continue
     }
 
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = []
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+\.\s+/, ''))
-        i += 1
+    if (tableAt(lines, i)) {
+      const head = cells(line)
+      const align = cells(lines[i + 1]).map(cell => cell.endsWith(':') ? cell.startsWith(':') ? 'center' : 'right' : cell.startsWith(':') ? 'left' : undefined)
+      const rows: string[][] = []
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i += 1) {
+        const row = cells(lines[i])
+        rows.push(head.map((_, column) => row[column] ?? ''))
       }
-      blocks.push({ kind: 'ol', items })
+      blocks.push({ kind: 'table', head, align, rows })
       continue
+    }
+
+    if (/^\s*(?:\$\$|\\\[)/.test(line)) {
+      const rest = lines.slice(i).join('\n').trimStart()
+      const math = mathAt(rest)
+      if (math && /^[ \t]*(?:\n|$)/.test(rest.slice(math.source.length))) {
+        blocks.push({ kind: 'math', tex: math.tex, source: math.source })
+        i += math.source.split('\n').length
+        continue
+      }
     }
 
     const paraLines: string[] = []
+    // The first line always counts: no block above took it.
     while (
+      paraLines.length === 0 ||
       i < lines.length &&
       lines[i].trim() &&
       !/^```/.test(lines[i]) &&
       !/^(#{1,4})\s+/.test(lines[i]) &&
       !/^\s*>\s?/.test(lines[i]) &&
+      !/^\s*(?:\$\$|\\\[)/.test(lines[i]) &&
+      !tableAt(lines, i) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&
       !/^(?:---+|___+|\*\*\*+)\s*$/.test(lines[i])
@@ -237,13 +324,16 @@ export function SafeMarkdown({
   text: string
   trailingCursor?: boolean
 }) {
-  const blocks = parseBlocks(text)
   const cursorNode = trailingCursor ? (
     <span key="gb-cursor" className="gb-streaming-cursor" aria-hidden="true" />
   ) : null
 
+  return renderBlocks(parseBlocks(text), trailingCursor, cursorNode)
+}
+
+function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode, nested = false): ReactNode {
   if (blocks.length === 0) {
-    return cursorNode ? <p className="gb-md-p">{cursorNode}</p> : null
+    return cursorNode ? nested ? cursorNode : <p className="gb-md-p">{cursorNode}</p> : null
   }
 
   return (
@@ -261,8 +351,8 @@ export function SafeMarkdown({
               </pre>
             )
             // Not while the reply is still streaming: the command may be half written.
-            if (!trailingCursor && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
-            if (trailingCursor || !/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)) return pre
+            if (!streaming && !nested && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
+            if (streaming || !/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)) return pre
             return <div key={`b-${idx}`}>{pre}<SendToTerminal command={block.text} /></div>
           }
           case 'hr':
@@ -286,28 +376,32 @@ export function SafeMarkdown({
                 {suffix}
               </blockquote>
             )
-          case 'ul':
+          case 'math':
+            return <p key={`b-${idx}`} className="gb-md-p"><MathText tex={block.tex} source={block.source} display />{suffix}</p>
+          case 'table':
             return (
-              <ul key={`b-${idx}`} className="gb-md-list">
-                {block.items.map((item, itemIdx) => (
-                  <li key={`b-${idx}-i-${itemIdx}`}>
-                    {renderInline(item, `ul-${idx}-${itemIdx}`)}
-                    {isLast && itemIdx === block.items.length - 1 ? cursorNode : null}
-                  </li>
-                ))}
-              </ul>
+              <div key={`b-${idx}`} className="gb-md-table" role="region" aria-label="Table" tabIndex={0}>
+                <table>
+                  <thead><tr>{block.head.map((cell, column) => <th key={column} scope="col" style={{ textAlign: block.align[column] }}>{renderInline(cell, `th-${idx}-${column}`)}</th>)}</tr></thead>
+                  <tbody>{block.rows.map((row, line) => <tr key={line}>{row.map((cell, column) =>
+                    <td key={column} style={{ textAlign: block.align[column] }}>{renderInline(cell, `td-${idx}-${line}-${column}`)}</td>)}</tr>)}</tbody>
+                </table>
+                {suffix}
+              </div>
             )
-          case 'ol':
-            return (
-              <ol key={`b-${idx}`} className="gb-md-list">
-                {block.items.map((item, itemIdx) => (
-                  <li key={`b-${idx}-i-${itemIdx}`}>
-                    {renderInline(item, `ol-${idx}-${itemIdx}`)}
-                    {isLast && itemIdx === block.items.length - 1 ? cursorNode : null}
-                  </li>
-                ))}
-              </ol>
-            )
+          case 'list': {
+            const items = block.items.map((item, itemIdx) => {
+              const cursor = isLast && itemIdx === block.items.length - 1 ? cursorNode : null
+              const [head, ...rest] = item
+              if (head?.kind !== 'paragraph') return <li key={itemIdx}>{renderBlocks(item, streaming, cursor, true)}</li>
+              return <li key={itemIdx}>
+                {renderLinesWithBreaks(head.lines, `li-${idx}-${itemIdx}`)}
+                {rest.length > 0 ? renderBlocks(rest, streaming, cursor, true) : cursor}
+              </li>
+            })
+            return block.start === null ? <ul key={`b-${idx}`} className="gb-md-list">{items}</ul>
+              : <ol key={`b-${idx}`} className="gb-md-list" start={block.start}>{items}</ol>
+          }
           case 'paragraph':
             return (
               <p key={`b-${idx}`} className="gb-md-p">
