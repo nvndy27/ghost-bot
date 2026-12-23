@@ -752,7 +752,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         </details>}
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
-          {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={() => registerProject()}><Plus size={14} aria-hidden="true" /> Register folder</button>}
           {terminal && project && available && view === 'Terminal' && <>
             {onWindows && !fixture ? <details className="wt-launch-menu"
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
