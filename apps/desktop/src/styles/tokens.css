@@ -2262,6 +2262,17 @@ select option {
 .gb-scope { position: relative; }
 .gb-scope summary { padding-right: 132px; }
 .gb-scope-action { position: absolute; top: 5px; right: 6px; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; font-size: var(--gb-text-xs); }
+.gb-fold-line { display: flex; flex-basis: 100%; align-items: center; gap: 6px; min-width: 0; height: 24px; padding-inline-start: 16px; color: var(--gb-muted); }
+.gb-fold-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-fold-line > :is(svg, small) { flex: none; }
+.gb-activity-fold[open] .gb-fold-line { display: none; }
+.gb-progress { position: relative; }
+.gb-progress summary { flex-wrap: wrap; row-gap: 4px; }
+.gb-progress:has(> button) .gb-fold-line { padding-right: 112px; }
+.gb-progress-action { position: absolute; right: 8px; bottom: 7px; height: 28px; padding: 0 8px; font-size: var(--gb-text-xs); }
+.gb-progress:has(details[open]) .gb-progress-action { display: none; }
+.gb-progress-list { display: grid; align-content: start; gap: 8px; height: 112px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: 12.5px; }
+.gb-progress-list p { margin: 2px 0 6px; overflow-wrap: anywhere; }
 .gb-context-details .gb-scope-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-scope .gb-context-details { padding-top: 4px; }
 .gb-scope .gb-project-status { margin-top: 8px; }

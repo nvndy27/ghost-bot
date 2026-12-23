@@ -129,9 +129,10 @@ export function RightPanel({
       ['queued', 'running', 'pending', 'awaiting_approval', 'cancelling'].includes(task.status))
     : []
   const runningTasks = activeTasks.filter((task) => task.status === 'running')
-  // One row per tool: "WebSearch +4" is five searches running.
-  const runningTools = new Map<string, number>()
-  for (const task of runningTasks) runningTools.set(task.label, (runningTools.get(task.label) ?? 0) + 1)
+  // A delegated task takes the closed line, so "Open task chat" is always in sight.
+  const delegated = botDelegatedTasks.at(-1)
+  const busyCount = runningTasks.length + botDelegatedTasks.length
+  const latestTask = delegated ? `Delegated to this bot: ${delegated.objective}` : runningTasks.at(-1)?.label
   const folder = bot?.workspacePath.trim()
   const permission = bot ? {
     'read-only': 'Read only',
@@ -309,24 +310,28 @@ export function RightPanel({
                   </ul>
                 </PanelFold>}
 
-                {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
-                  <section className="gb-context-card" aria-label="In progress">
-                    <div className="gb-card-head"><strong>In progress</strong></div>
-                    {[...runningTools].map(([label, count]) => (
-                      <div key={label} className="gb-task-card-row">
-                        <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
-                        <span className="gb-task-card-label">{label}{count > 1 && ` +${count - 1}`}</span>
-                      </div>
-                    ))}
-                    {botDelegatedTasks.map((task) => (
-                      <div key={task.teamRunId}>
+                {/* Always here at the same height, so the cards below do not move when a step starts or ends. */}
+                <section className="gb-progress" aria-label="In progress">
+                  <PanelFold id="gb.chatPanel.progress" title="In progress" hint={busyCount ? String(busyCount) : undefined}
+                    closedLine={<>
+                      {latestTask && <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />}
+                      <span title={latestTask}>{latestTask ?? 'Nothing running'}</span>{busyCount > 1 && <small>+{busyCount - 1}</small>}
+                    </>}>
+                    <ul className="gb-progress-list" tabIndex={0} aria-label="Running tasks">
+                      {!busyCount && <li className="gb-muted">Nothing running</li>}
+                      {botDelegatedTasks.map(task => <li key={task.teamRunId}>
                         <strong>Delegated to this bot</strong>
                         <p>{task.objective}</p>
                         {onSelectPrivateTask && <button type="button" className="gb-btn-outline" onClick={() => onSelectPrivateTask(task)}>Open task chat</button>}
-                      </div>
-                    ))}
-                  </section>
-                )}
+                      </li>)}
+                      {runningTasks.map(task => <li key={task.id} className="gb-task-card-row">
+                        <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
+                        <span className="gb-task-card-label" title={task.label}>{task.label}</span>
+                      </li>)}
+                    </ul>
+                  </PanelFold>
+                  {delegated && onSelectPrivateTask && <button type="button" className="gb-btn-outline gb-progress-action" onClick={() => onSelectPrivateTask(delegated)}>Open task chat</button>}
+                </section>
 
                 {!isMockMode && window.ghostBot && <PanelFold id="gb.planUsage" title="Plan usage" startsOpen><UsageList bridge={window.ghostBot} /></PanelFold>}
 
