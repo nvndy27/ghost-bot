@@ -64,4 +64,6 @@ Claude plan chat (0.2.26): `claude -p` with `--setting-sources ''` and `--strict
 
 Antigravity workspace sandbox (0.2.28): a subfolder containing a hard-linked, shared-writable, special or foreign-owned entry is replaced by a read-only empty tmpfs instead of refusing the checkout, so none of those entries is reachable. At the root, and for nested mounts or outward symlinks, the checkout is still refused.
 
-Command modes (0.2.29): choosing `auto` or `full-access` is confirmed by a Main-process warning dialog. Antigravity runs them through `agy` print mode with the user's real home and its own CLI login, outside the sandbox, at the maintainer's request; routines and other runtimes are refused.
+Links (0.2.44): the app window opens no windows. A clicked http(s) link, or `window.open` from the page, is loaded in the isolated in-app Browser, which the page could already drive; the system browser is reached only from the native right-click menu.
+
+Command modes (0.2.29): choosing `auto` or `full-access` is confirmed by a warning that Main owns: a modal, sandboxed window with no script and no preload, which the chat page cannot answer. At the maintainer's request (2026-12-23) the answer for `auto` is remembered in `permissions.json`, so later switches to `auto`, by any bot, do not ask; `full-access` is asked every time it is turned on. Antigravity runs them through `agy` print mode with the user's real home and its own CLI login, outside the sandbox, at the maintainer's request; routines and other runtimes are refused.

@@ -38,6 +38,9 @@ export interface RightPanelProps {
   projectName?: string
   conversationTitle?: string
   activeTasks: ToolStep[]
+  /** A link was just opened in the Browser. */
+  showBrowser?: boolean
+  onBrowserShown?: () => void
   delegatedTasks?: PrivateTaskChatRecord[]
   messages?: ChatMessage[]
   isMockMode: boolean
@@ -77,8 +80,15 @@ export function RightPanel({
   modelLabel,
   stats,
   onCompact,
+  showBrowser,
+  onBrowserShown,
 }: RightPanelProps) {
   const [section, setSection] = useState<ContextPanelSection>('preview')
+  useEffect(() => {
+    if (!showBrowser) return
+    setSection('browser')
+    onBrowserShown?.()
+  }, [showBrowser, onBrowserShown])
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
   const [sources, setSources] = useState<{
     botId: string
@@ -116,6 +126,9 @@ export function RightPanel({
       ['queued', 'running', 'pending', 'awaiting_approval', 'cancelling'].includes(task.status))
     : []
   const runningTasks = activeTasks.filter((task) => task.status === 'running')
+  // One row per tool: "WebSearch +4" is five searches running.
+  const runningTools = new Map<string, number>()
+  for (const task of runningTasks) runningTools.set(task.label, (runningTools.get(task.label) ?? 0) + 1)
   const folder = bot?.workspacePath.trim()
   const permission = bot ? {
     'read-only': 'Read only',
@@ -302,10 +315,10 @@ export function RightPanel({
                 {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
                   <section className="gb-context-card" aria-label="In progress">
                     <div className="gb-card-head"><strong>In progress</strong></div>
-                    {runningTasks.map((task) => (
-                      <div key={task.id} className="gb-task-card-row">
+                    {[...runningTools].map(([label, count]) => (
+                      <div key={label} className="gb-task-card-row">
                         <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
-                        <span className="gb-task-card-label">{task.label}</span>
+                        <span className="gb-task-card-label">{label}{count > 1 && ` +${count - 1}`}</span>
                       </div>
                     ))}
                     {botDelegatedTasks.map((task) => (

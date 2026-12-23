@@ -62,6 +62,12 @@ const bridge: GhostBotBridge = {
   workspaceBrowserCommand: (input) => ipcRenderer.invoke('ghost:workspace:browser-command', input),
   setWorkspaceBrowserBounds: (bounds) => ipcRenderer.invoke('ghost:workspace:browser-bounds', bounds),
   captureWorkspaceBrowser: (id) => ipcRenderer.invoke('ghost:workspace:browser-screenshot', id),
+  onShowWorkspaceBrowser: (listener) => {
+    const channel = 'ghost:workspace:show-browser'
+    const receive = () => listener()
+    ipcRenderer.on(channel, receive)
+    return () => ipcRenderer.removeListener(channel, receive)
+  },
   onWorkspaceBrowserState: (listener) => {
     const channel = 'ghost:workspace:browser-state'
     const receive = (_event: unknown, value: Parameters<typeof listener>[0]) => listener(value)

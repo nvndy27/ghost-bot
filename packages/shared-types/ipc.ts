@@ -2625,6 +2625,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setWorkspaceBrowserBounds(bounds: WorkspaceBrowserBounds): Promise<void>
   captureWorkspaceBrowser(tabId: string): Promise<string>
   onWorkspaceBrowserState(listener: (state: WorkspaceBrowserState) => void): () => void
+  /** A clicked link was opened in the in-app Browser: show that panel. */
+  onShowWorkspaceBrowser?(listener: () => void): () => void
   listWorkspaceOutput(input: WorkspaceOutputQuery): Promise<WorkspaceOutputResponse>
   cancelWorkspaceOutput(input: WorkspaceOutputCancelInput): Promise<WorkspaceOutputCancelResponse>
   inspectWorkspaceGit(params: WorkspaceGitInspect): Promise<WorkspaceGitResponse>
@@ -3421,7 +3423,7 @@ export const ComputerUseLedgerEntryDtoSchema = z.object({
 export * from '@ghost-bot/shared-types/workspace-output'
 export type AppearanceSettingsInput = z.infer<typeof AppearanceSettingsSchema>
 
-export type DesktopPermissions = { terminal: boolean; agent: boolean; save: boolean; commit: boolean }
+export type DesktopPermissions = { terminal: boolean; agent: boolean; save: boolean; commit: boolean; auto: boolean }
 
 export type AgentUsage = {
   agent: 'claude' | 'antigravity' | 'codex'

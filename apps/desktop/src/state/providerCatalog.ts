@@ -300,16 +300,8 @@ export function listProviderNotifications(
   runtimeSnapshot: RuntimeSnapshot | null,
   catalog: LiveProviderCatalog,
 ): ProviderLiveEntry[] {
-  const ids = [
-    'codex',
-    'claude-plan',
-    'antigravity-acp',
-    'ollama',
-    'openclaw',
-    'lmstudio',
-    'llamacpp',
-    'openrouter',
-  ]
+  // The three subscription tools; the local and API-key providers stay in Settings.
+  const ids = ['codex', 'claude-plan', 'antigravity-acp']
   return ids.map((id) => resolveProviderEntry(id, false, runtimeSnapshot, catalog))
 }
 
