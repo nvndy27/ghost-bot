@@ -756,6 +756,12 @@ export const StartRunInputSchema = z
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
+    attachments: z.array(z.object({
+      name: z.string().min(1).max(200),
+      mime: z.string().max(100),
+      data: z.string().max(7_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+      thumbnail: z.string().max(40_000).regex(/^data:image\/jpeg;base64,/).optional(),
+    }).strict()).max(5).optional(),
   })
   .strict()
 

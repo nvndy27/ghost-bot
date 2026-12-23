@@ -55,6 +55,7 @@ export type ChatMessage =
       id: string
       role: 'user'
       text: string
+      files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string
       createdAt?: string
     }

@@ -2491,7 +2491,7 @@ export class GhostBotDaemon {
         }
 
         if (req.method === 'POST' && url.pathname === '/runs') {
-          const body = await readJsonBody(req)
+          const body = await readJsonBody(req, 15 * 1024 * 1024) // Room for attached files (10 MB, base64).
           const parsed = StartRunInputSchema.safeParse(body)
           if (!parsed.success) {
             throw new DaemonError(

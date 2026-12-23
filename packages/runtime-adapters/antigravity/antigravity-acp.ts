@@ -377,9 +377,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       yield emit({ type: 'run.cancelled' })
       return
     }
-    if (request.session.runtimeId !== this.id || !state || this.stopped ||
-        !this.status.ready || (request.attachments?.length ?? 0) > 0) {
-      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts; attachments are not supported.' })
+    const images = request.attachments ?? []
+    // Images go over ACP only: `agy -p`, used by Auto and Skip permissions, takes text.
+    if (request.session.runtimeId !== this.id || !state || this.stopped || !this.status.ready ||
+        (images.length && (state.config.permission === 'auto' || state.config.permission === 'full-access'))) {
+      yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_GATED', message: images.length ? 'Antigravity can receive images in Read only or Accept edits.' : 'Antigravity is not connected for this chat. Reconnect it in Settings → Accounts.' })
       return
     }
     const abort = new AbortController()
@@ -468,7 +470,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       const payload = JSON.stringify({ note, ...(reference ? { referenceData: reference } : {}), conversationHistory: history, latestUserMessage: request.text })
       if (Buffer.byteLength(payload) > 2 * MAX_CONTEXT) throw new AntigravityGateError('This message is too large for the text-only Antigravity preview.')
       const start = lease.rpc.request('session/prompt', {
-        sessionId: lease.current.id, prompt: [{ type: 'text', text: payload }],
+        sessionId: lease.current.id,
+        prompt: [{ type: 'text', text: payload }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
       }, { signal: abort.signal, timeoutMs: 115_000 })
       const result = object(await start)
       if (result.stopReason !== 'end_turn' || !answer.trim()) throw new AntigravityGateError('Antigravity did not finish a text reply.')

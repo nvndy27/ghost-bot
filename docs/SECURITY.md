@@ -53,6 +53,8 @@ The OpenClaw probe uses existing CLI-managed credentials (`operator.read`, `read
 
 - Claude (`claude-plan`) and Antigravity (`antigravity-acp`) receive the same envelope as a `referenceData` field of the user turn, never in the system prompt. Their own saved sessions keep what was sent.
 
+- Chat attachments: the renderer reads only files the person picked, dropped or pasted; the daemon re-checks type, size (5 files, images 5 MB, text 30 KB, 10 MB in all), image signature and UTF-8, and masks known secret patterns in text files. Only names, sizes and a small thumbnail are stored; file contents are not.
+
 ## Phase 3D.2 Knowledge Security & Privacy Boundary
 - `KnowledgeService` (`apps/daemon/src/knowledge/service.ts`) constructs `KnowledgeAuthContext` exclusively inside the daemon and enforces same-scope `collection_id` binding (`assertCollectionMatchesScope`). File imports use Electron `dialog.showOpenDialog` in `apps/desktop/electron/main.ts` (`lstat`/`fstat`, `nlink <= 1`, `O_RDONLY | O_NOFOLLOW`, `<= 2 MiB`) and send bounded bytes to `POST /knowledge/documents/ingest-bytes`; no arbitrary filesystem path route is exposed by the daemon.
 - `KnowledgeSettingsSchema` independently defaults `automaticRetrieval: false`, `includeUserWide: false`, and `externalProviderConsent: false`. Combined Memory+Knowledge context is bounded to `12288` UTF-8 bytes and revalidated inside `CodexAppServerAdapter.run()` via `prepareReferenceContext`, emitting `run.context_prepared` only after cancellation checks pass.

@@ -16,6 +16,7 @@ import { RuntimePolicyBroker, type PolicyAuthorizationInput } from '../runtime/p
 import type { CodexExecutionClient, RuntimeRegistry } from '../runtime/registry.ts'
 import { serializeMessageContent, TEAM_SESSION_SETTING_PREFIX } from '../sessions/repository.ts'
 import { conversationTitle } from '../sessions/title.ts'
+import { prepareAttachments, type IncomingAttachment } from './attachments.ts'
 import type { SettingsRepository } from '../settings/repository.ts'
 import {
   assembleCombinedExecutionContext,
@@ -75,6 +76,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  attachments?: IncomingAttachment[]
 }
 
 export interface StartRunResult {
@@ -702,6 +704,11 @@ export class RunOrchestrator {
       )
     }
 
+    // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
+    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, preBot.permission_mode, input.attachments) : undefined
+    const providerText = trimmedText + (files?.text ?? '')
+    const images = files?.images.length ? files.images : undefined
+
     const isMockRuntime = Boolean(team) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
     const isCodexRuntime = !team && preBot.runtime_id === 'codex'
     const isUnifiedProviderRuntime = !team && UNIFIED_PROVIDER_RUNTIMES.has(preBot.runtime_id)
@@ -1200,7 +1207,7 @@ export class RunOrchestrator {
         .run(
           userMessageId,
           input.sessionId,
-          serializeMessageContent(trimmedText),
+          serializeMessageContent(trimmedText, files && { attachments: files.shown }),
           baseOrder + 1,
           now,
           now,
@@ -1286,7 +1293,8 @@ export class RunOrchestrator {
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
           assistantMessageId: txResult.assistantMessageId,
-          prompt: trimmedText,
+          prompt: providerText,
+          ...(images ? { images } : {}),
           modelId: txResult.modelId,
           effort: txResult.effort,
           ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
@@ -1305,7 +1313,8 @@ export class RunOrchestrator {
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
           assistantMessageId: txResult.assistantMessageId,
-          prompt: trimmedText,
+          prompt: providerText,
+          ...(images ? { images } : {}),
           modelId: txResult.modelId,
           effort: txResult.effort,
           ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
@@ -2710,6 +2719,7 @@ export class RunOrchestrator {
     agentId: string
     assistantMessageId: string
     prompt: string
+    images?: { mime: string; data: string }[]
     modelId: string
     effort: string
     serviceTier?: string
@@ -2951,6 +2961,7 @@ export class RunOrchestrator {
         runId,
         session: providerSession,
         text: effectivePrompt,
+        ...(params.images ? { attachments: params.images } : {}),
         ...(serviceTier ? { serviceTier } : {}),
         prepareReferenceContext: async () => {
           if (signal.aborted || this.stopping) {
@@ -3300,6 +3311,7 @@ export class RunOrchestrator {
     agentId: string
     assistantMessageId: string
     prompt: string
+    images?: { mime: string; data: string }[]
     modelId: string
     effort: string
     serviceTier?: string
@@ -3624,6 +3636,7 @@ export class RunOrchestrator {
           runId,
           session: activeSession,
           text: prompt,
+          ...(params.images ? { attachments: params.images } : {}),
           ...(serviceTier ? { serviceTier } : {}),
           prepareReferenceContext: buildPrepareReferenceContext(),
         })) {

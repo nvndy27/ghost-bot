@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Attach images and text files to Codex, Claude and Antigravity bots (button, drop, paste). Anything a bot cannot receive is refused before sending.
+- Terminal prompts and results fold to one line, finished tool steps fold to "Ran N steps", and terminal context added by the app is no longer shown.
 - Claude and Antigravity bots now receive memory notes and knowledge documents, as untrusted reference data, under the same switches as Codex.
 - Replies say which notes and documents went with them; any message can be saved as a memory note; Settings lists the switches still off.
 - Conversations get a short name made on this computer instead of the raw first message.

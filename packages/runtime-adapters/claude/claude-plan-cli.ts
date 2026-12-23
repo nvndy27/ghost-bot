@@ -88,11 +88,12 @@ export function projectFolder(workspace: string | undefined, home: string | null
 /** Saved by Claude Code under this id, so a later turn resumes it and `/compact` has something to compact. */
 export type ClaudeSaved = { id: string; resume: boolean; compact?: boolean }
 
-export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved): string[] {
+export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved, images = false): string[] {
   const tools = permission ? MODES[permission] : undefined
   return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', tools?.tools.join(',') ?? '',
     ...(tools ? ['--permission-mode', tools.mode, '--permission-prompts', tools.ask ? 'host' : 'none'] : []),
-    ...(tools?.ask ? ['--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'] : []),
+    ...(tools?.ask || images ? ['--input-format', 'stream-json'] : []),
+    ...(tools?.ask ? ['--permission-prompt-tool', 'stdio'] : []),
     ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
     '--strict-mcp-config', '--setting-sources', '',
     // Only the compact turn may run a command; typed messages stay plain text.
@@ -206,9 +207,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     let seq = 0
     const emit = (payload: EventPayload): AgentEvent => ({ ...payload, seq: ++seq, timestamp: new Date().toISOString(), runId: request.runId })
     const state = this.sessions.get(request.session.externalId)
-    if (request.session.runtimeId !== this.id || !state || !this.status.ready || !this.command || !this.home ||
-        (request.attachments?.length ?? 0) > 0) {
-      yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_GATED', message: 'Connect Claude Code in Settings → Accounts. Attachments are not supported.' })
+    if (request.session.runtimeId !== this.id || !state || !this.status.ready || !this.command || !this.home) {
+      yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_GATED', message: 'Connect Claude Code in Settings → Accounts.' })
       return
     }
     const history: Turn[] = []
@@ -246,7 +246,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const allowed = permission ? MODES[permission]!.tools : []
     const model = this.status.models.find(({ id }) => id === state.config.modelId)
     const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
-    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }), {
+    const images = request.attachments ?? []
+    const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(image => (
+      { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))] : prompt
+    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, Boolean(images.length)), {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
     stopOnAbort(child, abort.signal)
@@ -260,8 +263,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const exited = new Promise<number | null>(resolve => child.on('close', code => resolve(code)))
     if (asks) {
       send({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } })
-      send({ type: 'user', message: { role: 'user', content: prompt } })
-    } else child.stdin.end(prompt)
+      send({ type: 'user', message: { role: 'user', content } })
+    } else child.stdin.end(images.length ? JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n' : prompt)
     let answer = ''
     let outcome: EventPayload | undefined
     let contextTokens: number | undefined

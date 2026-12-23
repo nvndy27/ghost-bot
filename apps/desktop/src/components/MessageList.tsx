@@ -6,11 +6,15 @@ import type {
   ToolStep,
   WorkspaceBot,
 } from '../types/workspace.ts'
+import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
+
+/** How the app starts the message it sends when a terminal agent finishes. */
+const AUTO_REPORT = 'Automatic message from Ghost Bot: '
 
 function dayLabel(at: string | undefined): string {
   if (!at) return ''
@@ -25,10 +29,13 @@ export function UserMessage({ text, time }: { text: string; time?: string }) {
   if (at < 0) return <div className="gb-user-bubble" title={time}>{text}</div>
   const attached = text.slice(at + TERMINAL_MARK.length)
   const end = attached.indexOf(']\n')
-  return <div className="gb-user-bubble" title={time}>{text.slice(0, at)}
-    <details className="gb-terminal-attached"><summary>Terminal attached: {attached.slice(0, end)}</summary>
-      <pre>{attached.slice(end + 2)}</pre></details>
-  </div>
+  const label = attached.slice(0, end)
+  // A result the app sent back is one line until opened.
+  if (text.startsWith(AUTO_REPORT)) return <details className="gb-terminal-result" title={time}>
+    <summary>Terminal result: {label}</summary><pre>{attached.slice(end + 2)}</pre>
+  </details>
+  // Terminal context the app added to a typed message stays out of the conversation.
+  return <div className="gb-user-bubble" title={[time, `Sent with recent output of ${label}`].filter(Boolean).join(' · ')}>{text.slice(0, at)}</div>
 }
 
 export function StreamingMessage({ text }: { text: string }) {
@@ -62,43 +69,28 @@ function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Pr
   </div>
 }
 
+function ToolRow({ step }: { step: ToolStep }) {
+  return <div className="gb-tool-row">
+    <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
+      {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
+        : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
+          : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
+    </span>
+    <span title={step.label}>{step.label}{step.status === 'failed' && <span className="gb-tool-failed"> · failed</span>}</span>
+  </div>
+}
+
+/** Finished steps fold into one line; what is running or failed stays in sight. */
 export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const running = [...tools].reverse().find(step => step.status !== 'done' && step.status !== 'failed')
-  const failed = tools.filter(step => step.status === 'failed').length
-  const list = (
-      <div className="gb-tool-list">
-        {tools.map((step) => (
-          <div key={step.id} className="gb-tool-row">
-            <span
-              className={
-                step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'
-              }
-              aria-hidden="true"
-              style={{ display: 'inline-flex', alignItems: 'center' }}
-            >
-              {step.status === 'done' ? (
-                <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
-              ) : step.status === 'failed' ? (
-                <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
-              ) : (
-                <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />
-              )}
-            </span>
-            <span>{step.label}</span>
-          </div>
-        ))}
-      </div>
-  )
-  // A long run of calls is one line until opened.
+  const done = tools.filter(step => step.status === 'done')
+  const open = tools.filter(step => step.status !== 'done')
   return (
     <div className="gb-card" role="region" aria-label="Tool activity">
-      {tools.length <= 2 ? list : <details className="gb-tool-fold">
-        <summary>
-          {running ? <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" /> : <Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" />}
-          <span>{running ? `${running.label} · ${tools.length} steps` : `Ran ${tools.length} steps`}{failed ? ` · ${failed} failed` : ''}</span>
-        </summary>
-        {list}
+      {done.length > 0 && <details className="gb-tool-fold">
+        <summary><Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" /><span>Ran {done.length} {done.length === 1 ? 'step' : 'steps'}</span></summary>
+        <div className="gb-tool-list">{done.map(step => <ToolRow key={step.id} step={step} />)}</div>
       </details>}
+      {open.length > 0 && <div className="gb-tool-list">{open.map(step => <ToolRow key={step.id} step={step} />)}</div>}
     </div>
   )
 }
@@ -293,7 +285,7 @@ export function MessageList({
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
-              return <Fragment key={msg.id}>{heading}<UserMessage text={msg.text} time={msg.timestamp} />
+              return <Fragment key={msg.id}>{heading}{msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {onSaveNote && said && <SaveNote text={said} onSave={onSaveNote} />}</Fragment>
             }
             return (

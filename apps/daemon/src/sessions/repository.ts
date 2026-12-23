@@ -391,7 +391,7 @@ export class SessionRepository {
         .get(row.id) as { content_json: string } | undefined
       if (lastMsg) {
         const { text } = parseMessageContent(lastMsg.content_json)
-        session.lastMessagePreview = text.slice(0, 140)
+        session.lastMessagePreview = text.split('\n\n[Ghost Terminal · ')[0]!.replace(/```ghost-prompt[\s\S]*?(```|$)/g, '(terminal prompt)').slice(0, 140)
       }
 
       const activeRun = this.dbHandle.sqlite

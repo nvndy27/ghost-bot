@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import { SquareTerminal } from 'lucide-react'
+import { ChevronRight, SquareTerminal } from 'lucide-react'
 import { agentState, parsePrompt, runPrompt, stopPrompt, takeAuto, watchAgents } from '../workspace/terminalAgent.ts'
 import { findTerminal } from '../workspace/terminalLink.ts'
 
@@ -20,6 +20,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const parsed = parsePrompt(block)
   const [prompt, setPrompt] = useState(parsed.prompt)
   const [editing, setEditing] = useState(false)
+  const [open, setOpen] = useState<boolean | null>(null)
   const key = `${reply.id}:${index}`
   const state = useSyncExternalStore(watchAgents, () => agentState(key))
   const run = () => { if (chat) void runPrompt(key, parsed.to, prompt, chat.projectId, chat.report) }
@@ -38,17 +39,25 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
     question: `${target} is asking you`, done: `${target} finished`, stopped: 'Stopped', error: 'Not sent',
   }[phase]
 
+  // One line by default. It opens by itself while it waits for the person: to confirm the newest one, answer, or read an error.
+  const expanded = open ?? (editing || (phase === 'ready' && reply.latest) || phase === 'password' || phase === 'question' || phase === 'error')
   return <section className="gb-terminal-card" data-phase={phase} aria-label="Terminal prompt">
-    <header><SquareTerminal size={14} aria-hidden="true" /><strong role="status">{title}</strong></header>
-    {editing ? <textarea aria-label="Prompt" value={prompt} rows={4} onChange={event => setPrompt(event.target.value)} />
-      : <p>{prompt}</p>}
-    {state?.detail && <pre>{state.detail}</pre>}
-    {(phase === 'password' || phase === 'question') && <small>Answer in the terminal. Chat continues afterwards.</small>}
-    <footer>
+    <header><button type="button" className="gb-terminal-toggle" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
+      <ChevronRight size={14} aria-hidden="true" /><SquareTerminal size={14} aria-hidden="true" /><strong role="status">{title}</strong>
+      {!expanded && <span>{prompt.split('\n')[0]}</span>}
+    </button></header>
+    {expanded && <>
+      {editing ? <textarea aria-label="Prompt" value={prompt} rows={4} onChange={event => setPrompt(event.target.value)} />
+        : <p>{prompt}</p>}
+      {state?.detail && <pre>{state.detail}</pre>}
+      {(phase === 'password' || phase === 'question') && <small>Answer in the terminal. Chat continues afterwards.</small>}
+    </>}
+    {/* A prompt is never sent from a folded old card: open it first and read it. */}
+    {(expanded || reply.latest || running) && <footer>
       {!running && <button type="button" className="gb-btn gb-btn-primary" onClick={() => { setEditing(false); run() }}>{phase === 'ready' ? 'Send' : 'Send again'}</button>}
-      {!running && <button type="button" className="gb-btn" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit'}</button>}
+      {!running && <button type="button" className="gb-btn" onClick={() => { setEditing(!editing); setOpen(true) }}>{editing ? 'Cancel' : 'Edit'}</button>}
       {running && <button type="button" className="gb-btn" onClick={() => stopPrompt(key)}>Stop</button>}
       {chat.open && <button type="button" className="gb-btn" onClick={chat.open}>Open terminal</button>}
-    </footer>
+    </footer>}
   </section>
 }

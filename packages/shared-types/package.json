@@ -16,6 +16,7 @@
     "./terminal-fixture": "./terminal-fixture.ts",
     "./windows-tools": "./windows-tools.ts",
     "./activity": "./activity.ts",
+    "./attachments": "./attachments.ts",
     "./cli-fixture": "./cli-fixture.ts",
     "./ipc": "./ipc.ts"
   },
