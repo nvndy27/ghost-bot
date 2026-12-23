@@ -125,16 +125,23 @@ const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. 
   'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
   'The app sends it and gives you the result.\n'
 
+/** Keys and passwords that were printed to a terminal stay on this computer. */
+export const maskSecrets = (text: string) => text
+  .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
+  .replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)/g, '[hidden]')
+  .replace(/(Bearer\s+)[\w.~+/=-]{12,}/gi, '$1[hidden]')
+  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|api_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
+
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {
   const project = projectId ?? panes.get(lastUsed)?.projectId
   const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
-    .map(([id, pane]) => ({ label: pane.label, output: readTerminalOutput(id, 60, maxChars).replace(/```/g, "'''") }))
+    .map(([id, pane]) => ({ label: pane.label, output: maskSecrets(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
     .filter(pane => pane.output)
   if (!chosen.length) return ''
   return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' + PROMPT_HELP +
     chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
 }
-export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') !== 'off'
+export const chatSeesTerminal = () => localStorage.getItem('ghost-chat-terminal') === 'on'
 export const setChatSeesTerminal = (on: boolean) => localStorage.setItem('ghost-chat-terminal', on ? 'on' : 'off')

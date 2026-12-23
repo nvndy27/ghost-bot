@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, Loader2, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
@@ -226,12 +227,36 @@ export function MessageList({
   onResolveApproval,
   onUsePrompt,
 }: MessageListProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  // Follows the newest text while the reader is at the bottom; scrolling up stops it.
+  const follow = useRef(true)
+  const [away, setAway] = useState(false)
+  const toEnd = () => {
+    follow.current = true
+    setAway(false)
+    if (box.current) box.current.scrollTop = box.current.scrollHeight
+  }
+  // Opening another conversation, or sending, goes to the end.
+  const first = messages[0]?.id
+  const sent = [...messages].reverse().find(message => message.role === 'user')?.id
+  useLayoutEffect(toEnd, [first, sent])
+  useEffect(() => {
+    if (!inner.current) return
+    const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
+    observer.observe(inner.current)
+    return () => observer.disconnect()
+  }, [messages.length === 0])
   return (
-    <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`}>
+    <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
+      const element = box.current!
+      follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+      setAway(!follow.current)
+    }}>
       {messages.length === 0 ? (
         <EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />
       ) : (
-        <div className="gb-messages-inner">
+        <div className="gb-messages-inner" ref={inner}>
           <div className="gb-timestamp">Today</div>
           {messages.map((msg, index) => {
             if (msg.role === 'user') {
@@ -262,6 +287,7 @@ export function MessageList({
           })}
         </div>
       )}
+      {away && messages.length > 0 && <button type="button" className="gb-jump-latest" onClick={toEnd}>Jump to latest</button>}
     </div>
   )
 }

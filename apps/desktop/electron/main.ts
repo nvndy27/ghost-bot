@@ -2778,6 +2778,14 @@ function createMainWindow(): BrowserWindow {
     event.preventDefault()
     win.webContents.setZoomLevel(computeNextZoomLevel(win.webContents.getZoomLevel(), action))
   })
+  win.webContents.on('will-prevent-unload', event => {
+    const answer = dialog.showMessageBoxSync(win, {
+      type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
+      message: 'Close Ghost Bot?', detail: 'Terminals are still open or files are not saved. Closing stops the terminals and loses the unsaved changes.',
+    })
+    if (answer === 0) event.preventDefault()
+    else quitting = false
+  })
   // No window is ever opened; a clicked web link goes to the in-app Browser.
   win.webContents.setWindowOpenHandler(details => {
     const url = webLink(details.url)
@@ -2842,6 +2850,10 @@ else app.on('second-instance', () => {
 })
 
 app.whenReady().then(async () => {
+  // Electron's default menu closes the window on Ctrl+W and reloads it on Ctrl+R, losing what was typed.
+  if (app.isPackaged) Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []), { role: 'editMenu' },
+  ]))
   if (!ownsDesktopProfile) return
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({

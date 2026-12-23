@@ -5,6 +5,7 @@ import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { keepStreamed } from './state/chatStream.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
@@ -130,6 +131,10 @@ const TERMINAL_RUN_STATUSES = new Set([
   'interrupted',
 ])
 
+const COMPACT_PROMPT = 'Summarize this conversation so it can continue in a new one: the goal, what was decided, ' +
+  'what was done (with file names and commands), and what is still open. At most 500 words, in the language of ' +
+  'this conversation. Do not use tools. Reply with the summary only.'
+
 function formatMessageTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return 'Just now'
@@ -164,7 +169,8 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
           id: pendingApproval.approvalId,
           title: pendingApproval.title,
           description: pendingApproval.command,
-          diffTitle: 'Simulated action preview',
+          diffTitle: pendingApproval.isMock === false ? 'Live action preview' : 'Simulated action preview',
+          isMock: pendingApproval.isMock !== false,
           diffText: pendingApproval.command,
           decision: 'pending',
         }
@@ -227,7 +233,12 @@ export function App({
   const [inspectionBySession, setInspectionBySession] = useState<
     Record<string, SessionInspectionResponse | null>
   >({})
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(localStorage.getItem('ghost-chat-drafts') ?? '{}') as Record<string, string> } catch { return {} }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('ghost-chat-drafts', JSON.stringify(Object.fromEntries(Object.entries(drafts).filter(([, text]) => text)))) } catch { /* storage full: the draft stays in memory */ }
+  }, [drafts])
   const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
   const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
@@ -329,8 +340,9 @@ export function App({
   const providerCatalogRef = useRef<LiveProviderCatalog>(providerCatalog)
   const fastModeByBotRef = useRef<Record<string, boolean>>(fastModeByBot)
   const isMockModeRef = useRef<boolean>(isMockMode)
+  const compactingRef = useRef(false)
   const dispatchBridgePromptRef = useRef<
-    ((botId: string, preferredSessionId: string | null, text: string) => Promise<void>) | null
+    ((botId: string, preferredSessionId: string | null, text: string) => Promise<unknown>) | null
   >(null)
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
@@ -514,7 +526,7 @@ export function App({
     const currentRun = runOverride ?? activeRunBySession[sessionId] ?? null
     setMessagesBySession((prev) => ({
       ...prev,
-      [sessionId]: res.messages.map((m) => persistedToChatMessage(m, currentRun)),
+      [sessionId]: keepStreamed(prev[sessionId], res.messages.map((m) => persistedToChatMessage(m, currentRun))),
     }))
   }
 
@@ -721,6 +733,9 @@ export function App({
         }
       } catch (err) {
         stopPollingRun(run.id)
+        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: { ...run, status: 'failed' } }))
+        setMessagesBySession((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? []).map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m)) }))
+        setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, statusLabel: 'Error', avatarStatus: 'idle' } : b)))
         setBannerError(err instanceof Error ? err.message : 'Failed to poll run events')
       }
     }
@@ -771,7 +786,7 @@ export function App({
           if (cancelled) return
           setMessagesBySession((prev) => ({
             ...prev,
-            [chosenSessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, activeRun)),
+            [chosenSessionId]: keepStreamed(prev[chosenSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
           }))
           setInspectionBySession((prev) => ({ ...prev, [chosenSessionId]: insp }))
 
@@ -1148,7 +1163,7 @@ export function App({
       const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
       setMessagesBySession((prev) => ({
         ...prev,
-        [sessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, null)),
+        [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
       }))
     } catch { /* the bot or conversation was removed: the ordinary chat view stays */ }
   }
@@ -1598,12 +1613,12 @@ export function App({
     if (!activeBot) return
     const msgs = activeMessages
     if (msgs.length === 0) return
-    const summarySnippet = msgs
-      .slice(-6)
-      .map((m) => `${m.role === 'user' ? 'User' : activeBot.name}: ${m.text.slice(0, 140)}`)
-      .join('\n')
     const bridge = window.ghostBot
     if (!bridge) {
+      const summarySnippet = msgs
+        .slice(-6)
+        .map((m) => `${m.role === 'user' ? 'User' : activeBot.name}: ${m.text.slice(0, 140)}`)
+        .join('\n')
       setMessagesByBot((prev) => ({
         ...prev,
         [activeBot.id]: [
@@ -1617,20 +1632,57 @@ export function App({
       }))
       return
     }
+    // The model writes the summary as an ordinary reply here; the old conversation stays if anything fails.
+    const botId = activeBot.id
+    const sessionId = activeSessionId
+    if (!sessionId || activeSessionIsStreaming || compactingRef.current) return
+    compactingRef.current = true
     try {
+      // Claude compacts its own saved session, and the conversation stays where it is.
+      const session = (sessionsByBotRef.current[botId] ?? []).find((s) => s.id === sessionId)
+      if (session?.runtimeId === 'claude-plan' && activeBot.runtimeId === 'claude-plan') {
+        await dispatchBridgePrompt(botId, sessionId, '/compact', false)
+        return
+      }
+      const started = await dispatchBridgePrompt(botId, sessionId, COMPACT_PROMPT, false)
+      if (!started) return
+      if (started.run.sessionId !== sessionId) {
+        setBannerError('This conversation belongs to another provider, so its model cannot summarize it.')
+        return
+      }
+      let run = started.run
+      while (!TERMINAL_RUN_STATUSES.has(run.status)) {
+        await new Promise((done) => window.setTimeout(done, 500))
+        run = await bridge.getRun(run.id)
+      }
+      let summary = ''
+      let afterSeq = 0
+      for (let more = run.status === 'completed'; more;) {
+        const page = await bridge.getRunEvents({ runId: run.id, afterSeq, limit: 200 })
+        for (const event of page.events) {
+          if (event.type === 'message.delta' && typeof event.payload.delta === 'string') summary += event.payload.delta
+        }
+        afterSeq = page.lastSeq
+        more = page.hasMore && page.events.length > 0
+      }
+      if (!summary.trim()) {
+        setBannerError('No summary was written, so the conversation was not compacted.')
+        return
+      }
       const created = await bridge.createSession({
-        agentId: activeBot.id,
+        agentId: botId,
         title: `Compacted · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       })
-      setSessionsByBot((prev) => ({
-        ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? [])],
-      }))
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
+      setSessionsByBot((prev) => ({ ...prev, [botId]: [created, ...(prev[botId] ?? [])] }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
-      setDraft(`Continuing from compacted context (${msgs.length} prior turns):\n${summarySnippet}`)
+      const text = `Summary of the previous conversation:\n${summary.trim()}\n\n`.slice(0, 32_000)
+      setDrafts((previous) => ({ ...previous, [draftKeyFor(botId, created.id)]: text }))
+      // Someone who has since opened another conversation is not pulled away from it.
+      if (activeSessionIdRef.current === sessionId) setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to compact session')
+    } finally {
+      compactingRef.current = false
     }
   }
 
@@ -1655,7 +1707,7 @@ export function App({
       }
       setMessagesBySession((prev) => ({
         ...prev,
-        [sessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, activeRun)),
+        [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
       }))
       if (activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status)) {
         startPollingRun(activeBot.id, sessionId, activeRun)
@@ -1706,7 +1758,7 @@ export function App({
         const msgRes = await bridge.listMessages({ sessionId: nextSessionId, limit: 200 })
         setMessagesBySession((prev) => ({
           ...prev,
-          [nextSessionId]: msgRes.messages.map((m) => persistedToChatMessage(m, null)),
+          [nextSessionId]: keepStreamed(prev[nextSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, null))),
         }))
       }
     } catch (err) {
@@ -1833,6 +1885,8 @@ export function App({
     botId: string,
     preferredSessionId: string | null,
     text: string,
+    /** False for a prompt the person did not type: a failure then puts nothing in the box. */
+    restore = true,
   ) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1923,8 +1977,13 @@ export function App({
       )
       await refreshSessionMessages(targetSessionId, started.run)
       startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
+      return started
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Failed to start run')
+      // Give back what was typed, unless something new is already in the box.
+      const key = draftKeyFor(botId, preferredSessionId)
+      const typed = text.split(TERMINAL_MARK)[0]!
+      if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2040,6 +2099,10 @@ export function App({
     const bridge = window.ghostBot
     const text = (overrideText ?? draft).trim()
     if (!text) return
+    if (bridge && text.length > 32_000) {
+      setBannerError(`The message is too long (${text.length.toLocaleString()} of 32,000 characters). Shorten it or save it as a file in the project.`)
+      return
+    }
 
     if (bridge) {
       if (activeSessionIsStreaming) {
@@ -2284,6 +2347,7 @@ export function App({
                 setBannerError(err instanceof Error ? err.message : 'Failed to duplicate bot'),
               )
             }
+            countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
             onDeleteBot={(botId) =>
               void handleDeleteBot(botId).catch((err) =>
                 setBannerError(err instanceof Error ? err.message : 'Failed to delete bot'),

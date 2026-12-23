@@ -21,7 +21,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { busyTerminals, runInNewTerminal, watchBusy } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, folderName, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectIcon } from './ProjectIcon.tsx'
@@ -80,6 +80,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
   const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set())
+  // Electron turns this into a question in the main process; unsaved files and running terminals die with the window.
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => { if (drafts.size > 0 || listTerminals().length > 0) event.preventDefault() }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [drafts])
   const [terminalPreviewAvailable, setTerminalPreviewAvailable] = useState(false)
   const [agentClis, setAgentClis] = useState<AgentCli[]>([])
   useEffect(() => {

@@ -142,7 +142,8 @@ function parseRunError(raw: string | null): RunErrorRecord | null {
       if (typeof obj.code === 'string' && typeof obj.message === 'string') {
         return {
           code: obj.code,
-          message: obj.message,
+          // Runs saved with an empty message must still load.
+          message: obj.message.trim() || 'The run failed without a message.',
           retryable: Boolean(obj.retryable),
         }
       }
@@ -3465,7 +3466,13 @@ export class RunOrchestrator {
       const sameOwnerRuntime = dispatchSession.runtime_id === runtimeId
 
       let providerSession: Session
-      if (preflight.externalSessionId && sameOwnerRuntime) {
+      // Claude keeps its own copy of the chat. Turns answered by another provider are not in it.
+      const previous = this.dbHandle.sqlite
+        .prepare(`SELECT runtime_id FROM runs WHERE session_id = ? AND id != ? AND status = 'completed' ORDER BY created_at DESC LIMIT 1`)
+        .get(sessionId, runId) as { runtime_id: string } | undefined
+      const claudeBehind = runtimeId === 'claude-plan' && Boolean(previous && previous.runtime_id !== 'claude-plan')
+
+      if (preflight.externalSessionId && sameOwnerRuntime && !claudeBehind) {
         if (this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
           if (typeof maybeResumable.resumeSession === 'function') {
             providerSession = await maybeResumable.resumeSession(
@@ -3491,7 +3498,7 @@ export class RunOrchestrator {
                   history: reconstructedHistory,
                 }
               : sessionConfig
-          if (typeof maybeResumable.resumeSession === 'function' && (!isCrossProviderSession || prevConfigMatch)) {
+          if (typeof maybeResumable.resumeSession === 'function' && (!isCrossProviderSession || prevConfigMatch || runtimeId === 'claude-plan')) {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,
               seededConfig,

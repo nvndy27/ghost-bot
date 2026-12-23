@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
@@ -85,13 +85,19 @@ export function projectFolder(workspace: string | undefined, home: string | null
   return toHome.startsWith('..') || isAbsolute(toHome) ? workspace : null
 }
 
-export function claudePrintArgs(model: string, effort: string, permission?: string): string[] {
+/** Saved by Claude Code under this id, so a later turn resumes it and `/compact` has something to compact. */
+export type ClaudeSaved = { id: string; resume: boolean; compact?: boolean }
+
+export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved): string[] {
   const tools = permission ? MODES[permission] : undefined
   return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', tools?.tools.join(',') ?? '',
     ...(tools ? ['--permission-mode', tools.mode, '--permission-prompts', tools.ask ? 'host' : 'none'] : []),
     ...(tools?.ask ? ['--input-format', 'stream-json', '--permission-prompt-tool', 'stdio'] : []),
     ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
-    '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
+    '--strict-mcp-config', '--setting-sources', '',
+    // Only the compact turn may run a command; typed messages stay plain text.
+    ...(saved?.compact ? [] : ['--disable-slash-commands']),
+    ...(saved ? [saved.resume ? '--resume' : '--session-id', saved.id] : ['--no-session-persistence']),
     '--model', EXACT[model] ?? model, ...(effort ? ['--effort', effort] : [])]
 }
 
@@ -103,7 +109,7 @@ type Turn = { role: 'user' | 'assistant'; content: string }
 export class ClaudePlanCliAdapter implements AgentRuntime {
   readonly id = 'claude-plan'
   private status = signedOut()
-  private readonly sessions = new Map<string, { config: SessionConfig; history: Turn[] }>()
+  private readonly sessions = new Map<string, { config: SessionConfig; history: Turn[]; saved: boolean }>()
   private readonly active = new Map<string, AbortController>()
   private readonly approvals = new Map<string, { argsHash: string; answer: (allow: boolean) => void }>()
   private probe?: Promise<ClaudePlanStatus>
@@ -180,8 +186,19 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     if (!model) throw new Error('Select a model your Claude plan offers.')
     if (config.effort && model.efforts.length && !model.efforts.includes(config.effort)) throw new Error('Select a supported effort level.')
     if (this.sessions.size >= 64) this.sessions.delete(this.sessions.keys().next().value!)
-    const id = randomUUID()
-    this.sessions.set(id, { config, history: (config.history ?? []).slice(-12) })
+    return this.open(randomUUID(), config, false)
+  }
+
+  /** Claude Code holds the conversation itself; after a restart only its id is needed. */
+  async resumeSession(externalId: string, config: SessionConfig): Promise<Session> {
+    const known = this.sessions.get(externalId)
+    if (!known) return this.open(externalId, config, true)
+    known.config = config
+    return { id: externalId, externalId, runtimeId: this.id }
+  }
+
+  private open(id: string, config: SessionConfig, saved: boolean): Session {
+    this.sessions.set(id, { config, history: (config.history ?? []).slice(-12), saved })
     return { id, externalId: id, runtimeId: this.id }
   }
 
@@ -201,22 +218,33 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       if (bytes > MAX_CONTEXT) break
       history.unshift(turn)
     }
-    const prompt = history.length
-      ? JSON.stringify({ conversationHistory: history, latestUserMessage: request.text })
-      : request.text
+    const id = request.session.externalId
+    const compact = request.text === '/compact'
+    if (compact && !state.saved) {
+      yield emit({ type: 'run.failed', code: 'CLAUDE_PLAN_NOTHING_TO_COMPACT', message: 'There is nothing to compact yet. Send a message first.' })
+      return
+    }
+    // A resumed session already holds the history. A leading slash is wrapped so it is not read as a command.
+    const prompt = compact || (state.saved && !request.text.startsWith('/')) || (!state.saved && !history.length && !request.text.startsWith('/'))
+      ? request.text
+      : JSON.stringify({ ...(state.saved ? {} : { conversationHistory: history }), latestUserMessage: request.text })
+    let missing = false
+    let compacted = ''
     const abort = new AbortController()
     this.active.set(request.runId, abort)
     // The person chose a mode with tools, so it also works in the bot's folder outside a project, even the home folder.
     // Reading alone is the default mode: there it still takes a project before anything on this computer is readable.
     const project = state.config.permission === 'read-only' ? projectFolder(state.config.workspace, this.home) : state.config.workspace || this.home
     // Only this throwaway folder is ever removed; a project folder is never touched.
-    const scratch = project ? null : await mkdtemp(join(tmpdir(), 'ghost-claude-chat-'))
+    // It has the same path every turn: Claude Code finds a saved session by its folder.
+    const scratch = project ? null : join(tmpdir(), `ghost-claude-chat-${id}`)
+    if (scratch) await mkdir(scratch, { recursive: true, mode: 0o700 })
     const cwd = project ?? scratch!
     const permission = project ? state.config.permission : undefined
     const allowed = permission ? MODES[permission]!.tools : []
     const model = this.status.models.find(({ id }) => id === state.config.modelId)
     const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
-    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission), {
+    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }), {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     })
     stopOnAbort(child, abort.signal)
@@ -243,6 +271,11 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
         if (msg.type === 'system' && msg.subtype === 'init' && msg.apiKeySource !== 'none') {
           outcome = { type: 'run.failed', code: 'CLAUDE_PLAN_NOT_PLAN', message: 'Claude Code is using an API key, not your Claude plan. No reply was used.' }
           abort.abort(); break
+        }
+        if (msg.type === 'system' && msg.subtype === 'init') state.saved = true
+        if (msg.type === 'system' && msg.subtype === 'compact_boundary') {
+          const size = object(msg.compact_metadata)
+          compacted = `Context compacted (${Number(size.pre_tokens)} → ${Number(size.post_tokens)} tokens).`
         }
         if (msg.type === 'control_request') {
           const ask = object(msg.request)
@@ -316,12 +349,17 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           if (contextTokens) yield emit({ type: 'usage.updated', usage: { source: 'provider', observedAt: new Date().toISOString(),
             windows: [], contextTokens, ...(windows.length ? { contextWindow: Math.max(...windows) } : {}) } })
           if (asks) child.stdin.end()
+          if (compacted) {
+            answer = compacted
+            yield emit({ type: 'message.delta', text: compacted })
+          }
           outcome = msg.subtype === 'success' && msg.is_error !== true && answer.trim()
             ? { type: 'run.completed' }
-            : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: String(msg.result ?? 'Claude did not finish a reply.').slice(0, 300) }
+            : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: (String(msg.result ?? '').trim() || 'Claude did not finish a reply.').slice(0, 300) }
         }
       }
       const code = await exited
+      missing = state.saved && !answer && stderr.includes('No conversation found')
       if (!outcome) {
         outcome = abort.signal.aborted ? { type: 'run.cancelled' }
           : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: `Claude Code stopped (${code ?? 'signal'}). ${stderr.trim().slice(0, 200)}`.trim() }
@@ -332,7 +370,13 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       this.active.delete(request.runId)
       if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {})
     }
-    if (outcome.type === 'run.completed') {
+    if (missing) {
+      // The saved session is gone: start it again from the history Ghost Bot keeps.
+      state.saved = false
+      yield* this.run(request)
+      return
+    }
+    if (outcome.type === 'run.completed' && !compact) {
       state.history = [...history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)
     }
     yield emit(outcome)

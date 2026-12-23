@@ -48,6 +48,7 @@ type RowMenuState =
   | null
 
 export interface LeftSidebarProps {
+  countConversations?: (botId: string) => Promise<number>
   width: number
   bots: WorkspaceBot[]
   activeBotId: string | null
@@ -88,6 +89,7 @@ export interface LeftSidebarProps {
 }
 
 export function LeftSidebar({
+  countConversations,
   width,
   bots,
   activeBotId,
@@ -126,6 +128,7 @@ export function LeftSidebar({
 }: LeftSidebarProps) {
   const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
   const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
+  const [lost, setLost] = useState<{ botId: string; count: number } | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
   const [collapsedProjects, setCollapsedProjects] = useState<Record<string, boolean>>({})
   const [collapsedSections, setCollapsedSections] = useState<{
@@ -383,12 +386,19 @@ export function LeftSidebar({
             {onDeleteBot && (
               <>
                 <div className="gb-popover-sep" role="separator" />
+                {confirmDelete && (
+                  <p className="gb-muted gb-delete-warning">
+                    Deletes {bot.name} and {lost?.botId !== bot.id ? 'its conversations' : `${lost.count} conversation${lost.count === 1 ? '' : 's'}`}. This cannot be undone.
+                  </p>
+                )}
                 {confirmDelete ? (
                   <button
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => {
+                    onClick={event => {
+                      // It replaces "Delete bot" under the pointer, so a double-click would confirm by itself.
+                      if (event.detail > 1) return
                       closeRowMenu()
                       void onDeleteBot(bot.id)
                     }}
@@ -401,7 +411,10 @@ export function LeftSidebar({
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => setConfirmDangerKey(dangerKey)}
+                    onClick={() => {
+                      setConfirmDangerKey(dangerKey)
+                      void countConversations?.(bot.id).then((count) => setLost({ botId: bot.id, count })).catch(() => {})
+                    }}
                   >
                     <Trash2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <span>Delete bot</span>
