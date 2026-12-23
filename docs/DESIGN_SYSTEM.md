@@ -4,7 +4,7 @@ This file and the code on the latest `main` describe the interface as it is now.
 
 ## How to change the interface
 
-1. Run `git fetch` and start from the latest `origin/main`. Do not copy interface code from an older branch or worktree.
+1. Start from local `main`, which is the installed app (see `AGENTS.md`). Do not copy interface code from an older branch, worktree or backup.
 2. Read the section for the screen here, look at its picture in `design/current/`, then read the component and its CSS as they are now.
 3. Change only what was asked. Keep everything else on the screen as it is.
 4. In the same commit, **replace** the text here that is no longer true. Do not add a second version, a date or "previously". Something removed on purpose goes in [Do not bring back](#do-not-bring-back). Replace the picture too if the screen looks different.

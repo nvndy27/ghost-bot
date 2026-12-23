@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-24: one baseline — `main` is the installed app
+
+- Local `main` was 0.2.48 while the installed app was 0.2.49 test-2 (`fc858e1`, branch `try/0.2.49-test`). Agents started from `main` and from old worktrees, so they kept undoing newer work, such as putting the Terminal view's terminals back in a vertical list. `fc858e1` was merged into `main`; `git diff fc858e1 main` is empty.
+- All 28 extra worktrees and the old local branches were removed. Only `main` and `fix/claude-task-notice` (not merged yet) are left. Every branch was saved first in a Git bundle and each worktree's unsaved changes in a patch, outside the repository. Remote branches on GitHub were left as they are; they are history, not a base.
+- `AGENTS.md` now says the baseline is local `main`, and `NEXT_STEPS.md` was rewritten against it.
+
 ## 2026-12-23: archived chats and deleting for good (branch ui/chat-panel-fold)
 
 - `deleteSession` and `deleteArchivedSessions` in `sessions/repository.ts` delete in one transaction, children first, with foreign keys on: run_events, terminal_commands, cu_sessions (its approvals and ledger follow), approvals (mcp_approval_bindings follow), runs, then the session with its messages. The id also leaves `ui.activeSessionByBot.v1`, `ui.sessionReadAt.v1` and the list of runs that did not stop.
