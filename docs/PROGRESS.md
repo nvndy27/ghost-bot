@@ -94,6 +94,8 @@ Statements above that live Teams stay gated are superseded.
 
 Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main`), attachment rule tests, and in an isolated packaged app: folding, hidden terminal context, keyboard toggles, button/drop/paste attach, thumbnail, daemon rejection. Not checked: a real file reaching Codex, Claude or Antigravity, and a live streaming reply.
 
+Branch `fix/images-every-provider`: Codex, Claude and Antigravity accept images in every permission mode. In Auto and Skip permissions, `agy` takes text only, so images are saved to a temporary folder it may read and removed after the reply. Checked with a real image: Antigravity (Gemini Neon) in Auto, Skip permissions and Read only. Not checked: Accept edits, Codex and Claude with a real image, and the app window. The docs now say only these three providers are in scope.
+
 ## 0.2.47: references for Claude and Antigravity, short titles (2026-12-23)
 
 Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main` on Windows), title and repository tests. Not checked: a live Claude or Antigravity reply that uses a note, and the new UI in a running app.

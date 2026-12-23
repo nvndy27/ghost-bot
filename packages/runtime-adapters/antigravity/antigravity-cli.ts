@@ -1,14 +1,26 @@
 import { spawn } from 'node:child_process'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
-export function antigravityCliArgs(permission: 'auto' | 'full-access', modelId: string, effort: string): string[] {
+export function antigravityCliArgs(permission: 'auto' | 'full-access', modelId: string, effort: string, imageDir?: string): string[] {
   const model = modelId.replace(/-(none|low|medium|high|xhigh|max)$/, '') + (effort && '-' + effort)
   return ['--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model,
+    ...(imageDir ? ['--add-dir', imageDir] : []),
     ...(permission === 'auto' ? ['--mode', 'auto'] : ['--dangerously-skip-permissions']), '-p=']
+}
+
+/** `agy -p` takes text only, so images are saved to a private folder for its file reader. The caller removes the folder. */
+export async function saveImages(images: { mime: string; data: string }[]): Promise<{ dir: string; note: string }> {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-bot-images-'))
+  const paths = images.map((image, i) => join(dir, `image-${i + 1}.${image.mime.split('/')[1]}`))
+  await Promise.all(paths.map((path, i) => writeFile(path, images[i]!.data, { encoding: 'base64', mode: 0o600 })))
+  return { dir, note: `\n\n[Attached images. Open each one with your file reading tool before answering.]\n${paths.join('\n')}` }
 }
 
 export async function* runAntigravityCli(input: {

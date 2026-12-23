@@ -117,6 +117,7 @@ const bridge: GhostBotBridge = {
   startRun: (input) => ipcRenderer.invoke('ghost:runs:start', input),
   getRun: (runId) => ipcRenderer.invoke('ghost:runs:get', { runId }),
   cancelRun: (runId) => ipcRenderer.invoke('ghost:runs:cancel', { runId }),
+  steerRun: (runId, text) => ipcRenderer.invoke('ghost:runs:steer', { runId, text }),
   getRunEvents: (params) => ipcRenderer.invoke('ghost:runs:events', params),
   resolveApproval: (input) => ipcRenderer.invoke('ghost:runs:resolve-approval', input),
   reconnectRuntime: () => ipcRenderer.invoke('ghost:runtime:reconnect', {}),

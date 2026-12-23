@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import { formatProviderLabel, type PermissionMode } from '@ghost-bot/shared-types/runtime'
+import { ChevronRight } from 'lucide-react'
+import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
+import type { LiveProviderCatalog } from '../state/providerCatalog.ts'
+import { resolveProviderEntry } from '../state/providerCatalog.ts'
+import { friendlyError } from '../state/userText.ts'
+import type { WorkspaceBot } from '../types/workspace.ts'
+import { BotAvatar } from './BotAvatar.tsx'
+import { permissionName } from './ChatComposer.tsx'
+import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { TeamMemberRouting } from './TeamMemberRouting.tsx'
+
+export interface MemberProviders {
+  isMockMode: boolean
+  runtimeSnapshot: RuntimeSnapshot | null
+  providerCatalog: LiveProviderCatalog
+  onPermissionChange: (botId: string, permission: PermissionMode) => Promise<void>
+}
+
+/** One member; pressing it opens what can be changed for them. */
+export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers }: {
+  team: TeamRecordDto
+  memberId: string
+  bot: WorkspaceBot | undefined
+  open: boolean
+  onToggle: () => void
+  providers: MemberProviders
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const name = bot?.name ?? memberId
+  const model = bot && (bot.modelId && bot.modelId !== 'none' ? bot.modelId : 'no model chosen')
+  const metadata = bot ? `${formatProviderLabel(bot.runtimeId)} · ${model}` : 'Unavailable'
+  const entry = bot && resolveProviderEntry(bot.runtimeId, providers.isMockMode, providers.runtimeSnapshot, providers.providerCatalog)
+  // A provider that is not ready lists no real modes: the bot's own stays shown.
+  const modes = bot && entry ? [...new Set([...entry.allowedPermissions, bot.permission])] : []
+  const risky = bot?.permission === 'auto' || bot?.permission === 'full-access'
+
+  async function change(permission: PermissionMode) {
+    setSaving(true)
+    setError(null)
+    try {
+      await providers.onPermissionChange(memberId, permission)
+    } catch (err) {
+      setError(err instanceof Error ? friendlyError(err.message) : 'Permission could not be saved')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="gb-team-member" data-open={open || undefined}>
+      <button type="button" className="gb-overview-member gb-team-member-row" aria-expanded={open} disabled={!bot} onClick={onToggle}>
+        {bot && <BotAvatar config={bot.avatar} status="idle" size={26} />}
+        <span className="gb-overview-member-label">
+          <span title={name}>{name}{memberId === team.leadBotId && <small className="gb-muted"> · Lead</small>}</span>
+          <small className="gb-muted" title={metadata}>{metadata}</small>
+        </span>
+        {bot && <span className="gb-badge" data-risky={risky || undefined} title="What this bot may do">{permissionName(bot.permission, bot.runtimeId)[0]}</span>}
+        {bot && <ChevronRight className="gb-team-member-chevron" size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+      </button>
+      {open && bot && (
+        <div className="gb-team-member-settings">
+          <label>
+            Permission
+            <select aria-label={`Permission for ${name}`} value={bot.permission} disabled={saving || !entry?.ready}
+              onChange={(event) => void change(event.target.value as PermissionMode)}>
+              {modes.map((mode) => <option key={mode} value={mode}>{permissionName(mode, bot.runtimeId)[0]}</option>)}
+            </select>
+            <small className="gb-muted">{permissionName(bot.permission, bot.runtimeId)[1]}. Applies to this bot everywhere.</small>
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <TeamMemberRouting team={team} botId={memberId} />
+        </div>
+      )}
+    </div>
+  )
+}

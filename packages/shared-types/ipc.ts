@@ -72,6 +72,7 @@ export const IPC_CHANNELS = {
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
   RUNS_CANCEL: 'ghost:runs:cancel',
+  RUNS_STEER: 'ghost:runs:steer',
   RUNS_EVENTS: 'ghost:runs:events',
   RUNS_RESOLVE_APPROVAL: 'ghost:runs:resolve-approval',
   RUNTIME_RECONNECT: 'ghost:runtime:reconnect',
@@ -790,6 +791,9 @@ export const StartRunResponseSchema = z.object({
 export type StartRunResponse = z.infer<typeof StartRunResponseSchema>
 
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
+
+export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
+export const SteerRunResponseSchema = z.object({ accepted: z.boolean() })
 
 export const CancelRunResponseSchema = z.object({
   run: RunRecordSchema,
@@ -2701,6 +2705,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
   cancelRun(runId: string): Promise<CancelRunResponse>
+  /** Adds a message to a reply that is being written. */
+  steerRun(runId: string, text: string): Promise<{ accepted: boolean }>
   getRunEvents(params: { runId: string; afterSeq?: number; limit?: number }): Promise<RunEventsResponse>
   resolveApproval(input: ResolveApprovalInput): Promise<ResolveApprovalResponse>
   reconnectRuntime(): Promise<RuntimeSnapshot>

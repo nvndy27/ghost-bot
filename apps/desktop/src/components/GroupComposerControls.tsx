@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { AtSign, ListTodo, Repeat2 } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { matchMembers } from '../state/mentions.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export function GroupComposerControls({ memberIds, bots, rounds, disabled, delegationOpen, onMention, onRounds, onDelegate }: {
@@ -28,8 +29,9 @@ export function GroupComposerControls({ memberIds, bots, rounds, disabled, deleg
     const bot = bots.find((entry) => entry.id === memberId)
     return { id: memberId, name: bot?.name ?? memberId, bot }
   })
-  const choices = [{ id: 'all', name: 'Everyone', bot: undefined }, ...members]
-    .filter((member) => member.id.toLowerCase().includes(filter) || member.name.toLowerCase().includes(filter))
+  // The same order and matching as typing "@" in the box; Everyone stays on top.
+  const everyone = { id: 'all', name: 'Everyone', bot: undefined }
+  const choices = [...matchMembers([everyone], filter), ...matchMembers(members, filter)]
 
   useEffect(() => {
     if (!panel || disabled) return

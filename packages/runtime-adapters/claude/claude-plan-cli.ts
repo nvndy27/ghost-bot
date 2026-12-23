@@ -190,6 +190,18 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   }
   async cancel(id: string): Promise<void> { this.active.get(id)?.abort() }
 
+  /** Messages added to running turns that Claude Code has not read yet. */
+  private steers = new Map<string, { pending: string[]; send: (text: string) => void }>()
+
+  /** Claude Code reads it after the command it is running, within the same turn. */
+  async steer(runId: string, text: string): Promise<boolean> {
+    const open = this.steers.get(runId)
+    if (!open || this.active.get(runId)?.signal.aborted !== false) return false
+    open.pending.push(text)
+    open.send(text)
+    return true
+  }
+
   async createSession(config: SessionConfig): Promise<Session> {
     if (!this.status.ready || !MODES[config.permission]) throw new Error('Claude plan chat does not support this permission mode.')
     const model = this.status.models.find(({ id }) => id === config.modelId)
@@ -258,7 +270,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const images = request.attachments ?? []
     const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(image => (
       { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))] : prompt
-    const child = spawn(this.command, claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, Boolean(images.length)), {
+    const live = Boolean(request.steerable) && !compact
+    const args = claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, live || Boolean(images.length))
+    // Each message is echoed when Claude Code takes it, which says whether an added one was read.
+    const child = spawn(this.command, live ? [...args, '--replay-user-messages'] : args, {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
     })
     stopOnAbort(child, abort.signal)
@@ -273,7 +288,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     if (asks) {
       send({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } })
       send({ type: 'user', message: { role: 'user', content } })
-    } else child.stdin.end(images.length ? JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n' : prompt)
+    } else if (live) send({ type: 'user', message: { role: 'user', content } })
+    else child.stdin.end(images.length ? JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n' : prompt)
+    const added = { pending: [] as string[], send: (text: string) => { send({ type: 'user', message: { role: 'user', content: text } }) } }
+    if (live) this.steers.set(request.runId, added)
     let answer = ''
     let outcome: EventPayload | undefined
     let contextTokens: number | undefined
@@ -322,6 +340,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
         // Whole messages carry what the panel shows: the tools Claude ran and how full its context is.
         if (msg.type === 'assistant' || msg.type === 'user') {
           const message = object(msg.message)
+          if (msg.isReplay === true) {
+            const said = typeof message.content === 'string' ? message.content
+              : String(object(Array.isArray(message.content) ? message.content[0] : null).text ?? '')
+            const read = added.pending.indexOf(said)
+            if (read >= 0) added.pending.splice(read, 1)
+          }
           const usage = object(message.usage)
           const used = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens']
             .reduce((sum, key) => sum + (typeof usage[key] === 'number' ? usage[key] as number : 0), 0)
@@ -362,7 +386,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
             .filter((value): value is number => typeof value === 'number')
           if (contextTokens) yield emit({ type: 'usage.updated', usage: { source: 'provider', observedAt: new Date().toISOString(),
             windows: [], contextTokens, ...(windows.length ? { contextWindow: Math.max(...windows) } : {}) } })
-          if (asks) child.stdin.end()
+          // One added too late for this turn gets its own, which ends with another result.
+          if (added.pending.length && msg.subtype === 'success' && msg.is_error !== true) continue
+          this.steers.delete(request.runId)
+          if (asks || live) child.stdin.end()
           if (compacted) {
             answer = compacted
             yield emit({ type: 'message.delta', text: compacted })
@@ -385,6 +412,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       clearTimeout(timer)
       stopCli(child)
       this.active.delete(request.runId)
+      this.steers.delete(request.runId)
       if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {})
     }
     if (missing) {

@@ -65,6 +65,7 @@ export interface CodexExecutionClient extends CodexMetadataClient {
   readThread?(threadId: string): Promise<{ accessible: boolean; reason?: string }>
   run(request: AgentRequest): AsyncIterable<AgentEvent>
   cancel(runId: string): Promise<void>
+  steer?(runId: string, text: string): Promise<boolean>
 }
 
 export interface RuntimeRegistryOptions {

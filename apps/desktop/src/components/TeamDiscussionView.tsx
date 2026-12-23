@@ -7,7 +7,7 @@ import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, friendlyError } from '../state/userText.ts'
 import { followsEnd } from '../state/followEnd.ts'
-import { mentionIds, mentionNames } from '../state/mentions.ts'
+import { matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
 import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
@@ -35,6 +35,11 @@ export function TeamDiscussionView({
   const [draft, setDraft] = useState('')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
+  const [caret, setCaret] = useState(0)
+  const [highlight, setHighlight] = useState(0)
+  const [focused, setFocused] = useState(false)
+  /** Where the "@" closed with Escape sits, so its list stays closed. */
+  const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
@@ -170,6 +175,30 @@ export function TeamDiscussionView({
   useEffect(() => { if (follow.current) toEnd() }, [lastTurnId, error])
 
   const unheard = pending?.botIds.filter((id) => !writing.some((entry) => entry.botId === id && entry.text)) ?? []
+
+  const typing = busy || !available || !focused ? null : mentionQuery(draft, caret)
+  const suggestions = typing && typing.start !== dismissed
+    ? matchMembers(team.memberBotIds.map((id) => {
+        const bot = bots.find((entry) => entry.id === id)
+        return { id, name: bot?.name ?? id, bot }
+      }), typing.query)
+    : []
+  const active = Math.min(highlight, suggestions.length - 1)
+
+  /** Puts "@Name " over what was typed from `start` to the caret. */
+  function insertMention(memberId: string, start: number, end: number) {
+    const tail = draft.slice(end)
+    const head = `${draft.slice(0, start)}${mentionNames(`@${memberId}`, bots)} `
+    const next = head + tail.replace(/^ /, '')
+    if (next.length > 4000) return
+    setDraft(next)
+    setCaret(head.length)
+    setDismissed(start)
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+      textareaRef.current?.setSelectionRange(head.length, head.length)
+    })
+  }
 
   async function send() {
     const text = mentionIds(draft.trim(), team.memberBotIds, bots)
@@ -441,10 +470,56 @@ export function TeamDiscussionView({
       )}
       <div className="gb-composer-wrap">
         <form className="gb-composer gb-composer--floating gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
+          {typing && suggestions.length > 0 && (
+            <div id="gb-mention-list" className="gb-mention-list" role="listbox" aria-label="Members to mention">
+              {suggestions.map((member, index) => (
+                <button type="button" role="option" key={member.id} id={`gb-mention-${member.id}`} tabIndex={-1}
+                  aria-selected={index === active} title={member.name}
+                  ref={index === active ? (node) => node?.scrollIntoView({ block: 'nearest' }) : undefined}
+                  // The box keeps the focus and the caret.
+                  onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setHighlight(index)}
+                  onClick={() => insertMention(member.id, typing.start, caret)}>
+                  {member.bot && <BotAvatar config={member.bot.avatar} status="idle" size={24} />}
+                  <span>{member.name}</span>
+                  {index === active && <kbd>Tab</kbd>}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea ref={textareaRef} rows={1} aria-label="Group discussion message" placeholder="Message the group"
-            maxLength={4000} disabled={!available || busy} value={draft} onChange={(event) => setDraft(event.target.value)}
+            maxLength={4000} disabled={!available || busy} value={draft}
+            aria-controls={suggestions.length ? 'gb-mention-list' : undefined}
+            aria-activedescendant={suggestions.length ? `gb-mention-${suggestions[active].id}` : undefined}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setCaret(event.target.selectionStart)
+              setHighlight(0)
+              setDismissed(null)
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (typing && suggestions.length > 0) {
+                const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+                if (step) {
+                  event.preventDefault()
+                  setHighlight((active + step + suggestions.length) % suggestions.length)
+                  return
+                }
+                if ((event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey) {
+                  event.preventDefault()
+                  insertMention(suggestions[active].id, typing.start, caret)
+                  return
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setDismissed(typing.start)
+                  return
+                }
+              }
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault()
                 void send()

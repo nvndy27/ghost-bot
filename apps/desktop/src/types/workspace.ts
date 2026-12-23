@@ -55,6 +55,8 @@ export type ChatMessage =
   | {
       id: string
       role: 'user'
+      /** Added while the reply before it was being written. */
+      steered?: boolean
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string

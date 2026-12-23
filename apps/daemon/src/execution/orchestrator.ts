@@ -110,6 +110,7 @@ interface ActiveRunControl {
     resolve: (decision: 'approved' | 'denied' | 'cancelled') => void
   } | null
   liveCancel?: (runId: string) => Promise<void>
+  liveSteer?: (runId: string, text: string) => Promise<boolean>
   liveResolveApproval?: (decision: {
     approvalId: string
     runId: string
@@ -724,7 +725,7 @@ export class RunOrchestrator {
     }
 
     // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
-    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, preBot.permission_mode, input.attachments) : undefined
+    const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, input.attachments) : undefined
     const providerText = trimmedText + (files?.text ?? '')
     const images = files?.images.length ? files.images : undefined
 
@@ -1052,7 +1053,7 @@ export class RunOrchestrator {
         }
 
         const userMsg = this.dbHandle.sqlite
-          .prepare(`SELECT id, content_json FROM messages WHERE run_id = ? AND role = 'user' LIMIT 1`)
+          .prepare(`SELECT id, content_json FROM messages WHERE run_id = ? AND role = 'user' ORDER BY seq_order LIMIT 1`)
           .get(existingRun.id) as { id: string; content_json: string } | undefined
         if (userMsg) {
           let existingText = ''
@@ -1307,6 +1308,8 @@ export class RunOrchestrator {
       if (!txResult.isMock && codexPreflight) {
         const preflight = codexPreflight
         control.liveCancel = (rId) => preflight.adapter.cancel(rId)
+        const steer = preflight.adapter.steer?.bind(preflight.adapter)
+        if (steer) control.liveSteer = steer
         control.donePromise = this.executeCodexRun({
           runId: txResult.run.id,
           sessionId: input.sessionId,
@@ -1327,6 +1330,8 @@ export class RunOrchestrator {
       } else if (!txResult.isMock && unifiedPreflight) {
         const preflight = unifiedPreflight
         control.liveCancel = (rId) => preflight.adapter.cancel(rId)
+        const steer = preflight.adapter.steer?.bind(preflight.adapter)
+        if (steer) control.liveSteer = steer
         control.donePromise = this.executeUnifiedProviderRun({
           runId: txResult.run.id,
           sessionId: input.sessionId,
@@ -1567,7 +1572,7 @@ export class RunOrchestrator {
     }
 
     const userMsg = this.dbHandle.sqlite
-      .prepare(`SELECT content_json FROM messages WHERE run_id = ? AND role = 'user' LIMIT 1`)
+      .prepare(`SELECT content_json FROM messages WHERE run_id = ? AND role = 'user' ORDER BY seq_order LIMIT 1`)
       .get(orig.id) as { content_json: string } | undefined
 
     let promptText = ''
@@ -1590,6 +1595,26 @@ export class RunOrchestrator {
       idempotencyKey: input.idempotencyKey,
       text: promptText,
     })
+  }
+
+  /** Adds the person's message to a running reply. Not accepted means the caller still has to send it. */
+  async steerRun(runId: string, text: string): Promise<{ accepted: boolean }> {
+    const control = this.activeControls.get(runId)
+    const run = this.dbHandle.sqlite.prepare('SELECT session_id, status FROM runs WHERE id = ?').get(runId) as
+      { session_id: string; status: string } | undefined
+    if (!run || !control?.liveSteer || control.abortController.signal.aborted ||
+      (run.status !== 'running' && run.status !== 'awaiting_approval')) return { accepted: false }
+    if (!(await control.liveSteer(runId, text))) return { accepted: false }
+    const now = new Date().toISOString()
+    this.dbHandle.transaction(() => {
+      this.dbHandle.sqlite
+        .prepare(
+          `INSERT INTO messages (id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id)
+           SELECT ?, ?, 'user', ?, COALESCE(MAX(seq_order), 0) + 1, 'complete', ?, ?, ? FROM messages WHERE session_id = ?`,
+        )
+        .run(`msg_${randomUUID()}`, run.session_id, serializeMessageContent(text, { steered: true }), now, now, runId, run.session_id)
+    })
+    return { accepted: true }
   }
 
   cancelRun(runId: string): { run: RunRecord; alreadyTerminal: boolean } {
@@ -2984,6 +3009,7 @@ export class RunOrchestrator {
       })
 
       for await (const ev of adapter.run({
+          steerable: true,
         runId,
         session: providerSession,
         text: effectivePrompt,
@@ -3659,6 +3685,7 @@ export class RunOrchestrator {
 
       const consumeAdapterStream = async (activeSession: Session) => {
         for await (const ev of adapter.run({
+          steerable: true,
           runId,
           session: activeSession,
           text: prompt,

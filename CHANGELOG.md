@@ -10,6 +10,9 @@
 - Terminal, left panel: terminals are one row of counts by agent and shell, split by running, needs you and done, instead of a line each. Press a number to go through its terminals.
 - Terminal: one place to start a terminal, the title bar, also while a file is open. The second button in the left panel is gone.
 - New opens the bot's empty chat if it has one, instead of adding another.
+- Claude and Codex chats: a message sent while the bot works now joins that reply instead of waiting for it to end.
+- Group chat: typing `@` lists members by the start of their name; arrows move, Tab or Enter picks.
+- Group panel: press a member to change their permission, and their model and effort in that group.
 - When Claude Code in a terminal asks something, the chat shows the question, the command it is about and one button per answer. Passwords, codes and questions the app cannot read for certain are answered in the terminal.
 - A prompt from chat no longer goes into a terminal that shows the "Resume from summary" box or any other question.
 - Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.
