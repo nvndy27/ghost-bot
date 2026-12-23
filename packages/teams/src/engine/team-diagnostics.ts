@@ -148,7 +148,7 @@ export class TeamDiagnosticsService {
     if (activeCount >= team.bounds.maxConcurrentTasks && queuedCount > 0) {
       reasonSet.add('CONCURRENCY_LIMIT_REACHED')
     }
-    if (tokensCommitted >= team.bounds.maxTokens) {
+    if (team.bounds.maxTokens > 0 && tokensCommitted >= team.bounds.maxTokens) {
       reasonSet.add('BUDGET_EXHAUSTED')
     }
     if (run.status === 'partial_failure') {

@@ -32,7 +32,7 @@ export const INITIAL_MOCK_TEAMS: TeamRecordDto[] = [
     bounds: {
       maxDepth: 3,
       maxAttempts: 2,
-      maxTokens: 12000,
+      maxTokens: 0,
       maxDurationMs: 120000,
       maxConcurrentTasks: 2,
       maxTasksPerRun: 12,
@@ -53,7 +53,7 @@ export const INITIAL_MOCK_TEAMS: TeamRecordDto[] = [
     bounds: {
       maxDepth: 3,
       maxAttempts: 2,
-      maxTokens: 12000,
+      maxTokens: 0,
       maxDurationMs: 120000,
       maxConcurrentTasks: 2,
       maxTasksPerRun: 12,

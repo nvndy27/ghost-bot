@@ -237,6 +237,7 @@ export class TeamCoordinator {
 
       // Create planned tasks and dependency edges while rootTask is active
       const taskByPlanKey = new Map<string, TeamTaskRecord>()
+      const limited = team.bounds.maxTokens > 0
       const defaultPerTaskTokens = Math.max(
         1,
         Math.floor(team.bounds.maxTokens / validatedPlan.tasks.length),
@@ -251,7 +252,7 @@ export class TeamCoordinator {
             targetBotId: planned.assignedBotId,
             prompt: planned.prompt,
             idempotencyKey: `${idempotencyKey}:plan:${planned.planKey}`,
-            tokenBudget: planned.tokenBudget ?? defaultPerTaskTokens,
+            tokenBudget: limited ? planned.tokenBudget ?? defaultPerTaskTokens : 0,
             durationBudgetMs: planned.durationBudgetMs ?? team.bounds.maxDurationMs,
             teamRunId,
             planKey: planned.planKey,

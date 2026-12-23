@@ -1243,8 +1243,8 @@ export function App({
       bounds: input.bounds ?? {
         maxDepth: 3,
         maxAttempts: 2,
-        maxTokens: 12000,
-        maxDurationMs: 600000,
+        maxTokens: 0,
+        maxDurationMs: 3600000,
         maxConcurrentTasks: 2,
         maxTasksPerRun: 12,
       },
