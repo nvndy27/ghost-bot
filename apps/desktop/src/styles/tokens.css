@@ -3010,6 +3010,11 @@ select option {
   border-radius: 4px;
 }
 
+.gb-composer-send-now {
+  color: var(--gb-text);
+  white-space: nowrap;
+}
+
 .gb-composer-queue-clear:hover:not(:disabled) {
   background: var(--gb-surface-hover);
   border-color: transparent;

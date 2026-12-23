@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-23: bots that could not be stopped (branch fix/stuck-runs)
+
+- Cause (Linux): Stop sent SIGTERM once to the CLI and waited for its output to close. A program or child command that ignored it kept the turn and Antigravity's single slot. Now the process group is ended, then forced after 2 seconds. Windows already ended the whole tree.
+- Tool steps settle when the run ends (daemon and saved stats), the cancel timeout has its own text, failed replies keep their reason, a running reply shows its step and time, queued messages have "Stop and send".
+- Checked on Windows: typecheck, lint, window-free tests with no new failures, and a packaged copy with its own profile and a stand-in Claude (Stop, Stop and send, failed turn, unfinished step, restart). Not checked: real Claude and Antigravity, the "Waiting for" line with two real Antigravity bots, the packaged app on Linux.
+
 ## 2026-12-23: bot chat layout (branch ui/048-chat)
 
 - One left edge for replies, steps and cards; tinted user bubbles; copy and save under each message; a long terminal prompt opens in the page instead of scrolling inside a box; Auto and Bypass are shown in the warning colour; text size and column width in the composer menu.

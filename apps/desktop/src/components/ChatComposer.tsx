@@ -646,7 +646,7 @@ export function ChatComposer({
                     <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <span className="gb-composer-queue-text">{item.text}</span>
                     {onSendQueuedNow && !stopping && (
-                      <button type="button" className="gb-composer-queue-clear" title="Stop this reply and send the message now" onClick={() => onSendQueuedNow(item.id)}>
+                      <button type="button" className="gb-composer-queue-clear gb-composer-send-now" title="Stop this reply and send the message now" onClick={() => onSendQueuedNow(item.id)}>
                         Stop and send
                       </button>
                     )}
