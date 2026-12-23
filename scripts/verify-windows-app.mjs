@@ -31,7 +31,7 @@ const until = async (what, check, ms = 20_000) => {
 const running = marker => execFileSync('powershell', ['-NoProfile', '-Command',
   `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${marker}*' -and $_.ProcessId -ne $PID }).Count`], { encoding: 'utf8' }).trim() !== '0'
 
-const app = await electron.launch({ executablePath, args: ['--disable-webgl'], timeout: 60_000 })
+const app = await electron.launch({ executablePath, args: [], timeout: 60_000 })
 const page = await app.firstWindow()
 page.setDefaultTimeout(20_000)
 // The window reads the project at the same time; the daemon then answers "busy, try again".
@@ -147,6 +147,12 @@ try {
     assert.equal(status.ready, false)
     assert.match(status.detail, /Sign in/, JSON.stringify(status))
     step('Claude Code found; chat says: ' + status.detail)
+    // The screen is read from the DOM rows, which the WebGL renderer does not create. No switch turns WebGL off here,
+    // so the window refuses the context and the new terminal falls back to DOM.
+    await page.evaluate(() => {
+      const context = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : context.call(this, type, ...rest) }
+    })
     await page.getByRole('button', { name: 'Claude Code', exact: true }).first().click()
     const screen = () => page.locator('.wt-pane:not([hidden]) .xterm-rows').allInnerTexts().then(texts => texts.join('\n'))
     await until('Claude Code draws its first screen', async () => /Claude Code|text style|Welcome/i.test(await screen()), 40_000)
