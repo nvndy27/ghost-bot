@@ -24,3 +24,6 @@ dist-native-windows/
 
 # Reference screenshots stay local until their distribution rights are confirmed.
 design/references/
+
+# Screenshots written by scripts/verify-*.mjs. The current look is design/current/.
+design/reviews/

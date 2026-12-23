@@ -40,7 +40,6 @@
 .wt-search { height: 30px; margin: 3px 2px 9px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--gb-border); background: var(--gb-panel); }
 .wt-projects { flex: 1; overflow: auto; }
 .wt-projects > p { padding: 0 6px; color: var(--gb-muted); }
-.wt-project { margin-bottom: 5px; }
 .wt-project-line { display: flex; align-items: center; gap: 2px; }
 .wt-project-line .wt-project-row { flex: 1; min-width: 0; }
 .wt-project-remove { flex: none; color: var(--gb-muted); }
@@ -61,8 +60,7 @@
 .wt-close-dialog::backdrop { background: rgb(0 0 0 / 58%); }
 .wt-close-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-close-dialog button { border: 1px solid var(--gb-border); }
-.wt-menu {
-  z-index: 8; background: var(--gb-surface); border: 1px solid var(--gb-border);
+.wt-menu { background: var(--gb-surface); border: 1px solid var(--gb-border);
   border-radius: 7px; box-shadow: var(--gb-shadow-md);
 }
 .gb-terminal-setting select { background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 4px; padding: 4px; }
@@ -73,9 +71,9 @@
 .wt-panel h2, .wt-empty h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .wt-panel button, .wt-empty button, .gb-trusted-row button { border: 1px solid var(--gb-border); margin-right: 6px; }
 .wt-viewport { position: absolute; inset: 0; overflow: auto; }
-.wt-empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 12px; text-align: center; }
+.wt-empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; }
 .wt-empty svg { color: var(--gb-muted); margin-bottom: 7px; }
-.wt-empty p { color: var(--gb-muted); margin: 5px 0 10px; }
+.wt-empty p { color: var(--gb-muted); }
 .wt-surface { position: relative; pointer-events: none; }
 .wt-render-loading { display: inline-block; margin: 10px; color: var(--gb-muted); }
 .wt-pane, .wt-divider { pointer-events: auto; }
@@ -168,7 +166,7 @@
 }
 .wt-branch { display: inline-block; color: var(--gb-muted); border: 1px solid var(--gb-border); border-radius: 6px; padding: 0 4px; font-size: 10px; max-width: 100px; }
 .wt-branch svg { vertical-align: text-bottom; }
-.wt-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wt-project-actions { display: flex; flex-wrap: wrap; align-items: center; }
 .wt-project-actions { flex: none; }
 .wt-workspace .wt-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -292,7 +290,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-branch > svg { flex: none; }
 .wt-git-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-summary > * { min-width: 0; overflow-wrap: anywhere; }
-.wt-git-write { display: grid; gap: 8px; }
 .wt-git-write p { margin: 0; overflow-wrap: anywhere; }
 .wt-git-files-group, .wt-git-commit-form {
   border: 1px solid var(--gb-border); border-radius: 7px; background: var(--gb-surface);
@@ -301,13 +298,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 6px 8px;
   font-size: 11px; font-weight: 650;
 }
-.wt-git-files-group h3 > span { color: var(--gb-muted); font-variant-numeric: tabular-nums; }
+.wt-git-files-group h3 > span { font-variant-numeric: tabular-nums; }
 .wt-git-write .wt-git-quiet { color: var(--gb-muted); padding: 3px 8px 7px; font-size: 11px; }
 .wt-git-action-files {
-  list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: hidden auto;
+  list-style: none; margin: 0; padding: 0;
 }
 .wt-git-action-files li {
-  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 6px;
+  display: grid; align-items: center; gap: 6px;
   padding: 5px 7px; border-top: 1px solid var(--gb-border);
 }
 .wt-git-action-files li > svg { color: var(--gb-muted); }
@@ -354,7 +351,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-row { min-height: 30px; }
 
 /* Redesign wave 3: file diff over the centre area, status bar. */
-.wt-diff-host { position: absolute; inset: 34px 0 0; z-index: 5; display: flex; flex-direction: column; background: var(--gb-canvas); }
+.wt-diff-host { position: absolute; z-index: 5; display: flex; flex-direction: column; background: var(--gb-canvas); }
 .wt-diff-host:empty { display: none; }
 .wt-diff-host .wt-git-detail { display: flex; flex-direction: column; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; }
 .wt-diff-host header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--gb-border); }
@@ -362,7 +359,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-diff-host h3 small { color: var(--gb-muted); font-weight: 400; }
 .wt-diff-host p { margin: 8px 12px; }
 .wt-diff-host pre { flex: 1; min-height: 0; max-height: none; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.wt-statusbar { display: flex; align-items: center; gap: 14px; height: 24px; flex: none; padding: 0 10px; border-top: 1px solid var(--gb-border); color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.wt-statusbar { display: flex; align-items: center; gap: 14px; flex: none; padding: 0 10px; border-top: 1px solid var(--gb-border); color: var(--gb-muted); }
 .wt-statusbar span, .wt-statusbar button { display: inline-flex; align-items: center; gap: 5px; }
 .wt-workspace .wt-statusbar button { padding: 1px 4px; border: 0; background: none; color: inherit; font-size: inherit; }
 .wt-statusbar-end { margin-left: auto; }
@@ -378,14 +375,14 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Redesign wave 5: full-height change list, one-line history, whole mascot status. */
 .wt-git-action-files { max-height: none; overflow: visible; }
-.wt-git-commit-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.wt-git-commit-copy strong { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 .wt-git-history button { padding-block: 5px; }
 .wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
 .wt-mascot small { white-space: normal; }
 
 /* Redesign wave 6: one header row, one launcher menu, change letters. */
 .wt-diff-host { inset: 0; }
-.wt-project-bar .wt-center-tabs { border: 0; background: none; min-height: 0; flex: none; }
+.wt-project-bar .wt-center-tabs { border: 0; background: none; min-height: 0; }
 .wt-launch-menu { position: relative; }
 .wt-launch-menu summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
 .wt-launch-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; padding: 4px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); }
@@ -495,7 +492,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-sessions em[data-open] { color: var(--gb-accent); }
 :root[data-theme="light"] :is(.wt-usage-root, .wt-sessions) img[data-agent="codex"] { filter: brightness(.22); }
 :root[data-theme="light"] .wt-bar { background: color-mix(in srgb, var(--gb-muted) 35%, var(--gb-surface)) !important; }
-.wt-sessions b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 400; }
+.wt-sessions b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .wt-sessions em { padding: 1px 7px; border: 1px solid transparent; border-radius: 5px; }
 .wt-sessions em:not([data-open]) { border-color: var(--gb-border); }
 .wt-sessions button:hover:not(:disabled) em:not([data-open]) { color: var(--gb-text); border-color: var(--gb-muted); }
