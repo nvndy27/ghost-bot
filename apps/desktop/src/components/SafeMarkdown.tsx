@@ -376,6 +376,7 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
             )
             // Not while the reply is still streaming: the command may be half written.
             if (!streaming && !nested && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
+            if (streaming && !nested && block.lang === 'ghost-prompt') return <p key={`b-${idx}`} className="gb-muted">Writing a terminal prompt…</p>
             if (streaming) return pre
             return <div key={`b-${idx}`} className="gb-md-codeblock">{pre}
               <button type="button" className="gb-md-copy" onClick={event => {

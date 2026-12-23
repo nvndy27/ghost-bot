@@ -38,13 +38,15 @@ const DAEMON_MEMORY_ACTOR_ID = 'daemon_memory'
 
 export interface MemoryRuntimeCapability {
   supported: boolean
-  mechanism: 'mock_untrusted_reference_data' | 'codex_turn_input_reference_item' | 'unsupported'
+  mechanism: 'mock_untrusted_reference_data' | 'codex_turn_input_reference_item' | 'user_turn_reference_data' | 'unsupported'
 }
 
 export const MEMORY_RUNTIME_CAPABILITIES: Readonly<Record<string, MemoryRuntimeCapability>> = {
   mock: { supported: true, mechanism: 'mock_untrusted_reference_data' },
   'mock-offline': { supported: true, mechanism: 'mock_untrusted_reference_data' },
   codex: { supported: true, mechanism: 'codex_turn_input_reference_item' },
+  'claude-plan': { supported: true, mechanism: 'user_turn_reference_data' },
+  'antigravity-acp': { supported: true, mechanism: 'user_turn_reference_data' },
   openclaw: { supported: false, mechanism: 'unsupported' },
   ollama: { supported: false, mechanism: 'unsupported' },
 }

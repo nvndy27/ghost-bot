@@ -55,6 +55,7 @@ export type ChatMessage =
       id: string
       role: 'user'
       text: string
+      files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string
       createdAt?: string
     }
@@ -67,6 +68,8 @@ export type ChatMessage =
       createdAt?: string
       tools?: ToolStep[]
       approval?: PendingApproval
+      /** Saved notes and documents sent with the question this answers. */
+      references?: { notes: number; documents: string[] }
     }
 
 export interface WorkspaceBot {

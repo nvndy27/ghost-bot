@@ -1,6 +1,7 @@
 import { addRunEvents, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
+import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -149,6 +150,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     return {
       id: msg.id,
       role: 'user',
+      files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -169,6 +171,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
       ? {
           id: pendingApproval.approvalId,
@@ -331,6 +334,10 @@ export function App({
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
   const draft = drafts[draftKey] ?? ''
+  // Picked files stay with their conversation and only in memory.
+  const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
+  const chatFiles = filesByKey[draftKey] ?? []
+  const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
@@ -1937,6 +1944,7 @@ export function App({
     text: string,
     /** False for a prompt the person did not type: a failure then puts nothing in the box. */
     restore = true,
+    files: ChatFile[] = [],
   ) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1978,7 +1986,6 @@ export function App({
       if (!targetSessionId || targetNeedsFreshEmptySession) {
         const created = await bridge.createSession({
           agentId: botId,
-          title: text.slice(0, 60),
         })
         targetSessionId = created.id
         setSessionsByBot((prev) => ({
@@ -2015,6 +2022,7 @@ export function App({
         sessionId: targetSessionId,
         idempotencyKey,
         text,
+        ...(files.length ? { attachments: files.map(({ name, mime, data, thumbnail }) => ({ name, mime, data, ...(thumbnail ? { thumbnail } : {}) })) } : {}),
         ...(useFastTier ? { serviceTier: 'fast' } : {}),
       })
 
@@ -2034,6 +2042,7 @@ export function App({
       const key = draftKeyFor(botId, preferredSessionId)
       const typed = text.split(TERMINAL_MARK)[0]!
       if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
+      if (files.length) setFilesByKey((previous) => ({ ...previous, [key]: files }))
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2147,7 +2156,8 @@ export function App({
   const handleSendMock = (overrideText?: string) => {
     if (!activeBot) return
     const bridge = window.ghostBot
-    const text = (overrideText ?? draft).trim()
+    const files = overrideText ? [] : chatFiles
+    const text = (overrideText ?? draft).trim() || (files.length ? 'See the attached files.' : '')
     if (!text) return
     if (bridge && text.length > 32_000) {
       setBannerError(`The message is too long (${text.length.toLocaleString()} of 32,000 characters). Shorten it or save it as a file in the project.`)
@@ -2162,6 +2172,7 @@ export function App({
         return
       }
       if (activeSessionIsStreaming) {
+        if (files.length) return // The composer says why.
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
         if (qKey) {
           updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
@@ -2173,7 +2184,8 @@ export function App({
       // What the terminal shows goes along with a typed message, unless it was attached by hand or switched off.
       const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext(3000, activeBot.projectId ?? undefined) : ''
       if (!overrideText && activeSessionId) armAuto(activeSessionId, true)
-      void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text)
+      if (files.length) setChatFiles(() => [])
+      void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text, true, files)
       return
     }
 
@@ -2734,6 +2746,9 @@ export function App({
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
+              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+                await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
+              } : undefined}
             /></TerminalChat.Provider>
 
             <ChatComposer
@@ -2806,6 +2821,8 @@ export function App({
               onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
+              files={chatFiles}
+              onFilesChange={setChatFiles}
               onStop={handleStopStream}
             />
           </>

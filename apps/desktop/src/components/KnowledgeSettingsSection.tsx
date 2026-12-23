@@ -1,3 +1,4 @@
+import { SendStatus } from './SendStatus.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
@@ -320,6 +321,12 @@ export function KnowledgeSettingsSection({
         />
       </div>
 
+      <SendStatus what="document passages" switches={[
+        ['Enable knowledge storage', settings.knowledge.enabled],
+        ['Automatic document retrieval', settings.knowledge.automaticRetrieval],
+        ['Send documents to external providers', settings.knowledge.externalProviderConsent],
+      ]} />
+
       <div className="gb-setting-row">
         <div>
           <div style={{ fontWeight: 500 }}>Include user-wide documents</div>
@@ -342,8 +349,8 @@ export function KnowledgeSettingsSection({
         <div>
           <div style={{ fontWeight: 500 }}>Send documents to external providers</div>
           <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Independent consent required before attaching document excerpts to Codex or external
-            requests. Deleting local documents cannot remove data already sent; start a New chat
+            Independent consent required before attaching document excerpts to external
+            providers. Deleting local documents cannot remove data already sent; start a New chat
             to avoid reusing an existing provider thread.
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
@@ -390,7 +391,7 @@ export class SessionRepository {
         .get(row.id) as { content_json: string } | undefined
       if (lastMsg) {
         const { text } = parseMessageContent(lastMsg.content_json)
-        session.lastMessagePreview = text.slice(0, 140)
+        session.lastMessagePreview = text.split('\n\n[Ghost Terminal · ')[0]!.replace(/```ghost-prompt[\s\S]*?(```|$)/g, '(terminal prompt)').slice(0, 140)
       }
 
       const activeRun = this.dbHandle.sqlite
@@ -507,6 +508,23 @@ export class SessionRepository {
     return this.enrichSessionIndicatorFields(session, this.readSessionReadAtMap())
   }
 
+  /** Renames conversations still carrying the raw start of their first message. A name the person typed differs from it. */
+  retitleFromPrompts(): void {
+    const rows = this.dbHandle.sqlite.prepare(`SELECT s.id, s.title, (SELECT content_json FROM messages m
+      WHERE m.session_id = s.id AND m.role = 'user' ORDER BY m.seq_order, m.created_at LIMIT 1) AS first
+      FROM sessions s WHERE s.title != 'New conversation'`).all() as unknown as { id: string; title: string; first: string | null }[]
+    const update = this.dbHandle.sqlite.prepare('UPDATE sessions SET title = ? WHERE id = ?')
+    for (const row of rows) {
+      if (!row.first) continue
+      const text = parseMessageContent(row.first).text
+      const words = text.split('\n\n[Ghost Terminal · ')[0]!.replace(/\s+/g, ' ').trim()
+      // The two forms earlier versions used: the daemon's 50 characters and the app's 60.
+      if (row.title !== (words.length > 50 ? words.slice(0, 49) + '…' : words) && row.title !== text.slice(0, 60).trim()) continue
+      const title = conversationTitle(text)
+      if (title && title !== row.title) update.run(title, row.id)
+    }
+  }
+
   renameSession(sessionId: string, title: string): SessionRecord {
     const trimmed = title.trim().slice(0, 120)
     if (!trimmed) {
@@ -618,7 +636,10 @@ export class SessionRepository {
     const messages = rows.map(rowToMessage).map((message) => {
       if (message.role !== 'assistant' || !message.runId) return message
       const tools = this.toolSteps(message.runId)
-      return tools.length ? { ...message, meta: { ...message.meta, tools } } : message
+      const references = this.referencesUsed(message.runId)
+      return tools.length || references
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}) } }
+        : message
     })
     return {
       session,
@@ -626,6 +647,24 @@ export class SessionRepository {
       total,
       hasMore: offset + messages.length < total,
     }
+  }
+
+  /** Saved notes and documents that went with this reply, or nothing. */
+  private referencesUsed(runId: string): { notes: number; documents: string[] } | undefined {
+    const events = this.dbHandle.sqlite.prepare(`SELECT payload_json FROM run_events
+      WHERE run_id = ? AND type IN ('run.context_prepared', 'run.started') ORDER BY seq DESC`).all(runId) as unknown as { payload_json: string }[]
+    for (const event of events) {
+      const payload = JSON.parse(event.payload_json) as {
+        memoryContext?: { status?: string; count?: number }
+        knowledgeContext?: { status?: string; attachedSources?: { title?: unknown }[] }
+      }
+      if (!payload.memoryContext && !payload.knowledgeContext) continue
+      const notes = payload.memoryContext?.status === 'attached' ? payload.memoryContext.count ?? 0 : 0
+      const documents = payload.knowledgeContext?.status === 'attached'
+        ? [...new Set((payload.knowledgeContext.attachedSources ?? []).map(source => String(source.title)))] : []
+      return notes || documents.length ? { notes, documents } : undefined
+    }
+    return undefined
   }
 
   private toolSteps(runId: string): { id: string; label: string; status: 'running' | 'done' | 'failed' }[] {

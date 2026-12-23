@@ -7,6 +7,7 @@ import {
   FolderGit2,
   Minimize2,
   PanelRight,
+  Paperclip,
   Pencil,
   Plus,
   ShieldCheck,
@@ -30,6 +31,8 @@ import {
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
+import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
+import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { chatSeesTerminal, listTerminals, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
 
@@ -60,6 +63,8 @@ export interface ChatComposerProps {
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
   onSend: () => void
   onStop: () => void
+  files?: ChatFile[]
+  onFilesChange?: (update: (files: ChatFile[]) => ChatFile[]) => void
 }
 
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
@@ -164,12 +169,36 @@ export function ChatComposer({
   onOpenTerminal,
   onSend,
   onStop,
+  files = [],
+  onFilesChange,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
-  const [attachNote, setAttachNote] = useState(false)
-  useEffect(() => { setAttachNote(false) }, [draft])
+  const picker = useRef<HTMLInputElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const [readError, setReadError] = useState('')
+  const addFiles = (picked: FileList | File[]) => {
+    const list = [...picked]
+    if (!list.length || !onFilesChange) return
+    setReadError('')
+    void readChatFiles(list).then(added => onFilesChange(current => [...current, ...added]))
+      .catch(() => setReadError('A file could not be read.'))
+  }
+  // Dropping anywhere on the conversation attaches, not only on the text box.
+  useEffect(() => {
+    const area = wrap.current?.parentElement
+    if (!area) return
+    const over = (event: DragEvent) => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault() }
+    const drop = (event: DragEvent) => {
+      if (!event.dataTransfer?.files.length) return
+      event.preventDefault()
+      addFiles(event.dataTransfer.files)
+    }
+    area.addEventListener('dragover', over)
+    area.addEventListener('drop', drop)
+    return () => { area.removeEventListener('dragover', over); area.removeEventListener('drop', drop) }
+  })
   const [seesTerminal, setSeesTerminal] = useState(chatSeesTerminal)
   const [slashIndex, setSlashIndex] = useState(0)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -185,8 +214,11 @@ export function ChatComposer({
     bot.permission !== 'full-access' && allowedPermissions.includes(bot.permission)
   const providerReady = providerEntry.ready && permissionVerified
   const hasDraftText = draft.trim().length > 0
-  const canSend = (isMockMode || providerReady) && !isStreaming && hasDraftText
-  const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText
+  const fileProblem = readError || (files.length && isMockMode ? 'Offline preview cannot send files.'
+    : files.length && isStreaming ? 'Files can be sent after this reply finishes.'
+    : attachmentProblem(bot.runtimeId ?? '', bot.permission, files))
+  const canSend = (isMockMode || providerReady) && !isStreaming && (hasDraftText || files.length > 0) && !fileProblem
+  const canQueue = (isMockMode || providerReady) && isStreaming && hasDraftText && !files.length
   const canSubmit = canSend || canQueue
 
   const matchedModel =
@@ -526,7 +558,7 @@ export function ChatComposer({
   })
 
   return (
-    <div className="gb-composer-wrap">
+    <div className="gb-composer-wrap" ref={wrap}>
       <div className="gb-composer-shell">
         {slashOptions.length > 0 && (
           <div className="gb-slash-palette" role="listbox" aria-label="Slash commands">
@@ -575,9 +607,8 @@ export function ChatComposer({
             if (canSubmit) onSend()
           }}
         >
-          {attachNote && <p className="gb-muted" role="status" style={{ margin: '0 0 6px', fontSize: '12px' }}>
-            Images and files cannot be attached yet. Put the file in the project and name it in your message.
-          </p>}
+          {files.length > 0 && <AttachmentList files={files} onRemove={(id) => onFilesChange?.(current => current.filter(file => file.id !== id))} />}
+          {fileProblem && <p className="gb-composer-limit over" role="alert">{fileProblem}</p>}
           {queuedPrompts.length > 0 && (
             <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
               <div className="gb-composer-queue-head">
@@ -634,9 +665,7 @@ export function ChatComposer({
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.getData('text')) { e.preventDefault(); setAttachNote(true) } }}
-            onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
-            onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setAttachNote(true) } }}
+            onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.getData('text')) { e.preventDefault(); addFiles(e.clipboardData.files) } }}
             placeholder={
               isStreaming
                 ? `Type next prompt to queue for ${bot.name}...`
@@ -652,6 +681,12 @@ export function ChatComposer({
           )}
           <div className="gb-composer-footer">
             <div className="gb-composer-selectors">
+              {onFilesChange && <>
+                <input ref={picker} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files ?? []); e.target.value = '' }} />
+                <IconButton label="Attach files" title="Attach images or text files" onClick={() => picker.current?.click()}>
+                  <Paperclip size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </IconButton>
+              </>}
               {hasMenuActions && (
                 <div className="gb-composer-plus-wrap" ref={menuRef}>
                   <IconButton

@@ -626,6 +626,11 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-terminal-card p { margin: 0; white-space: pre-wrap; }
 .gb-terminal-card pre { margin: 0; overflow: auto; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
 .gb-terminal-card textarea { width: 100%; }
+.gb-terminal-card pre, .gb-terminal-card p { max-height: 260px; overflow: auto; }
+.gb-terminal-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gb-terminal-toggle svg, .gb-terminal-toggle strong { flex: none; }
+.gb-terminal-toggle[aria-expanded='true'] svg:first-child { transform: rotate(90deg); }
+.gb-terminal-toggle span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gb-muted); }
 .gb-terminals { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
 .gb-terminals li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
 .gb-terminals span[data-busy='true'] { color: var(--gb-accent); font-weight: 600; }

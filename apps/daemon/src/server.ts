@@ -395,6 +395,7 @@ export class GhostBotDaemon {
     this.botRepo = new BotRepository(dbHandle)
     this.settingsRepo = new SettingsRepository(dbHandle)
     this.sessionRepo = new SessionRepository(dbHandle)
+    this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
@@ -2490,7 +2491,7 @@ export class GhostBotDaemon {
         }
 
         if (req.method === 'POST' && url.pathname === '/runs') {
-          const body = await readJsonBody(req)
+          const body = await readJsonBody(req, 15 * 1024 * 1024) // Room for attached files (10 MB, base64).
           const parsed = StartRunInputSchema.safeParse(body)
           if (!parsed.success) {
             throw new DaemonError(
