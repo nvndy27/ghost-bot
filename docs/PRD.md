@@ -6,7 +6,7 @@ A local-first personal AI workspace with persistent agents, independently config
 ## P0 / v0.1
 - Agent CRUD: name, description, avatar (shape, eyes, color, rotation or custom image), instructions, runtime, model, effort, workspace and permission defaults. Archive/delete with confirmation.
 - Three-panel desktop: bot list/search, conversations, contextual workspace. Resizable/collapsible sidebars, theme, font and density.
-- Provider/account settings: supported auth flow, connection status, discovery, disconnect, runtime diagnostics. Initial goal Codex subscription + OpenClaw Gateway and local Ollama after verification. API accounts opt-in only. No assumed Claude/Gemini/Kimi entitlements.
+- Provider/account settings: supported auth flow, connection status, discovery, disconnect, runtime diagnostics. In scope: Codex, Claude Code and Antigravity on the user's own plan. No assumed entitlements.
 - Chat: streaming Markdown (sanitized), attachments scoped to workspace, cancellation, retry with new run, history, provider errors, tool status, real approval requests and usage metadata. Persist messages and run events. Changing runtime starts or bridges a new session with explicit history summary.
 - Composer: model and effort dynamically derived from capabilities; permission selector (Read Only, Ask Approval, Workspace Access, Full Access). Unsupported mode disabled and explained. Account override per session.
 - Usage: provider quota snapshots, local token counts, per-bot/run breakdown and API costs when known. Missing values visibly unknown; no invented subscription percentages. Show source and last refresh.
@@ -20,7 +20,7 @@ Persistent memory with user review, edit/delete and per-agent/shared scopes; MCP
 Isolated virtual desktop and Playwright browser, live screen viewer, browser session isolation, visible action log; consented meeting assistant (calendar join when supported, recording notice, transcript, summary); remote access and mobile companion; bot/skill marketplace, cross-platform packaging. Not a P0 requirement.
 
 ## User flows
-Onboarding → local storage choice → connect supported account or Ollama → create bot → avatar and role → model/effort → permissions → chat. Approval: show tool, target, diff/command, risk and scope → allow once/deny (optional scoped remembered grant) → revalidate → execute → audit. Routine: choose bot/task/trigger/timezone/model/permissions/budget → review → enable → inspect runs/disable. Team: create team → select members/lead → assign tasks → review results.
+Onboarding → local storage choice → connect Codex, Claude or Antigravity → create bot → avatar and role → model/effort → permissions → chat. Approval: show tool, target, diff/command, risk and scope → allow once/deny (optional scoped remembered grant) → revalidate → execute → audit. Routine: choose bot/task/trigger/timezone/model/permissions/budget → review → enable → inspect runs/disable. Team: create team → select members/lead → assign tasks → review results.
 
 ## Non-goals
 No reverse-engineered consumer web endpoints, cookie extraction, credential sharing, unauthorized subscription resale, unlimited autonomy, full office suite or cloud sync in v0.1. No copying third-party graphics into the released app.

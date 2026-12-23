@@ -10,7 +10,7 @@ test('files a bot cannot receive are refused with a reason, never dropped', () =
   const one = [{ name: 'a.png', mime: 'image/png', size: 10 }]
   assert.equal(attachmentProblem('codex', one), null)
   assert.equal(attachmentProblem('antigravity-acp', one), null)
-  assert.match(attachmentProblem('openclaw', one)!, /cannot receive files/)
+  assert.match(attachmentProblem('gemini-api', one)!, /cannot receive files/)
   assert.match(attachmentProblem('codex', [{ name: 'a.zip', mime: 'application/zip', size: 10 }])!, /cannot be sent/)
   assert.match(attachmentProblem('codex', [{ name: 'a.txt', mime: 'text/plain', size: 40_000 }])!, /30 KB/)
 })

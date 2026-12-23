@@ -688,6 +688,9 @@ export class OllamaLocalAdapter implements AgentRuntime {
     if (!state) {
       throw new Error(`Unknown Ollama session "${request.session.externalId}"`)
     }
+    if (request.attachments && request.attachments.length > 0) {
+      throw new Error('Ollama local read-only adapter does not support file attachments')
+    }
     if (this.activeControllers.size >= this.maxConcurrentRuns) {
       yield {
         type: 'run.failed',
@@ -723,14 +726,14 @@ export class OllamaLocalAdapter implements AgentRuntime {
       historyBytes += turnBytes
       boundedHistory.unshift(turn)
     }
-    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string; images?: string[] }> = []
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
     if (state.config.instructions.trim()) {
       messages.push({ role: 'system', content: state.config.instructions.trim() })
     }
     for (const turn of boundedHistory) {
       messages.push(turn)
     }
-    messages.push({ role: 'user', content: request.text, ...(request.attachments?.length ? { images: request.attachments.map(image => image.data) } : {}) })
+    messages.push({ role: 'user', content: request.text })
 
     try {
       const response = await fetch(`${this.baseUrl}/api/chat`, {

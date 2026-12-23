@@ -303,12 +303,27 @@ test('OllamaLocalAdapter enforces streaming bounds, malformed NDJSON, unknown te
     assert.equal(ev5.at(-1)?.type, 'run.failed')
     assert.equal((ev5.at(-1) as Extract<AgentEvent, { type: 'run.failed' }>).code, 'OLLAMA_TOOLS_UNSUPPORTED')
 
-    // 6. Reconnect & session isolation
+    // 6. Attachments rejected
+    await assert.rejects(
+      async () => {
+        for await (const _ of adapter.run({
+          runId: 'r-att',
+          session,
+          text: 'hi',
+          attachments: ['/tmp/a.txt'],
+        })) {
+          // noop
+        }
+      },
+      /does not support file attachments/i,
+    )
+
+    // 7. Reconnect & session isolation
     const resumed = await adapter.resumeSession(session.externalId)
     assert.equal(resumed.externalId, session.externalId)
     await assert.rejects(() => adapter.resumeSession('nonexistent-id'), /Unknown Ollama session/i)
 
-    // 7. Policy broker & RuntimeRegistry IPC DTO validation
+    // 8. Policy broker & RuntimeRegistry IPC DTO validation
     const broker = new RuntimePolicyBroker()
     assert.equal(
       broker.authorizeOllamaExecution({
