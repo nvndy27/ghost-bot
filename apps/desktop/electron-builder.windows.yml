@@ -24,8 +24,8 @@ win:
       arch:
         - x64
   artifactName: GhostBot-Windows-${version}-x64-Setup.exe
-  # Unsigned. No Wine-dependent rcedit step in Linux cross-builds.
-  signAndEditExecutable: false
+  # Unsigned. The exe is still edited, to carry build/icon.ico (rendered from build/icon.svg).
+  icon: build/icon.ico
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
