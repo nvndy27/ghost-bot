@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { agentState, armAuto, notifyFinished, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentState, armAuto, notifyFinished, previewLines, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
 import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
@@ -144,4 +144,13 @@ test('only a long run of an agent pane is announced', t => {
   work('n1', 12_000)
   assert.deepEqual(shown, ['Claude Code finished'])
   stop(); release.forEach(done => done())
+})
+
+test('the card preview leaves out tips, an empty prompt, rules and the mode line, but not a question', () => {
+  const screen = '● Fixed the login page\n  2 files changed\n  ⎿  Tip: Use /clear to start fresh\n--------\n❯ \n--------\n  ⏵⏵ auto mode on (shift+tab to cycle)\n>>'
+  assert.equal(previewLines(screen), '● Fixed the login page\n  2 files changed')
+  const question = 'Do you want to run npm test?\n❯ 1. Yes\n  2. No\n⏵⏵ auto mode on'
+  assert.equal(previewLines(question), 'Do you want to run npm test?\n❯ 1. Yes\n  2. No')
+  assert.equal(waitingFor(question), 'question')
+  assert.equal(previewLines('Multiple: a tip: b\n> npm test'), 'Multiple: a tip: b\n> npm test')
 })

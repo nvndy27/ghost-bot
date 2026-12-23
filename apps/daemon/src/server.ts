@@ -56,6 +56,7 @@ import {
   RoutineScopeParamSchema,
   RoutineTaskParamSchema,
   RunIdSchema,
+  SteerRunBodySchema,
   SearchKnowledgeDocsInputSchema,
   SearchMemoriesIpcInputSchema,
   SessionIdSchema,
@@ -2548,6 +2549,17 @@ export class GhostBotDaemon {
             )
           }
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
+          return
+        }
+
+        const runSteerMatch = /^\/runs\/([^/]+)\/steer$/.exec(url.pathname)
+        if (req.method === 'POST' && runSteerMatch) {
+          const idCheck = RunIdSchema.safeParse(decodeURIComponent(runSteerMatch[1]))
+          const body = SteerRunBodySchema.safeParse(await readJsonBody(req))
+          if (!idCheck.success || !body.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid message for a running reply', { statusCode: 400 })
+          }
+          sendJson(res, 200, await orchestrator.steerRun(idCheck.data, body.data.text))
           return
         }
 

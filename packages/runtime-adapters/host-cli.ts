@@ -11,10 +11,22 @@ export function hostCliEnv(command: string, home: string): NodeJS.ProcessEnv {
     HOMEDRIVE: root.slice(0, 2), HOMEPATH: home.slice(2), PATH: [dirname(command), process.env.PATH].join(delimiter), TERM: 'dumb' }
 }
 
-/** Ends a CLI. Windows has no signal that reaches the commands it started, so there the whole tree is ended. */
+/** Lets go of the output: a command the CLI started can outlive it and hold the pipe open, and the turn would never end. */
+const release = (child: ChildProcess) => { child.stdout?.destroy(); child.stderr?.destroy() }
+
+/** Ends a CLI and the commands it started. Elsewhere than Windows that takes `detached: ownGroup` when it is started. */
+export const ownGroup = !windows
 export function stopCli(child: ChildProcess): void {
-  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return
-  if (!windows) { child.kill('SIGTERM'); return }
+  if (!child.pid) return
+  if (child.exitCode !== null || child.signalCode !== null) { release(child); return }
+  child.once('exit', () => release(child))
+  if (!windows) {
+    const pid = child.pid
+    const signal = (name: NodeJS.Signals) => { try { process.kill(-pid, name) } catch { child.kill(name) } }
+    signal('SIGTERM')
+    setTimeout(() => signal('SIGKILL'), 2000).unref()
+    return
+  }
   execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'],
     { windowsHide: true }, error => { if (error && child.exitCode === null) child.kill() })
 }

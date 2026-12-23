@@ -70,6 +70,7 @@ export const IPC_CHANNELS = {
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
   RUNS_CANCEL: 'ghost:runs:cancel',
+  RUNS_STEER: 'ghost:runs:steer',
   RUNS_EVENTS: 'ghost:runs:events',
   RUNS_RESOLVE_APPROVAL: 'ghost:runs:resolve-approval',
   RUNTIME_RECONNECT: 'ghost:runtime:reconnect',
@@ -778,6 +779,9 @@ export const StartRunResponseSchema = z.object({
 export type StartRunResponse = z.infer<typeof StartRunResponseSchema>
 
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
+
+export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
+export const SteerRunResponseSchema = z.object({ accepted: z.boolean() })
 
 export const CancelRunResponseSchema = z.object({
   run: RunRecordSchema,
@@ -1570,6 +1574,7 @@ export const TeamDiscussionRepliesSchema = z.array(z.object({
   text: z.string().min(1).max(8192),
   round: z.number().int().min(1).max(2).optional(),
   failed: z.boolean().optional(),
+  workedMs: z.number().int().nonnegative().optional(),
 })).min(1).max(24)
 export const PrivateTaskStatusSchema = z.enum([
   'queued',
@@ -1609,7 +1614,9 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
-  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema) }).nullable().optional(),
+  active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional(),
+    /** What each member has written so far. */
+    writing: z.array(z.object({ botId: BotIdSchema, round: z.number(), text: z.string() })).optional() }).nullable().optional(),
 })
 export type TeamDiscussionList = z.infer<typeof TeamDiscussionListSchema>
 export type TeamDiscussionSend = z.infer<typeof TeamDiscussionSendSchema>
@@ -2684,6 +2691,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
   cancelRun(runId: string): Promise<CancelRunResponse>
+  /** Adds a message to a reply that is being written. */
+  steerRun(runId: string, text: string): Promise<{ accepted: boolean }>
   getRunEvents(params: { runId: string; afterSeq?: number; limit?: number }): Promise<RunEventsResponse>
   resolveApproval(input: ResolveApprovalInput): Promise<ResolveApprovalResponse>
   reconnectRuntime(): Promise<RuntimeSnapshot>

@@ -28,6 +28,7 @@ import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.j
 import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
+import { readFilePreview } from './file-preview.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
@@ -46,6 +47,8 @@ import {
   BotRecordSchema,
   BotsListResponseSchema,
   CancelRunResponseSchema,
+  SteerRunBodySchema,
+  SteerRunResponseSchema,
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
@@ -309,6 +312,7 @@ function buildCspHeader(): string {
       `script-src 'self' 'unsafe-inline' ${devOrigin}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
+      "media-src blob:",
       `connect-src 'self' ${devOrigin} ${wsOrigin}`,
       "object-src 'none'",
       "base-uri 'none'",
@@ -320,6 +324,7 @@ function buildCspHeader(): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
+    "media-src blob:",
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -649,6 +654,7 @@ function registerIpcHandlers(): void {
       })
     },
     git: gitCreate,
+    preview: readFilePreview,
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -1352,6 +1358,16 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { runId } = RunIdParamsSchema.parse(params)
     return queryDaemon(`/runs/${encodeURIComponent(runId)}`, RunRecordSchema)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.RUNS_STEER, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { runId, text } = (params ?? {}) as { runId?: unknown; text?: unknown }
+    const id = RunIdParamsSchema.parse({ runId }).runId
+    return queryDaemon(`/runs/${encodeURIComponent(id)}/steer`, SteerRunResponseSchema, {
+      method: 'POST',
+      body: JSON.stringify(SteerRunBodySchema.parse({ text })),
+    })
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_CANCEL, async (event, params) => {

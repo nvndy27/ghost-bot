@@ -5,9 +5,9 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { friendlyError } from '../state/userText.ts'
-import { mentionIds, mentionNames } from '../state/mentions.ts'
-import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
+import { elapsed, friendlyError } from '../state/userText.ts'
+import { matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
+import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -34,9 +34,19 @@ export function TeamDiscussionView({
   const [draft, setDraft] = useState('')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
+  const [caret, setCaret] = useState(0)
+  const [highlight, setHighlight] = useState(0)
+  const [focused, setFocused] = useState(false)
+  /** Where the "@" closed with Escape sits, so its list stays closed. */
+  const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
-  const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[] } | null>(null)
+  const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
+  const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
+  const writingRef = useRef(writing)
+  writingRef.current = writing
+  /** The turn that ended in this view and what was already shown of it, so its last words flow in too. */
+  const settled = useRef<{ id: string; writing: typeof writing } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [delegateOpen, setDelegateOpen] = useState(false)
@@ -116,12 +126,18 @@ export function TeamDiscussionView({
     }
   }, [bridge, team.id, shouldPollTasks])
 
-  // Follow a turn this view did not send; its own send() settles by itself.
+  // Shows what the members are writing, and settles a turn this view did not send; its own send() settles by itself.
   useEffect(() => {
-    if (!bridge || !pending || sendingRef.current) return
+    setWriting([])
+    if (!bridge || !pending) return
+    let current = true
     const timer = window.setInterval(() => {
       void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
-        if (result.active) return
+        if (!current) return
+        if (result.active) { setWriting(result.active.writing ?? []); return }
+        if (sendingRef.current) return
+        const last = result.turns.at(-1)
+        if (last) settled.current = { id: last.id, writing: writingRef.current }
         setTurns((previous) => {
           const known = new Set(result.turns.map((turn) => turn.id))
           return [...previous.filter((turn) => !known.has(turn.id)), ...result.turns].sort((a, b) => a.seq - b.seq)
@@ -130,16 +146,57 @@ export function TeamDiscussionView({
         setStopping(false)
         setBusy(false)
       }).catch(() => {})
-    }, 800)
-    return () => window.clearInterval(timer)
+    }, 400)
+    return () => { current = false; window.clearInterval(timer) }
   }, [bridge, team.id, pending])
 
   const lastTurnId = turns.at(-1)?.id
-  useEffect(() => {
+  const empty = turns.length === 0 && !pending
+  // The end stays in view while the reader is there; scrolling up stops it, sending goes back.
+  const follow = useRef(true)
+  const toEnd = () => {
     // Only the message list moves; scrollIntoView would also shift the window around it.
     const list = endRef.current?.closest('.gb-messages')
     if (list) list.scrollTop = list.scrollHeight
-  }, [lastTurnId, pending, error])
+  }
+  useEffect(() => {
+    const list = endRef.current?.closest('.gb-messages')
+    if (!list || !endRef.current?.parentElement) return
+    follow.current = true
+    const onScroll = () => { follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80 }
+    const observer = new ResizeObserver(() => { if (follow.current) toEnd() })
+    list.addEventListener('scroll', onScroll)
+    observer.observe(endRef.current.parentElement)
+    return () => { observer.disconnect(); list.removeEventListener('scroll', onScroll) }
+  }, [team.id, empty])
+  useEffect(() => { if (pending) { follow.current = true; toEnd() } }, [pending])
+  useEffect(() => { if (follow.current) toEnd() }, [lastTurnId, error])
+
+  const unheard = pending?.botIds.filter((id) => !writing.some((entry) => entry.botId === id && entry.text)) ?? []
+
+  const typing = busy || !available || !focused ? null : mentionQuery(draft, caret)
+  const suggestions = typing && typing.start !== dismissed
+    ? matchMembers(team.memberBotIds.map((id) => {
+        const bot = bots.find((entry) => entry.id === id)
+        return { id, name: bot?.name ?? id, bot }
+      }), typing.query)
+    : []
+  const active = Math.min(highlight, suggestions.length - 1)
+
+  /** Puts "@Name " over what was typed from `start` to the caret. */
+  function insertMention(memberId: string, start: number, end: number) {
+    const tail = draft.slice(end)
+    const head = `${draft.slice(0, start)}${mentionNames(`@${memberId}`, bots)} `
+    const next = head + tail.replace(/^ /, '')
+    if (next.length > 4000) return
+    setDraft(next)
+    setCaret(head.length)
+    setDismissed(start)
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+      textareaRef.current?.setSelectionRange(head.length, head.length)
+    })
+  }
 
   async function send() {
     const text = mentionIds(draft.trim(), team.memberBotIds, bots)
@@ -151,10 +208,11 @@ export function TeamDiscussionView({
     sendingRef.current = true
     setBusy(true)
     setDraft('')
-    setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds })
+    setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds, startedAt: new Date().toISOString() })
     setError(null)
     try {
       const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
+      settled.current = { id: turn.id, writing: writingRef.current }
       setTurns((previous) => previous.some((entry) => entry.id === turn.id) ? previous : [...previous, turn])
       requestRef.current = null
     } catch (err) {
@@ -326,7 +384,9 @@ export function TeamDiscussionView({
                       <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
                       {text.trim() && <CopyMessage text={text.trim()} />}
                     </div>
-                    <AssistantMessage text={text} />
+                    {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
+                    <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
+                      ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
                   </div>
                 })}
               </Fragment>
@@ -334,8 +394,20 @@ export function TeamDiscussionView({
           })}
           {pending && <>
             <UserMessage text={mentionNames(pending.text, bots)} />
-            <p className="gb-muted" role="status" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
-              {stopping ? 'Stopping…' : `Discussing… waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}
+            {writing.map((entry) => {
+              const bot = bots.find((b) => b.id === entry.botId)
+              return <div className="gb-assistant-turn" key={`${entry.botId}-${entry.round}`} style={entry.text ? undefined : { display: 'none' }}>
+                <div className="gb-assistant-author">
+                  {bot && <BotAvatar config={bot.avatar} status="working" size={24} />}
+                  <span>{bot?.name ?? entry.botId}</span>
+                  {entry.round === 2 && <small className="gb-muted">Round 2</small>}
+                </div>
+                <ReplyText text={mentionNames(entry.text, bots)} streaming />
+              </div>
+            })}
+            <p className="gb-run-progress" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
+              <span role="status">{stopping ? 'Stopping…' : !unheard.length ? 'Writing' : `Discussing, waiting for ${unheard.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}</span>
+              <Timer since={pending.startedAt} />
             </p>
           </>}
           {error && <div role="alert" className="gb-card gb-team-problem">{error}</div>}
@@ -396,10 +468,56 @@ export function TeamDiscussionView({
       )}
       <div className="gb-composer-wrap">
         <form className="gb-composer gb-composer--floating gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
+          {typing && suggestions.length > 0 && (
+            <div id="gb-mention-list" className="gb-mention-list" role="listbox" aria-label="Members to mention">
+              {suggestions.map((member, index) => (
+                <button type="button" role="option" key={member.id} id={`gb-mention-${member.id}`} tabIndex={-1}
+                  aria-selected={index === active} title={member.name}
+                  ref={index === active ? (node) => node?.scrollIntoView({ block: 'nearest' }) : undefined}
+                  // The box keeps the focus and the caret.
+                  onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setHighlight(index)}
+                  onClick={() => insertMention(member.id, typing.start, caret)}>
+                  {member.bot && <BotAvatar config={member.bot.avatar} status="idle" size={24} />}
+                  <span>{member.name}</span>
+                  {index === active && <kbd>Tab</kbd>}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea ref={textareaRef} rows={1} aria-label="Group discussion message" placeholder="Message the group"
-            maxLength={4000} disabled={!available || busy} value={draft} onChange={(event) => setDraft(event.target.value)}
+            maxLength={4000} disabled={!available || busy} value={draft}
+            aria-controls={suggestions.length ? 'gb-mention-list' : undefined}
+            aria-activedescendant={suggestions.length ? `gb-mention-${suggestions[active].id}` : undefined}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setCaret(event.target.selectionStart)
+              setHighlight(0)
+              setDismissed(null)
+            }}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (typing && suggestions.length > 0) {
+                const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+                if (step) {
+                  event.preventDefault()
+                  setHighlight((active + step + suggestions.length) % suggestions.length)
+                  return
+                }
+                if ((event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey) {
+                  event.preventDefault()
+                  insertMention(suggestions[active].id, typing.start, caret)
+                  return
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setDismissed(typing.start)
+                  return
+                }
+              }
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault()
                 void send()

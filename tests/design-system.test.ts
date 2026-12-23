@@ -19,7 +19,7 @@ const HEX_ALLOWLIST = new Set([
 async function sources(dir: string, pattern = /\.tsx?$/): Promise<string[]> {
   const out: string[] = []
   for (const e of await readdir(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
+    const p = join(dir, e.name).replaceAll('\\', '/')
     if (e.isDirectory()) out.push(...await sources(p, pattern))
     else if (pattern.test(e.name)) out.push(p)
   }
@@ -29,7 +29,7 @@ async function sources(dir: string, pattern = /\.tsx?$/): Promise<string[]> {
 test('no hard-coded hex colours in desktop sources outside the allowlist', async () => {
   const offenders: string[] = []
   for (const file of await sources(SRC)) {
-    if (HEX_ALLOWLIST.has(relative('.', file))) continue
+    if (HEX_ALLOWLIST.has(relative('.', file).replaceAll('\\', '/'))) continue
     const hits = (await readFile(file, 'utf8')).match(/#[0-9a-fA-F]{3,8}\b/g)
     if (hits) offenders.push(`${file}: ${hits.join(', ')}`)
   }
@@ -62,7 +62,7 @@ test('tokens.css defines hex colours only inside the token blocks', async () => 
 test('component CSS uses --gb-* tokens: no hex colours and no parallel --wt-* palette', async () => {
   const offenders: string[] = []
   for (const file of await sources(SRC, /\.css$/)) {
-    if (file === CSS || HEX_ALLOWLIST.has(relative('.', file))) continue
+    if (file === CSS || HEX_ALLOWLIST.has(relative('.', file).replaceAll('\\', '/'))) continue
     const text = await readFile(file, 'utf8')
     const hits = [...(text.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []), ...(text.match(/--wt-[a-z-]+/g) ?? [])]
     if (hits.length) offenders.push(`${file}: ${hits.join(', ')}`)
@@ -112,4 +112,19 @@ test('text and status colours meet WCAG AA (4.5:1) on the surfaces they are used
     }
   }
   assert.deepEqual(failures, [])
+})
+
+test('the design document names only files, classes, tokens and pictures that exist', async () => {
+  const doc = await readFile('docs/DESIGN_SYSTEM.md', 'utf8')
+  const files = await sources(SRC, /./)
+  const code = (await Promise.all(files.filter(f => /\.(tsx?|css)$/.test(f)).map(f => readFile(f, 'utf8')))).join('\n')
+  const pictures = await readdir('design/current')
+  const missing = [...doc.matchAll(/`([^`\s]+)`/g)].map(m => m[1]!).filter(name => {
+    if (/^\.gb-[\w-]+$|^--gb-[a-z\d-]*[a-z\d]$/.test(name)) return !new RegExp(name.replace(/^\./, '') + '(?![\\w-])').test(code)
+    if (/^[\w-]+\.png$/.test(name)) return !pictures.includes(name)
+    if (/^[\w-]+\.(tsx?|css)$/.test(name)) return !files.some(f => f.endsWith('/' + name))
+    return false
+  })
+  assert.deepEqual(missing, [], 'update docs/DESIGN_SYSTEM.md together with the interface')
+  assert.deepEqual(pictures.filter(name => !doc.includes(name)), [], 'every picture in design/current is listed in the document')
 })

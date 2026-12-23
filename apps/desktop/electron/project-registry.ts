@@ -4,6 +4,7 @@ import {
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
   GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
 } from '@ghost-bot/shared-types/project-registry'
+import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
 import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
@@ -41,6 +42,7 @@ interface ProjectMainDependencies {
   picture?: (url: string) => Promise<string | null>
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
+  preview?: (root: string, path: string) => Promise<FilePreview>
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
   confirmWorktreeRemoval?: (window: BrowserWindow, folder: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -209,6 +211,22 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const result = await query('files/read', ProjectFile, body)
     guard()
     return result
+  })
+  // The window names a registered project; the folder itself comes from the registry.
+  // One at a time: a reply with many files would otherwise use up the registry's few slots.
+  let previews: Promise<unknown> = Promise.resolve()
+  register('files:preview', ProjectKey.extend({ path: z.string().min(1).max(4096).regex(/^[^\p{Cc}]+$/u) }), ({ projectId, path }, guard) => {
+    const read = async (): Promise<FilePreview> => {
+      guard()
+      const project = await registered(projectId)
+      if (!project || !deps.preview) return { error: 'The project folder is not available.' }
+      const result = await deps.preview(project.path, path)
+      guard()
+      return result
+    }
+    const turn = previews.then(read)
+    previews = turn.catch(() => {})
+    return turn
   })
   register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
     const confirm = deps.confirmFileSave

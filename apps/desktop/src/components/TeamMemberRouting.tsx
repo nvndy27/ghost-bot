@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { TeamMemberRoutingDto, TeamMemberRoutingOverride, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import type { WorkspaceBot } from '../types/workspace.ts'
+import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 
-export function TeamMemberRouting({ team, bots }: { team: TeamRecordDto; bots: WorkspaceBot[] }) {
-  const [selection, setSelection] = useState(team.leadBotId)
+/** One member's model in this group. */
+export function TeamMemberRouting({ team, botId }: { team: TeamRecordDto; botId: string }) {
   const [routing, setRouting] = useState<TeamMemberRoutingDto | null>(null)
   const [override, setOverride] = useState<TeamMemberRoutingOverride>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const botId = team.memberBotIds.includes(selection) ? selection : team.leadBotId
   const bridge = window.ghostBot
 
   useEffect(() => {
@@ -46,30 +45,41 @@ export function TeamMemberRouting({ team, bots }: { team: TeamRecordDto; bots: W
     }
   }
 
+  const changed = JSON.stringify(override) !== JSON.stringify(routing?.override ?? {})
+  const advanced = Boolean(override.runtimeId || override.accountId)
+  // What an empty choice stands for, named where it is known.
+  const inherited = (key: 'modelId' | 'effort') =>
+    routing && !routing.override?.[key] ? `Bot's own (${routing.effective[key]})` : "Bot's own"
+
   return (
-    <details className="gb-context-card gb-activity-fold gb-team-routing">
-      <summary><strong>Member model settings</strong></summary>
-      <fieldset disabled={saving}>
-        <legend className="gb-muted">Used in this group only</legend>
+    <fieldset className="gb-team-routing" disabled={saving}>
+      <legend className="gb-muted">Model in this group</legend>
+      {routing && routing.catalogs.length === 0 && <p className="gb-muted">Choosing a model per member is not available with real models yet.</p>}
+      {routing && routing.catalogs.length > 0 && <>
+        {!routing.supported && <p role="alert">This choice is not available now.</p>}
         <label>
-          Member
-          <select aria-label="Member" value={botId} onChange={(event) => {
-            setRouting(null)
-            setSelection(event.target.value)
-          }}>
-            {team.memberBotIds.map((id) => (
-              <option key={id} value={id}>{bots.find((bot) => bot.id === id)?.name ?? id}</option>
-            ))}
+          Model
+          <select aria-label="Model" value={override.modelId ?? ''} onChange={(event) => setOverride({
+            ...override, modelId: event.target.value || undefined, effort: undefined,
+          })}>
+            <option value="">{inherited('modelId')}</option>
+            {catalog?.models.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           </select>
         </label>
-        {routing && routing.catalogs.length === 0 && <p className="gb-muted">Choosing a model per member is not available with real models yet. Each member uses its own bot settings.</p>}
-        {routing && routing.catalogs.length > 0 && <>
-          <p>{routing.supported ? 'Effective' : 'Unavailable'}: {routing.effective.runtimeId} · {routing.effective.modelId} · {routing.effective.effort}</p>
+        <label>
+          Effort
+          <select aria-label="Reasoning effort" value={override.effort ?? ''} onChange={(event) => setOverride({ ...override, effort: event.target.value || undefined })}>
+            <option value="">{inherited('effort')}</option>
+            {model?.efforts.map((effort) => <option key={effort}>{effort}</option>)}
+          </select>
+        </label>
+        <details className="gb-team-routing-more" open={advanced || undefined}>
+          <summary>Provider and account</summary>
           <label>
-            Provider runtime
+            Provider
             <select aria-label="Provider runtime" value={override.runtimeId ?? ''} onChange={(event) => setOverride({ runtimeId: event.target.value || undefined })}>
-              <option value="">Inherit provider</option>
-              {[...new Set(routing.catalogs.map((entry) => entry.runtimeId))].map((id) => <option key={id}>{id}</option>)}
+              <option value="">Bot's own</option>
+              {[...new Set(routing.catalogs.map((entry) => entry.runtimeId))].map((id) => <option key={id} value={id}>{formatProviderLabel(id)}</option>)}
             </select>
           </label>
           <label>
@@ -77,32 +87,18 @@ export function TeamMemberRouting({ team, bots }: { team: TeamRecordDto; bots: W
             <select aria-label="Account" value={override.accountId ?? ''} onChange={(event) => setOverride({
               runtimeId: override.runtimeId, accountId: event.target.value || undefined,
             })}>
-              <option value="">Inherit account</option>
+              <option value="">Bot's own</option>
               {routing.catalogs.filter((entry) => entry.runtimeId === (override.runtimeId ?? routing.effective.runtimeId))
                 .map((entry) => <option key={entry.accountId}>{entry.accountId}</option>)}
             </select>
           </label>
-          <label>
-            Model
-            <select aria-label="Model" value={override.modelId ?? ''} onChange={(event) => setOverride({
-              ...override, modelId: event.target.value || undefined, effort: undefined,
-            })}>
-              <option value="">Inherit model</option>
-              {catalog?.models.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-            </select>
-          </label>
-          <label>
-            Reasoning effort
-            <select aria-label="Reasoning effort" value={override.effort ?? ''} onChange={(event) => setOverride({ ...override, effort: event.target.value || undefined })}>
-              <option value="">Inherit effort</option>
-              {model?.efforts.map((effort) => <option key={effort}>{effort}</option>)}
-            </select>
-          </label>
-          <button type="button" className="gb-btn-outline" onClick={() => void update(override)}>Save member settings</button>
-          {routing.override && <button type="button" className="gb-btn-outline" onClick={() => void update(null)}>Reset to bot defaults</button>}
-        </>}
-        {error && <p role="alert">{error}</p>}
-      </fieldset>
-    </details>
+        </details>
+        {(changed || routing.override) && <div className="gb-team-routing-actions">
+          {routing.override && <button type="button" className="gb-btn-outline" onClick={() => void update(null)}>Reset</button>}
+          {changed && <button type="button" className="gb-btn-accent" onClick={() => void update(override)}>Save</button>}
+        </div>}
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </fieldset>
   )
 }

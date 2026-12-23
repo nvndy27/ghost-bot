@@ -1,4 +1,4 @@
-export interface SessionActivity { id: string; tool: string; summary: string; done: boolean; failed?: boolean }
+export interface SessionActivity { id: string; tool: string; summary: string; done: boolean; failed?: boolean; stopped?: boolean }
 export interface SessionStats { contextTokens?: number; contextWindow?: number; activity: SessionActivity[] }
 
 /** What one conversation's run events say about its context and the tools the bot ran. */
@@ -19,9 +19,18 @@ export function addRunEvents(stats: SessionStats | undefined, events: readonly {
   return next
 }
 
+/** Nothing runs after a reply ends: a step that never reported back stops spinning. Without `runId`, for every reply. */
+export function endActivity(stats: SessionStats, runId?: string): SessionStats {
+  const ends = (item: SessionActivity) => !item.done && (!runId || item.id.startsWith(runId + ':'))
+  return stats.activity.some(ends) ? { ...stats, activity: stats.activity.map(item => ends(item) ? { ...item, done: true, stopped: true } : item) } : stats
+}
+
 const key = 'ghost-session-stats'
 export function loadSessionStats(): Record<string, SessionStats> {
-  try { return JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, SessionStats> } catch { return {} }
+  try {
+    const all = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, SessionStats>
+    return Object.fromEntries(Object.entries(all).map(([id, stats]) => [id, endActivity(stats)]))
+  } catch { return {} }
 }
 export function saveSessionStats(all: Record<string, SessionStats>) {
   // Only the latest conversations are kept, so the store cannot grow without end.

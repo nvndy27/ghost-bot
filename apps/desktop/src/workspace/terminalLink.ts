@@ -1,5 +1,6 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import type { Terminal } from '@xterm/xterm'
+import { waitingFor } from './terminalQuestion.ts'
 
 type Pane = { label: string; projectId?: string; agent?: boolean; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
 const panes = new Map<string, Pane>()
@@ -18,9 +19,9 @@ export function findTerminal(label: string, projectId?: string): { id: string; p
     : here.find(([id]) => id === lastUsed) ?? here[0]
   return found && { id: found[0], pane: found[1] }
 }
-export function projectTerminals(projectId: string): { id: string; label: string; title: string; last: string }[] {
+export function projectTerminals(projectId: string): { id: string; label: string; title: string }[] {
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
-    { id, label: pane.label, title: titles.get(id) ?? '', last: lastActivity(readTerminalOutput(id, 80)) }))
+    { id, label: pane.label, title: titles.get(id) ?? '' }))
 }
 /** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
  *  Only for what the pane looks like; nothing is sent to it on the strength of this.
@@ -59,6 +60,13 @@ export function readTerminalOutput(id: string, maxLines = 200, maxChars = 12_000
   return cleanOutput(lines.join('\n')).slice(-maxChars)
 }
 
+/** The rows on the pane's screen as they are, however far the person scrolled up. */
+export function readTerminalScreen(id: string): string[] {
+  const terminal = panes.get(id)?.terminal()
+  const buffer = terminal?.buffer.active
+  return buffer ? Array.from({ length: terminal!.rows }, (_, row) => buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '') : []
+}
+
 /** Drops what only means something on screen: prompt icons from patched fonts, frames and rules. */
 export function cleanOutput(text: string): string {
   return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()
@@ -77,9 +85,10 @@ export function pasteData(command: string, bracketed: boolean): string | null {
 
 /** Pastes into the pane used last. Returns the line to show the user. */
 export async function pasteIntoTerminal(command: string): Promise<string> {
-  const pane = panes.get(lastUsed) ?? panes.values().next().value
+  const [id, pane] = [...panes].find(([key]) => key === lastUsed) ?? [...panes][0] ?? []
   const terminal = pane?.terminal()
-  if (!pane || !terminal) return 'No open terminal. Open one in Terminal first.'
+  if (!id || !pane || !terminal) return 'No open terminal. Open one in Terminal first.'
+  if (waitingFor(readTerminalOutput(id, 12))) return `${pane.label} is waiting for your answer. Answer it first.`
   if (hasHiddenSecret(command)) return HIDDEN_SECRET_REFUSAL
   const data = pasteData(command, terminal.modes.bracketedPasteMode)
   if (data === null) return 'This command is too long or has several lines. Copy it instead.'

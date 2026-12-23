@@ -404,11 +404,14 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     let answer = ''
     let overflow = false
     let toolAttempt = false
+    let seq = 0
+    let ended = false
+    const written: string[] = []
+    let wake = () => {}
     let outcome: EventPayload = { type: 'run.completed' }
     const permission = state.config.permission
     if (permission === 'auto' || permission === 'full-access') {
       const timer = setTimeout(() => abort.abort(), 30 * 60_000)
-      let seq = 0
       try {
         const model = this.status.models.find(m => matchesModel(state.config.modelId, m))
         const effort = model && !model.efforts.length ? '' : state.config.effort ?? model?.defaultEffort ?? 'medium'
@@ -446,7 +449,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         if (Buffer.byteLength(answer) + Buffer.byteLength(text) > MAX_REPLY) {
           overflow = true
           abort.abort()
-        } else answer += text
+        } else {
+          answer += text
+          written.push(text)
+          wake()
+        }
       }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly)
       const wanted = this.status.models.find(model => matchesModel(state.config.modelId, model))
       if (wanted && wanted.id !== lease.current.model.id) lease.current.model = await selectModel(lease, wanted.id, abort.signal)
@@ -485,6 +492,13 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         sessionId: lease.current.id,
         prompt: [{ type: 'text', text: payload }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
       }, { signal: abort.signal, timeoutMs: 115_000 })
+      const settled = () => { ended = true; wake() }
+      start.then(settled, settled)
+      // The reply is shown while it is written, not only once it is complete.
+      while (!ended || written.length) {
+        if (written.length) yield emit({ type: 'message.delta', text: written.splice(0).join('') }, ++seq)
+        else await new Promise<void>(resolve => { wake = resolve })
+      }
       const result = object(await start)
       if (result.stopReason !== 'end_turn' || !answer.trim()) throw new AntigravityGateError('Antigravity did not finish a text reply.')
       state.history = [...history, { role: 'user', content: request.text }, { role: 'assistant', content: answer }].slice(-12) as Turn[]
@@ -507,7 +521,6 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         settle()
       }
     }
-    if (outcome.type === 'run.completed') yield emit({ type: 'message.delta', text: answer })
-    yield emit(outcome, outcome.type === 'run.completed' ? 2 : 1)
+    yield emit(outcome, ++seq)
   }
 }

@@ -684,6 +684,19 @@ export class CodexAppServerAdapter implements AgentRuntime {
     })
   }
 
+  async steer(runId: string, text: string): Promise<boolean> {
+    const active = this.activeRunsById.get(runId)
+    if (!active || active.done || active.cancelled || !active.turnId) return false
+    const client = await this.ensureInitialized()
+    try {
+      // Refused when that turn has just ended.
+      await client.request('turn/steer', { threadId: active.threadId, expectedTurnId: active.turnId, input: [{ type: 'text', text }] })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   async resolveApproval(decision: ApprovalDecision): Promise<void> {
     const pending = this.pendingApprovals.get(decision.approvalId)
     if (!pending) {

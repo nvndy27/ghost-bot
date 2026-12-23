@@ -26,7 +26,8 @@ export interface UiPreferences {
 export interface ToolStep {
   id: string
   label: string
-  status: 'done' | 'running' | 'failed'
+  /** `stopped`: the reply ended before this step reported back. */
+  status: 'done' | 'running' | 'failed' | 'stopped'
 }
 
 export interface PendingApproval {
@@ -54,6 +55,8 @@ export type ChatMessage =
   | {
       id: string
       role: 'user'
+      /** Added while the reply before it was being written. */
+      steered?: boolean
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string
@@ -70,6 +73,9 @@ export type ChatMessage =
       approval?: PendingApproval
       /** Saved notes and documents sent with the question this answers. */
       references?: { notes: number; documents: string[] }
+      endedAt?: string
+      /** Why the reply failed. */
+      error?: string
     }
 
 export interface WorkspaceBot {

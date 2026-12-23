@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 
 export const ProjectId = z.uuid()
 export const WorktreeId = z.string().regex(/^[a-f0-9]{64}$/)
@@ -171,6 +172,8 @@ export type GitWriteTicket = z.infer<typeof GitWriteTicket>
 
 export interface ProjectRegistryBridge {
   listProjectFiles?(input: z.infer<typeof ProjectFileListInput>): Promise<ProjectFileList>
+  /** Reads a file a bot linked to, for showing it in the chat. */
+  previewProjectFile?(input: { projectId: string; path: string }): Promise<FilePreview>
   readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>

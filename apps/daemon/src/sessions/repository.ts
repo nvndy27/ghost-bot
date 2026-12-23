@@ -73,7 +73,7 @@ const COMPLETED_OR_ATTENTION_RUN_STATUSES = new Set<RunStatus>([
   'awaiting_approval',
 ])
 
-function parseMessageContent(contentJson: string): { text: string; meta?: Record<string, unknown> } {
+export function parseMessageContent(contentJson: string): { text: string; meta?: Record<string, unknown> } {
   try {
     const parsed = JSON.parse(contentJson) as unknown
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -145,6 +145,8 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export const TEAM_SESSION_SETTING_PREFIX = 'teams.child-session:'
 const PERSONAL_SESSION = "NOT EXISTS (SELECT 1 FROM settings WHERE key = 'teams.child-session:' || sessions.id)"
+
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped' }
 
 export class SessionRepository {
   private readonly dbHandle: DatabaseHandle
@@ -643,10 +645,11 @@ export class SessionRepository {
 
     const messages = rows.map(rowToMessage).map((message) => {
       if (message.role !== 'assistant' || !message.runId) return message
-      const tools = this.toolSteps(message.runId)
+      const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
-      return tools.length || references
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}) } }
+      const { endedAt, error } = this.runEnd(message.runId)
+      return tools.length || references || error || endedAt
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}) } }
         : message
     })
     return {
@@ -675,16 +678,25 @@ export class SessionRepository {
     return undefined
   }
 
-  private toolSteps(runId: string): { id: string; label: string; status: 'running' | 'done' | 'failed' }[] {
+  /** When the reply ended and, if it failed, why. */
+  private runEnd(runId: string): { endedAt?: string; error?: string } {
+    const row = this.dbHandle.sqlite.prepare('SELECT status, ended_at, error_json FROM runs WHERE id = ?')
+      .get(runId) as { status: string; ended_at: string | null; error_json: string | null } | undefined
+    const message = row?.status === 'failed' && row.error_json ? (JSON.parse(row.error_json) as { message?: unknown }).message : undefined
+    return { ...(row?.ended_at ? { endedAt: row.ended_at } : {}), ...(typeof message === 'string' ? { error: message } : {}) }
+  }
+
+  /** `ended`: nothing runs any more, so a step that never reported back is `stopped`, not running. */
+  private toolSteps(runId: string, ended: boolean): ToolStep[] {
     const events = this.dbHandle.sqlite
       .prepare(`SELECT seq, type, payload_json FROM run_events
                 WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
       .all(runId) as unknown as { seq: number; type: string; payload_json: string }[]
-    const steps = new Map<string, { id: string; label: string; status: 'running' | 'done' | 'failed' }>()
+    const steps = new Map<string, ToolStep>()
     for (const event of events) {
       const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
       const id = String(payload.toolCallId ?? `tool-${event.seq}`)
-      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: 'running' })
+      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running' })
       else {
         const step = steps.get(id)
         if (step) step.status = toolFailed(payload.summary) ? 'failed' : 'done'
