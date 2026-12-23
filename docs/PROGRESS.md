@@ -3,6 +3,12 @@
 ## Duet test findings on 0.2.46 (2026-12-23)
 
 Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.
+## 2026-12-23: group chat laid out like a bot chat (branch feat/team-chat-ui)
+
+- Discussion and Team run use the bot chat's message, reply and composer styles. A labelled switch replaces the icon that swapped the two views, and the More menu is gone.
+- The side panel is made of foldable cards that remember their state. Team run shows only when there is one, and only counts above zero. Member model settings moved into the panel.
+- Checked: typecheck, lint, headless Chrome with sample data (dark, light, narrow). Eight team and computer-use tests fail the same with and without this change. Not checked: the Electron window, a live group, the updated verify scripts.
+
 ## 2026-12-23 — Group bot report N1–N15 (branch fix/group-bots, base d6321b8)
 
 Implemented, not committed: N1–N12, N14, N15 from the 0.2.46 screenshot report. Typecheck, build and lint pass.
