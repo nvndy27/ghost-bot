@@ -1,4 +1,3 @@
-import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { arrange, leaf, maxPanes, panes, retain, validateTree, type Node } from './layout.ts'
 
 export const layoutKey = 'ghost-workspace-layout-v1'
@@ -8,7 +7,7 @@ const workspaceId = /^(workspace|[a-f0-9-]{36})$/
 const uuid = /^[a-f0-9-]{36}$/
 export const splitId = () => 'split-' + crypto.randomUUID()
 
-export function restoreLayouts(raw: string | null, sessions: TerminalSession[]): WorkspaceLayout[] {
+export function restoreLayouts(raw: string | null, sessions: { id: string; target: { projectId: string } }[]): WorkspaceLayout[] {
   const table = new Map(sessions.map(session => [session.id, session.target.projectId]))
   const restored: WorkspaceLayout[] = []
   const keys = new Set<string>()

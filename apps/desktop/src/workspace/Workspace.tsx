@@ -22,7 +22,7 @@ import { projectListState, terminalSurfaceState, type WorkspaceActionId } from '
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
-import { agentCommand, codexSessionFor, forgetAgentPane, readAgentPanes, saveAgentPane, type AgentPane } from './agentPanes.ts'
+import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -241,10 +241,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           setSessions(values)
           if (!ready) {
             ready = true
-            setLayouts(restoreLayouts(getStored(layoutKey, Boolean(fixture)), values))
+            setLayouts(restoreLayouts(getStored(layoutKey, Boolean(fixture)), withWaiting(values)))
             setRestored(true)
           } else {
-            const ids = new Set(values.map(session => session.id))
+            const ids = new Set(withWaiting(values).map(session => session.id))
             setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, id => ids.has(id)) })))
           }
         } catch { if (active) setMessage('Terminal supervisor unavailable.') }
@@ -385,7 +385,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       return next
     })
   }, [inventoryValue])
-  function create(from?: string, edge?: Edge, agent?: AgentCli, past?: AgentSession, reopen?: AgentPane, shell?: ShellProfile) {
+  function create(from?: string, edge?: Edge, agent?: AgentCli, past?: AgentSession, shell?: ShellProfile) {
     if (!terminal || !target || project?.availability !== 'available' || !restored ||
         full || (from && !trusted)) return
     void run(async () => {
@@ -395,18 +395,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
       // Main and the daemon still revalidate the selected target and permission at launch.
       // Agents are typed into a shell so the app knows which conversation each pane holds and can reopen it.
-      const kind = past?.agent ?? reopen?.agent ?? (fixture ? undefined : agent)
+      const kind = past?.agent ?? (fixture ? undefined : agent)
       const session = await terminal.create(target, { cols: 80, rows: 24 }, kind || !agent ? shell && { profile: shell } : { agent })
       if (kind) {
         const folder = branch?.path ?? project.path
-        const known = reopen && !reopen.sessionId && kind === 'codex'
-          ? codexSessionFor(reopen, await bridge.listAgentSessions?.(target.projectId).catch(() => []) ?? [], readAgentPanes())
-          : reopen?.sessionId
-        const sessionId = past?.id ?? known ?? (kind === 'claude' ? crypto.randomUUID() : undefined)
-        const command = past ? resumeCommand(past, session.profile) : agentCommand(kind, sessionId, Boolean(reopen), session.profile)
+        const sessionId = past?.id ?? (kind === 'claude' ? crypto.randomUUID() : undefined)
+        const command = past ? resumeCommand(past, session.profile) : agentCommand(kind, sessionId, false)
         await terminal.rename(session.id, `${AGENT_CLI_LABELS[kind]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
-        saveAgentPane({ key: reopen?.key ?? crypto.randomUUID(), projectId: target.projectId, worktreeId: target.worktreeId ?? undefined,
-          agent: kind, terminal: session.id, started: reopen?.started ?? Date.now(), sessionId, cwd: past?.cwd ?? reopen?.cwd ?? folder })
+        saveAgentPane({ key: crypto.randomUUID(), projectId: target.projectId, worktreeId: target.worktreeId ?? undefined,
+          agent: kind, terminal: session.id, started: Date.now(), sessionId, cwd: past?.cwd ?? folder })
         if (command) void runInNewTerminal(session.id, command).then(ok => { if (!ok) setMessage('Could not start the agent. Run it yourself: ' + command) })
       }
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
@@ -444,11 +441,84 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void stop().catch(async () => {
       setMessage('Could not confirm that the terminal stopped.')
       const left = (await terminal.sessions().catch(() => [])).filter(session => !session.chat)
-      setLayouts(current => restoreLayouts(JSON.stringify(current), left))
+      setLayouts(current => restoreLayouts(JSON.stringify(current), withWaiting(left)))
     })
   }
-  // Agent panes that were open when the app closed come back, one at a time, when their worktree is shown.
-  const reopened = useRef(new Set<string>())
+  // Agent panes that were open when the app closed come back, in every worktree, one at a time.
+  const [stuck, setStuck] = useState<Record<string, string>>({})
+  const [focused, setFocused] = useState(0)
+  const attempts = useRef(new Map<string, number>())
+  const sessionsNow = useRef(sessions)
+  sessionsNow.current = sessions
+  const waiting = fixture || !restored ? [] : readAgentPanes().filter(pane => projects?.some(item => item.projectId === pane.projectId) &&
+    !sessions.some(session => session.id === pane.terminal))
+  useEffect(() => {
+    const seen = () => setFocused(value => value + 1)
+    window.addEventListener('focus', seen)
+    return () => window.removeEventListener('focus', seen)
+  }, [])
+  // An agent typed by hand, or switched with /resume, is recorded too.
+  useEffect(() => {
+    if (fixture || !terminal?.agents || !restored) return
+    const timer = setInterval(() => {
+      void terminal.agents!().then(running => { if (noteRunningAgents(running, sessionsNow.current)) setFocused(value => value + 1) }).catch(() => undefined)
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [fixture, terminal, restored])
+  function reopenPane(pane: AgentPane, fresh = false) {
+    if (!terminal) return
+    void run(async () => {
+      const fail = (reason: string) => setStuck(current => ({ ...current, [pane.key]: reason }))
+      setStuck(({ [pane.key]: _, ...rest }) => rest)
+      try {
+        const owner = projects?.find(item => item.projectId === pane.projectId)
+        if (owner?.availability !== 'available' || !pane.worktreeId) return fail('Its folder is not available in Ghost Terminal.')
+        const sessionId = pane.sessionId ?? (pane.agent === 'codex'
+          ? codexSessionFor(pane, await bridge.listAgentSessions?.(pane.projectId).catch(() => []) ?? [], readAgentPanes()) : undefined)
+        if (!fresh) {
+          if (pane.agent === 'antigravity') return fail('Ghost Bot cannot reopen an Antigravity conversation.')
+          if (!sessionId) return fail('Its conversation could not be found.')
+          if (pane.agent === 'claude' && terminal.saved && !await terminal.saved(sessionId)) return fail('Nothing was saved for this conversation in the Claude account in use.')
+        }
+        const place = { projectId: pane.projectId, worktreeId: pane.worktreeId }
+        const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
+        if (untrusted && !await bridge.authorizeProjectShell(place)) return fail('A shell was not allowed in this folder.')
+        const session = await terminal.create(place, { cols: 80, rows: 24 })
+        const nextId = fresh ? (pane.agent === 'claude' ? crypto.randomUUID() : undefined) : sessionId
+        const elsewhere = !fresh && pane.cwd && pane.cwd.toLowerCase() !== owner.path.toLowerCase()
+        const command = elsewhere ? resumeCommand({ agent: pane.agent as 'claude' | 'codex', id: nextId!, cwd: pane.cwd! } as AgentSession, session.profile)
+          : agentCommand(pane.agent, nextId, !fresh)
+        await terminal.rename(session.id, `${AGENT_CLI_LABELS[pane.agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
+        saveAgentPane({ ...pane, terminal: session.id, sessionId: nextId, cwd: fresh ? owner.path : pane.cwd })
+        setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
+        // Same place in the layout; a pane that never had one is added to it.
+        setLayouts(current => restoreLayouts(JSON.stringify(current).replaceAll(pane.terminal, session.id), withWaiting([...sessionsNow.current, session])))
+        if (command) void runInNewTerminal(session.id, command).then(ok => { if (!ok) setMessage('Could not start the agent. Run it yourself: ' + command) })
+        else setMessage('Its folder name cannot be typed safely into this shell. Resume it from the Sessions tab.')
+        if (untrusted) {
+          const event = new Event(projectsChanged)
+          window.dispatchEvent(event)
+          await refreshProjects(bridge, event).catch(() => undefined)
+        }
+      } catch (error) {
+        // The app starts a shell only for the window in front: losing it is a wait, not a failure.
+        const tries = (attempts.current.get(pane.key) ?? 0) + 1
+        attempts.current.set(pane.key, tries)
+        if (tries < 3 && error instanceof Error && error.message.includes('unauthorized')) return
+        fail(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 200) : 'The terminal could not start.')
+      }
+    })
+  }
+  function retryPane(pane: AgentPane) { attempts.current.delete(pane.key); reopenPane(pane) }
+  function dropPane(pane: AgentPane) {
+    forgetAgentPane(pane.terminal)
+    setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, id => id !== pane.terminal) })))
+  }
+  useEffect(() => {
+    if (!terminal || busy || full || !projects || !document.hasFocus()) return
+    const next = waiting.find(pane => !stuck[pane.key])
+    if (next) reopenPane(next)
+  }, [busy, full, projects, restored, sessions, stuck, focused])
   const [shellAllowed, setShellAllowed] = useState(false)
   useEffect(() => { void bridge.getPermissions?.().then(value => setShellAllowed(Boolean(value.value?.terminal))) }, [bridge, projectId, visible])
   const shellOpened = useRef(new Set<string>())
@@ -456,17 +526,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (fixture || !terminal || !target || !restored || busy || project?.availability !== 'available') return
     // Each workspace opens its own shell once; closing it by hand does not bring it back.
     const key = workspaceId + ':' + target.projectId + ':' + (target.worktreeId ?? '')
-    const open = tree !== null && sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)
+    const open = (tree !== null && sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)) ||
+      waiting.some(pane => pane.projectId === target.projectId && pane.worktreeId === (target.worktreeId ?? undefined))
     if (open) shellOpened.current.add(key)
-    const pane = readAgentPanes().find(item => item.projectId === target.projectId && item.worktreeId === (target.worktreeId ?? undefined) &&
-      !reopened.current.has(item.key) && !sessions.some(session => session.id === item.terminal))
-    if (!pane && visible && (shellAllowed || trusted) && !open && !shellOpened.current.has(key)) {
+    if (visible && (shellAllowed || trusted) && !open && !shellOpened.current.has(key)) {
       shellOpened.current.add(key)
       create()
     }
-    if (!pane || full) return
-    reopened.current.add(pane.key)
-    create(undefined, undefined, undefined, undefined, pane)
   })
   function resize(divider: Divider, event: PointerEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) {
     if (!tree) return
@@ -506,6 +572,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         for (const session of current) {
           if (ids.has(session.id) && session.target.projectId === item.projectId) { await terminal.close(session.id); forgetAgentPane(session.id) }
         }
+        // Panes still waiting to be reopened go with the workspace.
+        for (const id of ids) forgetAgentPane(id)
         if ((await terminal.sessions()).some(session => ids.has(session.id))) {
           setMessage('Could not confirm that all terminals stopped. The workspace tab was kept.')
           return
@@ -600,7 +668,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
   const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
   const shellButtons = (className: string) => windowsShells.map(([id, label]) => <button key={id} className={className} disabled={!canStart}
-    onClick={() => create(undefined, undefined, undefined, undefined, undefined, id)}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
+    onClick={() => create(undefined, undefined, undefined, undefined, id)}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
   const agentButtons = terminal && available && !fixture && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
       {agentClis.map(agent => <button key={agent} className={tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
@@ -753,12 +821,31 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <div className="wt-content-primary wt-center">
           <div className="wt-diff-host" ref={setDiffHost} />
           <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={view !== 'Terminal'}>
+          {waiting.some(pane => stuck[pane.key]) && <p role="alert" style={{ position: 'relative', zIndex: 1, margin: 0, padding: '8px 12px' }}>
+            Agent terminals not reopened: {waiting.filter(pane => stuck[pane.key]).length}{' '}
+            <button type="button" className="gb-btn" disabled={busy} onClick={() => { attempts.current.clear(); setStuck({}) }}>Try all again</button>
+          </p>}
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
             <WorkspaceState kind={surfaceState.kind} title={surfaceState.title} description={surfaceState.description}
               action={<>{agentButtons}{stateAction(surfaceState.action, reloadProjects)}</>} />
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
+            {[...layout.leaves].map(([id, rect]) => {
+              const pane = waiting.find(item => item.terminal === id)
+              if (!pane) return null
+              const reason = stuck[pane.key]
+              return <div key={id} data-waiting-pane={id} style={{ position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: rect.height, overflow: 'auto', display: 'grid', placeContent: 'center', pointerEvents: 'auto' }}>
+                <WorkspaceState compact kind={reason ? 'error' : 'loading'}
+                  title={reason ? AGENT_CLI_LABELS[pane.agent] + ' was not reopened' : 'Waiting to reopen ' + AGENT_CLI_LABELS[pane.agent]}
+                  description={reason ?? (full ? 'Close a terminal to make room.' : 'It reopens while this window is in front.')}
+                  action={<>
+                    {reason && <button type="button" className="gb-btn" disabled={busy} onClick={() => retryPane(pane)}>Try again</button>}
+                    {reason && <button type="button" className="gb-btn" disabled={busy} onClick={() => reopenPane(pane, true)}>Start a new one</button>}
+                    <button type="button" className="gb-btn" onClick={() => dropPane(pane)}>Remove</button>
+                  </>} />
+              </div>
+            })}
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
               rect={showing ? layout.leaves.get(session.id) : undefined} relaunch={agentOfTitle(session.title, agentClis) && { label: `Relaunch ${AGENT_CLI_LABELS[agentOfTitle(session.title, agentClis)!]}`, run: () => create(session.id, 'right', agentOfTitle(session.title, agentClis)) }} active={focus === session.id} maximized={maximized === session.id}
               prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}

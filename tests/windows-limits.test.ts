@@ -27,8 +27,8 @@ test('names that Windows reads as something else are refused', () => {
 
 test('each Windows shell gets commands it can run, and a program path cannot leave its quotes', () => {
   const id = '11111111-2222-4333-8444-555555555555'
-  assert.equal(agentCommand('claude', id, true, 'powershell'), `claude --resume ${id}; if (-not $?) { claude --session-id ${id} }`)
-  assert.equal(agentCommand('claude', id, true, 'cmd'), `claude --resume ${id} || claude --session-id ${id}`)
+  // One command for every shell: a failed resume must stay visible, never turn into an empty conversation.
+  assert.equal(agentCommand('claude', id, true), `claude --resume ${id}`)
   assert.deepEqual(shellArgs('powershell', "C:\\O'Neil\\claude.exe"), ['-NoLogo', '-NoExit', '-Command', "& 'C:\\O''Neil\\claude.exe'"])
   assert.equal(resolveShellPreference('system', null, 'win32'), 'powershell')
   assert.equal(resolveShellPreference('fish', null, 'win32'), 'powershell')
