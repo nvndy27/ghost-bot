@@ -294,8 +294,10 @@ export class DelegationEngine {
         )
         .get(parent.rootTaskId) as { committed: number }
       const treeRemaining = Math.max(0, team.bounds.maxTokens - Number(treeUsedRow?.committed ?? 0))
-      const requestedTokens = input.tokenBudget ?? treeRemaining
-      if (requestedTokens <= 0 || treeRemaining <= 0 || requestedTokens > treeRemaining) {
+      // maxTokens 0: the team has no token limit, so nothing is carved out or refused.
+      const limited = team.bounds.maxTokens > 0
+      const requestedTokens = limited ? input.tokenBudget ?? treeRemaining : 0
+      if (limited && (requestedTokens <= 0 || treeRemaining <= 0 || requestedTokens > treeRemaining)) {
         throw new TeamError(
           'PARENT_BUDGET_EXHAUSTED',
           `Insufficient remaining token budget (${treeRemaining}) for delegation`,
@@ -518,10 +520,10 @@ export class DelegationEngine {
         )
         const taskRemainingTokens = Math.max(0, Number(row.token_budget) - Number(row.tokens_used))
         const taskRemainingDuration = Math.max(0, Number(row.duration_budget_ms) - Number(row.duration_used_ms))
-        const reserveTokens = Math.min(taskRemainingTokens, treeRemaining)
+        const reserveTokens = team.bounds.maxTokens > 0 ? Math.min(taskRemainingTokens, treeRemaining) : 0
         const reserveDuration = Math.min(taskRemainingDuration, sharedWallClockRemaining)
 
-        if (reserveTokens <= 0 || reserveDuration <= 0) {
+        if ((team.bounds.maxTokens > 0 && reserveTokens <= 0) || reserveDuration <= 0) {
           db.sqlite
             .prepare(
               `UPDATE team_tasks
@@ -566,10 +568,9 @@ export class DelegationEngine {
           ownerId: task.ownerId,
           assignedBotId: task.assignedBotId,
           prompt: task.prompt,
-          remainingTokenBudget: Math.min(
-            task.tokensReserved,
-            Math.max(0, task.tokenBudget - task.tokensUsed),
-          ),
+          remainingTokenBudget: task.tokenBudget > 0
+            ? Math.min(task.tokensReserved, Math.max(0, task.tokenBudget - task.tokensUsed))
+            : Number.MAX_SAFE_INTEGER,
           remainingDurationMs: Math.min(
             task.durationReservedMs,
             Math.max(0, task.durationBudgetMs - task.durationUsedMs),
@@ -605,9 +606,9 @@ export class DelegationEngine {
             const treeTotalTokens = Number(treeUsedRow?.committed ?? 0) + newTokens
 
             if (
-              newTokens > latest.tokenBudget ||
               newDuration > latest.durationBudgetMs ||
-              treeTotalTokens > teamCheck.bounds.maxTokens
+              (teamCheck.bounds.maxTokens > 0 &&
+                (newTokens > latest.tokenBudget || treeTotalTokens > teamCheck.bounds.maxTokens))
             ) {
               db.sqlite
                 .prepare(

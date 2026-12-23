@@ -212,7 +212,7 @@ export class TeamDiscussion {
     const concurrency = Math.max(1, Math.min(MAX_DISCUSSION_CONCURRENCY, team.bounds.maxConcurrentTasks || MAX_DISCUSSION_CONCURRENCY))
     const durationLimitMs = live ? LIVE_DURATION_MS : Math.max(1_000, Math.min(MAX_DURATION_MS, team.bounds.maxDurationMs || DEFAULT_DURATION_MS))
     // Bounded character output cap across all member replies in this turn (not exact provider token accounting).
-    const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, (team.bounds.maxTokens || 6000) * 4))
+    const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, team.bounds.maxTokens ? team.bounds.maxTokens * 4 : MAX_TURN_TOTAL_CHARS))
 
     const generation = this.runtime.getGeneration()
     const controller = new AbortController()

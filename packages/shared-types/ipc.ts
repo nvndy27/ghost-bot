@@ -1452,7 +1452,8 @@ export const TeamBoundsInputSchema = z
   .object({
     maxDepth: z.number().int().min(0).max(5).optional(),
     maxAttempts: z.number().int().min(1).max(5).optional(),
-    maxTokens: z.number().int().min(100).max(500_000).optional(),
+    // 0 means no limit.
+    maxTokens: z.number().int().min(0).max(500_000).optional(),
     maxDurationMs: z.number().int().min(1000).max(3_600_000).optional(),
     maxConcurrentTasks: z.number().int().min(1).max(6).optional(),
     maxTasksPerRun: z.number().int().min(1).max(100).optional(),

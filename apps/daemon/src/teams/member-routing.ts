@@ -127,3 +127,12 @@ export class TeamMemberRoutingService {
     })
   }
 }
+
+/** Teams have no token limit for now (stored ones were old defaults), and the old default time limits cut
+ * real work short. An hour still frees a hung run; Stop is there before that. */
+export function liftTeamLimits(dbHandle: DatabaseHandle): void {
+  dbHandle.sqlite.prepare(`UPDATE teams SET bounds_json = json_set(bounds_json, '$.maxTokens', 0,
+    '$.maxDurationMs', CASE WHEN json_extract(bounds_json, '$.maxDurationMs') IN (120000, 300000, 600000)
+      THEN 3600000 ELSE json_extract(bounds_json, '$.maxDurationMs') END)
+    WHERE json_valid(bounds_json)`).run() // a damaged row must not stop the daemon from starting
+}

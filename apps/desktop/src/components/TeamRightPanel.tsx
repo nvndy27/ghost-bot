@@ -70,12 +70,8 @@ export function TeamRightPanel({
     ['Failed or blocked', count('blocked', 'failed', 'denied')],
   ] as const).filter(([, value]) => value > 0)
 
-  const reportedTokens = asNumber(aggregateUsage?.totalTokens)
-  const reportedDurationMs = asNumber(aggregateUsage?.totalDurationMs)
-  const unknownUsageCount = asNumber(aggregateUsage?.unknownUsageCount) ?? 0
-  const maxTokens = asNumber(team.bounds.maxTokens)
-  const maxDurationMs = asNumber(team.bounds.maxDurationMs)
-  const maxConcurrent = asNumber(team.bounds.maxConcurrentTasks)
+  const reportedTokens = asNumber(aggregateUsage?.totalTokens) ?? 0
+  const reportedDurationMs = asNumber(aggregateUsage?.totalDurationMs) ?? 0
   const quarantineReason = asString(diagnostics?.quarantineReason)
   const cancellationState = asString(diagnostics?.cancellationState)
   const members = `${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'}`
@@ -123,6 +119,8 @@ export function TeamRightPanel({
               <dl className="gb-context-details">
                 <div><dt>Done</dt><dd>{done} of {tasks.length}</dd></div>
                 {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                {reportedTokens > 0 && <div><dt>Tokens used</dt><dd>{reportedTokens.toLocaleString()}</dd></div>}
+                {reportedDurationMs > 0 && <div><dt>Time spent</dt><dd>{(reportedDurationMs / 1000).toFixed(1)}s</dd></div>}
               </dl>
             </PanelFold>
           )}
@@ -163,17 +161,6 @@ export function TeamRightPanel({
             <PanelFold id="usage" title="Plan usage"><UsageList bridge={window.ghostBot} /></PanelFold>
           )}
 
-          <PanelFold id="limits" title="Limits and totals">
-            <dl className="gb-context-details">
-              <div><dt>Bots working at once</dt><dd>{maxConcurrent ?? '—'}</dd></div>
-              <div><dt>Token limit (estimate)</dt><dd>{maxTokens?.toLocaleString() ?? '—'}</dd></div>
-              <div><dt>Tokens reported</dt><dd>{reportedTokens?.toLocaleString() ?? 'Unknown'}</dd></div>
-              <div><dt>Time limit</dt><dd>{maxDurationMs !== null ? `${Math.round(maxDurationMs / 1000)}s` : '—'}</dd></div>
-              <div><dt>Time reported</dt><dd>{reportedDurationMs !== null ? `${(reportedDurationMs / 1000).toFixed(1)}s` : 'Unknown'}</dd></div>
-              {unknownUsageCount > 0 && <div><dt>Tasks without usage</dt><dd>{unknownUsageCount}</dd></div>}
-              <div><dt>Memory sharing</dt><dd>{team.memorySharingPolicy.replaceAll('-', ' ')}</dd></div>
-            </dl>
-          </PanelFold>
         </section>
       </div>
     </aside>

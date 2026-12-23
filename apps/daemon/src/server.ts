@@ -135,7 +135,7 @@ import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
 import { PrivateTaskChatService } from './teams/private-tasks.ts'
-import { TeamMemberRoutingService, pruneArchivedTeamMembers } from './teams/member-routing.ts'
+import { TeamMemberRoutingService, liftTeamLimits, pruneArchivedTeamMembers } from './teams/member-routing.ts'
 import { TeamsExecutionBridge } from './teams/execution-bridge.ts'
 import { TeamsService } from './teams/service.ts'
 import { ComputerUseService } from './computer-use/service.ts'
@@ -439,12 +439,8 @@ export class GhostBotDaemon {
     })
     this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
     this.teamsService.reconcileOnStartup()
-    dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle))
-    if (this.runtimeMode === 'codex') {
-      // The old default time limits suit mock replies; a real step, with approvals, needs ten minutes.
-      dbHandle.sqlite.prepare(`UPDATE teams SET bounds_json =
-        replace(replace(bounds_json, '"maxDurationMs":120000', '"maxDurationMs":600000'), '"maxDurationMs":300000', '"maxDurationMs":600000')`).run()
-    } // repairs groups broken before deletion removed members
+    dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle)) // repairs groups broken before deletion removed members
+    liftTeamLimits(dbHandle)
     this.teamDiscussion = new TeamDiscussion(dbHandle, this.teamsService, memberRouting, this.runtimeRegistry, {
       bot: (botId) => this.botRepo?.getBot(botId) ?? null,
       runtime: async (runtimeId) => {
