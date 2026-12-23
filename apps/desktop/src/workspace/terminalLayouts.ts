@@ -1,5 +1,5 @@
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
-import { arrange, leaf, panes, retain, validateTree, type Node } from './layout.ts'
+import { arrange, leaf, maxPanes, panes, retain, validateTree, type Node } from './layout.ts'
 
 export const layoutKey = 'ghost-workspace-layout-v1'
 export const defaultWorkspace = 'workspace'
@@ -29,6 +29,10 @@ export function restoreLayouts(raw: string | null, sessions: TerminalSession[]):
     if (!workspace) {
       workspace = { id: defaultWorkspace, projectId, title: 'Workspace', tree: null }
       restored.push(workspace)
+    } else if (panes(workspace.tree).length >= maxPanes) {
+      // Ended terminals stay on screen until closed, so a layout can be full before the terminal limit is reached.
+      workspace = restored.find(value => value.projectId === projectId && panes(value.tree).length < maxPanes)
+      if (!workspace) restored.push(workspace = { id: crypto.randomUUID(), projectId, title: 'More terminals', tree: null })
     }
     workspace.tree = arrange([...panes(workspace.tree), leaf(id)], splitId)
   }

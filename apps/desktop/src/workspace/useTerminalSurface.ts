@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { noteInput, noteOutput } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
 import type { WorkspaceTerminalBridge, LeaseKey, TerminalFrame } from '@ghost-bot/shared-types/terminal-fixture'
 import '@xterm/xterm/css/xterm.css'
 
@@ -11,6 +12,8 @@ light: { background: '#f7f7f4', foreground: '#272727', cursor: '#333', selection
   magenta: '#7a4191', cyan: '#27666b', white: '#555', brightWhite: '#272727',
   brightRed: '#a04242', brightGreen: '#47713c', brightYellow: '#835817', brightBlue: '#385f9a',
   brightMagenta: '#7b4890', brightCyan: '#267482' } }
+
+const onWindows = navigator.userAgent.includes('Windows')
 
 type Appearance = Pick<ITerminalOptions, 'fontSize' | 'cursorStyle' | 'theme'>
 
@@ -36,8 +39,16 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(host.current)
+    // Draw on the GPU: the DOM renderer stutters when scrolling a full colored screen. Without WebGL, DOM stays.
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose())
+      terminal.loadAddon(webgl)
+    } catch { /* no WebGL */ }
     // Ctrl+C belongs to the program, so copying uses Ctrl+Shift+C. xterm answers the copy event with its selection.
     terminal.attachCustomKeyEventHandler(event => {
+      // On Windows Ctrl+V means paste: keep xterm from sending ^V, so the browser's own paste event reaches it.
+      if (onWindows && event.ctrlKey && !event.shiftKey && !event.altKey && event.code === 'KeyV') return false
       if (!event.ctrlKey || !event.shiftKey || event.code !== 'KeyC') return true
       event.preventDefault()
       if (event.type === 'keydown' && terminal.hasSelection()) document.execCommand('copy')

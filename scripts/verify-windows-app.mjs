@@ -31,7 +31,7 @@ const until = async (what, check, ms = 20_000) => {
 const running = marker => execFileSync('powershell', ['-NoProfile', '-Command',
   `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${marker}*' -and $_.ProcessId -ne $PID }).Count`], { encoding: 'utf8' }).trim() !== '0'
 
-const app = await electron.launch({ executablePath, args: [], timeout: 60_000 })
+const app = await electron.launch({ executablePath, args: ['--disable-webgl'], timeout: 60_000 })
 const page = await app.firstWindow()
 page.setDefaultTimeout(20_000)
 // The window reads the project at the same time; the daemon then answers "busy, try again".
@@ -71,7 +71,7 @@ try {
   assert.ok(worktreeId)
   step('project registered through the window')
 
-  const shellButton = page.getByRole('button', { name: 'Shell', exact: true })
+  const shellButton = page.getByRole('button', { name: 'PowerShell', exact: true })
   const terminal = page.locator('.wt-pane:not([hidden]) .wt-terminal').first()
   await until('a shell can be started', async () => await terminal.isVisible() || (await shellButton.isVisible() && await shellButton.isEnabled()))
   if (!await terminal.isVisible()) await shellButton.click()

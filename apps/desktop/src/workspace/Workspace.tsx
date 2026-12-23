@@ -6,7 +6,7 @@ import { useCallback, lazy, Suspense, useEffect, useRef, useState, type Keyboard
 import { LayoutGrid, Check, CircleCheck, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
-import { type FixtureTerminalBridge, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
+import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
 import type { WorkspaceSettingsSection } from '../App.tsx'
 import type { ActivityProjection } from '@ghost-bot/shared-types/activity'
 import { ActivityMascot } from './ActivityMascot.tsx'
@@ -16,7 +16,7 @@ import { trustLabel } from './ProjectSettings.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
-import { readTerminalPreferences, terminalPreferencesChanged } from './terminalPreferences.ts'
+import { onWindows, readTerminalPreferences, terminalPreferencesChanged, windowsShells } from './terminalPreferences.ts'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
@@ -47,6 +47,7 @@ function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: rea
 const directoryLabel = {
   available: 'Connected', changed: 'Folder identity changed', missing: 'Folder not found', denied: 'Permission denied', unavailable: 'Folder unavailable',
 } as const
+const limitNote = `${maxPanes} terminals is the limit. Close one to open another.`
 const workspaceSelection = 'ghost-workspace-selection-v1'
 
 function getStored(key: string, fixture = true) {
@@ -132,6 +133,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     projectLayouts.find(item => item.id === defaultWorkspace)
   const tree = workspace?.tree ?? null
   const activeWorkspaceId = workspace?.id ?? defaultWorkspace
+  // Ended terminals stay on screen until closed, but only running ones count towards the limit.
+  const full = sessions.filter(item => item.state === 'live').length >= maxPanes
   const files = (projectId ? openFiles[projectId] : undefined) ?? { open: [] }
   // The stored tab can outlive what it showed (closed, or another project selected).
   const view: CenterTab = centerTab === 'Editor' && !files.active ? 'Terminal' : centerTab
@@ -306,6 +309,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       else if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) setMessage(`Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`)
       else if (message.includes('system terminal is not available')) setMessage('The system terminal is not available. Install Ptyxis, Ghostty or kitty.')
       else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
+      else if (message.includes('This shell is not installed')) setMessage('That shell is not installed. Git Bash comes with Git for Windows.')
+      else if (message.includes('Close a terminal before opening another')) setMessage(limitNote)
+      else if (/supervisor|native PTY|launch denied/i.test(message)) setMessage('The terminal could not start. Try again; the cause is in terminal-supervisor.log in the app’s logs folder.')
       else setMessage('Workspace action could not be completed. Check availability and trust.')
       window.dispatchEvent(new Event(projectsChanged))
     } finally { busyRef.current = false; setBusy(false) }
@@ -317,6 +323,21 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (existing) return current.map(item => item === existing ? { ...item, tree: change(item.tree) } : item)
       return [...current, { id: defaultWorkspace, projectId, title: 'Workspace', tree: change(null) }]
     })
+  }
+  /** Brings a terminal from the project list to the centre, also when it sits in another layout or in none. */
+  function reveal(session: TerminalSession, all = sessions) {
+    const owner = session.target.projectId
+    const show = () => {
+      const next = restoreLayouts(JSON.stringify(layouts), all)
+      const home = next.find(item => item.projectId === owner && panes(item.tree).some(pane => pane.id === session.id))
+      setLayouts(next)
+      setWorkspaceId(home?.id ?? defaultWorkspace)
+      setCenterTab('Terminal')
+      setFocus(session.id)
+      setMaximize(undefined)
+    }
+    if (owner === projectId) show()
+    else void run(async () => { await bridge.selectProject(owner); setProjectId(owner); show() })
   }
   function select(id: string) {
     if (id === projectId) return
@@ -355,9 +376,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       return next
     })
   }, [inventoryValue])
-  function create(from?: string, edge?: Edge, agent?: AgentCli, past?: AgentSession, reopen?: AgentPane) {
+  function create(from?: string, edge?: Edge, agent?: AgentCli, past?: AgentSession, reopen?: AgentPane, shell?: ShellProfile) {
     if (!terminal || !target || project?.availability !== 'available' || !restored ||
-        sessions.length >= maxPanes || (from && !trusted)) return
+        full || (from && !trusted)) return
     void run(async () => {
       if (!trusted) {
         const authorized = await bridge.authorizeProjectShell(target)
@@ -366,7 +387,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       // Main and the daemon still revalidate the selected target and permission at launch.
       // Agents are typed into a shell so the app knows which conversation each pane holds and can reopen it.
       const kind = past?.agent ?? reopen?.agent ?? (fixture ? undefined : agent)
-      const session = await terminal.create(target, { cols: 80, rows: 24 }, kind || !agent ? undefined : { agent })
+      const session = await terminal.create(target, { cols: 80, rows: 24 }, kind || !agent ? shell && { profile: shell } : { agent })
       if (kind) {
         const folder = branch?.path ?? project.path
         const known = reopen && !reopen.sessionId && kind === 'codex'
@@ -383,7 +404,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       focusAfterCreate.current = session.id
       const next = splitId()
       const ids = Array.from({ length: maxPanes }, splitId)
-      update(current => current && from && edge
+      // Ended terminals can fill this layout; the new one then opens in another.
+      if (panes(tree).length >= maxPanes) reveal(session, [...sessions, session])
+      else update(current => current && from && edge
         ? withLeaf(current, from, leaf(session.id), edge, next)
         : arrange([...panes(current), leaf(session.id)], () => ids.shift()!))
       setCenterTab('Terminal')
@@ -394,6 +417,23 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         window.dispatchEvent(event)
         await refreshProjects(bridge, event).catch(() => undefined)
       }
+    })
+  }
+  // The pane goes at once: stopping the process tree takes a moment, and must not lock the other buttons meanwhile.
+  function closePane(id: string) {
+    if (!terminal) return
+    setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, pane => pane !== id) })))
+    setMaximize(value => value === id ? undefined : value)
+    forgetAgentPane(id)
+    const stop = async () => {
+      await terminal.close(id)
+      const left = await terminal.sessions()
+      if (left.some(session => session.id === id)) throw new Error('Terminal did not stop')
+    }
+    void stop().catch(async () => {
+      setMessage('Could not confirm that the terminal stopped.')
+      const left = (await terminal.sessions().catch(() => [])).filter(session => !session.chat)
+      setLayouts(current => restoreLayouts(JSON.stringify(current), left))
     })
   }
   // Agent panes that were open when the app closed come back, one at a time, when their worktree is shown.
@@ -413,7 +453,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       shellOpened.current.add(key)
       create()
     }
-    if (!pane || sessions.length >= maxPanes) return
+    if (!pane || full) return
     reopened.current.add(pane.key)
     create(undefined, undefined, undefined, undefined, pane)
   })
@@ -484,7 +524,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
 
   const available = project?.availability === 'available'
-  const canStart = Boolean(terminal && target && available && restored && sessions.length < maxPanes && !busy)
+  const canStart = Boolean(terminal && target && available && restored && !full && !busy)
   const canSplit = canStart && trusted
   const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
   const visibleProjects = projects?.filter(item => sidebarCollapsed || item.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -541,6 +581,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
+  const shellButtons = (className: string) => windowsShells.map(([id, label]) => <button key={id} className={className} disabled={!canStart}
+    onClick={() => create(undefined, undefined, undefined, undefined, undefined, id)}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
   const agentButtons = terminal && available && !fixture && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
       {agentClis.map(agent => <button key={agent} className={tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
@@ -561,7 +603,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Register a folder</button>
-      case 'start-shell': return <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
+      case 'start-shell': return full ? <p role="status">{limitNote}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -621,9 +663,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {!project && <button className="wt-action wt-action-primary" disabled={busy || !projects} onClick={() => registerProject()}><Plus size={14} aria-hidden="true" /> Register folder</button>}
           {terminal && project && available && view === 'Terminal' && <>
-            <button className="wt-action" title="New terminal" aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
+            {onWindows && !fixture ? <details className="wt-launch-menu"
+              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+              onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
+              <summary className="wt-action" title={full ? limitNote : 'New terminal'} aria-label="New terminal"><Plus size={15} aria-hidden="true" /></summary>
+              <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
+                <div className="wt-agent-clis" role="group" aria-label="Shells">{shellButtons('wt-action')}</div></div>
+            </details> : <button className="wt-action" title={full ? limitNote : 'New terminal'} aria-label="New terminal" disabled={!canStart} onClick={() => create()}>
             <Plus size={15} aria-hidden="true" />
-            </button>
+            </button>}
             {!fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
               aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
               <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
@@ -693,7 +741,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                       const state = value.state !== 'live' ? value.state === 'exited' ? 'Exited' : 'Disconnected' : busyPanes.has(value.id) ? 'Working' : 'Idle'
                       return <button className="wt-chip" key={value.id} aria-current={value.id === focus ? 'true' : undefined}
                         aria-label={value.title + ', ' + state} title={value.title}
-                        onClick={() => { if (owner && owner !== projectId) select(owner); setCenterTab('Terminal'); setFocus(value.id) }}>
+                        onClick={() => reveal(value)}>
                         {agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> : <TerminalSquare size={14} aria-hidden="true" />}
                         {state === 'Working' ? <i className="wt-spin" aria-hidden="true" />
                           : state === 'Idle' ? <CircleCheck className="wt-done" aria-hidden="true" />
@@ -756,7 +804,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
               rect={showing ? layout.leaves.get(session.id) : undefined} relaunch={agentOfTitle(session.title, agentClis) && { label: `Relaunch ${AGENT_CLI_LABELS[agentOfTitle(session.title, agentClis)!]}`, run: () => create(session.id, 'right', agentOfTitle(session.title, agentClis)) }} active={focus === session.id} maximized={maximized === session.id}
               prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}
-              split={edge => create(session.id, edge)} close={() => void run(async () => { await terminal.close(session.id); forgetAgentPane(session.id) })}
+              split={edge => create(session.id, edge)} close={() => closePane(session.id)}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}
               move={(from, zone) => {
                 const next = splitId()
@@ -849,7 +897,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
         </button>
         <UsageMeter bridge={bridge} />
-        {sessions.length > 0 && <span className="wt-statusbar-end">{sessions.length} {sessions.length === 1 ? 'terminal' : 'terminals'}</span>}
+        {sessions.length > 0 && <span className="wt-statusbar-end">{sessions.length} {sessions.length === 1 ? 'terminal' : 'terminals'}{full && ' · ' + limitNote}</span>}
       </footer>}
     </main>
   </div>

@@ -360,6 +360,8 @@ async function dispatch(req: Request): Promise<unknown> {
   }
   if (req.op === 'start') return start(req);
   const s = sessions.get(req.session);
+  // Never started here, or forgotten after a confirmed stop: nothing is left to end.
+  if (!s && req.op === 'terminate') return 'confirmed';
   if (!s) throw Error('session unavailable');
   switch (req.op) {
     case 'release': {

@@ -23,6 +23,9 @@ const inFolder = (cwd: string, folder: string) => folder.includes('\\')
 const scopes = ['Workspace', 'Project', 'All'] as const
 const scopeHint = { Workspace: 'Sessions in the open worktree', Project: 'Sessions anywhere in this project', All: 'Every session on this computer' }
 
+// Reading the CLIs' files takes a moment, so the last answer shows while the next one is read.
+const lastRead = new Map<string, AgentSession[]>()
+
 export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resume, open, show }: {
   bridge: GhostBotBridge; projectId: string
   /** Folder of the open worktree: the narrowest scope. */
@@ -35,10 +38,11 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    setSessions(undefined)
+    const key = scope === 'All' ? 'All' : projectId
+    setSessions(lastRead.get(key))
     setFailed(false)
     void bridge.listAgentSessions?.(projectId, scope === 'All')
-      .then(result => { if (active) setSessions(result) })
+      .then(result => { lastRead.set(key, result); if (active) setSessions(result) })
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [bridge, projectId, scope])

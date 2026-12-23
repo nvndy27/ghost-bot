@@ -6,6 +6,8 @@ const Preferences = z.strictObject({
   cursorStyle: z.enum(['block', 'bar', 'underline']),
   shell: ShellPreference,
 })
+export const onWindows = navigator.userAgent.includes('Windows')
+export const windowsShells = [['powershell', 'PowerShell'], ['cmd', 'Command Prompt'], ['bash', 'Git Bash']] as const
 export type TerminalPreferences = z.infer<typeof Preferences>
 const key = 'ghost-bot.terminal-preferences.v1'
 export const terminalPreferencesChanged = 'ghost-workspace-terminal-preferences'
