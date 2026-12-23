@@ -2278,17 +2278,29 @@ select option {
 .gb-scope .gb-project-status { margin-top: 8px; }
 .gb-scope .gb-activity-fold > :last-child { margin-bottom: 0; }
 .gb-team-panel-title { flex: 1; padding-inline-start: 4px; font-size: 13px; }
-.gb-team-panel-members { display: grid; gap: 9px; padding-top: 8px; }
+.gb-team-panel-members { display: grid; gap: 2px; padding-top: 6px; }
+.gb-team-member { min-width: 0; border-radius: 8px; }
+.gb-team-member[data-open] { background: var(--gb-surface-hover); }
+.gb-team-member-row { width: 100%; padding: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--gb-text); font: inherit; text-align: start; cursor: pointer; }
+.gb-team-member-row:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.gb-team-member-row .gb-badge[data-risky] { border-color: var(--gb-warning); color: var(--gb-warning); }
+.gb-team-member-chevron { flex: none; color: var(--gb-muted); transition: transform 120ms ease; }
+.gb-team-member[data-open] .gb-team-member-chevron { transform: rotate(90deg); }
+.gb-team-member-settings { display: grid; gap: 10px; padding: 4px 8px 10px; font-size: 12px; }
+.gb-team-member-settings label { display: grid; gap: 3px; }
+.gb-team-member-settings select { width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); color: var(--gb-text); font: inherit; }
+.gb-team-member-settings p { margin: 0; overflow-wrap: anywhere; }
+.gb-team-member-settings [role="alert"] { color: var(--gb-danger); }
 .gb-team-panel-edit { flex: none; padding: 3px 8px; font-size: 11.5px; }
 .gb-team-panel-terminal { width: 100%; margin-top: 8px; justify-content: center; font-size: 12px; }
 .gb-team-panel-alert { border-color: var(--gb-danger); font-size: 12px; }
 .gb-team-panel-alert > strong { color: var(--gb-danger); }
 .gb-team-panel-alert > p { margin: 4px 0 0; overflow-wrap: anywhere; }
-.gb-team-routing fieldset { display: grid; gap: 8px; margin: 0; padding: 6px 0 0; border: 0; font-size: 12px; }
-.gb-team-routing legend { padding: 0; }
-.gb-team-routing label { display: grid; gap: 3px; }
-.gb-team-routing select { width: 100%; min-width: 0; }
-.gb-team-routing p { margin: 0; overflow-wrap: anywhere; }
+.gb-team-routing { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--gb-border); }
+.gb-team-routing legend { padding: 0; float: left; width: 100%; }
+.gb-team-routing-more > summary { color: var(--gb-muted); cursor: pointer; }
+.gb-team-routing-more > label { margin-top: 8px; }
+.gb-team-routing-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .gb-overview-member { display: flex; align-items: center; min-width: 0; gap: 7px; }
 .gb-overview-member > :first-child { flex-shrink: 0; }
 .gb-overview-member-label { display: grid; flex: 1; min-width: 0; gap: 2px; }
@@ -2314,6 +2326,16 @@ select option {
 .gb-group-composer-popover small { margin-inline-start: auto; }
 .gb-group-composer-popover p { margin: 5px 7px; font-size: 12px; }
 .gb-group-rounds-popover { width: 110px; inset-inline-start: 34px; }
+.gb-group-composer { position: relative; }
+.gb-mention-list {
+  position: absolute; z-index: 3; bottom: calc(100% + 6px); inset-inline-start: 8px;
+  width: min(280px, calc(100% - 16px)); max-height: min(240px, 40vh); overflow: auto; padding: 4px;
+  border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-canvas); box-shadow: var(--gb-shadow-md);
+}
+.gb-mention-list button { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--gb-text); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.gb-mention-list button[aria-selected="true"] { background: var(--gb-surface-active); }
+.gb-mention-list span:not(.gb-avatar) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-mention-list kbd { flex: none; padding: 1px 5px; border: 1px solid var(--gb-border); border-radius: 4px; color: var(--gb-muted); font: 10.5px/1.4 inherit; }
 .gb-team-chat-header { justify-content: space-between; }
 .gb-team-chat-header .gb-chat-header-title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .gb-team-count { flex: none; white-space: nowrap; }

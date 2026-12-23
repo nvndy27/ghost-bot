@@ -2689,6 +2689,9 @@ export function App({
                   team={activeTeam}
                   bots={bots}
                   isMockMode={isMockMode}
+                  runtimeSnapshot={runtimeSnapshot}
+                  providerCatalog={providerCatalog}
+                  onPermissionChange={(id, permission) => handleEditBot({ id, patch: { permission } })}
                   activeRun={activeTeamRun}
                   tasks={teamTasks}
                   diagnostics={teamDiagnostics}
