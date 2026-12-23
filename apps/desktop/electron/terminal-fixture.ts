@@ -7,9 +7,10 @@ import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } fro
 import { z } from 'zod'
 import { AGENT_CLI_LABELS, ProjectKey, RegistrationResult, TrustChallenge, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import {
-  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, TerminalLaunch, type FixtureTargets, type TerminalSession,
+  FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, TerminalLaunch, type FixtureTargets, type TerminalSession, type RunningAgent,
 } from '@ghost-bot/shared-types/terminal-fixture'
 import { locateAgentCli } from './agent-cli.js'
+import { claudeByShell, claudeProcesses, claudeSaved, processTable, type ProcessInfo } from './agent-running.js'
 import { resolveShellPreference } from './terminal-shell-preference.js'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
@@ -312,6 +313,28 @@ export class TerminalFixtureController {
     }
   }
 
+  // A process never changes parent: read the table once per new session file, or a file left by a dead one would reread it forever.
+  private parents = new Map<number, ProcessInfo>()
+  private looked = new Set<string>()
+  private async runningAgents(): Promise<RunningAgent[]> {
+    if (process.platform !== 'win32') return []
+    const claudes = await claudeProcesses()
+    const live = [...this.entries.values()].filter(entry => !entry.starting && entry.view.state === 'live')
+    if (!claudes.length || !live.length) return []
+    const fresh = claudes.map(item => item.pid + ':' + item.sessionId).filter(key => !this.looked.has(key))
+    if (fresh.length) {
+      this.parents = await processTable()
+      if (this.parents.size) fresh.forEach(key => this.looked.add(key))
+    }
+    const shells = new Map<number, string>()
+    for (const entry of live) {
+      const stats = await entry.supervisor?.call({ op: 'stats', session: entry.view.id }).catch(() => undefined) as { pid?: number } | undefined
+      if (stats?.pid) shells.set(stats.pid, entry.view.id)
+    }
+    return [...claudeByShell([...shells.keys()], claudes, this.parents)]
+      .map(([pid, claude]) => ({ terminal: shells.get(pid)!, sessionId: claude.sessionId, cwd: claude.cwd }))
+  }
+
   private register() {
     const register = <T>(name: string, schema: z.ZodType<T>, action: (value: T, guard: () => void) => unknown,
       foreground = false) => {
@@ -334,6 +357,8 @@ export class TerminalFixtureController {
       })
     }
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
+    register('agents', empty, () => this.runningAgents())
+    register('saved', z.string().max(64), id => claudeSaved(id))
     register('profile', empty, () => this.activeShell)
     register('set-profile', ShellPreference, (profile) => { this.selectedShell = profile })
     register('create', z.strictObject({ target: Target, size: Geometry, launch: TerminalLaunch.optional() }), async ({ target, size, launch: options }, guard) => {

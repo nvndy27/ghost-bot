@@ -395,6 +395,7 @@ async function dispatch(req: Request): Promise<unknown> {
     }
     case 'terminate': return close(s, 'terminated');
     case 'stats': return {
+      pid: (s.pty as unknown as { pid?: number } | undefined)?.pid ?? 0,
       retained: s.retained, records: s.history.length, dropped: s.dropped, readBytes: s.readBytes,
       outstanding: s.lease?.outstanding ?? 0, peakRetained: s.peakRetained,
       peakOutstanding: s.peakOutstanding, paused: s.paused, inputRejected: s.inputRejected,

@@ -1,5 +1,13 @@
 # Progress log
 
+## 2026-12-23 — agent terminals come back after an update (branch fix/048-resume)
+
+Root cause: on restart no saved terminal was live, so the layout was pruned to nothing; panes reopened only for the worktree being viewed; agents typed or switched with /resume by hand were never recorded; a failed resume silently started an empty conversation.
+
+Now: the layout keeps each saved pane's place, every worktree's panes reopen one at a time, the running Claude conversation of each shell is recorded from ~/.claude/sessions, and a pane that cannot reopen says why with Try again / Start a new one / Remove.
+
+Checked: tests/agent-panes.test.ts; unpacked Windows build with a temporary profile and a stand-in claude, force-killed and reopened (5 agents, 2 worktrees). Not checked: the real Claude, Codex and Antigravity CLIs; an installer update; hand-typed agents on Linux.
+
 ## Duet test findings on 0.2.46 (2026-12-23)
 
 Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.
