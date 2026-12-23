@@ -7,6 +7,7 @@ import {
 } from '@ghost-bot/runtime-adapters/claude'
 import { CodexAppServerAdapter, codexCommand } from '@ghost-bot/runtime-adapters/codex'
 import { windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import type { CodexAccountSummary } from '@ghost-bot/runtime-adapters/codex'
 import {
   APPROVED_GEMINI_ORIGIN,
@@ -1035,6 +1036,7 @@ export class RuntimeRegistry {
           ? this.options.codexClientFactory(this.codexVersion)
           : new CodexAppServerAdapter({
               command: this.options.codexCommand,
+              profileDir: activeAccount('codex')?.home,
               permissionEvidence: evidence,
               fullAccessOptIn: false,
             })
@@ -1097,7 +1099,8 @@ export class RuntimeRegistry {
         return snap
       }
 
-      const accountKey = `${account.accountType ?? 'unknown'}:${account.planType ?? ''}:${account.workspaceName ?? ''}`
+      const added = activeAccount('codex')
+      const accountKey = `${account.accountType ?? 'unknown'}:${account.planType ?? ''}:${account.workspaceName ?? ''}${added ? `:${added.id}` : ''}`
       if (this.lastAccountKey !== null && this.lastAccountKey !== accountKey) {
         // Account changed: clear prior account's cached snapshot.
         this.cachedSnapshot = null

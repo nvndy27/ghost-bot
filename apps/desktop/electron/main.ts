@@ -3,6 +3,8 @@ import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalle
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { readNativeTerminalInstall, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
+import { addAccount, cancelSignIn, readIdentities, removeAccount, renameAccount, selectAccount, signInAgain } from './accounts.js'
+import { readAccounts, type AccountsState } from '@ghost-bot/shared-types/accounts'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -50,6 +52,7 @@ import {
   CreateSessionInputSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
+  AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
   EmptyParamsSchema,
   GetMcpPromptInputSchema,
   GetMcpPromptResponseSchema,
@@ -346,6 +349,15 @@ const hostCodexProfileDir = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
 const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
 const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
 
+// Added accounts. Mock and fixture runs never see them.
+const accountsRoot = fixtureRoot || nativeTerminalMode === 'review' || hostRuntimeMode === 'mock'
+  ? undefined : join(hostHome, '.config', 'ghost-bot', 'accounts')
+if (accountsRoot) process.env.GHOST_BOT_ACCOUNTS_DIR = accountsRoot
+else delete process.env.GHOST_BOT_ACCOUNTS_DIR
+
+const codexProfileDir = hostCodexProfileDir || hostCodexHome ||
+  join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
+
 const hostCli = (cli: 'claude' | 'antigravity', name: string) =>
   (windows && locateWindowsCli(cli, hostHome)) || join(hostHome, '.local', 'bin', windows ? name + '.exe' : name)
 
@@ -369,11 +381,6 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
     fixtureRoot || runtimeMode === 'mock' || hostSecretStoreMode === 'unavailable'
       ? 'unavailable'
       : hostSecretStoreMode
-  const codexProfileDir =
-    hostCodexProfileDir ||
-    hostCodexHome ||
-    join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
-
   const child = spawn(process.execPath, [daemonEntry], {
     cwd: daemonCwd,
     env: {
@@ -396,6 +403,7 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
         ? {
             GHOST_BOT_CODEX_PROFILE_DIR: codexProfileDir,
             GHOST_BOT_HOST_HOME: hostHome,
+            ...(accountsRoot ? { GHOST_BOT_ACCOUNTS_DIR: accountsRoot } : {}),
             GHOST_BOT_ANTIGRAVITY_CLI: hostCli('antigravity', 'agy'),
             GHOST_BOT_CLAUDE_CLI: hostCli('claude', 'claude'),
           }
@@ -1989,6 +1997,54 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
     return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
   })
+  const AccountRef = z.strictObject({ provider: AccountProviderSchema, id: AccountIdSchema })
+  const accountHandler = <T>(channel: string, schema: z.ZodType<T>, run: (root: string, input: T, owner: BrowserWindow) => Promise<AccountsState>) =>
+    ipcMain.handle(channel, async (event, params: unknown) => {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner || !isAuthorizedSender(event) || quitting) throw new Error('Unauthorized IPC request')
+      if (!accountsRoot) throw new Error('Accounts are unavailable in mock mode.')
+      return AccountsStateSchema.parse(await run(accountsRoot, schema.parse(params), owner))
+    })
+  // The daemon drops what it holds for the old account; a CLI started after this uses the new one.
+  const accountChanged = async (provider: AccountProviderDto, state: AccountsState) => {
+    await queryDaemon('/accounts/changed', z.literal(true), { method: 'POST', body: { provider }, timeoutMs: 60_000 })
+    return state
+  }
+  ipcMain.handle('ghost:accounts:list', event => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    if (!accountsRoot) throw new Error('Accounts are unavailable in mock mode.')
+    return AccountsStateSchema.parse(readAccounts(accountsRoot))
+  })
+  ipcMain.handle('ghost:accounts:identities', async (event, params: unknown) => {
+    if (!isAuthorizedSender(event) || !accountsRoot) throw new Error('Unauthorized IPC sender')
+    const { provider } = z.strictObject({ provider: AccountProviderSchema }).parse(params)
+    // Codex keeps two usual sign-ins: Ghost Chat's own profile and the one its terminals use.
+    const usual = provider === 'codex' ? { chat: codexProfileDir, terminal: hostCodexHome || join(hostHome, '.codex') } : null
+    return AccountIdentitiesSchema.parse(await readIdentities(accountsRoot, provider, usual))
+  })
+  accountHandler('ghost:accounts:add', z.strictObject({ provider: AccountProviderSchema }),
+    async (root, { provider }) => accountChanged(provider, await addAccount(root, provider)))
+  accountHandler('ghost:accounts:sign-in', AccountRef,
+    async (root, { provider, id }) => accountChanged(provider, await signInAgain(root, provider, id)))
+  accountHandler('ghost:accounts:select', z.strictObject({ provider: AccountProviderSchema, id: AccountIdSchema.nullable() }),
+    async (root, { provider, id }) => accountChanged(provider, selectAccount(root, provider, id)))
+  accountHandler('ghost:accounts:rename', AccountRef.extend({ label: z.string().trim().min(1).max(80) }),
+    async (root, { provider, id, label }) => renameAccount(root, provider, id, label))
+  accountHandler('ghost:accounts:remove', AccountRef, async (root, { provider, id }, owner) => {
+    const account = readAccounts(root)[provider].added.find(item => item.id === id)
+    if (!account) throw new Error('Unknown account.')
+    const answer = await dialog.showMessageBox(owner, {
+      type: 'warning', title: 'Remove account?', message: `Remove ${account.label}?`,
+      detail: 'Its sign-in and the sessions saved under it on this computer are deleted. Your plan and your other accounts are not touched.',
+      buttons: ['Cancel', 'Remove account'], defaultId: 0, cancelId: 0, noLink: true,
+    })
+    return answer.response === 1 ? accountChanged(provider, await removeAccount(root, provider, id)) : readAccounts(root)
+  })
+  ipcMain.handle('ghost:accounts:cancel', event => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    cancelSignIn()
+  })
+  app.once('will-quit', cancelSignIn)
   let antigravityLaunchPending = false
   ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')

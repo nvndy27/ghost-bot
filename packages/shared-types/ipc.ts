@@ -2589,6 +2589,25 @@ export const ClaudePlanStatusSchema = z.object({
   models: z.array(z.object({ id: z.string(), label: z.string(), efforts: z.array(z.string()), defaultEffort: z.string() })).max(64),
 })
 export type ClaudePlanStatusDto = z.infer<typeof ClaudePlanStatusSchema>
+export const AccountProviderSchema = z.enum(['codex', 'claude', 'antigravity'])
+export type AccountProviderDto = z.infer<typeof AccountProviderSchema>
+export const AccountIdSchema = z.string().regex(/^[0-9a-f]{8}$/)
+const ProviderAccountsSchema = z.object({ active: AccountIdSchema.nullable(), added: z.array(z.object({ id: AccountIdSchema, label: z.string() })) })
+export const AccountsStateSchema = z.object({ codex: ProviderAccountsSchema, claude: ProviderAccountsSchema, antigravity: ProviderAccountsSchema })
+export type AccountsStateDto = z.infer<typeof AccountsStateSchema>
+export const AccountIdentitiesSchema = z.record(z.string(), z.string().max(160))
+export type AccountIdentitiesDto = z.infer<typeof AccountIdentitiesSchema>
+export interface AccountsBridge {
+  identities(provider: AccountProviderDto): Promise<AccountIdentitiesDto>
+  list(): Promise<AccountsStateDto>
+  add(provider: AccountProviderDto): Promise<AccountsStateDto>
+  signIn(provider: AccountProviderDto, id: string): Promise<AccountsStateDto>
+  select(provider: AccountProviderDto, id: string | null): Promise<AccountsStateDto>
+  rename(provider: AccountProviderDto, id: string, label: string): Promise<AccountsStateDto>
+  /** Asks first. Returns the unchanged list when the person cancels. */
+  remove(provider: AccountProviderDto, id: string): Promise<AccountsStateDto>
+  cancelSignIn(): Promise<void>
+}
 
 export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
@@ -2717,6 +2736,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   openTerminalPreview?(): Promise<'started' | 'cancelled' | 'already-open'>
   getAntigravityStatus?(): Promise<AntigravityStatusDto>
   getClaudePlanStatus?(): Promise<ClaudePlanStatusDto>
+  accounts?: AccountsBridge
   connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>

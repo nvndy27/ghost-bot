@@ -12,6 +12,11 @@ Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (
 
 Branch `feat/memory-all-runtimes`. Checked: typecheck, lint, window-free tests (same failures as `main` on Windows), title and repository tests. Not checked: a live Claude or Antigravity reply that uses a note, and the new UI in a running app.
 
+## 2026-12-23 · Several accounts per provider
+
+**Implemented.** Settings → Accounts keeps the usual sign-in and up to four added ones for Codex, Claude and Antigravity; one per provider is in use, chosen by hand. There is no automatic switching. Each added account is a folder under `~/.config/ghost-bot/accounts`, signed in with the CLI's own login. Antigravity needs `AGY_CLI_FORCE_FILE_TOKEN_STORAGE`: without it every folder shares one keyring entry.
+
+Checked on Windows 11 with a second ChatGPT (free) and Google (AI Plus) account: the Codex adapter and the Antigravity ACP adapter connect with each; the usual `agy` sign-in is unchanged. Claude: only folder separation is checked, no second account. Not checked: sign-in started from the app window, the Accounts screen itself, a chat reply or terminal on an added account, Linux. No prompt was sent.
 
 ## 0.2.46: bug report fixes, local Codex check (2026-12-23)
 

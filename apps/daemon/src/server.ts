@@ -11,6 +11,7 @@ import {
   AppearanceSettingsSchema,
   AppSettingsPatchSchema,
   BotIdSchema,
+  AccountProviderSchema,
   ComputerUseEmergencyStopInputSchema,
   ComputerUseObserveInputSchema,
   ComputerUseSessionIdParamSchema,
@@ -1739,6 +1740,18 @@ export class GhostBotDaemon {
         const input = z.strictObject({ botId: BotIdSchema }).safeParse(await readJsonBody(req))
         if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid bot identifier.', { statusCode: 400 })
         await this.antigravity.revokeWorkspace(input.data.botId)
+        sendJson(res, 200, true)
+        return
+      }
+
+      if (req.method === 'POST' && url.pathname === '/accounts/changed') {
+        const input = z.strictObject({ provider: AccountProviderSchema }).safeParse(await readJsonBody(req))
+        if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Unknown provider.', { statusCode: 400 })
+        if (input.data.provider === 'codex') {
+          await this.runtimeRegistry.reconnect()
+          await this.runOrchestrator?.reconnectRuntime()
+        } else if (input.data.provider === 'claude') await this.claudePlan.accountChanged()
+        else if ((await this.antigravity.connect()).ready) rememberAntigravityConnection(this.dbHandle)
         sendJson(res, 200, true)
         return
       }
