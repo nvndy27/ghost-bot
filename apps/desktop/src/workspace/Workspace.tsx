@@ -750,7 +750,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                 })
               }}>
               <ProjectIcon projectId={item.projectId} name={item.name} /><span>{item.name}{item.availability !== 'available' && <small>{directoryLabel[item.availability]}</small>}</span>
-              {asking.size > 0 && <b className="wt-need">{asking.size} need{asking.size > 1 ? '' : 's'} you</b>}
+              {asking.size > 0 && <b className="wt-need" aria-label={`${asking.size} waiting for you`} title={`${asking.size} waiting for you`}>{asking.size}</b>}
             </button>
             {!sidebarCollapsed && !fixture && git && <button className="wt-icon wt-project-remove" disabled={busy}
               aria-label={'New worktree in ' + item.name} title="New worktree" onClick={() => setAdding({ kind: 'worktree', projectId: item.projectId })}>

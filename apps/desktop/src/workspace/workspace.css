@@ -278,6 +278,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-inspector-body { flex: 1; height: auto; min-height: 0; padding: 12px; overflow: auto; }
 .wt-inspector-body :is(.wt-git-toolbar, .wt-git-modes) { gap: 4px; }
 .wt-inspector-body .wt-git-modes button { margin-right: 0; padding: 4px 6px; font-size: 11px; }
+.wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wt-agent-clis { margin-bottom: 8px; }
+.wt-agent-clis svg { margin: 0; }
 .wt-project-bar .wt-agent-clis { margin: 0; flex-wrap: nowrap; }
 .wt-developer-tools { margin-top: 15px; color: var(--gb-muted); }
 .wt-developer-tools summary { cursor: pointer; }
@@ -583,8 +586,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* xterm paints this layer black; under the padding it showed as a frame. */
 .wt-terminal .xterm .xterm-viewport { background-color: transparent; }
 /* The ways to start sit on one line. */
-.wt-empty .gb-state-actions { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 8px; }
-.wt-empty .wt-agent-clis { flex-wrap: nowrap; gap: 8px; margin: 0; }
+.wt-empty .gb-state { max-width: 480px; }
+.wt-empty .gb-state-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 100%; }
+.wt-empty .wt-agent-clis { flex-basis: 100%; gap: 8px; margin: 0; }
 .wt-empty .gb-state-actions button { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
 .wt-empty .gb-state-actions svg { margin: 0; color: inherit; }
 .wt-empty .wt-agent-mark { width: 15px; height: 15px; }
@@ -686,3 +690,5 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-add-row .wt-agent-mark, .wt-add-row .wt-launch-menu svg { flex: none; width: 15px; height: 15px; }
 .wt-chip[data-state='Needs you'] { background: color-mix(in srgb, var(--gb-warning) 14%, transparent); }
 .wt-chip .wt-dot[data-state='asking'] { background: var(--gb-warning); }
+.wt-chips { width: fit-content; max-width: calc(100% - 30px); }
+.wt-need { min-width: 16px; padding: 0 5px; border-radius: 8px; background: var(--gb-warning); color: var(--gb-canvas); text-align: center; }
