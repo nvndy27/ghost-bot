@@ -2,6 +2,7 @@
 
 ## 0.2.49
 
+- Claude and Codex chats: a message sent while the bot works now joins that reply instead of waiting for it to end.
 - Group chat: typing `@` lists members by the start of their name; arrows move, Tab or Enter picks.
 - Group panel: press a member to change their permission, and their model and effort in that group.
 - Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.

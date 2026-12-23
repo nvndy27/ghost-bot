@@ -918,7 +918,7 @@ export function ChatComposer({
                 ending={stopping}
                 onStop={onStop}
                 sendLabel="Send message"
-                queueLabel="Queue next prompt"
+                queueLabel={bot.runtimeId === 'claude-plan' || bot.runtimeId === 'codex' ? 'Send into this reply' : 'Queue next prompt'}
                 stopLabel="Stop generation"
                 disabledTitle={
                   isMockMode

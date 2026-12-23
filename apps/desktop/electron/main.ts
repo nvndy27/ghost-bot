@@ -47,6 +47,8 @@ import {
   BotRecordSchema,
   BotsListResponseSchema,
   CancelRunResponseSchema,
+  SteerRunBodySchema,
+  SteerRunResponseSchema,
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
@@ -1356,6 +1358,16 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { runId } = RunIdParamsSchema.parse(params)
     return queryDaemon(`/runs/${encodeURIComponent(runId)}`, RunRecordSchema)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.RUNS_STEER, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { runId, text } = (params ?? {}) as { runId?: unknown; text?: unknown }
+    const id = RunIdParamsSchema.parse({ runId }).runId
+    return queryDaemon(`/runs/${encodeURIComponent(id)}/steer`, SteerRunResponseSchema, {
+      method: 'POST',
+      body: JSON.stringify(SteerRunBodySchema.parse({ text })),
+    })
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_CANCEL, async (event, params) => {

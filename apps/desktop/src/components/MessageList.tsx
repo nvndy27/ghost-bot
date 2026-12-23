@@ -309,6 +309,19 @@ export interface MessageListProps {
   waitingFor?: string
 }
 
+/** A message added during a reply is shown above it, so the reply and its progress stay at the bottom. */
+function beforeReply(messages: ChatMessage[]): ChatMessage[] {
+  const shown: ChatMessage[] = []
+  for (const message of messages) {
+    let at = shown.length
+    if (message.role === 'user' && message.steered) {
+      if (at > 0 && shown[at - 1]!.role === 'assistant') at -= 1
+    }
+    shown.splice(at, 0, message)
+  }
+  return shown
+}
+
 export function MessageList({
   bot,
   messages,
@@ -352,21 +365,22 @@ export function MessageList({
         <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
-          {messages.map((msg, index) => {
+          {beforeReply(messages).map((msg, index, shown) => {
             const day = dayLabel(msg.createdAt)
-            const heading = day && day !== dayLabel(messages[index - 1]?.createdAt)
+            const heading = day && day !== dayLabel(shown[index - 1]?.createdAt)
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
               return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+                {msg.steered && <small className="gb-muted">Added while working</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
                   {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}
               </div></Fragment>
             }
             return (
-              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
@@ -380,7 +394,7 @@ export function MessageList({
                 <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
                 {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
                 {/* Under the last message the footer says it, with Retry. */}
-                {msg.error && !(footer && index === messages.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
+                {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
@@ -392,7 +406,7 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
-                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === messages.length - 1}>
+                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
                   <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>}
               </div></ReplyContext.Provider></Fragment>

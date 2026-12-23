@@ -13,6 +13,8 @@ export interface AgentRequest {
   session: Session
   text: string
   serviceTier?: string
+  /** More messages may be added while this run works; the adapter keeps its input open for them. */
+  steerable?: boolean
   /** Images sent with the message, base64. Text files are already part of `text`. */
   attachments?: { mime: string; data: string }[]
   referenceContext?: string
@@ -41,6 +43,8 @@ export interface AgentRuntime {
   run(request: AgentRequest): AsyncIterable<AgentEvent>;
   resolveApproval(decision: ApprovalDecision): Promise<void>;
   cancel(runId: string): Promise<void>;
+  /** Adds a message to a running turn. False when the turn can no longer take it. Absent when the provider cannot. */
+  steer?(runId: string, text: string): Promise<boolean>;
 }
 
 /** Durable wire format emitted by the daemon after validation and redaction. */

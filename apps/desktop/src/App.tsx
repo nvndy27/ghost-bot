@@ -152,6 +152,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       id: msg.id,
       role: 'user',
       files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
+      steered: msg.meta?.steered === true,
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -2226,10 +2227,23 @@ export function App({
       if (activeSessionIsStreaming) {
         if (files.length) return // The composer says why.
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
-        if (qKey) {
-          updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
-          if (!overrideText) setDraft('')
+        if (!qKey) return
+        if (!overrideText) setDraft('')
+        const queue = () => updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
+        const run = activeSessionRun
+        // A typed message joins the running reply at once, unless others are already waiting their turn.
+        if (overrideText || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
+          queue()
+          return
         }
+        const botId = activeBot.id
+        const sessionId = activeSessionId
+        void bridge.steerRun(run.id, text).then(async ({ accepted }) => {
+          if (accepted) await refreshSessionMessages(sessionId)
+          // The reply may have ended just now, after which nothing would empty the queue.
+          else if (TERMINAL_RUN_STATUSES.has((await bridge.getRun(run.id)).status)) await dispatchBridgePrompt(botId, sessionId, text)
+          else queue()
+        }).catch(queue)
         return
       }
       if (!overrideText) setDraft('')
