@@ -120,3 +120,26 @@
 .gb-view-choice div button { width: auto; min-height: 28px; padding: 0 var(--gb-space-2); }
 .gb-view-choice button[aria-checked='true'] { background: var(--gb-surface-active); color: var(--gb-text); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .gb-message-actions, .gb-terminal-toggle svg:last-child { transition: none; } }
+
+/* A file the bot linked to, shown under its text. */
+.gb-linked-file { margin: var(--gb-space-2) 0; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-md); overflow: hidden; }
+.gb-linked-file > summary { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 40px; padding: 0 var(--gb-space-4); cursor: pointer; list-style: none; font-size: var(--gb-text-md); }
+.gb-linked-file > summary:hover { background: var(--gb-surface-hover); }
+.gb-linked-file > summary:focus-visible { outline-offset: -2px; }
+.gb-linked-file > summary::before { content: "›"; flex: none; width: 8px; color: var(--gb-muted); transition: transform 120ms ease; }
+.gb-linked-file[open] > summary::before { transform: rotate(90deg); }
+.gb-linked-file > summary svg { flex: none; color: var(--gb-muted); }
+.gb-linked-file > summary strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gb-linked-file > :not(summary) { margin: 0 var(--gb-space-4) var(--gb-space-3); }
+.gb-linked-file > p { font-size: var(--gb-text-sm); }
+.gb-linked-file > p[role='alert'] { color: var(--gb-danger); }
+.gb-linked-file > audio { display: block; width: calc(100% - 2 * var(--gb-space-4)); height: 40px; }
+.gb-linked-file > video { display: block; width: calc(100% - 2 * var(--gb-space-4)); max-height: 420px; border-radius: var(--gb-radius-sm); background: black; }
+.gb-linked-file > .gb-md-table { max-height: 320px; overflow: auto; }
+.gb-notebook { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gb-space-3); max-height: 480px; overflow: auto; }
+.gb-notebook > section > :first-child { margin-top: 0; }
+.gb-notebook > section > :last-child { margin-bottom: 0; }
+.gb-notebook img { display: block; max-width: 100%; margin-top: var(--gb-space-2); border-radius: var(--gb-radius-sm); background: white; }
+.gb-notebook-output { margin: var(--gb-space-2) 0 0; padding-inline-start: var(--gb-space-3); border-inline-start: 2px solid var(--gb-border); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gb-text-sm); color: var(--gb-muted); }
+.gb-notebook-output[data-failed='true'] { color: var(--gb-danger); }
+@media (prefers-reduced-motion: reduce) { .gb-linked-file > summary::before { transition: none; } }

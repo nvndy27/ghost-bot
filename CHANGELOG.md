@@ -2,6 +2,7 @@
 
 ## 0.2.49
 
+- Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.
 - Terminal prompt cards leave out tips, the empty prompt, rules and the mode line, and a folded card has space above its buttons.
 - The In progress card is always shown at the same height, so the chat side panel no longer jumps while a bot works.
 - Chat side panel: the project, Terminals, Bot activity and Plan usage cards fold and stay as you left them. The project card is one line with a small button, and each terminal is one line without its output.
