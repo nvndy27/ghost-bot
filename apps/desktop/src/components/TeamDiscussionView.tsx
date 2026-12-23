@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ArrowUpRight } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
@@ -7,7 +7,8 @@ import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { friendlyError } from '../state/userText.ts'
 import { mentionIds, mentionNames } from '../state/mentions.ts'
-import { SafeMarkdown } from './SafeMarkdown.tsx'
+import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
+import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { taskStatusLabel } from '../state/taskStatus'
@@ -28,6 +29,7 @@ export function TeamDiscussionView({
   onTasksChanged?: () => void
 }) {
   const [turns, setTurns] = useState<TeamDiscussionTurn[]>([])
+  const [loaded, setLoaded] = useState(!window.ghostBot)
   const [beforeSeq, setBeforeSeq] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
   const textareaRef = useComposerTextareaHeight(draft)
@@ -70,7 +72,7 @@ export function TeamDiscussionView({
       }
     }).catch((err: unknown) => {
       if (active) setError(err instanceof Error ? friendlyError(err.message) : 'Group discussion history unavailable')
-    })
+    }).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
   }, [bridge, team.id])
 
@@ -221,14 +223,18 @@ export function TeamDiscussionView({
     }
   }
 
+  const shownTasks = privateTasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status) || task.status === 'uncertain')
+
   return (
     <>
-      <div className="gb-messages">
+      <div className="gb-messages" role="log" aria-label={`${team.name} conversation`}>
+        {loaded && turns.length === 0 && !pending && !error && shownTasks.length === 0 && <EmptyTeam team={team} bots={bots}
+          text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a delegated task works with that bot’s own permission. Both use your plan limits.'}`} />}
         <div className="gb-messages-inner">
-          {privateTasks.some((task) => ACTIVE_TASK_STATUSES.has(task.status) || task.status === 'uncertain') && (
+          {shownTasks.length > 0 && (
             <section className="gb-task-strip" aria-label="Delegated private tasks">
-              <strong style={{ fontSize: 12.5 }}>Private task activity</strong>
-              {privateTasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status) || task.status === 'uncertain').map((task) => {
+              <strong style={{ fontSize: 12.5 }}>Tasks in progress</strong>
+              {shownTasks.map((task) => {
                 const bot = bots.find((b) => b.id === task.assignedBotId)
                 const active = ACTIVE_TASK_STATUSES.has(task.status)
                 return (
@@ -282,80 +288,66 @@ export function TeamDiscussionView({
             </section>
           )}
           {beforeSeq !== null && <button className="gb-btn-outline" disabled={busy || loadingEarlier} onClick={() => void loadEarlier()}>Load earlier messages</button>}
-          {!isMockMode && <p className="gb-muted">Group replies are text only. A delegated task works with that bot’s own permission. Both use your plan limits.</p>}
           {turns.map((turn) => {
             const summary = turn.taskSummary
             if (summary) {
               const bot = bots.find((entry) => entry.id === summary.assignedBotId)
               const linkedTask = privateTasks.find((t) => t.teamRunId === summary.teamRunId)
               return (
-                <section className="gb-discussion-reply gb-discussion-summary" key={turn.id}
-                  data-task-summary={summary.teamRunId}>
-                  {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
-                  <div className="gb-discussion-content">
-                    <div className="gb-discussion-author">
-                      <strong>{bot?.name ?? summary.assignedBotId}</strong>
-                      <small className="gb-muted">Task Summary</small>
-                    </div>
-                    <div className="gb-discussion-bubble gb-task-summary-bubble">
-                      <div className="gb-task-summary-heading">
-                        <strong>{summary.objective}</strong>
-                        <small className="gb-muted">{taskStatusLabel(summary.status)}</small>
-                      </div>
-                      {turn.replies.map((reply, idx) => <div key={`${reply.botId}-${idx}`}><SafeMarkdown text={reply.text} /></div>)}
-                      {summary.blocker && <p className="gb-task-summary-blocker">Blocker: {summary.blocker}</p>}
-                      {onOpenPrivateTask && linkedTask && (
-                        <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
-                          View task chat <ArrowUpRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
+                <section className="gb-assistant-turn" key={turn.id} data-task-summary={summary.teamRunId}>
+                  <div className="gb-assistant-author">
+                    {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
+                    <span>{bot?.name ?? summary.assignedBotId}</span>
+                    <small className="gb-muted">Task {taskStatusLabel(summary.status)}</small>
+                  </div>
+                  <div className="gb-card gb-team-summary">
+                    <strong>{summary.objective}</strong>
+                    {turn.replies.map((reply, idx) => <AssistantMessage key={`${reply.botId}-${idx}`} text={reply.text} />)}
+                    {summary.blocker && <p className="gb-team-problem">Blocker: {summary.blocker}</p>}
+                    {onOpenPrivateTask && linkedTask && (
+                      <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
+                        View task chat <ArrowUpRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </section>
               )
             }
             return (
-              <section className="gb-discussion-turn" key={turn.id}>
-                <p className="gb-discussion-bubble gb-discussion-user" aria-label="Your message">{mentionNames(turn.text, bots)}</p>
+              <Fragment key={turn.id}>
+                <UserMessage text={mentionNames(turn.text, bots)} />
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
-                  return <div className="gb-discussion-reply" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
-                    {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
-                    <div className="gb-discussion-content">
-                      <div className="gb-discussion-author">
-                        <strong>{bot?.name ?? reply.botId}</strong>
-                        <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
-                      </div>
-                      <div className="gb-discussion-bubble gb-discussion-markdown"><SafeMarkdown text={mentionNames(reply.text, bots)} /></div>
+                  const text = mentionNames(reply.text, bots)
+                  return <div className="gb-assistant-turn" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
+                    <div className="gb-assistant-author">
+                      {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
+                      <span>{bot?.name ?? reply.botId}</span>
+                      <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
+                      {text.trim() && <CopyMessage text={text.trim()} />}
                     </div>
+                    <AssistantMessage text={text} />
                   </div>
                 })}
-              </section>
+              </Fragment>
             )
           })}
           {pending && <>
-            <p className="gb-discussion-bubble gb-discussion-user" aria-label="Your message">{mentionNames(pending.text, bots)}</p>
+            <UserMessage text={mentionNames(pending.text, bots)} />
             <p className="gb-muted" role="status">
               {stopping ? 'Stopping…' : `Discussing… waiting for ${pending.botIds.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}
             </p>
           </>}
-          {error && <p role="alert">{error}</p>}
+          {error && <div role="alert" className="gb-card gb-team-problem">{error}</div>}
           <div ref={endRef} />
         </div>
       </div>
       {delegateOpen && (
-        <div style={{ padding: '0 24px 8px' }}>
-          <div className="gb-card" role="region" aria-label="Delegate private task" style={{ display: 'grid', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: 12.5 }}>Delegate Private Task Chat</strong>
-              <button
-                type="button"
-                className="gb-btn-outline"
-                style={{ fontSize: 11.5, padding: '2px 8px' }}
-                onClick={() => setDelegateOpen(false)}
-              >
-                Close
-              </button>
+        <div className="gb-composer-wrap gb-team-delegate">
+          <div className="gb-card" role="region" aria-label="Delegate private task">
+            <div className="gb-card-head">
+              <strong>Give one member a task</strong>
+              <button type="button" className="gb-btn-outline" onClick={() => setDelegateOpen(false)}>Close</button>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <select
@@ -373,7 +365,7 @@ export function TeamDiscussionView({
               <input
                 type="text"
                 aria-label="Task objective"
-                placeholder="Bounded task objective..."
+                placeholder="What should they do?"
                 value={delegateObjective}
                 maxLength={2000}
                 disabled={delegating}
@@ -396,14 +388,14 @@ export function TeamDiscussionView({
                 disabled={delegating || !delegateObjective.trim()}
                 onClick={() => void confirmDelegation()}
               >
-                {delegating ? 'Delegating…' : 'Confirm delegation'}
+                {delegating ? 'Starting…' : 'Start task'}
               </button>
             </div>
           </div>
         </div>
       )}
       <div className="gb-composer-wrap">
-        <form className="gb-composer gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
+        <form className="gb-composer gb-composer--floating gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
           <textarea ref={textareaRef} rows={1} aria-label="Group discussion message" placeholder="Message the group"
             maxLength={4000} disabled={!available || busy} value={draft} onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {

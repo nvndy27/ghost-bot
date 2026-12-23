@@ -105,7 +105,7 @@ const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
   'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],
   workspace: ['Workspace Auto', 'Scoped to workspace'], auto: ['Auto', 'Runs commands'], 'full-access': ['Full Access', 'Full host access'],
 }
-const permissionName = (mode: PermissionMode, runtimeId?: string) =>
+export const permissionName = (mode: PermissionMode, runtimeId?: string) =>
   PERMISSION_NAMES[runtimeId ?? '']?.[mode] ?? DEFAULT_PERMISSION_NAMES[mode] ?? DEFAULT_PERMISSION_NAMES['ask-approval']
 
 function formatEffortLabel(effort: string): string {

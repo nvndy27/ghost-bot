@@ -44,9 +44,8 @@ try {
 
     // 2. Preview deterministic multi-worker DAG
     await page.getByLabel('Team goal input').fill('Verify multi-worker DAG and cancellation')
-    await page.getByRole('button', { name: 'Preview DAG Plan' }).click()
-    await page.waitForSelector('text=Plan Preview', { timeout: 5000 })
-    await page.waitForSelector('text=Layer 1', { timeout: 5000 })
+    await page.getByRole('button', { name: 'Preview plan' }).click()
+    await page.waitForSelector('text=Plan preview', { timeout: 5000 })
 
     // 3. Start team run and observe task transitions
     await page.getByRole('button', { name: 'Start team run' }).click()

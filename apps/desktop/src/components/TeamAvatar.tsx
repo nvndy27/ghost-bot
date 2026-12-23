@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react'
-import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
+import type { TeamAppearance, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 
@@ -27,4 +27,13 @@ export function TeamAvatar({ appearance, memberIds, bots, size = 34 }: {
           </span> : <Users size={Math.round(size * 0.55)} />}
     </span>
   )
+}
+
+/** What an empty group conversation shows, laid out like an empty bot chat. */
+export function EmptyTeam({ team, bots, text }: { team: TeamRecordDto; bots: WorkspaceBot[]; text: string }) {
+  return <div className="gb-team-empty">
+    <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={68} />
+    <h2>{team.name}</h2>
+    <p className="gb-muted">{text}</p>
+  </div>
 }

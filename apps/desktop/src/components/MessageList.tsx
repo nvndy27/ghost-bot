@@ -69,7 +69,7 @@ function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Pr
   </div>
 }
 
-function CopyMessage({ text }: { text: string }) {
+export function CopyMessage({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
   return <div className="gb-message-note"><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>

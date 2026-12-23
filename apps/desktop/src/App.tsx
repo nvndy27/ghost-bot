@@ -1311,7 +1311,7 @@ export function App({
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
-      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Failed to preview DAG plan')
+      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Could not preview the plan')
     }
   }
 
@@ -1334,6 +1334,7 @@ export function App({
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
+      setTeamPlanPreview(null)
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
@@ -2661,10 +2662,12 @@ export function App({
                   width={prefs.rightWidth}
                   team={activeTeam}
                   bots={bots}
+                  isMockMode={isMockMode}
                   activeRun={activeTeamRun}
                   tasks={teamTasks}
                   diagnostics={teamDiagnostics}
                   aggregateUsage={teamAggregateUsage}
+                  onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                   onCollapse={() => updateAppearance({ rightCollapsed: true })}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
