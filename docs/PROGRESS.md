@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-23: steady In progress card, terminal card, linked files (branch ui/chat-panel-fold)
+
+- In progress keeps one height; terminal prompt cards have space above their buttons and a preview without tips, empty prompts, rules and the mode line; linked media, notebooks and CSV files show under the reply. The main process reads them, only for a registered project, checks the real path before and after opening, and reads one file at a time so the registry stays free.
+- Checked on Windows in a packaged copy with its own profile: the card is 65px idle, running and with ten tasks; a real PowerShell pane with the noise lines; all six file types played or shown, a damaged sound, a missing file, a file outside the project, and a notebook with scripts and a terminal prompt in it, none of which ran.
+- Not checked: links through file symlinks (this Windows account may not make them; folder junctions are), Linux, files over 64 MB, the window tests. Files attached to a message are not shown: the app keeps only their name and size.
+
 ## 2026-12-23: folding cards beside the chat (branch ui/chat-panel-fold)
 
 - The project, Terminals, Bot activity and Plan usage cards share `PanelFold.tsx` with the group panel and remember their state. The project card is one line when closed, with a small button; terminals are one line each, without output.

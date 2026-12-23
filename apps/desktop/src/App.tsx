@@ -1,6 +1,7 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
+import { ChatProject } from './components/LinkedFile.tsx'
 import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
@@ -2627,7 +2628,7 @@ export function App({
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
             ) : activeTeam ? (
-              <TeamWorkspaceView
+              <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
                 key={activeTeam.id}
                 team={activeTeam}
                 bots={bots}
@@ -2660,7 +2661,7 @@ export function App({
                 onTasksChanged={refreshPrivateTasks}
                 onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
-              />
+              /></ChatProject.Provider>
             ) : null}
           </main>
 
@@ -2805,7 +2806,7 @@ export function App({
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
         ) : activeBot ? (
           <>
-            <TerminalChat.Provider value={hasBridge && activeSessionId ? {
+            <ChatProject.Provider value={activeBot.projectId ?? undefined}><TerminalChat.Provider value={hasBridge && activeSessionId ? {
               sessionId: activeSessionId,
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
@@ -2829,7 +2830,7 @@ export function App({
               onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
-            /></TerminalChat.Provider>
+            /></TerminalChat.Provider></ChatProject.Provider>
 
             <ChatComposer
               bot={activeBot}
