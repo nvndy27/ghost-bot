@@ -1,5 +1,15 @@
 # Progress log
 
+## 0.2.43: Windows fixes and plan models (2026-12-23)
+
+Reproduced first on Windows 11. Browser proxy: a client reset during a CONNECT tunnel was an unhandled socket error in Main (regression test in `alpha2e1-workspace-browser.test.ts`). Terminals: `node-pty`'s output worker raised an unhandled `write EPIPE` when a printing shell was closed, which ended the supervisor; Main then never started another.
+
+KaTeX was added because LaTeX needs a real parser. Only its MathML output is used, built as React elements, so there is no HTML injection, stylesheet or font.
+
+Closing a pane no longer waits for the process tree, and the Sessions tab keeps its last list while reading. `@xterm/addon-webgl` (same publisher and version line as the installed xterm) replaces the DOM renderer, which stuttered on a full coloured screen; context loss or no WebGL falls back to DOM. Checks that read HTML rows need the DOM renderer. `--disable-webgl` had no effect on the packaged Windows app (CI failed on it), so the Windows check refuses the `webgl2` context in the page instead. The Linux verify scripts still pass the flag and were not re-run. Lag was not measured.
+
+Model lists come from Claude Code's `initialize` answer and Antigravity's ACP session options. Neither sends a prompt.
+
 ## 2026-12-22: unused code and stale documents removed
 
 Deleted the unmounted chat file tree, editor and tab modules with their two tests, an unloaded stylesheet, unused CSS rules, mock lists and Computer Use contract types, the offline prototype, `design/avatars/` and the Phase 0 kickoff documents. The reference screenshots are no longer tracked; they remain in Git history. Rewrote the test plan and the app READMEs. Includes the #69 documentation update from PR #201. No behaviour change intended.

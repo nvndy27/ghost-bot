@@ -660,6 +660,18 @@ hr.gb-divider {
   white-space: pre;
 }
 
+.gb-md-table {
+  margin: 0.55em 0;
+  overflow-x: auto;
+}
+
+.gb-md-table table { border-collapse: collapse; font-size: 0.94em; }
+.gb-md-table th,
+.gb-md-table td { padding: 5px 10px; border: 1px solid var(--gb-border); text-align: left; vertical-align: top; }
+.gb-md-table th { font-weight: 600; background: var(--gb-panel); }
+
+.gb-md-math { display: block; overflow-x: auto; overflow-y: hidden; }
+
 .gb-md-blockquote {
   margin: 0.5em 0;
   padding: 2px 0 2px 12px;

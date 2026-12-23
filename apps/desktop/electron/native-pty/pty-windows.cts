@@ -20,6 +20,11 @@ export class WindowsPty {
     const { spawn } = load('./node-pty') as typeof import('node-pty');
     const { file, args, cwd, size, env } = this.launch;
     this.pty = spawn(file, args, { name: 'xterm-256color', cwd, env, cols: size.cols, rows: size.rows });
+    // node-pty handles no errors on these two pipes: closing a shell that is still printing would end the supervisor,
+    // and every terminal with it. The pane still ends, because its output socket closes.
+    const { _agent: agent } = this.pty as unknown as { _agent: { inSocket: NodeJS.EventEmitter; _conoutSocketWorker: { _worker: NodeJS.EventEmitter } } };
+    agent._conoutSocketWorker._worker.on('error', () => {});
+    agent.inSocket.on('error', () => {});
     this.pty.onData(text => this.data(Buffer.from(text)));
     this.pty.onExit(({ exitCode }) => {
       this.exited = true;

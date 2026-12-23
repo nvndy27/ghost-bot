@@ -1,6 +1,7 @@
 import { openBrowserTab } from './helpers/ghost-terminal.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { connect, createServer as createTcpServer } from 'node:net'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import {
   parseBrowserUrl,
   publicIpv4,
   urlInScope,
+  createBrowserProxy,
 } from '../apps/desktop/electron/workspace-browser/network.ts'
 
 test('Alpha.2E.1 network policy blocks unsafe schemes, credentials, private IPs, and cross-origin local navigation', () => {
@@ -39,6 +41,32 @@ test('Alpha.2E.1 network policy blocks unsafe schemes, credentials, private IPs,
   assert.equal(urlInScope(parseBrowserUrl('http://sub.localhost/'), pubScope), false)
   assert.equal(publicIpv4('127.0.0.1'), false)
   assert.equal(publicIpv4('192.168.1.10'), false)
+})
+
+test('a page that drops its connection mid-download does not crash the browser proxy', async () => {
+  const uncaught: Error[] = []
+  const record = (error: Error) => { uncaught.push(error) }
+  process.on('uncaughtException', record)
+  const upstream = createTcpServer(socket => {
+    socket.on('error', () => {})
+    const timer = setInterval(() => { for (let i = 0; i < 20 && !socket.destroyed; i++) socket.write(Buffer.alloc(65536)) }, 1)
+    socket.on('close', () => clearInterval(timer))
+  })
+  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve))
+  const { port } = upstream.address() as { port: number }
+  const proxy = await createBrowserProxy({ kind: 'local', origin: `https://127.0.0.1:${port}` })
+  try {
+    for (let i = 0; i < 15; i++) await new Promise<void>(done => {
+      const client = connect(proxy.port, '127.0.0.1', () => client.write(`CONNECT 127.0.0.1:${port} HTTP/1.1\r\nHost: x\r\n\r\n`))
+      client.on('error', () => {})
+      client.once('data', () => setTimeout(() => { client.resetAndDestroy(); setTimeout(done, 30) }, 5))
+    })
+    assert.deepEqual(uncaught.map(error => error.message), [])
+  } finally {
+    await proxy.close()
+    upstream.close()
+    process.off('uncaughtException', record)
+  }
 })
 
 test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, screenshot, console redaction, and cleanup', async (t) => {

@@ -45,7 +45,7 @@ const runtimePaths = new Set()
 const runLocale = async (fixture) => {
   app = await _electron.launch({
     executablePath: candidate ? resolve(candidate) : resolve('apps/desktop/node_modules/electron/dist/electron'),
-    args: ['--ozone-platform=wayland', ...(candidate ? [] : [resolve('apps/desktop/dist-electron/main.js')]),
+    args: ['--ozone-platform=wayland', '--disable-webgl', ...(candidate ? [] : [resolve('apps/desktop/dist-electron/main.js')]),
       ...(fixture ? [activityDemo ? '--ghost-v26-activity-demo' : '--ghost-v25-workspace-fixture'] : [])],
     chromiumSandbox: true,
     timeout: 22_000,

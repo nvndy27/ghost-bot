@@ -128,6 +128,8 @@ export async function createBrowserProxy(scope: BrowserScope) {
   server.maxConnections = 20
   server.on('connection', (socket) => {
     clients.add(socket)
+    // Node drops its own handler once a CONNECT tunnel takes the socket over, and an unhandled reset ends the app.
+    socket.on('error', () => socket.destroy())
     socket.setTimeout(15_000, () => socket.destroy())
     socket.once('close', () => clients.delete(socket))
   })

@@ -317,9 +317,10 @@ export function BotEditorModal({
     }
   }
 
-  const antigravityModel = providerCatalog.antigravity?.models[0]
-  const permissionOptions = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null,
-    providerCatalog).allowedPermissions
+  const antigravityModels = providerCatalog.antigravity?.models ?? []
+  const antigravityModel = antigravityModels.find(m => m.id === modelId || m.efforts.some(level => modelId === `${m.id}-${level}`)) ?? antigravityModels[0]
+  const providerEntry = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null, providerCatalog)
+  const permissionOptions = providerEntry.allowedPermissions
   const allowedPermissions = mode === 'create' && runtimeId === 'antigravity-acp'
     ? permissionOptions.filter(p => p !== 'workspace')
     : permissionOptions
@@ -343,8 +344,8 @@ export function BotEditorModal({
       return
     }
     const effectiveModel = runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId
-    const effectiveEffort = runtimeId === 'antigravity-acp' && antigravityModel && !antigravityModel.efforts.includes(effort)
-      ? antigravityModel.defaultEffort : effort
+    const chosen = runtimeId === 'antigravity-acp' || runtimeId === 'claude-plan' ? providerEntry.models.find(m => m.id === effectiveModel) : undefined
+    const effectiveEffort = chosen?.efforts.length && !chosen.efforts.includes(effort) ? chosen.defaultEffort ?? chosen.efforts[0] : effort
     const effectivePermission = shownPermission
     setSubmitting(true)
     setErrorMsg(null)
@@ -769,13 +770,14 @@ export function BotEditorModal({
                     }
                   } else if (next === 'claude-plan') {
                     setPermission('read-only')
-                    setModelId('sonnet')
+                    const plan = providerCatalog.claudePlan?.models ?? []
+                    setModelId((plan.find(m => m.id === 'sonnet') ?? plan[0])?.id ?? 'sonnet')
                     setEffort('medium')
                   } else if (next === 'antigravity-acp') {
                     setPermission('read-only')
                     if (antigravityModel) {
                       setModelId(antigravityModel.id)
-                      setEffort(antigravityModel.defaultEffort)
+                      if (antigravityModel.defaultEffort) setEffort(antigravityModel.defaultEffort)
                     }
                   } else if (next === 'gemini-api') {
                     setPermission('read-only')
@@ -867,9 +869,9 @@ export function BotEditorModal({
                     </option>
                   )
                 ) : runtimeId === 'antigravity-acp' ? (
-                  <option value={antigravityModel?.id ?? modelId}>{antigravityModel
-                    ? formatModelDisplayName(antigravityModel.id, antigravityModel.label)
-                    : 'Connect Antigravity in Settings'}</option>
+                  antigravityModels.length > 0
+                    ? antigravityModels.map(m => <option key={m.id} value={m.id}>{formatModelDisplayName(m.id, m.label)}</option>)
+                    : <option value={modelId}>Connect Antigravity in Settings</option>
                 ) : runtimeId === 'gemini-api' ? (
                   geminiStatus && geminiStatus.models.length > 0 ? (
                     geminiStatus.models.map((m) => (
@@ -885,11 +887,11 @@ export function BotEditorModal({
                     </option>
                   )
                 ) : (
-                  MOCK_MODELS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {formatModelDisplayName(m.id, m.label)}
-                    </option>
-                  ))
+                  <>
+                    {!providerEntry.models.some(m => m.id === modelId) && <option value={modelId}>
+                      {providerEntry.models.length > 0 ? `${modelId} (not offered now)` : providerEntry.statusText}</option>}
+                    {providerEntry.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </>
                 )}
               </select>
             </label>
@@ -912,7 +914,7 @@ export function BotEditorModal({
                             'high',
                           ]),
                         ]
-                      : []
+                      : [...(providerEntry.models.find((m) => m.id === modelId)?.efforts ?? [])]
                 const effortDisabled = supportedEfforts.length === 0
                 const selectedEffort =
                   supportedEfforts.length === 0 || supportedEfforts.includes(effort)

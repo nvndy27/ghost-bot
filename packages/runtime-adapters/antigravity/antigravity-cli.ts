@@ -5,7 +5,7 @@ import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
 export function antigravityCliArgs(permission: 'auto' | 'full-access', modelId: string, effort: string): string[] {
-  const model = modelId.replace(/-(none|low|medium|high|xhigh|max)$/, '') + '-' + effort
+  const model = modelId.replace(/-(none|low|medium|high|xhigh|max)$/, '') + (effort && '-' + effort)
   return ['--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model,
     ...(permission === 'auto' ? ['--mode', 'auto'] : ['--dangerously-skip-permissions']), '-p=']
 }

@@ -71,7 +71,7 @@ try {
   assert.ok(worktreeId)
   step('project registered through the window')
 
-  const shellButton = page.getByRole('button', { name: 'Shell', exact: true })
+  const shellButton = page.getByRole('button', { name: 'PowerShell', exact: true })
   const terminal = page.locator('.wt-pane:not([hidden]) .wt-terminal').first()
   await until('a shell can be started', async () => await terminal.isVisible() || (await shellButton.isVisible() && await shellButton.isEnabled()))
   if (!await terminal.isVisible()) await shellButton.click()
@@ -147,6 +147,12 @@ try {
     assert.equal(status.ready, false)
     assert.match(status.detail, /Sign in/, JSON.stringify(status))
     step('Claude Code found; chat says: ' + status.detail)
+    // The screen is read from the DOM rows, which the WebGL renderer does not create. No switch turns WebGL off here,
+    // so the window refuses the context and the new terminal falls back to DOM.
+    await page.evaluate(() => {
+      const context = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : context.call(this, type, ...rest) }
+    })
     await page.getByRole('button', { name: 'Claude Code', exact: true }).first().click()
     const screen = () => page.locator('.wt-pane:not([hidden]) .xterm-rows').allInnerTexts().then(texts => texts.join('\n'))
     await until('Claude Code draws its first screen', async () => /Claude Code|text style|Welcome/i.test(await screen()), 40_000)

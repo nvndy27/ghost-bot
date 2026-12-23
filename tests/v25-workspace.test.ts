@@ -53,6 +53,10 @@ test('V2.5 ignores stale, cross-project, duplicate and corrupt saved leaves', ()
   const duplicated = withLeaf(leaf(one), one, leaf(one), 'right', splitId())
   assert.equal(validateTree(duplicated), null)
   assert.deepEqual(restoreLayouts(JSON.stringify(raw), []).map(item => item.tree), [null, null, null])
+  // Ended terminals can fill a layout before the limit of running ones is reached: the next one opens in another layout.
+  const many = Array.from({ length: 10 }, (_, i) => session(i.toString(16).padStart(32, '0'), scopeA))
+  const spread = restoreLayouts(null, many)
+  assert.deepEqual(spread.map(item => panes(item.tree).length), [9, 1])
 })
 
 test('V2.5 metadata catalog excludes fixture models, arguments, executable provenance details and login claims', async () => {

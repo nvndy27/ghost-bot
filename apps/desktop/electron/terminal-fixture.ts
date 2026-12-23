@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
@@ -13,7 +13,7 @@ import { locateAgentCli } from './agent-cli.js'
 import { resolveShellPreference } from './terminal-shell-preference.js'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
-import { scopeFor, stopScope, unitFor } from './native-pty/scopes.cjs'
+import { delay, scopeFor, stopScope, unitFor } from './native-pty/scopes.cjs'
 
 const names = ['checkout-a', 'checkout-b'] as const
 const opaque = () => randomBytes(16).toString('hex')
@@ -65,6 +65,7 @@ type Entry = {
   starting: boolean
   admitted: boolean
   scope?: Scope
+  supervisor?: Supervisor
   lease?: string
   detaching?: Promise<unknown>
 }
@@ -170,8 +171,20 @@ export class TerminalFixtureController {
           this.publish('notice', notice)
         }
       })
-      supervisor.on('unavailable', () => {
-        if (!this.stopping) this.reconciliation ??= this.reconcile()
+      supervisor.on('unavailable', (reason: string) => {
+        if (this.stopping) return
+        // The next terminal starts a new supervisor.
+        this.supervisor = undefined
+        const lost = this.reconcile([...this.entries.values()].filter(entry => entry.supervisor === supervisor))
+        this.reconciliation = Promise.all([this.reconciliation, lost]).then(([before, now]) => before !== false && now)
+        const record = () => {
+          try {
+            writeFileSync(join(app.getPath('logs'), 'terminal-supervisor.log'),
+              `${new Date().toISOString()} ${reason}, exit ${supervisor.child.exitCode}\n${supervisor.errors}\n`)
+          } catch { /* the log is only for diagnosis */ }
+        }
+        if (supervisor.child.exitCode === null) supervisor.child.once('close', record)
+        else setTimeout(record, 200)
       })
     }
     return this.supervisor
@@ -182,13 +195,13 @@ export class TerminalFixtureController {
     const program = agent && this.owner.userShells ? locateAgentCli(agent) : undefined
     if (agent && !program) throw new Error(AGENT_CLI_LABELS[agent] + ' is not installed.')
     this.checkTarget(target)
-    if (this.entries.size >= limits.sessions) throw new Error('Close a terminal before opening another')
+    if ([...this.entries.values()].filter(entry => entry.view.state === 'live').length >= limits.sessions) throw new Error('Close a terminal before opening another')
     const supervisor = this.native()
-    const profile = this.activeShell
+    const profile = launch?.profile ?? this.activeShell
     const id = opaque()
     const entry: Entry = { view: { id, target, title: (agent ? AGENT_CLI_LABELS[agent] : 'Terminal') + ' ' + (++this.sessionCount), profile, state: 'live',
       ...(launch?.chat ? { chat: launch.chat } : {}) },
-      starting: true, admitted: false }
+      starting: true, admitted: false, supervisor }
     this.entries.set(id, entry)
     try {
       await supervisor.ready
@@ -212,18 +225,14 @@ export class TerminalFixtureController {
       return entry.view
     } catch (error) {
       await this.post('/terminal-fixture/cancel', z.null(), { session: id }).catch(() => undefined)
-      if (!entry.admitted) {
+      if (!entry.admitted || await this.terminate(entry)) {
         this.entries.delete(id)
       } else {
-        const result = await supervisor.call({ op: 'terminate', session: id }).catch(() => 'uncertain')
-        if (result === 'confirmed') this.entries.delete(id)
-        else {
-          entry.view.state = 'disconnected'
-          entry.view.detail = 'Launch failed. Scope cleanup unconfirmed.'
-          entry.starting = false
-          this.publish('changes')
-        }
+        entry.view.state = 'disconnected'
+        entry.view.detail = 'Launch failed. Scope cleanup unconfirmed.'
+        entry.starting = false
       }
+      this.publish('changes')
       throw error
     }
   }
@@ -357,13 +366,38 @@ export class TerminalFixtureController {
     if (!entry) return true
     if (entry.starting) return false
     if (entry.lease) await this.detach(entry, entry.lease)
-    const cleanup = await this.supervisor?.call({ op: 'terminate', session }).catch(() => 'uncertain')
-    if (cleanup !== 'confirmed') {
+    const clean = await this.terminate(entry)
+    if (!clean) {
       entry.view.state = 'disconnected'
       entry.view.detail = 'Scope cleanup unconfirmed'
     } else this.entries.delete(session)
     this.publish('changes')
-    return cleanup === 'confirmed'
+    return clean
+  }
+
+  /** True once nothing of this terminal can still be running. */
+  private async terminate(entry: Entry): Promise<boolean> {
+    const { supervisor, view } = entry
+    if (supervisor && supervisor === this.supervisor) {
+      const cleanup = await supervisor.call<string>({ op: 'terminate', session: view.id }).catch(() => undefined)
+      if (cleanup || supervisor === this.supervisor) return cleanup === 'confirmed'
+    }
+    return this.scopeGone(entry)
+  }
+
+  /** Without its supervisor: Linux still has the systemd scope; Windows closes the pseudoconsoles with the process. */
+  private async scopeGone({ supervisor, scope, view }: Entry): Promise<boolean> {
+    if (process.platform === 'win32') {
+      const child = supervisor?.child
+      const running = () => child?.exitCode === null && child.signalCode === null
+      for (let attempt = 0; attempt < 100 && running(); attempt++) {
+        if (attempt === 60) child?.kill('SIGKILL')
+        await delay(50)
+      }
+      return !running()
+    }
+    const found = scope ?? await scopeFor(unitFor(view.id))
+    return !!found && await stopScope(found) === 'confirmed'
   }
 
   async withProjectClosed(projectId: string, remove: () => Promise<void>) {
@@ -382,14 +416,18 @@ export class TerminalFixtureController {
     }
   }
 
-  private async reconcile() {
-    const results = await Promise.all([...this.entries.values()].map(async entry => {
-      if (!entry.admitted) return true
-      const scope = entry.scope ?? await scopeFor(unitFor(entry.view.id))
-      const clear = !!scope && await stopScope(scope) === 'confirmed'
+  private async reconcile(entries = [...this.entries.values()]) {
+    for (const entry of entries) {
+      if (!entry.admitted || entry.view.state !== 'live') continue
       entry.view.state = 'disconnected'
-      entry.view.detail = clear ? 'Scope stopped' : 'Scope cleanup unconfirmed'
+      entry.view.detail = 'Terminal service stopped'
       entry.lease = undefined
+    }
+    this.publish('changes')
+    const results = await Promise.all(entries.map(async entry => {
+      if (!entry.admitted) return true
+      const clear = await this.scopeGone(entry)
+      if (!clear) entry.view.detail = 'Scope cleanup unconfirmed'
       return clear
     }))
     this.publish('changes')

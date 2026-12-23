@@ -21,7 +21,7 @@ async function withTerminal(t: TestContext, run: (page: Page, app: ElectronAppli
   }
   const app = await electron.launch({
     executablePath: join(desktop, 'node_modules', '.bin', 'electron'),
-    args: [join(desktop, 'dist-electron', 'main.js'), '--ghost-v25-workspace-fixture'],
+    args: [join(desktop, 'dist-electron', 'main.js'), '--ghost-v25-workspace-fixture', '--disable-webgl'],
     chromiumSandbox: true, timeout: 30_000, env,
   })
   try {

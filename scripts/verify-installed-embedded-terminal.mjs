@@ -62,7 +62,7 @@ async function verify() {
     git('worktree', 'add', '-qd', linked, 'HEAD')
 
     app = await _electron.launch({
-      executablePath, args: ['--ozone-platform=wayland', ...(reviewCheck ? ['--ghost-native-terminal-review'] : [])], chromiumSandbox: true, timeout: 20_000,
+      executablePath, args: ['--ozone-platform=wayland', '--disable-webgl', ...(reviewCheck ? ['--ghost-native-terminal-review'] : [])], chromiumSandbox: true, timeout: 20_000,
       env: {
         GHOST_SECRET_STORE_MODE: 'unavailable',
         GHOST_BOT_CODEX_PROFILE_DIR: join(root, 'empty-codex'),

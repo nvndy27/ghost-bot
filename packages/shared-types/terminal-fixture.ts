@@ -20,8 +20,8 @@ export const WorkspaceTerminalAdmission = FixtureAdmission.omit({ checkout: true
   /** Windows only: the shell is not at a fixed path there. */
   exePath: z.string().max(4095).regex(/^[A-Z]:\\.+\.exe$/i).optional(),
 })
-/** Start an installed agent CLI in the new terminal, optionally shown in one bot's chat. */
-export const TerminalLaunch = z.strictObject({ agent: AgentCli, chat: z.string().min(1).max(128).optional() })
+/** Start an installed agent CLI (optionally shown in one bot's chat) or a shell other than the default one. */
+export const TerminalLaunch = z.strictObject({ agent: AgentCli.optional(), profile: ShellProfile.optional(), chat: z.string().min(1).max(128).optional() })
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>
 export const FixtureTargets = z.array(z.strictObject({ label: z.string(), target: Target })).length(2)
 export type Target = z.infer<typeof Target>

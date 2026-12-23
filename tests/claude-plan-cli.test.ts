@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
+import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth, inspectClaudeModels, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
 test('Only a Claude.ai plan login counts', () => {
@@ -31,13 +31,24 @@ test('Claude plan chat allows reading and project edits only, on a signed-in pla
   }
 })
 
+test('The plan offers the models Claude Code lists, each with its own effort levels', () => {
+  assert.deepEqual(inspectClaudeModels([
+    { value: 'default', resolvedModel: 'claude-opus-9' },
+    { value: 'opus', resolvedModel: 'claude-opus-9', displayName: 'Opus 9', supportedEffortLevels: ['low', 'high', 'odd'] },
+    { value: 'claude-small', displayName: 'Small' }, { value: 'locked', disabled: true }, { value: '--flag' }, null,
+  ]), [{ id: 'opus', label: 'Opus 9', efforts: ['low', 'high'], defaultEffort: 'low', exact: 'claude-opus-9' },
+    { id: 'claude-small', label: 'Small', efforts: [], defaultEffort: '' }])
+  assert.deepEqual(inspectClaudeModels(undefined), [])
+  assert.equal(claudePrintArgs('claude-small', '').includes('--effort'), false)
+})
+
 async function fakeClaude(lines: object[]) {
   const dir = await mkdtemp(join(tmpdir(), 'ghost-fake-claude-'))
   const bin = join(dir, 'claude')
   await writeFile(bin, `#!/usr/bin/env node
 const fs = require('fs')
 if (process.argv[2] === 'auth') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max' })); process.exit(0) }
-fs.writeFileSync(${JSON.stringify(join(dir, 'seen.json'))}, JSON.stringify({ args: process.argv.slice(2), stdin: fs.readFileSync(0, 'utf8'), home: process.env.HOME, key: process.env.ANTHROPIC_API_KEY ?? null }))
+fs.writeFileSync(${JSON.stringify(join(dir, 'seen.json'))}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), stdin: fs.readFileSync(0, 'utf8'), home: process.env.HOME, key: process.env.ANTHROPIC_API_KEY ?? null }))
 for (const line of ${JSON.stringify(lines)}) console.log(JSON.stringify(line))
 `)
   await chmod(bin, 0o755)
@@ -75,6 +86,30 @@ test('Streams the plan reply and keeps the conversation', async () => {
   assert.equal(seen.key, null)
   assert.ok(seen.args.includes('--model') && seen.args.includes('claude-sonnet-5-6'))
   assert.deepEqual(JSON.parse(seen.stdin), { conversationHistory: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'Hello' }], latestUserMessage: 'second' })
+})
+
+test('Outside a project, a chosen mode runs with its tools in the bot folder and reading alone gets none', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ghost-fake-home-'))
+  const fake = await fakeClaude([init(), text('ok'), { type: 'result', subtype: 'success', result: 'ok' }])
+  try {
+    const adapter = new ClaudePlanCliAdapter(fake.bin, home)
+    await adapter.connect()
+    for (const [permission, tools, cwd] of [['auto', 'auto', home], ['full-access', 'bypassPermissions', home], ['read-only', undefined, undefined]] as const) {
+      const session = await adapter.createSession({ agentId: 'a', accountId: 'x', modelId: 'sonnet', effort: 'low', permission, workspace: home, instructions: '' })
+      const events = []
+      for await (const e of adapter.run({ runId: permission, session, text: 'hi' })) events.push(e)
+      assert.equal(events.at(-1)?.type, 'run.completed')
+      const seen = JSON.parse(await readFile(join(fake.dir, 'seen.json'), 'utf8'))
+      if (cwd) assert.equal(await realpath(seen.cwd), await realpath(cwd))
+      else assert.notEqual(await realpath(home), seen.cwd)
+      if (tools) assert.equal(seen.args[seen.args.indexOf('--permission-mode') + 1], tools)
+      else assert.equal(seen.args[seen.args.indexOf('--tools') + 1], '')
+    }
+    await access(home)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+    await rm(fake.dir, { recursive: true, force: true })
+  }
 })
 
 test('Refuses API-key billing and tool use', async () => {

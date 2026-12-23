@@ -2,10 +2,9 @@ import { ShellPreference } from '@ghost-bot/shared-types/terminal-fixture'
 import { useEffect, useState } from 'react'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
-import { readTerminalPreferences, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
+import { onWindows, readTerminalPreferences, windowsShells, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
 
 import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
-const onWindows = navigator.userAgent.includes('Windows')
 
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
   untrusted: 'Shell blocked', session: 'Shell allowed this session', remembered: 'Shell allowed',
@@ -96,7 +95,7 @@ export function TerminalSettings() {
     <label className="gb-terminal-setting">Default shell <select value={prefs.shell} disabled={savingShell}
       onChange={event => void selectShell(ShellPreference.parse(event.currentTarget.value))}>
       <option value="system">System default</option>{onWindows
-        ? <><option value="powershell">PowerShell</option><option value="cmd">Command Prompt</option><option value="bash">Git Bash</option></>
+        ? windowsShells.map(([id, label]) => <option key={id} value={id}>{label}</option>)
         : <><option value="bash">Bash</option><option value="fish">Fish</option></>}
     </select></label>
     <label className="gb-terminal-setting">Font size <select value={prefs.fontSize}

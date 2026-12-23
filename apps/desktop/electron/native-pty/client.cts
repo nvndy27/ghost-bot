@@ -11,12 +11,14 @@ export class Supervisor extends EventEmitter {
   private request = 0;
   private pending = new Map<number, { resolve: (value: unknown) => void; reject: (cause: Error) => void; timer: NodeJS.Timeout }>();
   private unavailable = false;
+  /** Last lines the supervisor wrote about its own failure. Never terminal output. */
+  errors = '';
 
   constructor(executable: string, resources: string, work: string, manifestPath: string, production = false, userHome?: string) {
     super();
     verifyNativeAssets(resources, manifestPath);
     this.child = spawn(executable, ['--max-old-space-size=96', join(resources, 'supervisor.cjs')], {
-      stdio: ['ignore', 'pipe', 'ignore', 'ipc'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       windowsHide: true,
       env: { ...(userHome ? userEnv() : managerEnv()), ELECTRON_RUN_AS_NODE: '1', GHOST_V23_PTY_ROOT: work, GHOST_WORKSPACE_PTY: production ? '1' : undefined,
         GHOST_WORKSPACE_HOME: production ? userHome : undefined },
@@ -25,6 +27,7 @@ export class Supervisor extends EventEmitter {
     this.child.stdout?.on('data', (chunk: Buffer) => {
       try { read(chunk); } catch { this.fail('invalid supervisor stream'); }
     });
+    this.child.stderr?.on('data', (chunk: Buffer) => { this.errors = (this.errors + chunk.toString()).slice(-8192); });
     this.ready = new Promise((resolve, reject) => {
       const deadline = setTimeout(() => this.fail('supervisor startup timed out'), 5000);
       this.once('unavailable', (why: string) => { clearTimeout(deadline); reject(Error(why)); });
