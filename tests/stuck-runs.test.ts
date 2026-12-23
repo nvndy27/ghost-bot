@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { addRunEvents, endActivity } from '../apps/desktop/src/state/sessionStats.ts'
+import { elapsed } from '../apps/desktop/src/state/userText.ts'
 import { runAntigravityCli } from '../packages/runtime-adapters/antigravity/antigravity-cli.ts'
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
@@ -67,4 +68,10 @@ test('a step that never reported back stops spinning when its run ends', () => {
   assert.ok(endActivity(stats).activity.every(item => item.done), 'after a restart nothing is running')
   const done = endActivity(stats)
   assert.equal(endActivity(done), done, 'nothing to change keeps the same object')
+})
+
+test('the time of a reply reads in seconds, minutes and hours', () => {
+  const from = '2026-12-23T10:00:00.000Z', after = (seconds: number) => elapsed(from, Date.parse(from) + seconds * 1000)
+  assert.deepEqual([0, 1, 59, 60, 531, 3600, 3725].map(after), ['', '1s', '59s', '1m 0s', '8m 51s', '1h 0m 0s', '1h 2m 5s'])
+  assert.equal(elapsed(undefined, Date.now()), '')
 })

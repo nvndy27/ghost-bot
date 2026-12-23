@@ -647,9 +647,9 @@ export class SessionRepository {
       if (message.role !== 'assistant' || !message.runId) return message
       const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
-      const error = message.status === 'failed' ? this.failureReason(message.runId) : undefined
-      return tools.length || references || error
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}) } }
+      const { endedAt, error } = this.runEnd(message.runId)
+      return tools.length || references || error || endedAt
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}) } }
         : message
     })
     return {
@@ -678,10 +678,12 @@ export class SessionRepository {
     return undefined
   }
 
-  private failureReason(runId: string): string | undefined {
-    const row = this.dbHandle.sqlite.prepare('SELECT error_json FROM runs WHERE id = ?').get(runId) as { error_json: string | null } | undefined
-    const message = row?.error_json ? (JSON.parse(row.error_json) as { message?: unknown }).message : undefined
-    return typeof message === 'string' ? message : undefined
+  /** When the reply ended and, if it failed, why. */
+  private runEnd(runId: string): { endedAt?: string; error?: string } {
+    const row = this.dbHandle.sqlite.prepare('SELECT status, ended_at, error_json FROM runs WHERE id = ?')
+      .get(runId) as { status: string; ended_at: string | null; error_json: string | null } | undefined
+    const message = row?.status === 'failed' && row.error_json ? (JSON.parse(row.error_json) as { message?: unknown }).message : undefined
+    return { ...(row?.ended_at ? { endedAt: row.ended_at } : {}), ...(typeof message === 'string' ? { error: message } : {}) }
   }
 
   /** `ended`: nothing runs any more, so a step that never reported back is `stopped`, not running. */

@@ -171,6 +171,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     timestamp,
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
+    endedAt: typeof msg.meta?.endedAt === 'string' ? msg.meta.endedAt : undefined,
     error: typeof msg.meta?.error === 'string' ? friendlyError(msg.meta.error) : undefined,
     references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval

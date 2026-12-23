@@ -71,6 +71,7 @@ export type ChatMessage =
       approval?: PendingApproval
       /** Saved notes and documents sent with the question this answers. */
       references?: { notes: number; documents: string[] }
+      endedAt?: string
       /** Why the reply failed. */
       error?: string
     }

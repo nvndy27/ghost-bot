@@ -11,6 +11,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
+import { elapsed } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -96,17 +97,17 @@ function ToolRow({ step }: { step: ToolStep }) {
 }
 
 /** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-function RunProgress({ since, tools, stopping, waitingFor }: { since: string | undefined; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  const seconds = Math.max(0, Math.floor((now - Date.parse(since ?? '')) / 1000))
+  const time = elapsed(since, now)
   const step = tools?.filter(item => item.status === 'running').at(-1)
   return <p className="gb-run-progress">
-    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : 'Working'}</span>
-    {seconds >= 3 && <time>{seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}</time>}
+    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+    {time && <time>{time}</time>}
   </p>
 }
 
@@ -336,6 +337,7 @@ export function MessageList({
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
+                {!msg.streaming && msg.endedAt && elapsed(msg.createdAt, Date.parse(msg.endedAt)) && <p className="gb-run-progress">Worked for {elapsed(msg.createdAt, Date.parse(msg.endedAt))}</p>}
                 {/* What it did comes before what it says. */}
                 {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.streaming ? msg.tools
                   : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
@@ -345,7 +347,7 @@ export function MessageList({
                 ) : (
                   <AssistantMessage text={msg.text} />
                 )}
-                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
                 {/* Under the last message the footer says it, with Retry. */}
                 {msg.error && !(footer && index === messages.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
