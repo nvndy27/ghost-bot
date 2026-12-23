@@ -2253,9 +2253,19 @@ select option {
 .gb-team-summary { display: grid; justify-items: start; gap: 6px; }
 .gb-team-delegate { padding-bottom: 8px; }
 .gb-team-delegate > .gb-card { max-width: 1040px; margin: 0 auto; }
-.gb-context-panel[data-testid="team-context-panel"] .gb-activity-fold > summary::before { content: "›"; flex: none; width: 8px; color: var(--gb-muted); transition: transform 120ms ease; }
-.gb-context-panel[data-testid="team-context-panel"] .gb-activity-fold[open] > summary::before { transform: rotate(90deg); }
-.gb-context-panel[data-testid="team-context-panel"] .gb-activity-fold > summary > strong { flex: 1; }
+/* Foldable side-panel cards. The heading fills the card's own padding, so the whole line can be pressed. */
+.gb-activity-fold > summary { display: flex; align-items: center; gap: 8px; margin: -9px -10px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: var(--gb-text-xs); list-style: none; }
+.gb-activity-fold[open] > summary { margin-bottom: -1px; }
+.gb-activity-fold > summary::before { content: "›"; flex: none; width: 8px; color: var(--gb-muted); transition: transform 120ms ease; }
+.gb-activity-fold[open] > summary::before { transform: rotate(90deg); }
+.gb-activity-fold > summary > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-scope { position: relative; }
+.gb-scope summary { padding-right: 132px; }
+.gb-scope-action { position: absolute; top: 5px; right: 6px; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; font-size: var(--gb-text-xs); }
+.gb-context-details .gb-scope-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-scope .gb-context-details { padding-top: 4px; }
+.gb-scope .gb-project-status { margin-top: 8px; }
+.gb-scope .gb-activity-fold > :last-child { margin-bottom: 0; }
 .gb-team-panel-title { flex: 1; padding-inline-start: 4px; font-size: 13px; }
 .gb-team-panel-members { display: grid; gap: 9px; padding-top: 8px; }
 .gb-team-panel-edit { flex: none; padding: 3px 8px; font-size: 11.5px; }

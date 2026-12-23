@@ -595,20 +595,17 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-saved svg { color: var(--gb-muted); }
 .gb-saved strong { font-size: 18px; line-height: 1; }
 .gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.gb-terminals { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.gb-terminals li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 6px 0; }
+.gb-terminals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gb-terminals li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .gb-terminals li + li { border-top: 1px solid var(--gb-border); }
-.gb-terminals i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
+.gb-terminals i { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
 .gb-terminals li[data-state='working'] i { border: 2px solid var(--gb-warning); border-right-color: transparent; animation: wt-spin .8s linear infinite; }
 .gb-terminals li[data-state='needs you'] i { border: 0; background: var(--gb-warning); }
-.gb-terminals :is(strong, p) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-terminals strong { font-size: var(--gb-text-sm); font-weight: 500; }
-.gb-terminals small { font-size: var(--gb-text-2xs); color: var(--gb-muted); }
+.gb-terminals strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gb-text-sm); font-weight: 500; }
+.gb-terminals :is(span, small) { flex: none; white-space: nowrap; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-terminals small { margin-left: auto; font-size: var(--gb-text-2xs); }
 .gb-terminals li[data-state='needs you'] small { color: var(--gb-warning); }
-.gb-terminals p { grid-column: 2 / -1; margin: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
 @media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
-.gb-activity-fold summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: var(--gb-text-xs); }
-.gb-activity-fold[open] summary { margin-bottom: 8px; }
 
 /* Title-bar buttons share one box, so icons of different kinds sit on one line. */
 .wt-top-tools .wt-workbar :is(summary.wt-action, button.wt-action[aria-label], .wt-inspector-toggle) {

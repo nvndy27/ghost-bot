@@ -1,4 +1,5 @@
 import { DiffText } from './DiffText.tsx'
+import { PanelFold } from './PanelFold.tsx'
 import { ProjectTerminals } from './ProjectTerminals.tsx'
 import { useEffect, useState } from 'react'
 import type {
@@ -266,27 +267,22 @@ export function RightPanel({
                   )}
                 </div>
 
-                <section className="gb-context-card" aria-label="Chat scope">
-                  <div className="gb-card-head"><strong>{projectName ?? 'Project'}</strong></div>
-                  <dl className="gb-context-details">
-                    <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
-                    <div><dt>Working folder</dt><dd>{folder || 'No folder set'}</dd></div>
-                    <div><dt>Access</dt><dd>{permission}</dd></div>
-                  </dl>
+                <section className="gb-scope" aria-label="Chat scope">
+                  <PanelFold id="gb.chatPanel.project" title={projectName ?? 'Project'}>
+                    <dl className="gb-context-details">
+                      <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
+                      <div><dt>Working folder</dt><dd className="gb-scope-folder" title={folder}>{folder || 'No folder set'}</dd></div>
+                      <div><dt>Access</dt><dd>{permission}</dd></div>
+                    </dl>
                     {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal} />}
                     {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal} />}
-                    {bot.workspacePath === '~' && onEditBot && <button type="button" className="gb-btn-outline" style={{ width: '100%', fontSize: 12, marginBottom: 6 }} onClick={onEditBot}>Link a project</button>}
-                    {onOpenTerminal && (
-                      <button
-                        type="button"
-                        className="gb-btn-outline gb-icon-inline"
-                        style={{ width: '100%', justifyContent: 'center', fontSize: 12 }}
-                        onClick={onOpenTerminal}
-                      >
-                        <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                        <span>Open in Ghost Terminal</span>
-                      </button>
-                    )}
+                  </PanelFold>
+                  {/* Beside the fold, not in its heading, so pressing it never opens or closes the card. */}
+                  {!bot.projectId && bot.workspacePath === '~' && onEditBot
+                    ? <button type="button" className="gb-btn-outline gb-scope-action" onClick={onEditBot}>Set project</button>
+                    : onOpenTerminal && <button type="button" className="gb-btn-outline gb-scope-action" aria-label="Open in Ghost Terminal" title="Open in Ghost Terminal" onClick={onOpenTerminal}>
+                      <Terminal size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Open terminal
+                    </button>}
                 </section>
 
                 {bot.projectId && <ProjectTerminals projectId={bot.projectId} />}
@@ -305,14 +301,13 @@ export function RightPanel({
                   </> : <p className="gb-muted">Shows after the next reply.</p>}
                 </section>
 
-                {stats && stats.activity.length > 0 && <details className="gb-context-card gb-activity-fold" aria-label="Bot activity">
-                  <summary><strong>Bot activity</strong><span className="gb-muted">last {Math.min(10, stats.activity.length)}</span></summary>
+                {stats && stats.activity.length > 0 && <PanelFold id="gb.chatPanel.activity" title="Bot activity" hint={`last ${Math.min(10, stats.activity.length)}`}>
                   <ul className="gb-activity">
                     {stats.activity.slice(-10).reverse().map(item => <li key={item.id} title={item.summary || item.tool}>
                       {item.failed ? <CircleAlert size={12} className="gb-tool-failed" aria-label="Failed" /> : item.stopped ? <Minus size={12} aria-label="No result" /> : item.done ? <Check size={12} aria-label="Done" /> : <Loader2 size={12} className="gb-spin" aria-label="Running" />}
                       <span className="gb-activity-tool">{item.tool}</span><code>{item.summary}</code></li>)}
                   </ul>
-                </details>}
+                </PanelFold>}
 
                 {(runningTasks.length > 0 || botDelegatedTasks.length > 0) && (
                   <section className="gb-context-card" aria-label="In progress">
@@ -333,12 +328,7 @@ export function RightPanel({
                   </section>
                 )}
 
-                {!isMockMode && window.ghostBot && <details className="gb-context-card gb-activity-fold" aria-label="Plan usage"
-                  open={localStorage.getItem('gb.planUsage') !== 'closed'}
-                  onToggle={event => localStorage.setItem('gb.planUsage', event.currentTarget.open ? 'open' : 'closed')}>
-                  <summary><strong>Plan usage</strong></summary>
-                  <UsageList bridge={window.ghostBot} />
-                </details>}
+                {!isMockMode && window.ghostBot && <PanelFold id="gb.planUsage" title="Plan usage" startsOpen><UsageList bridge={window.ghostBot} /></PanelFold>}
 
                 <section className="gb-context-card" aria-label="Saved references">
                   <div className="gb-card-head"><strong>Memory and documents</strong></div>

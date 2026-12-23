@@ -43,7 +43,10 @@ Search, then three foldable sections: Projects, Conversations, Groups, each with
 - Reply text flows in steadily, catching up within about half a second, and keeps flowing to its end after the reply is done. Reduce motion shows it at once.
 - Finished tool steps fold to "Ran N steps". Copy and Save to memory sit under the message.
 - Composer: attach and + first, then provider, model and effort; permission mode and the round Send button on the right. Send becomes Stop while the bot works, and says "Stopping…" at once. A waiting message offers "Stop and send". Auto and Bypass are in the warning colour. Text size and column width are in the + menu.
-- Right panel: Details and Browser. Details is a column of cards: bot with Configure, Project, Context window, Bot activity, Plan usage, Memory and documents.
+- Right panel: Details and Browser. Details is a column of cards: bot with Configure, project, Terminals, Context window, Bot activity, Plan usage, Memory and documents.
+- Project, Terminals, Bot activity and Plan usage fold with `PanelFold.tsx`, the same as in a group: `›` before the title turns down when open, the whole heading can be pressed, and each stays as it was left. Terminals and Plan usage start open, the other two closed.
+- The closed project card is one line: its name and a small "Open terminal" button, or "Set project" for a bot without a project or folder. Open, it shows conversation, folder, access, branch and changed files.
+- Terminals has one line per terminal: state dot, task, the terminal's name in muted text, state. A long task is cut, the name never. Without a task only the name is shown.
 
 ### Group chat
 Uses the bot chat's messages, replies and composer. The header has the group's avatar and member count on the left and a Discussion / Team run switch on the right. Each bot's reply is shown while it is written. Below them: "Discussing, waiting for A, B" (those that have written nothing yet), then "Writing", with the timer; each reply keeps its own "Worked for". The right panel has foldable cards: group with Configure, Members, Member model settings, Plan usage.
@@ -70,6 +73,8 @@ A 640-wide modal with fixed head and foot. Look and name come first, then "Start
 - API-key and local providers in the composer, bell or bot form, except for a bot already using one.
 - The system dialog for Auto and Skip permissions. Ghost Bot has its own window, outside the chat page.
 - A separate System Terminal button.
+- A preview of terminal output in the chat's Terminals card.
+- A full-width "Open in Ghost Terminal" button in the bot chat's project card.
 - A spinner on a step after its reply has ended.
 
 ## Tokens

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import { PanelRight, Pencil, RefreshCw, Terminal } from 'lucide-react'
@@ -8,6 +7,7 @@ import { UsageList } from '../workspace/UsageMeter.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { PanelFold } from './PanelFold.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberRouting } from './TeamMemberRouting.tsx'
 
@@ -30,19 +30,6 @@ export interface TeamRightPanelProps {
 
 const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null
 const asString = (value: unknown) => typeof value === 'string' ? value : ''
-
-/** A card that stays open or closed the way it was left. */
-function PanelFold({ id, title, hint, startsOpen = false, children }: {
-  id: string; title: string; hint?: string; startsOpen?: boolean; children: ReactNode
-}) {
-  const key = `gb.teamPanel.${id}`
-  return <details className="gb-context-card gb-activity-fold" aria-label={title}
-    open={(localStorage.getItem(key) ?? (startsOpen ? 'open' : 'closed')) === 'open'}
-    onToggle={(event) => localStorage.setItem(key, event.currentTarget.open ? 'open' : 'closed')}>
-    <summary><strong>{title}</strong>{hint && <span className="gb-muted">{hint}</span>}</summary>
-    {children}
-  </details>
-}
 
 export function TeamRightPanel({
   width,
@@ -115,7 +102,7 @@ export function TeamRightPanel({
           )}
 
           {(activeRun || tasks.length > 0) && (
-            <PanelFold id="run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
+            <PanelFold id="gb.teamPanel.run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
               <dl className="gb-context-details">
                 <div><dt>Done</dt><dd>{done} of {tasks.length}</dd></div>
                 {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -125,7 +112,7 @@ export function TeamRightPanel({
             </PanelFold>
           )}
 
-          <PanelFold id="members" title="Members" startsOpen hint={String(team.memberBotIds.length)}>
+          <PanelFold id="gb.teamPanel.members" title="Members" startsOpen hint={String(team.memberBotIds.length)}>
             <div className="gb-team-panel-members">
               {team.memberBotIds.map((memberId) => {
                 const bot = bots.find((entry) => entry.id === memberId)
@@ -158,7 +145,7 @@ export function TeamRightPanel({
           )}
 
           {!isMockMode && window.ghostBot && (
-            <PanelFold id="usage" title="Plan usage"><UsageList bridge={window.ghostBot} /></PanelFold>
+            <PanelFold id="gb.teamPanel.usage" title="Plan usage"><UsageList bridge={window.ghostBot} /></PanelFold>
           )}
 
         </section>

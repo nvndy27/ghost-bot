@@ -27,6 +27,7 @@ test('Ghost Chat Context explains the selected folder and access without unrelat
     await inspector.getByRole('tab', { name: 'Details' }).click()
     assert.equal(await inspector.getByRole('tab', { name: 'Context' }).count(), 0)
     const context = inspector
+    await context.getByRole('region', { name: 'Chat scope' }).locator('summary').click()
     await context.getByRole('region', { name: 'Chat scope' }).getByText(checkout, { exact: true }).waitFor()
     await context.getByText('Ask before changes', { exact: true }).waitFor()
     await context.getByRole('region', { name: 'Context window' }).waitFor()

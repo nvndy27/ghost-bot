@@ -18,9 +18,9 @@ export function findTerminal(label: string, projectId?: string): { id: string; p
     : here.find(([id]) => id === lastUsed) ?? here[0]
   return found && { id: found[0], pane: found[1] }
 }
-export function projectTerminals(projectId: string): { id: string; label: string; title: string; last: string }[] {
+export function projectTerminals(projectId: string): { id: string; label: string; title: string }[] {
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
-    { id, label: pane.label, title: titles.get(id) ?? '', last: lastActivity(readTerminalOutput(id, 80)) }))
+    { id, label: pane.label, title: titles.get(id) ?? '' }))
 }
 /** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
  *  Only for what the pane looks like; nothing is sent to it on the strength of this.

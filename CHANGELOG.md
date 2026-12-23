@@ -2,6 +2,7 @@
 
 ## 0.2.49
 
+- Chat side panel: the project, Terminals, Bot activity and Plan usage cards fold and stay as you left them. The project card is one line with a small button, and each terminal is one line without its output.
 - Stop ends a Claude or Antigravity bot together with the commands it started. On Linux a program that ignored the first request kept running, blocked the next message and held up every other Antigravity bot.
 - Stop shows "Stopping…" at once. If the program really does not end, the message says so instead of "daemon restarted", and what the bot had written stays.
 - Tool steps no longer spin after a reply has ended, also in older conversations. A step without an answer says "no result".
