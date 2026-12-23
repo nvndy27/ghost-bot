@@ -9,6 +9,7 @@ import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
+import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
 // mode with only the tools of the chosen mode. Outside a project folder, Plan (read only) gets no tools. Ghost Bot never reads, stores or forwards the Claude.ai login.
@@ -60,7 +61,7 @@ export function inspectClaudeModels(value: unknown): ClaudeModel[] {
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
 export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
-  return { ...hostCliEnv(command, home), DISABLE_AUTOUPDATER: '1' }
+  return { ...hostCliEnv(command, home), ...activeAccountEnv('claude'), DISABLE_AUTOUPDATER: '1' }
 }
 
 const FILE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write']
@@ -118,6 +119,14 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
   constructor(command: string | null, home: string | null) { this.command = command; this.home = home }
 
   getStatus(): ClaudePlanStatus { return this.status }
+
+  /** Another account has none of the saved conversations: they start again from the history Ghost Bot keeps. */
+  async accountChanged(): Promise<ClaudePlanStatus> {
+    for (const abort of this.active.values()) abort.abort()
+    for (const state of this.sessions.values()) state.saved = false
+    await this.probe
+    return this.connect()
+  }
 
   connect(): Promise<ClaudePlanStatus> {
     if (!this.probe) this.probe = this.check().finally(() => { this.probe = undefined })

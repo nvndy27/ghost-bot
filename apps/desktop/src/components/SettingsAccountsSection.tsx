@@ -8,6 +8,7 @@ import type {
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
+import { AccountList } from './accounts/AccountList.tsx'
 
 
 export interface SettingsAccountsSectionProps {
@@ -170,6 +171,8 @@ export function SettingsAccountsSection({
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
                 </div>
               )}
+              {runtimeSnapshot.runtimeMode === 'codex' && <AccountList provider="codex" onChanged={handleRefreshAll} onError={onError} />}
+
               {runtimeSnapshot.status === 'auth-required' && (
                 <code className="gb-code-hint">
                   CODEX_HOME=~/.config/ghost-bot/codex-profile codex login --device-auth
@@ -223,6 +226,8 @@ export function SettingsAccountsSection({
                       ? 'Connect a personal Google account already signed in to agy. After the first successful connection, Ghost Bot checks that login again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
                       : 'Sign-in stays in Claude Code. Anthropic allows a Claude plan only in its own program, so Ghost Bot shows that program and does not read your login or messages.'}
                   </p>
+                  {!terminalTestProfile && <AccountList provider={route.id === 'claude-code' ? 'claude' : 'antigravity'}
+                    onChanged={handleRefreshAll} onError={onError} />}
                   {route.id === 'google-antigravity' && (
                     <>
                       {!terminalTestProfile && window.ghostBot?.connectAntigravity && (

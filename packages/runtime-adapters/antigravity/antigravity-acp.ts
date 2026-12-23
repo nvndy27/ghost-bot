@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { antigravityCliArgs, runAntigravityCli } from './antigravity-cli.ts'
 import { projectFolder } from '../claude/claude-plan-cli.ts'
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -11,6 +11,7 @@ import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv } from '../host-cli.ts'
+import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
 const exec = promisify(execFile)
@@ -131,6 +132,14 @@ export async function carrySignInMarker(home: string, isolated: string): Promise
   await writeFile(join(isolated, marker), '')
 }
 
+const TOKEN = join('antigravity-cli', 'antigravity-oauth-token-unified')
+/** An added account keeps its sign-in in a file; `agy acp` reads it from the Gemini folder it is given. */
+export async function carryAccountToken(accountHome: string, geminiDir: string): Promise<void> {
+  await mkdir(join(geminiDir, 'antigravity-cli'), { recursive: true, mode: 0o700 })
+  await copyFile(join(accountHome, '.gemini', TOKEN), join(geminiDir, TOKEN))
+  await copyFile(join(accountHome, '.gemini', TOKEN + '-session'), join(geminiDir, TOKEN + '-session')).catch(() => {})
+}
+
 function isolatedEnv(root: string, command: string): NodeJS.ProcessEnv {
   // Windows keeps the sign-in in Credential Manager, which belongs to the account and not to this folder.
   if (windows) return hostCliEnv(command, root)
@@ -243,7 +252,10 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     try {
       await mkdir(settingsDir, { recursive: true, mode: 0o700 })
       await mkdir(cwd, { mode: 0o700 })
-      if (this.home) await carrySignInMarker(this.home, scratch)
+      const account = activeAccount('antigravity')
+      if (account) await carryAccountToken(account.home, profile)
+      else if (this.home) await carrySignInMarker(this.home, scratch)
+      const tokenStore: NodeJS.ProcessEnv = account ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: 'true' } : {}
       const policy = join(settingsDir, 'settings.json')
       const mode = workspace && !readOnly ? 'accept-edits' : 'plan'
       const settings = readOnly && workspace ? antigravityProjectReadSettings : workspace ? {
@@ -263,7 +275,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       let sessionId = ''
       rpc = new JsonRpcStdioClient({
         command: proxy?.command ?? this.command, cwd,
-        env: workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command),
+        env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command)), ...tokenStore },
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
         defaultTimeoutMs: 14_000, shutdownGraceMs: 1000,
         onServerRequest: ({ method }) => {

@@ -1680,6 +1680,23 @@ select option {
   align-items: center;
 }
 
+.gb-account-list {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+
+.gb-account-choice {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .gb-status-pill {
   display: inline-flex;
   align-items: center;

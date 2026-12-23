@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import type { AgentUsage } from '@ghost-bot/shared-types/ipc'
+import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 import { locateAgentCli } from './agent-cli.js'
 import { parseAntigravityUsage, parseClaudeUsage } from './usage-parse.js'
 
@@ -16,7 +17,7 @@ export async function readAgentUsage(): Promise<AgentUsage[]> {
     const program = locateAgentCli(agent)
     if (!program) return []
     const output = await new Promise<string>(resolve => {
-      execFile(program, [...args], { cwd: tmpdir(), timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
+      execFile(program, [...args], { env: { ...process.env, ...activeAccountEnv(agent) }, cwd: tmpdir(), timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
         (error, stdout) => resolve(error ? '' : stdout)).stdin?.end()
     })
     const windows = parse(output)

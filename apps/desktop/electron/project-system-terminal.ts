@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, readFile, readlink, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { locateWindowsShell, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { programAccountEnv } from '@ghost-bot/shared-types/accounts'
 import { shellArgs } from './native-pty/protocol.cjs'
 import type { SystemTerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import { chooseSystemTerminal, terminalExecutable, type SystemTerminal } from './system-terminal-choice.js'
@@ -60,7 +61,7 @@ export async function openProjectSystemTerminal(directory: SystemTerminalDirecto
     guard()
     // `detached` gives the shell its own console window.
     const child = spawn(terminal.path, [...terminal.args(directory.path, program ? [program] : undefined)], {
-      cwd: directory.path, env: { ...windowsHostEnv(), PATH: process.env.PATH, USERPROFILE: homedir() }, stdio: 'ignore', detached: true,
+      cwd: directory.path, env: { ...windowsHostEnv(), PATH: process.env.PATH, USERPROFILE: homedir(), ...programAccountEnv(program) }, stdio: 'ignore', detached: true,
     })
     await new Promise<void>((resolve, reject) => {
       child.once('error', () => reject(new Error(`Could not start ${terminal.name}.`)))
@@ -79,6 +80,7 @@ export async function openProjectSystemTerminal(directory: SystemTerminalDirecto
     guard()
     const env: NodeJS.ProcessEnv = { HOME: homedir(), PATH: `${homedir()}/.local/bin:/usr/local/bin:/usr/bin:/bin` }
     for (const key of desktopKeys) if (process.env[key]) env[key] = process.env[key]
+    Object.assign(env, programAccountEnv(program))
     const child = spawn(terminal.path, [...terminal.args(fdPath, program ? agentCommand(program) : undefined)], {
       cwd: fdPath, env, shell: false, stdio: 'ignore', detached: true,
     })

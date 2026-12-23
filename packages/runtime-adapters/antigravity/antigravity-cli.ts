@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, stopCli, stopOnAbort } from '../host-cli.ts'
+import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
 export function antigravityCliArgs(permission: 'auto' | 'full-access', modelId: string, effort: string): string[] {
@@ -15,7 +16,7 @@ export async function* runAntigravityCli(input: {
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
     cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
-    env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS },
+    env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ...activeAccountEnv('antigravity') },
   })
   stopOnAbort(child, input.signal)
   child.on('error', () => {})
