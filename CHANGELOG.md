@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.44
 
 - Auto and Skip permissions are confirmed in a Ghost Bot window instead of the system dialog. Auto is asked once and remembered; Settings, "Allowed without asking", turns the question back on. Skip permissions still asks every time it is turned on.
 - A link in chat opens in the in-app Browser. Right-click it to choose the app Browser, the system browser or copying the address. Before, clicking did nothing.
 - In progress groups running tools by name: "WebSearch +4" is five searches.
+- The bell menu lists only Codex, Claude and Antigravity. The other providers are still in Settings.
+- Fixed (Windows): the app, its shortcuts and the installer showed the Electron icon instead of the Ghost Bot icon.
 
 ## 0.2.43
 

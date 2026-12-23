@@ -1,5 +1,15 @@
 # Progress log
 
+## 0.2.44: mode confirmation, chat links, grouped progress, Windows icon (2026-12-23)
+
+The Auto / Skip permissions confirmation is a Main-owned modal window (`electron/mode-confirm.ts`) instead of the system dialog. A React modal was rejected: the chat page shows untrusted model output and must not be able to answer it. Auto is remembered in `permissions.json` at the maintainer's request; Skip permissions asks each time. A `data:` page cannot signal through `#` links, so the two buttons are links Main stops before they load.
+
+Chat links did nothing because the app window denies every new window. That handler now sends http(s) links to the in-app Browser, and the window's `context-menu` offers the app Browser, the system browser or copying the address.
+
+The Windows executable kept the Electron icon because `signAndEditExecutable` was off. It is on again with `build/icon.ico`, rendered from `build/icon.svg`. Packaging on Windows therefore needs the symlink privilege (Developer Mode or an administrator, as on CI) the first time electron-builder unpacks its tools.
+
+Checked on Windows 11 in the built app with a temporary profile: every confirm and cancel path, Escape and Enter, both themes, the remembered answer and turning it off; left and right click on an injected link to a local server, tab reuse, the four-tab limit and a collapsed panel; the icon read back from the built executables. Grouped "In progress" rows were not seen with a running bot.
+
 ## 0.2.43: Windows fixes and plan models (2026-12-23)
 
 Reproduced first on Windows 11. Browser proxy: a client reset during a CONNECT tunnel was an unhandled socket error in Main (regression test in `alpha2e1-workspace-browser.test.ts`). Terminals: `node-pty`'s output worker raised an unhandled `write EPIPE` when a printing shell was closed, which ended the supervisor; Main then never started another.
