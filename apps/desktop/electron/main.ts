@@ -17,6 +17,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, n
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { pickUpdate, RELEASES_API, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -802,6 +803,24 @@ function registerIpcHandlers(): void {
       agentClis: systemTerminalAvailable() || nativeTerminalMode === 'daily' ? installedAgentClis() : [],
       terminalPreviewAvailable: process.platform === 'linux' && !app.isPackaged && !fixtureRoot && !devOrigin,
     })
+  })
+
+  let availableUpdate: AvailableUpdate | null = null
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    if (!app.isPackaged) return null
+    try {
+      const response = await net.fetch(RELEASES_API, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) })
+      if (response.ok) availableUpdate = pickUpdate(await response.json(), app.getVersion(), process.platform)
+    } catch { /* Offline or rate limited: keep the last answer. */ }
+    return availableUpdate && { version: availableUpdate.version }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    if (availableUpdate) await shell.openExternal(availableUpdate.url)
   })
 
   ipcMain.handle(IPC_CHANNELS.DAEMON_HEALTH, async (event, params) => {

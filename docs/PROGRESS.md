@@ -1,5 +1,9 @@
 # Progress log
 
+## Unreleased: new version notice (2026-12-23)
+
+State: Implemented. The installed app asks GitHub for releases at start and every 6 hours and shows an `Update x.y.z` button in the title bar; clicking opens the Windows installer download (release page elsewhere) in the system browser. Nothing is downloaded or installed by the app. Unit tests cover version and link choice. The button was not seen in an installed build.
+
 ## 0.2.44: mode confirmation, chat links, grouped progress, Windows icon (2026-12-23)
 
 The Auto / Skip permissions confirmation is a Main-owned modal window (`electron/mode-confirm.ts`) instead of the system dialog. A React modal was rejected: the chat page shows untrusted model output and must not be able to answer it. Auto is remembered in `permissions.json` at the maintainer's request; Skip permissions asks each time. A `data:` page cannot signal through `#` links, so the two buttons are links Main stops before they load.
