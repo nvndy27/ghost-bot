@@ -1,11 +1,11 @@
 import { ChevronRight, CircleCheck, Ellipsis, GitBranch, Plus, TerminalSquare } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { AgentCli, ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
 import { hasWorked, lastActivity, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
-import { groupRows, type PanelRow, type PanelState } from './panelRows.ts'
+import { groupRows, summarize, type PanelRow, type PanelState, type TypeCounts } from './panelRows.ts'
 import './projectPanel.css'
 
 const widthKey = 'ghost-project-panel-width'
@@ -67,10 +67,21 @@ export function ProjectPanel(props: {
   const stateOf = (session: TerminalSession): PanelState => session.state !== 'live' ? session.state === 'exited' ? 'Exited' : 'Disconnected'
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
     : hasWorked(session.id) ? 'Done' : 'Idle'
-  const rowsOf = (here: TerminalSession[]) => {
-    const rows = here.map(session => ({ agent: props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined),
-      state: stateOf(session), members: [session] }))
-    return groupRows(rows)
+  const kindOf = (session: TerminalSession) => props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
+  const rowsOf = (here: TerminalSession[]) => groupRows(here.map(session => ({ agent: kindOf(session), state: stateOf(session), members: [session] })))
+  const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
+    : <TerminalSquare size={16} aria-hidden="true" />
+  const stateMark = (state: PanelState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
+    : state === 'Done' ? <CircleCheck size={14} className="pp-done" aria-hidden="true" />
+    : state === 'Waiting for you' ? <i className="pp-dot" aria-hidden="true" /> : null
+
+  const summaryOf = ({ agent, running, waiting, done }: TypeCounts) => {
+    const counts = ([[running, 'running', 'Working'], [waiting, 'needs you', 'Waiting for you'], [done, 'done', 'Done']] as const).filter(([count]) => count)
+    const text = `${agent ? AGENT_CLI_LABELS[agent] : 'Terminal'}: ${counts.map(([count, word]) => `${count} ${word}`).join(', ')}`
+    return <span className="pp-kind" key={agent ?? 'terminal'} role="img" aria-label={text} title={text}>
+      <span className="pp-slot">{mark(agent)}</span>
+      {counts.map(([count, word, state]) => <span className="pp-count" key={word}>{stateMark(state)}{count}</span>)}
+    </span>
   }
 
   const terminalRow = ({ agent, state, members }: PanelRow) => {
@@ -85,12 +96,9 @@ export function ProjectPanel(props: {
       <button type="button" className="pp-terminal" data-state={state} aria-current={at >= 0 ? 'true' : undefined}
         title={members.map(session => [agent && props.titles.get(session.id), session.title].filter(Boolean).join(' — ')).join('\n')}
         onClick={() => props.reveal(members[(at + 1) % members.length]!)}>
-        <span className="pp-slot">{agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
-          : <TerminalSquare size={16} aria-hidden="true" />}</span>
+        <span className="pp-slot">{mark(agent)}</span>
         <span className="pp-text"><strong>{name}</strong><small>{detail}</small></span>
-        <span className="pp-slot">{state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
-          : state === 'Done' ? <CircleCheck size={14} className="pp-done" aria-hidden="true" />
-          : state === 'Waiting for you' ? <i className="pp-dot" aria-hidden="true" /> : null}</span>
+        <span className="pp-slot">{stateMark(state)}</span>
       </button>
     </li>
   }
@@ -111,8 +119,11 @@ export function ProjectPanel(props: {
     const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary' || has(entry)) ?? [undefined]
     const hidden = known?.filter(entry => !cards.includes(entry)) ?? []
     const open = !props.closed.has(item.projectId)
-    const owners = new Set(cards.map(entry => entry?.projectId ?? item.projectId))
-    const waiting = sessions.filter(session => owners.has(session.target.projectId) && stateOf(session) === 'Waiting for you').length
+    // Its worktree projects belong to it even before its worktree list has been read.
+    const owners = new Set([item.projectId, ...Object.keys(parents).filter(id => parents[id] === item.projectId)])
+    const mine = sessions.filter(session => owners.has(session.target.projectId))
+    const waiting = mine.filter(session => stateOf(session) === 'Waiting for you').length
+    const summary = open || collapsed ? [] : summarize(mine.map(session => ({ agent: kindOf(session), state: stateOf(session) })))
     const search = (finding[item.projectId] ?? '').trim().toLowerCase()
     const found = hidden.filter(entry => (entry.branch ?? entry.path).toLowerCase().includes(search))
     return <section className="pp-project" key={item.projectId}>
@@ -122,10 +133,13 @@ export function ProjectPanel(props: {
           onClick={() => { if (!active) props.select(item.projectId); props.toggle(item.projectId, active && open) }}>
           <span className="pp-slot"><ProjectIcon projectId={item.projectId} name={item.name} /></span>
           <span className="pp-text"><strong>{item.name}</strong>{item.availability !== 'available' && <small>{props.directoryLabel[item.availability]}</small>}</span>
-          {waiting > 0 && <b className="pp-waiting" aria-label={`${waiting} waiting for you`} title={`${waiting} waiting for you`}>{waiting}{!collapsed && <span> waiting</span>}</b>}
+          {waiting > 0 && (open || collapsed) && <b className="pp-waiting" aria-label={`${waiting} waiting for you`} title={`${waiting} waiting for you`}>{waiting}{!collapsed && <span> waiting</span>}</b>}
         </button>
+        {!collapsed && <button type="button" className="pp-more pp-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${item.name}`}
+          title={open ? 'Collapse' : 'Expand'} onClick={() => props.toggle(item.projectId, open)}><ChevronRight size={16} aria-hidden="true" /></button>}
         {!collapsed && !props.fixture && more(item.projectId, 'Actions for ' + item.name)}
       </div>
+      {summary.length > 0 && <div className="pp-summary" role="group" aria-label={'Open terminals in ' + item.name}>{summary.map(summaryOf)}</div>}
       {!collapsed && actions(item.projectId, [
         ...(git && props.newWorktree ? [['New worktree', () => props.newWorktree!(item.projectId)] as [string, () => void]] : []),
         ['Remove from list…', () => props.removeProject(item.projectId), true],
