@@ -11,6 +11,11 @@
 - Auto and Bypass show in the chat only after you confirm them. Archiving a conversation asks first and can be undone. Closing a busy terminal asks first.
 - The project list waits for a free slot instead of reporting "Project registry unavailable".
 - Fixed: long content widening the chat, sent terminal prompts still showing Send, a dead web address opening a blank page, and smaller fixes to labels, scrolling and small windows. The light theme has stronger contrast.
+- Agent terminals come back after an update or a forced quit, in every branch and in the same places, including Claude started by hand in a terminal. One that cannot reopen says why and offers Try again, instead of quietly starting an empty conversation. An Antigravity conversation cannot be reopened this way.
+- Groups have no token limit. A stuck team run stops after one hour, and Stop works before that. Limits you can set yourself will come later.
+- New windows for making a group or a bot: look, name, members with their model and permission, who leads and who answers first.
+- Bot chat: one left edge for every reply and card, Copy and Save to memory under each message, long terminal prompts shown whole, and text size and column width in the + menu.
+- Terminal side panel: one row per terminal with its state, clearer buttons and one menu per project.
 
 ## 0.2.47
 
