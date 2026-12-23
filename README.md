@@ -20,7 +20,25 @@
 
 **v0.2.44 is an early preview for Fedora x86_64.** Download the RPM and its checksum from [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases/tag/v0.2.44). It is not signed. Claude Code, Codex, Antigravity and your own shell run inside Ghost Terminal, in your own projects.
 
-**Cài đặt:** [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
+**Cài đặt:** [Một lệnh](#cài-hoặc-cập-nhật-bằng-một-lệnh) · [Windows x64](#windows) · [Linux (Fedora x86_64)](#linux)
+
+## Cài hoặc cập nhật bằng một lệnh
+
+Cài mới và cập nhật dùng cùng một lệnh. Script tải bản mới nhất từ [GitHub Releases](https://github.com/nvndy27/ghost-bot/releases), kiểm tra SHA-256 rồi cài. Đã là bản mới nhất thì không làm gì.
+
+Windows x64 (PowerShell, đóng Ghost Bot trước khi cập nhật):
+
+```powershell
+irm https://raw.githubusercontent.com/nvndy27/ghost-bot/main/install.ps1 | iex
+```
+
+Linux x86_64 (cài AppImage vào `~/.local/bin/ghost-bot`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nvndy27/ghost-bot/main/install.sh | bash
+```
+
+The command runs a script straight from this repository; read [install.ps1](install.ps1) or [install.sh](install.sh) first if you prefer. The builds are unsigned, and the checksum comes from the same release, so it detects a broken download, not a compromised repository. The AppImage does not install the system packages the RPM pulls in (listed under Linux); there is no macOS build.
 
 ## Windows
 
