@@ -2,6 +2,8 @@
 
 ## 0.2.49
 
+- When Claude Code in a terminal asks something, the chat shows the question, the command it is about and one button per answer. Passwords, codes and questions the app cannot read for certain are answered in the terminal.
+- A prompt from chat no longer goes into a terminal that shows the "Resume from summary" box or any other question.
 - Files a bot links to are shown under its reply: MP3, WAV, MP4 and WebM in a player that never starts by itself, notebooks to read only, CSV as a table. Only files inside the project folder are read.
 - Terminal prompt cards leave out tips, the empty prompt, rules and the mode line, and a folded card has space above its buttons.
 - The In progress card is always shown at the same height, so the chat side panel no longer jumps while a bot works.

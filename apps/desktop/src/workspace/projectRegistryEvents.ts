@@ -5,7 +5,9 @@ export const projectsChanged = 'ghost-workspace-projects-changed'
 /** Chat explicitly requested a different terminal checkout; ordinary refreshes do not change it. */
 export class TerminalProjectSelectedEvent extends Event {
   readonly projectId: string
-  constructor(projectId: string) { super(projectsChanged); this.projectId = projectId }
+  /** The terminal to put the cursor in. */
+  readonly terminalId: string | undefined
+  constructor(projectId: string, terminalId?: string) { super(projectsChanged); this.projectId = projectId; this.terminalId = terminalId }
 }
 
 const refreshes = new WeakMap<Event, ReturnType<ProjectRegistryBridge['listProjects']>>()

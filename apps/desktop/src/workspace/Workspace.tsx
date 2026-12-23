@@ -201,6 +201,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         setWorkspaceId(defaultWorkspace)
         setMaximize(undefined)
         setCenterTab('Terminal')
+        if (event.terminalId) { setFocus(event.terminalId); focusAfterCreate.current = event.terminalId }
       }
       void refresh(event)
     }
