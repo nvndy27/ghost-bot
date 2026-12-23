@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Check, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -61,18 +61,24 @@ function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Pr
     void onSave(text).then(() => setState('saved'))
       .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
   }
-  return <div className="gb-message-note">
-    <button type="button" disabled={state === 'busy' || state === 'saved'} onClick={save}>
-      {state === 'saved' ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
+  const saved = state === 'saved'
+  const Icon = saved ? BookmarkCheck : Bookmark
+  return <>
+    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved} onClick={save}>
+      <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      {saved ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
     </button>
     {typeof state === 'object' && <span role="alert">{state.error}</span>}
-  </div>
+  </>
 }
 
 export function CopyMessage({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
-  return <div className="gb-message-note"><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
+  const Icon = copied ? Check : Copy
+  return <button type="button" className="gb-message-action" onClick={copy}>
+    <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />{copied ? 'Copied' : 'Copy'}
+  </button>
 }
 
 function ToolRow({ step }: { step: ToolStep }) {
@@ -153,11 +159,11 @@ export function ApprovalCard({
         <div className="gb-approval-actions">
           <button
             type="button"
-            className="gb-btn-outline"
+            className="gb-btn-accent"
             disabled={isResolving}
-            onClick={() => onReviewDiff(approval)}
+            onClick={() => onResolve(approval.id, 'approved')}
           >
-            {/^(diff|---|\+\+\+|@@)/m.test(approval.diffText ?? '') ? 'Review diff' : 'View command'}
+            {isResolving ? 'Resolving...' : 'Approve once'}
           </button>
           <button
             type="button"
@@ -169,11 +175,11 @@ export function ApprovalCard({
           </button>
           <button
             type="button"
-            className="gb-btn-accent"
+            className="gb-btn-outline"
             disabled={isResolving}
-            onClick={() => onResolve(approval.id, 'approved')}
+            onClick={() => onReviewDiff(approval)}
           >
-            {isResolving ? 'Resolving...' : 'Approve once'}
+            {/^(diff|---|\+\+\+|@@)/m.test(approval.diffText ?? '') ? 'Review diff' : 'View command'}
           </button>
         </div>
       ) : (
@@ -293,8 +299,11 @@ export function MessageList({
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
-              return <Fragment key={msg.id}>{heading}{msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
-                {onSaveNote && said && <SaveNote text={said} onSave={onSaveNote} />}</Fragment>
+              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+                {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
+                {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
+                  {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}
+              </div></Fragment>
             }
             return (
               <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === messages.length - 1 }}><div className="gb-assistant-turn">
@@ -302,8 +311,6 @@ export function MessageList({
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
-                  {!msg.streaming && msg.text.trim() && <CopyMessage text={msg.text.trim()} />}
-                  {onSaveNote && !msg.streaming && msg.text.trim() && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>
                 {/* What it did comes before what it says. */}
                 {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.tools} />}
@@ -324,6 +331,9 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
+                {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === messages.length - 1}>
+                  <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
+                </div>}
               </div></ReplyContext.Provider></Fragment>
             )
           })}

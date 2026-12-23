@@ -37,6 +37,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Badge and status pill | `.gb-badge`, `.gb-status-pill` | `.gb-status-ok`, `.gb-status-warn`, `.gb-status-muted`. Always with a text label. |
 | Modal | `.gb-modal`, `.gb-modal-backdrop`, `.gb-modal-head` | Focus trap and Escape via `useModalDialog`. |
 | Popover menu | `.gb-popover-menu` (`--left`, `--up`), `.gb-popover-sep` | Closes on Escape and outside click. |
+| Conversation | `styles/chat.css` | One left edge for everything a bot says (`--gb-chat-indent`); the person's bubble is the only tinted surface. `--gb-chat-text` and `--gb-chat-column` follow the reading settings in the composer menu. Cards that wait for the person get the accent edge and their main button first. Actions sit under a message in a row that keeps its height. |
 | Composer | `ChatComposer.tsx`, `.gb-composer` | Controls bottom-left, send bottom-right. Width `--gb-chat-width`. |
 | Avatar | `BotAvatar.tsx` | Idle, thinking, working, approval, sleeping, completed, error. |
 | Workspace state | `WorkspaceState.tsx`, `.gb-state` | Kinds: `no-project`, `loading`, `error`, `denied`, `empty`. One icon, a title, a short reason and at most one primary action (`workspaceStates.ts` picks the content). `compact` for sidebars and inspectors. Errors and denied use `role="alert"`, the rest `role="status"`. |

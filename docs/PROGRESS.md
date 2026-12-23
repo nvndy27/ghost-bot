@@ -1,5 +1,10 @@
 # Progress log
 
+## 2026-12-23: bot chat layout (branch ui/048-chat)
+
+- One left edge for replies, steps and cards; tinted user bubbles; copy and save under each message; a long terminal prompt opens in the page instead of scrolling inside a box; Auto and Bypass are shown in the warning colour; text size and column width in the composer menu.
+- Checked: typecheck, lint, chat and terminal-link tests, headless Chrome with sample data (dark, light, 520px, empty, streaming, approval). Edges differ by at most 1px. Not checked: the Electron window. `chat-conversation-context` timed out after 50 s in its Electron window; not compared with the base.
+
 ## Duet test findings on 0.2.46 (2026-12-23)
 
 Branch `fix/duet-0.2.46`. Fixed: M1, M2, M3, M4, M7, M8, M9, M10, M14, M15, M16 and old 5, 13, 14, 25, 32, 34, 35, 39. Behaviour change: text shaped like a key (`sk-`, `ghp_`, `Bearer`, API key assignments) is masked before it reaches a provider. Checked: typecheck, lint, build, window-free tests (same 95 Windows failures as the base; one Codex cancellation test hung once and passed three times alone), and in an unpacked app with a temporary profile: M2, M3, M4, M7, M8, M10, M14, M16 and old 25, 32, 34, 35, 39. Not seen on the app: M1, M9 (automated tests only), old 5, 13, 14. M15 was not reproduced and has no automated test. Old 11 (group bots do not reply) is unimplemented; M5, M6, M11, M12, M13 had no content.

@@ -19,6 +19,7 @@ import {
   Zap,
   SquareTerminal,
 } from 'lucide-react'
+import { CHAT_VIEW, readChatView, setChatView, type ChatViewKey } from '../state/chatView.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import type { QueuedPromptItem } from '../state/promptQueue.ts'
 import {
@@ -65,6 +66,16 @@ export interface ChatComposerProps {
   onStop: () => void
   files?: ChatFile[]
   onFilesChange?: (update: (files: ChatFile[]) => ChatFile[]) => void
+}
+
+function ChatViewChoice({ view }: { view: ChatViewKey }) {
+  const [value, setValue] = useState(() => readChatView(view))
+  const { label, options } = CHAT_VIEW[view]
+  return <div className="gb-view-choice" role="group" aria-label={label}>
+    <span>{label}</span>
+    <div>{options.map(([id, name]) => <button key={name} type="button" role="menuitemradio" aria-checked={value === id}
+      onClick={() => { setChatView(view, id); setValue(id) }}>{name}</button>)}</div>
+  </div>
 }
 
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
@@ -764,6 +775,8 @@ export function ChatComposer({
                           <span>Open Ghost Terminal</span>
                         </button>
                       )}
+                      <div className="gb-popover-sep" role="separator" />
+                      {(Object.keys(CHAT_VIEW) as ChatViewKey[]).map((key) => <ChatViewChoice key={key} view={key} />)}
                     </div>
                   )}
                 </div>
@@ -861,7 +874,7 @@ export function ChatComposer({
               )}
             </div>
 
-            <div className="gb-composer-inline-controls">
+            <div className="gb-composer-inline-controls" data-permission={bot.permission}>
               {listTerminals().length > 0 && <button type="button" className="gb-composer-terminal" aria-pressed={seesTerminal}
                 title={seesTerminal ? 'Recent terminal output is sent with your message. Click to stop.' : 'Terminal output is not sent. Click to include it.'}
                 onClick={() => {
