@@ -2476,7 +2476,13 @@ export function App({
     else if (shortcut === 'settings') setSettingsOpen(true)
     else {
       if (prefs.leftCollapsed) updateAppearance({ leftCollapsed: false })
-      window.setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')?.focus())
+      // The sidebar may still be opening: try for a few frames until the box can take the focus.
+      const focusSearch = (tries: number) => {
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')
+        box?.focus()
+        if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
+      }
+      focusSearch(30)
     }
   }
   useEffect(() => {

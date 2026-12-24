@@ -81,10 +81,11 @@ test('an image reads as its link, without a stray "!"', () => {
   assert.match(out, /href="https:\/\/example.com\/a.png"[^>]*>ảnh<\/a> Hay!/)
 })
 
-test('file links show their name on Windows too, and links with brackets stay whole', () => {
-  assert.match(html('[nhạc](C:\\out\\demo.wav)'), /<span class="gb-md-file" title="C:\\out\\demo.wav">\s*nhạc/)
-  assert.match(html('[x](out/demo (1).csv) end'), /title="out\/demo \(1\)\.csv">\s*x\s*<\/span> end/)
-  assert.match(html('![x](demo.mp4)'), /^<p class="gb-md-p"><span/)
-  assert.ok(html('[x](notes.md)').includes('[x](notes.md)'))
+test('file links show their name on Windows too, open in Files, and links with brackets stay whole', () => {
+  assert.match(html('[nhạc](C:\\out\\demo.wav)'), /<button type="button" class="gb-md-file" title="Open C:\\out\\demo.wav in Files">\s*nhạc/)
+  assert.match(html('[x](out/demo (1).csv) end'), /title="Open out\/demo \(1\)\.csv in Files">\s*x\s*<\/button> end/)
+  assert.match(html('![x](demo.mp4)'), /^<p class="gb-md-p"><button/)
+  assert.match(html('[x](notes.md)'), /title="Open notes\.md in Files">\s*x/)
+  assert.match(html('see `src/a.ts:12`'), /title="Open src\/a\.ts at line 12 in Files"><code/)
   assert.doesNotMatch(html('[x](javascript:alert(1)//a.csv)'), /<a |gb-md-file/)
 })

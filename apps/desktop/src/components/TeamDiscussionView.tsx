@@ -310,7 +310,7 @@ export function TeamDiscussionView({
     <>
       <div className="gb-messages" role="log" aria-label={`${team.name} conversation`}>
         {loaded && turns.length === 0 && !pending && !error && shownTasks.length === 0 && <EmptyTeam team={team} bots={bots}
-          text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a delegated task works with that bot’s own permission. Both use your plan limits.'}`} />}
+          text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a private task works with that bot’s own permission. Both use your plan limits.'}`} />}
         <div className="gb-messages-inner">
           {shownTasks.length > 0 && (
             <section className="gb-task-strip" aria-label="Delegated private tasks">
