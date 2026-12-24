@@ -210,7 +210,7 @@ export function RightPanel({
       data-testid="chat-context-panel"
     >
       <div className="gb-right-panel-topbar">
-        <PanelTabs section={section} onSelect={setSection} />
+        <PanelTabs section={section} onSelect={next => { setGitFocus({}); setSection(next) }} />
         {onCollapse && (
           <IconButton
             label="Close context panel"

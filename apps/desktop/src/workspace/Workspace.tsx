@@ -3,7 +3,7 @@ import { idlePanes } from './panelRows.ts'
 import { openFileRefEvent, projectRelative, type FileRef } from '../state/fileRef.ts'
 import { errorText } from '../state/userText.ts'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
-import { ProjectGitPanel } from './ProjectGitPanel.tsx'
+import { ProjectGitPanel, type DiffTarget } from './ProjectGitPanel.tsx'
 import { hasUnsentNotes } from '../state/diffNotes.ts'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
 import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
@@ -393,7 +393,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     try { return JSON.parse(localStorage.getItem('ghost-worktrees') ?? '{}') as Record<string, WorktreeEntry[]> } catch { return {} }
   })
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => parseClosed(getStored('ghost-project-panel-closed', false)))
+  // A folder that was reconnected, or is no longer a repository, must not keep the branches of the old one in the list.
+  const forgetWorktrees = (id: string) => setSeen(current => {
+    if (!(id in current)) return current
+    const { [id]: _, ...next } = current
+    localStorage.setItem('ghost-worktrees', JSON.stringify(next))
+    return next
+  })
   useEffect(() => {
+    if (inventoryValue?.kind === 'non-git' && inventory) forgetWorktrees(inventory.projectId)
     if (inventoryValue?.kind !== 'git') return
     const primary = inventoryValue.worktrees.find(entry => entry.kind === 'primary')?.projectId
     if (!primary) return
@@ -649,7 +657,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     : undefined
   const [diffHost, setDiffHost] = useState<HTMLDivElement | null>(null)
   const [diffName, setDiffName] = useState<string>()
-  const [diffClose, setDiffClose] = useState(0)
+  const [openDiff, setOpenDiff] = useState<{ worktree: string; target: DiffTarget }>()
+  const worktreeKey = target?.worktreeId ? target.projectId + ':' + target.worktreeId : ''
+  const diffTarget = openDiff?.worktree === worktreeKey ? openDiff.target : undefined
   // Files with uncommitted changes, as last reported by the Git panel.
   const [changed, setChanged] = useState<{ projectId?: string; paths: ReadonlySet<string> }>({ paths: new Set() })
   const recordChanged = useCallback((paths: string[]) => setChanged({ projectId: project?.projectId, paths: new Set(paths) }), [project?.projectId])
@@ -661,7 +671,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       return { ...all, [projectId]: { open: open.includes(path) ? open : [...open, path], active: path } }
     })
     setCenterTab('Editor')
-    setDiffClose(value => value + 1)
+    setOpenDiff(undefined)
   }
   // A file named in a chat reply opens here, at its line.
   const [lineTarget, setLineTarget] = useState<{ path: string; line: number; seq: number }>()
@@ -689,14 +699,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   }
   const selectTab = (key: string) => {
     if (key.startsWith('file:')) openFile(key.slice(5))
-    else { setCenterTab(key as CenterTab); setDiffClose(value => value + 1) }
+    else { setCenterTab(key as CenterTab); setOpenDiff(undefined) }
   }
-  const centre = useRef(needCentre)
-  centre.current = needCentre
-  const showDiff = useCallback((name: string | undefined) => {
-    if (name) centre.current()
-    setDiffName(name)
-  }, [])
   const openProjectSettings = () => openSettings('security')
   const openWorktree = (primary: string, worktreeId: string) => void run(async () => {
     const result = await bridge.openWorktree?.({ projectId: primary, worktreeId })
@@ -719,6 +723,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     void run(async () => {
       if (!await bridge.repairProject?.(project.projectId)) return
       setInventory({ projectId: project.projectId })
+      forgetWorktrees(project.projectId)
       window.dispatchEvent(new Event(projectsChanged))
       announce('Folder reconnected. Review embedded terminal trust before use.')
     })
@@ -793,7 +798,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           })}
           {diffName && <span className="wt-diff-tab" aria-current="page">
             <FileText size={15} aria-hidden="true" /> Diff: {diffName}
-            <button className="wt-center-tab-close" aria-label="Close diff tab" onClick={() => setDiffClose(value => value + 1)}><X size={13} aria-hidden="true" /></button>
+            <button className="wt-center-tab-close" aria-label="Close diff tab" onClick={() => setOpenDiff(undefined)}><X size={13} aria-hidden="true" /></button>
           </span>}
         </nav>
         <div className="wt-project-spacer" />
@@ -1027,25 +1032,29 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             show={id => { needCentre(); setCenterTab('Terminal'); setFocus(id) }} />
             : <p>{project ? 'Past sessions need the embedded terminal, which this build does not have.' : 'Select a registered project.'}</p>)}
           {inspectorTab === 'Browser' && inspectorOpen && !sharedPanel && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
-          {inspecting && inspectorTab === 'Changes' && (
-            available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
+          {/* An open diff belongs to this panel, so it stays mounted behind another tab or a folded panel. */}
+          {(inspecting && inspectorTab === 'Changes' || Boolean(diffTarget)) && <div className="wt-git-host" hidden={inspectorTab !== 'Changes'}>{
+            available && target?.worktreeId ? <ProjectGitPanel key={worktreeKey}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId} projectName={project.name}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               busy={busy}
               onChangedPaths={recordChanged}
               focusPath={focusPath}
               onUnreadable={reloadProjects}
-              diffHost={diffHost} diffKey={String(diffClose)} onDiffChange={showDiff} />
-            : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
+              onFocused={() => setFocusPath(undefined)}
+              diffTarget={diffTarget} setDiffTarget={next => setOpenDiff(next && { worktree: worktreeKey, target: next })} onOpenDiff={needCentre}
+              diffHost={diffHost} onDiffChange={setDiffName} />
+            : <WorkspaceState compact kind={project?.availability === 'changed' || project?.availability === 'missing' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'
+                  : project?.availability === 'missing' ? 'Folder not found. If it was moved or renamed, reconnect it to see its changes.'
                   : project?.availability === 'denied' ? 'Permission denied'
                   : projectInventory?.kind === 'non-git' ? 'This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.'
                   : projectInventory?.kind === 'unsupported' ? 'Ghost Terminal cannot read this folder’s Git data. Check that the folder still exists and was not renamed.'
                   : 'Select an available Git worktree.'}
-                action={project?.availability === 'changed' && canRepair ? stateAction('reconnect', reloadProjects)
+                action={canRepair ? stateAction('reconnect', reloadProjects)
                   : projectInventory?.kind === 'non-git' ? <button className="gb-btn gb-btn-primary" disabled={busy} onClick={() => registerProject(project?.projectId)}>Add repository folder</button>
                   : undefined} />
-          )}
+          }</div>}
           </section>
           return embedded && embedSlot ? createPortal(body, embedSlot) : body })()}
         </aside>

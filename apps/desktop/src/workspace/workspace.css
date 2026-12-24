@@ -697,4 +697,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-notes-bar .wt-action-primary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-notes-bar small { flex-basis: 100%; color: var(--gb-muted); }
 .wt-notes-bar small[role='alert'] { color: var(--gb-danger); }
+.wt-notes-homeless { display: grid; gap: 6px; flex-basis: 100%; max-height: 40vh; overflow: auto; }
+.wt-notes-homeless .gb-diff-note { margin: 0; }
+.wt-notes-unfinished { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
+.wt-notes-unfinished > span { margin-right: auto; }
+.wt-git-host { display: contents; }
+.wt-git-host[hidden] { display: none; }
 .wt-git-note-count { color: var(--gb-accent); font-weight: 500; }
