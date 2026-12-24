@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DesktopShell } from './workspace/DesktopShell.tsx'
+import { SelectMenu } from './components/SelectMenu.tsx'
 import './styles/tokens.css'
 import './styles/chat.css'
 import { applyChatView } from './state/chatView.ts'
@@ -14,5 +15,5 @@ if (cli) {
 } else if (bridge && !window.ghostBot) {
   void import('./TerminalFixture.tsx').then(({ TerminalFixture }) => root.render(<TerminalFixture bridge={bridge} />))
 } else {
-  root.render(bridge ? <DesktopShell /> : <StrictMode><DesktopShell /></StrictMode>)
+  root.render(bridge ? <><DesktopShell /><SelectMenu /></> : <StrictMode><DesktopShell /><SelectMenu /></StrictMode>)
 }

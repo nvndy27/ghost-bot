@@ -15,7 +15,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
@@ -745,13 +745,6 @@ function registerIpcHandlers(): void {
     EmptyParamsSchema.parse(params)
     return queryDaemon('/workspace/runtime-catalog', WorkspaceRuntimeCatalog)
   })
-  // Windows draws <select> lists from the native theme, not CSS: keep it on the app's theme.
-  ipcMain.handle('ghost:app:theme', (event, params) => {
-    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    const theme = (params as { theme?: unknown } | null)?.theme
-    nativeTheme.themeSource = theme === 'light' || theme === 'system' ? theme : 'dark'
-  })
-
   ipcMain.handle('ghost:workspace:window-maximized', (event, params) => {
     if (!isAuthorizedSender(event) || quitting) throw new Error('Window request unauthorized')
     EmptyParamsSchema.parse(params)
