@@ -39,7 +39,7 @@ export function DiffText({ text, className = '', numbered, testId, path, notes }
   const numbers = (line: DiffRow) => withNumbers ? { 'data-old': line.old ?? '', 'data-new': line.now ?? '' } : {}
   if (notes) {
     const [from, to] = notes.selected ? [Math.min(...notes.selected), Math.max(...notes.selected)] : [-1, -2]
-    // Not a <pre>: a note editor cannot sit inside one.
+    // Not a <pre>: a note editor cannot sit inside one. A line is a button (Enter writes a note), so its label is read, not the CSS numbers.
     return <div className={`gb-diff gb-diff--notes ${className}`.trim()} data-testid={testId}>
       {notes.before}
       {lines.map((line, index) => {
@@ -47,7 +47,7 @@ export function DiffText({ text, className = '', numbered, testId, path, notes }
         return <Fragment key={index}>
           <div className="gb-diff-line" data-kind={line.kind} data-row={index} {...numbers(line)}
             data-selected={(index >= from && index <= to) || undefined}
-            {...(pickable ? { tabIndex: index === notes.active ? 0 : -1, 'aria-label': notes.label(line), 'aria-describedby': notes.describedBy } : {})}>
+            {...(pickable ? { role: 'button', tabIndex: index === notes.active ? 0 : -1, 'aria-label': notes.label(line), 'aria-describedby': notes.describedBy } : {})}>
             {pickable && <span className="gb-diff-add" aria-hidden="true" />}{painted[index]}</div>
           {notes.after(index)}
         </Fragment>

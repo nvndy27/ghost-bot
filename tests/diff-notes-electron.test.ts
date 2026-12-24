@@ -116,3 +116,31 @@ test('a group chat turns Add to chat off and keeps the notes', async () => {
     await bar.getByText('Open a bot chat to use these notes.').waitFor()
   })
 })
+
+test('a task chat shows no Git, so notes cannot go there; they are still there back in the bot chat', async () => {
+  await withRepo(async ({ page }) => {
+    await page.evaluate(async () => {
+      const bridge = window.ghostBot!
+      const bot = (await bridge.listBots()).bots.find(item => item.name === 'Notes Bot')!
+      const team = await bridge.createTeam({ name: 'Task Group', leadBotId: bot.id, memberBotIds: [bot.id], projectId: null })
+      await bridge.delegateTeamTask({ teamId: team.id, assignedBotId: bot.id, objective: 'Check the cart', operationId: crypto.randomUUID() })
+    })
+    await page.reload()
+    await textbox(page, 'Notes Bot').waitFor()
+    await openGit(page)
+    await page.locator('[aria-label^="Show unstaged changes in cart.ts"]').click()
+    await diffRow(page, 'const key').focus()
+    await page.keyboard.press('Enter'); await page.keyboard.type('Remove the key.'); await page.keyboard.press('Control+Enter')
+    // A task chat has no workspace panel at all.
+    await page.getByRole('button', { name: 'Ghost Chat' }).click()
+    await page.locator('[data-sidebar-private-task]').first().click()
+    await page.getByRole('button', { name: 'Ghost Terminal' }).click()
+    await page.getByText('Workspace access is unavailable in Private Task Chats.').waitFor()
+    assert.equal(await page.locator('.wt-notes-bar').count(), 0)
+    await page.getByRole('button', { name: 'Ghost Chat' }).click()
+    await page.locator('.gb-sidebar-section').getByText('Notes Bot', { exact: true }).first().click()
+    await openGit(page)
+    assert.equal(await page.locator('.wt-notes-bar [role=status]').first().textContent(), '1 note in 1 file')
+    assert.equal(await page.locator('.wt-notes-bar .wt-action-primary').first().isEnabled(), true)
+  })
+})

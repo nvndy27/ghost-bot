@@ -3,7 +3,7 @@
 - Notes live in memory only: closing or reloading the app loses them. Closing asks first.
 - A file that is both staged and changed again has two diffs. A note is marked Outdated by the last of them shown where its code is missing, so it can say Outdated in one and be placed in the other.
 - Group chats, task chats, diffs of old commits and the approval diff take no notes.
-- `tests/diff-notes-electron.test.ts` has not run on Windows: there the window tests ignore their temporary folder.
+- Typing a note with Unikey has not been tried with real keys.
 
 ## Local Electron E2E failures on a shared desktop
 
