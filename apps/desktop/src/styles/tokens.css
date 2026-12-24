@@ -3805,3 +3805,19 @@ select.gb-select:not([multiple]) {
 /* A fact that opens its place in Ghost Terminal: reads as text, underlines on hover (no extra Open terminal button). */
 .gb-fact-link { max-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .gb-fact-link:hover:not(:disabled) { background: none; border-color: transparent; color: var(--gb-accent); text-decoration: underline; }
+
+/* Archived groups beside the Groups heading (ArchivedGroupsMenu.tsx). */
+/* The sidebar is narrow, so the list spans the whole Groups row rather than hanging off the button. */
+.gb-archived-groups { margin-left: auto; }
+.gb-section-head-row:has(.gb-archived-groups) { position: relative; }
+.gb-archived-groups-menu { left: 0; right: 0; width: auto; min-width: 0; max-width: none; }
+.gb-archived-groups-menu button { user-select: none; }
+.gb-archived-group { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 7px; }
+.gb-archived-group + .gb-archived-group { border-top: 1px solid var(--gb-border); }
+.gb-archived-group-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gb-text-sm); font-weight: 600; }
+.gb-archived-group .gb-delete-warning { padding: 0; max-width: none; }
+.gb-archived-group-actions { display: flex; justify-content: flex-end; gap: 4px; }
+.gb-popover-menu .gb-archived-group-actions button { width: auto; padding: 5px 8px; }
+.gb-popover-menu button.danger { color: var(--gb-danger); }
+.gb-popover-menu button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--gb-danger) 12%, transparent); }
+.gb-archived-groups-error { color: var(--gb-danger); max-width: none; }

@@ -7,6 +7,11 @@ import { DaemonError } from '../errors.ts'
 const prefix = 'teams.appearance:'
 const auto = { mode: 'auto' } as const
 
+/** A deleted group's look goes with it. */
+export function clearTeamAppearance(db: DatabaseHandle, teamId: string): void {
+  db.sqlite.prepare('DELETE FROM settings WHERE key = ?').run(prefix + teamId)
+}
+
 function validateRaster(dataUrl: string): void {
   const bytes = Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64')
   const reject = () => { throw new DaemonError('INVALID_TEAM_AVATAR', 'Invalid normalized group avatar', { statusCode: 400 }) }
