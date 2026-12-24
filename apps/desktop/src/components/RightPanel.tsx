@@ -64,6 +64,8 @@ const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof 
   { id: 'browser', label: 'Browser', Icon: Globe },
 ]
 
+let lastSection: ContextPanelSection = 'preview'
+
 const TERMINAL_SECTIONS = [
   { id: 'git', label: 'Git', Icon: GitBranch, tab: 'Changes' },
   { id: 'files', label: 'Files', Icon: FolderOpen, tab: 'Files' },
@@ -106,7 +108,9 @@ export function RightPanel({
   showBrowser,
   onBrowserShown,
 }: RightPanelProps) {
-  const [section, setSection] = useState<ContextPanelSection>('preview')
+  // Kept across remounts: the panel moves between Chat and Split/Terminal.
+  const [section, setSectionState] = useState<ContextPanelSection>(() => lastSection)
+  const setSection = (next: ContextPanelSection) => { lastSection = next; setSectionState(next) }
   useEffect(() => {
     if (!showBrowser) return
     setSection('browser')

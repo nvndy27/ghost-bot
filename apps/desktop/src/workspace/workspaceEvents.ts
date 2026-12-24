@@ -18,3 +18,8 @@ export const chatModel: { runtimeId: string; model: string } = { runtimeId: '', 
 export function chatAgent(runtimeId: string): 'claude' | 'codex' | 'antigravity' | undefined {
   return runtimeId.startsWith('claude') ? 'claude' : runtimeId.startsWith('codex') ? 'codex' : runtimeId.startsWith('antigravity') ? 'antigravity' : undefined
 }
+
+/** One right panel for Chat, Split and Terminal: the chat's. Terminal's title-bar button folds it. */
+export const rightPanelToggle = 'ghost-right-panel-toggle'
+export const rightPanelState = 'ghost-right-panel-state'
+export const rightPanel = { open: true }

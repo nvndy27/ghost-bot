@@ -4,7 +4,7 @@
 .wt-inline-file-header .wt-icon { width: 23px; height: 23px; }
 .wt-folder-entries { list-style: none; margin: 0; padding: 0; }
 .wt-folder-entries .wt-folder-entries { margin-left: 7px; padding-left: 3px; border-left: 1px solid var(--gb-border); }
-.wt-workspace .wt-inline-file-row {
+:is(.wt-workspace, .gb-terminal-section) .wt-inline-file-row {
   display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; min-width: 0;
   padding: 2px 4px; font-size: 12px; text-align: left;
 }

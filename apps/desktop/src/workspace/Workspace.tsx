@@ -20,7 +20,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { requestWorkspace, rightPanel, rightPanelState, rightPanelToggle, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -58,7 +58,9 @@ function store(key: string, value: string, fixture = true) {
   try { (fixture ? sessionStorage : localStorage).setItem(key, value) } catch { /* presentation can continue without storage */ }
 }
 
-export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange }: {
+export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, sharedPanel = false }: {
+  /** The chat's right panel stands in for the inspector (DesktopShell.tsx); Git, Files and Sessions draw into it. */
+  sharedPanel?: boolean
   bridge: GhostBotBridge
   fixture?: FixtureTerminalBridge
   terminal?: WorkspaceTerminalBridge
@@ -80,8 +82,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   // While the chat shows, its right panel can host the inspector body (workspaceEvents.ts).
   const [embedSlot, setEmbedSlot] = useState<HTMLElement | null>(null)
-  const embedded = !visible && Boolean(embedSlot)
-  const inspecting = (visible && inspectorOpen) || embedded
+  const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
+  const inspecting = (visible && inspectorOpen && !sharedPanel) || embedded
+  const [panelOpen, setPanelOpen] = useState(rightPanel.open)
+  useEffect(() => {
+    const sync = () => setPanelOpen(rightPanel.open)
+    window.addEventListener(rightPanelState, sync)
+    return () => window.removeEventListener(rightPanelState, sync)
+  }, [])
   // Opening a file or a diff needs the centre: from the chat, that means Split.
   const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -779,8 +787,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
         </div>
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
-          title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
-          onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
+          title={sharedPanel ? 'Toggle right panel' : 'Toggle worktree inspector'} aria-expanded={sharedPanel ? panelOpen : inspectorOpen} aria-controls={sharedPanel ? undefined : 'wt-inspector'}
+          onClick={() => sharedPanel ? window.dispatchEvent(new Event(rightPanelToggle)) : setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
       </header>
   // Chat asks for a tab or a worktree (workspaceEvents.ts); the latest handlers answer it.
   const answer = useRef<(request: WorkspaceRequest) => void>(() => undefined)
@@ -788,7 +796,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (request.kind === 'embed') {
       setEmbedSlot(request.slot)
       if (request.tab) setInspectorTab(request.tab)
-      if (request.slot && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
+      if (request.slot && !visible && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
       return
     }
     if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
@@ -906,7 +914,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               file={files.active} onOpenFile={openFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>
         </div>
-        {inspectorOpen && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"
+        {inspectorOpen && !sharedPanel && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"
           aria-label="Resize worktree inspector" tabIndex={0}
           onPointerDown={event => {
             event.preventDefault()
@@ -925,7 +933,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             event.preventDefault()
             setInspectorWidth(width => Math.min(580, Math.max(248, width + (event.key === 'ArrowLeft' ? 16 : -16))))
           }} />}
-        <aside className="wt-inspector" id="wt-inspector" style={{ width: inspectorWidth }} hidden={!inspectorOpen} aria-label="Worktree inspector">
+        <aside className="wt-inspector" id="wt-inspector" style={{ width: inspectorWidth }} hidden={!inspectorOpen || sharedPanel} aria-label="Worktree inspector">
           <nav className="wt-tab-list wt-inspector-tabs" role="tablist" aria-label="Worktree tools"
             onKeyDown={event => moveTab(event, inspectorTabs, inspectorTab, 'wt-inspector-tab-', setInspectorTab)}>
             {inspectorTabs.map(item => <button key={item} id={'wt-inspector-tab-' + item} role="tab"
@@ -941,7 +949,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             open={new Map(readAgentPanes().flatMap(pane => pane.sessionId && sessions.some(value => value.id === pane.terminal) ? [[pane.sessionId, pane.terminal] as const] : []))}
             show={id => { needCentre(); setCenterTab('Terminal'); setFocus(id) }} />
             : <p>Select a registered project.</p>)}
-          {inspectorTab === 'Browser' && inspectorOpen && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
+          {inspectorTab === 'Browser' && inspectorOpen && !sharedPanel && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
           {inspecting && inspectorTab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}

@@ -10,7 +10,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand } from './state/userText.ts'
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { rightPanel, rightPanelState, rightPanelToggle } from './workspace/workspaceEvents.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -202,6 +203,7 @@ export function App({
   backgroundTerminals = [],
   onOpenTerminal,
   restoreRequest,
+  panelHost,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
@@ -210,7 +212,10 @@ export function App({
   onOpenTerminal?: (origin?: ChatOrigin) => void
   /** Ghost Terminal asked to return to the chat it was opened from. */
   restoreRequest?: ChatRestoreRequest
+  /** In Split and Terminal the right panel is drawn here instead, so all modes share it. */
+  panelHost?: HTMLElement | null
 } = {}) {
+  const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
@@ -911,6 +916,18 @@ export function App({
     setProviderCatalog(nextCatalog)
   }
 
+  // Terminal's title-bar button folds the shared right panel; tell it the state back.
+  const toggleRight = useRef(() => {})
+  toggleRight.current = () => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })
+  useEffect(() => {
+    const toggle = () => toggleRight.current()
+    window.addEventListener(rightPanelToggle, toggle)
+    return () => window.removeEventListener(rightPanelToggle, toggle)
+  }, [])
+  useEffect(() => {
+    rightPanel.open = !prefs.rightCollapsed
+    window.dispatchEvent(new Event(rightPanelState))
+  }, [prefs.rightCollapsed])
   const updateAppearance = (patch: Partial<UiPreferences>) => {
     void handleUpdateSettings({ appearance: patch }).catch((err: unknown) => {
       setBannerError(err instanceof Error ? err.message : 'Failed to save appearance preference')
@@ -2738,7 +2755,7 @@ export function App({
             ) : null}
           </main>
 
-          {!prefs.rightCollapsed && (
+          {!prefs.rightCollapsed && dock(
             <div className="gb-workspace-slot">
               <div
                 className="gb-resize-handle"
@@ -3016,7 +3033,7 @@ export function App({
         )}
             </main>
 
-            {!prefs.rightCollapsed && (
+            {!prefs.rightCollapsed && dock(
               <div className="gb-workspace-slot">
                 <div
                   className="gb-resize-handle"
@@ -3030,7 +3047,7 @@ export function App({
                 <RightPanel
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
                   width={prefs.rightWidth}
-                  visible={chatVisible && !prefs.rightCollapsed}
+                  visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}
                   bot={activeBot}
                   modelLabel={activeBot && providerModelLabel(
                     resolveProviderEntry(activeBot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog), activeBot.modelId)}

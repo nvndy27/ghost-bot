@@ -56,6 +56,7 @@ export function DesktopShell() {
     return () => { active = false; release?.() }
   }, [bridge])
   // Split: the chat's share of the width, kept between runs. Drag or arrow keys move it; a double click halves it.
+  const [rightHost, setRightHost] = useState<HTMLDivElement | null>(null)
   const [chatShare, setChatShare] = useState(() => {
     const saved = Number(localStorage.getItem('ghost-split-chat-share'))
     return saved >= 20 && saved <= 80 ? saved : 50
@@ -168,6 +169,7 @@ export function DesktopShell() {
           backgroundTerminals={backgroundTerminals}
           onOpenTerminal={openTerminalFromChat}
           restoreRequest={restoreRequest}
+          panelHost={mode === 'chat' ? null : rightHost}
         />
       </div>
       {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
@@ -176,7 +178,9 @@ export function DesktopShell() {
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
-        openSettings={section => setSettings({ section, nonce: Date.now() })} />
+        openSettings={section => setSettings({ section, nonce: Date.now() })} sharedPanel />
+      {/* The chat's right panel moves here in Split and Terminal, so every mode has the same one. */}
+      <div className="wt-right-host" ref={setRightHost} hidden={mode === 'chat'} />
     </div>
     <footer className="wt-globalbar" aria-label="Status">
       <div id="wt-globalbar-slot" className="wt-globalbar-slot" />
