@@ -8,7 +8,7 @@ import type { ElectronApplication, Page } from 'playwright-core'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 
 // #219: notes written on the Git tab's diff go into the open bot chat's message box, after its draft, unsent.
-// Opens a window: on Windows the app ignores the temp data folder, so leave this run to Linux CI (docs/PROGRESS.md).
+// Opens a window: on Windows the app ignores the temp data folder, so run it there only through a launcher that sets appData.
 
 const textbox = (page: Page, bot: string) => page.getByRole('textbox', { name: new RegExp('^Message ' + bot) })
 const diffRow = (page: Page, text: string) => page.locator('[data-testid=project-git-diff] .gb-diff-line', { hasText: text }).first()
@@ -25,6 +25,8 @@ async function withRepo(fn: (ctx: { app: ElectronApplication; page: Page; folder
   git('add', '-A'); git('commit', '-qm', 'init')
   await writeFile(join(folder, 'query.sql'), 'select 1;\n-- new comment\nselect 2;\n')
   await writeFile(join(folder, 'cart.ts'), 'const a = 1\nreturn sum(items) * 1.1\nconst key = "sk-abcdefghijklmnopqrstuvwx"\n')
+  // On Linux the app takes only a data folder that already exists (v02-profile.ts).
+  await mkdir(join(root, 'data'))
   const app = await launchWorkspaceElectron(join(root, 'data'))
   try {
     const page = await app.firstWindow()
