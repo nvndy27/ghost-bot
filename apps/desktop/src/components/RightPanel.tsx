@@ -313,9 +313,7 @@ export function RightPanel({
                   {/* Beside the fold, not in its heading, so pressing it never opens or closes the card. */}
                   {!bot.projectId && bot.workspacePath === '~' && onEditBot
                     ? <button type="button" className="gb-btn-outline gb-scope-action" onClick={onEditBot}>Set project</button>
-                    : onOpenTerminal && <button type="button" className="gb-btn-outline gb-scope-action" aria-label="Open in Ghost Terminal" title="Open in Ghost Terminal" onClick={() => onOpenTerminal()}>
-                      <Terminal size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Open terminal
-                    </button>}
+                    : null}
                 </section>
 
                 {bot.projectId && <ProjectTerminals projectId={bot.projectId} open={onOpenTerminal} />}

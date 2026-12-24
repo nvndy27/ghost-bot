@@ -216,6 +216,9 @@ export function App({
   panelHost?: HTMLElement | null
 } = {}) {
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
+  // Inside the desktop shell the title bar holds the only right-panel button.
+  const shellPanelButton = panelHost !== undefined
+  const collapseRight = shellPanelButton ? undefined : () => updateAppearance({ rightCollapsed: true })
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
@@ -2703,7 +2706,7 @@ export function App({
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
                 leftCollapsed={prefs.leftCollapsed}
-                rightCollapsed={prefs.rightCollapsed}
+                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
                   setActivePrivateTaskId(null)
@@ -2735,7 +2738,7 @@ export function App({
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
                 leftCollapsed={prefs.leftCollapsed}
-                rightCollapsed={prefs.rightCollapsed}
+                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onStartRun={handleStartTeamRun}
@@ -2768,9 +2771,9 @@ export function App({
               />
               {activePrivateTaskId ? (
                 <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-                  <IconButton label="Collapse context panel" onClick={() => updateAppearance({ rightCollapsed: true })}>
+                  {collapseRight && <IconButton label="Collapse context panel" onClick={collapseRight}>
                     <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </IconButton>
+                  </IconButton>}
                   <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
                 </aside>
               ) : activeTeam ? (
@@ -2789,7 +2792,7 @@ export function App({
                   aggregateUsage={teamAggregateUsage}
                   onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
-                  onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                  onCollapse={collapseRight}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
                   onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
@@ -2804,7 +2807,7 @@ export function App({
               bot={activeBot}
               projectName={activeBotProjectName}
               leftCollapsed={prefs.leftCollapsed}
-              rightCollapsed={prefs.rightCollapsed}
+              rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
               providerCatalog={providerCatalog}
@@ -3077,7 +3080,7 @@ export function App({
                   onReviewDiff={(approval) => setDiffApproval(approval)}
                   onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
                   onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-                  onCollapse={() => updateAppearance({ rightCollapsed: true })}
+                  onCollapse={collapseRight}
                 />
               </div>
             )}

@@ -4,7 +4,7 @@
 :root[data-chat-text='large'] { --gb-chat-text: 16px; }
 :root[data-chat-width='narrow'] { --gb-chat-column: 760px; }
 
-.gb-messages { flex: 1; display: flex; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: var(--gb-space-5) var(--gb-space-4); }
+.gb-messages { flex: 1; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; /* code and tables scroll by themselves; the thread never scrolls sideways */ scrollbar-gutter: stable both-edges; padding: var(--gb-space-5) var(--gb-space-4); }
 /* The same edges as the messages above, whose scrollbar takes 11px on each side. */
 .gb-composer-wrap { padding: 0 calc(var(--gb-space-4) + 11px) var(--gb-space-4); }
 .gb-messages-inner { display: flex; flex-direction: column; gap: var(--gb-space-3); width: 100%; min-width: 0; max-width: var(--gb-chat-column); margin: 0 auto; overflow-wrap: anywhere; }

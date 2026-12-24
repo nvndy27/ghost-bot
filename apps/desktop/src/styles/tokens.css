@@ -3288,8 +3288,9 @@ button.gb-conv-select { cursor: pointer; }
 
 /* Responsive three-panel balance & compact chat composer for smaller windows or zoomed scales */
 @container gb-shell (max-width: 1240px) {
+  /* The width the person dragged wins; only keep the chat itself usable. */
   .gb-left-sidebar {
-    max-width: clamp(185px, 20cqi, 240px);
+    max-width: 60cqi;
     padding: 0 8px 8px;
   }
 
@@ -3309,9 +3310,6 @@ button.gb-conv-select { cursor: pointer; }
 }
 
 @container gb-shell (max-width: 980px) {
-  .gb-left-sidebar {
-    max-width: clamp(172px, 19cqi, 210px);
-  }
 
   .gb-workspace-slot {
     max-width: clamp(210px, 25cqi, 258px);

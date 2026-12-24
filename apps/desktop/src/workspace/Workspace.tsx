@@ -20,7 +20,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { requestWorkspace, rightPanel, rightPanelState, rightPanelToggle, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -84,12 +84,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [embedSlot, setEmbedSlot] = useState<HTMLElement | null>(null)
   const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
   const inspecting = (visible && inspectorOpen && !sharedPanel) || embedded
-  const [panelOpen, setPanelOpen] = useState(rightPanel.open)
-  useEffect(() => {
-    const sync = () => setPanelOpen(rightPanel.open)
-    window.addEventListener(rightPanelState, sync)
-    return () => window.removeEventListener(rightPanelState, sync)
-  }, [])
   // Opening a file or a diff needs the centre: from the chat, that means Split.
   const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -786,9 +780,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
               <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
         </div>
-        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
-          title={sharedPanel ? 'Toggle right panel' : 'Toggle worktree inspector'} aria-expanded={sharedPanel ? panelOpen : inspectorOpen} aria-controls={sharedPanel ? undefined : 'wt-inspector'}
-          onClick={() => sharedPanel ? window.dispatchEvent(new Event(rightPanelToggle)) : setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
+        {!sharedPanel && <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
+          title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
+          onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>}
       </header>
   // Chat asks for a tab or a worktree (workspaceEvents.ts); the latest handlers answer it.
   const answer = useRef<(request: WorkspaceRequest) => void>(() => undefined)

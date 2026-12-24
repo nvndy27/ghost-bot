@@ -19,7 +19,7 @@ export interface TeamRightPanelProps extends MemberProviders {
   aggregateUsage: Record<string, unknown> | null
   onEditTeam: () => void
   onRefresh: () => void
-  onCollapse: () => void
+  onCollapse?: () => void
   /** Only given when the team has a registered project. */
   projectName?: string
   onOpenTerminal?: () => void
@@ -77,9 +77,9 @@ export function TeamRightPanel({
         <IconButton label="Refresh team activity" onClick={onRefresh}>
           <RefreshCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>
-        <IconButton label="Close context panel" title="Hide panel" onClick={onCollapse}>
+        {onCollapse && <IconButton label="Close context panel" title="Hide panel" onClick={onCollapse}>
           <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </IconButton>
+        </IconButton>}
       </div>
       <div className="gb-context-body">
         <section className="gb-context-section" aria-label="Team activity panel">
