@@ -38,3 +38,11 @@ test('mode confirmation: each mode names itself, only two links answer, no scrip
     assert.notEqual(modeConfirmHtml(mode, true), page)
   }
 })
+
+test('the first-launch answer is not confirmed a second time; later changes and Auto are', async () => {
+  const { toConfirm } = await import('../apps/desktop/electron/permissions.ts')
+  const ticked = { terminal: true, agent: false, save: true, commit: false, auto: false }
+  assert.deepEqual(toConfirm(null, ticked), [])
+  assert.deepEqual(toConfirm(null, { ...ticked, auto: true }), ['terminal', 'save', 'auto'])
+  assert.deepEqual(toConfirm({ ...ticked, save: false }, ticked), ['save'])
+})

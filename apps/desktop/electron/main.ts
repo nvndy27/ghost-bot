@@ -25,7 +25,7 @@ import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
 import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.js'
-import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
+import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
 import { readFilePreview } from './file-preview.js'
@@ -621,7 +621,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('ghost:permissions:set', async (event, params) => {
     if (!isAuthorizedSender(event) || quitting || !mainWindow) throw new Error('Permission request unauthorized')
     const next = Permissions.parse(params)
-    const added = newlyAllowed(allowed(), next)
+    const added = toConfirm(allowed(), next)
     if (added.length) {
       const answer = await dialog.showMessageBox(mainWindow, {
         type: 'warning', title: 'Allow without asking?', message: 'Stop asking before these actions?',
