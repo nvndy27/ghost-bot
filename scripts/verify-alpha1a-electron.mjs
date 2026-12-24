@@ -346,8 +346,8 @@ try {
     await researcherRow.waitFor({ state: 'detached' })
 
     await page.locator(`[data-team-id="${teamId}"]`).getByText('Alpha Review Team').click()
-    await page.getByRole('button', { name: 'Edit team' }).click()
-    await page.getByRole('button', { name: 'Archive team' }).click()
+    await page.getByRole('button', { name: 'Edit group' }).click()
+    await page.getByRole('button', { name: 'Archive group' }).click()
     await page.getByRole('button', { name: 'Confirm archive' }).click()
     await page.locator(`[data-team-id="${teamId}"]`).waitFor({ state: 'detached' })
     const saved = await page.evaluate(() => window.ghostBot.getSidebarOrganization())

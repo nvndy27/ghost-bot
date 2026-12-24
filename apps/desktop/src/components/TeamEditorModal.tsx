@@ -233,7 +233,7 @@ export function TeamEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(errorText(err, 'Failed to save team.'))
+      setErrorMsg(errorText(err, 'Failed to save group.'))
     } finally {
       setSubmitting(false)
     }
@@ -247,7 +247,7 @@ export function TeamEditorModal({
       await onArchive(initialTeam.id)
       onClose()
     } catch (err) {
-      setErrorMsg(errorText(err, 'Failed to archive team.'))
+      setErrorMsg(errorText(err, 'Failed to archive group.'))
     } finally {
       setSubmitting(false)
     }
@@ -269,7 +269,7 @@ export function TeamEditorModal({
       <div ref={modalRef} className="gb-modal gb-editor" role="dialog" aria-modal="true" aria-labelledby="team-editor-title">
         <div className="gb-modal-head">
           <strong id="team-editor-title">{mode === 'create' ? 'New group' : 'Edit group'}</strong>
-          <IconButton label="Close team editor" onClick={attemptClose}>
+          <IconButton label="Close group editor" onClick={attemptClose}>
             <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
         </div>
@@ -344,7 +344,7 @@ export function TeamEditorModal({
                       <div className="gb-editor-member-actions">
                         <button type="button" className="gb-btn-outline gb-editor-lead" aria-pressed={isLead}
                           aria-label={isLead ? `${label} leads the group` : `Make ${label} the lead`}
-                          title="The lead plans Team Runs and writes the summary" onClick={() => handleLeadChange(id)}>
+                          title="The lead plans group runs and writes the summary" onClick={() => handleLeadChange(id)}>
                           {isLead ? 'Lead' : 'Make lead'}
                         </button>
                         <IconButton label={`Move ${label} up`} title="Reply earlier" disabled={index === 0} onClick={() => moveMember(id, -1)}>
@@ -404,7 +404,7 @@ export function TeamEditorModal({
             </details>
 
             <details className="gb-editor-section">
-              <summary>Team Run limits <span>{maxConcurrentTasks} at once</span></summary>
+              <summary>Group run limits <span>{maxConcurrentTasks} at once</span></summary>
               <div className="gb-editor-section-body gb-editor-grid">
                 {([
                   ['Bots working at once', maxConcurrentTasks, setMaxConcurrentTasks, 1, 10],

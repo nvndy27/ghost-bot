@@ -3,10 +3,10 @@ import { addPlanStep, planStepLimit, removePlanStep, updatePlanStep, type TeamPl
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
-import { taskStatusLabel } from '../state/taskStatus.ts'
+import { taskStatusLabel, stepLabel } from '../state/taskStatus.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -30,6 +30,9 @@ export interface TeamWorkspaceViewProps {
   startingRun: boolean
   cancellingRun: boolean
   leftCollapsed: boolean
+  /** Back and Forward, the same as in a bot's chat. */
+  nav?: { canGoBack: boolean; canGoForward: boolean; onGoBack: () => void; onGoForward: () => void }
+  onSaveNote?: (botId: string, text: string) => Promise<void>
   rightCollapsed: boolean
   onSelectRun: (teamRunId: string) => void
   onPreviewPlan: (goal: string, plan?: TeamPlan) => Promise<void>
@@ -47,7 +50,7 @@ function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
 
-const stepName = (planKey: string) => planKey === '__root__' ? 'goal' : planKey.replaceAll('_', ' ')
+const stepName = stepLabel
 
 /** Preview plan's steps: who does each and what they are asked, with add and remove. Changes are checked again by the daemon. */
 function PlanEditor({ draft, team, bots, onChange }: {
@@ -122,6 +125,8 @@ export function TeamWorkspaceView({
   startingRun,
   cancellingRun,
   leftCollapsed,
+  nav,
+  onSaveNote,
   rightCollapsed,
   onSelectRun,
   onPreviewPlan,
@@ -240,38 +245,48 @@ export function TeamWorkspaceView({
 
   return (
     <>
-      <header className="gb-chat-header gb-team-chat-header">
-        <div className="gb-chat-header-title">
-          <IconButton label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} onClick={onToggleLeft} pressed={!leftCollapsed}>
+      {/* The same bar as a bot's chat: sidebar and history on the left, the name in the centre, actions on the right. */}
+      <header className="gb-chat-header gb-chat-header--antigravity gb-team-chat-header">
+        <div className="gb-header-left">
+          <IconButton label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} title={leftCollapsed ? 'Show sidebar' : 'Hide sidebar'} onClick={onToggleLeft} pressed={!leftCollapsed}>
             <PanelLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
-          <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={34} />
-          <div className="gb-team-header-label">
-            <strong title={team.name}>{team.name}</strong>
-            <small className="gb-muted">
-              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Your plans'}
-              {runIsActive ? ' · Task running' : ''}
-            </small>
+          {nav && <div className="gb-header-nav-arrows">
+            <IconButton label="Previous conversation" title="Back" disabled={!nav.canGoBack} onClick={nav.onGoBack}>
+              <ArrowLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </IconButton>
+            <IconButton label="Next conversation" title="Forward" disabled={!nav.canGoForward} onClick={nav.onGoForward}>
+              <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </IconButton>
+          </div>}
+        </div>
+        <div className="gb-header-center">
+          <div className="gb-header-title-group" title={`${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'} · ${isMockMode ? 'Offline mock' : 'Your plans'}${runIsActive ? ' · Task running' : ''}`}>
+            <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={26} />
+            <strong className="gb-chat-header-title">{team.name}</strong>
+            {runIsActive && <span className="gb-badge">Task running</span>}
           </div>
         </div>
+        <div className="gb-header-right">
         <div className="gb-context-tabs gb-team-modes" role="tablist" aria-label="Group view">
           <button type="button" role="tab" aria-selected={!advanced} title="Discussion" className={`gb-context-tab${advanced ? '' : ' active'}`} onClick={() => setAdvanced(false)}>
             <MessageSquare size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Discussion</span>
           </button>
-          <button type="button" role="tab" aria-selected={advanced} title="Team run" className={`gb-context-tab${advanced ? ' active' : ''}`} onClick={() => setAdvanced(true)}>
-            <ListTodo size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Team run</span>
+          <button type="button" role="tab" aria-selected={advanced} title="Group run" className={`gb-context-tab${advanced ? ' active' : ''}`} onClick={() => setAdvanced(true)}>
+            <ListTodo size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Group run</span>
           </button>
         </div>
         <div className="gb-team-header-actions">
           {/* The panel has its own Edit button. */}
           {rightCollapsed && <>
-            <IconButton label="Edit team" onClick={onEditTeam}>
+            <IconButton label="Edit group" onClick={onEditTeam}>
               <Pencil size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </IconButton>
-            <IconButton label="Show team panel" onClick={onToggleRight} pressed={false}>
+            <IconButton label="Show group panel" onClick={onToggleRight} pressed={false}>
               <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </IconButton>
           </>}
+        </div>
         </div>
       </header>
 
@@ -287,6 +302,7 @@ export function TeamWorkspaceView({
           isMockMode={isMockMode}
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
+          onSaveNote={onSaveNote}
           aboveComposer={approvalCards}
         />
       ) : (
@@ -385,7 +401,7 @@ export function TeamWorkspaceView({
                   ? 'The result is unclear and needs your review'
                   : activeRunStatus === 'cancelling'
                     ? 'Stopping the bots that are still working…'
-                    : 'Team run cancelled'}
+                    : 'Group run cancelled'}
               </strong>
               <span className="gb-muted" style={{ fontSize: 12 }}>
                 {hasUncertain
@@ -415,7 +431,7 @@ export function TeamWorkspaceView({
               }
             }}
             placeholder="Give the group a goal"
-            aria-label="Team goal input"
+            aria-label="Group goal input"
           />
           <div className="gb-composer-footer">
             <button type="button" className="gb-composer-menu-trigger gb-composer-menu-trigger--chip" disabled={!goalInput.trim()}
@@ -425,8 +441,8 @@ export function TeamWorkspaceView({
               canQueue={!startingRun && Boolean(goalInput.trim())}
               stopping={runIsActive}
               onStop={() => { if (!cancellingRun) void onCancelRun(activeRunId) }}
-              sendLabel="Start team run"
-              queueLabel="Start another team run"
+              sendLabel="Start group run"
+              queueLabel="Start another group run"
               stopLabel={cancellingRun ? 'Stopping team run' : 'Stop team run'}
               disabledTitle={startingRun ? 'Starting…' : 'Type a goal to start'}
             />

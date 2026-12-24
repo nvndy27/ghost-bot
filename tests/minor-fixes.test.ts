@@ -98,3 +98,23 @@ test('close idle picks only live shells with nothing running', async () => {
   ]
   assert.deepEqual(idlePanes(sessions, id => id === 'busy'), ['idle'])
 })
+
+test('mentions show names, never bot ids, even when two bots share a name', async () => {
+  const { mentionNames, mentionIds, displayName } = await import('../apps/desktop/src/state/mentions.ts')
+  const bots = [{ id: 'b1', name: 'Dev' }, { id: 'b2', name: 'Dev' }, { id: 'b3', name: 'Lead' }]
+  assert.equal(displayName(bots[1]!, bots), 'Dev (2)')
+  assert.equal(mentionNames('ask @b2 and @b3', bots), 'ask @Dev (2) and @Lead')
+  assert.equal(mentionIds('ask @Dev (2) and @Lead', ['b1', 'b2', 'b3'], bots), 'ask @b2 and @b3')
+})
+
+test('task states and steps read as plain words', async () => {
+  const { taskStatusLabel, stepLabel, isTaskFinished } = await import('../apps/desktop/src/state/taskStatus.ts')
+  assert.equal(taskStatusLabel('stopped_by_parent'), 'Cancelled')
+  assert.equal(taskStatusLabel('awaiting_approval'), 'Waiting for approval')
+  assert.equal(taskStatusLabel('running'), 'Working')
+  assert.equal(stepLabel('delegated_task'), 'private task')
+  assert.equal(stepLabel('[write_tests]'), 'write tests')
+  assert.equal(stepLabel('__root__'), 'goal')
+  assert.equal(isTaskFinished('awaiting_approval'), false)
+  assert.equal(isTaskFinished('completed'), true)
+})

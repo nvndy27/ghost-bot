@@ -205,7 +205,7 @@ export function ChatHeader({
                     }}
                   >
                     <Users size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>{bot?.projectId && projectName ? `New team in ${projectName}` : 'New personal team'}</span>
+                    <span>{bot?.projectId && projectName ? `New group in ${projectName}` : 'New personal group'}</span>
                   </button>
                 )}
                 {onAddProject && (

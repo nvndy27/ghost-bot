@@ -45,7 +45,7 @@ try {
   const [target, untouched] = teams
   const edit = async () => {
     await row(target).click()
-    await page.getByRole('button', { name: 'Edit team', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit group', exact: true }).click()
   }
   const save = async () => {
     await page.getByRole('button', { name: 'Save Team', exact: true }).click()
@@ -166,8 +166,8 @@ try {
   await composer.press('Enter')
   await page.locator('.gb-user-bubble').waitFor()
   await page.getByText(/Round 2/).first().waitFor()
-  await page.getByRole('tab', { name: 'Team run' }).click()
-  await page.getByLabel('Team goal input').waitFor()
+  await page.getByRole('tab', { name: 'Group run' }).click()
+  await page.getByLabel('Group goal input').waitFor()
   await page.getByRole('tab', { name: 'Discussion' }).click()
 
   await page.getByRole('button', { name: 'Delegate task' }).click()
@@ -240,7 +240,7 @@ try {
   const approvalRunId = await awaitingApproval.getAttribute('data-private-task-id')
   assert.ok(approvalRunId)
   await row(target).click()
-  await page.getByRole('tab', { name: 'Team run' }).click()
+  await page.getByRole('tab', { name: 'Group run' }).click()
   await page.getByLabel('Select team run').selectOption(approvalRunId)
   await page.getByRole('button', { name: 'Approve once', exact: true }).click()
   await page.getByRole('tab', { name: 'Discussion' }).click()
@@ -265,10 +265,10 @@ try {
   await row(teams[3]).click()
   const name = page.locator('.gb-team-header-label strong')
   assert.ok(await name.evaluate((el) => el.scrollWidth > el.clientWidth))
-  const tool = page.getByRole('button', { name: 'Edit team', exact: true })
-  assert.equal(await tool.getAttribute('title'), 'Edit team')
+  const tool = page.getByRole('button', { name: 'Edit group', exact: true })
+  assert.equal(await tool.getAttribute('title'), 'Edit group')
   await page.getByRole('button', { name: 'Collapse workspace panel' }).click()
-  await page.getByRole('button', { name: 'Show team panel' }).click()
+  await page.getByRole('button', { name: 'Show group panel' }).click()
   await page.getByLabel('Resize right workspace panel').press('ArrowRight')
   await page.waitForFunction(() => document.querySelector('[data-testid="workspace-panel-shell"]')?.getBoundingClientRect().width === 269)
   console.log('Group Chat offline Electron passed avatar modes, crop, restart, isolation, routing, discussion, summaries and responsive layout')

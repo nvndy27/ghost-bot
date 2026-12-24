@@ -72,7 +72,7 @@ export function TeamRightPanel({
     <aside
       className="gb-right-panel gb-context-panel"
       style={{ width: `${width}px` }}
-      aria-label="Team context panel"
+      aria-label="Group context panel"
       data-testid="team-context-panel"
     >
       <div className="gb-right-panel-topbar">
@@ -92,10 +92,10 @@ export function TeamRightPanel({
               <strong title={team.name}>{team.name}</strong>
               <small className="gb-muted" title={team.description || undefined}>{team.description || members}</small>
             </div>
-            <IconButton label="Refresh team activity" onClick={onRefresh}>
+            <IconButton label="Refresh group activity" onClick={onRefresh}>
               <RefreshCw size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </IconButton>
-            <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-edit" aria-label="Edit team" onClick={onEditTeam}>
+            <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-edit" aria-label="Edit group" onClick={onEditTeam}>
               <Pencil size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Configure
             </button>
           </div>

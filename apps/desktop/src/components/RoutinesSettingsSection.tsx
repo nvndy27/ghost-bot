@@ -702,7 +702,7 @@ export function RoutinesSettingsSection({
           </div>
           {targetType === 'team' && (
             <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
-              <span>Target Team</span>
+              <span>Target group</span>
               <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className="gb-search-input">
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>

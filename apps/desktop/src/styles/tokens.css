@@ -2326,8 +2326,6 @@ button.gb-conv-select { cursor: pointer; }
 .gb-team-avatar-grid[data-count="3"] > :first-child { grid-row: span 2; }
 .gb-team-avatar-tile { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
 .gb-team-avatar-tile:nth-child(even) { background: var(--gb-surface); }
-.gb-team-header-label { min-width: 0; display: grid; gap: 2px; }
-.gb-team-header-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-team-header-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .gb-team-attention { margin: 4px 12px; align-self: flex-start; }
 .gb-task-strip { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--gb-border); border-radius: 8px; margin: 6px 0 12px; overflow-wrap: anywhere; }
@@ -2442,8 +2440,8 @@ button.gb-conv-select { cursor: pointer; }
 .gb-mention-list button[aria-selected="true"] { background: var(--gb-surface-active); }
 .gb-mention-list span:not(.gb-avatar) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gb-mention-list kbd { flex: none; padding: 1px 5px; border: 1px solid var(--gb-border); border-radius: 4px; color: var(--gb-muted); font: 10.5px/1.4 inherit; }
-.gb-team-chat-header { justify-content: space-between; }
-.gb-team-chat-header .gb-chat-header-title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.gb-team-chat-header .gb-header-title-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gb-team-chat-header .gb-header-right { gap: 6px; }
 .gb-team-count { flex: none; white-space: nowrap; }
 .gb-team-item .gb-icon-inline { min-width: 0; }
 .gb-sidebar-row[data-team-id] .gb-team-item {
@@ -3847,3 +3845,7 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-plan-step-head .gb-muted { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-plan-step-head > button { margin-left: auto; flex: none; }
 .gb-plan-step textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }
+
+/* A quiet text action at the end of a sidebar section heading. */
+.gb-section-action { margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+.gb-section-action:hover { color: var(--gb-text); background: var(--gb-surface-hover); }

@@ -139,11 +139,11 @@ export function PrivateTaskChatView({
         <IconButton label="Back to group" title="Back to group" onClick={onBackToGroup}>
           <ArrowLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>
-        {bot && <BotAvatar config={bot.avatar} status={isActive ? 'working' : 'idle'} size={34} />}
+        {bot && <BotAvatar config={bot.avatar} status={isActive && task.status !== 'awaiting_approval' ? 'working' : 'idle'} size={34} />}
         <div style={{ minWidth: 0, display: 'grid' }}>
           <strong className="gb-chat-header-title">{bot?.name ?? task.assignedBotId}</strong>
           <span className="gb-muted" style={{ fontSize: 11.5 }}>
-            Group Task · {task.teamName}
+            Private task · {task.teamName}
           </span>
         </div>
         <span className="gb-badge">{taskStatusLabel(task.status)}</span>
@@ -175,9 +175,7 @@ export function PrivateTaskChatView({
         <div className="gb-card" style={{ display: 'grid', gap: 4, fontSize: 12.5 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <strong>Task Objective</strong>
-            <span className="gb-muted" style={{ fontSize: 11 }}>
-              Session: {task.sessionId ?? 'pending'}
-            </span>
+            {!task.sessionId && <span className="gb-muted" style={{ fontSize: 11 }}>Starting…</span>}
           </div>
           <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{task.objective}</p>
           {task.errorMessage && (
@@ -213,6 +211,7 @@ export function PrivateTaskChatView({
           onReviewDiff={() => {}}
           onUsePrompt={() => {}}
           isMockMode
+          awaitingApproval={task.status === 'awaiting_approval'}
         />
       ) : (
         <div className="gb-messages">

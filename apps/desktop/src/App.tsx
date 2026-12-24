@@ -2810,6 +2810,10 @@ export function App({
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
                 leftCollapsed={prefs.leftCollapsed}
+                nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
+                onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
+                  await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
+                } : undefined}
                 rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
                 onPreviewPlan={handlePreviewTeamPlan}
