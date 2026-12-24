@@ -73,7 +73,7 @@ Uses the bot chat's messages, replies and composer. The header has the group's a
 A modal with navigation on the left (General, Accounts, Data & Context, Terminal, Tools, Permissions, Usage, System) and cards of setting rows on the right.
 
 ### New bot and new group
-A 640-wide modal with fixed head and foot. Look and name come first, then "Start from" chips. Bot: role, how it works, Runs on, Model, Effort, Permission. Group: members in reply order with Lead and move buttons. A new group takes its members' project when they share one; with no project chosen while every member is in one, the Project field offers "Use <project>". Rare settings are folded, with their current value on the right.
+A 640-wide modal with fixed head and foot. Look and name come first, then "Start from" chips. Bot: role, how it works, Runs on, Model, Effort, Permission. Permission lists only the modes the provider offers, by its own names (Claude: Plan, Ask, Accept edits, Auto, Bypass; Codex: Read only, Ask, Workspace), with the chosen mode's description below; Auto and Bypass add the warning line. The avatar's Tilt is drawn outside its animation, so an animated avatar keeps its tilt. Group: members in reply order with Lead and move buttons. A new group takes its members' project when they share one; with no project chosen while every member is in one, the Project field offers "Use <project>". Rare settings are folded, with their current value on the right.
 
 ## Do not bring back
 

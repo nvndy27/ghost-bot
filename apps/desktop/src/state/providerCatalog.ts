@@ -317,3 +317,16 @@ export function formatUsageWindowLabel(label: string): string {
   if (mins > 0 && mins % 60 === 0) return `${mins / 60}h`
   return trimmed
 }
+
+const PERMISSION_ORDER: readonly PermissionMode[] = ['read-only', 'ask-approval', 'workspace', 'auto', 'full-access']
+
+/** The bot editor's permission list: the provider's own modes, plus the bot's current one so it is never silently changed. */
+export function editorPermissionChoices(entry: ProviderLiveEntry, mode: 'create' | 'edit', current: PermissionMode) {
+  // A new Antigravity bot is not offered workspace mode (as before); an existing one keeps it.
+  const allowed = mode === 'create' && entry.runtimeId === 'antigravity-acp'
+    ? entry.allowedPermissions.filter((p) => p !== 'workspace')
+    : entry.allowedPermissions
+  // An unavailable provider reports no modes at all: keep the bot's own instead of showing (and saving) Read Only.
+  const shown: PermissionMode = !allowed.length || allowed.includes(current) ? current : 'read-only'
+  return { shown, choices: PERMISSION_ORDER.filter((p) => allowed.includes(p) || p === shown) }
+}

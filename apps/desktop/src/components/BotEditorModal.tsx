@@ -1,6 +1,6 @@
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { EMPTY_PROVIDER_CATALOG, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
+import { EMPTY_PROVIDER_CATALOG, editorPermissionChoices, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
@@ -13,6 +13,7 @@ import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 const DEFAULT_PRESET_AVATAR: PresetAvatarConfig = {
@@ -316,13 +317,7 @@ export function BotEditorModal({
   const antigravityModels = providerCatalog.antigravity?.models ?? []
   const antigravityModel = antigravityModels.find(m => m.id === modelId || m.efforts.some(level => modelId === `${m.id}-${level}`)) ?? antigravityModels[0]
   const providerEntry = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null, providerCatalog)
-  const permissionOptions = providerEntry.allowedPermissions
-  const allowedPermissions = mode === 'create' && runtimeId === 'antigravity-acp'
-    ? permissionOptions.filter(p => p !== 'workspace')
-    : permissionOptions
-
-  // An unavailable provider reports no modes at all: keep the bot's own instead of showing (and saving) Read Only.
-  const shownPermission = !allowedPermissions.length || allowedPermissions.includes(permission) ? permission : 'read-only'
+  const { shown: shownPermission, choices: permissionChoices } = editorPermissionChoices(providerEntry, mode, permission)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -722,14 +717,9 @@ export function BotEditorModal({
                   setPermission(e.target.value as PermissionMode)
                 }}
               >
-                <option value="read-only">Read Only</option>
-                <option value="ask-approval" disabled={!allowedPermissions.includes('ask-approval')}>Ask Approval{!allowedPermissions.includes('ask-approval') ? ' (Unavailable)' : ''}</option>
-                <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
-                {(permission === 'auto' || permission === 'full-access') && <option value={permission}>{permission === 'auto' ? 'Auto' : 'Bypass'}</option>}
-                <option value="full-access" disabled>
-                  Full access (not available)
-                </option>
+                {permissionChoices.map((mode) => <option key={mode} value={mode}>{permissionName(mode, runtimeId)[0]}</option>)}
               </select>
+              <small className="gb-muted">{permissionName(shownPermission, runtimeId)[1]}</small>
                 </label>
               </div>
               {(shownPermission === 'auto' || shownPermission === 'full-access') && (
