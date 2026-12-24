@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
@@ -89,14 +89,16 @@ export function projectFolder(workspace: string | undefined, home: string | null
 /** Saved by Claude Code under this id, so a later turn resumes it and `/compact` has something to compact. */
 export type ClaudeSaved = { id: string; resume: boolean; compact?: boolean }
 
-export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved, images = false): string[] {
+/** `mcpConfig` is a file path: the servers' secrets stay out of the command line. */
+export function claudePrintArgs(model: string, effort: string, permission?: string, saved?: ClaudeSaved, images = false, mcpConfig?: string): string[] {
   const tools = permission ? MODES[permission] : undefined
   return ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', tools?.tools.join(',') ?? '',
     ...(tools ? ['--permission-mode', tools.mode, '--permission-prompts', tools.ask ? 'host' : 'none'] : []),
     ...(tools?.ask || images ? ['--input-format', 'stream-json'] : []),
     ...(tools?.ask ? ['--permission-prompt-tool', 'stdio'] : []),
     ...(tools?.prompt ? ['--append-system-prompt', tools.prompt] : []),
-    '--strict-mcp-config', '--setting-sources', '',
+    // Strict: only the servers Ghost Bot passed, never the user's own Claude Code config.
+    '--strict-mcp-config', ...(mcpConfig ? ['--mcp-config', mcpConfig] : []), '--setting-sources', '',
     // Only the compact turn may run a command; typed messages stay plain text.
     ...(saved?.compact ? [] : ['--disable-slash-commands']),
     ...(saved ? [saved.resume ? '--resume' : '--session-id', saved.id] : ['--no-session-persistence']),
@@ -271,7 +273,13 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const content = images.length ? [{ type: 'text', text: prompt }, ...images.map(image => (
       { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }))] : prompt
     const live = Boolean(request.steerable) && !compact
-    const args = claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, live || Boolean(images.length))
+    // MCP servers only in a mode that asks or decides itself; the daemon already left out every other mode.
+    const mcp = permission && (MODES[permission]!.ask || permission === 'auto') ? state.config.mcpServers ?? [] : []
+    const mcpDir = mcp.length ? await mkdtemp(join(tmpdir(), 'ghost-claude-mcp-')) : null
+    const mcpConfig = mcpDir ? join(mcpDir, 'mcp.json') : undefined
+    if (mcpConfig) await writeFile(mcpConfig, JSON.stringify({ mcpServers: Object.fromEntries(mcp.map(server =>
+      [server.name, { type: 'stdio', command: server.command, args: server.args, cwd: server.cwd, env: server.env }])) }), { mode: 0o600 })
+    const args = claudePrintArgs(model?.exact ?? state.config.modelId, effort, permission, { id, resume: state.saved, compact }, live || Boolean(images.length), mcpConfig)
     // Each message is echoed when Claude Code takes it, which says whether an added one was read.
     const child = spawn(this.command, live ? [...args, '--replay-user-messages'] : args, {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
@@ -313,7 +321,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           const ask = object(msg.request)
           const input = object(ask.input)
           let allow = false
-          if (ask.subtype === 'can_use_tool' && allowed.includes(String(ask.tool_name))) {
+          const tool = String(ask.tool_name)
+          if (ask.subtype === 'can_use_tool' && (allowed.includes(tool) || (mcp.length > 0 && tool.startsWith('mcp__')))) {
             const approvalId = randomUUID()
             const argsHash = createHash('sha256').update(JSON.stringify([ask.tool_name, input])).digest('hex')
             let timeout: NodeJS.Timeout | undefined
@@ -414,6 +423,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       this.active.delete(request.runId)
       this.steers.delete(request.runId)
       if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {})
+      if (mcpDir) await rm(mcpDir, { recursive: true, force: true }).catch(() => {})
     }
     if (missing) {
       // The saved session is gone: start it again from the history Ghost Bot keeps.

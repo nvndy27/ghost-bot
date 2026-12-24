@@ -6,7 +6,9 @@ export interface ModelInfo { id: string; label: string; efforts: string[]; servi
 export interface Capabilities { streaming: boolean; cancellation: boolean; resume: boolean; approvals: boolean; usage: boolean; sandbox: boolean; models: ModelInfo[] }
 export interface UsageSnapshot { source: 'provider' | 'local' | 'estimated'; observedAt: string; windows: { label: string; usedPercent: number | null; resetAt: string | null }[]; inputTokens?: number; outputTokens?: number; costUsd?: number; contextTokens?: number; contextWindow?: number }
 export interface ConversationHistoryTurn { role: 'user' | 'assistant'; content: string }
-export interface SessionConfig { agentId: string; accountId: string; modelId: string; effort?: string; permission: PermissionMode; workspace: string; instructions: string; history?: ConversationHistoryTurn[] }
+/** A trusted, enabled MCP server the provider CLI starts itself for one run; env holds its own secrets only. */
+export interface McpLaunch { name: string; command: string; args: string[]; cwd: string; env: Record<string, string> }
+export interface SessionConfig { agentId: string; accountId: string; modelId: string; effort?: string; permission: PermissionMode; workspace: string; instructions: string; history?: ConversationHistoryTurn[]; mcpServers?: McpLaunch[] }
 export interface Session { id: string; externalId: string; runtimeId: string }
 export interface AgentRequest {
   runId: string

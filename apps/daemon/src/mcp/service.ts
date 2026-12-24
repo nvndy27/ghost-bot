@@ -1,5 +1,8 @@
 import {
+  assertServerTrustedForLaunch,
   buildCapabilityKey,
+  buildMinimalChildEnv,
+  computeLaunchBinaryDigestSync,
   createBorrowedMcpDatabaseHandle,
   MCP_LIMITS,
   McpAuthorizationError,
@@ -49,7 +52,7 @@ import {
   type SetMcpServerEnabledInput,
   type UpdateMcpServerIpcInput,
 } from '@ghost-bot/shared-types/ipc'
-import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import type { McpLaunch, PermissionMode } from '@ghost-bot/shared-types/runtime'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
 import { deriveWorkspaceId, LOCAL_USER_ID } from '../memory/service.ts'
@@ -216,6 +219,8 @@ export class McpService {
   private readonly connectionManager: McpConnectionManager
   private readonly capabilitiesCache = new Map<string, McpCapabilitySnapshot>()
   private readonly activeRunPermissionByServer = new Map<string, PermissionMode>()
+  private readonly resolveSecrets: McpSecretResolver
+  private readonly hostEnv: Record<string, string | undefined>
 
   constructor(options: McpServiceOptions) {
     this.db = options.db
@@ -226,9 +231,11 @@ export class McpService {
     this.secretStore = options.secretStore ?? createDefaultSecretStore()
 
     const resolveSecrets = options.secretResolver ?? createDefaultMcpSecretResolver(this.secretStore)
+    this.resolveSecrets = resolveSecrets
+    this.hostEnv = options.hostEnv ?? {}
     this.connectionManager = new McpConnectionManager({
       registry: this.registry,
-      hostEnv: options.hostEnv ?? {},
+      hostEnv: this.hostEnv,
       resolveSecrets,
       gracefulShutdownMs: options.gracefulShutdownMs,
       hostPolicy: {
@@ -859,6 +866,37 @@ export class McpService {
     }
 
     return results
+  }
+
+  /**
+   * Servers a provider CLI may start itself for one run, with the same gates as a daemon launch:
+   * trusted and unchanged config, unchanged binary, in scope, and allowed for the bot's permission mode.
+   * A server that fails any gate is left out, never started.
+   */
+  launchSpecsForRun(params: { botId: string; workspacePath?: string | null; permission: PermissionMode }): McpLaunch[] {
+    const policy = this.policyBroker.createMcpPolicyAdapter(params.permission)
+    const used = new Set<string>()
+    const specs: McpLaunch[] = []
+    for (const { server } of this.listAuthorizedToolsForRun(params)) {
+      try {
+        assertServerTrustedForLaunch(server)
+        if (server.trustedFingerprint !== server.configFingerprint) continue
+        const { executablePath, args, cwd, envAllowlist, secretRefs } = server.transport
+        if (server.trustedBinaryDigest !== null && computeLaunchBinaryDigestSync(executablePath, args) !== server.trustedBinaryDigest) continue
+        if (!policy.evaluateLaunch(validateMcpAuthContext(this.buildAuthForServer(server)), server).allowed) continue
+        const declared = new Set(secretRefs.map(ref => ref.envVar))
+        const secrets = Object.fromEntries(Object.entries(this.resolveSecrets(server)).filter(([key]) => declared.has(key)))
+        // Claude Code names tools mcp__<name>__<tool>: keep the name to those characters and unique.
+        const base = server.displayName.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'server'
+        let name = base
+        for (let n = 2; used.has(name); n++) name = `${base}_${n}`
+        used.add(name)
+        specs.push({ name, command: executablePath, args: [...args], cwd, env: buildMinimalChildEnv(envAllowlist, this.hostEnv, secrets) })
+      } catch {
+        continue
+      }
+    }
+    return specs
   }
 
   /**

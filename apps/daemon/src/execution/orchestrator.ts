@@ -3517,6 +3517,10 @@ export class RunOrchestrator {
         )
       }
 
+      // Only Claude Code takes MCP servers today; Codex waits on native MCP mediation (issue #2).
+      const mcpServers = runtimeId === 'claude-plan'
+        ? this.mcpService?.launchSpecsForRun({ botId: agentId, workspacePath: canonicalWorkspace || null, permission }) ?? []
+        : []
       const sessionConfig: SessionConfig = {
         agentId,
         accountId: accountKey,
@@ -3525,6 +3529,7 @@ export class RunOrchestrator {
         permission,
         workspace: canonicalWorkspace,
         instructions: effectiveInstructions,
+        ...(mcpServers.length ? { mcpServers } : {}),
       }
 
       const maybeResumable = adapter as AgentRuntime & {

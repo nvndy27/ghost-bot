@@ -114,7 +114,7 @@ export {
   validateMcpAuthContext,
 } from './security/authorization.ts'
 
-export { validateStdioLaunchPaths } from './security/path-guard.ts'
+export { computeLaunchBinaryDigestSync, validateStdioLaunchPaths } from './security/path-guard.ts'
 export {
   assertNoCredentialsInServerInput,
   buildMinimalChildEnv,
