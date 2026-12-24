@@ -1,4 +1,4 @@
-import { openBrowserTab } from './helpers/ghost-terminal.ts'
+import { openBrowserTab, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { connect, createServer as createTcpServer } from 'node:net'
@@ -119,7 +119,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-    const browserTab = page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Browser', exact: true })
+    const browserTab = terminalRegions(page).inspectorTabs.getByRole('tab', { name: 'Browser', exact: true })
     await openBrowserTab(page)
     await page.waitForSelector('[data-testid="workspace-browser-tab"]')
 
@@ -195,7 +195,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     assert.equal(blockedOriginRequests, 0)
 
     // Hiding Browser must detach the overlay from the visible panel.
-    await page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Files', exact: true }).click()
+    await showFiles(page)
     let overlayVisible = true
     for (let attempt = 0; attempt < 25 && overlayVisible; attempt++) {
       overlayVisible = await app.evaluate(({ BrowserWindow }, id) => Boolean(

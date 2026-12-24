@@ -219,10 +219,10 @@ test('Alpha.2C.2 Electron E2E: native consent, create, save, reload, dirty draft
     }, ws)
 
     // The bot workspace keeps its native read and write consent in v0.2, without the retired Ghost Chat Files panel.
-    await app.evaluate(({ dialog }, wsPath) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [wsPath] })
-      dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
-    }, ws)
+    // A folder outside every project is not chosen again: read access asks Cancel (0) or Allow read access (1).
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    })
     const context = () => page.evaluate((id) => window.ghostBot!.resolveWorkspaceContext({ botId: id }), botId)
     assert.equal((await context()).authorized, false)
     assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)

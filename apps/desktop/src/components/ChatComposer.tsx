@@ -773,7 +773,7 @@ export function ChatComposer({
               {(onProviderChange || (onModelChange && onEffortChange)) ? (
                 <ModelPicker
                   provider={{ value: activeRuntimeId, label: currentProviderLabel, options: providerOptions, onChange: onProviderChange }}
-                  model={{ value: currentModelValue, label: matchedModel ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
+                  model={{ value: currentModelValue, label: matchedModel || !providerEntry.ready ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
                   effort={{ value: currentEffort, label: formatEffortLabel(currentEffort), options: effortOptions, defaultValue: matchedModel?.defaultEffort, onChange: onEffortChange }}
                   fast={supportsFast && onToggleFastMode ? { on: Boolean(fastMode), onToggle: onToggleFastMode } : undefined}
                   disabled={isStreaming}
