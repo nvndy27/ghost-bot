@@ -10,6 +10,7 @@ import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
 import type * as GitCreate from './git-create.js'
+import { writeCommitMessage } from './commit-message.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -248,6 +249,17 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     }
   }))
   register('worktrees', ProjectKey, (body) => query('worktrees', WorktreeInventory, body))
+  // The folder comes from the registry; the window only names the worktree and the chat's provider and model.
+  register('git:ai-message', ProjectKey.extend({
+    worktreeId: z.string().max(200), agent: z.enum(['claude', 'codex', 'antigravity']),
+    model: z.string().max(120).regex(/^[A-Za-z0-9._:\[\]/-]*$/).optional(),
+  }), async ({ projectId, worktreeId, agent, model }) => {
+    if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') throw new Error('Writing with AI is off in offline preview.')
+    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
+    if (!entry) throw new Error('That worktree is not registered.')
+    return writeCommitMessage(entry.path, agent, model || undefined)
+  })
   register('git:write-status', GitWriteTarget, async (body, guard) => {
     if (!deps.confirmGitWrite) return { kind: 'unavailable' }
     const result = await query('git/write-status', GitWriteState, body, 16_000)

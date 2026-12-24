@@ -36,6 +36,7 @@ import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { chatModel } from '../workspace/workspaceEvents.ts'
 import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
 
 export interface ChatComposerProps {
@@ -557,6 +558,8 @@ export function ChatComposer({
     ...(m.serviceTiers?.includes('fast') ? { badge: 'Fast' } : {}),
   }))
   const currentModelValue = matchedModel?.id ?? ''
+  chatModel.runtimeId = activeRuntimeId
+  chatModel.model = currentModelValue
   const currentModelLabel = cleanModelLabel(providerModelLabel(providerEntry, bot.modelId))
 
   const currentEffort = activeModel.efforts.includes(bot.effort)

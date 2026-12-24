@@ -1022,9 +1022,17 @@ function ProjectWorktrees({ projectId }: { projectId: string }) {
     window.addEventListener(projectsChanged, load)
     return () => { active = false; window.removeEventListener(projectsChanged, load) }
   }, [projectId])
+  const foldKey = 'ghost-chat-worktrees-open:' + projectId
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(foldKey) !== 'false' } catch { return true } })
   if (worktrees.length === 0) return null
+  const toggle = () => { setOpen(!open); try { localStorage.setItem(foldKey, String(!open)) } catch { /* optional */ } }
   return <div className="gb-worktrees" role="group" aria-label="Worktrees">
-    {worktrees.slice(0, 8).map(entry => {
+    <button type="button" className="gb-worktrees-head" aria-expanded={open} onClick={toggle}
+      title={open ? 'Hide branches' : 'Show branches'}>
+      <ChevronRight size={12} strokeWidth={ICON_STROKE} className="gb-worktrees-chevron" aria-hidden="true" />
+      <span>Branches</span><small>{worktrees.length}</small>
+    </button>
+    {open && worktrees.slice(0, 8).map(entry => {
       const label = entry.branch ?? (entry.detached ? 'Detached HEAD' : entry.path.split(/[\\/]/).pop() ?? entry.path)
       return <button key={entry.worktreeId} type="button" className="gb-worktree-row" title={`${label}\n${entry.path}\nOpen beside the chat`}
         onClick={() => requestWorkspace({ kind: 'worktree', owner: projectId, projectId: entry.projectId, worktreeId: entry.worktreeId })}>
@@ -1034,6 +1042,6 @@ function ProjectWorktrees({ projectId }: { projectId: string }) {
         {entry.availability !== 'available' && entry.availability !== 'not-registered' && <i className="gb-worktree-warn" title="Folder not available" aria-label="Folder not available" />}
       </button>
     })}
-    {worktrees.length > 8 && <small className="gb-worktree-more">+{worktrees.length - 8} more in Terminal</small>}
+    {open && worktrees.length > 8 && <small className="gb-worktree-more">+{worktrees.length - 8} more in Terminal</small>}
   </div>
 }

@@ -48,6 +48,7 @@ const bridge: GhostBotBridge = {
   previewProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:preview', input),
   saveProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:save', input),
   listProjectWorktrees: (projectId) => ipcRenderer.invoke('ghost:project-registry:worktrees', { projectId }),
+  writeCommitMessage: (input) => ipcRenderer.invoke('ghost:project-registry:git:ai-message', input),
   inspectProjectGitWrite: (input) => ipcRenderer.invoke('ghost:project-registry:git:write-status', input),
   applyProjectGitWrite: (input) => ipcRenderer.invoke('ghost:project-registry:git:write', input),
   inspectProjectGit: (input) => ipcRenderer.invoke('ghost:project-registry:inspect', input),

@@ -184,7 +184,7 @@ export function ConversationMenu({
                 Archived {archivedSessions && <span>{archivedSessions.length}</span>}
               </button>
             </div>
-            {onNewChat && !archivedTab && (
+            {onNewChat && (
               <button
                 type="button"
                 className="gb-btn-outline gb-btn-sm"

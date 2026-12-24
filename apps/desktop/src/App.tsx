@@ -934,7 +934,7 @@ export function App({
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX
         if (side === 'left') {
-          updateAppearance({ leftWidth: Math.min(360, Math.max(180, startWidth + delta)) })
+          updateAppearance({ leftWidth: Math.min(520, Math.max(180, startWidth + delta)) })
         } else {
           updateAppearance({ rightWidth: Math.min(800, Math.max(240, startWidth - delta)) })
         }
@@ -953,7 +953,7 @@ export function App({
       e.preventDefault()
       const step = e.key === 'ArrowRight' ? 16 : -16
       if (side === 'left') {
-        updateAppearance({ leftWidth: Math.min(360, Math.max(180, prefs.leftWidth + step)) })
+        updateAppearance({ leftWidth: Math.min(520, Math.max(180, prefs.leftWidth + step)) })
       } else {
         updateAppearance({ rightWidth: Math.min(800, Math.max(240, prefs.rightWidth - step)) })
       }

@@ -192,6 +192,8 @@ export interface ProjectRegistryBridge {
   removeWorktree?(projectId: string): Promise<boolean>
   removeProject(projectId: string): Promise<boolean>
   listProjectWorktrees(projectId: string): Promise<WorktreeInventory>
+  /** A one-line English commit subject for the staged changes, written by the chat's CLI and model. */
+  writeCommitMessage?(input: { projectId: string; worktreeId: string; agent: 'claude' | 'codex' | 'antigravity'; model?: string }): Promise<string>
   inspectProjectGit(input: z.infer<typeof GitInspection>): Promise<z.infer<typeof ProjectGitStatus>>
   cancelProjectGit(input: z.infer<typeof GitInspection>): Promise<boolean>
   inspectProjectGitWrite?(input: z.infer<typeof GitWriteTarget>): Promise<GitWriteState>

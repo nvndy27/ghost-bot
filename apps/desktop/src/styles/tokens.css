@@ -2206,8 +2206,11 @@ select option {
 .gb-conv-popover {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
-  width: 340px;
+  /* Centred under the bot's name, so it never runs under the sidebar. */
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 48px));
   max-height: min(420px, 70vh);
   display: flex;
   flex-direction: column;
@@ -2798,7 +2801,9 @@ button.gb-conv-select { cursor: pointer; }
   height: 30px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* Any number of tabs stays on one row. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 2px;
@@ -3314,8 +3319,8 @@ button.gb-conv-select { cursor: pointer; }
 }
 
 /* Narrow panel: only the active tab keeps its text; the others stay available to assistive tech and as tooltips. */
-@container gb-right-panel (max-width: 250px) {
-  .gb-context-tab:not(.active) span {
+@container gb-right-panel (max-width: 440px) {
+  .gb-context-panel .gb-context-tab:not(.active) span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3783,3 +3788,16 @@ select.gb-select:not([multiple]) {
 .gb-worktree-tag { flex: none; padding: 0 5px; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-sm); font-size: 10px; font-style: normal; font-weight: 600; line-height: 15px; }
 .gb-worktree-warn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--gb-warning); }
 .gb-worktree-more { padding: 2px 8px; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-worktrees-head { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 2px 8px; border-radius: 6px; color: var(--gb-muted); font-size: var(--gb-text-2xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; text-align: left; }
+.gb-worktrees-head:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
+.gb-worktrees-head small { margin-left: auto; font-weight: 500; letter-spacing: 0; }
+.gb-worktrees-chevron { transition: transform var(--gb-duration-fast) var(--gb-ease); }
+.gb-worktrees-head[aria-expanded='true'] .gb-worktrees-chevron { transform: rotate(90deg); }
+
+/* Terminal's Git, Files and Sessions inside the chat's right panel (RightPanel.tsx TerminalSection). */
+.gb-terminal-section { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
+.gb-terminal-section > .wt-inspector-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; color: var(--gb-text); font-size: 13px; line-height: 1.4; }
+.gb-terminal-section .wt-explorer-host { min-height: 0; }
+/* Chat right panel: tabs are icons; the name is the tooltip and the accessible name. */
+.gb-context-panel .gb-right-panel-topbar .gb-context-tab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gb-context-panel .gb-right-panel-topbar .gb-context-tab svg { width: 15px; height: 15px; }

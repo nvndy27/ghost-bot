@@ -20,7 +20,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -78,6 +78,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [explorerHost, setExplorerHost] = useState<HTMLDivElement | null>(null)
   const [centerTab, setCenterTab] = useState<CenterTab>('Terminal')
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
+  // While the chat shows, its right panel can host the inspector body (workspaceEvents.ts).
+  const [embedSlot, setEmbedSlot] = useState<HTMLElement | null>(null)
+  const embedded = !visible && Boolean(embedSlot)
+  const inspecting = (visible && inspectorOpen) || embedded
+  // Opening a file or a diff needs the centre: from the chat, that means Split.
+  const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
   const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set())
   // Electron turns this into a question in the main process; unsaved files and running terminals die with the window.
@@ -619,6 +625,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const recordChanged = useCallback((paths: string[]) => setChanged({ projectId: project?.projectId, paths: new Set(paths) }), [project?.projectId])
   const openFile = (path: string) => {
     if (!projectId) return
+    needCentre()
     setOpenFiles(all => {
       const open = all[projectId]?.open ?? []
       return { ...all, [projectId]: { open: open.includes(path) ? open : [...open, path], active: path } }
@@ -639,7 +646,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (key.startsWith('file:')) openFile(key.slice(5))
     else { setCenterTab(key as CenterTab); setDiffClose(value => value + 1) }
   }
+  const centre = useRef(needCentre)
+  centre.current = needCentre
   const showDiff = useCallback((name: string | undefined) => {
+    if (name) centre.current()
     setDiffName(name)
   }, [])
   const openProjectSettings = () => openSettings('security')
@@ -775,6 +785,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   // Chat asks for a tab or a worktree (workspaceEvents.ts); the latest handlers answer it.
   const answer = useRef<(request: WorkspaceRequest) => void>(() => undefined)
   answer.current = request => {
+    if (request.kind === 'embed') {
+      setEmbedSlot(request.slot)
+      if (request.tab) setInspectorTab(request.tab)
+      if (request.slot && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
+      return
+    }
     if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
     if (request.projectId) select(request.projectId)
     else if (bridge.openWorktree) openWorktree(request.owner, request.worktreeId)
@@ -885,8 +901,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>
           </section>
           <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" role="tabpanel" aria-label="Editor" hidden={view !== 'Editor'}>
-            <ProjectFilesPanel changed={changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible} explorerHost={explorerHost}
-              explorerVisible={inspectorOpen && inspectorTab === 'Files'} editorVisible={view === 'Editor'}
+            <ProjectFilesPanel changed={changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible || embedded} explorerHost={explorerHost}
+              explorerVisible={inspecting && inspectorTab === 'Files'} editorVisible={view === 'Editor'}
               file={files.active} onOpenFile={openFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>
         </div>
@@ -916,17 +932,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               aria-selected={item === inspectorTab} aria-controls="wt-inspector-panel"
               tabIndex={item === inspectorTab ? 0 : -1} onClick={() => setInspectorTab(item)}>{item === 'Changes' ? 'Git' : item}</button>)}
           </nav>
-          <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
+          {(() => { const body = <section className="wt-panel wt-inspector-body" id="wt-inspector-panel" role="tabpanel"
             aria-labelledby={'wt-inspector-tab-' + inspectorTab}>
           <div ref={setExplorerHost} className="wt-explorer-host" hidden={inspectorTab !== 'Files'} />
           {inspectorTab === 'Sessions' && (project && terminal ? <SessionsPanel bridge={bridge} projectId={project.projectId}
             workspacePath={branch?.path ?? project.path}
-            disabled={busy || !available || !target} resume={past => create(undefined, undefined, undefined, past)}
+            disabled={busy || !available || !target} resume={past => { needCentre(); create(undefined, undefined, undefined, past) }}
             open={new Map(readAgentPanes().flatMap(pane => pane.sessionId && sessions.some(value => value.id === pane.terminal) ? [[pane.sessionId, pane.terminal] as const] : []))}
-            show={id => { setCenterTab('Terminal'); setFocus(id) }} />
+            show={id => { needCentre(); setCenterTab('Terminal'); setFocus(id) }} />
             : <p>Select a registered project.</p>)}
           {inspectorTab === 'Browser' && inspectorOpen && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
-          {visible && inspectorOpen && inspectorTab === 'Changes' && (
+          {inspecting && inspectorTab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
               bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
@@ -945,6 +961,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   : undefined} />
           )}
           </section>
+          return embedded && embedSlot ? createPortal(body, embedSlot) : body })()}
         </aside>
       </div>
       {message && <div className="wt-notice">

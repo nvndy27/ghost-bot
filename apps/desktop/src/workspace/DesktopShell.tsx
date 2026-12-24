@@ -81,7 +81,9 @@ export function DesktopShell() {
     if (step) { event.preventDefault(); share(chatShare + step) }
   }
   useEffect(() => {
-    const show = () => { setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
+    const show = (event: Event) => {
+      if ((event as CustomEvent<{ kind: string }>).detail.kind === 'embed') return
+      setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)
   }, [])

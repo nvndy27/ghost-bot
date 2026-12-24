@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp } from 'lucide-react'
+import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { DiffText } from '../components/DiffText.tsx'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
+import { chatAgent, chatModel } from './workspaceEvents.ts'
 import '../components/workspace/workspace-git.css'
 
 type GitResult = Awaited<ReturnType<GhostBotBridge['inspectProjectGit']>>
@@ -41,6 +42,20 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
   const [detail, setDetail] = useState<GitResult>()
   const [writeState, setWriteState] = useState(() => lastWriteState.get(projectId + ':' + worktreeId))
   const [commitMessage, setCommitMessage] = useState('')
+  const [writing, setWriting] = useState(false)
+  // The commit subject comes from the provider and model chosen in the chat composer.
+  const writeWithAi = async () => {
+    const agent = chatAgent(chatModel.runtimeId)
+    if (!agent || !window.ghostBot?.writeCommitMessage) { setResultFailed(true); setResultNote('Pick Claude or Codex in the chat first.'); return }
+    setWriting(true); setResultNote('')
+    try {
+      const text = await window.ghostBot.writeCommitMessage({ projectId, worktreeId, agent, model: chatModel.model || undefined })
+      if (text) setCommitMessage(text)
+      else { setResultFailed(true); setResultNote('The model returned no message.') }
+    } catch (error) {
+      setResultFailed(true); setResultNote(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'Could not write a message.')
+    } finally { setWriting(false) }
+  }
   const [pending, setPending] = useState(false)
   const [resultNote, setResultNote] = useState('')
   const [resultFailed, setResultFailed] = useState(false)
@@ -247,6 +262,9 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
           <label>Commit message<input type="text" maxLength={240} value={commitMessage} disabled={pending || busy}
             placeholder="Describe the staged changes" onChange={event => setCommitMessage(event.currentTarget.value)} /></label>
           <div>
+            <button type="button" className="wt-action" disabled={pending || busy || writing || !staged.length}
+              title="Write the message with the model chosen in the chat" onClick={() => void writeWithAi()}>
+              <Sparkles size={13} aria-hidden="true" />{writing ? 'Writing…' : 'Write with AI'}</button>
             <button className="wt-action wt-action-primary" disabled={pending || busy || !commitMessage.trim() || !staged.length}>Commit</button>
             <button type="button" className="wt-action" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
               onClick={() => void mutate({ kind: 'push' })}>Review push</button>

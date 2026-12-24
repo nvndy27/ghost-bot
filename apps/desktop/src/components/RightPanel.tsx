@@ -1,5 +1,5 @@
 import { DiffText } from './DiffText.tsx'
-import { requestWorkspace } from '../workspace/workspaceEvents.ts'
+import { requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
 import { PanelFold } from './PanelFold.tsx'
 import { ProjectTerminals } from './ProjectTerminals.tsx'
 import { useEffect, useState } from 'react'
@@ -32,7 +32,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
-export type ContextPanelSection = 'preview' | 'browser'
+export type ContextPanelSection = 'preview' | 'browser' | 'git' | 'files' | 'sessions'
 
 export interface RightPanelProps {
   modelLabel?: string
@@ -63,6 +63,23 @@ const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof 
   { id: 'preview', label: 'Details', Icon: Eye },
   { id: 'browser', label: 'Browser', Icon: Globe },
 ]
+
+const TERMINAL_SECTIONS = [
+  { id: 'git', label: 'Git', Icon: GitBranch, tab: 'Changes' },
+  { id: 'files', label: 'Files', Icon: FolderOpen, tab: 'Files' },
+  { id: 'sessions', label: 'Sessions', Icon: History, tab: 'Sessions' },
+] as const
+
+/** A place in the chat's panel where Terminal draws its inspector body for this tab and project. */
+function TerminalSection({ tab, projectId }: { tab: InspectorTabName; projectId?: string | null }) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!slot) return
+    requestWorkspace({ kind: 'embed', slot, tab, projectId })
+    return () => requestWorkspace({ kind: 'embed', slot: null })
+  }, [slot, tab, projectId])
+  return <div ref={setSlot} className="gb-terminal-section" />
+}
 
 const formatTokens = (value: number) => value >= 1_000_000 ? `${+(value / 1_000_000).toFixed(1)}M` : value >= 1000 ? `${+(value / 1000).toFixed(1)}k` : String(value)
 
@@ -176,10 +193,10 @@ export function RightPanel({
               <span>{label}</span>
             </button>
           ))}
-          {/* Git, files and sessions belong to Terminal: these open its inspector beside the chat. */}
-          {window.ghostBot?.listWorkspaceRuntimes && ([['Changes', 'Git', GitBranch], ['Files', 'Files', FolderOpen], ['Sessions', 'Sessions', History]] as const).map(([tab, label, Icon]) => (
-            <button key={tab} type="button" className="gb-context-tab" title={`${label}: open beside the chat`}
-              onClick={() => requestWorkspace({ kind: 'inspector', tab })}>
+          {/* The same Git, Files and Sessions as Terminal, for the bot's project (workspaceEvents.ts). */}
+          {window.ghostBot?.listWorkspaceRuntimes && TERMINAL_SECTIONS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" role="tab" aria-selected={section === id} title={label}
+              className={`gb-context-tab${section === id ? ' active' : ''}`} onClick={() => setSection(id)}>
               <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>{label}</span>
             </button>
@@ -196,7 +213,7 @@ export function RightPanel({
         )}
       </div>
 
-      <div className={section === 'browser' ? 'gb-context-body gb-context-body--flush' : 'gb-context-body'}>
+      <div className={section === 'preview' ? 'gb-context-body' : 'gb-context-body gb-context-body--flush'}>
         {section === 'preview' && (
           <div className="gb-context-section">
             {artifacts.length > 0 && <>
@@ -361,6 +378,8 @@ export function RightPanel({
             )}
           </div>
         )}
+
+        {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={bot?.projectId} />)}
 
         {section === 'browser' && (
           <div className="gb-browser-drawer-wrap">
