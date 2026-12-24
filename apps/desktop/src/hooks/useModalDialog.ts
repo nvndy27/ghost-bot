@@ -30,6 +30,8 @@ export function useModalDialog(
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // A field inside that handles Escape itself (a rename, a list) keeps the dialog open.
+        if (e.defaultPrevented) return
         e.preventDefault()
         onCloseRef.current()
         return

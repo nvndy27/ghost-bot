@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
 import { ArrowLeft, PanelLeft, PanelRight, Square } from 'lucide-react'
 import type { ChatMessage, WorkspaceBot } from '../types/workspace.ts'
-import { friendlyError } from '../state/userText.ts'
+import { errorText } from '../state/userText.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { MessageList } from './MessageList.tsx'
@@ -82,7 +82,7 @@ export function PrivateTaskChatView({
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load task conversation')
+          setError(errorText(err, 'Failed to load task conversation'))
         }
       }
     }
@@ -108,7 +108,7 @@ export function PrivateTaskChatView({
       const latest = listRes.tasks.find((t) => t.teamRunId === task.teamRunId)
       if (latest) onTaskUpdated(latest)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel task')
+      setError(errorText(err, 'Failed to cancel task'))
     } finally {
       setCancelling(false)
     }
@@ -122,7 +122,7 @@ export function PrivateTaskChatView({
       await bridge.resolveApproval({ runId, approvalId, decision })
       setApprovals((prev) => prev.filter((a) => a.approvalId !== approvalId))
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'Failed to answer the approval')
+      setError(errorText(err, 'Failed to answer the approval'))
     } finally {
       setResolving(false)
     }
@@ -139,11 +139,11 @@ export function PrivateTaskChatView({
         <IconButton label="Back to group" title="Back to group" onClick={onBackToGroup}>
           <ArrowLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>
-        {bot && <BotAvatar config={bot.avatar} status={isActive ? 'working' : 'idle'} size={34} />}
+        {bot && <BotAvatar config={bot.avatar} status={isActive && task.status !== 'awaiting_approval' ? 'working' : 'idle'} size={34} />}
         <div style={{ minWidth: 0, display: 'grid' }}>
           <strong className="gb-chat-header-title">{bot?.name ?? task.assignedBotId}</strong>
           <span className="gb-muted" style={{ fontSize: 11.5 }}>
-            Group Task · {task.teamName}
+            Private task · {task.teamName}
           </span>
         </div>
         <span className="gb-badge">{taskStatusLabel(task.status)}</span>
@@ -175,9 +175,7 @@ export function PrivateTaskChatView({
         <div className="gb-card" style={{ display: 'grid', gap: 4, fontSize: 12.5 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <strong>Task Objective</strong>
-            <span className="gb-muted" style={{ fontSize: 11 }}>
-              Session: {task.sessionId ?? 'pending'}
-            </span>
+            {!task.sessionId && <span className="gb-muted" style={{ fontSize: 11 }}>Starting…</span>}
           </div>
           <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{task.objective}</p>
           {task.errorMessage && (
@@ -213,6 +211,7 @@ export function PrivateTaskChatView({
           onReviewDiff={() => {}}
           onUsePrompt={() => {}}
           isMockMode
+          awaitingApproval={task.status === 'awaiting_approval'}
         />
       ) : (
         <div className="gb-messages">

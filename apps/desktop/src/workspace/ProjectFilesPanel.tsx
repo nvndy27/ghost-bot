@@ -81,7 +81,7 @@ function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProp
 
 const NO_CHANGES: ReadonlySet<string> = new Set()
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, onOpenFile, onDrafts, changed = NO_CHANGES }: {
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, line, onOpenFile, onDrafts, changed = NO_CHANGES }: {
   changed?: ReadonlySet<string>
   bridge: GhostBotBridge
   project?: ProjectEntry
@@ -92,6 +92,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   explorerVisible: boolean
   editorVisible: boolean
   file?: string
+  /** Put the caret on this line once the file is shown; a new `seq` asks again. */
+  line?: { line: number; seq: number }
   onOpenFile: (path: string) => void
   onDrafts: (keys: ReadonlySet<string>) => void
 }) {
@@ -140,6 +142,20 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   }, [editorVisible, fileKey, original, visible])
 
   useEffect(() => { onDrafts(new Set(Object.keys(drafts))) }, [drafts, onDrafts])
+
+  const lineSeen = useRef(0)
+  useEffect(() => {
+    const box = editor.current
+    if (!line || !box || !original || !editorVisible || lineSeen.current === line.seq) return
+    lineSeen.current = line.seq
+    const lines = box.value.split('\n')
+    const index = Math.min(line.line, lines.length) - 1
+    const start = lines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0)
+    box.focus()
+    box.setSelectionRange(start, start + (lines[index]?.length ?? 0))
+    const height = parseFloat(getComputedStyle(box).lineHeight) || 18
+    box.scrollTop = Math.max(0, index * height - box.clientHeight / 3)
+  }, [line, original, editorVisible])
   useEffect(() => { setDiscardFile(undefined) }, [fileKey])
   const [wrap, setWrap] = useState(false)
   const gutter = useRef<HTMLPreElement>(null)

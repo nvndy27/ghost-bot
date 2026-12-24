@@ -1,11 +1,11 @@
-import { ChevronRight, CircleCheck, Ellipsis, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Circle, CircleCheck, CircleX, Ellipsis, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, type LucideIcon } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
 import { hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
-import { groupByKind, type PanelRow, type PanelState } from './panelRows.ts'
+import { groupByKind, type CountState, type PanelRow, type PanelState } from './panelRows.ts'
 import './projectPanel.css'
 
 const widthKey = 'ghost-project-panel-width'
@@ -66,12 +66,14 @@ export function ProjectPanel(props: {
   const rowsOf = (here: TerminalSession[]): PanelRow[] => here.map(session => ({ agent: kindOf(session), state: stateOf(session), session }))
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
     : <TerminalSquare size={16} aria-hidden="true" />
-  const stateMark = (state: PanelState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
+  const stateMark = (state: PanelState | CountState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
     : state === 'Done' ? <CircleCheck size={14} className="pp-done" aria-hidden="true" />
-    : state === 'Waiting for you' ? <i className="pp-dot" aria-hidden="true" /> : null
+    : state === 'Waiting for you' ? <i className="pp-dot" aria-hidden="true" />
+    : state === 'Ended' ? <CircleX size={14} className="pp-ended" aria-hidden="true" />
+    : state === 'Idle' ? <Circle size={12} className="pp-idle" aria-hidden="true" /> : null
 
   // One wrapping row: each kind with its states and how many. Pressing a count opens the next terminal in it.
-  const words = { Working: 'running', 'Waiting for you': 'needs you', Done: 'done' }
+  const words = { Working: 'running', 'Waiting for you': 'needs you', Ended: 'ended or failed', Idle: 'idle', Done: 'done' }
   const kindRow = (label: string, here: TerminalSession[]) => here.length > 0 && <div className="pp-kinds" role="group" aria-label={label}>
     {groupByKind(rowsOf(here)).map(({ agent, states }) => {
       const kind = agent ? AGENT_CLI_LABELS[agent] : 'Terminal'

@@ -1,4 +1,6 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { menuStep, shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
@@ -11,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { appendDraft, draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
-import { friendlyError, slashCommand } from './state/userText.ts'
+import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { publishChat, rightPanel, rightPanelState, rightPanelToggle, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
@@ -211,6 +213,9 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
 export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
 export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
 
+/** Banners that report a choice, not a failure; they hide after a few seconds. */
+const NOTE_BANNER = /not changed\.$|^Nothing to compact/
+
 export function App({
   settingsRequest,
   panelRequest,
@@ -253,10 +258,7 @@ export function App({
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [navHistory, setNavHistory] = useState<{
-    items: Array<{ kind: 'bot' | 'team'; id: string }>
-    index: number
-  }>(() => ({
+  const [navHistory, setNavHistory] = useState<NavHistory>(() => ({
     items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
     index: hasBridge ? -1 : 0,
   }))
@@ -289,6 +291,7 @@ export function App({
     mode: 'create' | 'edit'
     botId?: string | null
     initialProjectId?: string | null
+    focus?: 'project'
   }>({
     open: false,
     mode: 'create',
@@ -300,7 +303,14 @@ export function App({
   )
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [bannerError, setRawBannerError] = useState<string | null>(null)
-  const setBannerError = useCallback((message: string | null) => setRawBannerError(message && friendlyError(message)), [])
+  const [retrying, setRetrying] = useState(false)
+  const retryingRef = useRef(false)
+  const setBannerError = useCallback((message: string | null) => {
+    const text = message && friendlyError(message)
+    setRawBannerError(text)
+    // A note about something the person chose not to do clears itself; real errors stay until dismissed.
+    if (text && NOTE_BANNER.test(text)) window.setTimeout(() => setRawBannerError((current) => current === text ? null : current), 5000)
+  }, [])
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
@@ -542,7 +552,7 @@ export function App({
             setTeamsLoaded(true)
           })
           .catch((err: unknown) => {
-            setTeamsError(err instanceof Error ? err.message : 'Failed to load teams')
+            setTeamsError(errorText(err, 'Failed to load teams'))
             setTeamsLoaded(true)
           })
         bridge
@@ -553,7 +563,7 @@ export function App({
           .catch(() => {})
       })
       .catch((err: unknown) => {
-        setBannerError(err instanceof Error ? err.message : 'Failed to load workspace state')
+        setBannerError(errorText(err, 'Failed to load workspace state'))
         setBotsLoaded(true)
         setTeamsLoaded(true)
       })
@@ -850,7 +860,7 @@ export function App({
         setActiveRunBySession((prev) => ({ ...prev, [sessionId]: { ...run, status: 'failed' } }))
         setMessagesBySession((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? []).map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m)) }))
         setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, statusLabel: 'Error', avatarStatus: 'idle' } : b)))
-        setBannerError(err instanceof Error ? err.message : 'Failed to poll run events')
+        setBannerError(errorText(err, 'Failed to poll run events'))
       }
     }
 
@@ -914,7 +924,7 @@ export function App({
         }
       } catch (err) {
         if (!cancelled) {
-          setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
+          setBannerError(errorText(err, 'Failed to load sessions'))
         }
       }
     }
@@ -989,7 +999,7 @@ export function App({
   }, [prefs.rightCollapsed])
   const updateAppearance = (patch: Partial<UiPreferences>) => {
     void handleUpdateSettings({ appearance: patch }).catch((err: unknown) => {
-      setBannerError(err instanceof Error ? err.message : 'Failed to save appearance preference')
+      setBannerError(errorText(err, 'Failed to save appearance preference'))
     })
   }
 
@@ -1043,7 +1053,7 @@ export function App({
       setTeams(res.teams)
       setTeamsError(null)
     } catch (err) {
-      setTeamsError(err instanceof Error ? err.message : 'Failed to load teams')
+      setTeamsError(errorText(err, 'Failed to load teams'))
     }
   }
 
@@ -1106,7 +1116,7 @@ export function App({
       setTeamAggregateUsage(usageObj)
     } catch (err) {
       if (reqSeq !== teamRequestSeqRef.current) return
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to load team workspace')
+      setTeamRunError(errorText(err, 'Failed to load team workspace'))
     }
   }
 
@@ -1161,15 +1171,7 @@ export function App({
       .catch(() => {})
   }
 
-  const pushNavHistory = (kind: 'bot' | 'team', id: string) => {
-    setNavHistory((prev) => {
-      const current = prev.items[prev.index]
-      if (current && current.kind === kind && current.id === id) return prev
-      const truncated = prev.items.slice(0, prev.index + 1)
-      const next = [...truncated, { kind, id }].slice(-24)
-      return { items: next, index: next.length - 1 }
-    })
-  }
+  const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
   const handleSelectTeam = (teamId: string, recordHistory = true) => {
     setActivePrivateTaskId(null)
@@ -1190,7 +1192,7 @@ export function App({
       setSelectedProjectId(added.projectId)
       window.dispatchEvent(new Event(projectsChanged))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to add project folder')
+      setBannerError(errorText(err, 'Failed to add project folder'))
     }
   }
 
@@ -1203,7 +1205,7 @@ export function App({
         setProjects(res.projects)
         window.dispatchEvent(new Event(projectsChanged))
       } catch (err) {
-        setBannerError(err instanceof Error ? err.message : 'Failed to rename project')
+        setBannerError(errorText(err, 'Failed to rename project'))
       }
       return
     }
@@ -1226,7 +1228,7 @@ export function App({
         setTeams(teamsRes.teams)
         window.dispatchEvent(new Event(projectsChanged))
       } catch (err) {
-        setBannerError(err instanceof Error ? err.message : 'Failed to remove project')
+        setBannerError(errorText(err, 'Failed to remove project'))
       }
       return
     }
@@ -1389,7 +1391,7 @@ export function App({
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
-      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Could not preview the plan')
+      setTeamPlanPreviewError(errorText(err, 'Could not preview the plan'))
     }
   }
 
@@ -1417,7 +1419,7 @@ export function App({
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
-      setTeamRunError(err instanceof Error ? friendlyError(err.message) : 'Failed to start team run')
+      setTeamRunError(errorText(err, 'Failed to start team run'))
       return false
     } finally {
       setStartingTeamRun(false)
@@ -1433,7 +1435,7 @@ export function App({
       await bridge.cancelTeamRun(teamRunId)
       await loadTeamWorkspace(activeTeam.id, teamRunId)
     } catch (err) {
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to cancel team run')
+      setTeamRunError(errorText(err, 'Failed to cancel team run'))
     } finally {
       setCancellingTeamRun(false)
     }
@@ -1470,7 +1472,7 @@ export function App({
         ),
       }))
     })().catch((err: unknown) => {
-      setBannerError(err instanceof Error ? err.message : 'Failed to open bot conversation')
+      setBannerError(errorText(err, 'Failed to open bot conversation'))
     })
   }
 
@@ -1515,7 +1517,7 @@ export function App({
                   }
                 : bot))
             }
-            setBannerError(err instanceof Error ? err.message : 'Failed to save bot setting')
+            setBannerError(errorText(err, 'Failed to save bot setting'))
           })
         pendingBotUpdateRef.current = updatePromise
         void updatePromise
@@ -1695,7 +1697,7 @@ export function App({
         setInspectionBySession((prev) => ({ ...prev, [activeSessionId]: insp }))
       }
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to reconnect runtime')
+      setBannerError(errorText(err, 'Failed to reconnect runtime'))
     }
   }
 
@@ -1703,7 +1705,10 @@ export function App({
 
   const handleRetryRun = async (runId: string, confirmSideEffects = false) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeBot || !activeSessionId) return
+    if (!bridge || !activeBot || !activeSessionId || retryingRef.current) return
+    // One press starts one retry: the buttons stay off until it has started or failed.
+    retryingRef.current = true
+    setRetrying(true)
     try {
       const idempotencyKey =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -1721,7 +1726,10 @@ export function App({
       await refreshSessionMessages(activeSessionId, started.run)
       startPollingRun(activeBot.id, activeSessionId, started.run, started.assistantMessageId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to retry run')
+      setBannerError(errorText(err, 'Failed to retry run'))
+    } finally {
+      retryingRef.current = false
+      setRetrying(false)
     }
   }
 
@@ -1742,14 +1750,17 @@ export function App({
       setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to create conversation')
+      setBannerError(errorText(err, 'Failed to create conversation'))
     }
   }
 
   const handleCompactSession = async () => {
     if (!activeBot) return
     const msgs = activeMessages
-    if (msgs.length === 0) return
+    if (msgs.length === 0) {
+      setBannerError('Nothing to compact yet: this conversation has no messages.')
+      return
+    }
     const bridge = window.ghostBot
     if (!bridge) {
       const summarySnippet = msgs
@@ -1817,7 +1828,7 @@ export function App({
       // Someone who has since opened another conversation is not pulled away from it.
       if (activeSessionIdRef.current === sessionId) setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to compact session')
+      setBannerError(errorText(err, 'Failed to compact session'))
     } finally {
       compactingRef.current = false
     }
@@ -1850,7 +1861,7 @@ export function App({
         startPollingRun(activeBot.id, sessionId, activeRun)
       }
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to switch conversation')
+      setBannerError(errorText(err, 'Failed to switch conversation'))
     }
   }
 
@@ -1866,11 +1877,17 @@ export function App({
         ),
       }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to rename conversation')
+      setBannerError(errorText(err, 'Failed to rename conversation'))
     }
   }
 
   const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  // "Moved to Archived" with Undo stays a few seconds, then goes by itself.
+  useEffect(() => {
+    if (!archived) return
+    const timer = window.setTimeout(() => setArchived((current) => current === archived ? null : current), 8000)
+    return () => window.clearTimeout(timer)
+  }, [archived])
   const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
   const [archivedRequest, setArchivedRequest] = useState(0)
   const loadArchived = async (botId: string) => {
@@ -1880,7 +1897,7 @@ export function App({
       const { sessions } = await listBotConversations(bridge, botId, true)
       setArchivedByBot((prev) => ({ ...prev, [botId]: sessions }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to load archived chats')
+      setBannerError(errorText(err, 'Failed to load archived chats'))
     }
   }
   const viewArchived = () => {
@@ -1900,7 +1917,7 @@ export function App({
       setArchived(null)
       await loadArchived(archived.botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+      setBannerError(errorText(err, 'Failed to restore conversation'))
     }
   }
 
@@ -1915,7 +1932,7 @@ export function App({
       setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+      setBannerError(errorText(err, 'Failed to restore conversation'))
     }
   }
 
@@ -1937,7 +1954,7 @@ export function App({
       await showWhatIsLeft(bridge, botId, sessionId)
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to archive conversation')
+      setBannerError(errorText(err, 'Failed to archive conversation'))
     }
   }
 
@@ -1949,6 +1966,7 @@ export function App({
     setActiveRunBySession(keep)
     setInspectionBySession(keep)
     setDrafts(keep)
+    setNavHistory((prev) => ids.reduce(forgetSession, prev))
     setFilesByKey(keep)
     updateQueuedPrompts(keep)
     setSessionStats((prev) => {
@@ -1970,7 +1988,7 @@ export function App({
       await showWhatIsLeft(bridge, botId, sessionId)
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
+      setBannerError(errorText(err, 'Failed to load sessions'))
     }
     forgetSessions([sessionId])
   }
@@ -1995,7 +2013,7 @@ export function App({
         ),
       }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to mark conversation as read')
+      setBannerError(errorText(err, 'Failed to mark conversation as read'))
     }
   }
 
@@ -2007,7 +2025,7 @@ export function App({
       const saved = await bridge.updateSidebarOrganization(next)
       setSidebarOrg(saved)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to save sidebar order')
+      setBannerError(errorText(err, 'Failed to save sidebar order'))
     }
   }
 
@@ -2082,6 +2100,18 @@ export function App({
     return () => window.removeEventListener('focus', onFocus)
   }, [])
 
+  /** Stops one chat's reply and waits (up to 10 s) until the daemon says it has stopped. */
+  const stopRunAndWait = async (runId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.cancelRun(runId)
+    for (let i = 0; i < 20; i += 1) {
+      const run = await bridge.getRun(runId)
+      if (TERMINAL_RUN_STATUSES.has(run.status)) return
+      await new Promise((done) => window.setTimeout(done, 500))
+    }
+  }
+
   const handleStopStream = () => {
     const bridge = window.ghostBot
     if (bridge && activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status)) {
@@ -2089,7 +2119,7 @@ export function App({
       setActiveRunBySession((prev) => ({ ...prev, [stopped.sessionId]: { ...stopped, status: 'cancelling' } }))
       void bridge.cancelRun(stopped.id).catch((err: unknown) => {
         sendAfterStopRef.current.delete(stopped.sessionId)
-        setBannerError(err instanceof Error ? err.message : 'Failed to cancel run')
+        setBannerError(errorText(err, 'Failed to cancel run'))
       })
       return
     }
@@ -2215,7 +2245,7 @@ export function App({
       startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
       return started
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to start run')
+      setBannerError(errorText(err, 'Failed to start run'))
       // Give back what was typed, unless something new is already in the box.
       const key = draftKeyFor(botId, preferredSessionId)
       const typed = text.split(TERMINAL_MARK)[0]!
@@ -2429,7 +2459,7 @@ export function App({
           setActiveRunBySession((prev) => ({ ...prev, [activeSessionId]: res.run }))
         })
         .catch((err: unknown) => {
-          setBannerError(err instanceof Error ? err.message : 'Failed to resolve approval')
+          setBannerError(errorText(err, 'Failed to resolve approval'))
           void refreshSessionMessages(activeSessionId)
         })
       return
@@ -2490,25 +2520,71 @@ export function App({
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
 
-  const handleGoBack = () => {
-    if (!canGoBack) return
-    const nextIndex = navHistory.index - 1
-    const target = navHistory.items[nextIndex]
-    if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+  // Ctrl+N, Ctrl+K, Ctrl+B, Ctrl+, and arrow keys in menus; a terminal keeps all of its keys.
+  const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
+  shortcutRef.current = (shortcut) => {
+    if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
+    else if (shortcut === 'sidebar') updateAppearance({ leftCollapsed: !prefs.leftCollapsed })
+    else if (shortcut === 'settings') setSettingsOpen(true)
+    else {
+      if (prefs.leftCollapsed) updateAppearance({ leftCollapsed: false })
+      // The sidebar may still be opening: try for a few frames until the box can take the focus.
+      const focusSearch = (tries: number) => {
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')
+        box?.focus()
+        if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
+      }
+      focusSearch(30)
+    }
   }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const shortcut = shortcutFor(event, Boolean(target?.closest('.xterm')))
+      if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
+      const active = document.activeElement as HTMLElement | null
+      const menu = active?.closest('[role="menu"]') ?? (active?.tagName === 'BUTTON' ? active.parentElement?.querySelector('[role="menu"]') : null)
+      if (!menu) return
+      const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !item.hasAttribute('disabled'))
+      const next = menuStep(event.key, items.indexOf(active!), items.length)
+      if (next === null) return
+      event.preventDefault()
+      items[next]!.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-  const handleGoForward = () => {
-    if (!canGoForward) return
-    const nextIndex = navHistory.index + 1
-    const target = navHistory.items[nextIndex]
+  // Every chat that comes on screen is a visit; going back or forward is not a new one.
+  const navigatingRef = useRef<NavEntry | null>(null)
+  useEffect(() => {
+    if (activeTeamId || !activeBot || !activeSessionId) return
+    const going = navigatingRef.current
+    if (going) {
+      if (going.kind === 'bot' && going.id === activeBot.id && (!going.sessionId || going.sessionId === activeSessionId)) navigatingRef.current = null
+      return
+    }
+    setNavHistory((prev) => recordVisit(prev, { kind: 'bot', id: activeBot.id, sessionId: activeSessionId }))
+  }, [activeBot?.id, activeSessionId, activeTeamId])
+
+  const goToVisit = async (index: number) => {
+    const target = navHistory.items[index]
     if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+    setNavHistory((prev) => ({ ...prev, index }))
+    if (target.kind === 'team') { handleSelectTeam(target.id, false); return }
+    navigatingRef.current = target
+    // A visit that never comes on screen (the chat was removed elsewhere) must not stop new visits being kept.
+    window.setTimeout(() => { if (navigatingRef.current === target) navigatingRef.current = null }, 3000)
+    const bridge = window.ghostBot
+    if (target.sessionId && bridge) {
+      if (!activeTeamId && activeBot?.id === target.id) { await handleSelectSession(target.sessionId); return }
+      // The bot opens on the chat the daemon has as active, so that is set first.
+      await bridge.setActiveSession({ agentId: target.id, sessionId: target.sessionId }).catch(() => {})
+    }
+    handleSelectBot(target.id, false)
   }
+  const handleGoBack = () => { if (canGoBack) void goToVisit(navHistory.index - 1) }
+  const handleGoForward = () => { if (canGoForward) void goToVisit(navHistory.index + 1) }
 
   useEffect(() => {
     if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
@@ -2634,6 +2710,7 @@ export function App({
                         <button
                           type="button"
                           className="gb-btn-outline"
+                          disabled={retrying}
                           onClick={() =>
                             void handleRetryRun(activeSessionInspection.lastRun!.id, true)
                           }
@@ -2661,6 +2738,7 @@ export function App({
                     <button
                       type="button"
                       className="gb-btn-outline"
+                      disabled={retrying}
                       onClick={() => void handleRetryRun(activeSessionInspection.lastRun!.id)}
                     >
                       Retry prompt
@@ -2707,13 +2785,13 @@ export function App({
             onEditBot={(botId) => setBotEditor({ open: true, mode: 'edit', botId })}
             onDuplicateBot={(botId) =>
               void handleDuplicateBot(botId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to duplicate bot'),
+                setBannerError(errorText(err, 'Failed to duplicate bot')),
               )
             }
             countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
             onDeleteBot={(botId) =>
               void handleDeleteBot(botId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to delete bot'),
+                setBannerError(errorText(err, 'Failed to delete bot')),
               )
             }
             onTogglePinTeam={handleTogglePinTeam}
@@ -2721,7 +2799,7 @@ export function App({
             onEditTeam={(teamId) => setTeamEditor({ open: true, mode: 'edit', teamId })}
             onArchiveTeam={(teamId) =>
               void handleArchiveTeam(teamId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to archive team'),
+                setBannerError(errorText(err, 'Failed to archive team')),
               )
             }
             loadArchivedTeams={hasBridge ? loadArchivedTeams : undefined}
@@ -2793,6 +2871,10 @@ export function App({
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
                 leftCollapsed={prefs.leftCollapsed}
+                nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
+                onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
+                  await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
+                } : undefined}
                 rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
                 onPreviewPlan={handlePreviewTeamPlan}
@@ -2891,6 +2973,7 @@ export function App({
               onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
               onRestoreSession={handleRestoreSession}
               onDeleteSession={handleDeleteSession}
+              onStopRun={hasBridge ? stopRunAndWait : undefined}
               onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
               onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
@@ -3008,6 +3091,7 @@ export function App({
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
+              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               queuedPrompts={activeQueuedPrompts}
@@ -3072,12 +3156,12 @@ export function App({
               }
               onCompactSession={() => void handleCompactSession()}
               onNewChat={() => void handleNewChat()}
-              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit', focus: 'project' })}
               onOpenAccountsSettings={() => {
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
               }}
-              onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
+              onOpenContextPanel={() => setShowBrowser(true)}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
               files={chatFiles}
@@ -3193,6 +3277,7 @@ export function App({
         }
         projects={projects}
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
+        focus={botEditor.focus}
         isMockMode={isMockMode}
         runtimeSnapshot={runtimeSnapshot}
         providerCatalog={providerCatalog}

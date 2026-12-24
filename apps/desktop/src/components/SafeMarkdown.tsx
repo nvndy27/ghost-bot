@@ -5,6 +5,13 @@ import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 import { MathText } from './MathText.tsx'
 import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
+import { openFileRef, parseFileRef, type FileRef } from '../state/fileRef.ts'
+
+/** A file name the person can click to open it in the Files tab, at its line. */
+const FileButton = ({ fileRef, children }: { fileRef: FileRef; children: ReactNode }) => (
+  <button type="button" className="gb-md-file" title={`Open ${fileRef.path}${fileRef.line ? ` at line ${fileRef.line}` : ''} in Files`}
+    onClick={() => openFileRef(fileRef)}>{children}</button>
+)
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -55,11 +62,10 @@ function renderInline(text: string, prefix: string): ReactNode[] {
       const close = text.indexOf('`', i + 1)
       if (close > i + 1) {
         flushPlain(i)
-        nodes.push(
-          <code key={`${prefix}-c-${tokenIdx++}`} className="gb-md-code">
-            {text.slice(i + 1, close)}
-          </code>,
-        )
+        const code = text.slice(i + 1, close)
+        const ref = /\s/.test(code) ? null : parseFileRef(code)
+        const element = <code key={`${prefix}-c-${tokenIdx++}`} className="gb-md-code">{code}</code>
+        nodes.push(ref ? <FileButton key={`${prefix}-cf-${tokenIdx++}`} fileRef={ref}>{element}</FileButton> : element)
         i = close + 1
         plainStart = i
         continue
@@ -146,10 +152,13 @@ function renderInline(text: string, prefix: string): ReactNode[] {
     if (link) {
       const url = link[2]!.trim()
       const file = linkedFile(url)
-      if (file || isSafeHttpUrl(url)) {
+      const ref = isSafeHttpUrl(url) ? null : parseFileRef(url)
+      if (file || ref || isSafeHttpUrl(url)) {
         flushPlain(i)
-        // A file is not opened from here: show its name, not the raw markdown. What the chat can show comes under the text.
-        nodes.push(file ? <span key={`${prefix}-f-${tokenIdx++}`} className="gb-md-file" title={file}>
+        // A file opens in the Files tab; what the chat can preview still comes under the text.
+        nodes.push(ref ? <FileButton key={`${prefix}-f-${tokenIdx++}`} fileRef={ref}>
+          {renderInline(link[1]!, `${prefix}-f${tokenIdx}`)}
+        </FileButton> : file ? <span key={`${prefix}-f-${tokenIdx++}`} className="gb-md-file" title={file}>
           {renderInline(link[1]!, `${prefix}-f${tokenIdx}`)}
         </span> : <a key={`${prefix}-a-${tokenIdx++}`} href={url} target="_blank" rel="noreferrer noopener" className="gb-md-link">
           {link[1]}

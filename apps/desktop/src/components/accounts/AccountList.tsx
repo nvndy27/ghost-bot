@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { errorText } from '../../state/userText.ts'
 import type { AccountIdentitiesDto, AccountProviderDto, AccountsStateDto } from '@ghost-bot/shared-types/ipc'
 
 const MAX_ADDED = 4
@@ -25,7 +26,7 @@ export function AccountList({ provider, state, identities, onState, onError }: {
     onError(null)
     void action()
       .then(next => { setRenaming(null); onState(next) })
-      .catch((error: unknown) => onError(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') : 'Could not change the account.'))
+      .catch((error: unknown) => { if (!errorText(error, '').endsWith('Sign-in cancelled.')) onError(errorText(error, 'Could not change the account.')) })
       .finally(() => setBusy(null))
   }
 
@@ -43,6 +44,7 @@ export function AccountList({ provider, state, identities, onState, onError }: {
                 if (renaming.label.trim()) run('saving', () => bridge.rename(provider, renaming.id, renaming.label.trim()))
               }}>
                 <input aria-label="Account name" autoFocus maxLength={80} value={renaming.label}
+                  onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRenaming(null) } }}
                   onChange={event => setRenaming({ id: renaming.id, label: event.target.value })} />
                 <button type="submit" className="gb-btn gb-btn-sm">Save</button>
                 <button type="button" className="gb-btn gb-btn-sm" onClick={() => setRenaming(null)}>Cancel</button>

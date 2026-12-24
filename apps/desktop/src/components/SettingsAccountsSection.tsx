@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CopyButton } from './CopyButton.tsx'
+import { errorText } from '../state/userText.ts'
 import type { ReactNode } from 'react'
 import type {
   AccountIdentitiesDto,
@@ -202,7 +204,7 @@ export function SettingsAccountsSection({
               {runtimeSnapshot.runtimeMode !== 'mock' && runtimeSnapshot.status !== 'available' && runtimeSnapshot.status !== 'auth-required' && (
                 <div className="gb-muted gb-provider-note">
                   <p>Codex is not ready. {runtimeSnapshot.detail}</p>
-                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again.</p>
+                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again. <CopyButton text="npm install -g @openai/codex" label="Copy install command" /></p>
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
                 </div>
               )}
@@ -271,7 +273,7 @@ export function SettingsAccountsSection({
                                   setAntigravityNote(status.detail)
                                   if (status.ready) onRefresh()
                                 })
-                                .catch((error: unknown) => setAntigravityNote(error instanceof Error ? error.message : 'Could not connect Antigravity.'))
+                                .catch((error: unknown) => setAntigravityNote(errorText(error, 'Could not connect Antigravity.')))
                                 .finally(() => setAntigravityConnecting(false))
                             }}>
                             {antigravityConnecting ? 'Connecting…' : antigravityStatus?.ready ? 'Reconnect Antigravity' : 'Connect Antigravity'}
@@ -302,7 +304,7 @@ export function SettingsAccountsSection({
                               if (outcome === 'started') setAntigravityNote('Launch requested. Finish sign-in and check your account in the Antigravity terminal.')
                             })
                             .catch((error: unknown) => {
-                              setAntigravityNote(error instanceof Error ? error.message : 'Could not open Antigravity.')
+                              setAntigravityNote(errorText(error, 'Could not open Antigravity.'))
                             })
                             .finally(() => setAntigravityLaunching(false))
                         }}>
@@ -313,22 +315,7 @@ export function SettingsAccountsSection({
                   {([['Sign-in', route.signIn], ['Launch', route.launch]] as const).map(([label, command]) => (
                     <div className="gb-provider-actions" key={label}>
                       <code className="gb-code-hint">{command}</code>
-                      <button
-                        type="button"
-                        className="gb-btn gb-btn-sm"
-                        onClick={() => {
-                          onError(null)
-                          void (async () => {
-                            try {
-                              await navigator.clipboard.writeText(command)
-                            } catch {
-                              onError('Could not copy. Select the command and copy it manually.')
-                            }
-                          })()
-                        }}
-                      >
-                        Copy {label.toLowerCase()} command
-                      </button>
+                      <CopyButton text={command} label={`Copy ${label.toLowerCase()} command`} />
                     </div>
                   ))}
                   <small className="gb-muted">{route.verify}</small>

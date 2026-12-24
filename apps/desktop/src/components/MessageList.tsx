@@ -12,7 +12,7 @@ import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
-import { elapsed } from '../state/userText.ts'
+import { elapsed, errorText } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -86,12 +86,12 @@ export function AssistantMessage({ text }: { text: string }) {
   )
 }
 
-function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
+export function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
   const [state, setState] = useState<'idle' | 'busy' | 'saved' | { error: string }>('idle')
   const save = () => {
     setState('busy')
     void onSave(text).then(() => setState('saved'))
-      .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
+      .catch((error: unknown) => setState({ error: errorText(error, 'Could not save the note.') }))
   }
   const saved = state === 'saved'
   const Icon = saved ? BookmarkCheck : Bookmark
@@ -147,10 +147,10 @@ export function Timer({ since }: { since: string | undefined }) {
 }
 
 /** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+function RunProgress({ since, writing, tools, stopping, waitingFor, awaitingApproval }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean }) {
   const step = tools?.filter(item => item.status === 'running').at(-1)
   return <p className="gb-run-progress">
-    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+    <span role="status">{stopping ? 'Stopping…' : awaitingApproval ? 'Waiting for approval' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
     <Timer since={since} />
   </p>
 }
@@ -316,6 +316,8 @@ export interface MessageListProps {
   stopping?: boolean
   /** The bot whose Antigravity reply has to end first. */
   waitingFor?: string
+  /** The run is paused on an approval: the progress line says so instead of Working. */
+  awaitingApproval?: boolean
 }
 
 /** A message added during a reply is shown above it, so the reply and its progress stay at the bottom. */
@@ -342,6 +344,7 @@ export function MessageList({
   footer,
   stopping = false,
   waitingFor,
+  awaitingApproval,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -403,7 +406,7 @@ export function MessageList({
                   : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
                 {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
                 <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
-                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} awaitingApproval={awaitingApproval} />}
                 {/* Under the last message the footer says it, with Retry. */}
                 {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">

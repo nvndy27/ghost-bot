@@ -1,4 +1,5 @@
 import { SendStatus } from './SendStatus.tsx'
+import { errorText } from '../state/userText.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
@@ -153,7 +154,7 @@ export function KnowledgeSettingsSection({
       setCollections([])
       setDocuments([])
       setSearchHits(null)
-      setError(err instanceof Error ? err.message : 'Failed to load knowledge documents')
+      setError(errorText(err, 'Failed to load knowledge documents'))
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false)
@@ -179,7 +180,7 @@ export function KnowledgeSettingsSection({
       setSelectedCollectionId(created.id)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create collection')
+      setError(errorText(err, 'Failed to create collection'))
     }
   }
 
@@ -202,7 +203,7 @@ export function KnowledgeSettingsSection({
       setNewText('')
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to ingest document')
+      setError(errorText(err, 'Failed to ingest document'))
     } finally {
       setIngesting(false)
     }
@@ -223,7 +224,7 @@ export function KnowledgeSettingsSection({
         await loadKnowledge()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import file')
+      setError(errorText(err, 'Failed to import file'))
     } finally {
       setIngesting(false)
     }
@@ -242,7 +243,7 @@ export function KnowledgeSettingsSection({
       setEditingId(null)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update document')
+      setError(errorText(err, 'Failed to update document'))
     }
   }
 
@@ -260,7 +261,7 @@ export function KnowledgeSettingsSection({
       setReplaceText('')
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to replace document')
+      setError(errorText(err, 'Failed to replace document'))
     }
   }
 
@@ -272,7 +273,7 @@ export function KnowledgeSettingsSection({
       await bridge.archiveKnowledgeDocument(id)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to archive document')
+      setError(errorText(err, 'Failed to archive document'))
     }
   }
 
@@ -284,7 +285,7 @@ export function KnowledgeSettingsSection({
       await bridge.restoreKnowledgeDocument(id)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to restore document')
+      setError(errorText(err, 'Failed to restore document'))
     }
   }
 
@@ -298,7 +299,7 @@ export function KnowledgeSettingsSection({
       setViewing((prev) => (prev?.id === id ? { id, text: res.text, truncated: res.truncated } : prev))
     } catch (err) {
       setViewing(null)
-      setError(err instanceof Error ? err.message : 'Failed to read document')
+      setError(errorText(err, 'Failed to read document'))
     }
   }
 
@@ -311,7 +312,7 @@ export function KnowledgeSettingsSection({
       setConfirmDeleteId(null)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete document')
+      setError(errorText(err, 'Failed to delete document'))
     }
   }
 

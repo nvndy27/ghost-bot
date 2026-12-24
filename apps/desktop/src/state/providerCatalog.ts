@@ -1,4 +1,5 @@
 import { formatModelDisplayName } from './modelDisplayName.ts'
+import type { ProviderSetup } from '../components/ModelPicker.tsx'
 import type {
   AntigravityStatusDto, ClaudePlanStatusDto,
   ClaudeStatusDto,
@@ -345,4 +346,17 @@ export function projectForFolder(projects: readonly { projectId: string; path: s
   const holds = (path: string) => key === folderKey(path) || key.startsWith(folderKey(path) + '/')
   if (current && projects.some(p => p.projectId === current && holds(p.path))) return current
   return projects.filter(p => holds(p.path)).sort((a, b) => b.path.length - a.path.length)[0]?.projectId ?? null
+}
+
+/** What the model panel offers when the provider cannot answer yet: install it, sign in, or ask again. */
+export function providerSetup(entry: { runtimeId: string; statusText: string }, onSignIn?: () => void, onCheck?: () => Promise<void> | void): ProviderSetup | undefined {
+  const notInstalled = entry.runtimeId === 'codex' && entry.statusText === 'Unavailable'
+  const signedOut = /sign.?in/i.test(entry.statusText)
+  if (!notInstalled && !signedOut) return undefined
+  return {
+    message: notInstalled ? 'Codex is not installed on this computer.' : `Sign in to ${entry.runtimeId === 'codex' ? 'Codex' : 'Claude Code'} to use these models.`,
+    install: notInstalled ? 'npm install -g @openai/codex' : undefined,
+    onSignIn: signedOut ? onSignIn : undefined,
+    onCheck,
+  }
 }

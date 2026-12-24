@@ -988,6 +988,10 @@ textarea.gb-input {
 
 /* Model picker: one trigger for provider, model and effort (ModelPicker.tsx). */
 .gb-model-picker { position: relative; min-width: 0; }
+.gb-model-setup { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin: 0 6px 6px; border: 1px solid var(--gb-border); border-radius: 8px; font-size: 12px; }
+.gb-model-setup > p { margin: 0; }
+.gb-model-setup > code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; user-select: all; }
+.gb-model-setup-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .gb-model-trigger {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 280px; height: 28px;
   padding: 0 8px; border-radius: 8px; color: var(--gb-text); font-size: var(--gb-text-xs);
@@ -1116,7 +1120,8 @@ textarea.gb-input {
 }
 
 .gb-composer-menu-options {
-  max-height: 236px;
+  /* Tall enough for all five permission modes, Bypass included, without scrolling. */
+  max-height: min(340px, 50vh);
   overflow-y: auto;
   display: grid;
   gap: 2px;
@@ -2281,10 +2286,18 @@ button.gb-conv-select { cursor: pointer; }
 }
 
 /* The buttons take the place of the time. Without width they can still be reached with Tab. */
-.gb-conv-actions { flex: none; display: flex; width: 0; overflow: hidden; opacity: 0; }
-.gb-conv-item:is(:hover, :focus-within) .gb-conv-actions { width: auto; overflow: visible; opacity: 1; }
-.gb-conv-item:is(:hover, :focus-within) time { display: none; }
+/* Row actions are always there, faint, so they can be found without hovering; full strength on the row in use. */
+.gb-conv-actions { flex: none; display: flex; opacity: 0.35; transition: opacity 120ms ease; }
+.gb-conv-item:is(:hover, :focus-within) .gb-conv-actions { opacity: 1; }
 .gb-conv-rename { flex: 1; min-width: 0; display: flex; gap: 4px; }
+.gb-conv-item:has(.gb-conv-error) { flex-wrap: wrap; }
+.gb-conv-error { flex-basis: 100%; margin: 2px 0 0; font-size: 11.5px; color: var(--gb-danger); }
+.gb-conv-confirm { gap: 6px; font-size: 12px; }
+.gb-conv-confirm > span { flex: 1; min-width: 0; }
+.gb-archived-view { width: min(720px, 92vw); max-height: 80vh; display: flex; flex-direction: column; gap: 12px; }
+.gb-archived-view .gb-modal-head { display: flex; align-items: center; gap: 8px; }
+.gb-archived-view .gb-modal-head > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-archived-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .gb-conv-rename input { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; }
 .gb-conv-empty { margin: 0; padding: 20px 8px; text-align: center; font-size: 12.5px; }
 .gb-conv-foot { flex: none; padding: 8px; border-top: 1px solid var(--gb-border); }
@@ -2313,8 +2326,6 @@ button.gb-conv-select { cursor: pointer; }
 .gb-team-avatar-grid[data-count="3"] > :first-child { grid-row: span 2; }
 .gb-team-avatar-tile { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
 .gb-team-avatar-tile:nth-child(even) { background: var(--gb-surface); }
-.gb-team-header-label { min-width: 0; display: grid; gap: 2px; }
-.gb-team-header-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-team-header-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .gb-team-attention { margin: 4px 12px; align-self: flex-start; }
 .gb-task-strip { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--gb-border); border-radius: 8px; margin: 6px 0 12px; overflow-wrap: anywhere; }
@@ -2429,8 +2440,8 @@ button.gb-conv-select { cursor: pointer; }
 .gb-mention-list button[aria-selected="true"] { background: var(--gb-surface-active); }
 .gb-mention-list span:not(.gb-avatar) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gb-mention-list kbd { flex: none; padding: 1px 5px; border: 1px solid var(--gb-border); border-radius: 4px; color: var(--gb-muted); font: 10.5px/1.4 inherit; }
-.gb-team-chat-header { justify-content: space-between; }
-.gb-team-chat-header .gb-chat-header-title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.gb-team-chat-header .gb-header-title-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gb-team-chat-header .gb-header-right { gap: 6px; }
 .gb-team-count { flex: none; white-space: nowrap; }
 .gb-team-item .gb-icon-inline { min-width: 0; }
 .gb-sidebar-row[data-team-id] .gb-team-item {
@@ -3742,6 +3753,9 @@ select.gb-select:not([multiple]) {
 .gb-composer.gb-composer, .gb-composer-shell.gb-composer-shell, .gb-composer--floating.gb-composer--floating { max-width: var(--gb-chat-column); }
 .gb-md-file, .gb-md-link { color: var(--gb-accent); }
 .gb-md-file { border-bottom: 1px dotted currentColor; cursor: help; }
+button.gb-md-file { padding: 0; border-width: 0 0 1px; background: none; font: inherit; cursor: pointer; }
+button.gb-md-file:hover { border-bottom-style: solid; }
+button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 1px; border-radius: 2px; }
 
 .gb-jump-latest {
   position: sticky;
@@ -3831,6 +3845,10 @@ select.gb-select:not([multiple]) {
 .gb-plan-step-head .gb-muted { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-plan-step-head > button { margin-left: auto; flex: none; }
 .gb-plan-step textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }
+
+/* A quiet text action at the end of a sidebar section heading. */
+.gb-section-action { margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+.gb-section-action:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
 /* Archived groups beside the Groups heading (ArchivedGroupsMenu.tsx). */
 /* The sidebar is narrow, so the list spans the whole Groups row rather than hanging off the button. */
 .gb-archived-groups { margin-left: auto; }

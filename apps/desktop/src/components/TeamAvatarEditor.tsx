@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
 import type { PresetAvatarConfig } from '@ghost-bot/avatar/presets'
 import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
@@ -58,7 +59,7 @@ export function TeamAvatarEditor({ appearance, onChange, onBusyChange }: {
       setSource(image)
       onChange({ mode: 'upload', dataUrl: normalized })
     } catch (err) {
-      if (id === operation.current) setError(err instanceof Error ? err.message : 'Image unavailable')
+      if (id === operation.current) setError(errorText(err, 'Image unavailable'))
     } finally {
       if (id === operation.current) {
         setBusy(false)

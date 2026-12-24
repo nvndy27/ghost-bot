@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type {
   AppSettings,
   AppSettingsPatch,
@@ -26,6 +27,7 @@ import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
 import { KnowledgeSettingsSection } from './KnowledgeSettingsSection.tsx'
 import { LocalSkillsSettingsSection } from './LocalSkillsSettingsSection.tsx'
 import { McpSettingsSection } from './McpSettingsSection.tsx'
+import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
 import { MemorySettingsSection } from './MemorySettingsSection.tsx'
 import { RoutinesSettingsSection } from './RoutinesSettingsSection.tsx'
 import { SettingsAccountsSection } from './SettingsAccountsSection.tsx'
@@ -183,7 +185,7 @@ export function SettingsModal({
   const runUpdate = (patch: AppSettingsPatch) => {
     setErrorMsg(null)
     void onUpdateSettings(patch).catch((err: unknown) => {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update settings')
+      setErrorMsg(errorText(err, 'Failed to update settings'))
     })
   }
 
@@ -192,7 +194,7 @@ export function SettingsModal({
     setErrorMsg(null)
     void onRefreshRuntime()
       .catch((err: unknown) => {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to refresh status')
+        setErrorMsg(errorText(err, 'Failed to refresh status'))
       })
       .finally(() => setRefreshing(false))
   }
@@ -534,20 +536,16 @@ export function SettingsModal({
                       onChange={(e) =>
                         runUpdate({
                           permissions: {
-                            defaultPermissionMode: e.target.value as
-                              | 'read-only'
-                              | 'ask-approval'
-                              | 'workspace',
+                            defaultPermissionMode: e.target.value as AppSettings['permissions']['defaultPermissionMode'],
                           },
                         })
                       }
                     >
-                      <option value="read-only">Read Only</option>
-                      <option value="ask-approval">Ask approval</option>
-                      <option value="workspace">Workspace Access</option>
-                      <option value="full-access" disabled>
-                        Full Access (Disabled)
-                      </option>
+                      {PERMISSION_ORDER.map((mode) => (
+                        <option key={mode} value={mode} disabled={mode === 'full-access'}>
+                          {permissionName(mode)[0]}{mode === 'full-access' ? ' (chosen per bot)' : ''}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -614,7 +612,7 @@ export function SettingsModal({
                             setConfirmReset(false)
                             void onResetSettings().catch((err: unknown) => {
                               setErrorMsg(
-                                err instanceof Error ? err.message : 'Failed to reset settings',
+                                errorText(err, 'Failed to reset settings'),
                               )
                             })
                           }}

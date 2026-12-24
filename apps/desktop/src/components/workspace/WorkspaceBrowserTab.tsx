@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { errorText } from '../../state/userText.ts'
 import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { browserAddress } from './browserAddress.ts'
@@ -72,7 +73,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     void bridge.workspaceBrowserCommand({ kind: 'state' }).then(initial => {
       if (current && !receivedUpdate) setBrowserState(initial)
     }).catch((err: unknown) => {
-      if (current) setLocalError(err instanceof Error ? err.message : 'Browser state unavailable.')
+      if (current) setLocalError(errorText(err, 'Browser state unavailable.'))
     })
     return () => { current = false; unsub() }
   }, [bridge, supported, visible])
@@ -105,7 +106,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     try {
       await bridge.workspaceBrowserCommand(cmd)
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Browser command failed.')
+      setLocalError(errorText(err, 'Browser command failed.'))
     }
   }
 
@@ -121,7 +122,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
       if (!targetId) throw new Error('Could not open a browser tab.')
       await bridge.workspaceBrowserCommand({ kind: 'navigate', tabId: targetId, url })
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Browser navigation failed.')
+      setLocalError(errorText(err, 'Browser navigation failed.'))
     } finally {
       navigationPending.current = false
       setOpening(false)
@@ -140,7 +141,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
       const dataUrl = await bridge.captureWorkspaceBrowser(activeTab.id)
       setScreenshotUrl(dataUrl)
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Screenshot failed.')
+      setLocalError(errorText(err, 'Screenshot failed.'))
     }
   }
 

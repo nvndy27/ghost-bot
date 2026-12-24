@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto'
 import { chmod, constants as fsConstants, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
@@ -1044,17 +1044,25 @@ function registerIpcHandlers(): void {
       throw new Error(context.reason ?? 'Configure a bot workspace before authorizing access')
     }
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Allow read access to the bot workspace',
-      defaultPath: context.canonicalRoot,
-      properties: ['openDirectory'],
-      buttonLabel: 'Allow read access',
+    // A folder inside a project the person added (chosen in the system dialog then) is not chosen again;
+    // any other folder still needs a yes in a system box the window cannot answer for itself.
+    const root = context.canonicalRoot
+    const { projects } = await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })
+    const inProject = projects.some(project => {
+      const inside = relative(project.path, root)
+      return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))
     })
-    if (result.canceled || !result.filePaths[0]) return false
+    if (!inProject) {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'question', title: 'Allow read access?', message: 'Let this bot read its folder?',
+        detail: root, buttons: ['Cancel', 'Allow read access'], defaultId: 1, cancelId: 0, noLink: true,
+      })
+      if (answer.response !== 1) return false
+    }
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/workspace/authorize-read', z.literal(true), {
       method: 'POST',
-      body: { botId, workspaceId: context.workspaceId, selectedRoot: result.filePaths[0] },
+      body: { botId, workspaceId: context.workspaceId, selectedRoot: root },
     })
   })
 
@@ -1242,6 +1250,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const patch = AppSettingsPatchSchema.parse(params)
+    if (patch.permissions?.defaultPermissionMode === 'auto') await confirmCommandMode(event, 'auto')
     return queryDaemon('/settings', AppSettingsSchema, { method: 'PATCH', body: patch })
   })
 

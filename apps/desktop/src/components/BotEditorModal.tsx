@@ -1,4 +1,5 @@
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import { errorText } from '../state/userText.ts'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import { EMPTY_PROVIDER_CATALOG, carryChoices, projectForFolder, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -37,6 +38,8 @@ export interface BotEditorModalProps {
   canImportSvg: boolean
   /** The default from Settings, used for a new bot. */
   defaultPermission?: PermissionMode
+  /** Opens with this part of the form shown and focused. */
+  focus?: 'project'
   onSaveCreate: (input: CreateBotInput) => Promise<void>
   onSaveEdit: (input: UpdateBotInput) => Promise<void>
   onDuplicate?: (id: string) => Promise<void>
@@ -119,6 +122,7 @@ export function BotEditorModal({
   canPickWorkspace,
   canImportSvg,
   defaultPermission = 'ask-approval',
+  focus,
   onSaveCreate,
   onSaveEdit,
   onDuplicate,
@@ -268,6 +272,18 @@ export function BotEditorModal({
   }
 
   useModalDialog(open, modalRef, attemptClose)
+  const projectSection = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!open || focus !== 'project' || !projectSection.current) return
+    const section = projectSection.current
+    section.open = true
+    // After the dialog has put the focus on its first field.
+    const timer = window.setTimeout(() => {
+      section.scrollIntoView({ block: 'nearest' })
+      section.querySelector<HTMLElement>('select, input')?.focus()
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [open, focus])
 
   if (!open) return null
 
@@ -315,7 +331,7 @@ export function BotEditorModal({
       setDirty(true)
       setAvatar({ kind: 'custom', svgDataUrl: res.svgDataUrl, label: res.label })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Custom SVG import failed')
+      setErrorMsg(errorText(err, 'Custom SVG import failed'))
     } finally {
       setSubmitting(false)
     }
@@ -388,7 +404,7 @@ export function BotEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save bot')
+      setErrorMsg(errorText(err, 'Failed to save bot'))
     } finally {
       setSubmitting(false)
     }
@@ -711,7 +727,7 @@ export function BotEditorModal({
               )}
             </div>
 
-            <details className="gb-editor-section">
+            <details className="gb-editor-section" ref={projectSection}>
               <summary>Folder and project <span title={workspacePath}>{workspacePath === '~' ? 'Home folder' : workspacePath.split(/[\\/]/).filter(Boolean).at(-1) ?? workspacePath}</span></summary>
               <div className="gb-editor-section-body">
                 {projects.length > 0 && (
@@ -767,7 +783,7 @@ export function BotEditorModal({
                   setSubmitting(true)
                   void onDelete(initialBot.id)
                     .then(() => onClose())
-                    .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Delete failed'))
+                    .catch((err) => setErrorMsg(errorText(err, 'Delete failed')))
                     .finally(() => setSubmitting(false))
                 }} />
             ) : confirmDiscard ? (
@@ -791,7 +807,7 @@ export function BotEditorModal({
                     void onDuplicate(initialBot.id)
                       .then(() => onClose())
                       .catch((err) =>
-                        setErrorMsg(err instanceof Error ? err.message : 'Duplicate failed'),
+                        setErrorMsg(errorText(err, 'Duplicate failed')),
                       )
                       .finally(() => setSubmitting(false))
                   }}

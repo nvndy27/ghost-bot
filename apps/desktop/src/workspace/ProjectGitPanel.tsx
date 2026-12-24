@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { errorText } from '../state/userText.ts'
 import { createPortal } from 'react-dom'
 import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
@@ -58,7 +59,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
       if (text) setCommitMessage(text)
       else { setResultFailed(true); setResultNote('The model returned no message.') }
     } catch (error) {
-      setResultFailed(true); setResultNote(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'Could not write a message.')
+      setResultFailed(true); setResultNote(errorText(error, 'Could not write a message.'))
     } finally { setWriting(false) }
   }
   const [pending, setPending] = useState(false)
@@ -123,8 +124,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
       if (action.kind === 'commit') setCommitMessage('')
       setResultNote({ stage: 'File staged.', 'stage-all': 'All changes staged.', unstage: 'File unstaged.', commit: 'Commit created locally.', push: 'GitHub branch updated.' }[action.kind])
     } catch (error) {
-      const message = (error instanceof Error ? error.message : 'Git action could not be completed.')
-        .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300)
+      const message = errorText(error, 'Git action could not be completed.').slice(0, 300)
       setResultNote(message)
       setResultFailed(true)
     } finally {

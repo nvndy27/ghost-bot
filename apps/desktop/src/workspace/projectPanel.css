@@ -74,6 +74,8 @@
 .pp-list .pp-count[aria-current] { background: var(--gb-surface-active); }
 .pp-count[data-state='Waiting for you'] { color: var(--gb-warning); font-weight: 600; }
 .pp-count > svg.pp-done { width: 14px; height: 14px; color: var(--gb-success); }
+.pp-count > svg.pp-ended { width: 14px; height: 14px; color: var(--gb-danger); }
+.pp-count > svg.pp-idle { width: 12px; height: 12px; color: var(--gb-muted); }
 /* A worktree is a card: state dot, branch with its kind, folder name, then its terminals in a recessed row. */
 .pp-list .pp-worktree { margin: var(--gb-space-2) 0 0 var(--gb-space-2); padding: var(--gb-space-1); border: 1px solid var(--gb-border); border-radius: 12px; background: var(--gb-surface-hover); }
 .pp-list .pp-worktree[data-current] { border-color: var(--gb-accent-line); }

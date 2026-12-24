@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
 import { Check, ChevronDown, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
 import type { ComposerMenuOption } from './ComposerMenuSelect.tsx'
@@ -22,6 +23,9 @@ export function ProviderMark({ runtimeId }: { runtimeId: string }) {
  * One trigger for provider, model and effort. Every list comes from the provider's discovered
  * capabilities (the same options the composer had as three menus); nothing here is invented.
  */
+/** A provider that is not ready: why, and the buttons that fix it. */
+export interface ProviderSetup { message: string; install?: string; onSignIn?: () => void; onCheck?: () => Promise<void> | void }
+
 export function ModelPicker(props: {
   provider: { value: string; label: string; options: readonly ComposerMenuOption[]; onChange?: (value: string) => void }
   model: { value: string; label: string; options: readonly ComposerMenuOption[]; emptyMessage: string; onChange?: (value: string) => void }
@@ -29,8 +33,19 @@ export function ModelPicker(props: {
   fast?: { on: boolean; onToggle: () => void }
   disabled?: boolean
   onOpenAccounts?: () => void
+  setup?: ProviderSetup
 }) {
-  const { provider, model, effort, fast, disabled, onOpenAccounts } = props
+  const { provider, model, effort, fast, disabled, onOpenAccounts, setup } = props
+  const [setupNote, setSetupNote] = useState('')
+  const [checking, setChecking] = useState(false)
+  const install = async (command: string) => {
+    const note = await pasteIntoTerminal(command)
+    if (!note.startsWith('Pasted')) {
+      await navigator.clipboard.writeText(command).then(
+        () => setSetupNote(`Copied. Paste it in a terminal and press Enter: ${command}`),
+        () => setSetupNote(`Run this in a terminal: ${command}`))
+    } else setSetupNote(note)
+  }
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -79,8 +94,20 @@ export function ModelPicker(props: {
       </div>}
       <div className="gb-model-col">
         <div className="gb-model-head"><span>{provider.label} models</span></div>
+        {setup && <div className="gb-model-setup" role="status">
+          <p>{setup.message}</p>
+          {setup.install && <code>{setup.install}</code>}
+          <div className="gb-model-setup-actions">
+            {setup.install && <button type="button" className="gb-btn gb-btn-sm" onClick={() => void install(setup.install!)}>Install</button>}
+            {setup.onSignIn && <button type="button" className="gb-btn gb-btn-sm" onClick={() => { setOpen(false); setup.onSignIn!() }}>Sign in</button>}
+            {setup.onCheck && <button type="button" className="gb-btn-outline gb-btn-sm" disabled={checking}
+              onClick={() => { setChecking(true); setSetupNote(''); void Promise.resolve(setup.onCheck!()).finally(() => setChecking(false)) }}>
+              {checking ? 'Checking…' : 'Check again'}</button>}
+          </div>
+          {setupNote && <small className="gb-muted">{setupNote}</small>}
+        </div>}
         {model.options.length === 0
-          ? <p className="gb-model-empty">{model.emptyMessage}</p>
+          ? !setup && <p className="gb-model-empty">{model.emptyMessage}</p>
           : <div role="listbox" aria-label="Model" className="gb-model-list">
             {model.options.map(option => {
               const selected = option.value === model.value

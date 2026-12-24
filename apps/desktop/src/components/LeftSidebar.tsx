@@ -32,7 +32,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { ArchivedGroupsMenu } from './ArchivedGroupsMenu.tsx'
 import { foldSearch } from '../state/userText.ts'
-import { taskStatusLabel } from '../state/taskStatus'
+import { isTaskFinished, readClearedTasks, taskStatusLabel, writeClearedTasks } from '../state/taskStatus'
 
 /** Time for today, weekday within a week, otherwise the date. */
 function shortTime(iso: string): string {
@@ -141,6 +141,9 @@ export function LeftSidebar({
   showSettingsButton = true,
 }: LeftSidebarProps) {
   const [rowMenu, setRowMenu] = useState<RowMenuState>(null)
+  const [clearedTasks, setClearedTasks] = useState(readClearedTasks)
+  const shownTasks = privateTasks.filter((task) => !clearedTasks.has(task.teamRunId))
+  const groupsWith = (botId: string) => teams.filter((team) => team.memberBotIds.includes(botId)).map((team) => team.name)
   const [confirmDangerKey, setConfirmDangerKey] = useState<string | null>(null)
   const [lost, setLost] = useState<{ botId: string; count: number } | null>(null)
   const [renamingProject, setRenamingProject] = useState<{ id: string; draft: string } | null>(null)
@@ -411,6 +414,9 @@ export function LeftSidebar({
                     Deletes {bot.name} and {lost?.botId !== bot.id ? 'its conversations' : `${lost.count} conversation${lost.count === 1 ? '' : 's'}`}. This cannot be undone.
                   </p>
                 )}
+                {confirmDelete && groupsWith(bot.id).length > 0 && (
+                  <p className="gb-muted gb-delete-warning">It also leaves {groupsWith(bot.id).join(', ')}.</p>
+                )}
                 {confirmDelete ? (
                   <button
                     type="button"
@@ -502,7 +508,7 @@ export function LeftSidebar({
               className={`gb-row-action-btn${isPinned ? ' is-pinned' : ''}`}
               aria-label={isPinned ? `Unpin ${team.name}` : `Pin ${team.name}`}
               aria-pressed={isPinned}
-              title={isPinned ? 'Unpin team' : 'Pin team'}
+              title={isPinned ? 'Unpin group' : 'Pin group'}
               onClick={() => onTogglePinTeam(team.id)}
             >
               <Pin size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -536,7 +542,7 @@ export function LeftSidebar({
                 }}
               >
                 <Pencil size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                <span>Edit team</span>
+                <span>Edit group</span>
               </button>
             )}
             {onTogglePinTeam && (
@@ -553,7 +559,7 @@ export function LeftSidebar({
                 ) : (
                   <Pin size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
-                <span>{isPinned ? 'Unpin team' : 'Pin team'}</span>
+                <span>{isPinned ? 'Unpin group' : 'Pin group'}</span>
               </button>
             )}
             {canMoveUp && (
@@ -608,7 +614,7 @@ export function LeftSidebar({
                     onClick={() => setConfirmDangerKey(dangerKey)}
                   >
                     <Archive size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>Archive team</span>
+                    <span>Archive group</span>
                   </button>
                 )}
               </>
@@ -827,7 +833,7 @@ export function LeftSidebar({
                               }}
                             >
                               <Users size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                              <span>New team in project</span>
+                              <span>New group in project</span>
                             </button>
                             {onRenameProject && (
                               <button
@@ -943,8 +949,8 @@ export function LeftSidebar({
                 type="button"
                 className="gb-row-action-btn"
                 onClick={() => onCreateTeam(null)}
-                aria-label="Create personal team"
-                title="Create personal team"
+                aria-label="Create personal group"
+                title="Create personal group"
               >
                 <Plus size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
               </button>
@@ -969,14 +975,23 @@ export function LeftSidebar({
           </section>
         )}
 
-        {privateTasks.length > 0 && onSelectPrivateTask && (
+        {shownTasks.length > 0 && onSelectPrivateTask && (
           <section className="gb-sidebar-section">
             <div className="gb-section-head-row">
               <span className="gb-section-toggle" style={{ cursor: 'default' }}>
                 Private Tasks
               </span>
+              {shownTasks.some((task) => isTaskFinished(task.status)) && (
+                <button type="button" className="gb-section-action" title="Hide finished tasks here; their chats stay in the group"
+                  onClick={() => {
+                    const next = new Set(clearedTasks)
+                    shownTasks.filter((task) => isTaskFinished(task.status) && task.teamRunId !== activePrivateTaskId).forEach((task) => next.add(task.teamRunId))
+                    writeClearedTasks(next)
+                    setClearedTasks(next)
+                  }}>Clear finished</button>
+              )}
             </div>
-            {privateTasks.slice(0, 8).map((task) => {
+            {shownTasks.slice(0, 8).map((task) => {
               const bot = bots.find((b) => b.id === task.assignedBotId)
               const isActive = task.teamRunId === activePrivateTaskId
               return (

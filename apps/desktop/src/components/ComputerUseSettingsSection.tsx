@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type { z } from 'zod'
 import type {
   ComputerUseCapabilitiesDtoSchema,
@@ -64,7 +65,7 @@ export function ComputerUseSettingsSection({
       onChangedRef.current?.()
     } catch (err) {
       if (seq !== reqSeqRef.current) return
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load Computer Use state')
+      setErrorMsg(errorText(err, 'Failed to load Computer Use state'))
     } finally {
       if (seq === reqSeqRef.current) setLoading(false)
     }
@@ -99,7 +100,7 @@ export function ComputerUseSettingsSection({
       setStatusMsg(`Started isolated browser session "${created.id}" (PID ${created.workerPid ?? '—'}).`)
       await loadData()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to start Computer Use session')
+      setErrorMsg(errorText(err, 'Failed to start Computer Use session'))
     } finally {
       setSubmitting(false)
     }
@@ -115,7 +116,7 @@ export function ComputerUseSettingsSection({
       setStatusMsg(`Closed session "${sessionId}".`)
       await loadData()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to close session')
+      setErrorMsg(errorText(err, 'Failed to close session'))
     } finally {
       setSubmitting(false)
     }
@@ -138,7 +139,7 @@ export function ComputerUseSettingsSection({
       )
       await loadData()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to emergency stop session')
+      setErrorMsg(errorText(err, 'Failed to emergency stop session'))
     } finally {
       setSubmitting(false)
     }

@@ -663,6 +663,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-reopen-notice { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--gb-border); }
 .wt-center-surface[data-notice] > .wt-viewport { top: 40px; }
 
+/* An agent that is not installed keeps its place, faint; pressing it says how to install it. */
+.wt-agent-missing { opacity: 0.45; }
+.wt-agent-missing:hover, .wt-agent-missing:focus-visible { opacity: 0.7; }
+.wt-workspace-rename { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; font-size: 12.5px; }
 /* Diff notes (DiffNotes.tsx). A diff line is about 18px high, under the 28px target, so the whole number gutter is the hit area. */
 .gb-diff-notes { display: contents; }
 .wt-diff-host .gb-diff--notes { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

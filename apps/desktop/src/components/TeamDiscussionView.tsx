@@ -5,10 +5,10 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { elapsed, friendlyError } from '../state/userText.ts'
+import { elapsed, errorText } from '../state/userText.ts'
 import { followsEnd } from '../state/followEnd.ts'
-import { matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
-import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
+import { displayName, matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
+import { AssistantMessage, CopyMessage, ReplyText, SaveNote, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -23,9 +23,12 @@ export function TeamDiscussionView({
   onOpenPrivateTask,
   onTasksChanged,
   aboveComposer,
+  onSaveNote,
 }: {
   /** Pinned right above the box, such as approvals waiting for an answer. */
   aboveComposer?: ReactNode
+  /** Saves a reply to the memory of the bot that wrote it. */
+  onSaveNote?: (botId: string, text: string) => Promise<void>
   team: TeamRecordDto
   bots: WorkspaceBot[]
   isMockMode: boolean
@@ -87,7 +90,7 @@ export function TeamDiscussionView({
         setBusy(true)
       }
     }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? friendlyError(err.message) : 'Group discussion history unavailable')
+      if (active) setError(errorText(err, 'Group discussion history unavailable'))
     }).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
   }, [bridge, team.id])
@@ -185,7 +188,7 @@ export function TeamDiscussionView({
   const suggestions = typing && typing.start !== dismissed
     ? matchMembers(team.memberBotIds.map((id) => {
         const bot = bots.find((entry) => entry.id === id)
-        return { id, name: bot?.name ?? id, bot }
+        return { id, name: bot ? displayName(bot, bots) : 'Removed bot', bot }
       }), typing.query)
     : []
   const active = Math.min(highlight, suggestions.length - 1)
@@ -229,7 +232,7 @@ export function TeamDiscussionView({
       requestRef.current = null
     } catch (err) {
       setDraft((current) => current || typed)
-      setError(err instanceof Error ? friendlyError(err.message) : 'Could not send group message')
+      setError(errorText(err, 'Could not send group message'))
     } finally {
       sendingRef.current = false
       setPending(null)
@@ -269,7 +272,7 @@ export function TeamDiscussionView({
       delegateOpRef.current = null
       onTasksChanged?.()
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'Could not delegate task')
+      setError(errorText(err, 'Could not delegate task'))
     } finally {
       setDelegating(false)
     }
@@ -295,7 +298,7 @@ export function TeamDiscussionView({
       setTurns((previous) => [...result.turns, ...previous])
       setBeforeSeq(result.nextBeforeSeq)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load earlier messages')
+      setError(errorText(err, 'Could not load earlier messages'))
     } finally {
       setLoadingEarlier(false)
     }
@@ -307,7 +310,7 @@ export function TeamDiscussionView({
     <>
       <div className="gb-messages" role="log" aria-label={`${team.name} conversation`}>
         {loaded && turns.length === 0 && !pending && !error && shownTasks.length === 0 && <EmptyTeam team={team} bots={bots}
-          text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a delegated task works with that bot’s own permission. Both use your plan limits.'}`} />}
+          text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a private task works with that bot’s own permission. Both use your plan limits.'}`} />}
         <div className="gb-messages-inner">
           {shownTasks.length > 0 && (
             <section className="gb-task-strip" aria-label="Delegated private tasks">
@@ -355,7 +358,7 @@ export function TeamDiscussionView({
                         onClick={() => void bridge.cancelPrivateTaskChat({ teamId: team.id, teamRunId: task.teamRunId, taskId: task.taskId }).then(() => {
                           onTasksChanged?.()
                           return bridge.listPrivateTaskChats({ teamId: team.id }).then((r) => setPrivateTasks(r.tasks))
-                        }).catch((err: unknown) => setError(err instanceof Error ? friendlyError(err.message) : 'Could not cancel task'))}
+                        }).catch((err: unknown) => setError(errorText(err, 'Could not cancel task')))}
                       >
                         Cancel
                       </button>
@@ -393,20 +396,25 @@ export function TeamDiscussionView({
             }
             return (
               <Fragment key={turn.id}>
-                <UserMessage text={mentionNames(turn.text, bots)} />
+                <UserMessage text={mentionNames(turn.text, bots)} time={new Date(turn.createdAt).toLocaleString()} />
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
                   const text = mentionNames(reply.text, bots)
                   return <div className="gb-assistant-turn" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
                     <div className="gb-assistant-author">
                       {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
-                      <span>{bot?.name ?? reply.botId}</span>
+                      <span>{bot ? displayName(bot, bots) : 'Removed bot'}</span>
                       <small className="gb-muted">{reply.routing.modelId}{reply.round === 2 ? ' · Round 2' : ''}</small>
-                      {text.trim() && <CopyMessage text={text.trim()} />}
+                      <time className="gb-muted" dateTime={turn.createdAt} title={new Date(turn.createdAt).toLocaleString()}>
+                        {new Date(turn.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                     </div>
                     {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
                     <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
                       ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
+                    {text.trim() && <div className="gb-message-actions">
+                      <CopyMessage text={text.trim()} />
+                      {onSaveNote && <SaveNote text={text.trim()} onSave={(note) => onSaveNote(reply.botId, note)} />}
+                    </div>}
                   </div>
                 })}
               </Fragment>

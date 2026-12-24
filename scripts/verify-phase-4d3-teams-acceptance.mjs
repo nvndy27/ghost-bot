@@ -43,12 +43,12 @@ try {
     await page.waitForSelector('text=Budget vs Actual Usage', { timeout: 5000 })
 
     // 2. Preview deterministic multi-worker DAG
-    await page.getByLabel('Team goal input').fill('Verify multi-worker DAG and cancellation')
+    await page.getByLabel('Group goal input').fill('Verify multi-worker DAG and cancellation')
     await page.getByRole('button', { name: 'Preview plan' }).click()
     await page.waitForSelector('text=Plan preview', { timeout: 5000 })
 
-    // 3. Start team run and observe task transitions
-    await page.getByRole('button', { name: 'Start team run' }).click()
+    // 3. Start group run and observe task transitions
+    await page.getByRole('button', { name: 'Start group run' }).click()
     await page.waitForSelector('text=worker_research', { timeout: 5000 })
     await page.waitForSelector('text=lead_synthesis', { timeout: 5000 })
 
@@ -68,14 +68,14 @@ try {
     await page.screenshot({ path: join(screenshotDir, 'acceptance-light.png') })
 
     // 4. Start a second run and stop it while active
-    await page.getByLabel('Team goal input').fill('Run to be cancelled mid-execution')
-    await page.getByRole('button', { name: 'Start team run' }).click()
+    await page.getByLabel('Group goal input').fill('Run to be cancelled mid-execution')
+    await page.getByRole('button', { name: 'Start group run' }).click()
     const stopBtn = page.getByRole('button', { name: 'Stop Team Run' })
     await stopBtn.waitFor({ state: 'visible', timeout: 5000 })
     await stopBtn.click()
     await page.waitForFunction(
       () =>
-        document.body.innerText.includes('Team run cancelled') ||
+        document.body.innerText.includes('Group run cancelled') ||
         document.body.innerText.includes('Cancellation pending') ||
         document.body.innerText.includes('Execution outcome uncertain') ||
         document.body.innerText.includes('[completed] Run to be cancelled'),

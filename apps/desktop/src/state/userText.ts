@@ -17,6 +17,17 @@ export function friendlyError(raw: string): string {
   return message
 }
 
+/** Any thrown value as one plain sentence for the person: no IPC wrapper, no error class, no raw codes. */
+export function errorText(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const text = friendlyError(raw)
+  if (!text) return fallback
+  if (/\bEACCES\b|\bEPERM\b|permission denied/i.test(text)) return 'Ghost Bot is not allowed to do that here. Check the folder permissions.'
+  if (/\bENOENT\b|no such file or directory/i.test(text)) return 'That file or folder no longer exists.'
+  if (/unauthori[sz]ed$|^Request unauthorized/i.test(text)) return 'The app window lost its connection. Reopen the window and try again.'
+  return text.replace(/^[A-Z_]{3,}:\s*/, '')
+}
+
 /** The name in "/name …"; a path such as "/usr/bin" is not a command. */
 export const slashCommand = (text: string) => /^\/([a-z][a-z-]*)(?=\s|$)/i.exec(text)?.[1]
 
