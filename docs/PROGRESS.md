@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: fixes from retesting 0.2.51 (branch fix/0.2.51-retest-bugs)
+
+- 36 findings of the 0.2.51 retest: one severe (Close idle closed terminals with a command running), the medium and small ones, and the parts of 13 older findings that were still open. The type-to-jump list of the bot editor is left out: it exists only on `fix/bot-editor` (#218). The Electron test fixes of #225 are merged into this branch, so that CI can check it.
+- Found on the way: the Details panel kept a project's old folder after Reconnect; a held arrow key on a panel's edge counted from an old width; a queued message sent while it was being edited lost the new text; a private task waiting for approval was missing from the header's count; the discovery test hung because nobody answered the read access box, so CI never reached the files after it.
+- Checked: typecheck, lint, the unit tests (the 17 that fail in the Linux sandbox used fail there on 0.2.51 too: no Chrome, keyring, real bubblewrap or KaTeX), and the Electron tests of the areas changed. In the running app (offline mock, Linux, shells and CLIs replaced by stand-ins): each fix by its own steps, dark theme, 1440 and 960 px windows.
+- Not checked: Windows, real accounts, the field names of a real `agy` step's output, typing with Unikey, light theme by eye.
+
 ## 2026-12-24: notes on diff lines (#219, branch feat/219-diff-notes)
 
 - `diffRows` counts each hunk against its `@@` header, so a removed `-- comment` and an added `++ x` line are lines of the hunk, not file headers. Notes are kept per project and worktree in memory only (`state/diffNotes.ts`, at most 50, 2,000 characters each). `placeNote` keeps a note where its code still matches, moves it to the only other match, else marks it Outdated. `formatNotes` masks keys with `maskSecrets`, turns ``` into ''', and cuts quotes to 40 lines and 2,000 characters. The draft goes through a new `draft` workspace request; App refuses a group or task chat, a draft that is a slash command, and a result over 30,000 characters, and then keeps the notes.
