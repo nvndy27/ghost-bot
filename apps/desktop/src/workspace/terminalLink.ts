@@ -1,4 +1,5 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
+import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 import type { Terminal } from '@xterm/xterm'
 import { waitingFor } from './terminalQuestion.ts'
 
@@ -239,11 +240,7 @@ const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. 
   'The app sends it and gives you the result.\n'
 
 /** Keys and passwords that were printed to a terminal stay on this computer. */
-export const maskSecrets = (text: string) => text
-  .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
-  .replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)/g, '[hidden]')
-  .replace(/(Bearer\s+)[\w.~+/=-]{12,}/gi, '$1[hidden]')
-  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|mat_?khau|api_?key|access_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
+export { maskSecrets }
 
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {

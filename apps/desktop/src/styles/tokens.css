@@ -2330,7 +2330,7 @@ button.gb-conv-select { cursor: pointer; }
 .gb-team-avatar-tile:nth-child(even) { background: var(--gb-surface); }
 .gb-team-header-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .gb-team-attention { margin: 4px 12px; align-self: flex-start; }
-.gb-task-strip { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--gb-border); border-radius: 8px; margin: 6px 0 12px; overflow-wrap: anywhere; }
+.gb-task-strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px 10px; border: 1px solid var(--gb-border); border-radius: 8px; margin: 6px 0 12px; overflow-wrap: anywhere; }
 .gb-task-summary-link {
   display: inline-flex; gap: 4px; align-items: center; min-height: 28px; padding: 0;
   border: 0; background: transparent; color: var(--gb-accent); font: inherit; cursor: pointer;
@@ -2339,6 +2339,8 @@ button.gb-conv-select { cursor: pointer; }
 .gb-team-modes.gb-team-modes { display: flex; flex: none; width: auto; margin-inline: 8px; }
 .gb-team-modes .gb-context-tab { padding-inline: 12px; white-space: nowrap; }
 @container gb-center (max-width: 520px) { .gb-team-modes .gb-context-tab > span { display: none; } }
+/* A very narrow chat (a small Split with the panel open) keeps the name before the history arrows and the + menu. */
+@container gb-center (max-width: 420px) { .gb-header-nav-arrows, .gb-header-create-wrap, .gb-header-project-crumb, .gb-header-slash { display: none; } }
 .gb-team-summary > .gb-assistant-prose { padding-left: 0; }
 .gb-team-empty { margin: auto; max-width: 480px; padding: 32px 20px; text-align: center; }
 .gb-team-empty h2 { margin: 12px 0 6px; font-size: 18px; overflow-wrap: anywhere; }

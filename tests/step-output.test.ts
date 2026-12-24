@@ -19,6 +19,12 @@ test('a step keeps what it printed or why it failed, and bare ok or failed adds 
   assert.equal(toolOutput('\u001b[31mred\u001b[0m\r\nnext'), 'red\nnext')
   assert.equal(toolOutput([{ type: 'text', text: 'one' }, { type: 'image' }, { type: 'text', text: 'two' }]), 'one\ntwo')
   assert.equal(toolOutput({ any: 1 }), undefined)
+  assert.equal(toolOutput('DB_PASSWORD=hunter2hunter\nport=1'), 'DB_PASSWORD=[hidden]\nport=1')
+  assert.doesNotMatch(toolOutput('x'.repeat(5000) + ' ghp_' + 'a'.repeat(30))!, /ghp_/)
+  assert.doesNotMatch(toolOutput(`-----BEGIN PRIVATE KEY-----\n${'Qk1'.repeat(3000)}\n-----END PRIVATE KEY-----\ndone`)!, /Qk1/)
+  const started = Date.now()
+  toolOutput('a'.repeat(3_000_000))
+  assert.ok(Date.now() - started < 1500, 'one long line does not hold the daemon up')
   const long = toolOutput('a'.repeat(9000) + 'THE END')!
   assert.ok(long.length <= 4020 && long.endsWith('THE END'))
   assert.deepEqual(foldToolSteps([

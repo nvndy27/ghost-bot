@@ -352,17 +352,17 @@ export function TeamDiscussionView({
                     data-private-task-id={task.teamRunId}
                     style={{
                       display: 'flex',
+                      flexWrap: 'wrap',
                       alignItems: 'center',
-                      justifyContent: 'space-between',
                       gap: 8,
                       fontSize: 12,
                       padding: '4px 0',
                       borderTop: '1px solid var(--gb-border)',
                     }}
                   >
-                    <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: 1 }}>
+                    <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: '1 1 220px' }}>
                       {bot && <BotAvatar config={bot.avatar} status={task.status === 'awaiting_approval' ? 'approval' : active ? 'working' : 'idle'} size={24} />}
-                      <span style={{ fontWeight: 500 }}>{bot?.name ?? task.assignedBotId}</span>
+                      <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{bot?.name ?? task.assignedBotId}</span>
                       <span className="gb-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.objective}
                       </span>
