@@ -1,5 +1,6 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
-import { menuStep, shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
@@ -42,6 +43,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
@@ -224,6 +226,7 @@ export function App({
   onOpenTerminal,
   restoreRequest,
   panelHost,
+  tight = false,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
@@ -234,6 +237,8 @@ export function App({
   restoreRequest?: ChatRestoreRequest
   /** In Split and Terminal the right panel is drawn here instead, so all modes share it. */
   panelHost?: HTMLElement | null
+  /** Split in a small window: the conversation list waits behind its button and opens over the chat. */
+  tight?: boolean
 } = {}) {
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   // Inside the desktop shell the title bar holds the only right-panel button.
@@ -707,9 +712,9 @@ export function App({
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
-                const output = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 4000) : undefined
+                const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -1004,6 +1009,21 @@ export function App({
       setBannerError(errorText(err, 'Failed to save appearance preference'))
     })
   }
+  const [listOver, setListOver] = useState(false)
+  useEffect(() => {
+    if (!listOver) return
+    const down = (event: MouseEvent) => {
+      const at = event.target as Element | null
+      // Menus and dialogs opened from the list are part of it.
+      if (at?.closest('.gb-center, .wt-workspace')) setListOver(false)
+    }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setListOver(false) }
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
+  }, [listOver])
+  const leftCollapsed = tight ? !listOver : prefs.leftCollapsed
+  const showLeft = (on: boolean) => tight ? setListOver(on) : updateAppearance({ leftCollapsed: !on })
 
   // A clicked link was opened in the in-app Browser: open the right panel on that tab.
   const [showBrowser, setShowBrowser] = useState(false)
@@ -1751,6 +1771,7 @@ export function App({
       }))
       setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
+      setComposerFocus((value) => value + 1)
     } catch (err) {
       setBannerError(errorText(err, 'Failed to create conversation'))
     }
@@ -2526,10 +2547,10 @@ export function App({
   const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
   shortcutRef.current = (shortcut) => {
     if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
-    else if (shortcut === 'sidebar') updateAppearance({ leftCollapsed: !prefs.leftCollapsed })
+    else if (shortcut === 'sidebar') showLeft(leftCollapsed)
     else if (shortcut === 'settings') setSettingsOpen(true)
     else {
-      if (prefs.leftCollapsed) updateAppearance({ leftCollapsed: false })
+      if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
         const box = document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')
@@ -2544,18 +2565,14 @@ export function App({
       const target = event.target as HTMLElement | null
       const shortcut = shortcutFor(event, Boolean(target?.closest('.xterm')))
       if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
-      const active = document.activeElement as HTMLElement | null
-      const menu = active?.closest('[role="menu"]') ?? (active?.tagName === 'BUTTON' ? active.parentElement?.querySelector('[role="menu"]') : null)
-      if (!menu) return
-      const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !item.hasAttribute('disabled'))
-      const next = menuStep(event.key, items.indexOf(active!), items.length)
-      if (next === null) return
-      event.preventDefault()
-      items[next]!.focus()
+      if (!event.defaultPrevented) moveInMenu(event)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // The list that opens over a small Split goes away once a chat was picked in it.
+  useEffect(() => { setListOver(false) }, [tight, activeBot?.id, activeSessionId, activeTeamId])
 
   // Every chat that comes on screen is a visit; going back or forward is not a new one.
   const navigatingRef = useRef<NavEntry | null>(null)
@@ -2754,8 +2771,8 @@ export function App({
           )
 
   return (
-    <div className="gb-shell">
-      {!prefs.leftCollapsed && (
+    <div className="gb-shell" data-tight={tight || undefined}>
+      {!leftCollapsed && (
         <>
           <LeftSidebar
           waitingBotIds={waitingBotIds}
@@ -2817,7 +2834,7 @@ export function App({
             onRenameProject={handleRenameProject}
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
-            onCollapse={() => updateAppearance({ leftCollapsed: true })}
+            onCollapse={() => showLeft(false)}
             showSettingsButton
           />
           <div
@@ -2839,7 +2856,7 @@ export function App({
               <PrivateTaskChatView
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
-                leftCollapsed={prefs.leftCollapsed}
+                leftCollapsed={leftCollapsed}
                 rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
@@ -2851,7 +2868,7 @@ export function App({
                     prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
                   )
                 }}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
             ) : activeTeam ? (
@@ -2872,7 +2889,7 @@ export function App({
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
-                leftCollapsed={prefs.leftCollapsed}
+                leftCollapsed={leftCollapsed}
                 nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
@@ -2891,7 +2908,7 @@ export function App({
                   setActivePrivateTaskId(task.teamRunId)
                 }}
                 onTasksChanged={refreshPrivateTasks}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               /></ChatProject.Provider>
             ) : null}
@@ -2945,7 +2962,7 @@ export function App({
             <ChatHeader
               bot={activeBot}
               projectName={activeBotProjectName}
-              leftCollapsed={prefs.leftCollapsed}
+              leftCollapsed={leftCollapsed}
               rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
@@ -2986,7 +3003,7 @@ export function App({
               backgroundActivities={backgroundActivities}
               onSelectBackgroundActivity={handleSelectBackgroundActivity}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+              onToggleLeft={() => showLeft(leftCollapsed)}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
             {archived && (

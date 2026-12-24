@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
+import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
 // Auto and Skip permissions run the signed-in `agy` itself, as the terminal does: no sandbox, commands run as the user.
@@ -43,7 +44,7 @@ export async function* runAntigravityCli(input: {
     for await (const line of createInterface({ input: child.stdout, signal: input.signal })) {
       let message: { event?: string; result?: { status?: string; error?: string; response?: unknown }
         step_update?: { step_index?: number; state?: string; step_type?: string; text_delta?: unknown; tool_name?: string
-          tool_info?: { parameters?: Record<string, unknown> }; usage?: Record<string, unknown> } }
+          error?: unknown; tool_info?: { parameters?: Record<string, unknown>; output?: unknown; result?: unknown; error?: unknown }; usage?: Record<string, unknown> } }
       try { message = JSON.parse(line) } catch { continue }
       const step = message.step_update
       if (message.event === 'step_update' && step?.step_type === 'agent_response' && typeof step.text_delta === 'string') {
@@ -62,8 +63,10 @@ export async function* runAntigravityCli(input: {
             tools.add(callId)
             yield { type: 'tool.started', tool, callId, summary: String(input.CommandLine ?? input.TargetFile ?? input.AbsolutePath ?? input.Query ?? '').slice(0, 200) }
           }
-          if (step.state === 'DONE') yield { type: 'tool.completed', tool, callId, summary: 'ok' }
-          else if (/ERROR|FAIL|CANCEL|REJECT|DENIED/i.test(step.state ?? '')) yield { type: 'tool.completed', tool, callId, summary: 'failed' }
+          // agy names what a step returned in more than one way; the first one that holds text is kept.
+          const said = [step.error, step.tool_info?.error, step.tool_info?.output, step.tool_info?.result, step.text_delta].map(value => toolOutput(value)).find(Boolean)
+          if (step.state === 'DONE') yield { type: 'tool.completed', tool, callId, summary: 'ok', output: said }
+          else if (/ERROR|FAIL|CANCEL|REJECT|DENIED/i.test(step.state ?? '')) yield { type: 'tool.completed', tool, callId, summary: 'failed', output: said }
         }
       }
       if (message.event === 'result') {

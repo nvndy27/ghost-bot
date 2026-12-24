@@ -3096,6 +3096,7 @@ export class RunOrchestrator {
               toolCallId: ev.callId,
               toolName: ev.tool,
               summary: ev.summary,
+              ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
             },
             timestamp: ev.timestamp,
           })
@@ -3738,6 +3739,7 @@ export class RunOrchestrator {
                 toolCallId: ev.callId,
                 toolName: ev.tool,
                 summary: ev.summary,
+                ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
               },
               timestamp: ev.timestamp,
             })

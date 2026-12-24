@@ -171,9 +171,12 @@ export function LeftSidebar({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault()
+        const root = document.activeElement?.closest('[data-row-menu-root="true"]')
         setRowMenu(null)
         setConfirmDangerKey(null)
         setRenamingProject(null)
+        root?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
       }
     }
     window.addEventListener('mousedown', onPointerDown)

@@ -3832,6 +3832,8 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-tool-row-open { display: block; }
 .gb-tool-row-open > summary { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; list-style: none; }
 .gb-tool-row-open > summary::-webkit-details-marker { display: none; }
+.gb-tool-open { flex: none; margin-left: auto; color: var(--gb-muted); }
+.gb-tool-row-open[open] > summary > .gb-tool-open { transform: rotate(90deg); }
 .gb-tool-output { margin: 6px 0 2px 20px; max-height: 240px; overflow: auto; padding: 6px 8px; border-radius: 6px; background: var(--gb-surface-hover); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 .gb-composer-queue-editing { align-items: flex-start; }
 .gb-composer-queue-input { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--gb-border); background: var(--gb-panel); color: var(--gb-text); }

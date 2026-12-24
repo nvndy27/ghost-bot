@@ -26,7 +26,8 @@ export interface AgentRequest {
 export interface ApprovalDecision { approvalId: string; runId: string; argsHash: string; decision: 'allow-once' | 'deny' }
 export type EventPayload =
   | { type: 'message.delta'; text: string }
-  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string }
+  /** A finished step says how it ended in `summary`; `output` is what it printed, or why it failed. */
+  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string; output?: string }
   | { type: 'approval.requested'; approvalId: string; tool: string; argsHash: string; summary: string; expiresAt: string; turnId?: string }
   | { type: 'usage.updated'; usage: UsageSnapshot }
   | { type: 'artifact.created'; artifactId: string; name: string }

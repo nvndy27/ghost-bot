@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -125,6 +125,7 @@ function ToolRow({ step }: { step: ToolStep }) {
     {step.detail && <code className="gb-tool-detail" title={step.detail}>{step.detail}</code>}
     {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
     {step.status === 'stopped' && <span className="gb-muted">no result</span>}
+    {step.output && <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-tool-open" aria-hidden="true" />}
   </>
   // A step that returned something opens to show it; a failure shows why.
   return step.output

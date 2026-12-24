@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
 import type { RunStatus } from '../execution/state-machine.ts'
 
@@ -107,7 +108,6 @@ function rowToSession(row: RawSessionRow): SessionRecord {
   }
 }
 
-const toolFailed = (summary: unknown) => /^(failed|error)/i.test(String(summary ?? ''))
 
 function rowToMessage(row: RawMessageRow): PersistedMessage {
   const content = parseMessageContent(row.content_json)
@@ -171,7 +171,7 @@ const text = (value: unknown, max: number): string | undefined =>
 export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
   const steps = new Map<string, ToolStep>()
   for (const event of events) {
-    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown }
     const id = String(payload.toolCallId ?? `tool-${event.seq}`)
     if (event.type === 'tool.started') {
       const detail = text(payload.summary, 200)
@@ -179,9 +179,9 @@ export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): T
     } else if (event.type === 'tool.completed') {
       const step = steps.get(id)
       if (!step) continue
-      step.status = toolFailed(payload.summary) ? 'failed' : 'done'
-      const output = text(payload.summary, 4000)
-      if (output) step.output = output
+      const result = toolResult(payload)
+      step.status = result.failed ? 'failed' : 'done'
+      if (result.output) step.output = result.output
     }
   }
   return [...steps.values()]

@@ -10,6 +10,7 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
+import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
 // mode with only the tools of the chosen mode. Outside a project folder, Plan (read only) gets no tools. Ghost Bot never reads, stores or forwards the Claude.ai login.
@@ -367,7 +368,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
                 summary: String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.query ?? '').slice(0, 200) })
             }
             if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && tools.has(part.tool_use_id)) {
-              yield emit({ type: 'tool.completed', tool: tools.get(part.tool_use_id)!, callId: part.tool_use_id, summary: part.is_error === true ? 'failed' : 'ok' })
+              yield emit({ type: 'tool.completed', tool: tools.get(part.tool_use_id)!, callId: part.tool_use_id, summary: part.is_error === true ? 'failed' : 'ok',
+                output: toolOutput(part.content) })
             }
           }
         }

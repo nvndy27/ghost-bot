@@ -64,7 +64,9 @@ function store(key: string, value: string, fixture = true) {
   try { (fixture ? sessionStorage : localStorage).setItem(key, value) } catch { /* presentation can continue without storage */ }
 }
 
-export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, sharedPanel = false }: {
+export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, makeRoom, sharedPanel = false }: {
+  /** A diff was asked for: fold what is in its way. */
+  makeRoom?: () => void
   /** The chat's right panel stands in for the inspector (DesktopShell.tsx); Git, Files and Sessions draw into it. */
   sharedPanel?: boolean
   bridge: GhostBotBridge
@@ -1042,7 +1044,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               focusPath={focusPath}
               onUnreadable={reloadProjects}
               onFocused={() => setFocusPath(undefined)}
-              diffTarget={diffTarget} setDiffTarget={next => setOpenDiff(next && { worktree: worktreeKey, target: next })} onOpenDiff={needCentre}
+              diffTarget={diffTarget} setDiffTarget={next => setOpenDiff(next && { worktree: worktreeKey, target: next })} onOpenDiff={() => { needCentre(); makeRoom?.() }}
               diffHost={diffHost} onDiffChange={setDiffName} />
             : <WorkspaceState compact kind={project?.availability === 'changed' || project?.availability === 'missing' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
                 title={project?.availability === 'changed' ? 'Reconnect this folder before inspecting Git.'

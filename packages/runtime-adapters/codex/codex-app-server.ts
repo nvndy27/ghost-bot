@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { normalizeCodexModel } from '../../shared-types/discovery.ts'
 import { canEnablePermission } from '../../shared-types/permissions.ts'
 import { locateWindowsCli, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
+import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 import type { RuntimePermissionEvidence } from '../../shared-types/permissions.ts'
 import type {
   AgentEvent,
@@ -826,12 +827,16 @@ export class CodexAppServerAdapter implements AgentRuntime {
         const item = p.item && typeof p.item === 'object' ? (p.item as Record<string, unknown>) : null
         if (!item || typeof item.type !== 'string' || item.type === 'agentMessage') break
         const callId = typeof item.id === 'string' ? item.id : randomUUID()
-        this.pushEvent(active, {
-          type: n.method === 'item/started' ? 'tool.started' : 'tool.completed',
-          tool: item.type,
-          callId,
-          summary: typeof item.command === 'string' ? item.command : item.type,
-        })
+        if (n.method === 'item/started') {
+          this.pushEvent(active, { type: 'tool.started', tool: item.type, callId, summary: typeof item.command === 'string' ? item.command : item.type })
+          break
+        }
+        const error = item.error && typeof item.error === 'object' ? (item.error as { message?: unknown }).message : item.error
+        const result = item.result && typeof item.result === 'object' ? (item.result as { content?: unknown }).content : item.result
+        const output = toolOutput(item.aggregatedOutput) ?? toolOutput(error) ?? toolOutput(result)
+        const failed = item.status === 'failed' || item.status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
+        this.pushEvent(active, { type: 'tool.completed', tool: item.type, callId, summary: failed ? 'failed' : 'ok',
+          output: output ?? (failed && typeof item.exitCode === 'number' ? `Exit code ${item.exitCode}` : item.status === 'declined' ? 'Not allowed.' : undefined) })
         break
       }
       case 'thread/tokenUsage/updated': {

@@ -62,6 +62,7 @@ export function ComposerMenuSelect({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const listboxId = useId()
 
@@ -82,6 +83,7 @@ export function ComposerMenuSelect({
       if (e.key === 'Escape') {
         e.preventDefault()
         setOpen(false)
+        triggerRef.current?.focus()
       }
     }
     window.addEventListener('mousedown', handlePointerDown)
@@ -110,6 +112,7 @@ export function ComposerMenuSelect({
   return (
     <div ref={wrapRef} className="gb-composer-menu-wrap" title={title}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -204,6 +207,7 @@ export function ComposerMenuSelect({
                       if (opt.disabled) return
                       onChange(opt.value)
                       setOpen(false)
+                      triggerRef.current?.focus()
                     }}
                   >
                     <span className="gb-composer-menu-option-main">
