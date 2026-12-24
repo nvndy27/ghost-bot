@@ -125,7 +125,7 @@ const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
 export const permissionName = (mode: PermissionMode, runtimeId?: string) =>
   PERMISSION_NAMES[runtimeId ?? '']?.[mode] ?? DEFAULT_PERMISSION_NAMES[mode] ?? DEFAULT_PERMISSION_NAMES['ask-approval']
 
-function formatEffortLabel(effort: string): string {
+export function formatEffortLabel(effort: string): string {
   switch (effort.toLowerCase()) {
     case 'none':
       return 'None'

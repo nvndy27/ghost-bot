@@ -417,6 +417,7 @@ export function App({
       document.documentElement.dataset.reducedMotion = String(prefs.reducedMotion)
     }
     apply()
+    void window.ghostBot?.setNativeTheme?.(prefs.theme === 'light' || prefs.theme === 'system' ? prefs.theme : 'dark').catch(() => {})
     const media = window.matchMedia?.('(prefers-color-scheme: light)')
     if (!media) return
     media.addEventListener('change', apply)

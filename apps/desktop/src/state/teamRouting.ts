@@ -6,5 +6,9 @@ export function routedModel(routing: TeamMemberRoutingDto) {
   const accountId = routing.override?.accountId ?? routing.effective.accountId
   const modelId = routing.override?.modelId ?? routing.effective.modelId
   const catalog = routing.catalogs.find(entry => entry.runtimeId === runtimeId && entry.accountId === accountId)
-  return { runtimeId, modelId, label: catalog?.models.find(entry => entry.id === modelId)?.label ?? modelId, overridden: Boolean(routing.override?.modelId || routing.override?.runtimeId) }
+  return {
+    runtimeId, modelId, label: catalog?.models.find(entry => entry.id === modelId)?.label ?? modelId,
+    effort: routing.override?.effort ?? routing.effective.effort, fast: routing.override?.serviceTier === 'fast',
+    overridden: Boolean(routing.override?.modelId || routing.override?.runtimeId),
+  }
 }

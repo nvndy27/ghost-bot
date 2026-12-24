@@ -8,7 +8,7 @@ import { resolveProviderEntry } from '../state/providerCatalog.ts'
 import { friendlyError } from '../state/userText.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
-import { permissionName } from './ChatComposer.tsx'
+import { formatEffortLabel, permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { routedModel, TeamMemberRouting } from './TeamMemberRouting.tsx'
 
@@ -43,7 +43,8 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
   const routed = routing && routedModel(routing)
   const model = routed?.modelId && routed.modelId !== 'none' ? routed.label
     : bot && (bot.modelId && bot.modelId !== 'none' ? bot.modelId : 'no model chosen')
-  const metadata = bot ? `${formatProviderLabel(routed?.runtimeId ?? bot.runtimeId)} · ${model}${routed?.overridden ? ' · in this group' : ''}` : 'Unavailable'
+  const effort = routed?.effort ?? bot?.effort
+  const metadata = bot ? `${formatProviderLabel(routed?.runtimeId ?? bot.runtimeId)} · ${model}${effort && effort !== 'none' ? ` · ${formatEffortLabel(effort)} effort` : ''}${routed?.fast ? ' · Fast' : ''}${routed?.overridden ? ' · in this group' : ''}` : 'Unavailable'
   const entry = bot && resolveProviderEntry(bot.runtimeId, providers.isMockMode, providers.runtimeSnapshot, providers.providerCatalog)
   // A provider that is not ready lists no real modes: the bot's own stays shown.
   const modes = bot && entry ? [...new Set([...entry.allowedPermissions, bot.permission])] : []

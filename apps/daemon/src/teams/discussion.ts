@@ -314,7 +314,8 @@ export class TeamDiscussion {
         const runId = randomUUID()
         state.activeRuns.set(runId, runtime)
         try {
-          for await (const event of runtime.run({ runId, session, text: request })) {
+          const serviceTier = target.choice.override?.serviceTier
+          for await (const event of runtime.run({ runId, session, text: request, ...(serviceTier ? { serviceTier } : {}) })) {
             assertNotAborted()
             if (event.type === 'message.delta') {
               const remainingTurnBudget = Math.max(0, totalCharBudget - reservedChars)

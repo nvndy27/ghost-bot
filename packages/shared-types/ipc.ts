@@ -1537,6 +1537,8 @@ export const TeamMemberRoutingOverrideSchema = z.object({
   accountId: RoutingValueSchema.optional(),
   modelId: RoutingValueSchema.optional(),
   effort: RoutingValueSchema.optional(),
+  /** 'fast' where the model offers it; the bot's own chats have no stored tier, so this is the group's choice only. */
+  serviceTier: RoutingValueSchema.optional(),
 }).strict()
 export const TeamMemberRoutingKeySchema = z.object({ teamId: TeamIpcIdSchema, botId: BotIdSchema }).strict()
 export const SetTeamMemberRoutingSchema = TeamMemberRoutingKeySchema.extend({
@@ -2644,6 +2646,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setPermissions?(value: DesktopPermissions): Promise<boolean>
   workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
   workspaceWindowMaximized(): Promise<boolean>
+  setNativeTheme?(theme: 'light' | 'dark' | 'system'): Promise<void>
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   /** A newer release, or null. Only installed builds look. */

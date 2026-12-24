@@ -42,6 +42,8 @@ test('team member overrides persist in isolation and scoped dispatch freezes mod
     assert.equal(inherited.effective.modelId, 'codex-mock')
     assert.ok(inherited.supported)
     await assert.rejects(routing.set({ ...key, override: { modelId: 'made-up' } }), /compatible/)
+    // Fast is kept only where the model offers it; the mock models do not.
+    await assert.rejects(routing.set({ ...key, override: { serviceTier: 'fast' } }), /compatible/)
     const changed = await routing.set({ ...key, override: { modelId: 'mock-model', effort: 'low' } })
     assert.equal(changed.effective.accountId, 'mock-account')
     assert.notEqual(changed.revision, inherited.revision)

@@ -2,14 +2,15 @@ import { friendlyError } from '../state/userText.ts'
 import { TeamAvatarEditor } from './TeamAvatarEditor.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { CreateTeamIpcInput, TeamAppearance, TeamRecordDto, UpdateTeamIpcInput } from '@ghost-bot/shared-types/ipc'
+import type { CreateTeamIpcInput, TeamAppearance, TeamMemberRoutingDto, TeamRecordDto, UpdateTeamIpcInput } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import '../styles/editors.css'
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { BotAvatar } from './BotAvatar.tsx'
-import { permissionName } from './ChatComposer.tsx'
+import { formatEffortLabel, permissionName } from './ChatComposer.tsx'
+import { routedModel } from '../state/teamRouting.ts'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -74,6 +75,21 @@ export function TeamEditorModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<{ name?: string; members?: string }>({})
   const [lookOpen, setLookOpen] = useState(false)
+  // What each member runs with in this group, so the list matches the group panel.
+  const [routings, setRoutings] = useState<Record<string, TeamMemberRoutingDto>>({})
+
+  useEffect(() => {
+    setRoutings({})
+    const bridge = window.ghostBot
+    if (!open || mode !== 'edit' || !initialTeam || !bridge?.getTeamMemberRouting) return
+    let active = true
+    for (const botId of initialTeam.memberBotIds) {
+      void bridge.getTeamMemberRouting({ teamId: initialTeam.id, botId })
+        .then((result) => { if (active) setRoutings((previous) => ({ ...previous, [botId]: result })) })
+        .catch(() => { /* the bot's own model stays shown */ })
+    }
+    return () => { active = false }
+  }, [open, mode, initialTeam?.id, initialTeam?.updatedAt])
 
   useEffect(() => {
     if (!open) {
@@ -110,6 +126,8 @@ export function TeamEditorModal({
       const candidateBots = scopedPool.length > 0 ? scopedPool : bots
       const defaultLead = candidateBots[0]?.id ?? ''
       const defaultMembers = candidateBots.slice(0, Math.min(2, candidateBots.length)).map((b) => b.id)
+      // Members picked from one project bring that project along.
+      if (!targetProjectId) setProjectId(sharedProjectId(defaultMembers.map((id) => bots.find((b) => b.id === id))))
       setName('')
       setDescription('')
       setLeadBotId(defaultLead)
@@ -222,6 +240,8 @@ export function TeamEditorModal({
   }
 
   const botById = (id: string) => bots.find((bot) => bot.id === id)
+  const membersProjectId = sharedProjectId(memberBotIds.map(botById))
+  const membersProject = !projectId && membersProjectId ? projects.find((project) => project.projectId === membersProjectId) : undefined
   const others = bots.filter((bot) => !memberBotIds.includes(bot.id))
 
   return (
@@ -291,14 +311,19 @@ export function TeamEditorModal({
                   const label = bot?.name ?? id
                   const isLead = id === leadBotId
                   const unattended = bot && (bot.permission === 'auto' || bot.permission === 'full-access')
-                  const model = bot && bot.modelId && bot.modelId !== 'none' ? formatModelDisplayName(bot.modelId) : 'no model chosen'
+                  const routing = routings[id]
+                  const routed = routing && routedModel(routing)
+                  const modelId = routed?.modelId ?? bot?.modelId
+                  const model = !modelId || modelId === 'none' ? 'no model chosen' : routed ? routed.label : formatModelDisplayName(modelId)
+                  const effort = routed?.effort ?? bot?.effort
+                  const choice = `${model}${effort && effort !== 'none' ? ` · ${formatEffortLabel(effort)} effort` : ''}${routed?.fast ? ' · Fast' : ''}`
                   return (
                     <li key={id} className="gb-editor-member">
                       {bot ? <BotAvatar config={bot.avatar} status="idle" size={32} /> : <span />}
                       <div className="gb-editor-member-label">
                         <strong title={label}>{label}</strong>
                         {bot
-                          ? <small className="gb-muted">{formatProviderLabel(bot.runtimeId)} · {model} · {permissionName(bot.permission, bot.runtimeId)[0]}</small>
+                          ? <small className="gb-muted">{formatProviderLabel(routed?.runtimeId ?? bot.runtimeId)} · {choice} · {permissionName(bot.permission, bot.runtimeId)[0]}</small>
                           : <small className="gb-muted">This bot is no longer available</small>}
                         {unattended && <small className="gb-editor-unattended">Acts on its own, without asking</small>}
                       </div>
@@ -355,6 +380,10 @@ export function TeamEditorModal({
                       <option value="">No project</option>
                       {projects.map((project) => <option key={project.projectId} value={project.projectId}>{project.name}</option>)}
                     </select>
+                    {membersProject && <span className="gb-editor-hint">
+                      Every member is in {membersProject.name}.{' '}
+                      <button type="button" className="gb-btn gb-btn-outline gb-btn-sm" onClick={() => setProjectId(membersProject.projectId)}>Use {membersProject.name}</button>
+                    </span>}
                   </label>
                 )}
               </div>
@@ -414,4 +443,10 @@ export function TeamEditorModal({
       </div>
     </div>
   )
+}
+
+/** The project every given bot belongs to, or null when they differ or have none. */
+function sharedProjectId(members: readonly (WorkspaceBot | undefined)[]): string | null {
+  const ids = new Set(members.map((bot) => bot?.projectId ?? null))
+  return ids.size === 1 ? [...ids][0] ?? null : null
 }

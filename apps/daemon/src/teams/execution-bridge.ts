@@ -247,11 +247,13 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
     }
     const memberRouting = this.deps.memberRouting
     let routing: OfflineTeamDispatch | undefined
+    let serviceTier: string | undefined
     if (memberRouting) {
       const key = { teamId: ctx.teamId, botId: ctx.assignedBotId }
       const generation = this.deps.getRuntimeGeneration?.()
       const resolved = await memberRouting.get(key)
       const { effective, revision } = resolved
+      serviceTier = resolved.override?.serviceTier
       const live = this.deps.getRuntimeState().runtimeMode !== 'mock'
       const runnable = live ? LIVE_TEAM_RUNTIMES.has(effective.runtimeId) : ['mock', 'mock-offline'].includes(effective.runtimeId)
       if (!resolved.supported || !runnable || !effective.accountId) {
@@ -330,6 +332,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
         sessionId,
         text: this.isMockMode() ? ctx.prompt : ctx.prompt + this.earlierResults(ctx.taskId),
         idempotencyKey: `team:${ctx.taskId}:attempt:${ctx.attempt}`,
+        ...(serviceTier ? { serviceTier } : {}),
       }, routing ? { ...routing, onCreateRun: linkRun } : undefined)
       flightState.daemonRunId = run.id
       if (!routing && !deduplicated) linkRun(run.id)

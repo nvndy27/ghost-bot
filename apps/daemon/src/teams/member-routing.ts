@@ -82,11 +82,13 @@ export class TeamMemberRoutingService {
     const effort = stored?.override.effort ?? bot.effort
     const catalog = catalogs.find((entry) => entry.runtimeId === runtimeId && entry.accountId === accountId)
     const model = catalog?.models.find((entry) => entry.id === modelId)
+    const tier = stored?.override.serviceTier
     return {
       override: stored?.override ?? null,
       effective: { runtimeId, accountId, modelId, effort },
       // Some models have no effort levels at all.
-      supported: Boolean(model && (!model.efforts.length || model.efforts.includes(effort))),
+      supported: Boolean(model && (!model.efforts.length || model.efforts.includes(effort)) &&
+        (!tier || model.serviceTiers?.includes(tier))),
       revision: JSON.stringify([state.teamUpdatedAt, bot.updatedAt, stored?.revision ?? null]),
       catalogs,
     }

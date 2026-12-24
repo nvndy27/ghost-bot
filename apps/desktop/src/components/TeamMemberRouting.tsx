@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TeamMemberRoutingDto, TeamMemberRoutingOverride, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
+import { formatEffortLabel } from './ChatComposer.tsx'
 export { routedModel } from '../state/teamRouting.ts'
 
 type TeamMemberRoutingProps = { team: TeamRecordDto }
@@ -53,7 +54,8 @@ export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRo
   const advanced = Boolean(override.runtimeId || override.accountId)
   // What an empty choice stands for, named where it is known.
   const inherited = (key: 'modelId' | 'effort') =>
-    routing && !routing.override?.[key] ? `Bot's own (${routing.effective[key]})` : "Bot's own"
+    routing && !routing.override?.[key]
+      ? `Bot's own (${key === 'effort' ? formatEffortLabel(routing.effective.effort) : routing.effective.modelId})` : "Bot's own"
 
   return (
     <fieldset className="gb-team-routing" disabled={saving}>
@@ -64,7 +66,7 @@ export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRo
         <label>
           Model
           <select aria-label="Model" value={override.modelId ?? ''} onChange={(event) => setOverride({
-            ...override, modelId: event.target.value || undefined, effort: undefined,
+            ...override, modelId: event.target.value || undefined, effort: undefined, serviceTier: undefined,
           })}>
             <option value="">{inherited('modelId')}</option>
             {catalog?.models.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
@@ -74,9 +76,14 @@ export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRo
           Effort
           <select aria-label="Reasoning effort" value={override.effort ?? ''} onChange={(event) => setOverride({ ...override, effort: event.target.value || undefined })}>
             <option value="">{inherited('effort')}</option>
-            {model?.efforts.map((effort) => <option key={effort}>{effort}</option>)}
+            {model?.efforts.map((effort) => <option key={effort} value={effort}>{formatEffortLabel(effort)}</option>)}
           </select>
         </label>
+        {model?.serviceTiers?.includes('fast') && <label className="gb-model-toggle">
+          <span><strong>Fast</strong><small>Faster tier where the plan allows it</small></span>
+          <input type="checkbox" role="switch" checked={override.serviceTier === 'fast'}
+            onChange={(event) => setOverride({ ...override, serviceTier: event.target.checked ? 'fast' : undefined })} />
+        </label>}
         <details className="gb-team-routing-more" open={advanced || undefined}>
           <summary>Provider and account</summary>
           <label>
