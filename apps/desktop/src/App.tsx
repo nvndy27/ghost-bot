@@ -3142,6 +3142,8 @@ export function App({
         onSaveEdit={handleEditBot}
         onDuplicate={handleDuplicateBot}
         onDelete={handleDeleteBot}
+        countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
+        groupNames={teams.filter((team) => botEditor.mode === 'edit' && !team.archivedAt && team.memberBotIds.includes(botEditor.botId ?? activeBot?.id ?? '')).map((team) => team.name)}
         onImportSvg={handleImportSvg}
         onPickWorkspace={handlePickWorkspace}
         onClose={() => setBotEditor((prev) => ({ ...prev, open: false, botId: null }))}

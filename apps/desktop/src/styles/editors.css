@@ -57,6 +57,7 @@
 .gb-editor .gb-editor-check { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 32px; font-size: var(--gb-text-sm); }
 .gb-editor-path { display: flex; gap: var(--gb-space-2); }
 .gb-editor-discard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gb-space-2); flex-basis: 100%; font-size: var(--gb-text-sm); }
+.gb-editor-discard > .gb-editor-chips { margin-left: auto; }
 
 @media (max-width: 560px) {
   .gb-editor-grid { grid-template-columns: minmax(0, 1fr); }

@@ -74,6 +74,7 @@ A modal with navigation on the left (General, Accounts, Data & Context, Terminal
 
 ### New bot and new group
 A 640-wide modal with fixed head and foot. Look and name come first, then "Start from" chips. Bot: role, how it works, Runs on, Model, Effort, Permission. Group: members in reply order with Lead and move buttons. A new group takes its members' project when they share one; with no project chosen while every member is in one, the Project field offers "Use <project>". Rare settings are folded, with their current value on the right.
+- Delete in Edit bot never deletes on its own: the whole foot becomes the question (`DeleteBotConfirm`), naming the bot, how many conversations go with it and the groups it leaves, with Keep bot focused and Delete bot at the far right, away from where Delete was. A second click of a double-click is ignored.
 
 ## Do not bring back
 
