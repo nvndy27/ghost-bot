@@ -17,6 +17,38 @@ export function classifyDiffLines(text: string): { kind: DiffLineKind; text: str
   })
 }
 
+export type DiffRow = { kind: DiffLineKind; text: string; old?: number; now?: number; hunk?: number }
+
+/**
+ * Lines with their old and new numbers. Inside a hunk the first character decides, counted against the
+ * @@ header, so a removed "-- comment" (shown as "--- comment") is a removed line, not a file header.
+ * Lines past the counts, or outside any hunk, are classified as classifyDiffLines does.
+ */
+export function diffRows(text: string): DiffRow[] {
+  let before = 0, after = 0, oldLeft = 0, newLeft = 0, hunk = -1
+  const lines = classifyDiffLines(text)
+  if (!looksLikeDiff(text)) return lines
+  return lines.map((line): DiffRow => {
+    const header = line.kind === 'hunk' ? /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line.text) : null
+    if (header) {
+      hunk++
+      before = Number(header[1]); oldLeft = header[2] === undefined ? 1 : Number(header[2])
+      after = Number(header[3]); newLeft = header[4] === undefined ? 1 : Number(header[4])
+      return { kind: 'hunk', text: line.text, hunk }
+    }
+    if (line.text.startsWith('\\')) return { kind: 'meta', text: line.text }
+    const mark = line.text[0]
+    if (mark === '+' && newLeft > 0) { newLeft--; return { kind: 'add', text: line.text, now: after++, hunk } }
+    if (mark === '-' && oldLeft > 0) { oldLeft--; return { kind: 'del', text: line.text, old: before++, hunk } }
+    if ((mark === ' ' || mark === undefined) && oldLeft > 0 && newLeft > 0) {
+      oldLeft--; newLeft--
+      return { kind: 'ctx', text: line.text, old: before++, now: after++, hunk }
+    }
+    if (line.kind === 'hunk') oldLeft = newLeft = 0 // @@@ conflict hunks have no numbers
+    return line
+  })
+}
+
 /** For each removed line paired with an added one, the [start, end) of the part that differs, without the +/- mark. */
 export function changedMiddles(lines: { kind: DiffLineKind; text: string }[]): Map<number, [number, number]> {
   const out = new Map<number, [number, number]>()

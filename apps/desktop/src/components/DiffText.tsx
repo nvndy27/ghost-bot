@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
-import { classifyDiffLines, changedMiddles } from './diffLines.ts'
+import { classifyDiffLines, changedMiddles, diffRows, type DiffRow } from './diffLines.ts'
 import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
 
 
 /** Unified diff text with added, removed and hunk lines tinted. The +/- marks stay visible, so colour is never the only cue. */
 export function DiffText({ text, className = '', numbered, testId, path }: { text: string; className?: string; numbered?: boolean; testId?: string; path?: string }) {
-  let before = 0, after = 0
   // The file name and state are already in the diff header; git's own preamble only adds noise there.
-  const lines = classifyDiffLines(text).filter(line => !numbered || !/^(diff --git |index |--- |\+\+\+ )/.test(line.text))
+  const lines: DiffRow[] = numbered
+    ? diffRows(text).filter(row => row.hunk !== undefined || !/^(diff --git |index |--- |\+\+\+ )/.test(row.text))
+    : classifyDiffLines(text)
   const middles = numbered ? changedMiddles(lines) : new Map<number, [number, number]>()
   const language = path ? languageOf(path) : 'plaintext'
   const code = (value: string) => highlightCodeLines(value, language)
@@ -21,15 +22,9 @@ export function DiffText({ text, className = '', numbered, testId, path }: { tex
       <mark key="m">{code(body.slice(from, to))}</mark>, <span key="b">{code(body.slice(to))}</span>]
   }
   return <pre className={`gb-diff ${className}`.trim()} data-testid={testId}>
-    {lines.map((line, index) => {
-      const hunk = line.kind === 'hunk' ? /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line.text) : null
-      if (hunk) { before = Number(hunk[1]); after = Number(hunk[2]) }
-      const inHunk = before + after > 0 && !hunk && line.kind !== 'meta'
-      const old = inHunk && line.kind !== 'add' ? before++ : ''
-      const now = inHunk && line.kind !== 'del' ? after++ : ''
+    {lines.map((line, index) =>
       // Numbers come from CSS so that selecting and copying the diff leaves them out.
-      return <span key={index} className="gb-diff-line" data-kind={line.kind}
-        {...(numbered ? { 'data-old': old, 'data-new': now } : {})}>{paint(line, index)}{'\n'}</span>
-    })}
+      <span key={index} className="gb-diff-line" data-kind={line.kind}
+        {...(numbered ? { 'data-old': line.old ?? '', 'data-new': line.now ?? '' } : {})}>{paint(line, index)}{'\n'}</span>)}
   </pre>
 }
