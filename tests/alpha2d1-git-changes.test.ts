@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
-import { registerTerminalProject, terminalRegions } from './helpers/ghost-terminal.ts'
+import { registerTerminalProject, showPanelTab, terminalRegions } from './helpers/ghost-terminal.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { WorkspaceFilesService } from '../apps/daemon/src/workspace/files-service.ts'
 import { WorkspaceGitService } from '../apps/daemon/src/workspace/git-service.ts'
@@ -160,7 +160,7 @@ test('Ghost Terminal Changes renders the linked bot\'s native-granted status, fi
       // v0.2: the bot-scoped read-only view is shown under Ghost Terminal > Changes for the folder linked to the bot.
       await registerTerminalProject(app, page, root)
       const { inspector } = terminalRegions(page)
-      await inspector.getByRole('tab', { name: 'Git', exact: true }).click()
+      await showPanelTab(page, 'Git')
       const panel = inspector.getByTestId('workspace-git-changes')
       await inspector.getByText('Bot read access').click()
       const consent = panel.getByRole('button', { name: 'Allow read access' })
