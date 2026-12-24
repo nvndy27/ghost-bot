@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { encodeDaemonBody, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { pickUpdate, RELEASES_API, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
@@ -47,7 +48,6 @@ import {
   BotRecordSchema,
   BotsListResponseSchema,
   CancelRunResponseSchema,
-  SteerRunBodySchema,
   SteerRunResponseSchema,
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
@@ -534,7 +534,7 @@ function queryDaemon<T>(
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; timeoutMs?: number },
 ): Promise<T> {
   return new Promise((resolveReq, rejectReq) => {
-    const payload = options?.body !== undefined ? JSON.stringify(options.body) : undefined
+    const payload = encodeDaemonBody(options?.body)
     const req = httpRequest(
       {
         socketPath: daemonSocketPath,
@@ -1386,12 +1386,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.RUNS_STEER, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    const { runId, text } = (params ?? {}) as { runId?: unknown; text?: unknown }
-    const id = RunIdParamsSchema.parse({ runId }).runId
-    return queryDaemon(`/runs/${encodeURIComponent(id)}/steer`, SteerRunResponseSchema, {
-      method: 'POST',
-      body: JSON.stringify(SteerRunBodySchema.parse({ text })),
-    })
+    const { path, options } = steerRequest(params)
+    return queryDaemon(path, SteerRunResponseSchema, options)
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_CANCEL, async (event, params) => {
@@ -2395,6 +2391,20 @@ function registerIpcHandlers(): void {
     return queryDaemon(`/teams/${encodeURIComponent(teamId)}/archive`, TeamRecordDtoSchema, {
       method: 'POST',
     })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/restore`, TeamRecordDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_DELETE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
   })
 
   ipcMain.handle(IPC_CHANNELS.TEAMS_PREVIEW_PLAN, async (event, params) => {

@@ -149,6 +149,8 @@ export const IPC_CHANNELS = {
   TEAMS_UPDATE: 'ghost:teams:update',
   TEAMS_UPDATE_MEMBERS: 'ghost:teams:update-members',
   TEAMS_ARCHIVE: 'ghost:teams:archive',
+  TEAMS_RESTORE: 'ghost:teams:restore',
+  TEAMS_DELETE: 'ghost:teams:delete',
   TEAMS_PREVIEW_PLAN: 'ghost:teams:preview-plan',
   TEAMS_RUN_START: 'ghost:teams:runs:start',
   TEAMS_RUN_LIST: 'ghost:teams:runs:list',
@@ -2805,6 +2807,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   updateTeam(input: UpdateTeamIpcInput): Promise<TeamRecordDto>
   updateTeamMembers(input: UpdateTeamMembersIpcInput): Promise<TeamRecordDto>
   archiveTeam(teamId: string): Promise<TeamRecordDto>
+  restoreTeam(teamId: string): Promise<TeamRecordDto>
+  /** Only an archived group; its runs and messages go with it. */
+  deleteTeam(teamId: string): Promise<{ deletedId: string }>
   previewTeamPlan(input: PreviewTeamPlanIpcInput): Promise<Record<string, unknown>>
   startTeamRun(input: StartTeamRunIpcInput): Promise<Record<string, unknown>>
   listTeamRuns(teamId: string): Promise<{ runs: Array<Record<string, unknown>> }>

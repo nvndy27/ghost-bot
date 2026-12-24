@@ -16,6 +16,27 @@ export interface McpDatabaseHandle {
   close: () => void
 }
 
+let savepoints = 0
+
+/** BEGIN IMMEDIATE, or a savepoint when the owner is already in a transaction (the daemon wraps MCP deletes). */
+function runTransaction<T>(sqlite: DatabaseSync, fn: () => T): T {
+  const nested = sqlite.isTransaction
+  const name = `mcp_sp_${++savepoints}`
+  sqlite.exec(nested ? `SAVEPOINT ${name}` : 'BEGIN IMMEDIATE')
+  try {
+    const result = fn()
+    sqlite.exec(nested ? `RELEASE ${name}` : 'COMMIT')
+    return result
+  } catch (err) {
+    try {
+      sqlite.exec(nested ? `ROLLBACK TO ${name}; RELEASE ${name}` : 'ROLLBACK')
+    } catch {
+      // Ignore rollback error.
+    }
+    throw err
+  }
+}
+
 export async function openMcpDatabase(dbPathInput: string): Promise<McpDatabaseHandle> {
   const dbPath = await prepareSafeDatabasePath(dbPathInput)
   const createdNewFile = await ensurePrivateDatabaseFileCreated(dbPath)
@@ -66,21 +87,7 @@ export async function openMcpDatabase(dbPathInput: string): Promise<McpDatabaseH
     throw new McpStorageError(`Failed to initialize MCP database: ${sanitizeErrorMessage(err)}`)
   }
 
-  const transaction = <T,>(fn: () => T): T => {
-    sqlite.exec('BEGIN IMMEDIATE')
-    try {
-      const result = fn()
-      sqlite.exec('COMMIT')
-      return result
-    } catch (err) {
-      try {
-        sqlite.exec('ROLLBACK')
-      } catch {
-        // Ignore rollback error.
-      }
-      throw err
-    }
-  }
+  const transaction = <T,>(fn: () => T): T => runTransaction(sqlite, fn)
 
   return {
     dbPath,
@@ -111,21 +118,7 @@ export function createBorrowedMcpDatabaseHandle(
 ): McpDatabaseHandle {
   const dbPath = options.dbLabel ?? ':borrowed:'
 
-  const transaction = <T,>(fn: () => T): T => {
-    sqlite.exec('BEGIN IMMEDIATE')
-    try {
-      const result = fn()
-      sqlite.exec('COMMIT')
-      return result
-    } catch (err) {
-      try {
-        sqlite.exec('ROLLBACK')
-      } catch {
-        // Ignore rollback error.
-      }
-      throw err
-    }
-  }
+  const transaction = <T,>(fn: () => T): T => runTransaction(sqlite, fn)
 
   return {
     dbPath,

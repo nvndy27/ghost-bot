@@ -30,6 +30,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { ArchivedGroupsMenu } from './ArchivedGroupsMenu.tsx'
 import { foldSearch } from '../state/userText.ts'
 import { taskStatusLabel } from '../state/taskStatus'
 
@@ -83,6 +84,10 @@ export interface LeftSidebarProps {
   onMoveTeam?: (teamId: string, direction: 'up' | 'down') => void
   onEditTeam?: (teamId: string) => void
   onArchiveTeam?: (teamId: string) => Promise<void> | void
+  /** The "Archived" list beside Groups. */
+  loadArchivedTeams?: () => Promise<TeamRecordDto[]>
+  onRestoreTeam?: (teamId: string) => Promise<void>
+  onDeleteTeam?: (teamId: string) => Promise<void>
   onCreateBot: (projectId?: string | null) => void
   onCreateTeam: (projectId?: string | null) => void
   onAddProject?: () => void
@@ -124,6 +129,9 @@ export function LeftSidebar({
   onMoveTeam,
   onEditTeam,
   onArchiveTeam,
+  loadArchivedTeams,
+  onRestoreTeam,
+  onDeleteTeam,
   onCreateBot,
   onCreateTeam,
   onAddProject,
@@ -582,7 +590,9 @@ export function LeftSidebar({
                     type="button"
                     role="menuitem"
                     className="danger"
-                    onClick={() => {
+                    onClick={event => {
+                      // It replaces "Archive team" under the pointer, so a double-click would confirm by itself.
+                      if (event.detail > 1) return
                       closeRowMenu()
                       void onArchiveTeam(team.id)
                     }}
@@ -926,6 +936,9 @@ export function LeftSidebar({
                 )}
                 <span>Groups</span>
               </button>
+              {loadArchivedTeams && onRestoreTeam && onDeleteTeam && (
+                <ArchivedGroupsMenu loadArchived={loadArchivedTeams} onRestore={onRestoreTeam} onDelete={onDeleteTeam} />
+              )}
               <button
                 type="button"
                 className="gb-row-action-btn"

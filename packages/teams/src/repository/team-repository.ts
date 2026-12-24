@@ -162,6 +162,26 @@ export class TeamRepository {
     })
   }
 
+  restoreTeam(teamId: string, ownerId: string, nowMs = Date.now()): TeamRecord {
+    const nowIso = new Date(nowMs).toISOString()
+    return this.db.transaction(() => {
+      this.getTeam(teamId, ownerId)
+      this.db.sqlite.prepare(`UPDATE teams SET archived_at = NULL, updated_at = ? WHERE id = ?`).run(nowIso, teamId)
+      return this.getTeam(teamId, ownerId)
+    })
+  }
+
+  /** Only an archived team can be deleted; its runs, tasks and messages go with it. */
+  deleteArchivedTeam(teamId: string, ownerId: string): void {
+    this.db.transaction(() => {
+      const team = this.getTeam(teamId, ownerId)
+      if (team.archivedAt === null) {
+        throw new TeamError('TEAM_NOT_ARCHIVED', 'Archive the group before deleting it')
+      }
+      this.db.sqlite.prepare(`DELETE FROM teams WHERE id = ?`).run(team.id)
+    })
+  }
+
   updateTeamMembers(
     teamId: string,
     ownerId: string,
