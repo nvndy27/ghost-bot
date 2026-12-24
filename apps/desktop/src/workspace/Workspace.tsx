@@ -942,7 +942,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             disabled={busy || !available || !target} resume={past => { needCentre(); create(undefined, undefined, undefined, past) }}
             open={new Map(readAgentPanes().flatMap(pane => pane.sessionId && sessions.some(value => value.id === pane.terminal) ? [[pane.sessionId, pane.terminal] as const] : []))}
             show={id => { needCentre(); setCenterTab('Terminal'); setFocus(id) }} />
-            : <p>Select a registered project.</p>)}
+            : <p>{project ? 'Past sessions need the embedded terminal, which this build does not have.' : 'Select a registered project.'}</p>)}
           {inspectorTab === 'Browser' && inspectorOpen && !sharedPanel && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
           {inspecting && inspectorTab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
