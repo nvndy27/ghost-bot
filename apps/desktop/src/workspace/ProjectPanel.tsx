@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Ellipsis, GitBranch, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CircleCheck, Ellipsis, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, type LucideIcon } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
@@ -165,8 +165,9 @@ export function ProjectPanel(props: {
           <ul>{found.map(entry => <li key={entry.worktreeId}>
             <button type="button" title={`${entry.branch ?? 'Detached HEAD'}\n${entry.path}`} disabled={props.busy || !props.openWorktree}
               onClick={() => props.openWorktree!(item.projectId, entry.worktreeId)}>
-              <span className="pp-slot"><GitBranch size={14} aria-hidden="true" /></span>
-              <span className="pp-text">{entry.branch ?? entry.path.split(/[\\/]/).pop()}</span><em>Open</em></button></li>)}</ul>
+              <span className="pp-slot"><i className="pp-state" aria-hidden="true" /></span>
+              <span className="pp-text"><strong>{entry.branch ?? 'Detached HEAD'}</strong><small>{entry.path.split(/[\\/]/).pop()}</small></span>
+              <em>Open</em></button></li>)}</ul>
           {found.length === 0 && <p>No worktree matches.</p>}
         </details>}
         {git?.incomplete && <p className="wt-project-note">Showing a limited worktree list</p>}

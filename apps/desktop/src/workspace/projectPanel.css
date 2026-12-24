@@ -87,3 +87,12 @@
 .pp-state[data-live] { background: var(--gb-success); opacity: 1; }
 .pp-worktree > .pp-kinds { margin: var(--gb-space-1) var(--gb-space-1) var(--gb-space-1); padding: 2px var(--gb-space-2); border-radius: var(--gb-radius-sm); background: var(--gb-canvas); }
 .pp-worktree > .pp-kinds:empty { display: none; }
+
+/* Worktrees past the first cards: the same card, slimmer, so the list reads as one family. */
+.pp-list .pp-hidden { margin: var(--gb-space-2) 0 0 var(--gb-space-2); }
+.pp-list .pp-hidden > summary { margin-top: 0; padding-inline: var(--gb-space-2); }
+.pp-hidden ul { display: grid; gap: var(--gb-space-1); margin-top: var(--gb-space-1); }
+.pp-list .pp-hidden li button { padding: 5px var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: 10px; background: color-mix(in srgb, var(--gb-surface-hover) 55%, transparent); color: var(--gb-text); }
+.pp-list .pp-hidden li button:is(:hover, :focus-visible) { background: var(--gb-surface-hover); border-color: var(--gb-accent-line); }
+.pp-hidden li .pp-text { display: flex; flex-direction: column; gap: 1px; }
+.pp-hidden li .pp-text strong { font-size: var(--gb-text-xs); font-weight: 600; }
