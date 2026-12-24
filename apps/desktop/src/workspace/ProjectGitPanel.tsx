@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
-import { DiffText } from '../components/DiffText.tsx'
+import { notesKey as keyFor, updateNotes } from '../state/diffNotes.ts'
+import { DiffWithNotes, NotesBar, useNotes } from './DiffNotes.tsx'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
 import { chatAgent, chatModel } from './workspaceEvents.ts'
@@ -16,6 +17,8 @@ type Props = {
   bridge: GhostBotBridge
   projectId: string
   worktreeId: string
+  /** Names the project in the diff notes sent to the chat. */
+  projectName?: string
   linkedChanges?: ReactNode
   busy?: boolean
   onChangedPaths?: (paths: string[]) => void
@@ -37,7 +40,7 @@ function labelForTime(raw: string) {
 
 const lastWriteState = new Map<string, GitWriteState>()
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, onUnreadable, diffHost, diffKey, onDiffChange, focusPath }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, linkedChanges, busy, onChangedPaths, onUnreadable, diffHost, diffKey, onDiffChange, focusPath }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -86,9 +89,17 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
     return () => onDiffChange?.(undefined)
   }, [diffName, onDiffChange])
   useEffect(() => { setDiffTarget(undefined) }, [diffKey])
+  const notesKey = keyFor(projectId, worktreeId)
+  const notes = useNotes(notesKey)
+  const notesBar = <NotesBar notesKey={notesKey} projectId={projectId} project={projectName ?? 'this project'} branch={branch} />
   useEffect(() => {
-    if (writeState?.kind === 'ready') onChangedPaths?.(writeState.files.map(file => file.path))
-  }, [writeState, onChangedPaths])
+    if (writeState?.kind !== 'ready') return
+    onChangedPaths?.(writeState.files.map(file => file.path))
+    // A file with no changes left has no diff to show its notes in.
+    const changed = new Set(writeState.files.map(file => file.path))
+    updateNotes(notesKey, list => list.some(note => !changed.has(note.path) && !note.outdated)
+      ? list.map(note => changed.has(note.path) ? note : { ...note, outdated: true }) : list)
+  }, [writeState, onChangedPaths, notesKey])
   useEffect(() => {
     const inspect = bridge.inspectProjectGitWrite
     if (mode !== 'changes' || !listingReady || !inspect) return
@@ -187,8 +198,9 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
           {fileDiff?.kind === 'unavailable' && <p role="status">These changes are not available here. Refresh Git.</p>}
           {fileDiff?.kind === 'diff' && <>
             {fileDiff.truncated && <p className="wt-git-note">Showing the first part of a large change.</p>}
-            <DiffText numbered path={diffTarget.path} testId="project-git-diff" className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
+            <DiffWithNotes key={diffTarget.path} notesKey={notesKey} path={diffTarget.path} className={wrap ? 'gb-diff--wrap' : ''} text={fileDiff.text || 'No differences.'} />
           </>}
+          {notesBar}
         </section>
   const commitView = <>
       {selectedCommit && !detail && <p role="status">Opening commit…</p>}
@@ -293,13 +305,14 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             {files.length ? <ul className="wt-git-action-files">
               {files.map(file => {
                 const separator = file.path.lastIndexOf('/')
+                const count = notes.filter(note => note.path === file.path).length
                 return <li key={file.path}>
                   <FileText size={15} aria-hidden="true" />
                   <button type="button" className="wt-git-file-name" title={`Show changes in ${file.path}`}
-                    aria-label={`Show ${action === 'stage' ? 'unstaged' : 'staged'} changes in ${file.path}`}
+                    aria-label={`Show ${action === 'stage' ? 'unstaged' : 'staged'} changes in ${file.path}${count ? `, ${count} note${count === 1 ? '' : 's'}` : ''}`}
                     aria-pressed={diffTarget?.path === file.path && diffTarget.staged === (action === 'unstage')}
                     onClick={() => { setFileDiff(undefined); setDiffTarget({ path: file.path, staged: action === 'unstage' }) }}>
-                    <strong>{file.path.slice(separator + 1)}</strong>
+                    <strong>{file.path.slice(separator + 1)}{count > 0 && <span className="wt-git-note-count"> · {count} note{count === 1 ? '' : 's'}</span>}</strong>
                     {separator >= 0 && <small>{file.path.slice(0, separator)}</small>}
                   </button>
                   {file.change && <span className="wt-git-mark" data-change={file.change} title={file.change} aria-label={file.change}>{file.change[0]!.toUpperCase()}</span>}
@@ -313,6 +326,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
             </ul> : <p className="wt-git-quiet">{action === 'stage' ? 'No files to stage.' : 'Stage files to include them in a commit.'}</p>}
           </section>
         ))}
+        {(diffHost || !diffView) && notesBar}
         {diffView && (diffHost ? createPortal(diffView, diffHost) : diffView)}
       </>}
       {resultNote && <p className="wt-git-result" data-failed={resultFailed || undefined} role={resultFailed ? 'alert' : 'status'}>

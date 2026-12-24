@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Notes on diff lines: in the Git tab, press + beside a line of an uncommitted file (or pick several lines) and write a note. Notes stay while you move between files, tabs and worktrees and after staging. **Add to chat** puts them all, with file, lines and the quoted code, after the open bot chat's draft. Nothing is sent until you press Send.
+- A removed line that starts with `-- ` (an SQL or Lua comment) or an added line that starts with `++ ` no longer disappears from the diff, and the line numbers after it are right.
+
 ## 0.2.50
 
 - New layout: Chat, Split and Terminal in the title bar. Split shows the chat and a terminal side by side, with a handle to resize them. Plan limits are in one status bar at the bottom.

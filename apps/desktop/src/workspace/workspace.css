@@ -667,3 +667,34 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-agent-missing { opacity: 0.45; }
 .wt-agent-missing:hover, .wt-agent-missing:focus-visible { opacity: 0.7; }
 .wt-workspace-rename { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; font-size: 12.5px; }
+/* Diff notes (DiffNotes.tsx). A diff line is about 18px high, under the 28px target, so the whole number gutter is the hit area. */
+.gb-diff-notes { display: contents; }
+.wt-diff-host .gb-diff--notes { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-diff--notes .gb-diff-line[data-old] { padding-left: 98px; }
+.gb-diff--notes .gb-diff-line:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: -2px; }
+.gb-diff--notes .gb-diff-line[data-selected] { box-shadow: inset 3px 0 0 var(--gb-accent); }
+.gb-diff-add { position: absolute; z-index: 1; inset: 0 auto 0 0; width: 96px; cursor: pointer; } /* above the line numbers drawn by the row */
+.gb-diff-add::after { content: '+'; position: absolute; left: 77px; top: 1px; display: grid; place-items: center; width: 16px; height: calc(100% - 2px); max-height: 17px; border-radius: 4px; background: var(--gb-accent); color: var(--gb-canvas); font-weight: 700; opacity: 0; }
+.gb-diff-line:is(:hover, :focus-visible, [data-selected]) .gb-diff-add::after { opacity: 1; }
+.gb-diff-note { margin: 4px 12px 8px 98px; padding: 8px 10px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); color: var(--gb-text); font-family: var(--gb-font); font-size: var(--gb-text-sm); line-height: 1.45; white-space: normal; }
+.gb-diff-note header { display: flex; align-items: center; justify-content: normal; gap: 6px; padding: 0; border: 0; } /* not the diff host's header */
+.gb-diff-note header strong { margin-right: auto; font-size: var(--gb-text-xs); color: var(--gb-muted); font-weight: 600; }
+.gb-diff-note p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-diff-note[data-outdated] { border-style: dashed; }
+.gb-diff-note-tag { padding: 0 6px; border: 1px solid var(--gb-warning); border-radius: 999px; color: var(--gb-warning); font-size: var(--gb-text-xs); }
+.gb-diff-note-quote { margin: 6px 0 0; padding: 4px 6px; border-radius: 5px; background: var(--gb-sidebar); color: var(--gb-muted); font-size: var(--gb-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-diff-notes-outdated { padding-bottom: 4px; border-bottom: 1px solid var(--gb-border); }
+.gb-diff-notes-outdated .gb-diff-note { margin-left: 12px; }
+.gb-diff-note--editing label { display: grid; gap: 4px; }
+.gb-diff-note--editing textarea { box-sizing: border-box; width: 100%; min-height: 64px; padding: 6px 8px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-sidebar); color: var(--gb-text); font: inherit; resize: vertical; }
+.gb-diff-note--editing textarea:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 1px; }
+.gb-diff-note--editing > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.gb-diff-note--editing small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-diff-note--editing p[role] { margin: 4px 0 0; color: var(--gb-warning); font-size: var(--gb-text-xs); }
+.wt-notes-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; border: 1px solid var(--gb-accent-line); border-radius: 7px; background: var(--gb-surface); font-size: 11px; }
+.wt-diff-host .wt-notes-bar { flex: none; border-width: 1px 0 0; border-radius: 0; }
+.wt-notes-bar > span[role='status'] { margin-right: auto; font-weight: 650; }
+.wt-notes-bar .wt-action-primary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-notes-bar small { flex-basis: 100%; color: var(--gb-muted); }
+.wt-notes-bar small[role='alert'] { color: var(--gb-danger); }
+.wt-git-note-count { color: var(--gb-accent); font-weight: 500; }

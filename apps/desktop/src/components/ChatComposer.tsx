@@ -43,6 +43,8 @@ import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setCh
 export interface ChatComposerProps {
   bot: WorkspaceBot
   draft: string
+  /** Each new value puts the cursor at the end of the message box, once it is on screen. */
+  focusRequest?: number
   isStreaming: boolean
   isMockMode: boolean
   runtimeSnapshot: RuntimeSnapshot | null
@@ -197,9 +199,25 @@ export function ChatComposer({
   onStop,
   files = [],
   onFilesChange,
+  focusRequest,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
   const [queueEdit, setQueueEdit] = useState<{ id: string; text: string } | null>(null)
+  useEffect(() => {
+    if (!focusRequest) return
+    let frame = 0, tries = 0
+    // Coming from Terminal, the chat is still hidden for a frame or two.
+    const place = () => {
+      const box = textareaRef.current
+      if (box && box.offsetParent !== null) {
+        box.focus()
+        box.setSelectionRange(box.value.length, box.value.length)
+        box.scrollTop = box.scrollHeight
+      } else if (++tries < 60) frame = requestAnimationFrame(place)
+    }
+    place()
+    return () => cancelAnimationFrame(frame)
+  }, [focusRequest])
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
