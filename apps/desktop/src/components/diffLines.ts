@@ -49,6 +49,10 @@ export function diffRows(text: string): DiffRow[] {
   })
 }
 
+/** The rows a numbered diff shows: git's preamble outside the hunks is left out, the file name is above it. */
+export const numberedRows = (text: string) =>
+  diffRows(text).filter(row => row.hunk !== undefined || !/^(diff --git |index |--- |\+\+\+ )/.test(row.text))
+
 /** For each removed line paired with an added one, the [start, end) of the part that differs, without the +/- mark. */
 export function changedMiddles(lines: { kind: DiffLineKind; text: string }[]): Map<number, [number, number]> {
   const out = new Map<number, [number, number]>()
