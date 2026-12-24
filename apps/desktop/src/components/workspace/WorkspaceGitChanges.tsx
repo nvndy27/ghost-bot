@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../../state/userText.ts'
 import { GitBranch, RefreshCw, Square } from 'lucide-react'
 import type { WorkspaceGitInspect, WorkspaceGitOperation, WorkspaceGitResponse } from '@ghost-bot/shared-types/ipc'
 import { ICON_SIZE, ICON_STROKE, IconButton } from '../IconButton.tsx'
@@ -91,7 +92,7 @@ export function WorkspaceGitChanges({ botId }: { botId: string | null }) {
       if (sequence !== generation.current) return
       setAccess(null)
       setSummary(null)
-      setMessage(err instanceof Error ? err.message : 'Git inspection failed.')
+      setMessage(errorText(err, 'Git inspection failed.'))
     } finally {
       if (sequence === generation.current) {
         active.current = null
@@ -137,7 +138,7 @@ export function WorkspaceGitChanges({ botId }: { botId: string | null }) {
       }
     } catch (err) {
       if (sequence === generation.current) {
-        setMessage(err instanceof Error ? err.message : 'Workspace read access could not be granted.')
+        setMessage(errorText(err, 'Workspace read access could not be granted.'))
       }
     } finally {
       if (sequence === generation.current) setBusy(false)

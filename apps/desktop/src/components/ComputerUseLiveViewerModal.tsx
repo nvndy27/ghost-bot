@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type { z } from 'zod'
 import type {
   ComputerUseActionSchema,
@@ -98,7 +99,7 @@ export function ComputerUseLiveViewerModal({
       setSelectedSessionId((prev) => (prev && res.sessions.some((s) => s.id === prev) ? prev : target))
       onChangedRef.current?.()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load Computer Use sessions')
+      setErrorMsg(errorText(err, 'Failed to load Computer Use sessions'))
     }
   }, [])
 
@@ -118,7 +119,7 @@ export function ComputerUseLiveViewerModal({
       setLedger(ledRes.entries)
     } catch (err) {
       if (seq !== sessionSeqRef.current) return
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load session audit state')
+      setErrorMsg(errorText(err, 'Failed to load session audit state'))
     }
   }, [])
 
@@ -143,7 +144,7 @@ export function ComputerUseLiveViewerModal({
     } catch (err) {
       if (seq !== sessionSeqRef.current) return
       setPolling(false)
-      setErrorMsg(err instanceof Error ? err.message : 'Observation failed')
+      setErrorMsg(errorText(err, 'Observation failed'))
     } finally {
       frameInFlightRef.current = false
     }
@@ -273,7 +274,7 @@ export function ComputerUseLiveViewerModal({
       setStatusMsg(`Approval "${app.id}" requested for ${action.kind}.`)
       await loadSessionAudit(selectedSession.id)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to request approval')
+      setErrorMsg(errorText(err, 'Failed to request approval'))
     } finally {
       setSubmitting(false)
     }
@@ -293,7 +294,7 @@ export function ComputerUseLiveViewerModal({
       setStatusMsg(`Approval "${approvalId}" ${decision}.`)
       await loadSessionAudit(selectedSession.id)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to resolve approval')
+      setErrorMsg(errorText(err, 'Failed to resolve approval'))
     } finally {
       setSubmitting(false)
     }
@@ -323,7 +324,7 @@ export function ComputerUseLiveViewerModal({
         captureFrame(selectedSession.id, app.tabId),
       ])
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Action execution failed')
+      setErrorMsg(errorText(err, 'Action execution failed'))
       await loadSessionAudit(selectedSession.id)
     } finally {
       setSubmitting(false)
@@ -351,7 +352,7 @@ export function ComputerUseLiveViewerModal({
       onChangedRef.current?.()
     } catch (err) {
       setStopPhase('unconfirmed')
-      setErrorMsg(err instanceof Error ? err.message : 'Emergency stop error')
+      setErrorMsg(errorText(err, 'Emergency stop error'))
     }
   }
 

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { errorText } from '../state/userText.ts'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
@@ -320,13 +321,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setMessage('')
     try { await operation() }
     catch (error) {
-      const message = error instanceof Error ? error.message : ''
+      const message = errorText(error, '')
       if (message.includes('Select the original folder')) setMessage('Select the original folder to reconnect. If it moved, register the new folder.')
       else if (message.includes('directory changed') || message.includes('is no longer current')) setMessage('The project folder changed. Reconnect it before opening a terminal.')
       else if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) setMessage(`Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`)
       else if (message.includes('system terminal is not available')) setMessage('The system terminal is not available. Install Ptyxis, Ghostty or kitty.')
       else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
-      else if (/uncommitted changes|not a worktree|worktree remove/.test(message)) setMessage(message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 300))
+      else if (/uncommitted changes|not a worktree|worktree remove/.test(message)) setMessage(errorText(message, 'Could not remove the worktree.').slice(0, 300))
       else if (message.includes('This shell is not installed')) setMessage('That shell is not installed. Git Bash comes with Git for Windows.')
       else if (message.includes('Close a terminal before opening another')) setMessage(limitNote)
       else if (/supervisor|native PTY|launch denied/i.test(message)) setMessage('The terminal could not start. Try again; the cause is in terminal-supervisor.log in the app’s logs folder.')
@@ -517,7 +518,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         const tries = (attempts.current.get(pane.key) ?? 0) + 1
         attempts.current.set(pane.key, tries)
         if (tries < 3 && error instanceof Error && error.message.includes('unauthorized')) return
-        fail(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '').slice(0, 200) : 'The terminal could not start.')
+        fail(errorText(error, 'The terminal could not start.').slice(0, 200))
       }
     })
   }

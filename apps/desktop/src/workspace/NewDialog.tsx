@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { errorText } from '../state/userText.ts'
 import { X } from 'lucide-react'
 
 export type NewKind = 'worktree' | 'open' | 'clone' | 'project'
@@ -54,7 +55,7 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
         : await bridge.createProject?.(name.trim())
       if (result) { created(result.projectId); close() }
     } catch (failure) {
-      setError(createError(kind, failure instanceof Error ? failure.message : ''))
+      setError(createError(kind, errorText(failure, '')))
     } finally { setPending(false) }
   }
   const tabs: [NewKind, string][] = [['worktree', 'Worktree'], ['open', 'Open folder'], ['clone', 'From GitHub'], ['project', 'New project']]

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type { LocalSkillDto } from '@ghost-bot/shared-types/ipc'
 
 function requireBridge() {
@@ -23,7 +24,7 @@ export function LocalSkillsSettingsSection() {
       const res = await bridge.listLocalSkills()
       setSkills(res.skills)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load local skills')
+      setError(errorText(err, 'Failed to load local skills'))
     }
   }, [])
 
@@ -45,7 +46,7 @@ export function LocalSkillsSettingsSection() {
       setNotice(`Discovered ${res.skills.length} skill(s) from ${trimmed}.`)
       await loadSkills()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to discover local skills')
+      setError(errorText(err, 'Failed to discover local skills'))
     } finally {
       setBusy(false)
     }
@@ -146,7 +147,7 @@ export function LocalSkillsSettingsSection() {
                           void requireBridge()
                             .approveLocalSkillTrust(skill.id)
                             .then(() => loadSkills())
-                            .catch((err) => setError(err instanceof Error ? err.message : 'Trust failed'))
+                            .catch((err) => setError(errorText(err, 'Trust failed')))
                         }
                       >
                         Trust
@@ -161,7 +162,7 @@ export function LocalSkillsSettingsSection() {
                           void requireBridge()
                             .revokeLocalSkillTrust(skill.id)
                             .then(() => loadSkills())
-                            .catch((err) => setError(err instanceof Error ? err.message : 'Revoke failed'))
+                            .catch((err) => setError(errorText(err, 'Revoke failed')))
                         }
                       >
                         Revoke
@@ -176,7 +177,7 @@ export function LocalSkillsSettingsSection() {
                         void requireBridge()
                           .setLocalSkillEnabled({ skillId: skill.id, enabled: !skill.enabled })
                           .then(() => loadSkills())
-                          .catch((err) => setError(err instanceof Error ? err.message : 'Toggle failed'))
+                          .catch((err) => setError(errorText(err, 'Toggle failed')))
                       }
                     >
                       {skill.enabled ? 'Disable' : 'Enable'}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type { FormEvent } from 'react'
 import type {
   RoutineNotificationDto,
@@ -116,7 +117,7 @@ export function RoutinesSettingsSection({
       onRefreshRef.current?.()
     } catch (err) {
       if (seq !== reqSeqRef.current) return
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load routines')
+      setErrorMsg(errorText(err, 'Failed to load routines'))
     } finally {
       if (seq === reqSeqRef.current) setLoading(false)
     }
@@ -140,7 +141,7 @@ export function RoutinesSettingsSection({
       setHistoryTasks(hist.tasks as RoutineTaskDto[])
     } catch (err) {
       if (seq !== detailsSeqRef.current) return
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load routine history')
+      setErrorMsg(errorText(err, 'Failed to load routine history'))
     }
   }, [])
 
@@ -304,7 +305,7 @@ export function RoutinesSettingsSection({
       setEditorMode('closed')
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save routine')
+      setErrorMsg(errorText(err, 'Failed to save routine'))
     } finally {
       setSubmitting(false)
     }
@@ -322,7 +323,7 @@ export function RoutinesSettingsSection({
       }
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle routine')
+      setErrorMsg(errorText(err, 'Failed to toggle routine'))
     }
   }
 
@@ -335,7 +336,7 @@ export function RoutinesSettingsSection({
       setConfirmArchiveId(null)
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to archive routine')
+      setErrorMsg(errorText(err, 'Failed to archive routine'))
     }
   }
 
@@ -348,7 +349,7 @@ export function RoutinesSettingsSection({
       setStatusMsg(`Restored "${r.name}". It stays off until you enable it.`)
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to restore routine')
+      setErrorMsg(errorText(err, 'Failed to restore routine'))
     }
   }
 
@@ -367,7 +368,7 @@ export function RoutinesSettingsSection({
       await loadRoutineDetails(r)
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to trigger routine')
+      setErrorMsg(errorText(err, 'Failed to trigger routine'))
     } finally {
       setSubmitting(false)
     }
@@ -381,7 +382,7 @@ export function RoutinesSettingsSection({
       const res = await bridge.previewRoutineSchedule({ routineId: r.id, botId: r.botId, count: 5 })
       setPreviewResult(res)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to preview schedule')
+      setErrorMsg(errorText(err, 'Failed to preview schedule'))
     }
   }
 
@@ -393,7 +394,7 @@ export function RoutinesSettingsSection({
       const res = await bridge.diagnoseRoutine({ routineId: r.id, botId: r.botId })
       setDiagResult(res)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to diagnose routine')
+      setErrorMsg(errorText(err, 'Failed to diagnose routine'))
     }
   }
 
@@ -405,7 +406,7 @@ export function RoutinesSettingsSection({
       const res = await bridge.simulateRoutine({ routineId: r.id, botId: r.botId, count: 5 })
       setSimResult(res)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to run simulation')
+      setErrorMsg(errorText(err, 'Failed to run simulation'))
     }
   }
 
@@ -419,7 +420,7 @@ export function RoutinesSettingsSection({
       })) as RoutineTaskDto
       setInspectedTask(full)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to inspect task')
+      setErrorMsg(errorText(err, 'Failed to inspect task'))
     }
   }
 
@@ -431,7 +432,7 @@ export function RoutinesSettingsSection({
       if (selectedRoutine) await loadRoutineDetails(selectedRoutine)
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to cancel task')
+      setErrorMsg(errorText(err, 'Failed to cancel task'))
     }
   }
 
@@ -451,7 +452,7 @@ export function RoutinesSettingsSection({
       if (selectedRoutine) await loadRoutineDetails(selectedRoutine)
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to resolve approval')
+      setErrorMsg(errorText(err, 'Failed to resolve approval'))
     }
   }
 
@@ -462,7 +463,7 @@ export function RoutinesSettingsSection({
       const bundle = await bridge.exportRoutines({ botId: scopeBotId })
       setExportJson(JSON.stringify(bundle, null, 2))
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to export routines')
+      setErrorMsg(errorText(err, 'Failed to export routines'))
     }
   }
 
@@ -479,7 +480,7 @@ export function RoutinesSettingsSection({
       })
       setImportPreview(preview)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Invalid import JSON bundle')
+      setErrorMsg(errorText(err, 'Invalid import JSON bundle'))
     }
   }
 
@@ -500,7 +501,7 @@ export function RoutinesSettingsSection({
       setImportText('')
       await loadRoutines()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to import routines')
+      setErrorMsg(errorText(err, 'Failed to import routines'))
     }
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type {
   AppSettings,
   AppSettingsPatch,
@@ -92,7 +93,7 @@ export function McpSettingsSection({
       if (keyStatus) setSecretStatus(keyStatus)
     } catch (err) {
       if (seq !== loadSeqRef.current) return
-      setError(err instanceof Error ? err.message : 'Failed to load MCP servers')
+      setError(errorText(err, 'Failed to load MCP servers'))
     } finally {
       if (seq === loadSeqRef.current) setLoading(false)
     }
@@ -109,7 +110,7 @@ export function McpSettingsSection({
       await onUpdateSettings({ mcp: { enabled } })
       setNotice(enabled ? 'MCP tools enabled' : 'MCP tools disabled')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update MCP setting')
+      setError(errorText(err, 'Failed to update MCP setting'))
     }
   }
 
@@ -172,7 +173,7 @@ export function McpSettingsSection({
       setNotice(`Registered "${created.displayName}" (untrusted until approved).`)
       await loadServers()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register MCP server')
+      setError(errorText(err, 'Failed to register MCP server'))
     } finally {
       setBusyId(null)
     }
@@ -187,7 +188,7 @@ export function McpSettingsSection({
       if (successMsg) setNotice(successMsg)
       await loadServers()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'MCP action failed')
+      setError(errorText(err, 'MCP action failed'))
     } finally {
       setBusyId(null)
     }
@@ -207,7 +208,7 @@ export function McpSettingsSection({
       }
     } catch (err) {
       if (seq !== capsSeqRef.current) return
-      setError(err instanceof Error ? err.message : 'Failed to inspect MCP capabilities')
+      setError(errorText(err, 'Failed to inspect MCP capabilities'))
     } finally {
       if (seq === capsSeqRef.current) setBusyId(null)
     }
@@ -223,7 +224,7 @@ export function McpSettingsSection({
       setSecretServerId(serverId)
       setSecretRefs(res.refs)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load MCP credential references')
+      setError(errorText(err, 'Failed to load MCP credential references'))
     } finally {
       setBusyId(null)
     }
@@ -257,7 +258,7 @@ export function McpSettingsSection({
       setNotice(`Saved secret reference "${refId}" in OS keyring. Re-approve trust if configuration changed.`)
       await Promise.all([loadServers(), loadServerSecrets(secretServerId)])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to store secret in OS keyring')
+      setError(errorText(err, 'Failed to store secret in OS keyring'))
     } finally {
       setBusyId(null)
     }
@@ -273,7 +274,7 @@ export function McpSettingsSection({
       setNotice(`Deleted secret reference "${refId}" from OS keyring and server config.`)
       await Promise.all([loadServers(), loadServerSecrets(serverId)])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete secret reference')
+      setError(errorText(err, 'Failed to delete secret reference'))
     } finally {
       setBusyId(null)
     }
@@ -843,7 +844,7 @@ export function McpSettingsSection({
                         res.contents.map((c) => c.text ?? `[binary ${c.mimeType ?? ''}]`).join('\n'),
                       ),
                     )
-                    .catch((err) => setError(err instanceof Error ? err.message : 'Failed to read resource'))
+                    .catch((err) => setError(errorText(err, 'Failed to read resource')))
                 }
               >
                 Read {r.name}
@@ -867,7 +868,7 @@ export function McpSettingsSection({
                         res.messages.map((m) => `${m.role}: ${m.content.text ?? ''}`).join('\n'),
                       ),
                     )
-                    .catch((err) => setError(err instanceof Error ? err.message : 'Failed to get prompt'))
+                    .catch((err) => setError(errorText(err, 'Failed to get prompt')))
                 }
               >
                 Preview {p.name}

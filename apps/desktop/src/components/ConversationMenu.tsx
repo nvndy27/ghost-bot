@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { SessionRecord } from '@ghost-bot/shared-types/ipc'
 import { Archive, ArchiveRestore, Check, CheckCheck, ChevronDown, MessageSquare, Pencil, Search, Trash2, X } from 'lucide-react'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
-import { foldSearch, friendlyError } from '../state/userText.ts'
+import { foldSearch, errorText } from '../state/userText.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export interface ConversationMenuProps {
@@ -63,7 +63,7 @@ export function DeleteChatsDialog({ title, note, onDelete, onClose }: {
       await onDelete()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'The chat could not be deleted')
+      setError(errorText(err, 'The chat could not be deleted'))
       setBusy(false)
     }
   }

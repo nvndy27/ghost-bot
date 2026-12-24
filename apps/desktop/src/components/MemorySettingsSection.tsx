@@ -1,4 +1,5 @@
 import { SendStatus } from './SendStatus.tsx'
+import { errorText } from '../state/userText.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
@@ -120,7 +121,7 @@ export function MemorySettingsSection({
       if (seq !== loadSeqRef.current) return
       // Never leave the previous scope's notes on screen under the new scope.
       setRecords([])
-      setError(err instanceof Error ? err.message : 'Failed to load memories')
+      setError(errorText(err, 'Failed to load memories'))
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false)
@@ -156,7 +157,7 @@ export function MemorySettingsSection({
       setNewTags('')
       await loadMemories()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create memory')
+      setError(errorText(err, 'Failed to create memory'))
     } finally {
       setCreating(false)
     }
@@ -186,7 +187,7 @@ export function MemorySettingsSection({
       setEditingId(null)
       await loadMemories()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update memory')
+      setError(errorText(err, 'Failed to update memory'))
     }
   }
 
@@ -198,7 +199,7 @@ export function MemorySettingsSection({
       await bridge.archiveMemory(id)
       await loadMemories()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to archive memory')
+      setError(errorText(err, 'Failed to archive memory'))
     }
   }
 
@@ -210,7 +211,7 @@ export function MemorySettingsSection({
       await bridge.restoreMemory(id)
       await loadMemories()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to restore memory')
+      setError(errorText(err, 'Failed to restore memory'))
     }
   }
 
@@ -223,7 +224,7 @@ export function MemorySettingsSection({
       setConfirmDeleteId(null)
       await loadMemories()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete memory')
+      setError(errorText(err, 'Failed to delete memory'))
     }
   }
 

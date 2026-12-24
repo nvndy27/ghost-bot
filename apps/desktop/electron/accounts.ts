@@ -67,7 +67,10 @@ export async function readIdentities(root: string, provider: AccountProvider,
 }
 
 let running: ChildProcess | null = null
-export const cancelSignIn = () => { running?.kill() }
+let cancelled = false
+export const cancelSignIn = () => { cancelled = Boolean(running); running?.kill() }
+/** The person stopped the sign-in themselves: the window shows nothing for it. */
+export const SIGN_IN_CANCELLED = 'Sign-in cancelled.'
 
 /** Opens the CLI's browser sign-in for one account folder and checks that it worked. Returns the status text. */
 async function signIn(provider: AccountProvider, home: string): Promise<string> {
@@ -78,6 +81,7 @@ async function signIn(provider: AccountProvider, home: string): Promise<string> 
   const env = { ...process.env, ...accountEnv(provider, home) }
   const child = spawn(program, [...cli[provider].login], { env, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
   running = child
+  cancelled = false
   const timer = setTimeout(() => child.kill(), LOGIN_MS)
   try {
     await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('close', () => resolve()) })
@@ -85,6 +89,7 @@ async function signIn(provider: AccountProvider, home: string): Promise<string> 
     clearTimeout(timer)
     running = null
   }
+  if (cancelled) throw new Error(SIGN_IN_CANCELLED)
   return new Promise<string>((resolve, reject) => {
     execFile(program, [...cli[provider].status], { env, timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
       (error, stdout) => error || (provider === 'claude' && !/"loggedIn":\s*true/.test(stdout))

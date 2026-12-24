@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import type { RuntimeSnapshot, TeamMemberRoutingDto } from '@ghost-bot/shared-types/ipc'
 import type { LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { resolveProviderEntry } from '../state/providerCatalog.ts'
-import { friendlyError } from '../state/userText.ts'
+import { errorText } from '../state/userText.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { formatEffortLabel, permissionName } from './ChatComposer.tsx'
@@ -56,7 +56,7 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
     try {
       await providers.onPermissionChange(memberId, permission)
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'Permission could not be saved')
+      setError(errorText(err, 'Permission could not be saved'))
     } finally {
       setSaving(false)
     }

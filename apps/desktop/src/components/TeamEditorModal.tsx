@@ -1,4 +1,4 @@
-import { friendlyError } from '../state/userText.ts'
+import { errorText } from '../state/userText.ts'
 import { TeamAvatarEditor } from './TeamAvatarEditor.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -233,7 +233,7 @@ export function TeamEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? friendlyError(err.message) : 'Failed to save team.')
+      setErrorMsg(errorText(err, 'Failed to save team.'))
     } finally {
       setSubmitting(false)
     }
@@ -247,7 +247,7 @@ export function TeamEditorModal({
       await onArchive(initialTeam.id)
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to archive team.')
+      setErrorMsg(errorText(err, 'Failed to archive team.'))
     } finally {
       setSubmitting(false)
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type {
   AppSettings,
   AppSettingsPatch,
@@ -183,7 +184,7 @@ export function SettingsModal({
   const runUpdate = (patch: AppSettingsPatch) => {
     setErrorMsg(null)
     void onUpdateSettings(patch).catch((err: unknown) => {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update settings')
+      setErrorMsg(errorText(err, 'Failed to update settings'))
     })
   }
 
@@ -192,7 +193,7 @@ export function SettingsModal({
     setErrorMsg(null)
     void onRefreshRuntime()
       .catch((err: unknown) => {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to refresh status')
+        setErrorMsg(errorText(err, 'Failed to refresh status'))
       })
       .finally(() => setRefreshing(false))
   }
@@ -614,7 +615,7 @@ export function SettingsModal({
                             setConfirmReset(false)
                             void onResetSettings().catch((err: unknown) => {
                               setErrorMsg(
-                                err instanceof Error ? err.message : 'Failed to reset settings',
+                                errorText(err, 'Failed to reset settings'),
                               )
                             })
                           }}

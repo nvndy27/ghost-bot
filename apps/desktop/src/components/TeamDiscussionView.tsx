@@ -5,7 +5,7 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { elapsed, friendlyError } from '../state/userText.ts'
+import { elapsed, errorText } from '../state/userText.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
 import { AssistantMessage, CopyMessage, ReplyText, Timer, UserMessage } from './MessageList.tsx'
@@ -87,7 +87,7 @@ export function TeamDiscussionView({
         setBusy(true)
       }
     }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? friendlyError(err.message) : 'Group discussion history unavailable')
+      if (active) setError(errorText(err, 'Group discussion history unavailable'))
     }).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
   }, [bridge, team.id])
@@ -229,7 +229,7 @@ export function TeamDiscussionView({
       requestRef.current = null
     } catch (err) {
       setDraft((current) => current || typed)
-      setError(err instanceof Error ? friendlyError(err.message) : 'Could not send group message')
+      setError(errorText(err, 'Could not send group message'))
     } finally {
       sendingRef.current = false
       setPending(null)
@@ -269,7 +269,7 @@ export function TeamDiscussionView({
       delegateOpRef.current = null
       onTasksChanged?.()
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'Could not delegate task')
+      setError(errorText(err, 'Could not delegate task'))
     } finally {
       setDelegating(false)
     }
@@ -295,7 +295,7 @@ export function TeamDiscussionView({
       setTurns((previous) => [...result.turns, ...previous])
       setBeforeSeq(result.nextBeforeSeq)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load earlier messages')
+      setError(errorText(err, 'Could not load earlier messages'))
     } finally {
       setLoadingEarlier(false)
     }
@@ -355,7 +355,7 @@ export function TeamDiscussionView({
                         onClick={() => void bridge.cancelPrivateTaskChat({ teamId: team.id, teamRunId: task.teamRunId, taskId: task.taskId }).then(() => {
                           onTasksChanged?.()
                           return bridge.listPrivateTaskChats({ teamId: team.id }).then((r) => setPrivateTasks(r.tasks))
-                        }).catch((err: unknown) => setError(err instanceof Error ? friendlyError(err.message) : 'Could not cancel task'))}
+                        }).catch((err: unknown) => setError(errorText(err, 'Could not cancel task')))}
                       >
                         Cancel
                       </button>

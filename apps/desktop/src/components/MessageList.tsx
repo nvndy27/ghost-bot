@@ -12,7 +12,7 @@ import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
-import { elapsed } from '../state/userText.ts'
+import { elapsed, errorText } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -91,7 +91,7 @@ function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Pr
   const save = () => {
     setState('busy')
     void onSave(text).then(() => setState('saved'))
-      .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
+      .catch((error: unknown) => setState({ error: errorText(error, 'Could not save the note.') }))
   }
   const saved = state === 'saved'
   const Icon = saved ? BookmarkCheck : Bookmark

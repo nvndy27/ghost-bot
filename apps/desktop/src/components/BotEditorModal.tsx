@@ -1,4 +1,5 @@
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import { errorText } from '../state/userText.ts'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import { EMPTY_PROVIDER_CATALOG, carryChoices, projectForFolder, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -307,7 +308,7 @@ export function BotEditorModal({
       setDirty(true)
       setAvatar({ kind: 'custom', svgDataUrl: res.svgDataUrl, label: res.label })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Custom SVG import failed')
+      setErrorMsg(errorText(err, 'Custom SVG import failed'))
     } finally {
       setSubmitting(false)
     }
@@ -380,7 +381,7 @@ export function BotEditorModal({
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save bot')
+      setErrorMsg(errorText(err, 'Failed to save bot'))
     } finally {
       setSubmitting(false)
     }
@@ -773,7 +774,7 @@ export function BotEditorModal({
                     void onDuplicate(initialBot.id)
                       .then(() => onClose())
                       .catch((err) =>
-                        setErrorMsg(err instanceof Error ? err.message : 'Duplicate failed'),
+                        setErrorMsg(errorText(err, 'Duplicate failed')),
                       )
                       .finally(() => setSubmitting(false))
                   }}
@@ -803,7 +804,7 @@ export function BotEditorModal({
                     void onDelete(initialBot.id)
                       .then(() => onClose())
                       .catch((err) =>
-                        setErrorMsg(err instanceof Error ? err.message : 'Delete failed'),
+                        setErrorMsg(errorText(err, 'Delete failed')),
                       )
                       .finally(() => setSubmitting(false))
                   }}
