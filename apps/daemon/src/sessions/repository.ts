@@ -160,7 +160,54 @@ const LINKED_SESSION = `(
   OR sessions.title = 'team:standalone:' || sessions.agent_id
 )`
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped' }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string }
+type RunEventRow = { seq: number; type: string; payload_json: string }
+export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
+
+/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed. */
+export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
+  const steps = new Map<string, ToolStep>()
+  for (const event of events) {
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
+    const id = String(payload.toolCallId ?? `tool-${event.seq}`)
+    if (event.type === 'tool.started') {
+      const detail = text(payload.summary, 200)
+      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}) })
+    } else if (event.type === 'tool.completed') {
+      const step = steps.get(id)
+      if (!step) continue
+      step.status = toolFailed(payload.summary) ? 'failed' : 'done'
+      const output = text(payload.summary, 4000)
+      if (output) step.output = output
+    }
+  }
+  return [...steps.values()]
+}
+
+/** The last approval of a reply once it was decided, so its command stays readable after Approve or Deny. */
+export function foldApproval(events: readonly RunEventRow[]): DecidedApproval | undefined {
+  let approval: DecidedApproval | undefined
+  let pending: Omit<DecidedApproval, 'decision'> | undefined
+  for (const event of events) {
+    const payload = JSON.parse(event.payload_json) as { approvalId?: unknown; title?: unknown; command?: unknown; decision?: unknown; isMock?: unknown }
+    if (event.type === 'approval.requested') {
+      pending = { id: String(payload.approvalId ?? 'approval'), title: text(payload.title, 200) ?? 'Approval required', command: text(payload.command, 4000) ?? '', isMock: payload.isMock !== false }
+      approval = undefined
+      continue
+    }
+    if (!pending) continue
+    const decision = event.type === 'approval.resolved' ? (payload.decision === 'approved' ? 'approved' : 'denied')
+      : event.type === 'approval.denied' ? 'denied'
+        : event.type === 'approval.expired' ? 'expired'
+          : event.type === 'approval.revoked' ? 'revoked'
+            : event.type === 'approval.resolution_failed' ? 'resolution_failed' : undefined
+    if (decision) approval = { ...pending, decision }
+  }
+  return approval
+}
 
 export class SessionRepository {
   private readonly dbHandle: DatabaseHandle
@@ -745,8 +792,9 @@ export class SessionRepository {
       const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
       const { endedAt, error } = this.runEnd(message.runId)
-      return tools.length || references || error || endedAt
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}) } }
+      const approval = this.decidedApproval(message.runId)
+      return tools.length || references || error || endedAt || approval
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}), ...(approval ? { approval } : {}) } }
         : message
     })
     return {
@@ -788,17 +836,14 @@ export class SessionRepository {
     const events = this.dbHandle.sqlite
       .prepare(`SELECT seq, type, payload_json FROM run_events
                 WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
-      .all(runId) as unknown as { seq: number; type: string; payload_json: string }[]
-    const steps = new Map<string, ToolStep>()
-    for (const event of events) {
-      const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
-      const id = String(payload.toolCallId ?? `tool-${event.seq}`)
-      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running' })
-      else {
-        const step = steps.get(id)
-        if (step) step.status = toolFailed(payload.summary) ? 'failed' : 'done'
-      }
-    }
-    return [...steps.values()]
+      .all(runId) as unknown as RunEventRow[]
+    return foldToolSteps(events, ended)
+  }
+
+  private decidedApproval(runId: string): DecidedApproval | undefined {
+    const events = this.dbHandle.sqlite
+      .prepare(`SELECT seq, type, payload_json FROM run_events WHERE run_id = ? AND type LIKE 'approval.%' ORDER BY seq`)
+      .all(runId) as unknown as RunEventRow[]
+    return foldApproval(events)
   }
 }

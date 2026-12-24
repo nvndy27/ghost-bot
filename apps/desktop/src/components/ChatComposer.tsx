@@ -53,7 +53,8 @@ export interface ChatComposerProps {
   onSendQueuedNow?: (id: string) => void
   /** Stop was pressed and the reply has not ended yet. */
   stopping?: boolean
-  onEditQueuedPrompt?: (id: string) => void
+  /** Saves a queued message edited on its own row. */
+  onEditQueuedPrompt?: (id: string, text: string) => void
   onClearQueue?: () => void
   onDraftChange: (value: string) => void
   onProviderChange?: (runtimeId: string) => void
@@ -192,6 +193,7 @@ export function ChatComposer({
   onFilesChange,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
+  const [queueEdit, setQueueEdit] = useState<{ id: string; text: string } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
@@ -644,7 +646,29 @@ export function ChatComposer({
                 )}
               </div>
               <div className="gb-composer-queue-list">
-                {queuedPrompts.map((item) => (
+                {queuedPrompts.map((item) => queueEdit?.id === item.id && onEditQueuedPrompt ? (
+                  <div key={item.id} className="gb-composer-queue-item gb-composer-queue-editing">
+                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <textarea
+                      className="gb-composer-queue-input"
+                      aria-label="Edit queued message"
+                      autoFocus
+                      rows={Math.min(4, queueEdit.text.split('\n').length)}
+                      value={queueEdit.text}
+                      onChange={(event) => setQueueEdit({ id: item.id, text: event.target.value })}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setQueueEdit(null) }
+                        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                          event.preventDefault()
+                          onEditQueuedPrompt(item.id, queueEdit.text)
+                          setQueueEdit(null)
+                        }
+                      }}
+                    />
+                    <button type="button" className="gb-composer-queue-clear" onClick={() => { onEditQueuedPrompt(item.id, queueEdit.text); setQueueEdit(null) }}>Save</button>
+                    <button type="button" className="gb-composer-queue-clear" onClick={() => setQueueEdit(null)}>Cancel</button>
+                  </div>
+                ) : (
                   <div key={item.id} className="gb-composer-queue-item" title={item.text}>
                     <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <span className="gb-composer-queue-text">{item.text}</span>
@@ -658,11 +682,8 @@ export function ChatComposer({
                         type="button"
                         className="gb-composer-queue-action"
                         aria-label="Edit queued prompt"
-                        title="Move back to input"
-                        onClick={() => {
-                          onEditQueuedPrompt(item.id)
-                          textareaRef.current?.focus()
-                        }}
+                        title="Edit here"
+                        onClick={() => setQueueEdit({ id: item.id, text: item.text })}
                       >
                         <Pencil size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
                       </button>

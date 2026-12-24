@@ -75,6 +75,7 @@ import {
   enqueuePromptItem,
   getPromptQueueKey,
   removeQueuedPromptItem,
+  updateQueuedPromptItem,
   type BackgroundActivityItem,
   type BackgroundTerminalSummary,
   type QueuedPromptItem,
@@ -147,6 +148,18 @@ function formatMessageTime(iso: string): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
+/** A decided approval the daemon keeps with the reply, so its command stays after Approve or Deny. */
+function decidedApproval(raw: unknown): PendingApproval | undefined {
+  const value = raw as { id?: unknown; title?: unknown; command?: unknown; isMock?: unknown; decision?: unknown } | undefined
+  const decisions = ['approved', 'denied', 'expired', 'revoked', 'resolution_failed'] as const
+  const decision = decisions.find((item) => item === value?.decision)
+  if (!value || typeof value.id !== 'string' || !decision) return undefined
+  const command = typeof value.command === 'string' ? value.command : ''
+  const isMock = value.isMock !== false
+  return { id: value.id, title: typeof value.title === 'string' ? value.title : 'Approval', description: command, diffText: command,
+    diffTitle: isMock ? 'Simulated action preview' : 'Live action preview', isMock, decision }
+}
+
 function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | null): ChatMessage {
   const timestamp = formatMessageTime(msg.createdAt)
   if (msg.role === 'user') {
@@ -188,7 +201,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
           diffText: pendingApproval.command,
           decision: 'pending',
         }
-      : undefined,
+      : decidedApproval(msg.meta?.approval),
   }
 }
 
@@ -636,13 +649,15 @@ export function App({
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
+                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running' })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
+                const output = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 4000) : undefined
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const } : t,
+                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -2958,12 +2973,10 @@ export function App({
                 if (!activeQueueKey) return
                 updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)
               }}
-              onEditQueuedPrompt={(id) => {
+              onEditQueuedPrompt={(id, text) => {
                 if (!activeQueueKey) return
-                const res = removeQueuedPromptItem(queuedPromptsByKeyRef.current, activeQueueKey, id)
-                if (!res.removed) return
-                updateQueuedPrompts(() => res.nextQueues)
-                setDraft(res.removed.text)
+                // Edited on its own row, so whatever is being typed in the box stays.
+                updateQueuedPrompts((prev) => updateQueuedPromptItem(prev, activeQueueKey, id, text))
               }}
               onClearQueue={() => {
                 if (!activeQueueKey) return
