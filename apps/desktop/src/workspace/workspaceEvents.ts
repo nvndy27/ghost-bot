@@ -4,7 +4,7 @@ export type WorkspaceRequest =
   | { kind: 'inspector'; tab: InspectorTabName }
   | { kind: 'worktree'; owner: string; projectId: string | null; worktreeId: string }
   /** The chat's right panel lends Terminal a place for its Git, Files or Sessions body; null takes it back. */
-  | { kind: 'embed'; slot: HTMLElement | null; tab?: InspectorTabName; projectId?: string | null }
+  | { kind: 'embed'; slot: HTMLElement | null; tab?: InspectorTabName; projectId?: string | null; focusPath?: string }
 
 export const workspaceRequest = 'ghost-workspace-request'
 

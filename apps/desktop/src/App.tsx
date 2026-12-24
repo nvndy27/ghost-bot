@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
 import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
-import type { ChatFile } from './components/Attachments.tsx'
+import { attachFilesEvent, readChatFiles, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -364,6 +364,16 @@ export function App({
   const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
   const chatFiles = filesByKey[draftKey] ?? []
   const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
+  const attachRef = useRef(setChatFiles)
+  attachRef.current = setChatFiles
+  useEffect(() => {
+    const attach = (event: Event) => {
+      const files = (event as CustomEvent<File[]>).detail
+      if (Array.isArray(files) && files.length) void readChatFiles(files).then((added) => attachRef.current((current) => [...current, ...added]))
+    }
+    window.addEventListener(attachFilesEvent, attach)
+    return () => window.removeEventListener(attachFilesEvent, attach)
+  }, [])
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))

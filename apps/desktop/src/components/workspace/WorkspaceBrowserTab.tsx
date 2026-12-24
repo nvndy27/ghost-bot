@@ -2,12 +2,32 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { browserAddress } from './browserAddress.ts'
+import { attachFilesEvent } from '../Attachments.tsx'
 import { useBrowserViewport } from './workspaceBrowserViewport.ts'
 import './workspace-browser.css'
 
 export interface WorkspaceBrowserTabProps {
   visible: boolean
   isMockMode: boolean
+}
+
+const shotName = (title?: string) => `${(title || 'browser').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'browser'}-screenshot.png`
+const shotBlob = (dataUrl: string) => fetch(dataUrl).then(res => res.blob())
+function saveShot(dataUrl: string, title?: string) {
+  const link = Object.assign(document.createElement('a'), { href: dataUrl, download: shotName(title) })
+  link.click()
+}
+async function copyShot(dataUrl: string): Promise<string> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await shotBlob(dataUrl) })])
+    return 'Copied.'
+  } catch {
+    return 'Could not copy the image.'
+  }
+}
+/** Hands the picture to the chat box as an attachment (App listens). */
+function attachToChat(dataUrl: string, title?: string) {
+  void shotBlob(dataUrl).then(blob => window.dispatchEvent(new CustomEvent(attachFilesEvent, { detail: [new File([blob], shotName(title), { type: 'image/png' })] })))
 }
 
 export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTabProps) {
@@ -28,6 +48,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
   const [localError, setLocalError] = useState<string | null>(null)
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [showConsole, setShowConsole] = useState(false)
+  const [shotNote, setShotNote] = useState('')
   const addressRef = useRef<HTMLInputElement>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const navigationPending = useRef(false)
@@ -170,8 +191,9 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
           className="gb-browser-icon-btn"
           style={browserState.tabs.length === 0 ? { width: 'auto', padding: '0 8px', gap: 4, fontSize: 11.5 } : undefined}
           onClick={() => void runCommand({ kind: 'new' })}
+          disabled={browserState.tabs.length >= 4}
           aria-label="New browser tab"
-          title="New tab"
+          title={browserState.tabs.length >= 4 ? 'Four tabs is the most. Close one to open another.' : 'New tab'}
           data-testid="browser-new-tab-btn"
         >
           <Plus size={13} aria-hidden="true" />
@@ -345,14 +367,14 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             <span className="gb-section-label" style={{ margin: 0 }}>
               Screenshot
             </span>
-            <button
-              type="button"
-              className="gb-workspace-icon-btn"
-              onClick={() => setScreenshotUrl(null)}
-            >
-              Dismiss
-            </button>
+            <div className="gb-browser-shot-actions">
+              <button type="button" className="gb-workspace-icon-btn" onClick={() => saveShot(screenshotUrl, activeTab?.title)}>Save</button>
+              <button type="button" className="gb-workspace-icon-btn" onClick={() => void copyShot(screenshotUrl).then(setShotNote)}>Copy</button>
+              <button type="button" className="gb-workspace-icon-btn" onClick={() => { attachToChat(screenshotUrl, activeTab?.title); setShotNote('Attached to the chat.') }}>Attach to chat</button>
+              <button type="button" className="gb-workspace-icon-btn" onClick={() => setScreenshotUrl(null)}>Dismiss</button>
+            </div>
           </div>
+          {shotNote && <span role="status" className="gb-muted">{shotNote}</span>}
           <img src={screenshotUrl} alt="Captured browser preview" />
         </div>
       )}
@@ -363,8 +385,8 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             <span className="gb-muted">No console events recorded.</span>
           ) : (
             activeTab.console.map((entry, idx) => (
-              <div key={`${entry.time}-${idx}`}>
-                [{entry.level}] {new Date(entry.time).toLocaleTimeString()} (redacted untrusted output)
+              <div key={`${entry.time}-${idx}`} className="gb-browser-console-line" data-level={entry.level}>
+                <span className="gb-muted">{new Date(entry.time).toLocaleTimeString()} {entry.level}</span> {entry.text || '(no text)'}
               </div>
             ))
           )}

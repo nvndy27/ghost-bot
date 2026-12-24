@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
@@ -25,6 +25,8 @@ type Props = {
   /** The open diff closes when this changes. */
   diffKey?: string
   onDiffChange?: (name: string | undefined) => void
+  /** Opens this changed file's diff once the list has it. */
+  focusPath?: string
 }
 
 function labelForTime(raw: string) {
@@ -34,7 +36,7 @@ function labelForTime(raw: string) {
 
 const lastWriteState = new Map<string, GitWriteState>()
 
-export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, onUnreadable, diffHost, diffKey, onDiffChange }: Props) {
+export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, busy, onChangedPaths, onUnreadable, diffHost, diffKey, onDiffChange, focusPath }: Props) {
   const [mode, setMode] = useState<Mode>('changes')
   const [revision, setRevision] = useState(0)
   const [selectedCommit, setSelectedCommit] = useState<string>()
@@ -64,6 +66,15 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, linkedChanges, 
 
   const staged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.staged) : []
   const unstaged = writeState?.kind === 'ready' ? writeState.files.filter(file => file.unstaged) : []
+  const focused = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!focusPath) { focused.current = undefined; return }
+    if (focused.current === focusPath || writeState?.kind !== 'ready') return
+    const file = writeState.files.find(item => item.path === focusPath)
+    if (!file) return
+    focused.current = focusPath
+    setMode('changes'); setFileDiff(undefined); setDiffTarget({ path: file.path, staged: !file.unstaged })
+  }, [focusPath, writeState])
   const branch = listing?.kind === 'status' ? listing.branch : writeState?.kind === 'ready' ? writeState.branch : undefined
   const listingReady = Boolean(listing)
   useEffect(() => { if (listing?.kind === 'unavailable') onUnreadable?.() }, [listing])

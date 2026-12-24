@@ -19,6 +19,9 @@ async function thumbnail(file: File): Promise<string | undefined> {
 }
 
 /** Reads only the files the person picked, dropped or pasted. Oversized ones are listed but not read. */
+/** Other parts of the app (a browser screenshot) add files to the chat box with this event; detail is File[]. */
+export const attachFilesEvent = 'ghost-attach-files'
+
 export async function readChatFiles(files: File[]): Promise<ChatFile[]> {
   return Promise.all(files.slice(0, ATTACHMENT_LIMITS.files + 1).map(async file => {
     const kind = attachmentKind(file.name, file.type)

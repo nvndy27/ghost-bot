@@ -20,6 +20,6 @@ export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen
   }, [projectId])
   if (status?.projectId !== projectId) return null
   return <p className="gb-project-status"><GitBranch size={12} aria-hidden="true" /> {status.branch}
-    {status.changed && onOpen ? <button type="button" onClick={onOpen} title="Review in Ghost Terminal">{status.changed} changed</button>
+    {status.changed && onOpen ? <button type="button" onClick={onOpen} title="Review in Git">{status.changed} changed</button>
       : <span>{status.changed ? `${status.changed} changed` : 'clean'}</span>}</p>
 }

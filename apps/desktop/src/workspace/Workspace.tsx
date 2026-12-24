@@ -82,6 +82,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   // While the chat shows, its right panel can host the inspector body (workspaceEvents.ts).
   const [embedSlot, setEmbedSlot] = useState<HTMLElement | null>(null)
+  /** A changed file the chat panel asked Git to open. */
+  const [focusPath, setFocusPath] = useState<string>()
   const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
   const inspecting = (visible && inspectorOpen && !sharedPanel) || embedded
   // Opening a file or a diff needs the centre: from the chat, that means Split.
@@ -790,6 +792,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (request.kind === 'embed') {
       setEmbedSlot(request.slot)
       if (request.tab) setInspectorTab(request.tab)
+      setFocusPath(request.focusPath)
       if (request.slot && !visible && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
       return
     }
@@ -950,6 +953,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               busy={busy}
               onChangedPaths={recordChanged}
+              focusPath={focusPath}
               onUnreadable={reloadProjects}
               diffHost={diffHost} diffKey={String(diffClose)} onDiffChange={showDiff} />
             : <WorkspaceState compact kind={project?.availability === 'changed' ? 'error' : project?.availability === 'denied' ? 'denied' : 'empty'}
