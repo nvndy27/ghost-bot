@@ -251,7 +251,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   // The folder comes from the registry; the window only names the worktree and the chat's provider and model.
   register('git:ai-message', ProjectKey.extend({
     worktreeId: z.string().max(200), agent: z.enum(['claude', 'codex', 'antigravity']),
-    model: z.string().max(120).regex(/^[A-Za-z0-9._:\[\]/-]*$/).optional(),
+    model: z.string().max(120).regex(/^[A-Za-z0-9._:[\]/-]*$/).optional(),
   }), async ({ projectId, worktreeId, agent, model }) => {
     if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') throw new Error('Writing with AI is off in offline preview.')
     const inventory = await query('worktrees', WorktreeInventory, { projectId })
