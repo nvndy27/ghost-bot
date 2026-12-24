@@ -442,11 +442,13 @@ export function TeamEditorModal({
               <div className="gb-editor-foot-start">
                 {confirmArchive ? (
                   <>
-                    <button type="button" className="gb-btn-outline gb-btn-danger" disabled={submitting} onClick={() => void handleArchive()}>
-                      Confirm archive
-                    </button>
-                    <button type="button" className="gb-btn-outline" disabled={submitting} onClick={() => setConfirmArchive(false)}>
+                    {/* Keep group takes Archive group's place, so the second click of a double-click lands on it. */}
+                    <button type="button" className="gb-btn-outline" disabled={submitting} autoFocus onClick={() => setConfirmArchive(false)}>
                       Keep group
+                    </button>
+                    <button type="button" className="gb-btn-outline gb-btn-danger" disabled={submitting}
+                      onClick={event => { if (event.detail > 1) return; void handleArchive() }}>
+                      Confirm archive
                     </button>
                   </>
                 ) : (

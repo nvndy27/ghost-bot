@@ -44,6 +44,10 @@ export interface BotEditorModalProps {
   onSaveEdit: (input: UpdateBotInput) => Promise<void>
   onDuplicate?: (id: string) => Promise<void>
   onDelete?: (id: string) => Promise<void>
+  /** How many conversations deleting the bot loses; asked when Delete is pressed. */
+  countConversations?: (id: string) => Promise<number>
+  /** Groups the bot is a member of, named in the delete warning. */
+  groupNames?: string[]
   onImportSvg: (rawSvg: string, label?: string) => Promise<{ svgDataUrl: string; label?: string }>
   onPickWorkspace: () => Promise<string | null>
   onClose: () => void
@@ -123,6 +127,8 @@ export function BotEditorModal({
   onSaveEdit,
   onDuplicate,
   onDelete,
+  countConversations,
+  groupNames = [],
   onImportSvg,
   onPickWorkspace,
   onClose,
@@ -169,6 +175,7 @@ export function BotEditorModal({
   const [dirty, setDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [lostChats, setLostChats] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -250,6 +257,7 @@ export function BotEditorModal({
       setDirty(false)
       setConfirmDiscard(false)
       setConfirmDelete(false)
+      setLostChats(null)
       setSubmitting(false)
       setErrorMsg(null)
     }, [open, mode, initialBot, initialProjectId])
@@ -768,7 +776,17 @@ export function BotEditorModal({
 
           <div className="gb-editor-foot">
             {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
-            {confirmDiscard ? (
+            {confirmDelete && mode === 'edit' && initialBot && onDelete ? (
+              <DeleteBotConfirm name={initialBot.name} conversations={lostChats} groups={groupNames} busy={submitting}
+                onKeep={() => setConfirmDelete(false)}
+                onDelete={() => {
+                  setSubmitting(true)
+                  void onDelete(initialBot.id)
+                    .then(() => onClose())
+                    .catch((err) => setErrorMsg(errorText(err, 'Delete failed')))
+                    .finally(() => setSubmitting(false))
+                }} />
+            ) : confirmDiscard ? (
               <div role="alert" className="gb-editor-discard">
                 <span>Discard unsaved changes?</span>
                 <div className="gb-editor-chips">
@@ -797,34 +815,19 @@ export function BotEditorModal({
                   Duplicate
                 </button>
               )}
-              {mode === 'edit' && initialBot && onDelete && !confirmDelete && (
+              {mode === 'edit' && initialBot && onDelete && (
                 <button
                   type="button"
                   className="gb-btn-outline"
                   style={{ color: 'var(--gb-danger)' }}
                   disabled={submitting}
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  Delete
-                </button>
-              )}
-              {mode === 'edit' && initialBot && onDelete && confirmDelete && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ borderColor: 'var(--gb-danger)', color: 'var(--gb-danger)' }}
-                  disabled={submitting}
                   onClick={() => {
-                    setSubmitting(true)
-                    void onDelete(initialBot.id)
-                      .then(() => onClose())
-                      .catch((err) =>
-                        setErrorMsg(errorText(err, 'Delete failed')),
-                      )
-                      .finally(() => setSubmitting(false))
+                    setConfirmDelete(true)
+                    setLostChats(null)
+                    void countConversations?.(initialBot.id).then(setLostChats).catch(() => {})
                   }}
                 >
-                  Confirm delete
+                  Delete
                 </button>
               )}
                 </div>
@@ -838,6 +841,26 @@ export function BotEditorModal({
             )}
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+/** What deleting a bot loses, with the final button far from the Delete that opened it. */
+export function DeleteBotConfirm({ name, conversations, groups, busy, onKeep, onDelete }: {
+  name: string; conversations: number | null; groups: string[]; busy: boolean; onKeep: () => void; onDelete: () => void
+}) {
+  const chats = conversations === null ? 'its conversations' : `${conversations} conversation${conversations === 1 ? '' : 's'}`
+  return (
+    <div role="alertdialog" aria-label={`Delete ${name}?`} className="gb-editor-discard">
+      <span>
+        Delete {name} and {chats}?{groups.length > 0 && <> It leaves {groups.length === 1 ? 'the group' : 'the groups'} {groups.join(', ')}.</>} This cannot be undone.
+      </span>
+      <div className="gb-editor-chips">
+        <button type="button" className="gb-btn-outline" data-autofocus autoFocus onClick={onKeep}>Keep bot</button>
+        <button type="button" className="gb-btn-outline gb-btn-danger" disabled={busy}
+          // A double-click on Delete must not also confirm.
+          onClick={event => { if (event.detail > 1) return; onDelete() }}>Delete bot</button>
       </div>
     </div>
   )
