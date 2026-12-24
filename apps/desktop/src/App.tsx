@@ -7,11 +7,12 @@ import type { ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { appendDraft, draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { rightPanel, rightPanelState, rightPanelToggle } from './workspace/workspaceEvents.ts'
+import { publishChat, rightPanel, rightPanelState, rightPanelToggle, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -377,6 +378,32 @@ export function App({
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  const [composerFocus, setComposerFocus] = useState(0)
+  // Terminal's diff notes go to the bot chat on screen (workspaceEvents.ts); group and task chats take none.
+  const chatOnScreen = activePrivateTaskId || activeTeamId || !activeBot ? null : activeBot
+  useEffect(() => {
+    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null)
+  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId])
+  useEffect(() => () => publishChat(null), [])
+  useEffect(() => {
+    const take = (event: Event) => {
+      const request = (event as CustomEvent<WorkspaceRequest>).detail
+      if (request.kind !== 'draft') return
+      const bot = botsRef.current.find((b) => b.id === activeBotIdRef.current) ?? botsRef.current[0]
+      if (activeTeamIdRef.current || activePrivateTaskIdRef.current || !bot) return request.done('Open a bot chat to use these notes.')
+      const key = draftKeyFor(activeBotIdRef.current, activeSessionIdRef.current)
+      const current = draftsRef.current[key] ?? ''
+      if (current.trimStart().startsWith('/')) return request.done('The message box holds a command. Send or delete it first.')
+      if (appendDraft(current, request.text).length > DRAFT_LIMIT) return request.done('These notes are too long for one message. Shorten or delete some.')
+      setDrafts((previous) => ({ ...previous, [key]: appendDraft(previous[key] ?? '', request.text) }))
+      setComposerFocus((value) => value + 1)
+      request.done()
+    }
+    window.addEventListener(workspaceRequest, take)
+    return () => window.removeEventListener(workspaceRequest, take)
+  }, [])
   activeTeamIdRef.current = activeTeamId
   activePrivateTaskIdRef.current = activePrivateTaskId
   botsRef.current = bots
@@ -2938,6 +2965,7 @@ export function App({
             <ChatComposer
               bot={activeBot}
               draft={draft}
+              focusRequest={composerFocus}
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}

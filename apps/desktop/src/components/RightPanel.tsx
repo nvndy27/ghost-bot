@@ -19,7 +19,6 @@ import {
   Globe,
   Loader2,
   PanelRight,
-  Terminal,
   GitBranch,
   FolderOpen,
   History,
