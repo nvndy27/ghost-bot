@@ -617,7 +617,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const available = project?.availability === 'available'
   const canStart = Boolean(terminal && target && available && restored && !full && !busy)
   const canSplit = canStart && trusted
-  const canRepair = Boolean(project?.availability === 'changed' && bridge.repairProject && !fixture)
+  // Changed: the same folder is checked again. Missing: it was moved or renamed, and the person points at where it went.
+  const canRepair = Boolean((project?.availability === 'changed' || project?.availability === 'missing') && bridge.repairProject && !fixture)
   const branch = projectInventory?.kind === 'git'
     ? projectInventory.worktrees.find(entry => entry.worktreeId === projectInventory.worktreeId)
     : undefined
@@ -858,8 +859,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       <div className="wt-content wt-content--split">
         <div className="wt-content-primary wt-center">
           <div className="wt-diff-host" ref={setDiffHost} />
-          <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={view !== 'Terminal'}>
-          {waiting.some(pane => stuck[pane.key]) && <p role="alert" style={{ position: 'relative', zIndex: 1, margin: 0, padding: '8px 12px' }}>
+          <section className="wt-center-surface" id="wt-center-panel-Terminal" role="tabpanel" aria-labelledby="wt-center-tab-Terminal" hidden={view !== 'Terminal'}
+            data-notice={waiting.some(pane => stuck[pane.key]) || undefined}>
+          {waiting.some(pane => stuck[pane.key]) && <p role="alert" className="wt-reopen-notice">
             Agent terminals not reopened: {waiting.filter(pane => stuck[pane.key]).length}{' '}
             <button type="button" className="gb-btn" disabled={busy} onClick={() => { attempts.current.clear(); setStuck({}) }}>Try all again</button>
           </p>}
@@ -878,7 +880,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
                   title={reason ? AGENT_CLI_LABELS[pane.agent] + ' was not reopened' : 'Waiting to reopen ' + AGENT_CLI_LABELS[pane.agent]}
                   description={reason ?? (full ? 'Close a terminal to make room.' : 'It reopens while this window is in front.')}
                   action={<>
-                    {reason && <button type="button" className="gb-btn" disabled={busy} onClick={() => retryPane(pane)}>Try again</button>}
+                    {/* Antigravity cannot pick a session back up, so only a new one can start. */}
+                    {reason && pane.agent !== 'antigravity' && <button type="button" className="gb-btn" disabled={busy} onClick={() => retryPane(pane)}>Try again</button>}
                     {reason && <button type="button" className="gb-btn" disabled={busy} onClick={() => reopenPane(pane, true)}>Start a new one</button>}
                     <button type="button" className="gb-btn" onClick={() => dropPane(pane)}>Remove</button>
                   </>} />

@@ -659,3 +659,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* The right-panel button sits in the draggable title bar: without no-drag Windows takes the click as a drag or a maximise. */
 .wt-top-end > .wt-inspector-toggle { app-region: no-drag; }
+/* "Agent terminals not reopened" takes its own row, so it never covers the first pane's title. */
+.wt-reopen-notice { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--gb-border); }
+.wt-center-surface[data-notice] > .wt-viewport { top: 40px; }
