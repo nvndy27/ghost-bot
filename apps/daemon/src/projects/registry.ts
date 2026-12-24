@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join, sep } from 'node:path'
 import {
+  DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
   type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
@@ -255,7 +256,7 @@ export class ProjectRegistry {
 
   /** The project's folder was moved or renamed: point the project, and its bots' folders inside it, at the folder
    *  the person chose. Trust is asked for again, as after any change of folder. */
-  relocate(projectId: string, path: string, caller?: AbortSignal) {
+  relocate(projectId: string, path: string, caller?: AbortSignal, different = false) {
     return this.bounded(async (signal) => {
       const row = this.byId(projectId)
       const canonical = directoryPath.parse(path)
@@ -268,6 +269,10 @@ export class ProjectRegistry {
         'SELECT id FROM workspace_projects WHERE device = ? AND inode = ? AND mount = ? AND birth = ? AND mountEpoch = ?',
       ).get(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch)?.id
       if (other && other !== row.id) throw new DaemonError('PROJECT_ALREADY_REGISTERED', 'That folder is already another project.', { statusCode: 409 })
+      // A moved or renamed folder keeps its number and birth time on the disk. Any other one needs the person's word.
+      if (!different && !(identity.device === row.device && identity.inode === row.inode && identity.birth === row.birth)) {
+        throw new DaemonError('PROJECT_DIFFERENT_FOLDER', DIFFERENT_FOLDER, { statusCode: 409 })
+      }
       const generation = randomUUID()
       this.db.transaction(() => {
         this.db.sqlite.prepare('UPDATE workspace_projects SET path = ?, device = ?, inode = ?, mount = ?, birth = ?, mountEpoch = ?, generation = ? WHERE id = ?')

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
-  GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
+  DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
   GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
 } from '@ghost-bot/shared-types/project-registry'
@@ -38,6 +38,8 @@ interface ProjectMainDependencies {
   }
   confirmGitWrite?: (window: BrowserWindow, ticket: z.infer<typeof GitWriteTicket>) => Promise<Electron.MessageBoxReturnValue>
   confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
+  /** The chosen folder is not the one the project had. */
+  confirmOtherFolder?: (window: BrowserWindow, before: string, after: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
   picture?: (url: string) => Promise<string | null>
   /** Injected, so this module stays loadable without a build. */
@@ -157,9 +159,16 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     guard()
     if (selection.canceled || selection.filePaths.length !== 1) return false
     // The same folder is checked again; another one is where the folder went after a move or rename.
-    const result = selection.filePaths[0] === project.path
-      ? await query('register-selected', RegistrationResult, { path: project.path })
-      : await query('relocate', RegistrationResult, { projectId: project.projectId, path: selection.filePaths[0] })
+    const path = selection.filePaths[0]!
+    const relocate = (different: boolean) => query('relocate', RegistrationResult, { projectId: project.projectId, path, different })
+    const result = path === project.path ? await query('register-selected', RegistrationResult, { path })
+      : await relocate(false).catch(async (error: unknown) => {
+        if (!(error instanceof Error) || error.message !== DIFFERENT_FOLDER || !deps.confirmOtherFolder) throw error
+        const answer = await deps.confirmOtherFolder(window, project.path, path)
+        guard()
+        return answer.response === 1 ? await relocate(true) : null
+      })
+    if (!result) return false
     return result.projectId === project.projectId
   }))
   register('open-system-terminal', OpenSystemTerminal, ({ agent, ...body }, guard) => withDialog(async window => {

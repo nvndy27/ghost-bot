@@ -4,6 +4,8 @@ import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 export const ProjectId = z.uuid()
 export const WorktreeId = z.string().regex(/^[a-f0-9]{64}$/)
 export const ProjectKey = z.object({ projectId: ProjectId }).strict()
+/** The registry's answer when a chosen folder is not the project's own one, moved or renamed. */
+export const DIFFERENT_FOLDER = 'That is not the folder this project had.'
 export const AGENT_CLIS = ['claude', 'codex', 'antigravity'] as const
 export const AgentCli = z.enum(AGENT_CLIS)
 export type AgentCli = z.infer<typeof AgentCli>

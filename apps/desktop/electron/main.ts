@@ -676,6 +676,11 @@ function registerIpcHandlers(): void {
       detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
       buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
     }),
+    confirmOtherFolder: (window, before, after) => dialog.showMessageBox(window, {
+      type: 'warning', title: 'Use a different folder?', message: 'This is not the folder the project had. Use it anyway?',
+      detail: `Before: ${before}\nChosen: ${after}\n\nChoose it only if it is the same project, for example a copy on another disk or a new clone. The project's terminals, Git, files and bots will use this folder.`,
+      buttons: ['Cancel', 'Use this folder'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
     removal: {
       confirm: (window, path) => dialog.showMessageBox(window, {
         type: 'warning',
