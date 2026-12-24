@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
 import { Check, ChevronDown, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
@@ -64,6 +64,27 @@ export function ModelPicker(props: {
     return () => { window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
   }, [open])
 
+  // Shown in the browser's top layer: inside the chat column a narrow Split cut its right side off.
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = panel.current
+    if (!open || !box) return
+    const place = () => {
+      const from = trigger.current?.getBoundingClientRect()
+      if (!from) return
+      box.style.left = `${Math.max(8, Math.min(from.left, window.innerWidth - box.offsetWidth - 8))}px`
+      box.style.bottom = `${window.innerHeight - from.top + 10}px`
+      box.style.maxHeight = `${Math.max(160, from.top - 18)}px`
+    }
+    box.showPopover()
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(box)
+    if (trigger.current) observer.observe(trigger.current)
+    window.addEventListener('resize', place)
+    return () => { observer.disconnect(); window.removeEventListener('resize', place) }
+  }, [open])
+
   const effortLabel = effort.options.length > 0 ? effort.label : ''
   return <div ref={wrap} className="gb-model-picker">
     <button ref={trigger} type="button" className={`gb-model-trigger${open ? ' open' : ''}`} disabled={disabled}
@@ -76,7 +97,7 @@ export function ModelPicker(props: {
       {fast?.on && <Zap size={11} strokeWidth={2.2} className="gb-model-trigger-fast" aria-label="Fast" />}
       <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-model-trigger-chevron" aria-hidden="true" />
     </button>
-    {open && <div className="gb-model-popover" role="dialog" aria-label="Model and effort">
+    {open && <div ref={panel} popover="manual" className="gb-model-popover" role="dialog" aria-label="Model and effort">
       {provider.onChange && <div className="gb-model-col gb-model-col--providers">
         <div className="gb-model-head"><span>Provider</span>
           {onOpenAccounts && <button type="button" onClick={() => { setOpen(false); onOpenAccounts() }}>Accounts</button>}</div>

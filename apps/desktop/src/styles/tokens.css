@@ -1008,10 +1008,10 @@ textarea.gb-input {
 :root[data-theme='light'] .gb-model-mark[data-agent='codex'] { filter: brightness(.22); }
 
 .gb-model-popover {
-  position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 60;
+  position: fixed; inset: auto; margin: 0; padding: 0; color: var(--gb-text); /* placed by ModelPicker.tsx */
   display: flex; width: max-content; max-width: min(560px, calc(100vw - 48px));
   border: 1px solid var(--gb-border); border-radius: 14px; background: var(--gb-panel);
-  box-shadow: var(--gb-shadow-md); overflow: hidden; font-size: var(--gb-text-sm);
+  box-shadow: var(--gb-shadow-md); overflow: hidden auto; font-size: var(--gb-text-sm);
 }
 .gb-model-col { display: flex; flex-direction: column; gap: 2px; width: 280px; padding: 8px; min-height: 0; }
 .gb-model-col--providers { width: 196px; background: color-mix(in srgb, var(--gb-canvas) 55%, transparent); border-right: 1px solid var(--gb-border); }
@@ -3696,6 +3696,7 @@ select.gb-select:not([multiple]) {
 .gb-diff--wrap .gb-diff-line { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Redesign wave 5: empty-project add buttons appear on hover or keyboard focus. */
+.gb-diff-line mark { color: inherit; }
 .gb-diff-line[data-kind='add'] mark { background: color-mix(in srgb, var(--gb-success) 34%, transparent); }
 .gb-diff-line[data-kind='del'] mark { background: color-mix(in srgb, var(--gb-danger) 34%, transparent); }
 
@@ -3864,3 +3865,4 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-popover-menu button.danger { color: var(--gb-danger); }
 .gb-popover-menu button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--gb-danger) 12%, transparent); }
 .gb-archived-groups-error { color: var(--gb-danger); max-width: none; }
+.gb-mcp-delete { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; }

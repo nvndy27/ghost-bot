@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
 import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
-import { attachFilesEvent, readChatFiles, type ChatFile } from './components/Attachments.tsx'
+import { attachFilesEvent, readChatFiles, type AttachRequest, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -382,8 +382,10 @@ export function App({
   attachRef.current = setChatFiles
   useEffect(() => {
     const attach = (event: Event) => {
-      const files = (event as CustomEvent<File[]>).detail
-      if (Array.isArray(files) && files.length) void readChatFiles(files).then((added) => attachRef.current((current) => [...current, ...added]))
+      const { files, done } = (event as CustomEvent<AttachRequest>).detail
+      if (activeTeamIdRef.current || activePrivateTaskIdRef.current) return done('Open a bot chat to attach this.')
+      const add = attachRef.current
+      void readChatFiles(files).then((added) => { add((current) => [...current, ...added]); done() }, () => done('Could not attach the image.'))
     }
     window.addEventListener(attachFilesEvent, attach)
     return () => window.removeEventListener(attachFilesEvent, attach)

@@ -61,6 +61,7 @@ export function McpSettingsSection({
   const [secretRefId, setSecretRefId] = useState('')
   const [secretLabel, setSecretLabel] = useState('')
   const [secretValue, setSecretValue] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [confirmDeleteRefId, setConfirmDeleteRefId] = useState<string | null>(null)
   const loadSeqRef = useRef(0)
   const capsSeqRef = useRef(0)
@@ -617,24 +618,38 @@ export function McpSettingsSection({
                     </>
                   )}
 
-                  <button
+                  {confirmDeleteId === srv.id ? <span className="gb-mcp-delete" role="group" aria-label={`Delete ${srv.displayName}?`}>
+                    <span>Delete this server and its saved secrets?</span>
+                    <button
+                      type="button"
+                      className="gb-btn gb-btn-danger"
+                      data-testid={`mcp-confirm-delete-${srv.id}`}
+                      disabled={busyId === srv.id}
+                      onClick={() => {
+                        setConfirmDeleteId(null)
+                        void runServerAction(
+                          srv.id,
+                          async () => {
+                            await requireBridge().deleteMcpServer(srv.id)
+                            if (selectedCaps?.serverId === srv.id) setSelectedCaps(null)
+                          },
+                          `Deleted "${srv.displayName}".`,
+                        )
+                      }}
+                    >
+                      Delete server
+                    </button>
+                    {/* Last, where Delete was: a double click lands on Keep. */}
+                    <button type="button" className="gb-btn" autoFocus onClick={() => setConfirmDeleteId(null)}>Keep</button>
+                  </span> : <button
                     type="button"
                     className="gb-btn"
                     data-testid={`mcp-delete-${srv.id}`}
                     disabled={busyId === srv.id}
-                    onClick={() =>
-                      void runServerAction(
-                        srv.id,
-                        async () => {
-                          await requireBridge().deleteMcpServer(srv.id)
-                          if (selectedCaps?.serverId === srv.id) setSelectedCaps(null)
-                        },
-                        `Deleted "${srv.displayName}".`,
-                      )
-                    }
+                    onClick={() => setConfirmDeleteId(srv.id)}
                   >
                     Delete
-                  </button>
+                  </button>}
                 </div>
               </div>
 
