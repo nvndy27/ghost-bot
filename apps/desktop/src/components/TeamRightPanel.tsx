@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { PanelRight, Pencil, RefreshCw, Terminal } from 'lucide-react'
+import { PanelRight, Pencil, RefreshCw } from 'lucide-react'
+import { PanelTabs, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './RightPanel.tsx'
+import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { taskStatusLabel } from '../state/taskStatus.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -47,6 +49,7 @@ export function TeamRightPanel({
   onPermissionChange,
 }: TeamRightPanelProps) {
   const [openMember, setOpenMember] = useState<string | null>(null)
+  const [section, setSection] = usePanelSection()
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
   const count = (...statuses: string[]) => tasks.filter((task) => statuses.includes(asString(task.status))).length
   const done = count('completed')
@@ -73,15 +76,15 @@ export function TeamRightPanel({
       data-testid="team-context-panel"
     >
       <div className="gb-right-panel-topbar">
-        <strong className="gb-team-panel-title">Details</strong>
-        <IconButton label="Refresh team activity" onClick={onRefresh}>
-          <RefreshCw size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </IconButton>
+        <PanelTabs section={section} onSelect={setSection} />
         {onCollapse && <IconButton label="Close context panel" title="Hide panel" onClick={onCollapse}>
           <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>}
       </div>
-      <div className="gb-context-body">
+      {TERMINAL_SECTIONS.map(item => section === item.id && <div key={item.id} className="gb-context-body gb-context-body--flush"><TerminalSection tab={item.tab} projectId={team.projectId} /></div>)}
+      {section === 'browser' && <div className="gb-context-body gb-context-body--flush"><div className="gb-browser-drawer-wrap">
+        <WorkspaceBrowserTab visible isMockMode={isMockMode} /></div></div>}
+      {section === 'preview' && <div className="gb-context-body">
         <section className="gb-context-section" aria-label="Team activity panel">
           <div className="gb-context-card gb-overview-member">
             <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={36} />
@@ -89,6 +92,9 @@ export function TeamRightPanel({
               <strong title={team.name}>{team.name}</strong>
               <small className="gb-muted" title={team.description || undefined}>{team.description || members}</small>
             </div>
+            <IconButton label="Refresh team activity" onClick={onRefresh}>
+              <RefreshCw size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </IconButton>
             <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-edit" aria-label="Edit team" onClick={onEditTeam}>
               <Pencil size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Configure
             </button>
@@ -124,18 +130,14 @@ export function TeamRightPanel({
             </div>
           </PanelFold>
 
-          {onOpenTerminal && (
-            <section className="gb-context-card" aria-label="Project">
-              <div className="gb-card-head"><strong>{projectName ?? 'Project'}</strong></div>
-              <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-terminal" onClick={onOpenTerminal}>
-                <Terminal size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                <span>Open in Ghost Terminal</span>
-              </button>
-            </section>
-          )}
+          {projectName && <dl className="gb-context-details gb-team-project">
+            <div><dt>Project</dt><dd title={projectName}>{onOpenTerminal
+              ? <button type="button" className="gb-fact-link" aria-label="Open in Ghost Terminal" title={`${projectName}\nOpen in Ghost Terminal`} onClick={onOpenTerminal}>{projectName}</button>
+              : projectName}</dd></div>
+          </dl>}
 
         </section>
-      </div>
+      </div>}
     </aside>
   )
 }

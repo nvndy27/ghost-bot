@@ -66,14 +66,34 @@ const SECTIONS: readonly { id: ContextPanelSection; label: string; Icon: typeof 
 
 let lastSection: ContextPanelSection = 'preview'
 
-const TERMINAL_SECTIONS = [
+/** The panel's open tab, shared by the bot and the group panel and kept while it moves between modes. */
+export function usePanelSection() {
+  const [section, setSectionState] = useState<ContextPanelSection>(() => lastSection)
+  return [section, (next: ContextPanelSection) => { lastSection = next; setSectionState(next) }] as const
+}
+
+export const TERMINAL_SECTIONS = [
   { id: 'git', label: 'Git', Icon: GitBranch, tab: 'Changes' },
   { id: 'files', label: 'Files', Icon: FolderOpen, tab: 'Files' },
   { id: 'sessions', label: 'Sessions', Icon: History, tab: 'Sessions' },
 ] as const
 
 /** A place in the chat's panel where Terminal draws its inspector body for this tab and project. */
-function TerminalSection({ tab, projectId }: { tab: InspectorTabName; projectId?: string | null }) {
+/** Details, Browser, then Terminal's Git, Files and Sessions: the same row for a bot and a group. */
+export function PanelTabs({ section, onSelect }: { section: ContextPanelSection; onSelect: (next: ContextPanelSection) => void }) {
+  const tabs = [...SECTIONS, ...(window.ghostBot?.listWorkspaceRuntimes ? TERMINAL_SECTIONS : [])]
+  return <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
+    {tabs.map(({ id, label, Icon }) => (
+      <button key={id} type="button" role="tab" aria-selected={section === id} title={label}
+        className={`gb-context-tab${section === id ? ' active' : ''}`} onClick={() => onSelect(id)}>
+        <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        <span>{label}</span>
+      </button>
+    ))}
+  </div>
+}
+
+export function TerminalSection({ tab, projectId }: { tab: InspectorTabName; projectId?: string | null }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!slot) return
@@ -109,8 +129,7 @@ export function RightPanel({
   onBrowserShown,
 }: RightPanelProps) {
   // Kept across remounts: the panel moves between Chat and Split/Terminal.
-  const [section, setSectionState] = useState<ContextPanelSection>(() => lastSection)
-  const setSection = (next: ContextPanelSection) => { lastSection = next; setSectionState(next) }
+  const [section, setSection] = usePanelSection()
   useEffect(() => {
     if (!showBrowser) return
     setSection('browser')
@@ -182,30 +201,7 @@ export function RightPanel({
       data-testid="chat-context-panel"
     >
       <div className="gb-right-panel-topbar">
-        <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
-          {SECTIONS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={section === id}
-              title={label}
-              className={`gb-context-tab${section === id ? ' active' : ''}`}
-              onClick={() => setSection(id)}
-            >
-              <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-          {/* The same Git, Files and Sessions as Terminal, for the bot's project (workspaceEvents.ts). */}
-          {window.ghostBot?.listWorkspaceRuntimes && TERMINAL_SECTIONS.map(({ id, label, Icon }) => (
-            <button key={id} type="button" role="tab" aria-selected={section === id} title={label}
-              className={`gb-context-tab${section === id ? ' active' : ''}`} onClick={() => setSection(id)}>
-              <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+        <PanelTabs section={section} onSelect={setSection} />
         {onCollapse && (
           <IconButton
             label="Close context panel"
@@ -304,7 +300,9 @@ export function RightPanel({
                   <PanelFold id="gb.chatPanel.project" title={projectName ?? 'Project'}>
                     <dl className="gb-context-details">
                       <div><dt>Conversation</dt><dd title={conversationTitle ?? bot.name}>{conversationTitle ?? bot.name}</dd></div>
-                      <div><dt>Working folder</dt><dd className="gb-scope-folder" title={folder}>{folder || 'No folder set'}</dd></div>
+                      <div><dt>Working folder</dt><dd className="gb-scope-folder" title={folder}>{folder && onOpenTerminal
+                        ? <button type="button" className="gb-fact-link" aria-label="Open in Ghost Terminal" title={`${folder}\nOpen in Ghost Terminal`} onClick={() => onOpenTerminal()}>{folder}</button>
+                        : folder || 'No folder set'}</dd></div>
                       <div><dt>Access</dt><dd>{permission}</dd></div>
                     </dl>
                     {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal && (() => onOpenTerminal())} />}

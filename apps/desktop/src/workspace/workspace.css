@@ -651,8 +651,11 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-split-handle:hover::after, .wt-split-handle:focus-visible::after { background: var(--gb-accent); }
 .wt-split-handle:focus-visible { outline: none; }
 /* Compact Details: a tighter panel edge. */
-.wt-chat .gb-right-panel.gb-context-panel { padding: 10px 12px; }
+:is(.wt-chat, .wt-right-host) .gb-right-panel.gb-context-panel { padding: 10px 12px; }
 
 /* The one right panel (the chat's) beside Split and Terminal: DesktopShell.tsx .wt-right-host. */
 .wt-stage > .wt-right-host { flex: none; display: flex; min-height: 0; border-top: 1px solid var(--gb-border); background: var(--gb-panel); }
 .wt-stage > .wt-right-host[hidden], .wt-stage > .wt-right-host:empty { display: none; }
+
+/* The right-panel button sits in the draggable title bar: without no-drag Windows takes the click as a drag or a maximise. */
+.wt-top-end > .wt-inspector-toggle { app-region: no-drag; }

@@ -49,7 +49,7 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
       await page.reload()
       await page.getByRole('textbox', { name: 'Message Label Bot' }).waitFor()
       const panel = page.getByTestId('chat-context-panel')
-      if (!await panel.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
+      if (!await panel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
       return panel
     }
     const model = page.getByRole('button', { name: /^Model/ })

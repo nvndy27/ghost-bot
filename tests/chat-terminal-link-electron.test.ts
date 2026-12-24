@@ -70,8 +70,8 @@ async function withLink(fn: (ctx: Ctx) => Promise<void>) {
 
 async function openTerminalFromChat(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
-  await inspector.getByRole('tab', { name: 'Details' }).click() // its Linked project card has the button for every bot with a folder
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
+  await inspector.getByRole('tab', { name: 'Details' }).click() // the Working folder value opens Ghost Terminal for every bot with a folder
   await page.getByRole('button', { name: 'Open in Ghost Terminal' }).first().click()
   await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor() // the Terminal header is showing
 }
@@ -80,7 +80,7 @@ async function openTerminalFromChat(page: Page) {
 // The conversation the chat UI shows as open (Details tab, "Conversation" row).
 async function shownConversation(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open context panel' }).click()
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
   await inspector.getByRole('tab', { name: 'Details' }).click()
   return (await inspector.locator('dt').filter({ hasText: /^Conversation$/ }).locator('xpath=following-sibling::dd').first().textContent())?.trim()
 }
@@ -192,7 +192,7 @@ test('a team bound to project A opens project A (not the selected bot\'s project
     assert.notEqual(projectA, projectB)
     await page.getByText('Link Team', { exact: true }).first().click()
     const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
-    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Show team panel' }).click()
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
     await teamPanel.waitFor()
     await page.evaluate(id => window.ghostBot!.selectProject(id), projectB)
     await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).click()
@@ -217,7 +217,7 @@ test('the team panel offers Ghost Terminal only when the team has a project', as
     await page.reload()
     await page.getByText('Link Team Loose', { exact: true }).first().click()
     const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
-    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Show team panel' }).click()
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
     await teamPanel.waitFor()
     assert.equal(await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).count(), 0)
   })
