@@ -20,6 +20,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
+import { workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -771,6 +772,19 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
           onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
       </header>
+  // Chat asks for a tab or a worktree (workspaceEvents.ts); the latest handlers answer it.
+  const answer = useRef<(request: WorkspaceRequest) => void>(() => undefined)
+  answer.current = request => {
+    if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
+    if (request.projectId) select(request.projectId)
+    else if (bridge.openWorktree) openWorktree(request.owner, request.worktreeId)
+    else select(request.owner)
+  }
+  useEffect(() => {
+    const listen = (event: Event) => answer.current((event as CustomEvent<WorkspaceRequest>).detail)
+    window.addEventListener(workspaceRequest, listen)
+    return () => window.removeEventListener(workspaceRequest, listen)
+  }, [])
   const statusbar = project && <footer className="wt-statusbar">
     {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
       <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}

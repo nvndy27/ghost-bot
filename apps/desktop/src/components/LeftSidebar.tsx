@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import type { PrivateTaskChatRecord, SidebarOrganization, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
+import type { ProjectEntry, WorktreeEntry } from '@ghost-bot/shared-types/project-registry'
+import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
+import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import {
   Archive,
@@ -22,6 +24,7 @@ import {
   Trash2,
   Users,
   X,
+  GitBranch,
 } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
@@ -854,6 +857,7 @@ export function LeftSidebar({
                         <div className="gb-project-children" role="group" aria-label={`${proj.name} conversations`}>
                           {projBots.map((bot, idx) => renderBotRow(bot, idx, projBots, true))}
                           {projTeams.map((team, idx) => renderTeamRow(team, idx, projTeams, true))}
+                          <ProjectWorktrees projectId={proj.projectId} />
                         </div>
                       )}
                     </div>
@@ -1004,4 +1008,32 @@ export function LeftSidebar({
       )}
     </aside>
   )
+}
+
+/** The project's Git worktrees, read from the same registry as Terminal. Pressing one opens it beside the chat. */
+function ProjectWorktrees({ projectId }: { projectId: string }) {
+  const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([])
+  useEffect(() => {
+    let active = true
+    const load = () => void window.ghostBot?.listProjectWorktrees?.(projectId)
+      .then(value => { if (active) setWorktrees(value.kind === 'git' ? value.worktrees : []) })
+      .catch(() => { if (active) setWorktrees([]) })
+    load()
+    window.addEventListener(projectsChanged, load)
+    return () => { active = false; window.removeEventListener(projectsChanged, load) }
+  }, [projectId])
+  if (worktrees.length === 0) return null
+  return <div className="gb-worktrees" role="group" aria-label="Worktrees">
+    {worktrees.slice(0, 8).map(entry => {
+      const label = entry.branch ?? (entry.detached ? 'Detached HEAD' : entry.path.split(/[\\/]/).pop() ?? entry.path)
+      return <button key={entry.worktreeId} type="button" className="gb-worktree-row" title={`${label}\n${entry.path}\nOpen beside the chat`}
+        onClick={() => requestWorkspace({ kind: 'worktree', owner: projectId, projectId: entry.projectId, worktreeId: entry.worktreeId })}>
+        <GitBranch size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        <span className="gb-worktree-name">{label}</span>
+        {entry.kind === 'primary' && <em className="gb-worktree-tag">primary</em>}
+        {entry.availability !== 'available' && entry.availability !== 'not-registered' && <i className="gb-worktree-warn" title="Folder not available" aria-label="Folder not available" />}
+      </button>
+    })}
+    {worktrees.length > 8 && <small className="gb-worktree-more">+{worktrees.length - 8} more in Terminal</small>}
+  </div>
 }

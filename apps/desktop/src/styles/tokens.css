@@ -3774,3 +3774,12 @@ select.gb-select:not([multiple]) {
 .gb-preview-card .gb-badge { flex: none; }
 .gb-bot-status[data-waiting] { color: var(--gb-warning); font-weight: 600; }
 .gb-undo-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 24px 0; font-size: var(--gb-text-sm); color: var(--gb-muted); }
+
+/* Worktrees under a project in the chat sidebar (LeftSidebar.tsx). */
+.gb-worktrees { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px 22px; padding-left: 8px; border-left: 1px solid var(--gb-border); }
+.gb-worktree-row { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 3px 8px; border-radius: 6px; color: var(--gb-muted); font-size: var(--gb-text-xs); text-align: left; }
+.gb-worktree-row:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
+.gb-worktree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: var(--gb-text-2xs); }
+.gb-worktree-tag { flex: none; padding: 0 5px; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-sm); font-size: 10px; font-style: normal; font-weight: 600; line-height: 15px; }
+.gb-worktree-warn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--gb-warning); }
+.gb-worktree-more { padding: 2px 8px; color: var(--gb-muted); font-size: var(--gb-text-2xs); }

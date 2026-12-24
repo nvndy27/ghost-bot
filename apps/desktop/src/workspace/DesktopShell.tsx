@@ -1,5 +1,5 @@
 import { FirstRunPermissions } from './Permissions.tsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
 import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
@@ -9,6 +9,7 @@ import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
 import { UpdateNotice } from './UpdateNotice.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
+import { workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
 type Mode = 'chat' | 'split' | 'terminal'
@@ -54,6 +55,36 @@ export function DesktopShell() {
     void bridge.workspaceWindowMaximized?.().then(value => { if (active) setMaximized(value) }).catch(() => undefined)
     return () => { active = false; release?.() }
   }, [bridge])
+  // Split: the chat's share of the width, kept between runs. Drag or arrow keys move it; a double click halves it.
+  const [chatShare, setChatShare] = useState(() => {
+    const saved = Number(localStorage.getItem('ghost-split-chat-share'))
+    return saved >= 20 && saved <= 80 ? saved : 50
+  })
+  const stage = useRef<HTMLDivElement>(null)
+  function share(value: number) {
+    const next = Math.round(Math.min(80, Math.max(20, value)))
+    setChatShare(next)
+    try { localStorage.setItem('ghost-split-chat-share', String(next)) } catch { /* presentation only */ }
+  }
+  function dragSplit(event: ReactPointerEvent<HTMLDivElement>) {
+    const box = stage.current?.getBoundingClientRect()
+    if (!box) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const move = (moved: PointerEvent) => share((moved.clientX - box.left) / box.width * 100)
+    const handle = event.currentTarget
+    const end = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', end) }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', end)
+  }
+  function keySplit(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowLeft' ? -5 : event.key === 'ArrowRight' ? 5 : 0
+    if (step) { event.preventDefault(); share(chatShare + step) }
+  }
+  useEffect(() => {
+    const show = () => { setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
+    window.addEventListener(workspaceRequest, show)
+    return () => window.removeEventListener(workspaceRequest, show)
+  }, [])
   function choose(next: Mode) {
     setChatOrigin(null)
     setMode(next)
@@ -127,7 +158,7 @@ export function DesktopShell() {
         {windowControls}
       </div>
     </header>
-    <div className="wt-stage">
+    <div className="wt-stage" ref={stage} style={{ '--split-chat-share': `${chatShare}%` } as CSSProperties}>
       <div className="wt-chat" hidden={mode === 'terminal'}>
         <App
           chatVisible={mode !== 'terminal'}
@@ -137,6 +168,9 @@ export function DesktopShell() {
           restoreRequest={restoreRequest}
         />
       </div>
+      {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
+        aria-valuemin={20} aria-valuemax={80} aria-valuenow={chatShare} tabIndex={0} title="Drag to resize. Double-click to split in half."
+        onPointerDown={dragSplit} onKeyDown={keySplit} onDoubleClick={() => share(50)} />}
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}

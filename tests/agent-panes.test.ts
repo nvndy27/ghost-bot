@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentCommand, codexSessionFor, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
+import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
 import { restoreLayouts } from '../apps/desktop/src/workspace/terminalLayouts.ts'
 import { geometry, leaf } from '../apps/desktop/src/workspace/layout.ts'
 import { claudeByShell } from '../apps/desktop/electron/agent-running.ts'
@@ -46,6 +46,17 @@ test('an agent typed or switched by hand is what gets reopened', () => {
   // /resume in pane 1 picks up the conversation a lost pane was holding: it must not open twice.
   assert.equal(noteRunningAgents([{ terminal: t1, sessionId: other, cwd: '/p' }], terminals), true)
   assert.deepEqual(readAgentPanes().map(item => [item.terminal, item.sessionId]), [[t1, other]])
+})
+test('a pane closed by hand is not recorded again while its agent is still stopping', () => {
+  stored.clear()
+  const t3 = '3'.repeat(32)
+  const terminals = [{ id: t3, target: { projectId: 'p', worktreeId: 'w1' } }]
+  assert.equal(noteRunningAgents([{ terminal: t3, sessionId: id, cwd: '/p' }], terminals), true)
+  forgetAgentPane(t3)
+  // The scan still lists the closing terminal and its claude: nothing may come back to be reopened.
+  assert.equal(noteRunningAgents([{ terminal: t3, sessionId: id, cwd: '/p' }], terminals), false)
+  assert.deepEqual(readAgentPanes(), [])
+  assert.deepEqual(withWaiting([]), [])
 })
 test('no pane is sized before the terminal area has been measured', () => {
   assert.equal(geometry(leaf(t1), 0, 0).leaves.size, 0)

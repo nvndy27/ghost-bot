@@ -1,4 +1,5 @@
 import { DiffText } from './DiffText.tsx'
+import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { PanelFold } from './PanelFold.tsx'
 import { ProjectTerminals } from './ProjectTerminals.tsx'
 import { useEffect, useState } from 'react'
@@ -19,6 +20,9 @@ import {
   Loader2,
   PanelRight,
   Terminal,
+  GitBranch,
+  FolderOpen,
+  History,
 } from 'lucide-react'
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { ProjectStatus } from './ProjectStatus.tsx'
@@ -168,6 +172,14 @@ export function RightPanel({
               className={`gb-context-tab${section === id ? ' active' : ''}`}
               onClick={() => setSection(id)}
             >
+              <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+          {/* Git, files and sessions belong to Terminal: these open its inspector beside the chat. */}
+          {window.ghostBot?.listWorkspaceRuntimes && ([['Changes', 'Git', GitBranch], ['Files', 'Files', FolderOpen], ['Sessions', 'Sessions', History]] as const).map(([tab, label, Icon]) => (
+            <button key={tab} type="button" className="gb-context-tab" title={`${label}: open beside the chat`}
+              onClick={() => requestWorkspace({ kind: 'inspector', tab })}>
               <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>{label}</span>
             </button>

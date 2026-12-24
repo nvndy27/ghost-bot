@@ -640,11 +640,15 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Split: chat and terminals side by side. Each keeps its own state; the duplicated side panels step aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }
-.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-chat { flex: 1 1 50%; min-width: 360px; border-right: 1px solid var(--gb-border); }
-.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-workspace { flex: 1 1 50%; min-width: 320px; }
+.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-chat { flex: 0 0 var(--split-chat-share, 50%); min-width: 0; }
+.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-workspace { flex: 1 1 0; min-width: 0; }
+/* In Split the right side is Terminal's inspector (Git, Files, Sessions, Browser); the chat's own right panel steps aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-chat .gb-workspace-slot,
-.wt-desktop[data-workspace-mode="split"] .wt-workspace :is(.wt-sidebar, .wt-inspector, .wt-inspector-resizer, .wt-inspector-toggle) { display: none !important; }
+.wt-desktop[data-workspace-mode="split"] .wt-workspace .wt-sidebar { display: none !important; }
 .wt-desktop[data-workspace-mode="split"] .wt-workspace { grid-template-columns: minmax(0, 1fr) !important; }
-.wt-desktop[data-workspace-mode="split"] .wt-top .wt-inspector-toggle { display: none !important; }
+.wt-split-handle { flex: none; width: 6px; margin: 0 -3px; position: relative; z-index: 5; cursor: col-resize; background: transparent; touch-action: none; }
+.wt-split-handle::after { content: ''; position: absolute; inset: 0 2px; background: var(--gb-border); transition: background var(--gb-duration-fast) var(--gb-ease); }
+.wt-split-handle:hover::after, .wt-split-handle:focus-visible::after { background: var(--gb-accent); }
+.wt-split-handle:focus-visible { outline: none; }
 /* Compact Details: a tighter panel edge. */
 .wt-chat .gb-right-panel.gb-context-panel { padding: 10px 12px; }

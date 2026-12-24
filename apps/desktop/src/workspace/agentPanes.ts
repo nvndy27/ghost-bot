@@ -23,7 +23,13 @@ function write(panes: AgentPane[]): void {
   } catch { /* reopening is optional */ }
 }
 export function saveAgentPane(pane: AgentPane): void { write([...readAgentPanes().filter(item => item.key !== pane.key), pane]) }
-export function forgetAgentPane(terminal: string): void { write(readAgentPanes().filter(item => item.terminal !== terminal)) }
+// Terminals closed by hand in this window. The 5s agent scan can still see their agent while the process stops;
+// it must not record them again, or the closed pane would be reopened on its old conversation.
+const closed = new Set<string>()
+export function forgetAgentPane(terminal: string): void {
+  closed.add(terminal)
+  write(readAgentPanes().filter(item => item.terminal !== terminal))
+}
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -42,6 +48,7 @@ export function noteRunningAgents(running: { terminal: string; sessionId: string
   let panes = readAgentPanes(), changed = false
   const live = new Set(terminals.map(item => item.id))
   for (const agent of running) {
+    if (closed.has(agent.terminal)) continue
     const session = terminals.find(item => item.id === agent.terminal)
     const old = panes.find(item => item.terminal === agent.terminal)
     if (!session || (old?.agent === 'claude' && old.sessionId === agent.sessionId && old.cwd === agent.cwd)) continue
