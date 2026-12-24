@@ -10,7 +10,6 @@ import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
 import type * as GitCreate from './git-create.js'
-import { writeCommitMessage } from './commit-message.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -258,6 +257,8 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const inventory = await query('worktrees', WorktreeInventory, { projectId })
     const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
     if (!entry) throw new Error('That worktree is not registered.')
+    // Loaded on use, so this module stays importable on its own (tests load it without the CLI helpers).
+    const { writeCommitMessage } = await import('./commit-message.js')
     return writeCommitMessage(entry.path, agent, model || undefined)
   })
   register('git:write-status', GitWriteTarget, async (body, guard) => {
