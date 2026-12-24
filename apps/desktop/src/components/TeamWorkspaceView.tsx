@@ -73,7 +73,7 @@ function PlanEditor({ draft, team, bots, onChange }: {
           <button type="button" className="gb-btn-outline" disabled={plan.tasks.length <= 1}
             aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => onChange(removePlanStep(plan, task.planKey))}>Remove</button>
         </div>
-        <textarea aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
+        <textarea className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
           onBlur={(event) => {
             const prompt = event.target.value.trim()
             if (prompt && prompt !== task.prompt) onChange(updatePlanStep(plan, task.planKey, { prompt }))

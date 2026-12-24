@@ -3823,3 +3823,11 @@ select.gb-select:not([multiple]) {
 .gb-md-run-target { font: inherit; font-size: 12px; padding: 2px 6px; color: var(--gb-text); background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 6px; }
 /* Approvals a group run waits on, pinned over its box; long lists scroll, the box stays put. */
 .gb-pinned-approvals { display: grid; gap: 8px; max-width: 820px; margin: 0 auto 8px; max-height: 40vh; overflow-y: auto; }
+/* Preview plan: each step is who (with what it waits on) and Remove on one line, its request in a full-width box below. */
+.gb-team-plan .gb-plan-steps { display: grid; gap: 12px; margin: 8px 0 10px; }
+.gb-plan-step { display: grid; gap: 6px; min-width: 0; }
+.gb-plan-step-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gb-plan-step-head select { min-width: 0; max-width: 50%; }
+.gb-plan-step-head .gb-muted { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-plan-step-head > button { margin-left: auto; flex: none; }
+.gb-plan-step textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }
