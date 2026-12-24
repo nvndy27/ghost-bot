@@ -600,6 +600,12 @@ export function App({
         .then((res) => {
           setProjects(res.projects)
           setSelectedProjectId(res.selectedProjectId ?? null)
+          // A reconnected project moved its bots to the new folder.
+          return bridge.listBots().then(({ bots: records }) => {
+            const folders = new Map(records.map((record) => [record.id, record.workspacePath]))
+            setBots((prev) => prev.some((bot) => folders.has(bot.id) && folders.get(bot.id) !== bot.workspacePath)
+              ? prev.map((bot) => folders.has(bot.id) ? { ...bot, workspacePath: folders.get(bot.id)! } : bot) : prev)
+          })
         })
         .catch(() => {})
     }
