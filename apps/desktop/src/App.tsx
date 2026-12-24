@@ -10,7 +10,7 @@ import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
 import { attachFilesEvent, readChatFiles, type AttachRequest, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { appendDraft, draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
@@ -433,8 +433,8 @@ export function App({
   // Terminal's diff notes go to the bot chat on screen (workspaceEvents.ts); group and task chats take none.
   const chatOnScreen = activePrivateTaskId || activeTeamId || !activeBot ? null : activeBot
   useEffect(() => {
-    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null)
-  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId])
+    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null, Boolean(activePrivateTaskId))
+  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId, activePrivateTaskId])
   useEffect(() => () => publishChat(null), [])
   useEffect(() => {
     const take = (event: Event) => {
@@ -954,9 +954,21 @@ export function App({
     }
   }, [activeBotId, botsLoaded])
 
+  /** Changes still being saved; an answer to an older one must not undo what a newer one already shows. */
+  const settingsPending = useRef(0)
   const queueSettingsWrite = (write: () => Promise<AppSettings>): Promise<void> => {
+    settingsPending.current += 1
     const written = settingsWrites.current.then(async () => {
-      setSettings(await write())
+      try {
+        const saved = await write()
+        if (settingsPending.current === 1) setSettings(saved)
+      } catch (err) {
+        // What was shown ahead of the save goes back to what is saved.
+        if (settingsPending.current === 1) await window.ghostBot?.getSettings().then(setSettings).catch(() => {})
+        throw err
+      } finally {
+        settingsPending.current -= 1
+      }
     })
     settingsWrites.current = written.catch(() => undefined)
     return written
@@ -1012,11 +1024,14 @@ export function App({
     window.addEventListener(rightPanelToggle, toggle)
     return () => window.removeEventListener(rightPanelToggle, toggle)
   }, [])
-  useEffect(() => {
+  // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
+  useLayoutEffect(() => {
     rightPanel.open = !prefs.rightCollapsed
     window.dispatchEvent(new Event(rightPanelState))
   }, [prefs.rightCollapsed])
   const updateAppearance = (patch: Partial<UiPreferences>) => {
+    // Shown at once: a held arrow key on a panel's edge counts from the width on screen.
+    setSettings((prev) => ({ ...prev, appearance: { ...prev.appearance, ...patch } }))
     void handleUpdateSettings({ appearance: patch }).catch((err: unknown) => {
       setBannerError(errorText(err, 'Failed to save appearance preference'))
     })

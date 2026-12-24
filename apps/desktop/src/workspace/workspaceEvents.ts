@@ -32,9 +32,13 @@ export type OpenChat = { botId: string; name: string; projectId: string | null }
 let openChat: OpenChat = null
 const chatWatchers = new Set<() => void>()
 export const currentChat = () => openChat
-export function publishChat(next: OpenChat): void {
-  if (openChat?.botId === next?.botId && openChat?.name === next?.name && openChat?.projectId === next?.projectId) return
+let taskChat = false
+/** A private task is on screen: it has no Git, so an open diff waits until it is left. */
+export const taskChatOpen = () => taskChat
+export function publishChat(next: OpenChat, task = false): void {
+  if (taskChat === task && openChat?.botId === next?.botId && openChat?.name === next?.name && openChat?.projectId === next?.projectId) return
   openChat = next
+  taskChat = task
   for (const watcher of chatWatchers) watcher()
 }
 export function watchChat(watcher: () => void): () => void {

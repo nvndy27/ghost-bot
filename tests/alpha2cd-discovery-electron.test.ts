@@ -43,6 +43,8 @@ test('combined Electron discovery uses real grant, search, preview, cancel and k
 
     await app.evaluate(({ dialog }, root) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] })
+      // Read access asks Allow or Cancel in its own box.
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
     }, workspace)
     // Discovery stays behind the native read grant for the bot workspace.
     const denied = await page.evaluate(async (id) => {

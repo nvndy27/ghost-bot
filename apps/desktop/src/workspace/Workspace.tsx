@@ -24,7 +24,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { moveTab, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -654,7 +654,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [diffName, setDiffName] = useState<string>()
   const [openDiff, setOpenDiff] = useState<{ worktree: string; target: DiffTarget }>()
   const worktreeKey = target?.worktreeId ? target.projectId + ':' + target.worktreeId : ''
-  const diffTarget = openDiff?.worktree === worktreeKey ? openDiff.target : undefined
+  const inTaskChat = useSyncExternalStore(watchChat, taskChatOpen)
+  const diffTarget = !inTaskChat && openDiff?.worktree === worktreeKey ? openDiff.target : undefined
   // Files with uncommitted changes, as last reported by the Git panel.
   const [changed, setChanged] = useState<{ projectId?: string; paths: ReadonlySet<string> }>({ paths: new Set() })
   const recordChanged = useCallback((paths: string[]) => setChanged({ projectId: project?.projectId, paths: new Set(paths) }), [project?.projectId])
