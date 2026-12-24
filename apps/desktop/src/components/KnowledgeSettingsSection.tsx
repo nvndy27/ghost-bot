@@ -75,6 +75,7 @@ export function KnowledgeSettingsSection({
   const [replaceFormat, setReplaceFormat] = useState<KnowledgeSourceFormat>('markdown')
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<{ id: string; text: string | null; truncated: boolean } | null>(null)
   const loadSeqRef = useRef(0)
 
   useEffect(() => {
@@ -148,6 +149,10 @@ export function KnowledgeSettingsSection({
       }
     } catch (err) {
       if (seq !== loadSeqRef.current) return
+      // Never leave the previous scope's documents on screen under the new scope.
+      setCollections([])
+      setDocuments([])
+      setSearchHits(null)
       setError(err instanceof Error ? err.message : 'Failed to load knowledge documents')
     } finally {
       if (seq === loadSeqRef.current) {
@@ -268,6 +273,32 @@ export function KnowledgeSettingsSection({
       await loadKnowledge()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to archive document')
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    setError(null)
+    try {
+      await bridge.restoreKnowledgeDocument(id)
+      await loadKnowledge()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to restore document')
+    }
+  }
+
+  const toggleView = async (id: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    if (viewing?.id === id) { setViewing(null); return }
+    setViewing({ id, text: null, truncated: false })
+    try {
+      const res = await bridge.readKnowledgeDocumentText(id)
+      setViewing((prev) => (prev?.id === id ? { id, text: res.text, truncated: res.truncated } : prev))
+    } catch (err) {
+      setViewing(null)
+      setError(err instanceof Error ? err.message : 'Failed to read document')
     }
   }
 
@@ -687,7 +718,22 @@ export function KnowledgeSettingsSection({
                         </div>
                       </div>
                     ) : (
+                      <>
+                      {viewing?.id === doc.id && (
+                        <pre className="gb-knowledge-view" aria-label={`Text of ${doc.title}`}>
+                          {viewing.text === null ? 'Loading...' : viewing.text || '(empty)'}
+                          {viewing.truncated && '\n\n... shown up to 200,000 characters'}
+                        </pre>
+                      )}
                       <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                        <button type="button" className="gb-btn" aria-expanded={viewing?.id === doc.id} onClick={() => void toggleView(doc.id)}>
+                          {viewing?.id === doc.id ? 'Hide' : 'View'}
+                        </button>
+                        {doc.status === 'archived' && (
+                          <button type="button" className="gb-btn" onClick={() => void handleRestore(doc.id)}>
+                            Restore
+                          </button>
+                        )}
                         {doc.status === 'ready' && (
                           <>
                             <button
@@ -754,6 +800,7 @@ export function KnowledgeSettingsSection({
                           </button>
                         )}
                       </div>
+                      </>
                     )}
                   </div>
                 ))}

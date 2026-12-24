@@ -156,10 +156,10 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const selection = await deps.choose(window, project.path)
     guard()
     if (selection.canceled || selection.filePaths.length !== 1) return false
-    if (selection.filePaths[0] !== project.path) {
-      throw new Error('Select the original folder to re-verify it. Use Add project for a different folder.')
-    }
-    const result = await query('register-selected', RegistrationResult, { path: project.path })
+    // The same folder is checked again; another one is where the folder went after a move or rename.
+    const result = selection.filePaths[0] === project.path
+      ? await query('register-selected', RegistrationResult, { path: project.path })
+      : await query('relocate', RegistrationResult, { projectId: project.projectId, path: selection.filePaths[0] })
     return result.projectId === project.projectId
   }))
   register('open-system-terminal', OpenSystemTerminal, ({ agent, ...body }, guard) => withDialog(async window => {

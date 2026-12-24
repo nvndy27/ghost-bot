@@ -2719,7 +2719,7 @@ export class GhostBotDaemon {
           return
         }
 
-        const memoryArchiveMatch = /^\/memories\/([^/]+)\/archive$/.exec(url.pathname)
+        const memoryArchiveMatch = /^\/memories\/([^/]+)\/(archive|restore)$/.exec(url.pathname)
         if (req.method === 'POST' && memoryArchiveMatch) {
           const idCheck = MemoryIdParamSchema.safeParse({
             id: decodeURIComponent(memoryArchiveMatch[1]),
@@ -2727,7 +2727,9 @@ export class GhostBotDaemon {
           if (!idCheck.success) {
             throw new DaemonError('VALIDATION_ERROR', 'Invalid memory identifier', { statusCode: 400 })
           }
-          sendJson(res, 200, await memoryService.archiveMemory(idCheck.data.id))
+          sendJson(res, 200, memoryArchiveMatch[2] === 'restore'
+            ? await memoryService.restoreMemory(idCheck.data.id)
+            : await memoryService.archiveMemory(idCheck.data.id))
           return
         }
 
@@ -2919,6 +2921,18 @@ export class GhostBotDaemon {
             )
           }
           sendJson(res, 200, await knowledgeService.replaceDocumentText(parsed.data))
+          return
+        }
+
+        const docTextMatch = /^\/knowledge\/documents\/([^/]+)\/(restore|text)$/.exec(url.pathname)
+        if (docTextMatch && (docTextMatch[2] === 'restore' ? req.method === 'POST' : req.method === 'GET')) {
+          const idCheck = KnowledgeIdParamSchema.safeParse({ id: decodeURIComponent(docTextMatch[1]) })
+          if (!idCheck.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid document identifier', { statusCode: 400 })
+          }
+          sendJson(res, 200, docTextMatch[2] === 'restore'
+            ? await knowledgeService.restoreDocument(idCheck.data.id)
+            : await knowledgeService.readDocumentText(idCheck.data.id))
           return
         }
 
@@ -3488,13 +3502,13 @@ export class GhostBotDaemon {
           return
         }
 
-        const routineActionMatch = /^\/routines\/([^/]+)\/(enable|disable|archive|trigger|preview|diagnose|simulate|stats|history)$/.exec(
+        const routineActionMatch = /^\/routines\/([^/]+)\/(enable|disable|archive|restore|trigger|preview|diagnose|simulate|stats|history)$/.exec(
           url.pathname,
         )
         if (routineActionMatch) {
           const routineId = decodeURIComponent(routineActionMatch[1])
           const action = routineActionMatch[2]
-          if (req.method === 'POST' && (action === 'enable' || action === 'disable' || action === 'archive')) {
+          if (req.method === 'POST' && (action === 'enable' || action === 'disable' || action === 'archive' || action === 'restore')) {
             const body = await readJsonBody(req)
             const parsed = RoutineScopeParamSchema.safeParse({
               routineId,
@@ -3508,7 +3522,9 @@ export class GhostBotDaemon {
                 ? schedulerService.enableRoutine(parsed.data.routineId, parsed.data.botId)
                 : action === 'disable'
                   ? schedulerService.disableRoutine(parsed.data.routineId, parsed.data.botId)
-                  : schedulerService.archiveRoutine(parsed.data.routineId, parsed.data.botId)
+                  : action === 'restore'
+                    ? schedulerService.restoreRoutine(parsed.data.routineId, parsed.data.botId)
+                    : schedulerService.archiveRoutine(parsed.data.routineId, parsed.data.botId)
             sendJson(res, 200, updated)
             return
           }

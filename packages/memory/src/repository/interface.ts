@@ -38,6 +38,7 @@ export interface MemoryRepository {
   search(auth: MemoryAuthContext, query: SearchMemoriesQuery): MemorySearchResult
   update(auth: MemoryAuthContext, id: string, input: UpdateMemoryInput): MemoryRecord
   archive(auth: MemoryAuthContext, id: string): MemoryRecord
+  restore(auth: MemoryAuthContext, id: string): MemoryRecord
   delete(auth: MemoryAuthContext, id: string): boolean
   findDuplicate(auth: MemoryAuthContext, scope: MemoryScope, content: string): MemoryRecord | null
   close(): void

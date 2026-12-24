@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, CornerDownRight, X } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
@@ -22,7 +22,10 @@ export function TeamDiscussionView({
   isMockMode,
   onOpenPrivateTask,
   onTasksChanged,
+  aboveComposer,
 }: {
+  /** Pinned right above the box, such as approvals waiting for an answer. */
+  aboveComposer?: ReactNode
   team: TeamRecordDto
   bots: WorkspaceBot[]
   isMockMode: boolean
@@ -41,6 +44,8 @@ export function TeamDiscussionView({
   /** Where the "@" closed with Escape sits, so its list stays closed. */
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Messages typed while the group replies, sent in order once it is done. */
+  const [queued, setQueued] = useState<string[]>([])
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
@@ -176,7 +181,7 @@ export function TeamDiscussionView({
 
   const unheard = pending?.botIds.filter((id) => !writing.some((entry) => entry.botId === id && entry.text)) ?? []
 
-  const typing = busy || !available || !focused ? null : mentionQuery(draft, caret)
+  const typing = !available || !focused ? null : mentionQuery(draft, caret)
   const suggestions = typing && typing.start !== dismissed
     ? matchMembers(team.memberBotIds.map((id) => {
         const bot = bots.find((entry) => entry.id === id)
@@ -200,16 +205,21 @@ export function TeamDiscussionView({
     })
   }
 
-  async function send() {
-    const text = mentionIds(draft.trim(), team.memberBotIds, bots)
+  async function send(raw = draft) {
+    if (busy && raw === draft && raw.trim()) {
+      setQueued((previous) => [...previous, raw.trim()])
+      setDraft('')
+      return
+    }
+    const text = mentionIds(raw.trim(), team.memberBotIds, bots)
     if (!bridge || !available || !text || busy) return
     const request = requestRef.current?.text === text ? requestRef.current : { text, operationId: crypto.randomUUID() }
     requestRef.current = request
-    const typed = draft
+    const typed = raw
     const mentioned = team.memberBotIds.filter((id) => text.includes(`@${id}`))
     sendingRef.current = true
     setBusy(true)
-    setDraft('')
+    if (raw === draft) setDraft('')
     setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds, startedAt: new Date().toISOString() })
     setError(null)
     try {
@@ -227,6 +237,14 @@ export function TeamDiscussionView({
       setBusy(false)
     }
   }
+
+  // The next queued message goes once the group is done; a failed send puts it back in the box.
+  useEffect(() => {
+    if (busy || !available || !queued.length) return
+    const [next, ...rest] = queued
+    setQueued(rest)
+    void send(next)
+  }, [busy, available, queued])
 
   async function confirmDelegation() {
     const objective = delegateObjective.trim()
@@ -469,7 +487,28 @@ export function TeamDiscussionView({
         </div>
       )}
       <div className="gb-composer-wrap">
+        {aboveComposer}
         <form className="gb-composer gb-composer--floating gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
+          {queued.length > 0 && (
+            <div className="gb-composer-queue" aria-label="Queued group messages">
+              <div className="gb-composer-queue-head">
+                <span>Queued ({queued.length}), sent when the group is done</span>
+                <button type="button" className="gb-composer-queue-clear" onClick={() => setQueued([])}>Clear</button>
+              </div>
+              <div className="gb-composer-queue-list">
+                {queued.map((text, index) => (
+                  <div key={`${index}:${text}`} className="gb-composer-queue-item" title={text}>
+                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <span className="gb-composer-queue-text">{text}</span>
+                    <button type="button" className="gb-composer-queue-action" aria-label="Remove queued message" title="Remove from queue"
+                      onClick={() => setQueued((previous) => previous.filter((_, at) => at !== index))}>
+                      <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {typing && suggestions.length > 0 && (
             <div id="gb-mention-list" className="gb-mention-list" role="listbox" aria-label="Members to mention">
               {suggestions.map((member, index) => (
@@ -487,7 +526,7 @@ export function TeamDiscussionView({
             </div>
           )}
           <textarea ref={textareaRef} rows={1} aria-label="Group discussion message" placeholder="Message the group"
-            maxLength={4000} disabled={!available || busy} value={draft}
+            maxLength={4000} disabled={!available} value={draft}
             aria-controls={suggestions.length ? 'gb-mention-list' : undefined}
             aria-activedescendant={suggestions.length ? `gb-mention-${suggestions[active].id}` : undefined}
             onChange={(event) => {
@@ -527,7 +566,7 @@ export function TeamDiscussionView({
             }} />
           <div className="gb-composer-footer">
             <GroupComposerControls memberIds={team.memberBotIds} bots={bots} rounds={rounds}
-              disabled={!available || busy} delegationOpen={delegateOpen} onRounds={setRounds}
+              disabled={!available} delegationOpen={delegateOpen} onRounds={setRounds}
               onDelegate={() => setDelegateOpen(!delegateOpen)}
               onMention={(memberId) => {
                 setDraft((previous) => {
@@ -538,6 +577,7 @@ export function TeamDiscussionView({
                 textareaRef.current?.focus()
               }} />
             <ComposerSendButton canSend={available && !busy && Boolean(draft.trim())} stopping={busy}
+              canQueue={available && Boolean(draft.trim())} queueLabel="Queue for when the group is done"
               onStop={() => void cancelDiscussion()} sendLabel="Send to group" stopLabel="Stop"
               disabledTitle="Enter a group message" />
           </div>

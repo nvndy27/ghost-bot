@@ -76,6 +76,7 @@ export interface KnowledgeRepository {
     input: UpdateDocumentMetadataInput,
   ): KnowledgeDocument
   archiveDocument(auth: KnowledgeAuthContext, documentId: string): KnowledgeDocument
+  restoreDocument(auth: KnowledgeAuthContext, documentId: string): KnowledgeDocument
   deleteDocument(auth: KnowledgeAuthContext, documentId: string): boolean
   findDuplicateByFingerprint(
     auth: KnowledgeAuthContext,

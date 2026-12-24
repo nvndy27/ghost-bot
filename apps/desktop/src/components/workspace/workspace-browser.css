@@ -226,3 +226,8 @@
   border-radius: 4px;
   border: 1px solid var(--gb-border);
 }
+
+.gb-browser-shot-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.gb-browser-console-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-browser-console-line[data-level="error"] { color: var(--gb-danger); }
+.gb-browser-console-line[data-level="warning"] { color: var(--gb-warning); }

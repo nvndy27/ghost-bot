@@ -92,13 +92,13 @@ export function PanelTabs({ section, onSelect }: { section: ContextPanelSection;
   </div>
 }
 
-export function TerminalSection({ tab, projectId }: { tab: InspectorTabName; projectId?: string | null }) {
+export function TerminalSection({ tab, projectId, focusPath }: { tab: InspectorTabName; projectId?: string | null; focusPath?: string }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!slot) return
-    requestWorkspace({ kind: 'embed', slot, tab, projectId })
+    requestWorkspace({ kind: 'embed', slot, tab, projectId, focusPath })
     return () => requestWorkspace({ kind: 'embed', slot: null })
-  }, [slot, tab, projectId])
+  }, [slot, tab, projectId, focusPath])
   return <div ref={setSlot} className="gb-terminal-section" />
 }
 
@@ -129,6 +129,9 @@ export function RightPanel({
 }: RightPanelProps) {
   // Kept across remounts: the panel moves between Chat and Split/Terminal.
   const [section, setSection] = usePanelSection()
+  const [gitFocus, setGitFocus] = useState<{ path?: string }>({})
+  const openGit = (path?: string) => { setGitFocus({ path }); setSection('git') }
+  const hasGitTab = Boolean(window.ghostBot?.listWorkspaceRuntimes)
   useEffect(() => {
     if (!showBrowser) return
     setSection('browser')
@@ -304,8 +307,9 @@ export function RightPanel({
                         : folder || 'No folder set'}</dd></div>
                       <div><dt>Access</dt><dd>{permission}</dd></div>
                     </dl>
-                    {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={onOpenTerminal && (() => onOpenTerminal())} />}
-                    {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0} onOpen={onOpenTerminal && (() => onOpenTerminal())} />}
+                    {bot.projectId && <ProjectStatus projectId={bot.projectId} onOpen={hasGitTab ? () => openGit() : onOpenTerminal && (() => onOpenTerminal())} />}
+                    {bot.projectId && <ProjectChanges projectId={bot.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0}
+                      onOpen={hasGitTab ? openGit : onOpenTerminal && (() => onOpenTerminal())} />}
                   </PanelFold>
                   {/* Beside the fold, not in its heading, so pressing it never opens or closes the card. */}
                   {!bot.projectId && bot.workspacePath === '~' && onEditBot
@@ -378,7 +382,7 @@ export function RightPanel({
           </div>
         )}
 
-        {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={bot?.projectId} />)}
+        {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={bot?.projectId} focusPath={item.id === 'git' ? gitFocus.path : undefined} />)}
 
         {section === 'browser' && (
           <div className="gb-browser-drawer-wrap">

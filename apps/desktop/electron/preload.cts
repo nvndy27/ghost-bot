@@ -130,6 +130,7 @@ const bridge: GhostBotBridge = {
   createMemory: (input) => ipcRenderer.invoke('ghost:memory:create', input),
   updateMemory: (input) => ipcRenderer.invoke('ghost:memory:update', input),
   archiveMemory: (id) => ipcRenderer.invoke('ghost:memory:archive', { id }),
+  restoreMemory: (id) => ipcRenderer.invoke('ghost:memory:restore', { id }),
   deleteMemory: (id) => ipcRenderer.invoke('ghost:memory:delete', { id }),
   listKnowledgeCollections: (input) =>
     ipcRenderer.invoke('ghost:knowledge:collections:list', input ?? {}),
@@ -149,6 +150,8 @@ const bridge: GhostBotBridge = {
     ipcRenderer.invoke('ghost:knowledge:docs:replace-text', input),
   archiveKnowledgeDocument: (id) =>
     ipcRenderer.invoke('ghost:knowledge:docs:archive', { id }),
+  restoreKnowledgeDocument: (id) => ipcRenderer.invoke('ghost:knowledge:docs:restore', { id }),
+  readKnowledgeDocumentText: (id) => ipcRenderer.invoke('ghost:knowledge:docs:text', { id }),
   deleteKnowledgeDocument: (id) =>
     ipcRenderer.invoke('ghost:knowledge:docs:delete', { id }),
   resolveKnowledgeCitation: (input) =>
@@ -246,6 +249,7 @@ const bridge: GhostBotBridge = {
   enableRoutine: (input) => ipcRenderer.invoke('ghost:routines:enable', input),
   disableRoutine: (input) => ipcRenderer.invoke('ghost:routines:disable', input),
   archiveRoutine: (input) => ipcRenderer.invoke('ghost:routines:archive', input),
+  restoreRoutine: (input) => ipcRenderer.invoke('ghost:routines:restore', input),
   triggerRoutine: (input) => ipcRenderer.invoke('ghost:routines:trigger', input),
   getRoutineTask: (input) => ipcRenderer.invoke('ghost:routines:tasks:get', input),
   cancelRoutineTask: (input) => ipcRenderer.invoke('ghost:routines:tasks:cancel', input),

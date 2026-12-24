@@ -1,6 +1,6 @@
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { EMPTY_PROVIDER_CATALOG, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
+import { EMPTY_PROVIDER_CATALOG, carryChoices, projectForFolder, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
@@ -530,47 +530,13 @@ export function BotEditorModal({
                     | 'openrouter'
                   setDirty(true)
                   setRuntimeId(next)
-                  if (next === 'codex') {
-                    if (
-                      runtimeSnapshot?.models.length &&
-                      !runtimeSnapshot.models.some((m) => m.id === modelId)
-                    ) {
-                      setModelId(runtimeSnapshot.models[0].id)
-                    }
-                  } else if (next === 'ollama') {
-                    setPermission('read-only')
-                    if (ollamaStatus && ollamaStatus.models.length > 0) {
-                      setModelId(ollamaStatus.models[0].id)
-                    }
-                  } else if (next === 'claude-api') {
-                    setPermission('read-only')
-                    if (claudeStatus && claudeStatus.models.length > 0) {
-                      setModelId(claudeStatus.models[0].id)
-                    }
-                  } else if (next === 'claude-plan') {
-                    setPermission('read-only')
-                    const plan = providerCatalog.claudePlan?.models ?? []
-                    setModelId((plan.find(m => m.id === 'sonnet') ?? plan[0])?.id ?? 'sonnet')
-                    setEffort('medium')
-                  } else if (next === 'antigravity-acp') {
-                    setPermission('read-only')
-                    if (antigravityModel) {
-                      setModelId(antigravityModel.id)
-                      if (antigravityModel.defaultEffort) setEffort(antigravityModel.defaultEffort)
-                    }
-                  } else if (next === 'gemini-api') {
-                    setPermission('read-only')
-                    if (geminiStatus && geminiStatus.models.length > 0) {
-                      setModelId(geminiStatus.models[0].id)
-                    }
-                  } else if (
-                    next === 'kimi-acp' ||
-                    next === 'lmstudio' ||
-                    next === 'llamacpp' ||
-                    next === 'openrouter'
-                  ) {
-                    setPermission('read-only')
-                  }
+                  const kept = carryChoices(resolveProviderEntry(next, Boolean(isMockMode), runtimeSnapshot ?? null, providerCatalog),
+                    { modelId, effort, permission },
+                    next === 'antigravity-acp' ? antigravityModel?.id : next === 'claude-plan' ? 'sonnet' : undefined,
+                    mode === 'create' && next === 'antigravity-acp' ? ['workspace'] : [])
+                  setModelId(kept.modelId)
+                  setEffort(kept.effort)
+                  setPermission(kept.permission)
                 }}
               >
                 {(isMockMode || initialBot?.runtimeId === 'mock-offline') && <option value="mock-offline">Local Sandbox (Offline)</option>}
@@ -733,10 +699,8 @@ export function BotEditorModal({
                 <option value="read-only">Read Only</option>
                 <option value="ask-approval" disabled={!allowedPermissions.includes('ask-approval')}>Ask Approval{!allowedPermissions.includes('ask-approval') ? ' (Unavailable)' : ''}</option>
                 <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
-                {(permission === 'auto' || permission === 'full-access') && <option value={permission}>{permission === 'auto' ? 'Auto' : 'Bypass'}</option>}
-                <option value="full-access" disabled>
-                  Full access (not available)
-                </option>
+                <option value="auto" disabled={!allowedPermissions.includes('auto')}>Auto{!allowedPermissions.includes('auto') ? ' (Unavailable)' : ''}</option>
+                {permission === 'full-access' && <option value="full-access">Bypass</option>}
               </select>
                 </label>
               </div>
@@ -770,7 +734,8 @@ export function BotEditorModal({
                   Folder it works in
                   <div className="gb-editor-path">
                     <input type="text" name="bot-folder" aria-label="Folder it works in" value={workspacePath} aria-invalid={Boolean(folderError)}
-                      onChange={(e) => { setDirty(true); setWorkspacePath(e.target.value); setFolderError(null) }} />
+                      onChange={(e) => { setDirty(true); setWorkspacePath(e.target.value); setFolderError(null) }}
+                      onBlur={() => setProjectId(projectForFolder(projects, workspacePath, projectId))} />
                     {canPickWorkspace && (
                       <button type="button" className="gb-btn-outline"
                         onClick={() => {
@@ -778,6 +743,7 @@ export function BotEditorModal({
                             if (chosen) {
                               setDirty(true)
                               setWorkspacePath(chosen)
+                              setProjectId(projectForFolder(projects, chosen, projectId))
                               setFolderError(null)
                             }
                           })

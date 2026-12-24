@@ -379,6 +379,20 @@ export class InMemoryMemoryRepository implements MemoryRepository {
     return structuredClone(archived)
   }
 
+  restore(rawAuth: MemoryAuthContext, id: string): MemoryRecord {
+    this.assertOpen()
+    const auth = validateAuthContext(rawAuth)
+    const existing = this.records.get(id)
+    if (!existing || !isAuthorizedToWriteRecord(auth, existing)) throw new MemoryNotFoundError()
+    if (existing.status === 'active') return structuredClone(existing)
+    const clash = [...this.records.values()].some((r) => r.id !== id && r.status === 'active' &&
+      JSON.stringify(r.scope) === JSON.stringify(existing.scope) && r.contentHash === existing.contentHash)
+    if (clash) throw new MemoryDuplicateError()
+    const restored = MemoryRecordSchema.parse({ ...existing, status: 'active', archivedAt: null, updatedAt: this.nowIso() })
+    this.records.set(id, structuredClone(restored))
+    return structuredClone(restored)
+  }
+
   delete(rawAuth: MemoryAuthContext, id: string): boolean {
     this.assertOpen()
     const auth = validateAuthContext(rawAuth)

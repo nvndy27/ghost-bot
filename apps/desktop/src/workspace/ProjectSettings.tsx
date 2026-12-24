@@ -53,7 +53,7 @@ export function TrustedWorkspacesSettings() {
     {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
       <div><strong>{project.name}</strong><small>{project.path}</small><small>{project.availability === 'changed' ? 'Directory identity changed' : trustLabel[project.trust]} · {project.availability}</small></div>
       <div className="gb-trusted-actions">
-      {project.availability === 'changed' && bridge?.repairProject
+      {(project.availability === 'changed' || project.availability === 'missing') && bridge?.repairProject
         ? <button disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
         : ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
           ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Block shell</button>

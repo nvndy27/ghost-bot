@@ -631,6 +631,34 @@ export class SqliteMemoryRepository implements MemoryRepository {
     }
   }
 
+  restore(rawAuth: MemoryAuthContext, id: string): MemoryRecord {
+    this.assertOpen()
+    const auth = validateAuthContext(rawAuth)
+    if (!MemoryIdSchema.safeParse(id).success) {
+      throw new MemoryValidationError('Invalid memory ID')
+    }
+    const now = this.nowIso()
+    try {
+      return this.handle.transaction(() => {
+        const row = this.handle.sqlite.prepare('SELECT * FROM memories WHERE id = ?').get(id) as RawMemoryRow | undefined
+        if (!row) throw new MemoryNotFoundError()
+        const existing = decodeMemoryRow(row)
+        if (!isAuthorizedToWriteRecord(auth, existing)) throw new MemoryNotFoundError()
+        if (existing.status === 'active') return existing
+        const restored = MemoryRecordSchema.parse({ ...existing, status: 'active', archivedAt: null, updatedAt: now })
+        this.handle.sqlite
+          .prepare("UPDATE memories SET status = 'active', archived_at = NULL, updated_at = ? WHERE id = ?")
+          .run(now, id)
+        return restored
+      })
+    } catch (err) {
+      if (err instanceof MemoryError) throw err
+      // The same note is active again in this scope.
+      if (isUniqueConstraintError(err)) throw new MemoryDuplicateError()
+      throw new MemoryStorageError(`Failed to restore memory: ${sanitizeErrorMessage(err)}`)
+    }
+  }
+
   delete(rawAuth: MemoryAuthContext, id: string): boolean {
     this.assertOpen()
     const auth = validateAuthContext(rawAuth)

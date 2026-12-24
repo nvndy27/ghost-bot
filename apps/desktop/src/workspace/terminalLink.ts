@@ -83,9 +83,26 @@ export function pasteData(command: string, bracketed: boolean): string | null {
   return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
 }
 
-/** Pastes into the pane used last. Returns the line to show the user. */
-export async function pasteIntoTerminal(command: string): Promise<string> {
-  const [id, pane] = [...panes].find(([key]) => key === lastUsed) ?? [...panes][0] ?? []
+export type PasteCandidate = { id: string; label: string; agent: boolean; busy: boolean; idlePrompt: boolean }
+/** Where a shell command goes by default: an idle shell (the one used last first), then any shell, then anything. */
+export function pickPasteTarget(candidates: readonly PasteCandidate[], used: string): string | undefined {
+  const rank = (pane: PasteCandidate) => (pane.agent ? 4 : 0) + (pane.busy ? 2 : 0) + (pane.idlePrompt ? 0 : 1)
+  return [...candidates].sort((a, b) => rank(a) - rank(b) || Number(b.id === used) - Number(a.id === used))[0]?.id
+}
+/** The panes a command can be pasted into, the default first. */
+export function pasteTargets(): { id: string; label: string }[] {
+  const candidates = [...panes].map(([id, pane]) => ({
+    id, label: pane.label, agent: Boolean(pane.agent) || runningAgent(id) !== undefined, busy: busy.has(id),
+    idlePrompt: !looksRunning(readTerminalOutput(id, 12)),
+  }))
+  const first = pickPasteTarget(candidates, lastUsed)
+  return [...candidates].sort((a, b) => Number(b.id === first) - Number(a.id === first)).map(({ id, label }) => ({ id, label }))
+}
+
+/** Pastes into the chosen pane, else the default one. Returns the line to show the user. */
+export async function pasteIntoTerminal(command: string, chosenId?: string): Promise<string> {
+  const target = chosenId && panes.has(chosenId) ? chosenId : pasteTargets()[0]?.id
+  const [id, pane] = target ? [target, panes.get(target)] : []
   const terminal = pane?.terminal()
   if (!id || !pane || !terminal) return 'No open terminal. Open one in Terminal first.'
   if (waitingFor(readTerminalOutput(id, 12))) return `${pane.label} is waiting for your answer. Answer it first.`

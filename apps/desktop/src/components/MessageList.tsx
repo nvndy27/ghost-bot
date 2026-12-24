@@ -114,7 +114,7 @@ export function CopyMessage({ text }: { text: string }) {
 }
 
 function ToolRow({ step }: { step: ToolStep }) {
-  return <div className="gb-tool-row">
+  const head = <>
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
       {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
         : step.status === 'stopped' ? <Minus size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} />
@@ -122,9 +122,17 @@ function ToolRow({ step }: { step: ToolStep }) {
           : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
     </span>
     <span className="gb-tool-label" title={step.label}>{step.label}</span>
+    {step.detail && <code className="gb-tool-detail" title={step.detail}>{step.detail}</code>}
     {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
     {step.status === 'stopped' && <span className="gb-muted">no result</span>}
-  </div>
+  </>
+  // A step that returned something opens to show it; a failure shows why.
+  return step.output
+    ? <details className="gb-tool-row gb-tool-row-open" open={step.status === 'failed' || undefined}>
+        <summary>{head}</summary>
+        <pre className="gb-tool-output">{step.output}</pre>
+      </details>
+    : <div className="gb-tool-row">{head}</div>
 }
 
 /** Counts the seconds since a moment. */

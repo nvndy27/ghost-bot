@@ -83,6 +83,7 @@ export const IPC_CHANNELS = {
   MEMORY_CREATE: 'ghost:memory:create',
   MEMORY_UPDATE: 'ghost:memory:update',
   MEMORY_ARCHIVE: 'ghost:memory:archive',
+  MEMORY_RESTORE: 'ghost:memory:restore',
   MEMORY_DELETE: 'ghost:memory:delete',
   KNOWLEDGE_COLLECTIONS_LIST: 'ghost:knowledge:collections:list',
   KNOWLEDGE_COLLECTIONS_CREATE: 'ghost:knowledge:collections:create',
@@ -93,6 +94,8 @@ export const IPC_CHANNELS = {
   KNOWLEDGE_DOCS_UPDATE: 'ghost:knowledge:docs:update',
   KNOWLEDGE_DOCS_REPLACE_TEXT: 'ghost:knowledge:docs:replace-text',
   KNOWLEDGE_DOCS_ARCHIVE: 'ghost:knowledge:docs:archive',
+  KNOWLEDGE_DOCS_RESTORE: 'ghost:knowledge:docs:restore',
+  KNOWLEDGE_DOCS_TEXT: 'ghost:knowledge:docs:text',
   KNOWLEDGE_DOCS_DELETE: 'ghost:knowledge:docs:delete',
   KNOWLEDGE_CITATIONS_RESOLVE: 'ghost:knowledge:citations:resolve',
   MCP_SERVERS_LIST: 'ghost:mcp:servers:list',
@@ -165,6 +168,7 @@ export const IPC_CHANNELS = {
   ROUTINES_ENABLE: 'ghost:routines:enable',
   ROUTINES_DISABLE: 'ghost:routines:disable',
   ROUTINES_ARCHIVE: 'ghost:routines:archive',
+  ROUTINES_RESTORE: 'ghost:routines:restore',
   ROUTINES_TRIGGER: 'ghost:routines:trigger',
   ROUTINES_TASK_GET: 'ghost:routines:tasks:get',
   ROUTINES_TASK_CANCEL: 'ghost:routines:tasks:cancel',
@@ -2722,6 +2726,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   createMemory(input: CreateMemoryIpcInput): Promise<MemoryRecordDto>
   updateMemory(input: UpdateMemoryIpcInput): Promise<MemoryRecordDto>
   archiveMemory(id: string): Promise<MemoryRecordDto>
+  restoreMemory(id: string): Promise<MemoryRecordDto>
   deleteMemory(id: string): Promise<{ deletedId: string }>
   listKnowledgeCollections(input?: Partial<ListKnowledgeCollectionsInput>): Promise<{ collections: KnowledgeCollectionDto[] }>
   createKnowledgeCollection(input: CreateKnowledgeCollectionInput): Promise<KnowledgeCollectionDto>
@@ -2732,6 +2737,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   updateKnowledgeDocument(input: UpdateKnowledgeDocInput): Promise<KnowledgeDocumentDto>
   replaceKnowledgeDocumentText(input: ReplaceKnowledgeDocTextInput): Promise<KnowledgeDocumentDto>
   archiveKnowledgeDocument(id: string): Promise<KnowledgeDocumentDto>
+  restoreKnowledgeDocument(id: string): Promise<KnowledgeDocumentDto>
+  /** The current text of a document, archived ones included. */
+  readKnowledgeDocumentText(id: string): Promise<{ text: string; truncated: boolean }>
   deleteKnowledgeDocument(id: string): Promise<{ deletedId: string }>
   resolveKnowledgeCitation(input: ResolveKnowledgeCitationInput): Promise<ResolveKnowledgeCitationResponse>
   listMcpServers(input?: Partial<ListMcpServersInput>): Promise<ListMcpServersResponse>
@@ -2819,6 +2827,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   enableRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   disableRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   archiveRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
+  restoreRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   triggerRoutine(input: z.infer<typeof TriggerRoutineIpcInputSchema>): Promise<Record<string, unknown>>
   getRoutineTask(input: z.infer<typeof RoutineTaskParamSchema>): Promise<Record<string, unknown>>
   cancelRoutineTask(input: z.infer<typeof RoutineTaskParamSchema>): Promise<Record<string, unknown>>

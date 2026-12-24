@@ -436,6 +436,14 @@ export class SchedulerService {
     }
   }
 
+  restoreRoutine(routineId: string, botId: string): RoutineRecord {
+    try {
+      return this.repository.restore(routineId, this.scopeForBot(botId), this.clock.nowMs())
+    } catch (err) {
+      mapSchedulerError(err)
+    }
+  }
+
   triggerManual(routineId: string, botId: string, idempotencyKey: string): { task: ScheduledTaskRecord; created: boolean } {
     try {
       const r = this.getRoutine(routineId, botId)

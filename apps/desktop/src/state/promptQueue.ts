@@ -118,6 +118,20 @@ export function removeQueuedPromptItem(
   return { removed, nextQueues }
 }
 
+/** Changes a queued message in place; an emptied one leaves the queue. */
+export function updateQueuedPromptItem(
+  queues: Record<string, QueuedPromptItem[]>,
+  key: string,
+  itemId: string,
+  text: string,
+): Record<string, QueuedPromptItem[]> {
+  const trimmed = text.trim()
+  if (!trimmed) return removeQueuedPromptItem(queues, key, itemId).nextQueues
+  const existing = queues[key]
+  if (!existing?.some((item) => item.id === itemId)) return queues
+  return { ...queues, [key]: existing.map((item) => (item.id === itemId ? { ...item, text: trimmed } : item)) }
+}
+
 export interface CollectBackgroundActivityInput {
   bots: WorkspaceBot[]
   activeBotId: string | null

@@ -30,6 +30,12 @@ export function newlyAllowed(previous: Permissions | null, next: Permissions) {
   return (Object.keys(PERMISSION_LABELS) as (keyof Permissions)[]).filter(key => next[key] && !previous?.[key])
 }
 
+/** What the native box must confirm. The first-launch question is itself the answer, so it is not asked twice:
+ *  nothing was saved yet and that question never offers Auto. Every later change is confirmed. */
+export function toConfirm(previous: Permissions | null, next: Permissions) {
+  return previous === null && !next.auto ? [] : newlyAllowed(previous, next)
+}
+
 /** Push is never covered. */
 export const skipsGitConfirm = (value: Permissions | null, operation: string) =>
   Boolean(value?.commit) && ['stage', 'stage-all', 'unstage', 'commit'].includes(operation)

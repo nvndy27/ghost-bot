@@ -1,4 +1,5 @@
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
+import { addPlanStep, planStepLimit, removePlanStep, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
@@ -22,6 +23,8 @@ export interface TeamWorkspaceViewProps {
   diagnostics: Record<string, unknown> | null
   planPreview: Record<string, unknown> | null
   planPreviewError: string | null
+  /** The plan Preview plan shows, editable; Start runs it for the same goal. */
+  planDraft?: { goal: string; plan: TeamPlan } | null
   runError: string | null
   isMockMode: boolean
   startingRun: boolean
@@ -29,7 +32,7 @@ export interface TeamWorkspaceViewProps {
   leftCollapsed: boolean
   rightCollapsed: boolean
   onSelectRun: (teamRunId: string) => void
-  onPreviewPlan: (goal: string) => Promise<void>
+  onPreviewPlan: (goal: string, plan?: TeamPlan) => Promise<void>
   onStartRun: (goal: string) => Promise<boolean>
   onCancelRun: (teamRunId: string) => Promise<void>
   onResolveApproval: (runId: string, approvalId: string, decision: 'approved' | 'denied') => Promise<void>
@@ -45,6 +48,44 @@ function asString(value: unknown, fallback = ''): string {
 }
 
 const stepName = (planKey: string) => planKey === '__root__' ? 'goal' : planKey.replaceAll('_', ' ')
+
+/** Preview plan's steps: who does each and what they are asked, with add and remove. Changes are checked again by the daemon. */
+function PlanEditor({ draft, team, bots, onChange }: {
+  draft: { goal: string; plan: TeamPlan }
+  team: TeamRecordDto
+  bots: WorkspaceBot[]
+  onChange: (plan: TeamPlan) => void
+}) {
+  const { plan } = draft
+  const name = (id: string) => bots.find((bot) => bot.id === id)?.name ?? id
+  const full = plan.tasks.length + 1 >= planStepLimit(team.bounds)
+  const nextMember = team.memberBotIds.find((id) => id !== team.leadBotId && !plan.tasks.some((task) => task.assignedBotId === id))
+    ?? team.memberBotIds.find((id) => id !== team.leadBotId) ?? team.leadBotId
+  return <>
+    <ol className="gb-plan-steps">
+      {plan.tasks.map((task) => <li key={task.planKey} className="gb-plan-step">
+        <div className="gb-plan-step-head">
+          <select aria-label={`Who does ${stepName(task.planKey)}`} value={task.assignedBotId}
+            onChange={(event) => onChange(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
+            {team.memberBotIds.map((id) => <option key={id} value={id}>{name(id)}{id === team.leadBotId ? ' (lead)' : ''}</option>)}
+          </select>
+          {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.map(stepName).join(', ')}</span> : null}
+          <button type="button" className="gb-btn-outline" disabled={plan.tasks.length <= 1}
+            aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => onChange(removePlanStep(plan, task.planKey))}>Remove</button>
+        </div>
+        <textarea className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
+          onBlur={(event) => {
+            const prompt = event.target.value.trim()
+            if (prompt && prompt !== task.prompt) onChange(updatePlanStep(plan, task.planKey, { prompt }))
+            else if (!prompt) event.target.value = task.prompt
+          }} />
+      </li>)}
+    </ol>
+    <button type="button" className="gb-btn-outline" disabled={full}
+      title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
+      onClick={() => onChange(addPlanStep(plan, nextMember, `Work on your part of: ${draft.goal}`))}>Add step</button>
+  </>
+}
 
 function StepIcon({ status }: { status: string }) {
   if (status === 'completed') return <Check size={ICON_SIZE.xs} strokeWidth={2.2} className="gb-tool-dot-done" aria-hidden="true" />
@@ -75,6 +116,7 @@ export function TeamWorkspaceView({
   diagnostics,
   planPreview,
   planPreviewError,
+  planDraft,
   runError,
   isMockMode,
   startingRun,
@@ -141,6 +183,61 @@ export function TeamWorkspaceView({
     ? (planPreview.layers as Array<Record<string, unknown>>)
     : []
 
+  // Pinned right above the box in both views, so an answer is never a scroll or a tab away.
+  const approvalCards = approvals.length > 0 ? (
+    <section aria-label="Pending worker approvals" className="gb-pinned-approvals">
+        <div className="gb-section-label" style={{ margin: 0 }}>
+          Waiting for your approval ({approvals.length})
+        </div>
+        {approvals.map((approval) => {
+          const approvalId = asString(approval.approvalId ?? approval.id)
+          const daemonRunId = asString(approval.daemonRunId ?? approval.runId)
+          const botId = asString(approval.workerBotId ?? approval.botId)
+          const botName = botById.get(botId)?.name ?? botId
+          const title = asString(approval.title, 'Worker action approval')
+          const command = asString(approval.command)
+          const scope = asString(approval.permissionMode ?? approval.scope, 'single-action')
+          const busy = Boolean(resolvingIds[approvalId])
+          return (
+            <div key={approvalId} className="gb-card" style={{ display: 'grid', gap: 8 }}>
+              <div className="gb-approval-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span>
+                  Worker <strong>{botName}</strong> · {title}
+                </span>
+                <span className="gb-badge">{scope}</span>
+              </div>
+              {command && (
+                <div style={{ fontSize: 12 }}>
+                  <code>{command}</code>
+                </div>
+              )}
+              <div className="gb-muted" style={{ fontSize: 11 }}>
+                Allows this one action only.
+              </div>
+              <div className="gb-approval-actions">
+                <button
+                  type="button"
+                  className="gb-btn-accent"
+                  disabled={busy || !daemonRunId || !approvalId}
+                  onClick={() => void handleApproval(daemonRunId, approvalId, 'approved')}
+                >
+                  {busy ? 'Submitting...' : 'Approve once'}
+                </button>
+                <button
+                  type="button"
+                  className="gb-btn-outline"
+                  disabled={busy || !daemonRunId || !approvalId}
+                  onClick={() => void handleApproval(daemonRunId, approvalId, 'denied')}
+                >
+                  Deny
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </section>
+  ) : null
+
   return (
     <>
       <header className="gb-chat-header gb-team-chat-header">
@@ -178,9 +275,9 @@ export function TeamWorkspaceView({
         </div>
       </header>
 
-      {!advanced && (approvals.length > 0 || hasUncertain) && <button type="button"
+      {!advanced && hasUncertain && <button type="button"
         className="gb-btn-outline gb-team-attention" onClick={() => setAdvanced(true)}>
-        {approvals.length > 0 ? `${approvals.length} worker approval${approvals.length === 1 ? '' : 's'} pending` : 'Uncertain task outcome'}
+        Uncertain task outcome
       </button>}
       {!advanced ? (
         <TeamDiscussionView
@@ -190,6 +287,7 @@ export function TeamWorkspaceView({
           isMockMode={isMockMode}
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
+          aboveComposer={approvalCards}
         />
       ) : (
         <>
@@ -249,15 +347,16 @@ export function TeamWorkspaceView({
 
           {planPreviewError && <div role="alert" className="gb-card gb-team-problem">{planPreviewError}</div>}
 
-          {planPreview && (
+          {(planPreview || planDraft) && (
             <section className="gb-card gb-team-plan" aria-label="Plan preview">
               <div className="gb-card-head"><strong>Plan preview</strong>
-                {typeof planPreview.estimatedTotalTokens === 'number' && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
-              {previewLayers.length === 0 && <p className="gb-muted">The plan is valid.</p>}
-              <ol>
+                {typeof planPreview?.estimatedTotalTokens === 'number' && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
+              {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
+                : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
                   {(Array.isArray(layer.planKeys) ? layer.planKeys as string[] : []).map(stepName).join(', ')}</li>)}
-              </ol>
+              </ol>}
+              {planDraft && planDraft.goal !== goalInput.trim() && <p className="gb-muted">This plan is for the goal you previewed. Preview again after changing the goal.</p>}
             </section>
           )}
 
@@ -296,64 +395,12 @@ export function TeamWorkspaceView({
             </div>
           )}
 
-          {approvals.length > 0 && (
-            <section aria-label="Pending worker approvals" style={{ display: 'grid', gap: 8 }}>
-              <div className="gb-section-label" style={{ margin: 0 }}>
-                Waiting for your approval ({approvals.length})
-              </div>
-              {approvals.map((approval) => {
-                const approvalId = asString(approval.approvalId ?? approval.id)
-                const daemonRunId = asString(approval.daemonRunId ?? approval.runId)
-                const botId = asString(approval.workerBotId ?? approval.botId)
-                const botName = botById.get(botId)?.name ?? botId
-                const title = asString(approval.title, 'Worker action approval')
-                const command = asString(approval.command)
-                const scope = asString(approval.permissionMode ?? approval.scope, 'single-action')
-                const busy = Boolean(resolvingIds[approvalId])
-                return (
-                  <div key={approvalId} className="gb-card" style={{ display: 'grid', gap: 8 }}>
-                    <div className="gb-approval-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span>
-                        Worker <strong>{botName}</strong> · {title}
-                      </span>
-                      <span className="gb-badge">{scope}</span>
-                    </div>
-                    {command && (
-                      <div style={{ fontSize: 12 }}>
-                        <code>{command}</code>
-                      </div>
-                    )}
-                    <div className="gb-muted" style={{ fontSize: 11 }}>
-                      Allows this one action only.
-                    </div>
-                    <div className="gb-approval-actions">
-                      <button
-                        type="button"
-                        className="gb-btn-accent"
-                        disabled={busy || !daemonRunId || !approvalId}
-                        onClick={() => void handleApproval(daemonRunId, approvalId, 'approved')}
-                      >
-                        {busy ? 'Submitting...' : 'Approve once'}
-                      </button>
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        disabled={busy || !daemonRunId || !approvalId}
-                        onClick={() => void handleApproval(daemonRunId, approvalId, 'denied')}
-                      >
-                        Deny
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </section>
-          )}
 
         </div>}
       </div>
 
       <div className="gb-composer-wrap">
+        {approvalCards}
         <form className="gb-composer gb-composer--floating" onSubmit={(event) => { event.preventDefault(); void handleSubmitGoal() }}>
           <textarea
             ref={textareaRef}

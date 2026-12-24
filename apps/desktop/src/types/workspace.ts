@@ -28,6 +28,10 @@ export interface ToolStep {
   label: string
   /** `stopped`: the reply ended before this step reported back. */
   status: 'done' | 'running' | 'failed' | 'stopped'
+  /** What the step touched: a file, a command. */
+  detail?: string
+  /** What it returned, or why it failed. */
+  output?: string
 }
 
 export interface PendingApproval {

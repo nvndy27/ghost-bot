@@ -29,7 +29,7 @@ export const WorkspaceBrowserStateSchema = z.object({
     back: z.boolean(),
     forward: z.boolean(),
     preset: z.enum(['desktop', 'mobile']),
-    console: z.array(z.object({ level: z.string().max(10), time: z.number() })).max(40),
+    console: z.array(z.object({ level: z.string().max(10), time: z.number(), text: z.string().max(500).default('') })).max(40),
   })).max(4),
 })
 

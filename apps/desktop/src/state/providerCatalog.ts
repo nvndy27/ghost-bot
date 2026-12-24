@@ -317,3 +317,32 @@ export function formatUsageWindowLabel(label: string): string {
   if (mins > 0 && mins % 60 === 0) return `${mins / 60}h`
   return trimmed
 }
+
+/** What survives a switch to another provider: each choice it still offers, else its preferred or first model and Read Only. */
+export function carryChoices(
+  entry: ProviderLiveEntry,
+  current: { modelId: string; effort: string; permission: PermissionMode },
+  preferredModel?: string,
+  barred: readonly PermissionMode[] = [],
+): { modelId: string; effort: string; permission: PermissionMode } {
+  const model = entry.models.find(m => m.id === current.modelId) ?? entry.models.find(m => m.id === preferredModel) ?? entry.models[0]
+  const efforts = model?.efforts ?? []
+  const allowed = entry.allowedPermissions.filter(p => !barred.includes(p))
+  return {
+    modelId: model?.id ?? current.modelId,
+    effort: !efforts.length || efforts.includes(current.effort) ? current.effort
+      : model?.defaultEffort ?? (efforts.includes('medium') ? 'medium' : efforts[0]!),
+    // An unavailable provider reports no modes: keep the bot's own, as the form shows it.
+    permission: !allowed.length || allowed.includes(current.permission) ? current.permission : 'read-only',
+  }
+}
+
+const folderKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+/** The project a bot's folder belongs to: the one whose folder holds it (the deepest), else none. */
+// shortcut: compares paths case-insensitively as Windows does; a case-sensitive disk with two such folders would mix them up.
+export function projectForFolder(projects: readonly { projectId: string; path: string }[], folder: string, current: string | null): string | null {
+  const key = folderKey(folder)
+  const holds = (path: string) => key === folderKey(path) || key.startsWith(folderKey(path) + '/')
+  if (current && projects.some(p => p.projectId === current && holds(p.path))) return current
+  return projects.filter(p => holds(p.path)).sort((a, b) => b.path.length - a.path.length)[0]?.projectId ?? null
+}

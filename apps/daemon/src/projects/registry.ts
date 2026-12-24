@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import {
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
   type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
@@ -250,6 +250,35 @@ export class ProjectRegistry {
       })
       this.retire(id)
       return { projectId: id, duplicate: false }
+    }, caller)
+  }
+
+  /** The project's folder was moved or renamed: point the project, and its bots' folders inside it, at the folder
+   *  the person chose. Trust is asked for again, as after any change of folder. */
+  relocate(projectId: string, path: string, caller?: AbortSignal) {
+    return this.bounded(async (signal) => {
+      const row = this.byId(projectId)
+      const canonical = directoryPath.parse(path)
+      const identity = await readDirectoryIdentity(canonical, signal).catch(() => {
+        signal.throwIfAborted()
+        throw unavailable()
+      })
+      signal.throwIfAborted()
+      const other = this.byPath(canonical)?.id ?? this.db.sqlite.prepare(
+        'SELECT id FROM workspace_projects WHERE device = ? AND inode = ? AND mount = ? AND birth = ? AND mountEpoch = ?',
+      ).get(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch)?.id
+      if (other && other !== row.id) throw new DaemonError('PROJECT_ALREADY_REGISTERED', 'That folder is already another project.', { statusCode: 409 })
+      const generation = randomUUID()
+      this.db.transaction(() => {
+        this.db.sqlite.prepare('UPDATE workspace_projects SET path = ?, device = ?, inode = ?, mount = ?, birth = ?, mountEpoch = ?, generation = ? WHERE id = ?')
+          .run(canonical, identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch, generation, row.id)
+        this.writeGrant(row, generation, 'invalidated', null)
+        // A bot of this project that worked in the old folder, or in a folder inside it, follows it.
+        this.db.sqlite.prepare('UPDATE agents SET workspace_path = ? || substr(workspace_path, ?) WHERE project_id = ? AND (workspace_path = ? OR substr(workspace_path, 1, ?) = ?)')
+          .run(canonical, row.path.length + 1, row.id, row.path, row.path.length + 1, row.path + sep)
+      })
+      this.retire(row.id)
+      return { projectId: row.id, duplicate: false }
     }, caller)
   }
 

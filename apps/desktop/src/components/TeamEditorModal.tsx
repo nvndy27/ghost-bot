@@ -71,6 +71,8 @@ export function TeamEditorModal({
   const [maxConcurrentTasks, setMaxConcurrentTasks] = useState(DEFAULT_BOUNDS.maxConcurrentTasks)
   const [maxTasksPerRun, setMaxTasksPerRun] = useState(DEFAULT_BOUNDS.maxTasksPerRun)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<{ name?: string; members?: string }>({})
@@ -104,6 +106,8 @@ export function TeamEditorModal({
     setFieldError({})
     setLookOpen(false)
     setConfirmArchive(false)
+    setDirty(false)
+    setConfirmDiscard(false)
     setAvatarBusy(false)
     setAppearance(initialTeam?.appearance ?? { mode: 'auto' })
     if (mode === 'edit' && initialTeam) {
@@ -140,18 +144,27 @@ export function TeamEditorModal({
     }
   }, [open, mode, initialTeam, bots, initialProjectId])
 
-  useModalDialog(open, modalRef, onClose)
+  const attemptClose = () => {
+    if (submitting) return
+    if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
+    onClose()
+  }
+  const touch = () => { setDirty(true); setConfirmDiscard(false) }
+
+  useModalDialog(open, modalRef, attemptClose)
 
   if (!open) return null
 
   const toggleMember = (botId: string) => {
     if (botId === leadBotId) return
+    touch()
     setMemberBotIds((prev) =>
       prev.includes(botId) ? prev.filter((id) => id !== botId) : [...prev, botId],
     )
   }
 
   const moveMember = (id: string, offset: number) => {
+    touch()
     setMemberBotIds((previous) => {
       const from = previous.indexOf(id)
       const to = from + offset
@@ -163,6 +176,7 @@ export function TeamEditorModal({
   }
 
   const handleLeadChange = (nextLeadId: string) => {
+    touch()
     setLeadBotId(nextLeadId)
     setMemberBotIds((prev) => (prev.includes(nextLeadId) ? prev : [nextLeadId, ...prev]))
   }
@@ -189,7 +203,7 @@ export function TeamEditorModal({
       maxTokens: DEFAULT_BOUNDS.maxTokens,
       maxDurationMs: Math.max(1000, Math.min(3_600_000, Math.trunc(maxDurationMs))),
       maxConcurrentTasks: Math.max(1, Math.min(10, Math.trunc(maxConcurrentTasks))),
-      maxTasksPerRun: Math.max(1, Math.min(100, Math.trunc(maxTasksPerRun))),
+      maxTasksPerRun: Math.max(2, Math.min(100, Math.trunc(maxTasksPerRun))),
     }
 
     setSubmitting(true)
@@ -249,18 +263,18 @@ export function TeamEditorModal({
       className="gb-modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) attemptClose()
       }}
     >
       <div ref={modalRef} className="gb-modal gb-editor" role="dialog" aria-modal="true" aria-labelledby="team-editor-title">
         <div className="gb-modal-head">
           <strong id="team-editor-title">{mode === 'create' ? 'New group' : 'Edit group'}</strong>
-          <IconButton label="Close team editor" onClick={onClose}>
+          <IconButton label="Close team editor" onClick={attemptClose}>
             <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
           </IconButton>
         </div>
 
-        <form className="gb-editor-form" noValidate onSubmit={(e) => void handleSubmit(e)}>
+        <form className="gb-editor-form" noValidate onChange={touch} onSubmit={(e) => void handleSubmit(e)}>
           <div className="gb-editor-body">
             <div className="gb-editor-identity">
               <button type="button" className="gb-editor-avatar" aria-label="Change look"
@@ -298,7 +312,7 @@ export function TeamEditorModal({
               </div>
             </div>
 
-            {lookOpen && <TeamAvatarEditor appearance={appearance} onChange={setAppearance} onBusyChange={setAvatarBusy} />}
+            {lookOpen && <TeamAvatarEditor appearance={appearance} onChange={(next) => { touch(); setAppearance(next) }} onBusyChange={setAvatarBusy} />}
 
             <section aria-label="Members">
               <div className="gb-editor-heading">
@@ -394,7 +408,8 @@ export function TeamEditorModal({
               <div className="gb-editor-section-body gb-editor-grid">
                 {([
                   ['Bots working at once', maxConcurrentTasks, setMaxConcurrentTasks, 1, 10],
-                  ['Steps per run', maxTasksPerRun, setMaxTasksPerRun, 1, 100],
+                  // A run needs the lead's plan and at least one step after it.
+                  ['Steps per run', maxTasksPerRun, setMaxTasksPerRun, 2, 100],
                   ['Tries per step', maxAttempts, setMaxAttempts, 1, 5],
                   ['Hand-off depth', maxDepth, setMaxDepth, 1, 5],
                 ] as const).map(([label, value, set, min, max]) => (
@@ -414,6 +429,15 @@ export function TeamEditorModal({
 
           <div className="gb-editor-foot">
             {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
+            {confirmDiscard ? (
+              <div role="alert" className="gb-editor-discard">
+                <span>Discard unsaved changes?</span>
+                <div className="gb-editor-chips">
+                  <button type="button" className="gb-btn-outline" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+                  <button type="button" className="gb-btn-outline gb-btn-danger" onClick={onClose}>Discard</button>
+                </div>
+              </div>
+            ) : <>
             {mode === 'edit' && initialTeam && onArchive && (
               <div className="gb-editor-foot-start">
                 {confirmArchive ? (
@@ -434,12 +458,13 @@ export function TeamEditorModal({
                 )}
               </div>
             )}
-            <button type="button" className="gb-btn-outline" onClick={onClose} disabled={submitting}>
+            <button type="button" className="gb-btn-outline" onClick={attemptClose} disabled={submitting}>
               Cancel
             </button>
             <button type="submit" className="gb-btn-accent" disabled={submitting || avatarBusy}>
               {submitting ? 'Saving...' : mode === 'create' ? 'Create group' : 'Save group'}
             </button>
+            </>}
           </div>
         </form>
       </div>

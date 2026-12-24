@@ -69,7 +69,7 @@ test('a page that drops its connection mid-download does not crash the browser p
   }
 })
 
-test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, screenshot, console redaction, and cleanup', async (t) => {
+test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, screenshot, console text, and cleanup', async (t) => {
   let blockedOriginRequests = 0
   const serverB = createServer((_req, res) => {
     blockedOriginRequests += 1
@@ -178,12 +178,11 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
       .getAttribute('src')
     assert.ok(shotSrc?.startsWith('data:image/jpeg;base64,'))
 
-    // Console redaction: severity/timestamp only, never raw secret string
+    // The console shows its text to the person at this computer; nothing hands it to a bot.
     await page.getByTestId('browser-console-btn').click()
     const consolePanel = page.getByTestId('browser-console-panel')
-    await consolePanel.getByText(/redacted untrusted output/).first().waitFor()
-    const consoleText = await consolePanel.innerText()
-    assert.equal(consoleText.includes('secret_token_should_never_appear'), false)
+    await consolePanel.getByText(/secret_token_should_never_appear/).first().waitFor()
+    assert.match(await consolePanel.innerText(), /warning/)
 
     // Unsafe scheme & cross-origin redirect blocked
     await page.getByTestId('browser-url-input').fill('file:///etc/passwd')

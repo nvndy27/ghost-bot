@@ -22,7 +22,7 @@ function Choices({ value, change, shown = rows }: { value: DesktopPermissions; c
   </>
 }
 
-/** Asked once, on first launch. */
+/** Asked once, on first launch. Escape answers as Ask every time does. */
 export function FirstRunPermissions() {
   const bridge = window.ghostBot
   const dialog = useRef<HTMLDialogElement>(null)
@@ -38,7 +38,7 @@ export function FirstRunPermissions() {
     if (await bridge!.setPermissions!(value).catch(() => false)) setAsk(false)
   }
   return <dialog ref={dialog} className="wt-close-dialog" aria-labelledby="wt-permissions-heading"
-    onCancel={event => event.preventDefault()}>
+    onCancel={event => { event.preventDefault(); void answer(none) }}>
     <h2 id="wt-permissions-heading">What may Ghost Bot do without asking?</h2>
     <Choices value={draft} change={setDraft} shown={firstRunRows} />
     <p>You can change this later in Settings.</p>

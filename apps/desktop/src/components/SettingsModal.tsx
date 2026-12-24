@@ -49,7 +49,7 @@ export type LegacySectionId =
   | 'advanced'
 
 type MainTabId = 'general' | 'accounts' | 'usage' | 'data' | 'tools' | 'terminal' | 'security' | 'system'
-type DataSubTab = 'memory' | 'knowledge' | 'privacy'
+type DataSubTab = 'memory' | 'knowledge'
 type ToolsSubTab = 'mcp' | 'routines' | 'browser'
 
 interface NavItem {
@@ -86,7 +86,7 @@ function resolveSectionTarget(section?: LegacySectionId): {
     case 'knowledge':
       return { tab: 'data', dataSub: 'knowledge' }
     case 'privacy':
-      return { tab: 'data', dataSub: 'privacy' }
+      return { tab: 'data', dataSub: 'memory' }
     case 'tools':
       return { tab: 'tools', toolsSub: 'mcp' }
     case 'routines':
@@ -153,7 +153,7 @@ export function SettingsModal({
   const [toolsSub, setToolsSub] = useState<ToolsSubTab>(initialTarget.toolsSub ?? 'mcp')
   const [refreshing, setRefreshing] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
-  const [retentionError, setRetentionError] = useState(false)
+  const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -317,7 +317,7 @@ export function SettingsModal({
                   <div className="gb-setting-row gb-setting-row-padded">
                     <div>
                       <div className="gb-row-title">Response style</div>
-                      <div className="gb-row-desc">Default reply verbosity for new bots.</div>
+                      <div className="gb-row-desc">How long replies are, for every bot.</div>
                     </div>
                     <select
                       className="gb-select"
@@ -347,12 +347,18 @@ export function SettingsModal({
                     className="gb-input"
                     rows={3}
                     maxLength={2000}
-                    value={settings.personalization.defaultInstructions}
-                    onChange={(e) =>
-                      runUpdate({ personalization: { defaultInstructions: e.target.value } })
-                    }
-                    placeholder="Optional default guidance applied when creating new bots..."
+                    value={instructionsDraft ?? settings.personalization.defaultInstructions}
+                    onChange={(e) => setInstructionsDraft(e.target.value)}
+                    // Saved when the box is left: saving each key re-rendered the box and sent the caret to the end.
+                    onBlur={() => {
+                      if (instructionsDraft !== null && instructionsDraft !== settings.personalization.defaultInstructions) {
+                        runUpdate({ personalization: { defaultInstructions: instructionsDraft } })
+                      }
+                      setInstructionsDraft(null)
+                    }}
+                    placeholder="Optional guidance added to every bot's instructions..."
                   />
+                  <div className="gb-row-desc">Added to every bot's instructions, in every chat.</div>
                 </div>
               </div>
             )}
@@ -375,7 +381,7 @@ export function SettingsModal({
                   <div>
                     <h2 className="gb-settings-heading">Data &amp; Context</h2>
                     <p className="gb-settings-subheading">
-                      Notes, documents and privacy.
+                      Notes and documents.
                     </p>
                   </div>
                 </div>
@@ -385,7 +391,6 @@ export function SettingsModal({
                     [
                       ['memory', 'Memory'],
                       ['knowledge', 'Knowledge'],
-                      ['privacy', 'Privacy'],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -419,51 +424,6 @@ export function SettingsModal({
                   />
                 )}
 
-                {dataSub === 'privacy' && (
-                  <div className="gb-settings-group-box">
-                    <div className="gb-setting-row gb-setting-row-padded">
-                      <div>
-                        <div className="gb-row-title">Redact extra diagnostic details</div>
-                        <div className="gb-row-desc">
-                          Masks additional diagnostic metadata in local logs. Secret redaction is
-                          always enforced.
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        aria-label="Redact extra diagnostic details in local logs"
-                        checked={settings.privacy.redactLogs}
-                        onChange={(e) =>
-                          runUpdate({ privacy: { redactLogs: e.target.checked } })
-                        }
-                      />
-                    </div>
-                    <div className="gb-setting-row gb-setting-row-padded">
-                      <div>
-                        <div className="gb-row-title">Local audit retention</div>
-                        <div className="gb-row-desc">Number of days to keep audit history (1–365).</div>
-                        {retentionError && <div className="gb-row-desc" role="alert" style={{ color: 'var(--gb-danger)' }}>Not saved. Enter a whole number from 1 to 365.</div>}
-                      </div>
-                      <input
-                        type="number"
-                        className="gb-input"
-                        aria-label="Audit retention days"
-                        min={1}
-                        max={365}
-                        value={settings.privacy.retentionDays}
-                        onChange={(e) => {
-                          const val = Number(e.target.value)
-                          const valid = Number.isInteger(val) && val >= 1 && val <= 365
-                          setRetentionError(!valid)
-                          if (valid) {
-                            runUpdate({ privacy: { retentionDays: val } })
-                          }
-                        }}
-                        style={{ width: '88px', textAlign: 'right' }}
-                      />
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
@@ -625,26 +585,9 @@ export function SettingsModal({
 
                   <div className="gb-setting-row gb-setting-row-padded">
                     <div>
-                      <div className="gb-row-title">Diagnostics logging</div>
-                      <div className="gb-row-desc">
-                        Include non-secret runtime diagnostics in local logs.
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      aria-label="Enable diagnostics logging"
-                      checked={settings.general.diagnosticsOptIn}
-                      onChange={(e) =>
-                        runUpdate({ general: { diagnosticsOptIn: e.target.checked } })
-                      }
-                    />
-                  </div>
-
-                  <div className="gb-setting-row gb-setting-row-padded">
-                    <div>
                       <div className="gb-row-title">Reset settings</div>
                       <div className="gb-row-desc">
-                        Restore General, Permissions, and Privacy preferences to defaults.
+                        Restore General and Permissions preferences to defaults.
                       </div>
                     </div>
                     {!confirmReset ? (

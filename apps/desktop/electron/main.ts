@@ -26,7 +26,7 @@ import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
 import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.js'
-import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
+import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
 import { readFilePreview } from './file-preview.js'
@@ -621,7 +621,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('ghost:permissions:set', async (event, params) => {
     if (!isAuthorizedSender(event) || quitting || !mainWindow) throw new Error('Permission request unauthorized')
     const next = Permissions.parse(params)
-    const added = newlyAllowed(allowed(), next)
+    const added = toConfirm(allowed(), next)
     if (added.length) {
       const answer = await dialog.showMessageBox(mainWindow, {
         type: 'warning', title: 'Allow without asking?', message: 'Stop asking before these actions?',
@@ -1535,6 +1535,12 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.MEMORY_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = MemoryIdParamSchema.parse(params)
+    return queryDaemon(`/memories/${encodeURIComponent(id)}/restore`, MemoryRecordDtoSchema, { method: 'POST' })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MEMORY_DELETE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { id } = MemoryIdParamSchema.parse(params)
@@ -1700,6 +1706,18 @@ function registerIpcHandlers(): void {
       KnowledgeDocumentDtoSchema,
       { method: 'POST' },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/restore`, KnowledgeDocumentDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_TEXT, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/text`, z.object({ text: z.string(), truncated: z.boolean() }))
   })
 
   ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_DELETE, async (event, params) => {
@@ -2571,6 +2589,13 @@ function registerIpcHandlers(): void {
       RoutineRecordDtoSchema,
       { method: 'POST', body: { botId } },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedRoutinesIpcPayload(params)
+    const { routineId, botId } = RoutineScopeParamSchema.parse(params)
+    return queryDaemon(`/routines/${encodeURIComponent(routineId)}/restore`, RoutineRecordDtoSchema, { method: 'POST', body: { botId } })
   })
 
   ipcMain.handle(IPC_CHANNELS.ROUTINES_ARCHIVE, async (event, params) => {

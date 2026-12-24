@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
 /** The files with uncommitted changes in the bot's project, so they stay in view while chatting. */
-export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: string; refresh: number; onOpen?: () => void }) {
+export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: string; refresh: number; onOpen?: (path: string) => void }) {
   const [files, setFiles] = useState<{ projectId: string; paths: string[] }>()
   useEffect(() => {
     const bridge = window.ghostBot
@@ -18,7 +18,7 @@ export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: stri
   }, [projectId, refresh])
   if (files?.projectId !== projectId || !files.paths.length) return null
   return <ul className="gb-changed-files" aria-label="Changed files">
-    {files.paths.slice(0, 8).map(path => <li key={path}><button type="button" disabled={!onOpen} onClick={onOpen} title={path}>{path}</button></li>)}
+    {files.paths.slice(0, 8).map(path => <li key={path}><button type="button" disabled={!onOpen} onClick={() => onOpen?.(path)} title={`${path}\nShow its changes in Git`}>{path}</button></li>)}
     {files.paths.length > 8 && <li className="gb-muted">+{files.paths.length - 8} more</li>}
   </ul>
 }

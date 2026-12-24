@@ -3806,6 +3806,31 @@ select.gb-select:not([multiple]) {
 .gb-fact-link { max-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .gb-fact-link:hover:not(:disabled) { background: none; border-color: transparent; color: var(--gb-accent); text-decoration: underline; }
 
+/* A long memory note shows three lines until View (MemorySettingsSection.tsx). */
+.gb-memory-content { font-size: 13px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gb-memory-content.open { display: block; }
+.gb-knowledge-view { margin: 0; max-height: 320px; overflow: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--gb-border); background: var(--gb-surface-hover); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+
+/* A step names what it touched and opens to show what it returned (MessageList ToolRow). */
+.gb-tool-label { flex: none; }
+.gb-tool-detail { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--gb-muted); }
+.gb-tool-row-open { display: block; }
+.gb-tool-row-open > summary { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; list-style: none; }
+.gb-tool-row-open > summary::-webkit-details-marker { display: none; }
+.gb-tool-output { margin: 6px 0 2px 20px; max-height: 240px; overflow: auto; padding: 6px 8px; border-radius: 6px; background: var(--gb-surface-hover); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+.gb-composer-queue-editing { align-items: flex-start; }
+.gb-composer-queue-input { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--gb-border); background: var(--gb-panel); color: var(--gb-text); }
+.gb-md-run-target { font: inherit; font-size: 12px; padding: 2px 6px; color: var(--gb-text); background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 6px; }
+/* Approvals a group run waits on, pinned over its box; long lists scroll, the box stays put. */
+.gb-pinned-approvals { display: grid; gap: 8px; max-width: 820px; margin: 0 auto 8px; max-height: 40vh; overflow-y: auto; }
+/* Preview plan: each step is who (with what it waits on) and Remove on one line, its request in a full-width box below. */
+.gb-team-plan .gb-plan-steps { display: grid; gap: 12px; margin: 8px 0 10px; }
+.gb-plan-step { display: grid; gap: 6px; min-width: 0; }
+.gb-plan-step-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gb-plan-step-head select { min-width: 0; max-width: 50%; }
+.gb-plan-step-head .gb-muted { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-plan-step-head > button { margin-left: auto; flex: none; }
+.gb-plan-step textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }
 /* Archived groups beside the Groups heading (ArchivedGroupsMenu.tsx). */
 /* The sidebar is narrow, so the list spans the whole Groups row rather than hanging off the button. */
 .gb-archived-groups { margin-left: auto; }

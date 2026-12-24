@@ -1,9 +1,10 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
 import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
-import type { ChatFile } from './components/Attachments.tsx'
+import { attachFilesEvent, readChatFiles, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -76,6 +77,7 @@ import {
   enqueuePromptItem,
   getPromptQueueKey,
   removeQueuedPromptItem,
+  updateQueuedPromptItem,
   type BackgroundActivityItem,
   type BackgroundTerminalSummary,
   type QueuedPromptItem,
@@ -148,6 +150,18 @@ function formatMessageTime(iso: string): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
+/** A decided approval the daemon keeps with the reply, so its command stays after Approve or Deny. */
+function decidedApproval(raw: unknown): PendingApproval | undefined {
+  const value = raw as { id?: unknown; title?: unknown; command?: unknown; isMock?: unknown; decision?: unknown } | undefined
+  const decisions = ['approved', 'denied', 'expired', 'revoked', 'resolution_failed'] as const
+  const decision = decisions.find((item) => item === value?.decision)
+  if (!value || typeof value.id !== 'string' || !decision) return undefined
+  const command = typeof value.command === 'string' ? value.command : ''
+  const isMock = value.isMock !== false
+  return { id: value.id, title: typeof value.title === 'string' ? value.title : 'Approval', description: command, diffText: command,
+    diffTitle: isMock ? 'Simulated action preview' : 'Live action preview', isMock, decision }
+}
+
 function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | null): ChatMessage {
   const timestamp = formatMessageTime(msg.createdAt)
   if (msg.role === 'user') {
@@ -189,7 +203,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
           diffText: pendingApproval.command,
           decision: 'pending',
         }
-      : undefined,
+      : decidedApproval(msg.meta?.approval),
   }
 }
 
@@ -329,6 +343,8 @@ export function App({
   const [teamAggregateUsage, setTeamAggregateUsage] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreview, setTeamPlanPreview] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreviewError, setTeamPlanPreviewError] = useState<string | null>(null)
+  /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
+  const [teamPlanDraft, setTeamPlanDraft] = useState<{ goal: string; plan: TeamPlan } | null>(null)
   const [teamRunError, setTeamRunError] = useState<string | null>(null)
   const [startingTeamRun, setStartingTeamRun] = useState(false)
   const [cancellingTeamRun, setCancellingTeamRun] = useState(false)
@@ -352,6 +368,16 @@ export function App({
   const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
   const chatFiles = filesByKey[draftKey] ?? []
   const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
+  const attachRef = useRef(setChatFiles)
+  attachRef.current = setChatFiles
+  useEffect(() => {
+    const attach = (event: Event) => {
+      const files = (event as CustomEvent<File[]>).detail
+      if (Array.isArray(files) && files.length) void readChatFiles(files).then((added) => attachRef.current((current) => [...current, ...added]))
+    }
+    window.addEventListener(attachFilesEvent, attach)
+    return () => window.removeEventListener(attachFilesEvent, attach)
+  }, [])
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
@@ -663,13 +689,15 @@ export function App({
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
+                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running' })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
+                const output = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 4000) : undefined
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const } : t,
+                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -1098,39 +1126,6 @@ export function App({
     return () => window.clearTimeout(timer)
   }, [activeTeamId, activeTeamRunId, activeTeamRun])
 
-  const buildDefaultTeamPlan = (team: TeamRecordDto, goal: string) => {
-    const workers = team.memberBotIds.filter((id) => id !== team.leadBotId)
-    if (workers.length === 0) {
-      return {
-        summary: `Single-lead plan for ${team.name}`,
-        tasks: [
-          {
-            planKey: 'lead_task',
-            assignedBotId: team.leadBotId,
-            prompt: goal,
-          },
-        ],
-      }
-    }
-    const firstWorker = workers[0]
-    return {
-      summary: `Coordinated plan for ${team.name}`,
-      tasks: [
-        {
-          planKey: 'worker_research',
-          assignedBotId: firstWorker,
-          prompt: `Investigate and prepare findings for: ${goal}`,
-        },
-        {
-          planKey: 'lead_synthesis',
-          assignedBotId: team.leadBotId,
-          prompt: `Synthesize worker findings into final response for: ${goal}`,
-          dependsOn: ['worker_research'],
-        },
-      ],
-    }
-  }
-
   // A task finishes in the daemon whichever chat is open, so the sidebar asks while any is unfinished.
   const hasUnfinishedTask = privateTasks.some((t) => ['queued', 'running', 'awaiting_approval', 'cancelling'].includes(t.status))
   useEffect(() => {
@@ -1153,6 +1148,7 @@ export function App({
     setTeamAggregateUsage(null)
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
+    setTeamPlanDraft(null)
     setTeamRunError(null)
   }
 
@@ -1383,12 +1379,13 @@ export function App({
     }
   }
 
-  const handlePreviewTeamPlan = async (goal: string) => {
+  const handlePreviewTeamPlan = async (goal: string, edited?: TeamPlan) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
     setTeamPlanPreviewError(null)
+    const plan = edited ?? buildTeamPlan(activeTeam, goal)
+    setTeamPlanDraft({ goal, plan })
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
@@ -1402,7 +1399,7 @@ export function App({
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
+      const plan = teamPlanDraft?.goal === goal ? teamPlanDraft.plan : buildTeamPlan(activeTeam, goal)
       const started = await bridge.startTeamRun({
         teamId: activeTeam.id,
         goal,
@@ -1416,6 +1413,7 @@ export function App({
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
       setTeamPlanPreview(null)
+      setTeamPlanDraft(null)
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
@@ -2789,6 +2787,7 @@ export function App({
                 diagnostics={teamDiagnostics}
                 planPreview={teamPlanPreview}
                 planPreviewError={teamPlanPreviewError}
+                planDraft={teamPlanDraft}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
@@ -3026,12 +3025,10 @@ export function App({
                 if (!activeQueueKey) return
                 updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)
               }}
-              onEditQueuedPrompt={(id) => {
+              onEditQueuedPrompt={(id, text) => {
                 if (!activeQueueKey) return
-                const res = removeQueuedPromptItem(queuedPromptsByKeyRef.current, activeQueueKey, id)
-                if (!res.removed) return
-                updateQueuedPrompts(() => res.nextQueues)
-                setDraft(res.removed.text)
+                // Edited on its own row, so whatever is being typed in the box stays.
+                updateQueuedPrompts((prev) => updateQueuedPromptItem(prev, activeQueueKey, id, text))
               }}
               onClearQueue={() => {
                 if (!activeQueueKey) return

@@ -37,7 +37,8 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
     case 'denied': return { kind: 'denied', title: 'Permission denied',
       description: 'Ghost Bot cannot read this folder. Fix its permissions, or choose the folder again to confirm access.', action: 'register' }
     case 'missing': return { kind: 'error', title: 'Folder not found',
-      description: 'The folder no longer exists at this path. Register the new location if it was moved.', action: 'register' }
+      description: i.canRepair ? 'The folder is no longer at this path. If it was moved or renamed, reconnect it and choose where it is now.'
+        : 'The folder no longer exists at this path. Register the new location if it was moved.', action: i.canRepair ? 'reconnect' : 'register' }
     case 'unavailable': return { kind: 'error', title: 'Folder unavailable',
       description: 'Check that the folder is mounted and accessible, then try again.', action: 'retry' }
     default: break
