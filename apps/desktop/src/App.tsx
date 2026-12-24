@@ -425,7 +425,8 @@ export function App({
       bridge.listProviders(),
       bridge.listBots(),
       bridge.migrateLocalSettings(legacy),
-      bridge.getRuntimeSnapshot(false),
+      // A slow runtime must not drop the whole app into offline preview.
+      bridge.getRuntimeSnapshot(false).catch(() => null),
       bridge.getSidebarOrganization().catch(() => ({
         pinnedBotIds: [],
         botOrder: [],
@@ -439,6 +440,7 @@ export function App({
         setBots(botsRes.bots.map(recordToWorkspaceBot))
         setSettings(loadedSettings)
         setRuntimeSnapshot(snap)
+        if (!snap) void bridge.getRuntimeSnapshot(true).then(setRuntimeSnapshot).catch(() => {})
         setSidebarOrg(org)
         const initialBotId =
           loadedSettings.general.launchBehavior === 'restore'
