@@ -58,6 +58,7 @@ import { RightPanel } from './components/RightPanel.tsx'
 import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
+import { ActivityPill, CreateMenu, ProviderBell } from './components/HeaderTools.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
 import type { ChatOrigin, ChatRestoreRequest } from './state/chatOrigin.ts'
@@ -374,7 +375,12 @@ export function App({
   const teamRequestSeqRef = useRef(0)
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
-  const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
+  // The list was read before the latest replies: what is running now comes from the runs this window follows.
+  const activeBotSessions = (activeBot ? sessionsByBot[activeBot.id] ?? [] : []).map((session) => {
+    const run = activeRunBySession[session.id]
+    const activeRunId = run === undefined || run === null ? session.activeRunId : TERMINAL_RUN_STATUSES.has(run.status) ? null : run.id
+    return activeRunId === session.activeRunId ? session : { ...session, activeRunId }
+  })
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
@@ -1912,7 +1918,7 @@ export function App({
     return () => window.clearTimeout(timer)
   }, [archived])
   const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
-  const [archivedRequest, setArchivedRequest] = useState(0)
+  const [archivedRequest, setArchivedRequest] = useState(false)
   const loadArchived = async (botId: string) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1923,10 +1929,17 @@ export function App({
       setBannerError(errorText(err, 'Failed to load archived chats'))
     }
   }
+  const reloadSessions = async (botId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    // A failed refresh keeps the list as it is.
+    const list = await listBotConversations(bridge, botId).catch(() => null)
+    if (list) setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
+  }
   const viewArchived = () => {
     if (!archived) return
     if (activeTeamId || activePrivateTaskId || activeBotId !== archived.botId) handleSelectBot(archived.botId)
-    setArchivedRequest((n) => n + 1)
+    setArchivedRequest(true)
     setArchived(null)
   }
   const undoArchive = async () => {
@@ -2770,6 +2783,24 @@ export function App({
             </div>
           )
 
+  // Under the header of whatever is on screen: archiving one group often leaves another one open.
+  const archivedTeamBar = archivedTeam && (
+    <div role="status" className="gb-undo-bar">
+      <span>Archived {archivedTeam.name}</span>
+      <button type="button" className="gb-btn-outline"
+        onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
+        Undo
+      </button>
+      <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
+        <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+    </div>
+  )
+  const createMenu = (project: string | null | undefined, name: string | null) => <CreateMenu projectId={project} projectName={name}
+    onCreateBot={(projectId) => setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })}
+    onCreateTeam={(projectId) => setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })}
+    onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined} />
+
   return (
     <div className="gb-shell" data-tight={tight || undefined}>
       {!leftCollapsed && (
@@ -2852,6 +2883,7 @@ export function App({
       {activePrivateTask || activeTeam ? (
         <>
           <main className="gb-center">
+            {archivedTeamBar}
             {activePrivateTask ? (
               <PrivateTaskChatView
                 task={activePrivateTask}
@@ -2890,6 +2922,13 @@ export function App({
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
                 leftCollapsed={leftCollapsed}
+                createMenu={createMenu(activeTeam.projectId, projects.find((project) => project.projectId === activeTeam.projectId)?.name ?? null)}
+                headerTools={<>
+                  <ActivityPill items={backgroundActivities} onSelect={handleSelectBackgroundActivity} />
+                  <ProviderBell isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog} appInfo={appInfo}
+                    onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
+                    onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
+                </>}
                 nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
@@ -2900,6 +2939,7 @@ export function App({
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}
+                onApprovalAnswered={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                 onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                 onOpenPrivateTask={(task) => {
                   clearTeamWorkspaceState()
@@ -2989,7 +3029,8 @@ export function App({
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
               archivedSessions={activeBot ? archivedByBot[activeBot.id] : undefined}
               archivedRequest={archivedRequest}
-              onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
+              onArchivedShown={() => setArchivedRequest(false)}
+              onLoadArchived={() => { if (activeBot) { void loadArchived(activeBot.id); void reloadSessions(activeBot.id) } }}
               onRestoreSession={handleRestoreSession}
               onDeleteSession={handleDeleteSession}
               onStopRun={hasBridge ? stopRunAndWait : undefined}
@@ -3016,18 +3057,7 @@ export function App({
                 </IconButton>
               </div>
             )}
-            {archivedTeam && (
-              <div role="status" className="gb-undo-bar">
-                <span>Archived {archivedTeam.name}</span>
-                <button type="button" className="gb-btn-outline"
-                  onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
-                  Undo
-                </button>
-                <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
-                  <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </IconButton>
-              </div>
-            )}
+            {archivedTeamBar}
             {bannerError && (
           <div
             role="alert"

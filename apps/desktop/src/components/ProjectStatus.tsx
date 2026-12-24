@@ -14,7 +14,7 @@ export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen
       const result = await retryInspection(() => bridge.inspectProjectGit(
         { projectId, worktreeId: inventory.worktreeId, operationId: crypto.randomUUID() }), controller.signal)
       if (result.kind === 'status' && !controller.signal.aborted) setStatus({ projectId,
-        branch: result.branch ?? 'Detached HEAD', changed: result.staged + result.unstaged + result.untracked })
+        branch: result.branch ?? 'Detached HEAD', changed: result.staged + result.unstaged + result.untracked - (result.both ?? 0) })
     }).catch(() => {})
     return () => controller.abort()
   }, [projectId])

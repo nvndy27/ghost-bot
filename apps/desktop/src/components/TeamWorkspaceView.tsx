@@ -1,13 +1,14 @@
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
-import { addPlanStep, planStepLimit, removePlanStep, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
+import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
-import { taskStatusLabel, stepLabel } from '../state/taskStatus.ts'
+import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { PinnedApprovals } from './PinnedApprovals.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
@@ -39,18 +40,21 @@ export interface TeamWorkspaceViewProps {
   onStartRun: (goal: string) => Promise<boolean>
   onCancelRun: (teamRunId: string) => Promise<void>
   onResolveApproval: (runId: string, approvalId: string, decision: 'approved' | 'denied') => Promise<void>
+  /** An approval was answered in the discussion: read the run on screen again. */
+  onApprovalAnswered?: () => void
   onEditTeam: () => void
   onOpenPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTasksChanged?: () => void
   onToggleLeft: () => void
   onToggleRight: () => void
+  /** The + menu, and the activity count with the providers' bell: the same as in a bot's header. */
+  createMenu?: ReactNode
+  headerTools?: ReactNode
 }
 
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
-
-const stepName = stepLabel
 
 /** Preview plan's steps: who does each and what they are asked, with add and remove. Changes are checked again by the daemon. */
 function PlanEditor({ draft, team, bots, onChange }: {
@@ -60,6 +64,7 @@ function PlanEditor({ draft, team, bots, onChange }: {
   onChange: (plan: TeamPlan) => void
 }) {
   const { plan } = draft
+  const stepName = stepNames(plan.tasks.map((task) => task.planKey))
   const name = (id: string) => bots.find((bot) => bot.id === id)?.name ?? id
   const full = plan.tasks.length + 1 >= planStepLimit(team.bounds)
   const nextMember = team.memberBotIds.find((id) => id !== team.leadBotId && !plan.tasks.some((task) => task.assignedBotId === id))
@@ -72,11 +77,12 @@ function PlanEditor({ draft, team, bots, onChange }: {
             onChange={(event) => onChange(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
             {team.memberBotIds.map((id) => <option key={id} value={id}>{name(id)}{id === team.leadBotId ? ' (lead)' : ''}</option>)}
           </select>
-          {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.map(stepName).join(', ')}</span> : null}
+          <span className="gb-plan-step-name">{stepName(task.planKey)}</span>
+          {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.length === plan.tasks.length - 1 && plan.tasks.length > 2 ? 'all parts' : task.dependsOn.map(stepName).join(', ')}</span> : null}
           <button type="button" className="gb-btn-outline" disabled={plan.tasks.length <= 1}
             aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => onChange(removePlanStep(plan, task.planKey))}>Remove</button>
         </div>
-        <textarea className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
+        <textarea key={task.prompt} className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
           onBlur={(event) => {
             const prompt = event.target.value.trim()
             if (prompt && prompt !== task.prompt) onChange(updatePlanStep(plan, task.planKey, { prompt }))
@@ -86,7 +92,7 @@ function PlanEditor({ draft, team, bots, onChange }: {
     </ol>
     <button type="button" className="gb-btn-outline" disabled={full}
       title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
-      onClick={() => onChange(addPlanStep(plan, nextMember, `Work on your part of: ${draft.goal}`))}>Add step</button>
+      onClick={() => onChange(addPlanStep(plan, nextMember, partPrompt(draft.goal, 1, 1)))}>Add step</button>
   </>
 }
 
@@ -133,11 +139,14 @@ export function TeamWorkspaceView({
   onStartRun,
   onCancelRun,
   onResolveApproval,
+  onApprovalAnswered,
   onEditTeam,
   onOpenPrivateTask,
   onTasksChanged,
   onToggleLeft,
   onToggleRight,
+  createMenu,
+  headerTools,
 }: TeamWorkspaceViewProps) {
   const [goalInput, setGoalInput] = useState('')
   const [advanced, setAdvanced] = useState(false)
@@ -182,6 +191,10 @@ export function TeamWorkspaceView({
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [advanced, activeRunId, lastMessageId, approvals.length])
 
+  const stepName = stepNames([...tasks].map((task) => asString(task.planKey)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
+  // The run's own first step is bookkeeping: it is listed only when it went wrong.
+  const steps = tasks.filter((task) => task.planKey !== '__root__' || !['completed', 'running'].includes(asString(task.status)))
+
   const nothingYet = runs.length === 0 && messages.length === 0 && tasks.length === 0 && !planPreview && !planPreviewError && !runError
 
   const previewLayers = Array.isArray(planPreview?.layers)
@@ -189,59 +202,7 @@ export function TeamWorkspaceView({
     : []
 
   // Pinned right above the box in both views, so an answer is never a scroll or a tab away.
-  const approvalCards = approvals.length > 0 ? (
-    <section aria-label="Pending worker approvals" className="gb-pinned-approvals">
-        <div className="gb-section-label" style={{ margin: 0 }}>
-          Waiting for your approval ({approvals.length})
-        </div>
-        {approvals.map((approval) => {
-          const approvalId = asString(approval.approvalId ?? approval.id)
-          const daemonRunId = asString(approval.daemonRunId ?? approval.runId)
-          const botId = asString(approval.workerBotId ?? approval.botId)
-          const botName = botById.get(botId)?.name ?? botId
-          const title = asString(approval.title, 'Worker action approval')
-          const command = asString(approval.command)
-          const scope = asString(approval.permissionMode ?? approval.scope, 'single-action')
-          const busy = Boolean(resolvingIds[approvalId])
-          return (
-            <div key={approvalId} className="gb-card" style={{ display: 'grid', gap: 8 }}>
-              <div className="gb-approval-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span>
-                  Worker <strong>{botName}</strong> · {title}
-                </span>
-                <span className="gb-badge">{scope}</span>
-              </div>
-              {command && (
-                <div style={{ fontSize: 12 }}>
-                  <code>{command}</code>
-                </div>
-              )}
-              <div className="gb-muted" style={{ fontSize: 11 }}>
-                Allows this one action only.
-              </div>
-              <div className="gb-approval-actions">
-                <button
-                  type="button"
-                  className="gb-btn-accent"
-                  disabled={busy || !daemonRunId || !approvalId}
-                  onClick={() => void handleApproval(daemonRunId, approvalId, 'approved')}
-                >
-                  {busy ? 'Submitting...' : 'Approve once'}
-                </button>
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  disabled={busy || !daemonRunId || !approvalId}
-                  onClick={() => void handleApproval(daemonRunId, approvalId, 'denied')}
-                >
-                  Deny
-                </button>
-              </div>
-            </div>
-          )
-        })}
-      </section>
-  ) : null
+  const approvalCards = <PinnedApprovals approvals={approvals} bots={bots} busy={resolvingIds} onResolve={handleApproval} />
 
   return (
     <>
@@ -259,6 +220,7 @@ export function TeamWorkspaceView({
               <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
             </IconButton>
           </div>}
+          {createMenu}
         </div>
         <div className="gb-header-center">
           <div className="gb-header-title-group" title={`${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'} · ${isMockMode ? 'Offline mock' : 'Your plans'}${runIsActive ? ' · Task running' : ''}`}>
@@ -277,6 +239,7 @@ export function TeamWorkspaceView({
           </button>
         </div>
         <div className="gb-team-header-actions">
+          {headerTools}
           {/* The panel has its own Edit button. */}
           {rightCollapsed && <>
             <IconButton label="Edit group" onClick={onEditTeam}>
@@ -303,7 +266,8 @@ export function TeamWorkspaceView({
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
           onSaveNote={onSaveNote}
-          aboveComposer={approvalCards}
+          runApprovals={approvals}
+          onApprovalAnswered={onApprovalAnswered}
         />
       ) : (
         <>
@@ -321,11 +285,13 @@ export function TeamWorkspaceView({
           )}
 
           {messages.map((msg, idx) => {
-            const text = asString(msg.content)
+            const bot = botById.get(asString(msg.authorBotId))
+            const target = botById.get(asString(msg.targetBotId))?.name
+            const text = msg.messageType === 'worker_result' && !/^Completed \[/.test(asString(msg.content)) ? asString(msg.content) : plainRunNote(asString(msg.content), stepName, target)
+            const at = new Date(asString(msg.createdAt))
             const role = asString(msg.senderType, 'worker')
             const key = asString(msg.id, String(idx))
-            if (role === 'user') return <UserMessage key={key} text={text} />
-            const bot = botById.get(asString(msg.authorBotId))
+            if (role === 'user') return <UserMessage key={key} text={asString(msg.content)} time={at.toLocaleString()} />
             return (
               <div key={key} className="gb-assistant-turn">
                 <div className="gb-assistant-author">
@@ -333,6 +299,7 @@ export function TeamWorkspaceView({
                   <span>{bot?.name ?? (asString(msg.authorBotId) || role.replaceAll('_', ' '))}</span>
                   {role === 'chief_of_staff' && <small className="gb-muted">Lead</small>}
                   {msg.untrusted === true && <small className="gb-muted" title="Written by a worker bot. Check it before relying on it.">Unverified</small>}
+                  <time className="gb-muted" dateTime={asString(msg.createdAt)} title={at.toLocaleString()}>{at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                   {text.trim() && <CopyMessage text={text.trim()} />}
                 </div>
                 <AssistantMessage text={text} />
@@ -340,10 +307,10 @@ export function TeamWorkspaceView({
             )
           })}
 
-          {tasks.length > 0 && (
+          {steps.length > 0 && (
             <details className="gb-card gb-team-plan" aria-label="Plan steps" open>
-              <summary><strong>Plan</strong><span className="gb-muted">{tasks.filter((task) => task.status === 'completed').length} of {tasks.length} done</span></summary>
-              {tasks.map((task) => {
+              <summary><strong>Plan</strong><span className="gb-muted">{steps.filter((task) => task.status === 'completed').length} of {steps.length} done</span></summary>
+              {steps.map((task) => {
                 const taskId = asString(task.id)
                 const status = asString(task.status, 'pending')
                 const botId = asString(task.assignedBotId)
@@ -353,7 +320,7 @@ export function TeamWorkspaceView({
                     <StepIcon status={status} />
                     <span className="gb-team-step-name">{stepName(asString(task.planKey, taskId))}</span>
                     <span className="gb-muted">{botById.get(botId)?.name ?? botId}</span>
-                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{typeof task.tokensUsed === 'number' ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
+                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{typeof task.tokensUsed === 'number' && task.tokensUsed > 0 ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
                     {failureReason && <p className="gb-team-problem">{failureReason}</p>}
                   </div>
                 )
@@ -366,11 +333,11 @@ export function TeamWorkspaceView({
           {(planPreview || planDraft) && (
             <section className="gb-card gb-team-plan" aria-label="Plan preview">
               <div className="gb-card-head"><strong>Plan preview</strong>
-                {typeof planPreview?.estimatedTotalTokens === 'number' && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
+                {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
               {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
                 : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
-                  {(Array.isArray(layer.planKeys) ? layer.planKeys as string[] : []).map(stepName).join(', ')}</li>)}
+                  {(Array.isArray(layer.planKeys) ? layer.planKeys as string[] : []).map(stepNames(previewLayers.flatMap((entry) => Array.isArray(entry.planKeys) ? entry.planKeys as string[] : []))).join(', ')}</li>)}
               </ol>}
               {planDraft && planDraft.goal !== goalInput.trim() && <p className="gb-muted">This plan is for the goal you previewed. Preview again after changing the goal.</p>}
             </section>

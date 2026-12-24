@@ -1,3 +1,5 @@
+import { stepLabel } from './taskStatus.ts'
+
 /** The daemon's limit on steps, its own root step included (packages/teams validateBounds default). */
 export const planStepLimit = (bounds: Record<string, number | undefined>) => bounds.maxTasksPerRun ?? 25
 
@@ -12,7 +14,7 @@ type PlanTeam = {
 }
 
 const SYNTHESIS = 'lead_synthesis'
-const partPrompt = (goal: string, index: number, count: number) => count === 1
+export const partPrompt = (goal: string, index: number, count: number) => count === 1
   ? `Work on this goal and report what you did and found: ${goal}`
   : `Take part ${index} of ${count} of this goal; the other members take the other parts. ` +
     `Cover what fits your role, say what you did and found, and do not repeat the others: ${goal}`
@@ -32,6 +34,24 @@ export function buildTeamPlan(team: PlanTeam, goal: string): TeamPlan {
   return { summary: `${chosen.length} part${chosen.length === 1 ? '' : 's'} for ${team.name}`, tasks }
 }
 
+const AUTO = /^(?:Take part \d+ of \d+ of this goal; .*?do not repeat the others|Work on this goal and report what you did and found): /s
+/** Prompts nobody rewrote follow the number of parts: "part 2 of 3", never "part 2 of 2" beside a third one. */
+function renumber(plan: TeamPlan): TeamPlan {
+  const parts = plan.tasks.filter(task => task.planKey.startsWith('part_'))
+  const summary = plan.summary.replace(/^\d+ parts?(?= for )/, `${parts.length} part${parts.length === 1 ? '' : 's'}`)
+  return { ...plan, summary, tasks: plan.tasks.map(task => {
+    const at = parts.indexOf(task)
+    const auto = at < 0 ? null : AUTO.exec(task.prompt)
+    return auto ? { ...task, prompt: partPrompt(task.prompt.slice(auto[0].length), at + 1, parts.length) } : task
+  }) }
+}
+
+/** What each step is called on screen: parts by their place, so removing one leaves no gap in the numbers. */
+export function stepNames(planKeys: readonly string[]): (planKey: string) => string {
+  const parts = planKeys.filter(key => /^part_\d+$/.test(key))
+  return planKey => parts.includes(planKey) ? `part ${parts.indexOf(planKey) + 1}` : stepLabel(planKey)
+}
+
 export function updatePlanStep(plan: TeamPlan, planKey: string, patch: Partial<Pick<TeamPlanStep, 'assignedBotId' | 'prompt'>>): TeamPlan {
   return { ...plan, tasks: plan.tasks.map(task => task.planKey === planKey ? { ...task, ...patch } : task) }
 }
@@ -47,16 +67,16 @@ export function addPlanStep(plan: TeamPlan, assignedBotId: string, prompt: strin
     { ...plan.tasks[at]!, dependsOn: [...(plan.tasks[at]!.dependsOn ?? []), step.planKey] },
     ...plan.tasks.slice(at + 1),
   ]
-  return { ...plan, tasks }
+  return renumber({ ...plan, tasks })
 }
 
 /** Removes a step and every wait on it; the last step stays. */
 export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
   if (plan.tasks.length <= 1) return plan
-  return {
+  return renumber({
     ...plan,
     tasks: plan.tasks.filter(task => task.planKey !== planKey).map(task => task.dependsOn
       ? { ...task, dependsOn: task.dependsOn.filter(key => key !== planKey) }
       : task),
-  }
+  })
 }

@@ -81,6 +81,8 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('status'), branch: z.string().max(512).nullable(), staged: z.number().int().nonnegative(),
     unstaged: z.number().int().nonnegative(), untracked: z.number().int().nonnegative(), truncated: z.boolean(),
+    /** Files that are staged and changed again since: counted once in `staged` and once in `unstaged`. Left out when there are none. */
+    both: z.number().int().positive().optional(),
   }).strict(),
 ])
 

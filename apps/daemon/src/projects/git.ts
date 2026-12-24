@@ -386,6 +386,7 @@ export async function inspectProjectStatus(
       ], signal)
       if (output && !truncated && !output.endsWith('\0')) throw unsupported()
       const counts = { staged: 0, unstaged: 0, untracked: 0 }
+      let both = 0
       for (const record of output.split('\0').slice(0, -1)) {
         if (!/^(?:[ MADRCUT?!]{2}) .+/s.test(record)) throw unsupported()
         let current = ''
@@ -397,11 +398,12 @@ export async function inspectProjectStatus(
         else {
           if (record[0] !== ' ') counts.staged++
           if (record[1] !== ' ') counts.unstaged++
+          if (record[0] !== ' ' && record[1] !== ' ') both++
         }
       }
       const after = await head(layout.admin, signal)
       if (before.ref !== after.ref) throw unsupported()
-      return { kind: 'status' as const, ...counts, truncated, branch: before.branch }
+      return { kind: 'status' as const, ...counts, ...(both ? { both } : {}), truncated, branch: before.branch }
     } finally {
       await rm(temporary, { recursive: true, force: true })
     }

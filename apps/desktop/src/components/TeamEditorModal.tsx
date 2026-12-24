@@ -416,6 +416,7 @@ export function TeamEditorModal({
                   <label key={label} className="gb-editor-field">
                     {label}
                     <input type="number" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
+                    {min > 1 && <span className="gb-editor-hint">At least {min}: the lead's plan and one step.</span>}
                   </label>
                 ))}
                 <label className="gb-editor-field">

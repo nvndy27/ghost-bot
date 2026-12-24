@@ -51,7 +51,9 @@ export function TeamRightPanel({
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
-  const count = (...statuses: string[]) => tasks.filter((task) => statuses.includes(asString(task.status))).length
+  // The run's own first step is bookkeeping, not one of the plan's steps.
+  const steps = tasks.filter((task) => task.planKey !== '__root__')
+  const count = (...statuses: string[]) => steps.filter((task) => statuses.includes(asString(task.status))).length
   const done = count('completed')
   const uncertain = count('uncertain')
   // Only what is happening is listed; a row of zeros says nothing.
@@ -112,7 +114,7 @@ export function TeamRightPanel({
           {(activeRun || tasks.length > 0) && (
             <PanelFold id="gb.teamPanel.run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
               <dl className="gb-context-details">
-                <div><dt>Done</dt><dd>{done} of {tasks.length}</dd></div>
+                <div><dt>Done</dt><dd>{done} of {steps.length}</dd></div>
                 {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                 {reportedTokens > 0 && <div><dt>Tokens used</dt><dd>{reportedTokens.toLocaleString()}</dd></div>}
                 {reportedDurationMs > 0 && <div><dt>Time spent</dt><dd>{(reportedDurationMs / 1000).toFixed(1)}s</dd></div>}

@@ -35,6 +35,7 @@ const ACTIVE_TASK_STATUSES = new Set([
   'pending',
   'queued',
   'running',
+  'awaiting_approval',
   'cancelling',
 ])
 
@@ -247,10 +248,11 @@ export function collectBackgroundActivity(
       detail:
         task.status === 'cancelling'
           ? 'Task stopping...'
+          : task.status === 'awaiting_approval' ? 'Waiting for your approval'
           : isCurrentView
             ? 'Task running · Current view'
             : 'Task running · Background',
-      status: 'running',
+      status: task.status === 'awaiting_approval' ? 'awaiting_approval' : 'running',
       isCurrentView,
       teamRunId: task.teamRunId,
     })

@@ -8,7 +8,19 @@ export const taskStatusLabel = (status: string) => STATUS[status] ?? status.repl
 
 /** A step of a group run by what it is: the goal, a private task, or its own name. */
 export const stepLabel = (planKey: string) =>
-  planKey === '__root__' ? 'goal' : planKey === 'delegated_task' ? 'private task' : planKey.replace(/^\[|\]$/g, '').replaceAll('_', ' ')
+  planKey === '__root__' ? 'goal' : planKey === 'delegated_task' ? 'private task' : planKey === 'lead_synthesis' ? 'summary' : planKey === 'lead_task' ? 'whole goal' : planKey.replace(/^\[|\]$/g, '').replaceAll('_', ' ')
+
+/** A run's own notes in plain words: they name steps by their inner key, "Assigned [part_2]: …". */
+export function plainRunNote(text: string, name: (planKey: string) => string = stepLabel, target?: string): string {
+  return text
+    .replace(/^Assigned \[([^\]\s]+)\]: /, (_, key: string) => `${target ? `For ${target}, ` : ''}${name(key)}: `)
+    .replace(/^(Completed|Task) \[([^\]\s]+)\]/, (_, word: string, key: string) => word === 'Task' ? name(key) : `Done: ${name(key)}`)
+    .replace(/ ended with (\w+): /, (_, status: string) => `: ${taskStatusLabel(status).toLowerCase()}. `)
+    .replace(/^Task completed: /, '')
+    .replace(/^Task (stopped_by_parent|cancelled) by user or parent cancellation\.$/, 'Task cancelled.')
+    .replace(/^Task (\w+)(?= — |: |\.)/, (whole, status: string) => STATUS[status] ? `Task ${STATUS[status].toLowerCase()}` : whole)
+    .replace(/^./, first => first.toUpperCase())
+}
 
 const ACTIVE = new Set(['pending', 'queued', 'running', 'awaiting_approval', 'cancelling'])
 /** A task that will not change again: done, failed, cancelled and the like. */

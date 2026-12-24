@@ -2297,7 +2297,9 @@ button.gb-conv-select { cursor: pointer; }
 .gb-archived-view { width: min(720px, 92vw); max-height: 80vh; display: flex; flex-direction: column; gap: 12px; }
 .gb-archived-view .gb-modal-head { display: flex; align-items: center; gap: 8px; }
 .gb-archived-view .gb-modal-head > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gb-archived-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.gb-archived-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px 20px 20px; }
+.gb-archived-reply { display: grid; gap: 8px; min-width: 0; }
+.gb-archived-reply > .gb-assistant-prose { padding-left: 0; }
 .gb-conv-rename input { flex: 1; min-width: 0; font-size: 12px; padding: 3px 6px; }
 .gb-conv-empty { margin: 0; padding: 20px 8px; text-align: center; font-size: 12.5px; }
 .gb-conv-foot { flex: none; padding: 8px; border-top: 1px solid var(--gb-border); }
@@ -2351,6 +2353,8 @@ button.gb-conv-select { cursor: pointer; }
 .gb-team-step { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0 0; }
 .gb-team-step > svg { flex: none; }
 .gb-team-step-name { min-width: 0; overflow-wrap: anywhere; }
+.gb-plan-step-name { flex: none; }
+.gb-team-step-name::first-letter, .gb-plan-step-name::first-letter { text-transform: uppercase; }
 .gb-team-step-status { margin-inline-start: auto; font-size: 12px; }
 .gb-team-step > p { flex-basis: 100%; }
 .gb-team-summary { display: grid; justify-items: start; gap: 6px; }
@@ -3861,6 +3865,7 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-archived-group { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 7px; }
 .gb-archived-group + .gb-archived-group { border-top: 1px solid var(--gb-border); }
 .gb-archived-group-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gb-text-sm); font-weight: 600; }
+.gb-archived-group-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; }
 .gb-archived-group .gb-delete-warning { padding: 0; max-width: none; }
 .gb-archived-group-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .gb-popover-menu .gb-archived-group-actions button { width: auto; padding: 5px 8px; }

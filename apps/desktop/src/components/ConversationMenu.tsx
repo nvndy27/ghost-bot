@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { SessionRecord } from '@ghost-bot/shared-types/ipc'
+import type { PersistedMessage, SessionRecord } from '@ghost-bot/shared-types/ipc'
 import { Archive, ArchiveRestore, Check, CheckCheck, ChevronDown, MessageSquare, Pencil, Search, Trash2, X } from 'lucide-react'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
-import { foldSearch, errorText } from '../state/userText.ts'
+import { foldSearch, errorText, shortDate } from '../state/userText.ts'
+import type { ToolStep } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { AssistantMessage, UserMessage } from './MessageList.tsx'
+import { AssistantMessage, ToolActivityCard, UserMessage } from './MessageList.tsx'
 
 export interface ConversationMenuProps {
   botId: string
@@ -13,8 +14,10 @@ export interface ConversationMenuProps {
   /** Undefined until they have been read. */
   archivedSessions?: SessionRecord[]
   activeSessionId?: string | null
-  /** Each new number opens the menu on its Archived tab. */
-  archivedRequest?: number
+  /** True opens the menu on its Archived tab, once; `onArchivedShown` takes it back. */
+  archivedRequest?: boolean
+  onArchivedShown?: () => void
+  /** The menu opened: read both lists again. */
   onLoadArchived?: () => void
   onSelectSession: (sessionId: string) => void
   onNewChat?: () => void
@@ -30,13 +33,6 @@ export interface ConversationMenuProps {
 }
 
 const icon = { size: 13, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
-
-function shortDate(iso: string): string {
-  const date = new Date(iso)
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-}
 
 function formatRunIndicator(s: SessionRecord): string | null {
   if (s.activeRunId) return 'Running'
@@ -92,7 +88,7 @@ export function DeleteChatsDialog({ title, note, running = false, onDelete, onCl
 /** An archived chat, read-only: its messages, no box. Restore it to write in it again. */
 function ArchivedChatView({ session, onRestore, onClose }: { session: SessionRecord; onRestore?: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const [messages, setMessages] = useState<{ id: string; role: string; text: string; createdAt: string }[] | null>(null)
+  const [messages, setMessages] = useState<PersistedMessage[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useModalDialog(true, ref, onClose)
   useEffect(() => {
@@ -116,7 +112,10 @@ function ArchivedChatView({ session, onRestore, onClose }: { session: SessionRec
             : !messages.length ? <p className="gb-muted">No messages.</p>
             : messages.map((m) => m.role === 'user'
               ? <UserMessage key={m.id} text={m.text} time={new Date(m.createdAt).toLocaleString()} />
-              : <AssistantMessage key={m.id} text={m.text} />)}
+              : <div key={m.id} className="gb-archived-reply">
+                {Array.isArray(m.meta?.tools) && m.meta.tools.length > 0 && <ToolActivityCard tools={m.meta.tools as ToolStep[]} />}
+                <AssistantMessage text={m.text} />
+              </div>)}
         </div>
       </div>
     </div>
@@ -125,7 +124,7 @@ function ArchivedChatView({ session, onRestore, onClose }: { session: SessionRec
 
 /** The bot's conversations: switch, rename, archive, restore, delete. */
 export function ConversationMenu({
-  botId, sessions, archivedSessions, activeSessionId, archivedRequest = 0, onLoadArchived, onSelectSession, onNewChat,
+  botId, sessions, archivedSessions, activeSessionId, archivedRequest = false, onArchivedShown, onLoadArchived, onSelectSession, onNewChat,
   onRenameSession, onArchiveSession, onRestoreSession, onDeleteSession, onDeleteArchived, onMarkSessionRead, onStopRun,
 }: ConversationMenuProps) {
   const [open, setOpen] = useState(false)
@@ -134,7 +133,9 @@ export function ConversationMenu({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState<SessionRecord | 'archived' | null>(null)
+  const [asked, setDeleting] = useState<SessionRecord | 'archived' | null>(null)
+  // A reply may start or end while the question is open.
+  const deleting = asked && asked !== 'archived' ? sessions.find((s) => s.id === asked.id) ?? asked : asked
   const [renameError, setRenameError] = useState<string | null>(null)
   const [confirmArchive, setConfirmArchive] = useState<string | null>(null)
   const [viewing, setViewing] = useState<SessionRecord | null>(null)
@@ -155,6 +156,7 @@ export function ConversationMenu({
     if (!archivedRequest) return
     show('archived')
     setOpen(true)
+    onArchivedShown?.()
   }, [archivedRequest])
   useEffect(() => {
     if (open) onLoadArchived?.()

@@ -442,7 +442,7 @@ export function MemorySettingsSection({
           <div className="gb-muted" style={{ fontSize: '13px' }}>
             Loading memories...
           </div>
-        ) : records.length === 0 ? (
+        ) : error && records.length === 0 ? null : records.length === 0 ? (
           <div className="gb-muted" style={{ fontSize: '13px' }}>
             No memories found for this scope.
           </div>

@@ -946,7 +946,7 @@ export function LeftSidebar({
                 <span>Groups</span>
               </button>
               {loadArchivedTeams && onRestoreTeam && onDeleteTeam && (
-                <ArchivedGroupsMenu loadArchived={loadArchivedTeams} onRestore={onRestoreTeam} onDelete={onDeleteTeam} />
+                <ArchivedGroupsMenu bots={bots} loadArchived={loadArchivedTeams} onRestore={onRestoreTeam} onDelete={onDeleteTeam} />
               )}
               <button
                 type="button"
