@@ -2323,7 +2323,11 @@ export function App({
           // The reply may have ended just now, after which nothing would empty the queue.
           else if (TERMINAL_RUN_STATUSES.has((await bridge.getRun(run.id)).status)) await dispatchBridgePrompt(botId, sessionId, text)
           else queue()
-        }).catch(queue)
+        }).catch((error: unknown) => {
+          queue()
+          // Still sent after the reply ends; say why it did not join this one.
+          setBannerError(`Could not add your message to the running reply, so it will be sent next. ${error instanceof Error ? friendlyError(error.message) : ''}`.trim())
+        })
         return
       }
       if (!overrideText) setDraft('')
