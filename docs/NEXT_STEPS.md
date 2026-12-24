@@ -1,6 +1,6 @@
 # Next steps
 
-Updated 2026-12-24 against local `main` (0.2.49 test-2, same code as `fc858e1`), which is the app the maintainer has installed. Everything older was replaced; it is in this file's Git history. Evidence stays in [progress](PROGRESS.md), design in [the design](DESIGN_SYSTEM.md).
+Updated 2026-12-24 against local `main` (0.2.49 test-3: test-2 plus the startup fix), which matches `Downloads\GhostBot-Windows-0.2.49-test-3-x64-Setup.exe`. Everything older was replaced; it is in this file's Git history. Evidence stays in [progress](PROGRESS.md), design in [the design](DESIGN_SYSTEM.md).
 
 ## Now
 
