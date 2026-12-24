@@ -28,6 +28,7 @@ import {
   providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
+  providerSetup,
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
@@ -66,6 +67,8 @@ export interface ChatComposerProps {
   onNewChat?: () => void
   onOpenBotSettings?: () => void
   onOpenAccountsSettings?: () => void
+  /** Asks the providers again, after the person installed or signed in. */
+  onRefreshProviders?: () => Promise<void> | void
   onOpenContextPanel?: () => void
   onOpenTerminal?: () => void
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
@@ -123,6 +126,8 @@ const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
   'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],
   workspace: ['Workspace Auto', 'Scoped to workspace'], auto: ['Auto', 'Runs commands'], 'full-access': ['Full Access', 'Full host access'],
 }
+/** The modes in the order every list shows them: the chat menu and the default in Settings. */
+export const PERMISSION_ORDER: readonly PermissionMode[] = ['read-only', 'ask-approval', 'workspace', 'auto', 'full-access']
 export const permissionName = (mode: PermissionMode, runtimeId?: string) =>
   PERMISSION_NAMES[runtimeId ?? '']?.[mode] ?? DEFAULT_PERMISSION_NAMES[mode] ?? DEFAULT_PERMISSION_NAMES['ask-approval']
 
@@ -185,6 +190,7 @@ export function ChatComposer({
   onNewChat,
   onOpenBotSettings,
   onOpenAccountsSettings,
+  onRefreshProviders,
   onOpenContextPanel,
   onOpenTerminal,
   onSend,
@@ -574,7 +580,7 @@ export function ChatComposer({
   }))
 
   // Only what this provider can really enforce is listed.
-  const permissionOptions: ComposerMenuOption[] = allowedPermissions.map(value => {
+  const permissionOptions: ComposerMenuOption[] = PERMISSION_ORDER.filter(value => allowedPermissions.includes(value)).map(value => {
     const [label, detail] = permissionName(value, bot.runtimeId)
     return { value, label, detail }
   })
@@ -827,6 +833,7 @@ export function ChatComposer({
                   fast={supportsFast && onToggleFastMode ? { on: Boolean(fastMode), onToggle: onToggleFastMode } : undefined}
                   disabled={isStreaming}
                   onOpenAccounts={onOpenAccountsSettings}
+                  setup={isMockMode || providerEntry.ready ? undefined : providerSetup(providerEntry, onOpenAccountsSettings, onRefreshProviders)}
                 />
               ) : (
                 <span className="gb-composer-provider-name">{providerEntry.label}</span>

@@ -1250,6 +1250,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const patch = AppSettingsPatchSchema.parse(params)
+    if (patch.permissions?.defaultPermissionMode === 'auto') await confirmCommandMode(event, 'auto')
     return queryDaemon('/settings', AppSettingsSchema, { method: 'PATCH', body: patch })
   })
 

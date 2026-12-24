@@ -421,8 +421,8 @@ export const PersonalizationSettingsSchema = z.object({
 })
 
 export const PermissionsSettingsSchema = z.object({
-  // A new bot never starts in a mode that runs commands.
-  defaultPermissionMode: z.enum(['read-only', 'ask-approval', 'workspace']).default('ask-approval'),
+  // Auto runs commands: choosing it here, and creating a bot with it, both pass the native confirm box first.
+  defaultPermissionMode: z.enum(['read-only', 'ask-approval', 'workspace', 'auto']).default('ask-approval'),
 })
 
 export const PrivacySettingsSchema = z.object({

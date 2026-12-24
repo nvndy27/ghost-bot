@@ -82,6 +82,7 @@ export function ChatHeader({
   onArchiveSession,
   onRestoreSession,
   onDeleteSession,
+  onStopRun,
   onDeleteArchived,
   onMarkSessionRead,
   onRefreshProviders,
@@ -273,6 +274,7 @@ export function ChatHeader({
                 onArchiveSession={onArchiveSession}
                 onRestoreSession={onRestoreSession}
                 onDeleteSession={onDeleteSession}
+                onStopRun={onStopRun}
                 onDeleteArchived={onDeleteArchived}
                 onMarkSessionRead={onMarkSessionRead}
               />

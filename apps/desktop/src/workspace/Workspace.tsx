@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { openFileRefEvent, projectRelative, type FileRef } from '../state/fileRef.ts'
 import { errorText } from '../state/userText.ts'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
@@ -639,6 +640,21 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setCenterTab('Editor')
     setDiffClose(value => value + 1)
   }
+  // A file named in a chat reply opens here, at its line.
+  const [lineTarget, setLineTarget] = useState<{ path: string; line: number; seq: number }>()
+  const openRef = useRef<(ref: FileRef) => void>(() => undefined)
+  openRef.current = ref => {
+    const path = project ? projectRelative(project.path, ref.path) : null
+    if (!path) { setMessage(project ? `${ref.path} is outside this project.` : 'Open a project to see this file.'); return }
+    setInspectorTab('Files')
+    openFile(path)
+    if (ref.line) setLineTarget({ path, line: ref.line, seq: Date.now() })
+  }
+  useEffect(() => {
+    const listen = (event: Event) => openRef.current((event as CustomEvent<FileRef>).detail)
+    window.addEventListener(openFileRefEvent, listen)
+    return () => window.removeEventListener(openFileRefEvent, listen)
+  }, [])
   // Closing a tab keeps any unsaved draft; the file tree still marks it.
   const closeFile = (path: string) => {
     if (drafts.has(JSON.stringify([projectId, path])) &&
@@ -912,7 +928,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" role="tabpanel" aria-label="Editor" hidden={view !== 'Editor'}>
             <ProjectFilesPanel changed={changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible || embedded} explorerHost={explorerHost}
               explorerVisible={inspecting && inspectorTab === 'Files'} editorVisible={view === 'Editor'}
-              file={files.active} onOpenFile={openFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
+              file={files.active} line={lineTarget?.path === files.active ? lineTarget : undefined} onOpenFile={openFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>
         </div>
         {inspectorOpen && !sharedPanel && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"

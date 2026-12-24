@@ -1,4 +1,5 @@
 import { DiffText } from './DiffText.tsx'
+import { openFileRefEvent } from '../state/fileRef.ts'
 import { requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
 import { PanelFold } from './PanelFold.tsx'
 import { ProjectTerminals } from './ProjectTerminals.tsx'
@@ -132,6 +133,12 @@ export function RightPanel({
   const [gitFocus, setGitFocus] = useState<{ path?: string }>({})
   const openGit = (path?: string) => { setGitFocus({ path }); setSection('git') }
   const hasGitTab = Boolean(window.ghostBot?.listWorkspaceRuntimes)
+  // A file clicked in a reply opens in Files; Terminal's Files body does the opening.
+  useEffect(() => {
+    const show = () => setSection('files')
+    window.addEventListener(openFileRefEvent, show)
+    return () => window.removeEventListener(openFileRefEvent, show)
+  }, [setSection])
   useEffect(() => {
     if (!showBrowser) return
     setSection('browser')

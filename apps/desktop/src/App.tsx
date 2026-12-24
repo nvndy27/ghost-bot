@@ -210,6 +210,9 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
 export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
 export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
 
+/** Banners that report a choice, not a failure; they hide after a few seconds. */
+const NOTE_BANNER = /not changed\.$|^Nothing to compact/
+
 export function App({
   settingsRequest,
   panelRequest,
@@ -299,7 +302,14 @@ export function App({
   )
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [bannerError, setRawBannerError] = useState<string | null>(null)
-  const setBannerError = useCallback((message: string | null) => setRawBannerError(message && friendlyError(message)), [])
+  const [retrying, setRetrying] = useState(false)
+  const retryingRef = useRef(false)
+  const setBannerError = useCallback((message: string | null) => {
+    const text = message && friendlyError(message)
+    setRawBannerError(text)
+    // A note about something the person chose not to do clears itself; real errors stay until dismissed.
+    if (text && NOTE_BANNER.test(text)) window.setTimeout(() => setRawBannerError((current) => current === text ? null : current), 5000)
+  }, [])
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
@@ -1655,7 +1665,10 @@ export function App({
 
   const handleRetryRun = async (runId: string, confirmSideEffects = false) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeBot || !activeSessionId) return
+    if (!bridge || !activeBot || !activeSessionId || retryingRef.current) return
+    // One press starts one retry: the buttons stay off until it has started or failed.
+    retryingRef.current = true
+    setRetrying(true)
     try {
       const idempotencyKey =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -1674,6 +1687,9 @@ export function App({
       startPollingRun(activeBot.id, activeSessionId, started.run, started.assistantMessageId)
     } catch (err) {
       setBannerError(errorText(err, 'Failed to retry run'))
+    } finally {
+      retryingRef.current = false
+      setRetrying(false)
     }
   }
 
@@ -1701,7 +1717,10 @@ export function App({
   const handleCompactSession = async () => {
     if (!activeBot) return
     const msgs = activeMessages
-    if (msgs.length === 0) return
+    if (msgs.length === 0) {
+      setBannerError('Nothing to compact yet: this conversation has no messages.')
+      return
+    }
     const bridge = window.ghostBot
     if (!bridge) {
       const summarySnippet = msgs
@@ -1823,6 +1842,12 @@ export function App({
   }
 
   const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  // "Moved to Archived" with Undo stays a few seconds, then goes by itself.
+  useEffect(() => {
+    if (!archived) return
+    const timer = window.setTimeout(() => setArchived((current) => current === archived ? null : current), 8000)
+    return () => window.clearTimeout(timer)
+  }, [archived])
   const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
   const [archivedRequest, setArchivedRequest] = useState(0)
   const loadArchived = async (botId: string) => {
@@ -2033,6 +2058,18 @@ export function App({
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
+
+  /** Stops one chat's reply and waits (up to 10 s) until the daemon says it has stopped. */
+  const stopRunAndWait = async (runId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.cancelRun(runId)
+    for (let i = 0; i < 20; i += 1) {
+      const run = await bridge.getRun(runId)
+      if (TERMINAL_RUN_STATUSES.has(run.status)) return
+      await new Promise((done) => window.setTimeout(done, 500))
+    }
+  }
 
   const handleStopStream = () => {
     const bridge = window.ghostBot
@@ -2582,6 +2619,7 @@ export function App({
                         <button
                           type="button"
                           className="gb-btn-outline"
+                          disabled={retrying}
                           onClick={() =>
                             void handleRetryRun(activeSessionInspection.lastRun!.id, true)
                           }
@@ -2609,6 +2647,7 @@ export function App({
                     <button
                       type="button"
                       className="gb-btn-outline"
+                      disabled={retrying}
                       onClick={() => void handleRetryRun(activeSessionInspection.lastRun!.id)}
                     >
                       Retry prompt
@@ -2836,6 +2875,7 @@ export function App({
               onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
               onRestoreSession={handleRestoreSession}
               onDeleteSession={handleDeleteSession}
+              onStopRun={hasBridge ? stopRunAndWait : undefined}
               onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
               onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
@@ -2940,6 +2980,7 @@ export function App({
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
+              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               queuedPrompts={activeQueuedPrompts}
@@ -3009,7 +3050,7 @@ export function App({
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
               }}
-              onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
+              onOpenContextPanel={() => setShowBrowser(true)}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
               files={chatFiles}
