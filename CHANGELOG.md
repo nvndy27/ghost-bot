@@ -1,9 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.51
+
+Fixes from testing 0.2.50 (#221, #222, #223), and notes on diff lines (#220).
 
 - Notes on diff lines: in the Git tab, press + beside a line of an uncommitted file (or pick several lines) and write a note. Notes stay while you move between files, tabs and worktrees and after staging. **Add to chat** puts them all, with file, lines and the quoted code, after the open bot chat's draft. Nothing is sent until you press Send.
 - A removed line that starts with `-- ` (an SQL or Lua comment) or an added line that starts with `++ ` no longer disappears from the diff, and the line numbers after it are right.
+- Groups: a double-click on Archive no longer loses the group, archived groups can be restored or deleted, and Delete in Edit bot asks first and names the groups the bot leaves.
+- Chat: a running chat stops before it is archived or deleted; archived chats open read-only; file names in replies open in Files at their line; Retry and Send into this reply act once.
+- Steps in a reply show the file or command and open to their output. Editing a queued message no longer replaces what you are typing.
+- New chat has its own button, Back and Forward go through the chats you opened, and Ctrl+N, Ctrl+K, Ctrl+B and Ctrl+, work outside the terminal.
+- Errors read as plain sentences instead of "Error invoking remote method".
+- Settings: default instructions keep the caret, Auto is a default permission, copy buttons say Copied, cancelling a sign-in shows no error.
+- Terminal: Close idle at the 9-terminal limit, live branch-name check in New worktree, the real reason when New project fails, a faint button and install hint for a missing agent, and no box for staging or unstaging one file.
+- Group replies have the time, Copy and Save to memory; names are shown instead of bot ids, and task states read as plain words.
 
 ## 0.2.50
 
