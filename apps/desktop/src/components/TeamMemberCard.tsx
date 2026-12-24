@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel, type PermissionMode } from '@ghost-bot/shared-types/runtime'
 import { ChevronRight } from 'lucide-react'
-import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
+import type { RuntimeSnapshot, TeamMemberRoutingDto } from '@ghost-bot/shared-types/ipc'
 import type { LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { resolveProviderEntry } from '../state/providerCatalog.ts'
 import { friendlyError } from '../state/userText.ts'
@@ -10,7 +10,7 @@ import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
-import { TeamMemberRouting } from './TeamMemberRouting.tsx'
+import { routedModel, TeamMemberRouting } from './TeamMemberRouting.tsx'
 
 export interface MemberProviders {
   isMockMode: boolean
@@ -31,8 +31,19 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const name = bot?.name ?? memberId
-  const model = bot && (bot.modelId && bot.modelId !== 'none' ? bot.modelId : 'no model chosen')
-  const metadata = bot ? `${formatProviderLabel(bot.runtimeId)} · ${model}` : 'Unavailable'
+  // The row names what the member runs with in this group, so a group model choice shows here too.
+  const [routing, setRouting] = useState<TeamMemberRoutingDto | null>(null)
+  useEffect(() => {
+    if (!bot || !window.ghostBot?.getTeamMemberRouting) return
+    let active = true
+    void window.ghostBot.getTeamMemberRouting({ teamId: team.id, botId: memberId })
+      .then(result => { if (active) setRouting(result) }).catch(() => { /* the bot's own model stays shown */ })
+    return () => { active = false }
+  }, [bot?.id, team.id, team.updatedAt, memberId])
+  const routed = routing && routedModel(routing)
+  const model = routed?.modelId && routed.modelId !== 'none' ? routed.label
+    : bot && (bot.modelId && bot.modelId !== 'none' ? bot.modelId : 'no model chosen')
+  const metadata = bot ? `${formatProviderLabel(routed?.runtimeId ?? bot.runtimeId)} · ${model}${routed?.overridden ? ' · in this group' : ''}` : 'Unavailable'
   const entry = bot && resolveProviderEntry(bot.runtimeId, providers.isMockMode, providers.runtimeSnapshot, providers.providerCatalog)
   // A provider that is not ready lists no real modes: the bot's own stays shown.
   const modes = bot && entry ? [...new Set([...entry.allowedPermissions, bot.permission])] : []
@@ -72,7 +83,7 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
             <small className="gb-muted">{permissionName(bot.permission, bot.runtimeId)[1]}. Applies to this bot everywhere.</small>
           </label>
           {error && <p role="alert">{error}</p>}
-          <TeamMemberRouting team={team} botId={memberId} />
+          <TeamMemberRouting team={team} botId={memberId} onSaved={setRouting} />
         </div>
       )}
     </div>

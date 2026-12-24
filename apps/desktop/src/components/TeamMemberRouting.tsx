@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { TeamMemberRoutingDto, TeamMemberRoutingOverride, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
+export { routedModel } from '../state/teamRouting.ts'
+
+type TeamMemberRoutingProps = { team: TeamRecordDto }
 
 /** One member's model in this group. */
-export function TeamMemberRouting({ team, botId }: { team: TeamRecordDto; botId: string }) {
+export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRoutingProps['team']; botId: string; onSaved?: (routing: TeamMemberRoutingDto) => void }) {
   const [routing, setRouting] = useState<TeamMemberRoutingDto | null>(null)
   const [override, setOverride] = useState<TeamMemberRoutingOverride>({})
   const [error, setError] = useState<string | null>(null)
@@ -38,6 +41,7 @@ export function TeamMemberRouting({ team, botId }: { team: TeamRecordDto; botId:
       const result = await bridge.setTeamMemberRouting({ teamId: team.id, botId, override: value })
       setRouting(result)
       setOverride(result.override ?? {})
+      onSaved?.(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Member routing could not be saved')
     } finally {
