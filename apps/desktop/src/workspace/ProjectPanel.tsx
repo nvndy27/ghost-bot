@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Ellipsis, GitBranch, Plus, TerminalSquare } from 'lucide-react'
+import { ChevronRight, CircleCheck, Ellipsis, GitBranch, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, type LucideIcon } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
@@ -88,13 +88,19 @@ export function ProjectPanel(props: {
     })}
   </div>
 
-  const more = (key: string, label: string) => <button type="button" className="pp-more" aria-label={label} title={label}
-    aria-expanded={menu === key} onClick={() => setMenu(open => open === key ? undefined : key)}><Ellipsis size={16} aria-hidden="true" /></button>
-  const actions = (key: string, items: [string, () => void, boolean?][]) => menu === key && <div className="pp-actions" role="group"
+  type Action = [string, LucideIcon, () => void, boolean?]
+  // The house popover: closes on Escape, on a pick and when focus leaves it (outside click).
+  const more = (key: string, label: string, items: Action[]) => <span className="pp-menu"
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenu(open => open === key ? undefined : open) }}
     onKeyDown={event => { if (event.key === 'Escape') setMenu(undefined) }}>
-    {items.map(([label, run, danger]) => <button key={label} type="button" data-danger={danger || undefined} disabled={props.busy}
-      onClick={() => { setMenu(undefined); run() }}>{label}</button>)}
-  </div>
+    <button type="button" className="pp-more" aria-label={label} title={label} aria-haspopup="menu"
+      aria-expanded={menu === key} onClick={() => setMenu(open => open === key ? undefined : key)}><Ellipsis size={16} aria-hidden="true" /></button>
+    {menu === key && <div className="gb-popover-menu pp-actions" role="menu" aria-label={label}>
+      {items.map(([text, Icon, run, danger], index) => <button key={text} type="button" role="menuitem" autoFocus={index === 0}
+        data-danger={danger || undefined} disabled={props.busy}
+        onClick={() => { setMenu(undefined); run() }}><Icon size={15} aria-hidden="true" /><span>{text}</span></button>)}
+    </div>}
+  </span>
 
   const projectBlock = (item: ProjectEntry) => {
     const active = item.projectId === props.activeGroup
@@ -121,13 +127,12 @@ export function ProjectPanel(props: {
         </button>
         {!collapsed && <button type="button" className="pp-more pp-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${item.name}`}
           title={open ? 'Collapse' : 'Expand'} onClick={() => props.toggle(item.projectId, open)}><ChevronRight size={16} aria-hidden="true" /></button>}
-        {!collapsed && !props.fixture && more(item.projectId, 'Actions for ' + item.name)}
+        {!collapsed && !props.fixture && more(item.projectId, 'Actions for ' + item.name, [
+          ...(git && props.newWorktree ? [['New worktree', GitBranchPlus, () => props.newWorktree!(item.projectId)] as Action] : []),
+          ['Remove from list…', ListX, () => props.removeProject(item.projectId), true],
+        ])}
       </div>
       {!open && !collapsed && kindRow('Terminals in ' + item.name, mine)}
-      {!collapsed && actions(item.projectId, [
-        ...(git && props.newWorktree ? [['New worktree', () => props.newWorktree!(item.projectId)] as [string, () => void]] : []),
-        ['Remove from list…', () => props.removeProject(item.projectId), true],
-      ])}
       {open && !collapsed && <>
         {cards.map(entry => {
           const current = active && (!entry || entry.worktreeId === git?.worktreeId)
@@ -147,9 +152,9 @@ export function ProjectPanel(props: {
                   <small>{entry.path.split(/[\\/]/).pop()}</small>
                 </span>
               </button>
-              {entry.kind === 'linked' && entry.projectId && props.removeWorktree && more(key, 'Actions for worktree ' + label)}
+              {entry.kind === 'linked' && entry.projectId && props.removeWorktree && more(key, 'Actions for worktree ' + label,
+                [['Remove worktree…', Trash2, () => props.removeWorktree!(entry.projectId!), true]])}
             </div>}
-            {actions(key, [['Remove worktree…', () => props.removeWorktree!(entry!.projectId!), true]])}
             {kindRow('Terminals in ' + (entry ? label : item.name), here)}
           </div>
         })}
