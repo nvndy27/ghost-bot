@@ -25,7 +25,7 @@ const BRANCH_RULE = 'That is not a valid branch name. Spaces and characters such
 export function branchNameProblem(name: string): string | null {
   const value = name.trim()
   if (!value) return null
-  if (/[\s~^:?*[\\\x00-\x1f\x7f]/.test(value) || value.includes('..') || value.includes('@{') || value === '@'
+  if (/[\s~^:?*[\\\p{Cc}]/u.test(value) || value.includes('..') || value.includes('@{') || value === '@'
     || /^[-/.]|[/.]$|\/\/|\.lock$|\/\./.test(value) || /\.lock\//.test(value)) return BRANCH_RULE
   return null
 }
