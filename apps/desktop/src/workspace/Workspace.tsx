@@ -24,7 +24,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { projectListState, terminalSurfaceState, type WorkspaceActionId } from './workspaceStates.ts'
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
-import { requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { moveTab, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -44,13 +44,6 @@ const inspectorTabs = ['Changes', 'Files', 'Sessions', 'Browser'] as const
 type InspectorTab = typeof inspectorTabs[number]
 type CenterTab = 'Terminal' | 'Editor'
 
-function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: readonly T[], selected: T, prefix: string, select: (item: T) => void) {
-  const index = items.indexOf(selected)
-  const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1)
-    : event.key === 'ArrowRight' ? items[(index + 1) % items.length]
-    : event.key === 'ArrowLeft' ? items[(index + items.length - 1) % items.length] : undefined
-  if (next) { event.preventDefault(); select(next); document.getElementById(prefix + next)?.focus() }
-}
 const directoryLabel = {
   available: 'Connected', changed: 'Folder identity changed', missing: 'Folder not found', denied: 'Permission denied', unavailable: 'Folder unavailable',
 } as const

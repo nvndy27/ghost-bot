@@ -1047,7 +1047,15 @@ function registerIpcHandlers(): void {
     // A folder inside a project the person added (chosen in the system dialog then) is not chosen again;
     // any other folder still needs a yes in a system box the window cannot answer for itself.
     const root = context.canonicalRoot
-    const { projects } = await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })
+    // The registry answers "busy" while its few read slots are taken; wait a moment and ask again.
+    let projects: z.infer<typeof ProjectList>['projects'] = []
+    for (let attempt = 0; ; attempt++) {
+      try { projects = (await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })).projects; break }
+      catch (error) {
+        if (attempt >= 20 || !(error instanceof Error) || !error.message.includes('busy')) throw error
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    }
     const inProject = projects.some(project => {
       const inside = relative(project.path, root)
       return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))

@@ -1,6 +1,6 @@
 import { DiffText } from './DiffText.tsx'
 import { openFileRefEvent } from '../state/fileRef.ts'
-import { requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
+import { moveTab, requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
 import { PanelFold } from './PanelFold.tsx'
 import { ProjectTerminals } from './ProjectTerminals.tsx'
 import { useEffect, useState } from 'react'
@@ -82,9 +82,11 @@ export const TERMINAL_SECTIONS = [
 /** Details, Browser, then Terminal's Git, Files and Sessions: the same row for a bot and a group. */
 export function PanelTabs({ section, onSelect }: { section: ContextPanelSection; onSelect: (next: ContextPanelSection) => void }) {
   const tabs = [...SECTIONS, ...(window.ghostBot?.listWorkspaceRuntimes ? TERMINAL_SECTIONS : [])]
-  return <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections">
+  return <div className="gb-context-tabs" role="tablist" aria-label="Inspector sections"
+    onKeyDown={event => moveTab(event, tabs.map(tab => tab.id), section, 'gb-panel-tab-', onSelect)}>
     {tabs.map(({ id, label, Icon }) => (
-      <button key={id} type="button" role="tab" aria-selected={section === id} title={label}
+      <button key={id} id={`gb-panel-tab-${id}`} type="button" role="tab" aria-selected={section === id} title={label}
+        tabIndex={section === id ? 0 : -1}
         className={`gb-context-tab${section === id ? ' active' : ''}`} onClick={() => onSelect(id)}>
         <Icon size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
         <span>{label}</span>
