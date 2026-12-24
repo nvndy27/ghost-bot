@@ -488,6 +488,18 @@ export class MemoryService {
     }
   }
 
+  async restoreMemory(id: string): Promise<MemoryRecordDto> {
+    this.assertOpen()
+    const auth = await this.resolveRecordWriteAuth(id, false)
+    try {
+      const restored = this.repo.restore(auth, id)
+      this.writeAudit('memory.restore', restored.id, 'ok', { scopeKind: restored.scope.kind })
+      return toMemoryDto(restored)
+    } catch (err) {
+      throw mapMemoryError(err)
+    }
+  }
+
   async deleteMemory(id: string): Promise<{ deletedId: string }> {
     this.assertOpen()
     const auth = await this.resolveRecordWriteAuth(id, false)

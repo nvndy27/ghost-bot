@@ -71,6 +71,9 @@ Uses the bot chat's messages, replies and composer. The header has the group's a
 
 ### Settings
 A modal with navigation on the left (General, Accounts, Data & Context, Terminal, Tools, Permissions, Usage, System) and cards of setting rows on the right.
+- Only settings the app acts on are shown: Diagnostics logging, Redact extra diagnostic details and Local audit retention were stored but never used, so they are hidden (Data & Context is Memory and Knowledge). Response style and Default instructions say they apply to every bot, and Default instructions saves when the box is left, so the caret stays where you type.
+- Memory and Knowledge rows have View (a long note opens past three lines; a document shows its stored text) and Restore on archived ones. If a scope fails to load the old list is cleared, never shown under the new scope.
+- Routines: Run now reports that the run was queued (or is already waiting), never that it ran. Archived routines have Restore, which brings them back off. The list shows this computer's clock and time zone, and Next is in local time.
 
 ### New bot and new group
 A 640-wide modal with fixed head and foot. Look and name come first, then "Start from" chips. Bot: role, how it works, Runs on, Model, Effort, Permission. Group: members in reply order with Lead and move buttons. A new group takes its members' project when they share one; with no project chosen while every member is in one, the Project field offers "Use <project>". Rare settings are folded, with their current value on the right.

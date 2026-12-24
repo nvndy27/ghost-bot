@@ -1539,6 +1539,12 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.MEMORY_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = MemoryIdParamSchema.parse(params)
+    return queryDaemon(`/memories/${encodeURIComponent(id)}/restore`, MemoryRecordDtoSchema, { method: 'POST' })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MEMORY_DELETE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { id } = MemoryIdParamSchema.parse(params)
@@ -1704,6 +1710,18 @@ function registerIpcHandlers(): void {
       KnowledgeDocumentDtoSchema,
       { method: 'POST' },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/restore`, KnowledgeDocumentDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_TEXT, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/text`, z.object({ text: z.string(), truncated: z.boolean() }))
   })
 
   ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_DELETE, async (event, params) => {
@@ -2561,6 +2579,13 @@ function registerIpcHandlers(): void {
       RoutineRecordDtoSchema,
       { method: 'POST', body: { botId } },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedRoutinesIpcPayload(params)
+    const { routineId, botId } = RoutineScopeParamSchema.parse(params)
+    return queryDaemon(`/routines/${encodeURIComponent(routineId)}/restore`, RoutineRecordDtoSchema, { method: 'POST', body: { botId } })
   })
 
   ipcMain.handle(IPC_CHANNELS.ROUTINES_ARCHIVE, async (event, params) => {

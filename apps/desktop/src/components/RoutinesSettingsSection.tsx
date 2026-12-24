@@ -7,6 +7,7 @@ import type {
   TeamRecordDto,
 } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { localTime, runNowMessage } from '../state/routineText.ts'
 
 const localTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -64,6 +65,11 @@ export function RoutinesSettingsSection({
   const [enabledOnCreate, setEnabledOnCreate] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   // Diagnostics / Preview / Simulation / History / Notifications / Import-Export
   const [previewResult, setPreviewResult] = useState<Record<string, unknown> | null>(null)
@@ -333,18 +339,31 @@ export function RoutinesSettingsSection({
     }
   }
 
+  const handleRestore = async (r: RoutineRecordDto) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    setErrorMsg(null)
+    try {
+      await bridge.restoreRoutine({ routineId: r.id, botId: r.botId })
+      setStatusMsg(`Restored "${r.name}". It stays off until you enable it.`)
+      await loadRoutines()
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to restore routine')
+    }
+  }
+
   const handleTriggerNow = async (r: RoutineRecordDto) => {
     const bridge = window.ghostBot
     if (!bridge || submitting) return
     setSubmitting(true)
     setErrorMsg(null)
     try {
-      await bridge.triggerRoutine({
+      const result = await bridge.triggerRoutine({
         routineId: r.id,
         botId: r.botId,
         idempotencyKey: `ui-manual-${r.id}-${Date.now()}`,
       })
-      setStatusMsg(`Triggered manual run for "${r.name}".`)
+      setStatusMsg(runNowMessage(r.name, result))
       await loadRoutineDetails(r)
       await loadRoutines()
     } catch (err) {
@@ -560,6 +579,10 @@ export function RoutinesSettingsSection({
         </select>
       </div>
 
+      <div className="gb-muted" style={{ fontSize: 12 }}>
+        This computer: {localTime(new Date(now).toISOString())} ({localTimezone}). Next runs below use this clock.
+      </div>
+
       {/* Routine List */}
       <div style={{ display: 'grid', gap: 6 }}>
         {loading && routines.length === 0 ? (
@@ -607,7 +630,7 @@ export function RoutinesSettingsSection({
                   </div>
                 </div>
                 <div className="gb-muted" style={{ fontSize: 12 }}>
-                  {r.timezone} · {String(r.trigger.kind)} · Next: {r.nextRunAt ?? '—'}
+                  {r.timezone} · {String(r.trigger.kind)} · Next: {localTime(r.nextRunAt)}
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button type="button" className="gb-btn-outline" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => handleSelectRoutine(r)}>
@@ -616,6 +639,11 @@ export function RoutinesSettingsSection({
                   <button type="button" className="gb-btn-outline" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => { handleSelectRoutine(r); openEditEditor(r) }}>
                     Edit
                   </button>
+                  {r.archivedAt !== null && (
+                    <button type="button" className="gb-btn-outline" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => void handleRestore(r)}>
+                      Restore
+                    </button>
+                  )}
                   {r.archivedAt === null && (
                     <>
                       <button type="button" className="gb-btn-outline" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => void handleToggleEnabled(r)}>

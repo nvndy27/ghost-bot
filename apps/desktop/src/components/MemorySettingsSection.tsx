@@ -67,6 +67,7 @@ export function MemorySettingsSection({
   const [editCategory, setEditCategory] = useState<MemoryCategory>('fact')
   const [editTags, setEditTags] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [viewingId, setViewingId] = useState<string | null>(null)
   const loadSeqRef = useRef(0)
 
   useEffect(() => {
@@ -117,6 +118,8 @@ export function MemorySettingsSection({
       }
     } catch (err) {
       if (seq !== loadSeqRef.current) return
+      // Never leave the previous scope's notes on screen under the new scope.
+      setRecords([])
       setError(err instanceof Error ? err.message : 'Failed to load memories')
     } finally {
       if (seq === loadSeqRef.current) {
@@ -196,6 +199,18 @@ export function MemorySettingsSection({
       await loadMemories()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to archive memory')
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    setError(null)
+    try {
+      await bridge.restoreMemory(id)
+      await loadMemories()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to restore memory')
     }
   }
 
@@ -505,8 +520,19 @@ export function MemorySettingsSection({
                   </div>
                 ) : (
                   <>
-                    <div style={{ fontSize: '13px', whiteSpace: 'pre-wrap' }}>{rec.content}</div>
+                    <div className={`gb-memory-content${viewingId === rec.id ? ' open' : ''}`}>{rec.content}</div>
                     <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                      {(rec.content.length > 240 || rec.content.split('\n').length > 3) && (
+                        <button type="button" className="gb-btn" aria-expanded={viewingId === rec.id}
+                          onClick={() => setViewingId(viewingId === rec.id ? null : rec.id)}>
+                          {viewingId === rec.id ? 'Hide' : 'View'}
+                        </button>
+                      )}
+                      {rec.status === 'archived' && (
+                        <button type="button" className="gb-btn" onClick={() => void handleRestore(rec.id)}>
+                          Restore
+                        </button>
+                      )}
                       {rec.status === 'active' && (
                         <>
                           <button

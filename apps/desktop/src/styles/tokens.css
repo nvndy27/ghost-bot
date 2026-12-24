@@ -3805,3 +3805,8 @@ select.gb-select:not([multiple]) {
 /* A fact that opens its place in Ghost Terminal: reads as text, underlines on hover (no extra Open terminal button). */
 .gb-fact-link { max-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .gb-fact-link:hover:not(:disabled) { background: none; border-color: transparent; color: var(--gb-accent); text-decoration: underline; }
+
+/* A long memory note shows three lines until View (MemorySettingsSection.tsx). */
+.gb-memory-content { font-size: 13px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gb-memory-content.open { display: block; }
+.gb-knowledge-view { margin: 0; max-height: 320px; overflow: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--gb-border); background: var(--gb-surface-hover); font-size: 12px; white-space: pre-wrap; word-break: break-word; }

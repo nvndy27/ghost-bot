@@ -774,6 +774,32 @@ export class KnowledgeService {
     }
   }
 
+  async restoreDocument(id: string): Promise<KnowledgeDocumentDto> {
+    this.assertOpen()
+    const { auth } = await this.resolveDocumentWriteAuth(id, false)
+    try {
+      const restored = this.repo.restoreDocument(auth, id)
+      this.writeAudit('knowledge.doc.restore', restored.id, 'ok', { scopeKind: restored.scope.kind })
+      return toDocumentDto(restored)
+    } catch (err) {
+      throw mapKnowledgeError(err)
+    }
+  }
+
+  /** The stored text, rebuilt from the current revision's chunks; shown in Settings, never sent to a bot from here. */
+  async readDocumentText(id: string): Promise<{ text: string; truncated: boolean }> {
+    this.assertOpen()
+    const { auth } = await this.resolveDocumentWriteAuth(id, false)
+    try {
+      const chunks = this.repo.getDocumentChunks(auth, id, { includeUserWide: true, includeArchived: true })
+      const text = chunks.sort((a, b) => a.chunkIndex - b.chunkIndex).map((chunk) => chunk.content).join('\n\n')
+      const limit = 200_000
+      return { text: text.slice(0, limit), truncated: text.length > limit }
+    } catch (err) {
+      throw mapKnowledgeError(err)
+    }
+  }
+
   async deleteDocument(id: string): Promise<{ deletedId: string }> {
     this.assertOpen()
     const { auth } = await this.resolveDocumentWriteAuth(id, false)

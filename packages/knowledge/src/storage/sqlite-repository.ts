@@ -828,6 +828,40 @@ export class SqliteKnowledgeRepository implements KnowledgeRepository {
     })
   }
 
+  restoreDocument(rawAuth: KnowledgeAuthContext, documentId: string): KnowledgeDocument {
+    this.assertOpen()
+    const auth = validateKnowledgeAuthContext(rawAuth)
+    if (!DocumentIdSchema.safeParse(documentId).success) {
+      throw new KnowledgeValidationError('Invalid document ID')
+    }
+    const now = this.nowIso()
+    return this.handle.transaction(() => {
+      const row = this.handle.sqlite
+        .prepare('SELECT * FROM knowledge_documents WHERE id = ?')
+        .get(documentId) as Record<string, unknown> | undefined
+      if (!row) throw new KnowledgeNotFoundError()
+      const existing = decodeDocumentRow(row)
+      if (!isAuthorizedToWriteKnowledgeScope(auth, existing.scope)) throw new KnowledgeNotFoundError()
+      if (existing.status === 'ready') return existing
+      const restored = KnowledgeDocumentSchema.parse({ ...existing, status: 'ready', archivedAt: null, updatedAt: now })
+      this.handle.sqlite
+        .prepare("UPDATE knowledge_documents SET status = 'ready', archived_at = NULL, updated_at = ? WHERE id = ?")
+        .run(now, restored.id)
+      // Archiving dropped the search rows; put the current revision's chunks back.
+      if (this.handle.fts5Enabled) {
+        const chunks = this.handle.sqlite
+          .prepare('SELECT id, content FROM knowledge_chunks WHERE document_id = ? AND revision_id = ?')
+          .all(restored.id, restored.currentRevisionId) as { id: string; content: string }[]
+        const fts = this.handle.sqlite.prepare(
+          'INSERT INTO knowledge_chunks_fts (chunk_id, document_id, revision_id, content, title_and_tags) VALUES (?, ?, ?, ?, ?)',
+        )
+        const titleAndTags = formatFtsTitleAndTags(restored.title, restored.tags)
+        for (const chunk of chunks) fts.run(chunk.id, restored.id, restored.currentRevisionId, formatFtsContent(chunk.content), titleAndTags)
+      }
+      return restored
+    })
+  }
+
   deleteDocument(rawAuth: KnowledgeAuthContext, documentId: string): boolean {
     this.assertOpen()
     const auth = validateKnowledgeAuthContext(rawAuth)
