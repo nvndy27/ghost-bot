@@ -14,3 +14,7 @@ export function migrateBotDraftToSession(drafts: Drafts, botId: string, sessionI
   const { [from]: text, ...rest } = drafts
   return { ...rest, [to]: text! }
 }
+
+/** Adds text after what is already typed, with a blank line between; an existing draft is never replaced. */
+export const appendDraft = (current: string, text: string) =>
+  !current.trim() ? text : current + (current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n') + text

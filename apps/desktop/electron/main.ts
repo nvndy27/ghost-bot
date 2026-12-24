@@ -2956,7 +2956,7 @@ function createMainWindow(): BrowserWindow {
     if (installingUpdate) return event.preventDefault() // Already confirmed.
     const answer = dialog.showMessageBoxSync(win, {
       type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
-      message: 'Close Ghost Bot?', detail: 'Terminals are still open or files are not saved. Closing stops the terminals and loses the unsaved changes.',
+      message: 'Close Ghost Bot?', detail: 'Terminals are still open, files are not saved, or diff notes are not in a chat yet. Closing stops the terminals and loses the unsaved changes and notes.',
     })
     if (answer === 0) event.preventDefault()
     else quitting = false

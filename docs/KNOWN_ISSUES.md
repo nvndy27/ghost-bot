@@ -1,3 +1,10 @@
+## Diff notes (#219)
+
+- Notes live in memory only: closing or reloading the app loses them. Closing asks first.
+- A file that is both staged and changed again has two diffs. A note is marked Outdated by the last of them shown where its code is missing, so it can say Outdated in one and be placed in the other.
+- Group chats, task chats, diffs of old commits and the approval diff take no notes.
+- Typing a note with Unikey has not been tried with real keys.
+
 ## Local Electron E2E failures on a shared desktop
 
 - `pnpm test` on a GNOME Wayland desktop can report a changing set of Electron `TimeoutError` failures. These are not start-up timeouts: native consent requires a focused window (`An active application window is required for workspace authorization`), and parallel test windows or the desktop take that focus. The guard is intentional. Run the Electron files with `--test-concurrency=1` on a private X11 display, as CI does with `xvfb-run`.

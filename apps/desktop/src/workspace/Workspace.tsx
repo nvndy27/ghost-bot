@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
+import { hasUnsentNotes } from '../state/diffNotes.ts'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
 import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
@@ -90,7 +91,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set())
   // Electron turns this into a question in the main process; unsaved files and running terminals die with the window.
   useEffect(() => {
-    const guard = (event: BeforeUnloadEvent) => { if (drafts.size > 0 || listTerminals().length > 0) event.preventDefault() }
+    const guard = (event: BeforeUnloadEvent) => { if (drafts.size > 0 || listTerminals().length > 0 || hasUnsentNotes()) event.preventDefault() }
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
   }, [drafts])
@@ -787,6 +788,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   // Chat asks for a tab or a worktree (workspaceEvents.ts); the latest handlers answer it.
   const answer = useRef<(request: WorkspaceRequest) => void>(() => undefined)
   answer.current = request => {
+    if (request.kind === 'draft') return // for the chat (App.tsx); the shell switches to Split
     if (request.kind === 'embed') {
       setEmbedSlot(request.slot)
       if (request.tab) setInspectorTab(request.tab)
@@ -946,7 +948,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {inspectorTab === 'Browser' && inspectorOpen && !sharedPanel && <WorkspaceBrowserTab visible={visible} isMockMode={false} />}
           {inspecting && inspectorTab === 'Changes' && (
             available && target?.worktreeId ? <ProjectGitPanel key={target.projectId + ':' + target.worktreeId}
-              bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId}
+              bridge={bridge} projectId={target.projectId} worktreeId={target.worktreeId} projectName={project.name}
               linkedChanges={linkedBot ? <WorkspaceGitChanges botId={linkedBot.id} /> : undefined}
               busy={busy}
               onChangedPaths={recordChanged}
