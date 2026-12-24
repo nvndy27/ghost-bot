@@ -1,4 +1,5 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
@@ -341,6 +342,8 @@ export function App({
   const [teamAggregateUsage, setTeamAggregateUsage] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreview, setTeamPlanPreview] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreviewError, setTeamPlanPreviewError] = useState<string | null>(null)
+  /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
+  const [teamPlanDraft, setTeamPlanDraft] = useState<{ goal: string; plan: TeamPlan } | null>(null)
   const [teamRunError, setTeamRunError] = useState<string | null>(null)
   const [startingTeamRun, setStartingTeamRun] = useState(false)
   const [cancellingTeamRun, setCancellingTeamRun] = useState(false)
@@ -1076,39 +1079,6 @@ export function App({
     return () => window.clearTimeout(timer)
   }, [activeTeamId, activeTeamRunId, activeTeamRun])
 
-  const buildDefaultTeamPlan = (team: TeamRecordDto, goal: string) => {
-    const workers = team.memberBotIds.filter((id) => id !== team.leadBotId)
-    if (workers.length === 0) {
-      return {
-        summary: `Single-lead plan for ${team.name}`,
-        tasks: [
-          {
-            planKey: 'lead_task',
-            assignedBotId: team.leadBotId,
-            prompt: goal,
-          },
-        ],
-      }
-    }
-    const firstWorker = workers[0]
-    return {
-      summary: `Coordinated plan for ${team.name}`,
-      tasks: [
-        {
-          planKey: 'worker_research',
-          assignedBotId: firstWorker,
-          prompt: `Investigate and prepare findings for: ${goal}`,
-        },
-        {
-          planKey: 'lead_synthesis',
-          assignedBotId: team.leadBotId,
-          prompt: `Synthesize worker findings into final response for: ${goal}`,
-          dependsOn: ['worker_research'],
-        },
-      ],
-    }
-  }
-
   // A task finishes in the daemon whichever chat is open, so the sidebar asks while any is unfinished.
   const hasUnfinishedTask = privateTasks.some((t) => ['queued', 'running', 'awaiting_approval', 'cancelling'].includes(t.status))
   useEffect(() => {
@@ -1131,6 +1101,7 @@ export function App({
     setTeamAggregateUsage(null)
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
+    setTeamPlanDraft(null)
     setTeamRunError(null)
   }
 
@@ -1360,12 +1331,13 @@ export function App({
     }
   }
 
-  const handlePreviewTeamPlan = async (goal: string) => {
+  const handlePreviewTeamPlan = async (goal: string, edited?: TeamPlan) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
     setTeamPlanPreviewError(null)
+    const plan = edited ?? buildTeamPlan(activeTeam, goal)
+    setTeamPlanDraft({ goal, plan })
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
@@ -1379,7 +1351,7 @@ export function App({
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
+      const plan = teamPlanDraft?.goal === goal ? teamPlanDraft.plan : buildTeamPlan(activeTeam, goal)
       const started = await bridge.startTeamRun({
         teamId: activeTeam.id,
         goal,
@@ -1393,6 +1365,7 @@ export function App({
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
       setTeamPlanPreview(null)
+      setTeamPlanDraft(null)
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
@@ -2759,6 +2732,7 @@ export function App({
                 diagnostics={teamDiagnostics}
                 planPreview={teamPlanPreview}
                 planPreviewError={teamPlanPreviewError}
+                planDraft={teamPlanDraft}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}

@@ -1,0 +1,62 @@
+/** The daemon's limit on steps, its own root step included (packages/teams validateBounds default). */
+export const planStepLimit = (bounds: Record<string, number | undefined>) => bounds.maxTasksPerRun ?? 25
+
+/** The plan a team run starts from: one step per member, then the lead puts their work together. */
+export type TeamPlanStep = { planKey: string; assignedBotId: string; prompt: string; dependsOn?: string[] }
+export type TeamPlan = { summary: string; tasks: TeamPlanStep[] }
+type PlanTeam = {
+  name: string
+  leadBotId: string
+  memberBotIds: string[]
+  bounds: Record<string, number | undefined>
+}
+
+const SYNTHESIS = 'lead_synthesis'
+const partPrompt = (goal: string, index: number, count: number) => count === 1
+  ? `Work on this goal and report what you did and found: ${goal}`
+  : `Take part ${index} of ${count} of this goal; the other members take the other parts. ` +
+    `Cover what fits your role, say what you did and found, and do not repeat the others: ${goal}`
+const synthesisPrompt = (goal: string) => `Put the members' work together into one final answer for: ${goal}`
+
+/** Splits the goal across the members other than the lead, as many as the run's step limit allows. */
+export function buildTeamPlan(team: PlanTeam, goal: string): TeamPlan {
+  const workers = team.memberBotIds.filter(id => id !== team.leadBotId)
+  // The daemon counts its own root step against the limit; the lead's summary needs depth 2.
+  const available = Math.max(1, planStepLimit(team.bounds) - 1)
+  const summarise = workers.length > 0 && (team.bounds.maxDepth ?? 3) >= 2 && available >= 2
+  const room = available - (summarise ? 1 : 0)
+  const chosen = workers.slice(0, room)
+  if (!chosen.length) return { summary: `Single-lead plan for ${team.name}`, tasks: [{ planKey: 'lead_task', assignedBotId: team.leadBotId, prompt: goal }] }
+  const tasks: TeamPlanStep[] = chosen.map((botId, index) => ({ planKey: `part_${index + 1}`, assignedBotId: botId, prompt: partPrompt(goal, index + 1, chosen.length) }))
+  if (summarise) tasks.push({ planKey: SYNTHESIS, assignedBotId: team.leadBotId, prompt: synthesisPrompt(goal), dependsOn: tasks.map(task => task.planKey) })
+  return { summary: `${chosen.length} part${chosen.length === 1 ? '' : 's'} for ${team.name}`, tasks }
+}
+
+export function updatePlanStep(plan: TeamPlan, planKey: string, patch: Partial<Pick<TeamPlanStep, 'assignedBotId' | 'prompt'>>): TeamPlan {
+  return { ...plan, tasks: plan.tasks.map(task => task.planKey === planKey ? { ...task, ...patch } : task) }
+}
+
+/** A new step before the lead's summary, which then waits for it too. */
+export function addPlanStep(plan: TeamPlan, assignedBotId: string, prompt: string): TeamPlan {
+  let n = plan.tasks.length + 1
+  while (plan.tasks.some(task => task.planKey === `part_${n}`)) n++
+  const step: TeamPlanStep = { planKey: `part_${n}`, assignedBotId, prompt }
+  const at = plan.tasks.findIndex(task => task.planKey === SYNTHESIS)
+  const tasks = at < 0 ? [...plan.tasks, step] : [
+    ...plan.tasks.slice(0, at), step,
+    { ...plan.tasks[at]!, dependsOn: [...(plan.tasks[at]!.dependsOn ?? []), step.planKey] },
+    ...plan.tasks.slice(at + 1),
+  ]
+  return { ...plan, tasks }
+}
+
+/** Removes a step and every wait on it; the last step stays. */
+export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
+  if (plan.tasks.length <= 1) return plan
+  return {
+    ...plan,
+    tasks: plan.tasks.filter(task => task.planKey !== planKey).map(task => task.dependsOn
+      ? { ...task, dependsOn: task.dependsOn.filter(key => key !== planKey) }
+      : task),
+  }
+}

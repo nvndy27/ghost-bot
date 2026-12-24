@@ -3821,3 +3821,5 @@ select.gb-select:not([multiple]) {
 .gb-composer-queue-editing { align-items: flex-start; }
 .gb-composer-queue-input { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--gb-border); background: var(--gb-panel); color: var(--gb-text); }
 .gb-md-run-target { font: inherit; font-size: 12px; padding: 2px 6px; color: var(--gb-text); background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 6px; }
+/* Approvals a group run waits on, pinned over its box; long lists scroll, the box stays put. */
+.gb-pinned-approvals { display: grid; gap: 8px; max-width: 820px; margin: 0 auto 8px; max-height: 40vh; overflow-y: auto; }
