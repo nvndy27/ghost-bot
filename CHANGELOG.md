@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.50
+
+- New layout: Chat, Split and Terminal in the title bar. Split shows the chat and a terminal side by side, with a handle to resize them. Plan limits are in one status bar at the bottom.
+- One model picker in the chat box: provider, model, effort and Fast in one place.
+- One right panel for Chat, Split and Terminal, with Details, Browser, Git, Files and Sessions. Git can write a commit message with the chat's model.
+- Groups have the same right panel. The group editor and the member list show the model, effort and Fast each member uses in that group.
+- Fast can be turned on for a member in a group, where the model offers it.
+- A new group takes the project its members are in. A group with no project offers to use its members' project.
+- Drop-down lists follow the app's dark or light theme on Windows instead of showing white.
+- Claude chats can use the MCP servers set up in Settings.
+- Terminal: project and worktree menus are floating cards with icons, and extra worktrees are slim cards.
+- Fixed: a slow first check no longer opens the app in offline preview, and a terminal closed by hand no longer reopens its old session.
+
 ## 0.2.49
 
 - Chats can be deleted for good, and archived chats can be seen: the arrow after the bot's name has the tabs Chats and Archived, with search, Restore, Delete and Delete all archived. A chat that is running, or that belongs to a group or a routine, is not deleted. Files in the project and the history kept by Claude, Codex and Antigravity are not touched.
