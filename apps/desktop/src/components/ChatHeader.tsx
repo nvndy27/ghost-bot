@@ -164,11 +164,16 @@ export function ChatHeader({
           </IconButton>
         </div>
 
-        {(onCreateBot || onCreateTeam || onNewChat || onAddProject) && (
+        {bot && onNewChat && (
+          <IconButton label={`New chat with ${bot.name}`} title="New chat (Ctrl+N)" onClick={onNewChat}>
+            <SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </IconButton>
+        )}
+        {(onCreateBot || onCreateTeam || onAddProject) && (
           <div className="gb-header-create-wrap" ref={createRef}>
             <IconButton
-              label="New conversation"
-              title="New conversation or bot"
+              label="Create"
+              title="New bot, group or project"
               pressed={createMenuOpen}
               active={createMenuOpen}
               onClick={() => setCreateMenuOpen((prev) => !prev)}
@@ -177,19 +182,6 @@ export function ChatHeader({
             </IconButton>
             {createMenuOpen && (
               <div className="gb-popover-menu gb-popover-menu--left" role="menu" aria-label="Create">
-                {bot && onNewChat && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setCreateMenuOpen(false)
-                      onNewChat()
-                    }}
-                  >
-                    <SquarePen size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span>New thread with {bot.name}</span>
-                  </button>
-                )}
                 {onCreateBot && (
                   <button
                     type="button"

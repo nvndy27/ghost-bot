@@ -21,6 +21,9 @@ function initialMode(): Mode {
   return window.terminalFixture ? 'terminal' : 'chat'
 }
 
+/** Below this window width Split shows chat and terminal without the right panel. */
+const SPLIT_ROOM = 1280
+
 export function DesktopShell() {
   const [mode, setMode] = useState(initialMode)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -58,6 +61,20 @@ export function DesktopShell() {
   // Split: the chat's share of the width, kept between runs. Drag or arrow keys move it; a double click halves it.
   const [rightHost, setRightHost] = useState<HTMLDivElement | null>(null)
   const [panelOpen, setPanelOpen] = useState(rightPanel.open)
+  // Split in a small window has no room for the right panel as well: it folds once on the way in, and can be opened again.
+  const [narrow, setNarrow] = useState(() => window.innerWidth < SPLIT_ROOM)
+  useEffect(() => {
+    const measure = () => setNarrow(window.innerWidth < SPLIT_ROOM)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
+  const foldedForSplit = useRef(false)
+  useEffect(() => {
+    const squeezed = mode === 'split' && narrow
+    if (squeezed && rightPanel.open) { foldedForSplit.current = true; window.dispatchEvent(new Event(rightPanelToggle)) }
+    // Leaving the squeeze gives back a panel this folded, never one the person closed.
+    else if (!squeezed && foldedForSplit.current) { foldedForSplit.current = false; if (!rightPanel.open) window.dispatchEvent(new Event(rightPanelToggle)) }
+  }, [mode, narrow])
   useEffect(() => {
     const sync = () => setPanelOpen(rightPanel.open)
     window.addEventListener(rightPanelState, sync)

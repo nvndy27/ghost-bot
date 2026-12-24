@@ -42,3 +42,37 @@ test('the model panel offers install, sign in and check again', async () => {
   assert.equal(claude?.onSignIn, signIn)
   assert.equal(providerSetup({ runtimeId: 'codex', statusText: 'Connected' }, signIn, check), undefined)
 })
+
+test('back and forward go through each chat that was opened', async () => {
+  const { recordVisit, forgetSession } = await import('../apps/desktop/src/state/navHistory.ts')
+  let h = { items: [] as { kind: 'bot' | 'team'; id: string; sessionId?: string }[], index: -1 }
+  h = recordVisit(h, { kind: 'bot', id: 'a' })
+  h = recordVisit(h, { kind: 'bot', id: 'a', sessionId: 's1' })
+  assert.deepEqual(h, { items: [{ kind: 'bot', id: 'a', sessionId: 's1' }], index: 0 })
+  h = recordVisit(h, { kind: 'bot', id: 'a', sessionId: 's2' })
+  h = recordVisit(h, { kind: 'team', id: 't' })
+  assert.equal(h.items.length, 3)
+  assert.equal(recordVisit(h, { kind: 'team', id: 't' }), h)
+  h = { ...h, index: 0 }
+  h = recordVisit(h, { kind: 'bot', id: 'b', sessionId: 's3' })
+  assert.deepEqual(h.items.map(i => i.sessionId ?? i.id), ['s1', 's3'])
+  h = forgetSession(h, 's3')
+  assert.deepEqual(h, { items: [{ kind: 'bot', id: 'a', sessionId: 's1' }], index: 0 })
+})
+
+test('shortcuts, and terminals keep their keys', async () => {
+  const { shortcutFor, menuStep } = await import('../apps/desktop/src/state/shortcuts.ts')
+  const key = (k: string, extra = {}) => ({ key: k, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, ...extra })
+  assert.equal(shortcutFor(key('n'), false), 'new-chat')
+  assert.equal(shortcutFor(key('K'), false), 'search')
+  assert.equal(shortcutFor(key('b'), false), 'sidebar')
+  assert.equal(shortcutFor(key(','), false), 'settings')
+  assert.equal(shortcutFor(key('n'), true), null)
+  assert.equal(shortcutFor(key('n', { shiftKey: true }), false), null)
+  assert.equal(shortcutFor(key('n', { ctrlKey: false }), false), null)
+  assert.equal(menuStep('ArrowDown', -1, 3), 0)
+  assert.equal(menuStep('ArrowDown', 2, 3), 0)
+  assert.equal(menuStep('ArrowUp', 0, 3), 2)
+  assert.equal(menuStep('End', 0, 3), 2)
+  assert.equal(menuStep('Enter', 0, 3), null)
+})

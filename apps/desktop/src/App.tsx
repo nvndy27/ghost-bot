@@ -1,4 +1,6 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { menuStep, shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
@@ -255,10 +257,7 @@ export function App({
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [navHistory, setNavHistory] = useState<{
-    items: Array<{ kind: 'bot' | 'team'; id: string }>
-    index: number
-  }>(() => ({
+  const [navHistory, setNavHistory] = useState<NavHistory>(() => ({
     items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
     index: hasBridge ? -1 : 0,
   }))
@@ -1124,15 +1123,7 @@ export function App({
       .catch(() => {})
   }
 
-  const pushNavHistory = (kind: 'bot' | 'team', id: string) => {
-    setNavHistory((prev) => {
-      const current = prev.items[prev.index]
-      if (current && current.kind === kind && current.id === id) return prev
-      const truncated = prev.items.slice(0, prev.index + 1)
-      const next = [...truncated, { kind, id }].slice(-24)
-      return { items: next, index: next.length - 1 }
-    })
-  }
+  const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
   const handleSelectTeam = (teamId: string, recordHistory = true) => {
     setActivePrivateTaskId(null)
@@ -1926,6 +1917,7 @@ export function App({
     setActiveRunBySession(keep)
     setInspectionBySession(keep)
     setDrafts(keep)
+    setNavHistory((prev) => ids.reduce(forgetSession, prev))
     setFilesByKey(keep)
     updateQueuedPrompts(keep)
     setSessionStats((prev) => {
@@ -2475,25 +2467,65 @@ export function App({
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
 
-  const handleGoBack = () => {
-    if (!canGoBack) return
-    const nextIndex = navHistory.index - 1
-    const target = navHistory.items[nextIndex]
-    if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+  // Ctrl+N, Ctrl+K, Ctrl+B, Ctrl+, and arrow keys in menus; a terminal keeps all of its keys.
+  const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
+  shortcutRef.current = (shortcut) => {
+    if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
+    else if (shortcut === 'sidebar') updateAppearance({ leftCollapsed: !prefs.leftCollapsed })
+    else if (shortcut === 'settings') setSettingsOpen(true)
+    else {
+      if (prefs.leftCollapsed) updateAppearance({ leftCollapsed: false })
+      window.setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')?.focus())
+    }
   }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const shortcut = shortcutFor(event, Boolean(target?.closest('.xterm')))
+      if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
+      const active = document.activeElement as HTMLElement | null
+      const menu = active?.closest('[role="menu"]') ?? (active?.tagName === 'BUTTON' ? active.parentElement?.querySelector('[role="menu"]') : null)
+      if (!menu) return
+      const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !item.hasAttribute('disabled'))
+      const next = menuStep(event.key, items.indexOf(active!), items.length)
+      if (next === null) return
+      event.preventDefault()
+      items[next]!.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-  const handleGoForward = () => {
-    if (!canGoForward) return
-    const nextIndex = navHistory.index + 1
-    const target = navHistory.items[nextIndex]
+  // Every chat that comes on screen is a visit; going back or forward is not a new one.
+  const navigatingRef = useRef<NavEntry | null>(null)
+  useEffect(() => {
+    if (activeTeamId || !activeBot || !activeSessionId) return
+    const going = navigatingRef.current
+    if (going) {
+      if (going.kind === 'bot' && going.id === activeBot.id && (!going.sessionId || going.sessionId === activeSessionId)) navigatingRef.current = null
+      return
+    }
+    setNavHistory((prev) => recordVisit(prev, { kind: 'bot', id: activeBot.id, sessionId: activeSessionId }))
+  }, [activeBot?.id, activeSessionId, activeTeamId])
+
+  const goToVisit = async (index: number) => {
+    const target = navHistory.items[index]
     if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+    setNavHistory((prev) => ({ ...prev, index }))
+    if (target.kind === 'team') { handleSelectTeam(target.id, false); return }
+    navigatingRef.current = target
+    // A visit that never comes on screen (the chat was removed elsewhere) must not stop new visits being kept.
+    window.setTimeout(() => { if (navigatingRef.current === target) navigatingRef.current = null }, 3000)
+    const bridge = window.ghostBot
+    if (target.sessionId && bridge) {
+      if (!activeTeamId && activeBot?.id === target.id) { await handleSelectSession(target.sessionId); return }
+      // The bot opens on the chat the daemon has as active, so that is set first.
+      await bridge.setActiveSession({ agentId: target.id, sessionId: target.sessionId }).catch(() => {})
+    }
+    handleSelectBot(target.id, false)
   }
+  const handleGoBack = () => { if (canGoBack) void goToVisit(navHistory.index - 1) }
+  const handleGoForward = () => { if (canGoForward) void goToVisit(navHistory.index + 1) }
 
   useEffect(() => {
     if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
