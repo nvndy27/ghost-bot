@@ -2352,7 +2352,7 @@ button.gb-conv-select { cursor: pointer; }
 .gb-activity-fold[open] > summary::before { transform: rotate(90deg); }
 .gb-activity-fold > summary > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-scope { position: relative; }
-.gb-scope summary { padding-right: 132px; }
+.gb-scope:has(> .gb-scope-action) summary { padding-right: 132px; }
 .gb-scope-action { position: absolute; top: 5px; right: 6px; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; font-size: var(--gb-text-xs); }
 .gb-fold-line { display: flex; flex-basis: 100%; align-items: center; gap: 6px; min-width: 0; height: 24px; padding-inline-start: 16px; color: var(--gb-muted); }
 .gb-fold-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3483,9 +3483,10 @@ button.gb-conv-select { cursor: pointer; }
 
 /* Context describes this conversation; provider accounts and routines stay in Settings. */
 .gb-context-details { margin: 0; display: grid; gap: 6px; font-size: 12px; }
-.gb-context-details > div { display: grid; grid-template-columns: minmax(70px, auto) minmax(0, 1fr); gap: 8px; }
-.gb-context-details dt { color: var(--gb-muted); }
-.gb-context-details dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+/* One line per fact: the label keeps its width, a long value ends in … and shows whole on hover. */
+.gb-context-details > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.gb-context-details dt { color: var(--gb-muted); white-space: nowrap; }
+.gb-context-details dd { margin: 0; min-width: 0; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-context-references { margin: 0; padding-inline-start: 17px; font-size: 12px; overflow-wrap: anywhere; }
 
 /* Workspace state (empty, loading, error, denied) */

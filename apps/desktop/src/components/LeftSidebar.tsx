@@ -1015,12 +1015,18 @@ function ProjectWorktrees({ projectId }: { projectId: string }) {
   const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([])
   useEffect(() => {
     let active = true
-    const load = () => void window.ghostBot?.listProjectWorktrees?.(projectId)
-      .then(value => { if (active) setWorktrees(value.kind === 'git' ? value.worktrees : []) })
-      .catch(() => { if (active) setWorktrees([]) })
+    let retry: ReturnType<typeof setTimeout> | undefined
+    // The daemon can be slow right after start; a failed read tries again instead of leaving the list empty.
+    const load = (attempt = 0) => {
+      clearTimeout(retry)
+      void window.ghostBot?.listProjectWorktrees?.(projectId)
+        .then(value => { if (active) setWorktrees(value.kind === 'git' ? value.worktrees : []) })
+        .catch(() => { if (active && attempt < 5) retry = setTimeout(() => load(attempt + 1), 2000 * (attempt + 1)) })
+    }
+    const reload = () => load()
     load()
-    window.addEventListener(projectsChanged, load)
-    return () => { active = false; window.removeEventListener(projectsChanged, load) }
+    window.addEventListener(projectsChanged, reload)
+    return () => { active = false; clearTimeout(retry); window.removeEventListener(projectsChanged, reload) }
   }, [projectId])
   const foldKey = 'ghost-chat-worktrees-open:' + projectId
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(foldKey) !== 'false' } catch { return true } })

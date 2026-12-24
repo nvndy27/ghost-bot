@@ -303,7 +303,7 @@ export function RightPanel({
                 <section className="gb-scope" aria-label="Chat scope">
                   <PanelFold id="gb.chatPanel.project" title={projectName ?? 'Project'}>
                     <dl className="gb-context-details">
-                      <div><dt>Conversation</dt><dd>{conversationTitle ?? bot.name}</dd></div>
+                      <div><dt>Conversation</dt><dd title={conversationTitle ?? bot.name}>{conversationTitle ?? bot.name}</dd></div>
                       <div><dt>Working folder</dt><dd className="gb-scope-folder" title={folder}>{folder || 'No folder set'}</dd></div>
                       <div><dt>Access</dt><dd>{permission}</dd></div>
                     </dl>
