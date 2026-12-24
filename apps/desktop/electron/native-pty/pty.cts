@@ -38,6 +38,8 @@ export class LinuxPty {
     }
   }
 
+  /** The launcher becomes the shell in place, so this is the shell's own process. */
+  get pid() { return this.child.pid ?? 0; }
   onData(listener: (chunk: Buffer) => void) { this.reader.on('data', listener); }
   pause() { this.reader.pause(); }
   resume() { this.reader.resume(); }

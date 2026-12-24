@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
-import { hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
+import { commandRunning, hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { groupByKind, type CountState, type PanelRow, type PanelState } from './panelRows.ts'
 import './projectPanel.css'
@@ -61,7 +61,7 @@ export function ProjectPanel(props: {
   const screen = (id: string) => readTerminalOutput(id, 80)
   const stateOf = (session: TerminalSession): PanelState => session.state !== 'live' ? session.state === 'exited' ? 'Exited' : 'Disconnected'
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
-    : hasWorked(session.id) ? 'Done' : 'Idle'
+    : !kindOf(session) && commandRunning(session.id) ? 'Working' : hasWorked(session.id) ? 'Done' : 'Idle'
   const kindOf = (session: TerminalSession) => props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
   const rowsOf = (here: TerminalSession[]): PanelRow[] => here.map(session => ({ agent: kindOf(session), state: stateOf(session), session }))
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />

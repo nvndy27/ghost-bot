@@ -1,4 +1,4 @@
-/** Which Claude Code conversation each shell holds, from the file the CLI keeps per process. Read only. */
+/** Which Claude Code conversation each shell holds, from the file the CLI keeps per process, and which shells have nothing running. Read only. */
 import { execFile } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -66,4 +66,36 @@ export function processTable(): Promise<Map<number, ProcessInfo>> {
         const [pid, parent, ...name] = line.trim().split(' ')
         return Number(pid) ? [[Number(pid), { parent: Number(parent), name: name.join(' ') }] as const] : []
       })))))
+}
+
+export type ShellProcess = ProcessInfo & { /** Linux only: the terminal device, 0 for a daemon that left it. */ tty?: number }
+
+/** Shells with a child: a command, a REPL, an agent or a background job. A program that left the terminal is not counted. */
+export function busyShells(shells: readonly number[], table: ReadonlyMap<number, ShellProcess>): Set<number> {
+  const children = new Map<number, number[]>()
+  for (const [pid, { parent }] of table) if (parent !== pid) children.set(parent, [...(children.get(parent) ?? []), pid])
+  const busy = new Set<number>()
+  for (const shell of shells) {
+    const own = table.get(shell)
+    let kids = (children.get(shell) ?? []).filter(pid => table.get(pid)!.tty === undefined || table.get(pid)!.tty === own?.tty)
+    // Git\bin\bash.exe is only a starter: the shell itself is the one bash.exe under it.
+    if (kids.length === 1 && [shell, kids[0]!].every(pid => /^bash\.exe$/i.test(table.get(pid)?.name ?? ''))) kids = children.get(kids[0]!) ?? []
+    // Not in the list at all: nothing is known, so it is not idle.
+    if (!own || kids.length) busy.add(shell)
+  }
+  return busy
+}
+
+/** One line of /proc/<pid>/stat; the name is in brackets and may hold spaces and brackets itself. */
+export function parseStat(line: string): [number, ShellProcess] | null {
+  const match = /^(\d+) \((.*)\) (\S) (\d+) \d+ \d+ (-?\d+) /s.exec(line)
+  return match && match[3] !== 'Z' ? [Number(match[1]), { name: match[2]!, parent: Number(match[4]), tty: Number(match[5]) }] : null
+}
+
+/** Null when the system would not say. */
+export async function shellProcesses(): Promise<Map<number, ShellProcess> | null> {
+  const table: Map<number, ShellProcess> = process.platform === 'win32' ? await processTable()
+    : new Map((await Promise.all((await readdir('/proc').catch(() => [] as string[])).filter(name => /^\d+$/.test(name))
+      .map(pid => readFile(`/proc/${pid}/stat`, 'utf8').then(parseStat, () => null)))).filter(item => item !== null))
+  return table.size ? table : null
 }

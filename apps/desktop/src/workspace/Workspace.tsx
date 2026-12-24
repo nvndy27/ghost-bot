@@ -25,7 +25,7 @@ import { projectListState, terminalSurfaceState, type WorkspaceActionId } from '
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning } from './terminalLink.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
@@ -453,10 +453,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   // The pane goes at once: stopping the process tree takes a moment, and must not lock the other buttons meanwhile.
-  function closePane(id: string) {
+  function closePane(id: string, asked = false) {
     if (!terminal) return
     const title = sessions.find(item => item.id === id && item.state === 'live')?.title
-    if (title && (busyPanes.has(id) || agentOfTitle(title, agentClis) || looksRunning(readTerminalOutput(id, 5))) && !window.confirm(`${title} is still running. Close it anyway?`)) return
+    if (title && !asked && (busyPanes.has(id) || agentOfTitle(title, agentClis) || looksRunning(readTerminalOutput(id, 5))) && !window.confirm(`${title} is still running. Close it anyway?`)) return
     setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, pane => pane !== id) })))
     setMaximize(value => value === id ? undefined : value)
     forgetAgentPane(id)
@@ -470,6 +470,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const left = (await terminal.sessions().catch(() => [])).filter(session => !session.chat)
       setLayouts(current => restoreLayouts(JSON.stringify(current), withWaiting(left)))
     })
+  }
+  /** The system's process list decides, not how the screen looks; then the person sees which ones go. */
+  async function closeIdle() {
+    const quiet = await terminal?.idle?.().catch(() => null)
+    const ids = quiet ? idlePanes(sessions, id => !quiet.includes(id) || busyPanes.has(id) || isAgentPane(id)) : idleNow
+    if (!ids.length) { announce('No terminal is idle: each one has something running in it.'); return }
+    const names = sessions.filter(item => ids.includes(item.id)).map(item => item.title).join('\n')
+    if (!window.confirm(`Close ${ids.length === 1 ? 'this idle terminal' : `these ${ids.length} idle terminals`}?\n\n${names}`)) return
+    ids.forEach(id => closePane(id, true))
+    announce(`Closed ${ids.length} idle ${ids.length === 1 ? 'terminal' : 'terminals'}.`)
   }
   // Agent panes that were open when the app closed come back, in every worktree, one at a time.
   const [stuck, setStuck] = useState<Record<string, string>>({})
@@ -714,8 +724,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
+  const isAgentPane = (id: string) => Boolean(agentOfTitle(sessions.find(item => item.id === id)?.title ?? '', agentClis)) || runningAgent(id) !== undefined
   // Read at render, while the limit note shows: a pane is running when busy, an agent, or its last lines look like a command at work.
-  const idleNow = full ? idlePanes(sessions, id => busyPanes.has(id) || Boolean(agentOfTitle(sessions.find(item => item.id === id)?.title ?? '', agentClis))
+  const idleNow = full ? idlePanes(sessions, id => busyPanes.has(id) || isAgentPane(id) || commandRunning(id)
     || looksRunning(readTerminalOutput(id, 5))) : []
   const shellButtons = (className: string) => windowsShells.map(([id, label]) => <button key={id} className={className} disabled={!canStart}
     onClick={() => create(undefined, undefined, undefined, undefined, id)}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
@@ -747,7 +758,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Add project</button>
       case 'start-shell': return full ? <p role="status">{limitNote} {idleNow.length > 0 && <button type="button" className="gb-btn gb-btn-outline"
-        onClick={() => idleNow.forEach(closePane)}>Close idle ({idleNow.length})</button>}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
+        onClick={() => void closeIdle()}>Close idle…</button>}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -879,8 +890,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     </button>
     {full && <span className="wt-statusbar-end">{limitNote}
       {idleNow.length > 0 && <button type="button" className="wt-action" title="Closes shells with no command running; agents and running commands stay"
-        onClick={() => { idleNow.forEach(closePane); announce(`Closed ${idleNow.length} idle ${idleNow.length === 1 ? 'terminal' : 'terminals'}.`) }}>
-        Close idle ({idleNow.length})</button>}</span>}
+        onClick={() => void closeIdle()}>
+        Close idle…</button>}</span>}
   </footer>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
