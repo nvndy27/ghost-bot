@@ -992,6 +992,26 @@ export function App({
     }
   }
 
+  const [archivedTeam, setArchivedTeam] = useState<{ id: string; name: string } | null>(null)
+  const loadArchivedTeams = async () => {
+    const bridge = window.ghostBot
+    if (!bridge) return []
+    return (await bridge.listTeams({ includeArchived: true, limit: 100 })).teams.filter((team) => team.archivedAt)
+  }
+  const handleRestoreTeam = async (teamId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.restoreTeam(teamId)
+    setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
+    await refreshTeams()
+  }
+  const handleDeleteTeam = async (teamId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.deleteTeam(teamId)
+    setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
+  }
+
   const loadTeamWorkspace = async (teamId: string, preferredRunId?: string | null) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1322,7 +1342,8 @@ export function App({
   const handleArchiveTeam = async (teamId: string) => {
     const bridge = window.ghostBot
     if (bridge) {
-      await bridge.archiveTeam(teamId)
+      const archivedRecord = await bridge.archiveTeam(teamId)
+      setArchivedTeam({ id: archivedRecord.id, name: archivedRecord.name })
       await refreshTeams()
       if (activeTeamId === teamId) {
         setActiveTeamId(null)
@@ -2678,6 +2699,9 @@ export function App({
                 setBannerError(err instanceof Error ? err.message : 'Failed to archive team'),
               )
             }
+            loadArchivedTeams={hasBridge ? loadArchivedTeams : undefined}
+            onRestoreTeam={handleRestoreTeam}
+            onDeleteTeam={handleDeleteTeam}
             onCreateBot={(projectId) =>
               setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
             }
@@ -2860,6 +2884,18 @@ export function App({
                 <button type="button" className="gb-btn-outline" onClick={() => void undoArchive()}>Undo</button>
                 <button type="button" className="gb-btn-outline" onClick={viewArchived}>View archived</button>
                 <IconButton label="Dismiss" onClick={() => setArchived(null)}>
+                  <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </IconButton>
+              </div>
+            )}
+            {archivedTeam && (
+              <div role="status" className="gb-undo-bar">
+                <span>Archived {archivedTeam.name}</span>
+                <button type="button" className="gb-btn-outline"
+                  onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
+                  Undo
+                </button>
+                <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
                   <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 </IconButton>
               </div>

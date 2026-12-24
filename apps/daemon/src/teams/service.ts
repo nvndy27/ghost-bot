@@ -1,5 +1,5 @@
 import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
-import { readTeamAppearance, writeTeamAppearance } from './appearance.ts'
+import { clearTeamAppearance, readTeamAppearance, writeTeamAppearance } from './appearance.ts'
 import {
   assertNonEmptyBounded,
   assertTeamOwner,
@@ -261,6 +261,39 @@ export class TeamsService {
   archiveTeam(teamId: string): TeamRecord & { appearance: TeamAppearance } {
     try {
       return this.withAppearance(this.repository.archiveTeam(teamId, LOCAL_USER_ID))
+    } catch (err) {
+      mapTeamError(err)
+    }
+  }
+
+  restoreTeam(teamId: string): TeamRecord & { appearance: TeamAppearance } {
+    try {
+      const existing = this.repository.getTeam(teamId, LOCAL_USER_ID)
+      try {
+        this.assertValidBots(existing.leadBotId, existing.memberBotIds)
+      } catch {
+        throw new DaemonError('TEAM_MEMBER_GONE', 'A member of this group was deleted, so it cannot be restored', { statusCode: 409 })
+      }
+      return this.withAppearance(this.repository.restoreTeam(teamId, LOCAL_USER_ID))
+    } catch (err) {
+      mapTeamError(err)
+    }
+  }
+
+  /** Deletes an archived group for good, with its runs, messages, look and member models. */
+  deleteTeam(teamId: string): { deletedId: string } {
+    try {
+      const team = this.repository.getTeam(teamId, LOCAL_USER_ID)
+      const routines = this.dbHandle.sqlite.prepare('SELECT COUNT(*) AS n FROM scheduler_routines WHERE team_id = ?').get(team.id) as { n: number }
+      if (routines.n > 0) {
+        throw new DaemonError('TEAM_HAS_ROUTINES', 'Remove this group\'s routines before deleting it', { statusCode: 409 })
+      }
+      this.repository.getDatabase().transaction(() => {
+        this.repository.deleteArchivedTeam(team.id, LOCAL_USER_ID)
+        clearRemovedMemberRouting(this.dbHandle, team.id, team.memberBotIds, [])
+        clearTeamAppearance(this.dbHandle, team.id)
+      })
+      return { deletedId: team.id }
     } catch (err) {
       mapTeamError(err)
     }

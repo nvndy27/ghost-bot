@@ -2375,6 +2375,20 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.TEAMS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/restore`, TeamRecordDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_DELETE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
+  })
+
   ipcMain.handle(IPC_CHANNELS.TEAMS_PREVIEW_PLAN, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)

@@ -3242,7 +3242,7 @@ export class GhostBotDaemon {
           return
         }
 
-        const teamSubMatch = /^\/teams\/([^/]+)\/(members|archive|preview|runs|messages)$/.exec(url.pathname)
+        const teamSubMatch = /^\/teams\/([^/]+)\/(members|archive|restore|delete|preview|runs|messages)$/.exec(url.pathname)
         if (teamSubMatch && teamSubMatch[1] !== 'runs') {
           const idCheck = TeamIdParamSchema.safeParse({ teamId: decodeURIComponent(teamSubMatch[1]) })
           if (!idCheck.success) {
@@ -3267,6 +3267,14 @@ export class GhostBotDaemon {
             const archived = teamsService.archiveTeam(idCheck.data.teamId)
             this.sidebarRepo?.pruneTeam(idCheck.data.teamId)
             sendJson(res, 200, archived)
+            return
+          }
+          if (action === 'restore' && req.method === 'POST') {
+            sendJson(res, 200, teamsService.restoreTeam(idCheck.data.teamId))
+            return
+          }
+          if (action === 'delete' && req.method === 'POST') {
+            sendJson(res, 200, teamsService.deleteTeam(idCheck.data.teamId))
             return
           }
           if (action === 'preview' && req.method === 'POST') {
