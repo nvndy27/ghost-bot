@@ -290,6 +290,7 @@ export function App({
     mode: 'create' | 'edit'
     botId?: string | null
     initialProjectId?: string | null
+    focus?: 'project'
   }>({
     open: false,
     mode: 'create',
@@ -3077,7 +3078,7 @@ export function App({
               }
               onCompactSession={() => void handleCompactSession()}
               onNewChat={() => void handleNewChat()}
-              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit', focus: 'project' })}
               onOpenAccountsSettings={() => {
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
@@ -3198,6 +3199,7 @@ export function App({
         }
         projects={projects}
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
+        focus={botEditor.focus}
         isMockMode={isMockMode}
         runtimeSnapshot={runtimeSnapshot}
         providerCatalog={providerCatalog}

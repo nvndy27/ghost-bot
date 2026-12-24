@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { idlePanes } from './panelRows.ts'
 import { openFileRefEvent, projectRelative, type FileRef } from '../state/fileRef.ts'
 import { errorText } from '../state/userText.ts'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
@@ -33,6 +34,8 @@ import codexMark from './runtime/codex.svg'
 import antigravityMark from './runtime/antigravity.svg'
 
 const agentMarks: Record<AgentCli, string> = { claude: claudeMark, codex: codexMark, antigravity: antigravityMark }
+/** How to install an agent that is not on this computer; its button stays, faint, and says this. */
+const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
@@ -111,6 +114,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     return () => { active = false }
   }, [bridge, fixture])
   const workspaceCloseDialog = useRef<HTMLDialogElement>(null)
+  const [renamingWorkspace, setRenamingWorkspace] = useState<{ id: string; title: string }>()
+  const workspaceClick = useRef<number>(undefined)
+  const saveWorkspaceName = () => {
+    const target = renamingWorkspace
+    setRenamingWorkspace(undefined)
+    const title = target?.title.trim()
+    if (!target || !title) return
+    setLayouts(current => current.map(item => item.id === target.id ? { ...item, title } : item))
+  }
   const [workspaceToClose, setWorkspaceToClose] = useState<WorkspaceLayout>()
   const [workspaceId, setWorkspaceId] = useState(() => getStored(workspaceSelection, Boolean(fixture)) ?? defaultWorkspace)
   const [layouts, setLayouts] = useState<WorkspaceLayout[]>(() => fixture ? [] : restoreLayouts(getStored(layoutKey, false), []))
@@ -701,13 +713,23 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
+  // Read at render, while the limit note shows: a pane is running when busy, an agent, or its last lines look like a command at work.
+  const idleNow = full ? idlePanes(sessions, id => busyPanes.has(id) || Boolean(agentOfTitle(sessions.find(item => item.id === id)?.title ?? '', agentClis))
+    || looksRunning(readTerminalOutput(id, 5))) : []
   const shellButtons = (className: string) => windowsShells.map(([id, label]) => <button key={id} className={className} disabled={!canStart}
     onClick={() => create(undefined, undefined, undefined, undefined, id)}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
+  // Detection ran when at least one agent was found; only then is a missing one known to be missing.
+  const missingAgents = agentClis.length ? (Object.keys(AGENT_INSTALL) as AgentCli[]).filter(agent => !agentClis.includes(agent)) : []
+  const installHint = (agent: AgentCli) => `${AGENT_CLI_LABELS[agent]} is not installed. Run ${AGENT_INSTALL[agent]} in a shell, then open Terminal again.`
+  const missingButton = (agent: AgentCli, className: string, withLabel: boolean) => <button key={agent} type="button" className={className + ' wt-agent-missing'}
+    aria-disabled="true" aria-label={`${AGENT_CLI_LABELS[agent]} (not installed)`} title={installHint(agent)} onClick={() => setMessage(installHint(agent))}>
+    <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} />{withLabel && <> {AGENT_CLI_LABELS[agent]}</>}</button>
   const agentButtons = terminal && available && !fixture && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
       {agentClis.map(agent => <button key={agent} className={tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={AGENT_CLI_LABELS[agent]}
         disabled={!canStart} onClick={() => create(undefined, undefined, agent)}>
         <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
+      {missingAgents.map(agent => missingButton(agent, tree ? 'wt-action' : 'gb-btn gb-btn-outline', true))}
     </div> : undefined
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
@@ -723,7 +745,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Add project</button>
-      case 'start-shell': return full ? <p role="status">{limitNote}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
+      case 'start-shell': return full ? <p role="status">{limitNote} {idleNow.length > 0 && <button type="button" className="gb-btn gb-btn-outline"
+        onClick={() => idleNow.forEach(closePane)}>Close idle ({idleNow.length})</button>}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canStart} onClick={() => create()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -771,10 +794,30 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             <p className="wt-workspace-menu-title">Workspaces</p>
             {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
               <div key={item.id} className="wt-workspace-tab">
-                <button className="wt-action" aria-pressed={activeWorkspaceId === item.id} onClick={() => {
-                  setWorkspaceId(item.id); setMaximize(undefined)
-                }}><LayoutGrid size={14} aria-hidden="true" /><span>{item.title}</span>
-                  {activeWorkspaceId === item.id && <Check className="wt-workspace-check" size={14} aria-hidden="true" />}</button>
+                {renamingWorkspace?.id === item.id ? <input className="wt-workspace-rename" aria-label={'Rename ' + item.title} autoFocus maxLength={40}
+                  value={renamingWorkspace.title} onClick={event => event.stopPropagation()}
+                  onChange={event => setRenamingWorkspace({ id: item.id, title: event.currentTarget.value })}
+                  onBlur={() => saveWorkspaceName()}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') { event.preventDefault(); saveWorkspaceName() }
+                    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRenamingWorkspace(undefined) }
+                  }} />
+                : <button className="wt-action" aria-pressed={activeWorkspaceId === item.id}
+                  title={'tree' in item ? 'Double-click to rename' : undefined}
+                  onClick={event => {
+                    // The menu closes a moment later, so a second click can still rename the workspace.
+                    event.stopPropagation()
+                    setWorkspaceId(item.id); setMaximize(undefined)
+                    const menu = event.currentTarget.closest('details')
+                    window.clearTimeout(workspaceClick.current)
+                    workspaceClick.current = window.setTimeout(() => menu?.removeAttribute('open'), 250)
+                  }}
+                  onDoubleClick={() => {
+                    if (!('tree' in item)) return
+                    window.clearTimeout(workspaceClick.current)
+                    setRenamingWorkspace({ id: item.id, title: item.title })
+                  }}><LayoutGrid size={14} aria-hidden="true" /><span>{item.title}</span>
+                  {activeWorkspaceId === item.id && <Check className="wt-workspace-check" size={14} aria-hidden="true" />}</button>}
                 {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
                   aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
                   onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
@@ -798,7 +841,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
             </button>}
             {!fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canStart}
               aria-label={AGENT_CLI_LABELS[agent]} title={'Open ' + AGENT_CLI_LABELS[agent]} onClick={() => create(undefined, undefined, agent)}>
-              <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}</>}
+              <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}
+            {!fixture && missingAgents.map(agent => missingButton(agent, 'wt-action', false))}</>}
         </div>
         {!sharedPanel && <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
@@ -831,7 +875,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     <button className="wt-trust" onClick={openProjectSettings} title={`Manage manual terminal trust: ${trustLabel[project.trust]}`}>
       <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
     </button>
-    {full && <span className="wt-statusbar-end">{limitNote}</span>}
+    {full && <span className="wt-statusbar-end">{limitNote}
+      {idleNow.length > 0 && <button type="button" className="wt-action" title="Closes shells with no command running; agents and running commands stay"
+        onClick={() => { idleNow.forEach(closePane); announce(`Closed ${idleNow.length} idle ${idleNow.length === 1 ? 'terminal' : 'terminals'}.`) }}>
+        Close idle ({idleNow.length})</button>}</span>}
   </footer>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">

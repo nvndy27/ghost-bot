@@ -76,3 +76,25 @@ test('shortcuts, and terminals keep their keys', async () => {
   assert.equal(menuStep('End', 0, 3), 2)
   assert.equal(menuStep('Enter', 0, 3), null)
 })
+
+test('new worktree and project names are checked while typing, failures say why', async () => {
+  const { branchNameProblem, projectNameProblem, createError } = await import('../apps/desktop/src/workspace/newErrors.ts')
+  assert.equal(branchNameProblem(''), null)
+  assert.equal(branchNameProblem('feat/my-change'), null)
+  for (const bad of ['my branch', 'a..b', 'x~1', 'a:b', '-x', 'x/', 'x.lock', 'a//b', 'a/.b', 'x@{1}', '@']) assert.ok(branchNameProblem(bad), bad)
+  assert.equal(projectNameProblem('my-app'), null)
+  assert.ok(projectNameProblem('.hidden'))
+  assert.equal(createError('project', 'Ghost Bot is not allowed to do that here. Check the folder permissions.'), 'Ghost Bot cannot write in that folder. Choose another place.')
+  assert.equal(createError('project', 'EEXIST: file already exists'), 'A folder with that name is already there. Choose another name.')
+  assert.equal(createError('project', 'spawn git ENOENT'), 'Git is not installed on this computer. Install Git, then try again.')
+  assert.equal(createError('project', 'Disk is full'), 'Could not create the project: Disk is full')
+})
+
+test('close idle picks only live shells with nothing running', async () => {
+  const { idlePanes } = await import('../apps/desktop/src/workspace/panelRows.ts')
+  const sessions = [
+    { id: 'idle', state: 'live' as const }, { id: 'busy', state: 'live' as const }, { id: 'gone', state: 'exited' as const },
+    { id: 'chat', state: 'live' as const, chat: 'bot-1' },
+  ]
+  assert.deepEqual(idlePanes(sessions, id => id === 'busy'), ['idle'])
+})

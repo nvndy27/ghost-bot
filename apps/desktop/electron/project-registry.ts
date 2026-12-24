@@ -274,9 +274,12 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     try {
       guard()
       if (!window.isFocused() || pending.operation !== body.action.kind) throw new Error('Git confirmation is no longer current.')
-      const decision = await confirm(window, pending)
-      guard()
-      if (decision.response !== 1) return 'cancelled'
+      // Staging or unstaging one file only moves it in Git's index and is undone with one click, so it is not asked about.
+      if (body.action.kind !== 'stage' && body.action.kind !== 'unstage') {
+        const decision = await confirm(window, pending)
+        guard()
+        if (decision.response !== 1) return 'cancelled'
+      }
       try {
         return await query('git/apply-write', GitWriteResult, { id: pending.id }, 70_000)
       } catch (error) {

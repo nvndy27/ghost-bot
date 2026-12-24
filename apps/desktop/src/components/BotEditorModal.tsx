@@ -38,6 +38,8 @@ export interface BotEditorModalProps {
   canImportSvg: boolean
   /** The default from Settings, used for a new bot. */
   defaultPermission?: PermissionMode
+  /** Opens with this part of the form shown and focused. */
+  focus?: 'project'
   onSaveCreate: (input: CreateBotInput) => Promise<void>
   onSaveEdit: (input: UpdateBotInput) => Promise<void>
   onDuplicate?: (id: string) => Promise<void>
@@ -116,6 +118,7 @@ export function BotEditorModal({
   canPickWorkspace,
   canImportSvg,
   defaultPermission = 'ask-approval',
+  focus,
   onSaveCreate,
   onSaveEdit,
   onDuplicate,
@@ -261,6 +264,18 @@ export function BotEditorModal({
   }
 
   useModalDialog(open, modalRef, attemptClose)
+  const projectSection = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!open || focus !== 'project' || !projectSection.current) return
+    const section = projectSection.current
+    section.open = true
+    // After the dialog has put the focus on its first field.
+    const timer = window.setTimeout(() => {
+      section.scrollIntoView({ block: 'nearest' })
+      section.querySelector<HTMLElement>('select, input')?.focus()
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [open, focus])
 
   if (!open) return null
 
@@ -704,7 +719,7 @@ export function BotEditorModal({
               )}
             </div>
 
-            <details className="gb-editor-section">
+            <details className="gb-editor-section" ref={projectSection}>
               <summary>Folder and project <span title={workspacePath}>{workspacePath === '~' ? 'Home folder' : workspacePath.split(/[\\/]/).filter(Boolean).at(-1) ?? workspacePath}</span></summary>
               <div className="gb-editor-section-body">
                 {projects.length > 0 && (
