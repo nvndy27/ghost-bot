@@ -59,20 +59,6 @@ function Accounts({ usage }: { usage: AgentUsage[] }) {
   </div>)}</>
 }
 
-/** The plan limits for a narrow side panel: one full-width bar per window. */
-export function UsageList({ bridge }: { bridge: GhostBotBridge }) {
-  const { usage, loading } = useUsage(bridge)
-  if (!usage.length) return <p className="gb-muted">{loading ? 'Checking…' : 'No plan limit reported yet.'}</p>
-  return <div className="gb-usage">{usage.map(item => <div key={item.agent} className="gb-usage-account">
-    <div className="gb-usage-name"><img src={accounts[item.agent].icon} alt="" data-agent={item.agent} width={14} height={14} />{accounts[item.agent].name}</div>
-    {item.windows.map(window => <div key={window.label} className="gb-usage-window">
-      <span>{window.label}</span><strong>{Math.round(window.usedPercent)}%</strong>
-      <Bar used={window.usedPercent} label={`${accounts[item.agent].name} ${window.label}`} />
-      <small>{formatReset(window.resets)}</small>
-    </div>)}
-  </div>)}</div>
-}
-
 /** The same numbers as the status bar, on the Settings page. */
 export function UsagePage({ bridge }: { bridge: GhostBotBridge }) {
   const { usage, loading, updated, load } = useUsage(bridge)

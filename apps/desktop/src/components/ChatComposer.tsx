@@ -31,6 +31,7 @@ import {
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
+import { ModelPicker } from './ModelPicker.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
@@ -794,93 +795,17 @@ export function ChatComposer({
 
               {hasMenuActions && <span className="gb-composer-divider" aria-hidden="true" />}
 
-              {(onProviderChange || (onModelChange && onEffortChange)) && (
-                <div className="gb-composer-runtime-group" aria-label="Provider, model and reasoning">
-                  {onProviderChange ? (
-                    <ComposerMenuSelect
-                      ariaLabel="Provider"
-                      title={`${providerEntry.label}: ${providerEntry.detail}`}
-                      value={activeRuntimeId}
-                      displayLabel={currentProviderLabel}
-                      options={providerOptions}
-                      disabled={isStreaming}
-                      variant="chip"
-                      headerLabel="Provider"
-                      headerAction={
-                        onOpenAccountsSettings
-                          ? { label: 'Accounts', onClick: onOpenAccountsSettings }
-                          : undefined
-                      }
-                      prefix={
-                        <span
-                          className={`gb-provider-status-dot${providerEntry.ready ? ' ready' : ''}`}
-                          aria-hidden="true"
-                        />
-                      }
-                      onChange={onProviderChange}
-                    />
-                  ) : (
-                    <span className="gb-composer-provider-name">{providerEntry.label}</span>
-                  )}
-
-                  {onModelChange && (
-                    <ComposerMenuSelect
-                      ariaLabel="Model"
-                      title={matchedModel ? matchedModel.label : providerEntry.detail}
-                      value={currentModelValue}
-                      displayLabel={currentModelLabel}
-                      options={modelOptions}
-                      disabled={isStreaming}
-                      mutedTrigger={!matchedModel}
-                      variant="chip"
-                      headerLabel={`${providerEntry.label} models`}
-                      headerAction={
-                        onOpenAccountsSettings
-                          ? { label: 'Accounts', onClick: onOpenAccountsSettings }
-                          : undefined
-                      }
-                      searchable={modelOptions.length >= 5}
-                      searchPlaceholder={`Filter ${providerEntry.label} models...`}
-                      emptyMessage={providerEntry.detail}
-                      emptyAction={
-                        onOpenAccountsSettings
-                          ? { label: 'Open Accounts & Models', onClick: onOpenAccountsSettings }
-                          : undefined
-                      }
-                      prefix={<Sparkles size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-                      onChange={onModelChange}
-                    />
-                  )}
-
-                  {onEffortChange && activeModel.efforts.length > 0 && (
-                    <ComposerMenuSelect
-                      ariaLabel="Reasoning effort"
-                      title="Reasoning effort"
-                      value={currentEffort}
-                      displayLabel={formatEffortLabel(currentEffort)}
-                      options={effortOptions}
-                      disabled={isStreaming}
-                      variant="chip"
-                      headerLabel="Reasoning effort"
-                      prefix={<BrainCircuit size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-                      onChange={onEffortChange}
-                    />
-                  )}
-                </div>
-              )}
-
-              {supportsFast && onToggleFastMode && (
-                <button
-                  type="button"
-                  className={`gb-composer-fast-pill${fastMode ? ' active' : ''}`}
-                  aria-pressed={fastMode}
-                  title="Toggle Fast tier"
+              {(onProviderChange || (onModelChange && onEffortChange)) ? (
+                <ModelPicker
+                  provider={{ value: activeRuntimeId, label: currentProviderLabel, options: providerOptions, onChange: onProviderChange }}
+                  model={{ value: currentModelValue, label: matchedModel ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
+                  effort={{ value: currentEffort, label: formatEffortLabel(currentEffort), options: effortOptions, defaultValue: matchedModel?.defaultEffort, onChange: onEffortChange }}
+                  fast={supportsFast && onToggleFastMode ? { on: Boolean(fastMode), onToggle: onToggleFastMode } : undefined}
                   disabled={isStreaming}
-                  onClick={onToggleFastMode}
-                >
-                  <Zap size={12} strokeWidth={2.2} aria-hidden="true" />
-                  <span>Fast</span>
-                </button>
+                  onOpenAccounts={onOpenAccountsSettings}
+                />
+              ) : (
+                <span className="gb-composer-provider-name">{providerEntry.label}</span>
               )}
             </div>
 

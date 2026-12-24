@@ -23,7 +23,6 @@ import {
 import type { ChatMessage, PendingApproval, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { ProjectStatus } from './ProjectStatus.tsx'
 import { ProjectChanges } from './ProjectChanges.tsx'
-import { UsageList } from '../workspace/UsageMeter.tsx'
 import type { SessionStats } from '../state/sessionStats.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
@@ -333,7 +332,6 @@ export function RightPanel({
                   {delegated && onSelectPrivateTask && <button type="button" className="gb-btn-outline gb-progress-action" onClick={() => onSelectPrivateTask(delegated)}>Open task chat</button>}
                 </section>
 
-                {!isMockMode && window.ghostBot && <PanelFold id="gb.planUsage" title="Plan usage" startsOpen><UsageList bridge={window.ghostBot} /></PanelFold>}
 
                 <section className="gb-context-card" aria-label="Saved references">
                   <div className="gb-card-head"><strong>Memory and documents</strong></div>

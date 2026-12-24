@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-24: unified shell test (branch ui/unified-shell)
+
+- From the maintainer's mockup (`ai_studio_code.html`): darker surfaces and hairline borders, the Chat / Split / Terminal switch centred in a 42-high title bar, one 26-high status bar for every mode (plan limits, running terminals, Terminal's branch and trust), Split with chat and terminals side by side, flat right-panel sections, and one model picker in the composer with an effort gauge.
+- Not taken from the mockup: its model names, effort levels and quota numbers. The picker lists what each provider reports, so a model shows exactly its own levels. Its permission names (Ask, Plan, Auto-edit, Full auto), Ultracode and Ultra switches, the breadcrumb, Delegate / Round-robin / Broadcast and "Ask agent" were left out: they need behaviour the app does not have, or would rename modes enforced at execution.
+- Checked: typecheck, lint, the design-system test, and the tests that open no window (no new failures against `main`: 86 fail on Windows on both). The dev build was opened on a disposable profile with real CLIs: model picker with Codex (two models, five levels), Split, Terminal, status bar with real Claude, Antigravity and ChatGPT limits.
+- Not checked: light theme by eye, a project with running terminals in Split, group chat, the window tests.
+
 ## 2026-12-24: one baseline — `main` is the installed app
 
 - Local `main` was 0.2.48 while the installed app was 0.2.49 test-2 (`fc858e1`, branch `try/0.2.49-test`). Agents started from `main` and from old worktrees, so they kept undoing newer work, such as putting the Terminal view's terminals back in a vertical list. `fc858e1` was merged into `main`; `git diff fc858e1 main` is empty.

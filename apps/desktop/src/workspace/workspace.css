@@ -1,5 +1,5 @@
 /* Frame = sidebar colour; the work surface is one inset sheet beside the sidebar. */
-.wt-desktop { display: grid; grid-template-rows: 44px minmax(0, 1fr); height: 100%; background: var(--gb-sidebar); }
+.wt-desktop { display: grid; grid-template-rows: 42px minmax(0, 1fr) 26px; height: 100%; background: var(--gb-sidebar); }
 .wt-desktop [hidden] { display: none !important; }
 .wt-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .wt-stage > * { flex: 1; }
@@ -13,15 +13,21 @@
 }
 .wt-top button:focus-visible, .wt-workspace :focus-visible { outline-color: var(--gb-accent); }
 .wt-top {
-  display: flex; align-items: center; gap: 12px; padding: 0 8px;
-  app-region: drag; user-select: none;
+  display: flex; align-items: center; gap: 10px; padding: 0 8px;
+  app-region: drag; user-select: none; background: var(--gb-sidebar); border-bottom: 1px solid var(--gb-border);
 }
+/* Three columns: brand on the left, the mode switch always in the middle, terminal tools and window buttons on the right. */
+.wt-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.wt-top-start { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wt-top > .wt-top-end { margin-left: 0; justify-content: flex-end; }
+.wt-top-end > .wt-top-tools { flex: 1 1 auto; justify-content: flex-end; margin: 0 4px 0 12px; }
 .wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree, .wt-sidebar footer button {
   display: flex; align-items: center; gap: 7px;
 }
-.wt-brand { font-weight: 650; white-space: nowrap; padding-left: 8px; font-size: 14px; }
-.wt-mode { gap: 2px; app-region: no-drag; padding: 3px; border-radius: 10px; background: var(--gb-surface-hover); }
-.wt-mode button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-color: transparent; border-radius: 7px; background: transparent; color: var(--gb-muted); }
+.wt-brand { font-weight: 600; white-space: nowrap; padding-left: 6px; font-size: 13px; letter-spacing: -0.015em; }
+.wt-mode { gap: 2px; app-region: no-drag; padding: 3px; border-radius: 9px; background: var(--gb-surface-hover); border: 1px solid var(--gb-border); }
+.wt-mode button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-color: transparent; border-radius: 6px; background: transparent; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 550; transition: color var(--gb-duration-fast) var(--gb-ease), background var(--gb-duration-fast) var(--gb-ease); }
+.wt-mode button:hover:not(:disabled) { color: var(--gb-text); }
 .wt-mode button[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface); box-shadow: var(--gb-shadow-sm); }
 .wt-pixel { width: 23px; height: 23px; flex: none; }
 .wt-top-end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -451,17 +457,17 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Status bar: a little taller, to carry account usage. */
 .wt-statusbar { height: 32px; font-size: var(--gb-text-xs); }
 .wt-usage-root { position: relative; min-width: 0; }
-.wt-workspace .wt-statusbar .wt-usage { display: flex; gap: 16px; max-width: 100%; overflow: hidden; white-space: nowrap; cursor: pointer; }
-.wt-workspace .wt-statusbar .wt-usage:hover { color: var(--gb-text); }
-.wt-statusbar .wt-usage .wt-usage-chip { gap: 6px; }
-.wt-bar, .wt-statusbar .wt-usage .wt-bar { display: block; width: 44px; height: 6px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
+.wt-globalbar .wt-usage { display: flex; gap: 16px; max-width: 100%; overflow: hidden; white-space: nowrap; cursor: pointer; }
+.wt-globalbar .wt-usage:hover { color: var(--gb-text); }
+.wt-globalbar .wt-usage .wt-usage-chip { display: inline-flex; align-items: center; gap: 6px; }
+.wt-bar, .wt-globalbar .wt-usage .wt-bar { display: block; width: 36px; height: 4px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
 .wt-bar i { display: block; height: 100%; background: var(--gb-accent); }
 .wt-bar[data-full] i { background: var(--gb-danger); }
 .wt-usage-panel { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; width: 300px; max-height: 60vh; overflow: auto; padding: 4px 12px 10px; color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; box-shadow: 0 8px 28px color-mix(in srgb, black 35%, transparent); font-size: 12px; }
 .wt-usage-head { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .wt-usage-head small { margin-left: auto; color: var(--gb-muted); }
-.wt-workspace .wt-statusbar .wt-usage-head button { padding: 3px; border-radius: 5px; color: var(--gb-muted); cursor: pointer; }
-.wt-workspace .wt-statusbar .wt-usage-head button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
+.wt-globalbar .wt-usage-head button { padding: 3px; border-radius: 5px; color: var(--gb-muted); cursor: pointer; }
+.wt-globalbar .wt-usage-head button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-usage-provider { padding: 8px 0 2px; border-top: 1px solid var(--gb-border); }
 .wt-usage-name { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
 .wt-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-bottom: 8px; }
@@ -483,10 +489,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 .wt-statusbar, .wt-statusbar button, .wt-statusbar span { white-space: nowrap; }
 .wt-trust, .wt-statusbar-end, .wt-branch { flex: none; }
-.wt-usage-root { flex: 1 1 auto; overflow: visible; }
+.wt-usage-root { flex: 0 1 auto; overflow: visible; }
 @media (max-width: 1250px) {
   .wt-trust-text { display: none !important; }
-  .wt-statusbar .wt-usage .wt-bar { display: none; }
+  .wt-globalbar .wt-usage .wt-bar { display: none; }
 }
 .wt-sessions em { margin-left: auto; flex: none; font-style: normal; font-size: 11px; color: var(--gb-muted); }
 .wt-sessions em[data-open] { color: var(--gb-accent); }
@@ -582,13 +588,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-activity-tool { flex: none; font-weight: 600; }
 .gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
 /* Plan usage and saved references in the Chat panel. */
-.gb-usage { display: grid; gap: 12px; }
-.gb-usage-account { display: grid; gap: 8px; }
-.gb-usage-account + .gb-usage-account { padding-top: 10px; border-top: 1px solid var(--gb-border); }
-.gb-usage-name { display: flex; align-items: center; gap: 6px; font-size: var(--gb-text-xs); font-weight: 600; }
-.gb-usage-window { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: var(--gb-text-xs); }
-.gb-usage-window .wt-bar { grid-column: 1 / -1; width: 100%; height: 6px; }
-.gb-usage-window small { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
 .gb-saved { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .gb-saved button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; margin: 0; padding: 10px 12px; text-align: left; color: var(--gb-text); background: var(--gb-surface-hover); border: 1px solid var(--gb-border); border-radius: 10px; cursor: pointer; }
 .gb-saved button:hover:not(:disabled) { border-color: var(--gb-accent); }
@@ -620,3 +619,30 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Project, then branch, then what runs there. */
 .wt-dot[data-state='asking'] { background: var(--gb-warning); }
 .wt-card:is(:hover, :focus-within) .wt-worktree-remove { opacity: 1; }
+
+/* Global status bar: under every mode. The terminal's branch and trust are portalled into its slot. */
+.wt-globalbar {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 10px; height: 26px;
+  background: var(--gb-sidebar); border-top: 1px solid var(--gb-border);
+  color: var(--gb-muted); font-size: var(--gb-text-2xs); line-height: 1; white-space: nowrap;
+}
+.wt-globalbar-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.wt-globalbar .wt-statusbar { height: auto; padding: 0; border: 0; gap: 12px; font-size: inherit; }
+.wt-globalbar .wt-statusbar button { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
+.wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
+.wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
+.wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
+.wt-globalbar .wt-usage-panel { left: auto; right: 0; box-shadow: var(--gb-shadow-md); background: var(--gb-panel); }
+.wt-globalbar-terms { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px; color: inherit; font-size: inherit; }
+.wt-globalbar-terms:hover:not(:disabled), .wt-globalbar-terms[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
+.wt-globalbar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-muted); opacity: .55; }
+.wt-globalbar-dot[data-live] { background: var(--gb-success); opacity: 1; }
+
+/* Split: chat and terminals side by side. Each keeps its own state; the duplicated side panels step aside. */
+.wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }
+.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-chat { flex: 1 1 50%; min-width: 360px; border-right: 1px solid var(--gb-border); }
+.wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-workspace { flex: 1 1 50%; min-width: 320px; }
+.wt-desktop[data-workspace-mode="split"] .wt-chat .gb-workspace-slot,
+.wt-desktop[data-workspace-mode="split"] .wt-workspace :is(.wt-sidebar, .wt-inspector, .wt-inspector-resizer, .wt-inspector-toggle) { display: none !important; }
+.wt-desktop[data-workspace-mode="split"] .wt-workspace { grid-template-columns: minmax(0, 1fr) !important; }
+.wt-desktop[data-workspace-mode="split"] .wt-top .wt-inspector-toggle { display: none !important; }

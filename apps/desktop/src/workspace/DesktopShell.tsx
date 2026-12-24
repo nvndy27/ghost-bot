@@ -1,6 +1,6 @@
 import { FirstRunPermissions } from './Permissions.tsx'
 import { useEffect, useMemo, useState } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal } from 'lucide-react'
+import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
@@ -8,13 +8,14 @@ import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
 import { UpdateNotice } from './UpdateNotice.tsx'
+import { UsageMeter } from './UsageMeter.tsx'
 import './workspace.css'
 
-type Mode = 'chat' | 'terminal'
+type Mode = 'chat' | 'split' | 'terminal'
 function initialMode(): Mode {
   try {
     const saved = sessionStorage.getItem('ghost-workspace-mode')
-    if (saved === 'terminal' || saved === 'chat') return saved
+    if (saved === 'terminal' || saved === 'chat' || saved === 'split') return saved
   } catch { /* initial default */ }
   return window.terminalFixture ? 'terminal' : 'chat'
 }
@@ -59,6 +60,7 @@ export function DesktopShell() {
     try { sessionStorage.setItem('ghost-workspace-mode', next) } catch { /* mode is optional presentation state */ }
   }
   function openTerminalFromChat(origin?: ChatOrigin) {
+    if (mode === 'split') return
     choose('terminal')
     if (origin) setChatOrigin(origin)
   }
@@ -94,47 +96,63 @@ export function DesktopShell() {
   return <div className="wt-desktop" data-workspace-mode={mode}>
     <FirstRunPermissions />
     <header className="wt-top">
-      <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
+      <div className="wt-top-start">
+        <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
+        {mode === 'terminal' && <>
+          <button className="wt-icon wt-projects-toggle"
+            aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
+            aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
+            onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
+          {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
+            aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
+            <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
+          {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
+        </>}
+      </div>
       <nav className="wt-mode" aria-label="Global navigation">
         <button type="button" aria-label="Ghost Chat" title="Ghost Chat" aria-pressed={mode === 'chat'}
           onClick={() => choose('chat')}><MessageCircle size={15} aria-hidden="true" />Chat</button>
+        <button type="button" aria-label="Chat and terminal side by side" title="Chat and terminal side by side" aria-pressed={mode === 'split'}
+          onClick={() => choose('split')}><Columns2 size={15} aria-hidden="true" />Split</button>
         <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
           title={backgroundTerminals.length > 0 ? `Ghost Terminal (${backgroundTerminals.length} running)` : 'Ghost Terminal'}>
           <SquareTerminal size={15} aria-hidden="true" />Terminal
           {backgroundTerminals.length > 0 && <span className="wt-nav-dot" aria-hidden="true" />}
         </button>
       </nav>
-      {mode === 'terminal' && <>
-        <button className="wt-icon wt-projects-toggle"
-          aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
-          aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
-          onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
-        {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
-          aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
-          <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
-        {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
-      </>}
-      {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
-      <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode !== 'terminal'} />
       <div className="wt-top-end">
+        {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
+        <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode === 'chat'} />
         <UpdateNotice />
         {windowControls}
       </div>
     </header>
     <div className="wt-stage">
-      <div className="wt-chat" hidden={mode !== 'chat'}>
+      <div className="wt-chat" hidden={mode === 'terminal'}>
         <App
-          chatVisible={mode === 'chat'}
+          chatVisible={mode !== 'terminal'}
           settingsRequest={settingsRequest}
           backgroundTerminals={backgroundTerminals}
           onOpenTerminal={openTerminalFromChat}
           restoreRequest={restoreRequest}
         />
       </div>
-      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode === 'terminal'}
+      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} />
     </div>
+    <footer className="wt-globalbar" aria-label="Status">
+      <div id="wt-globalbar-slot" className="wt-globalbar-slot" />
+      <div className="wt-globalbar-end">
+        <UsageMeter bridge={bridge} />
+        <button type="button" className="wt-globalbar-terms" aria-pressed={mode === 'split'}
+          title={mode === 'split' ? 'Close the terminal beside the chat' : 'Show terminals beside the chat'}
+          onClick={() => choose(mode === 'split' ? 'chat' : 'split')}>
+          <span className="wt-globalbar-dot" data-live={backgroundTerminals.length > 0 || undefined} aria-hidden="true" />
+          {backgroundTerminals.length} {backgroundTerminals.length === 1 ? 'terminal' : 'terminals'}
+        </button>
+      </div>
+    </footer>
   </div>
 }

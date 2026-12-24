@@ -3,7 +3,6 @@ import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { PanelRight, Pencil, RefreshCw, Terminal } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { taskStatusLabel } from '../state/taskStatus.ts'
-import { UsageList } from '../workspace/UsageMeter.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { PanelFold } from './PanelFold.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
@@ -133,10 +132,6 @@ export function TeamRightPanel({
                 <span>Open in Ghost Terminal</span>
               </button>
             </section>
-          )}
-
-          {!isMockMode && window.ghostBot && (
-            <PanelFold id="gb.teamPanel.usage" title="Plan usage"><UsageList bridge={window.ghostBot} /></PanelFold>
           )}
 
         </section>

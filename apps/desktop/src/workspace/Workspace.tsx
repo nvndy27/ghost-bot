@@ -1,7 +1,6 @@
 import { createPortal } from 'react-dom'
 import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab.tsx'
 import { ProjectGitPanel } from './ProjectGitPanel.tsx'
-import { UsageMeter } from './UsageMeter.tsx'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
 import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
@@ -355,7 +354,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const titles = useSyncExternalStore(watchBusy, paneTitles)
   useSyncExternalStore(watchBusy, settledOutput)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')) }, [])
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')); setStatusSlot(document.getElementById('wt-globalbar-slot')) }, [])
   const [adding, setAdding] = useState<{ kind: NewKind; projectId?: string }>()
   // Linked worktrees sit under their primary project, not beside it. Learned from each inventory, kept across restarts.
   const [parents, setParents] = useState<Record<string, string>>(() => {
@@ -771,6 +771,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
           onClick={() => setInspectorOpen(value => !value)}><PanelRight size={16} aria-hidden="true" /></button>
       </header>
+  const statusbar = project && <footer className="wt-statusbar">
+    {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
+      <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
+    </span>}
+    <button className="wt-trust" onClick={openProjectSettings} title={`Manage manual terminal trust: ${trustLabel[project.trust]}`}>
+      <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
+    </button>
+    {full && <span className="wt-statusbar-end">{limitNote}</span>}
+  </footer>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <ProjectPanel projects={projects} parents={parents} activeGroup={groupId} inventory={projectInventory} seen={seen}
@@ -929,16 +938,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <button type="button" className="wt-icon" aria-label="Dismiss workspace notice" title="Dismiss workspace notice"
           onClick={() => { setMessage(''); setTransient(undefined) }}><X size={13} aria-hidden="true" /></button>
       </div>}
-      {project && <footer className="wt-statusbar">
-        {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
-          <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
-        </span>}
-        <button className="wt-trust" onClick={openProjectSettings} title={`Manage manual terminal trust: ${trustLabel[project.trust]}`}>
-          <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
-        </button>
-        <UsageMeter bridge={bridge} />
-        {sessions.length > 0 && <span className="wt-statusbar-end">{sessions.length} {sessions.length === 1 ? 'terminal' : 'terminals'}{full && ' · ' + limitNote}</span>}
-      </footer>}
+      {visible && statusbar && (statusSlot ? createPortal(statusbar, statusSlot) : statusbar)}
     </main>
   </div>
 }
