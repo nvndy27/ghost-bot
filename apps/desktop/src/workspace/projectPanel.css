@@ -68,3 +68,16 @@
 .pp-list .pp-count[aria-current] { background: var(--gb-surface-active); }
 .pp-count[data-state='Waiting for you'] { color: var(--gb-warning); font-weight: 600; }
 .pp-count > svg.pp-done { width: 14px; height: 14px; color: var(--gb-success); }
+/* A worktree is a card: state dot, branch with its kind, folder name, then its terminals in a recessed row. */
+.pp-list .pp-worktree { margin: var(--gb-space-2) 0 0 var(--gb-space-2); padding: var(--gb-space-1); border: 1px solid var(--gb-border); border-radius: 12px; background: var(--gb-surface-hover); }
+.pp-list .pp-worktree[data-current] { border-color: var(--gb-accent-line); }
+.pp-list .pp-worktree[data-current] > .pp-line > .pp-branch { background: none; box-shadow: none; }
+.pp-branch .pp-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.pp-title { display: flex; align-items: center; gap: var(--gb-space-2); min-width: 0; }
+.pp-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-branch .pp-text small { color: var(--gb-muted); font-size: var(--gb-text-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-tag { flex: none; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-sm); background: var(--gb-surface); color: var(--gb-muted); font-size: var(--gb-text-2xs); font-style: normal; font-weight: 600; line-height: 16px; }
+.pp-state { display: block; width: 8px; height: 8px; margin: auto; border-radius: 50%; background: var(--gb-muted); opacity: .5; }
+.pp-state[data-live] { background: var(--gb-success); opacity: 1; }
+.pp-worktree > .pp-kinds { margin: var(--gb-space-1) var(--gb-space-1) var(--gb-space-1); padding: 2px var(--gb-space-2); border-radius: var(--gb-radius-sm); background: var(--gb-canvas); }
+.pp-worktree > .pp-kinds:empty { display: none; }

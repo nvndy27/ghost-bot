@@ -588,12 +588,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .gb-activity-tool { flex: none; font-weight: 600; }
 .gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
 /* Plan usage and saved references in the Chat panel. */
-.gb-saved { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gb-saved button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; margin: 0; padding: 10px 12px; text-align: left; color: var(--gb-text); background: var(--gb-surface-hover); border: 1px solid var(--gb-border); border-radius: 10px; cursor: pointer; }
-.gb-saved button:hover:not(:disabled) { border-color: var(--gb-accent); }
-.gb-saved svg { color: var(--gb-muted); }
-.gb-saved strong { font-size: 18px; line-height: 1; }
-.gb-saved span { grid-column: 1 / -1; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
+.gb-saved { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
+.gb-saved button { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 4px; text-align: left; color: var(--gb-text); background: none; border: 0; border-radius: 6px; cursor: pointer; font-size: var(--gb-text-xs); }
+.gb-saved button:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.gb-saved svg { width: 14px; height: 14px; color: var(--gb-muted); }
+.gb-saved strong { order: 3; margin-left: auto; font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-saved span { order: 2; color: var(--gb-text); }
 .gb-terminals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .gb-terminals li > :is(div, button) { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .gb-terminals li > button { cursor: pointer; }
@@ -646,3 +646,5 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-desktop[data-workspace-mode="split"] .wt-workspace :is(.wt-sidebar, .wt-inspector, .wt-inspector-resizer, .wt-inspector-toggle) { display: none !important; }
 .wt-desktop[data-workspace-mode="split"] .wt-workspace { grid-template-columns: minmax(0, 1fr) !important; }
 .wt-desktop[data-workspace-mode="split"] .wt-top .wt-inspector-toggle { display: none !important; }
+/* Compact Details: a tighter panel edge. */
+.wt-chat .gb-right-panel.gb-context-panel { padding: 10px 12px; }

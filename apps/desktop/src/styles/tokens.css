@@ -2908,7 +2908,8 @@ button.gb-conv-select { cursor: pointer; }
 
 /* Right panels are flat sections split by a hairline, not boxed cards. */
 .gb-context-card {
-  padding: 12px 4px;
+  padding: 8px 2px;
+  font-size: var(--gb-text-xs);
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--gb-border);

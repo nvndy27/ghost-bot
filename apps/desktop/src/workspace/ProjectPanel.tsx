@@ -141,8 +141,11 @@ export function ProjectPanel(props: {
             {entry && <div className="pp-line">
               <button type="button" className="pp-branch wt-worktree" title={`${label}\n${entry.path}`} aria-current={current ? 'true' : undefined}
                 onClick={() => { if (entry.projectId) props.select(entry.projectId); else props.openWorktree?.(item.projectId, entry.worktreeId) }}>
-                <span className="pp-slot"><GitBranch size={16} aria-hidden="true" /></span>
-                <span className="pp-text"><strong>{label}</strong>{entry.locked && <small>Locked</small>}</span>
+                <span className="pp-slot"><i className="pp-state" data-live={here.length > 0 || undefined} aria-hidden="true" /></span>
+                <span className="pp-text">
+                  <span className="pp-title"><strong>{label}</strong>{entry.kind === 'primary' && <em className="pp-tag">primary</em>}{entry.locked && <em className="pp-tag">locked</em>}</span>
+                  <small>{entry.path.split(/[\\/]/).pop()}</small>
+                </span>
               </button>
               {entry.kind === 'linked' && entry.projectId && props.removeWorktree && more(key, 'Actions for worktree ' + label)}
             </div>}
