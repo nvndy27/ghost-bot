@@ -6,11 +6,11 @@ import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import './chatSearch.css'
 
 const icon = {size:ICON_SIZE.sm, strokeWidth:ICON_STROKE,'aria-hidden':true} as const
-export function useChatSearch(query: string, clear: () => void) {
+export function useChatSearch(query: string, clear: () => void, beginNavigation: () => number) {
   const text = query.trim()
   const active = text.length >= 2 && !!window.ghostBot
   const [data,setData] = useState<{text:string; rows:SidebarHit[]; error:boolean}>()
-  const [pick,setPick] = useState<{text:string;row:SidebarHit; ticket:number}>()
+  const [pick,setPick] = useState<{text:string;row:SidebarHit; ticket:number; intent:number}>()
   const [visible,setVisible] = useState(7)
   const [openError,setOpenError] = useState('')
   const nextTicket = useRef(0)
@@ -30,7 +30,7 @@ export function useChatSearch(query: string, clear: () => void) {
   const rows = data?.text===text ? data.rows : []
   const index = selected ? rows.findIndex(r=>searchKey(r)===searchKey(selected.row)) : -1
   function open(row:SidebarHit) {
-    setOpenError(''); setPick({text,row,ticket:++nextTicket.current})
+    setOpenError(''); setPick({text,row,ticket:++nextTicket.current,intent:beginNavigation()})
     setVisible(v=>Math.max(v,rows.indexOf(row)+1))
   }
   function move(step:number) {if (rows.length) open(rows[(index+step+rows.length)%rows.length]!)}

@@ -103,6 +103,8 @@ const bridge: GhostBotBridge = {
     ipcRenderer.invoke('ghost:workspace:rename-entry', params),
   deleteWorkspaceFile: (params) =>
     ipcRenderer.invoke('ghost:workspace:delete-file', params),
+  getDailySummary: () => ipcRenderer.invoke('ghost:daily-summary:get', {}),
+  dismissDailySummary: (displayDay) => ipcRenderer.invoke('ghost:daily-summary:dismiss', {displayDay}),
   getSettings: () => ipcRenderer.invoke('ghost:settings:get', {}),
   updateSettings: (patch) => ipcRenderer.invoke('ghost:settings:update', patch),
   resetSettings: () => ipcRenderer.invoke('ghost:settings:reset', {}),

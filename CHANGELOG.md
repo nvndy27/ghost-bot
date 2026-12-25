@@ -6,6 +6,8 @@
 
 - Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
 
+- Daily summary: a card in the first bot chat lists yesterday’s local work and pending approvals. Open a row to return to its chat; Continue on a personal chat prepares a draft without sending it. Dismiss hides the card for the local day. No model call or schedule.
+
 ## 0.2.57
 
 - Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.

@@ -50,7 +50,8 @@ test('A2 real app: local accent-insensitive search opens an old archived message
       const bridge = window.ghostBot!, {bots} = await bridge.listBots()
       const team = await bridge.createTeam({name:'Search acceptance group',leadBotId:bots[0]!.id,memberBotIds:[bots[0]!.id],projectId:null})
       const turn = await bridge.sendTeamDiscussion({teamId:team.id,discussionId:crypto.randomUUID(),operationId:crypto.randomUUID(),text:'Cuộc họp đăng nhập nhóm duy nhất'})
-      return turn.id
+      const second=await bridge.sendTeamDiscussion({teamId:team.id,discussionId:crypto.randomUUID(),operationId:crypto.randomUUID(),text:'Second discussion unique anchor'})
+      return {first:turn.id,second:second.id}
     })
     await page.reload()
     const input = page.getByRole('textbox',{name:'Search bots, groups and projects',exact:true})
@@ -167,10 +168,16 @@ test('A2 real app: local accent-insensitive search opens an old archived message
     // Correct group turn, not a personal-message fallback.
     await focusSearch()
     await input.fill('cuoc hop dang nhap nhom duy nhat')
-    const prompt = hits.and(page.locator(`[data-search-message-id="${groupTurn}"][data-search-reply-index=""]`))
+    const prompt = hits.and(page.locator(`[data-search-message-id="${groupTurn.first}"][data-search-reply-index=""]`))
     await prompt.waitFor()
     await prompt.click()
-    await current.and(page.locator(`[data-search-message-id="${groupTurn}"]`)).waitFor()
+    await current.and(page.locator(`[data-search-message-id="${groupTurn.first}"]`)).waitFor()
+    await highlight()
+    // Search a different discussion without leaving the mounted group.
+    await input.fill('Second discussion unique anchor')
+    const second=hits.and(page.locator(`[data-search-message-id="${groupTurn.second}"][data-search-reply-index=""]`))
+    await second.click()
+    await current.and(page.locator(`[data-search-message-id="${groupTurn.second}"]`)).waitFor()
     await highlight()
     await clearSearch()
     await focusSearch()

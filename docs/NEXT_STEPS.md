@@ -13,9 +13,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Overnight track (#259)
 
-- [#261](https://github.com/nvndy27/ghost-bot/issues/261): local message search/migration 18 in progress. Recheck visibility races and 50k archived-chat upgrade against final candidate, run A2 real app acceptance at both sizes/themes and attach the verified images before merge.
-
-- [#260](https://github.com/nvndy27/ghost-bot/issues/260): handoff A1 warning/stop/diff implemented on the branch; verify complete user flow with two mock bots and scoped cancellation, review and real-app regression before merge.
+- [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
 
 ## Later
 
