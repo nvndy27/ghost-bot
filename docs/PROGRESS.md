@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: reopening panes of a folder without Git (#228, branch fix/228-reopen-pane-without-worktree)
+
+- "Try all again" looked dead: the stuck pane was a Claude pane of a project folder that is not a Git repository, saved with `worktreeId: null`, and `reopenPane` refused every pane without a worktree, so each retry failed the same way and the banner came straight back. It now reopens such panes with `worktreeId: null`, as the schema expects.
+- Checked: typecheck, lint, `tests/agent-panes.test.ts`; the stuck pane was read from the saved data of the installed build.
+- Not checked: a reopen in the running app; there is no test for `reopenPane`. The banner still counts panes of every project without naming the project.
+
 ## 2026-12-25: second full pass over the 0.2.52 fixes (branch fix/0.2.51-retest-bugs)
 
 - The whole app again on the fixed build, not only the listed findings. Old findings: none came back, except that the arrow keys did not reach the menu of a bot under Conversations (those bots are a list themselves).

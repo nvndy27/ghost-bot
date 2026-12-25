@@ -512,7 +512,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       setStuck(({ [pane.key]: _, ...rest }) => rest)
       try {
         const owner = projects?.find(item => item.projectId === pane.projectId)
-        if (owner?.availability !== 'available' || !pane.worktreeId) return fail('Its folder is not available in Ghost Terminal.')
+        if (owner?.availability !== 'available') return fail('Its folder is not available in Ghost Terminal.')
         const sessionId = pane.sessionId ?? (pane.agent === 'codex'
           ? codexSessionFor(pane, await bridge.listAgentSessions?.(pane.projectId).catch(() => []) ?? [], readAgentPanes()) : undefined)
         if (!fresh) {
@@ -520,7 +520,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           if (!sessionId) return fail('Its conversation could not be found.')
           if (pane.agent === 'claude' && terminal.saved && !await terminal.saved(sessionId)) return fail('Nothing was saved for this conversation in the Claude account in use.')
         }
-        const place = { projectId: pane.projectId, worktreeId: pane.worktreeId }
+        // A folder that is not a Git repository has no worktree: its panes are saved without one.
+        const place = { projectId: pane.projectId, worktreeId: pane.worktreeId ?? null }
         const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
         if (untrusted && !await bridge.authorizeProjectShell(place)) return fail('A shell was not allowed in this folder.')
         const session = await terminal.create(place, { cols: 80, rows: 24 })
