@@ -4,8 +4,29 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 import { handoffShot, handoffViewport, handoffViewports } from './helpers/conflict-handoff-shots.ts'
+
+// Playwright's async waitForFunction can treat a pending Promise as truthy.
+// Poll actual awaited IPC results within the same 15-second default deadline.
+async function pollResolved<T>(label:string,read:()=>Promise<T>,accept:(value:T)=>boolean,interval=100):Promise<T>{
+  const deadline=performance.now()+15_000
+  for(;;){
+    const remaining=deadline-performance.now()
+    if(remaining<=0)throw new Error('Timed out waiting for '+label)
+    let timer:ReturnType<typeof setTimeout>|undefined
+    let value:T
+    try{
+      value=await Promise.race([read(),new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(new Error('Timed out waiting for '+label)),remaining)
+      })])
+    }finally{clearTimeout(timer)}
+    if(performance.now()>deadline)throw new Error('Timed out waiting for '+label)
+    if(accept(value))return value
+    await delay(Math.min(interval,Math.max(0,deadline-performance.now())))
+  }
+}
 
 /** The only provider program in the test's PATH named codex. No credentials/HTTP/API/inference;
  * this fixture writes to ONE fixed relative file in either of two allowlisted, disposable
@@ -92,17 +113,17 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     const start=async(bot:typeof ids[number])=>{
       await openChat(bot)
       const box=page.getByRole('textbox',{name:'Message '+bot.name});await box.fill('Write to the fixture file.');await box.press('Enter')
-      const handle=await page.waitForFunction(async item=>(await window.ghostBot!.listSessions({agentId:item.id,limit:20})).sessions.find(s=>s.id===item.session)?.activeRunId,bot)
-      const runId = await handle.jsonValue() as string
+      const runId=await pollResolved('fixture run admission',()=>page.evaluate(async item=>(await window.ghostBot!.listSessions({agentId:item.id,limit:20})).sessions.find(s=>s.id===item.session)?.activeRunId,bot),value=>typeof value==='string'&&value.length>0)
+      assert.ok(typeof runId==='string'&&runId.length>0)
       // A queued/running row alone does not prove that the fake provider completed
       // the structured write. Keep the first run alive while its write event is
       // recorded before navigating to another chat (which also starts Git reads).
-      await page.waitForFunction(async id=>{
+      await pollResolved('structured fixture write',()=>page.evaluate(async id=>{
         const bridge=window.ghostBot!,run=await bridge.getRun(id)
         if(['failed','cancelled','interrupted','completed'].includes(run.status)) throw new Error('Fixture writer ended before its structured write: '+run.status)
         const result=await bridge.getRunEvents({runId:id,afterSeq:0,limit:100})
         return result.events.some(event=>event.type==='tool.completed' && event.payload.toolName==='fileChange' && event.payload.summary==='ok')
-      },runId)
+      },runId),value=>value===true)
       return runId
     }
     const [a,b]=ids
@@ -151,12 +172,12 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     // other chat in a fresh renderer, keeping its own explicit actor selection.
     await openChat(b!);await card.getByRole('button',{name:'Stop a writer of shared.txt'}).click()
     await page.getByRole('menuitem',{name:/Stop A1 Alpha/}).click()
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',arun)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',arun),value=>value===true)
     assert.equal(await page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status,brun),'running')
     await card.waitFor({state:'detached'})
     assert.equal(await readFile(join(work,'shared.txt'),'utf8'),bothContent)
     await page.evaluate(id=>window.ghostBot!.cancelRun(id),brun)
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',brun)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',brun),value=>value===true)
 
     // Same isolated fake executable; create two ordinary (not private-task) child runs.
     // The production coordinator creates each dispatch link; the test never seeds actor IDs.
@@ -174,7 +195,7 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     await page.reload()
     await page.getByText('A1 writers',{exact:true}).first().click()
     await card.getByText('shared.txt',{exact:true}).waitFor()
-    const groupEvidence=await page.waitForFunction(async g=>{
+    const groupWriters=await pollResolved('exact group writer evidence',()=>page.evaluate(async g=>{
       try {
         const bridge=window.ghostBot!,inventory=await bridge.listProjectWorktrees(g.projectId)
         if(inventory.kind!=='git') throw new Error('Missing fixture checkout')
@@ -185,8 +206,7 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
         if(error instanceof Error && error.message.includes('Project inspection is busy')) return false
         throw error
       }
-    },group,{polling:250})
-    const groupWriters=await groupEvidence.jsonValue()
+    },group),value=>Array.isArray(value)&&value.length===2,250)
     assert.ok(groupWriters)
     assert.equal(groupWriters?.length,2)
     const chosen=groupWriters!.find(w=>w.botId===a!.id)!, other=groupWriters!.find(w=>w.botId===b!.id)!
@@ -214,12 +234,12 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     await diff.getByRole('button',{name:'Back to chat'}).click()
     await card.getByRole('button',{name:'Stop a writer of shared.txt'}).click()
     await page.getByRole('menuitem',{name:/Stop A1 Alpha/}).click()
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',chosen.runId)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',chosen.runId),value=>value===true)
     assert.equal(await page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status,other.runId),'running')
     await card.waitFor({state:'detached'})
     assert.equal((await readFile(join(work,'shared.txt'),'utf8')).split('fixture edit ').length-1,4)
     await page.evaluate(id=>window.ghostBot!.cancelTeamRun(id),group.teamRunId)
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',other.runId)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',other.runId),value=>value===true)
 
     // Register a genuine linked worktree of the same repository through the real native
     // folder picker. Both fixed checkouts are disposable fixture directories.
@@ -239,7 +259,7 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     const mainCrossRun=await start(a!),linkedCrossRun=await start(peer)
     await card.getByText('shared.txt',{exact:true}).waitFor()
     await card.getByText(/Different worktrees/).waitFor()
-    const crossEvidence=await page.waitForFunction(async ({a,peer})=>{
+    const evidence=await pollResolved('linked worktree writer evidence',()=>page.evaluate(async ({a,peer})=>{
       try {
         const bridge=window.ghostBot!,inventory=await bridge.listProjectWorktrees(a.project)
         if(inventory.kind!=='git') throw new Error('Missing main worktree')
@@ -252,8 +272,7 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
         if(error instanceof Error && error.message.includes('Project inspection is busy')) return false
         throw error
       }
-    },{a:a!,peer},{polling:250})
-    const evidence=await crossEvidence.jsonValue()
+    },{a:a!,peer}),value=>value!==false&&value.differentWorktrees===true,250)
     assert.ok(evidence)
     assert.equal(evidence?.differentWorktrees,true)
     assert.deepEqual(new Set(evidence?.writers.map(w=>w.runId)),new Set([mainCrossRun,linkedCrossRun]))
@@ -274,11 +293,11 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     await diff.getByRole('button',{name:'Back to chat'}).click()
     await card.getByRole('button',{name:'Stop a writer of shared.txt'}).click()
     await page.getByRole('menuitem',{name:/Stop A1 Alpha/}).click()
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',mainCrossRun)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',mainCrossRun),value=>value===true)
     assert.equal(await page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status,linkedCrossRun),'running')
     assert.equal(await readFile(join(work,'shared.txt'),'utf8'),mainText)
     assert.equal(await readFile(join(linked,'shared.txt'),'utf8'),linkedText)
     await page.evaluate(id=>window.ghostBot!.cancelRun(id),linkedCrossRun)
-    await page.waitForFunction(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',linkedCrossRun)
+    await pollResolved('fixture run cancellation',()=>page.evaluate(async id=>(await window.ghostBot!.getRun(id)).status==='cancelled',linkedCrossRun),value=>value===true)
   } finally { await app.close().catch(()=>{});await rm(root,{recursive:true,force:true}) }
 })

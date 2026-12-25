@@ -2072,6 +2072,12 @@ export function App({
         if(isCurrent())setSearchWindow({ticket,archive})
         return
       }
+      if (isMessageHit(row) && row.kind==='group') {
+        // Resolve the precise discussion/turn before exposing its live view.
+        const page=await bridge.listTeamDiscussion({teamId,discussionId:row.discussionId??undefined,beforeSeq:row.seq+4})
+        const turn=page.turns.find(t=>t.id===row.messageId)
+        if(!turn || (row.replyIndex!==null && !turn.replies[row.replyIndex]))throw Error('Unavailable')
+      }
       if (!isCurrent()) return
       handleSelectTeam(teamId,true,true,intent)
       setSearchWindow({ticket})
@@ -3201,7 +3207,7 @@ export function App({
               />
             ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
-                searchHit={hit?.teamId===activeTeam.id ? hit : undefined}
+                searchHit={windowForPick && hit?.teamId===activeTeam.id ? hit : undefined}
                 searchControls={picked && <SearchControls state={chatSearch}/>}
                 onLeaveSearch={beginNavigation}
                 key={summaryTeamOpen?.teamId===activeTeam.id?activeTeam.id+":"+summaryTeamOpen.ticket:activeTeam.id}

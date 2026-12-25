@@ -182,17 +182,24 @@ export function TeamWorkspaceView({
   const [advanced, setAdvanced] = useState(openAdvanced)
   /** The discussion on screen: null is the group's first, undefined until the last used one is known. */
   const [discussion, setDiscussion] = useKept<string | null | undefined>('discussion:' + team.id, undefined)
+  // A validated exact search result owns the discussion identity immediately,
+  // including null (the first discussion). Never render its anchor in the last
+  // used discussion while waiting for a state-changing effect.
+  const searchDiscussion=searchHit?.kind==='group'&&searchHit.teamId===team.id?searchHit.discussionId??null:undefined
+  const effectiveDiscussion=searchDiscussion!==undefined?searchDiscussion:discussion
+  const viewAdvanced=searchDiscussion===undefined&&advanced
+  const exactRef=useRef(searchDiscussion);exactRef.current=searchDiscussion
   useEffect(() => {
-    if (discussion !== undefined || !window.ghostBot) return
+    if (discussion !== undefined || searchDiscussion!==undefined || !window.ghostBot) return
     let live = true
-    void readDiscussions(team.id).then((found) => { if (live) setDiscussion(found[0]?.id ?? null) }, () => { if (live) setDiscussion(null) })
+    void readDiscussions(team.id).then((found) => { if (live&&exactRef.current===undefined) setDiscussion(found[0]?.id ?? null) }, () => { if (live&&exactRef.current===undefined) setDiscussion(null) })
     return () => { live = false }
-  }, [team.id, discussion])
+  }, [team.id, discussion,searchDiscussion])
   useEffect(()=>{
-    if (!searchHit || searchHit.teamId!==team.id) return
-    setAdvanced(searchHit.kind==='group-run')
-    if (searchHit.kind==='group') setDiscussion(searchHit.discussionId)
-  },[team.id,searchHit])
+    if (searchDiscussion===undefined)return
+    setAdvanced(false)
+    setDiscussion(searchDiscussion)
+  },[searchDiscussion,setDiscussion])
   const newDiscussion = async () => {
     onLeaveSearch?.()
     setAdvanced(false)
@@ -264,7 +271,7 @@ export function TeamWorkspaceView({
           <strong className="gb-chat-header-title">{team.name}</strong>
           <ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </>}>{(close) => <>
-          <DiscussionRows teamId={team.id} current={discussion ?? null} bots={bots} onPick={(id) => { close(); onLeaveSearch?.(); setAdvanced(false); setDiscussion(id) }} />
+          <DiscussionRows teamId={team.id} current={effectiveDiscussion ?? null} bots={bots} onPick={(id) => { close(); onLeaveSearch?.(); setAdvanced(false); setDiscussion(id) }} />
           {teams.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === team.id} aria-selected={item.id === team.id} className="gb-list-row"
             onClick={() => { close(); if (item.id !== team.id) onSelectTeam(item.id) }}>
             <TeamAvatar appearance={item.appearance} memberIds={item.memberBotIds} bots={bots} size={20} /><span className="gb-grow">{item.name}</span></button>)}
@@ -274,20 +281,20 @@ export function TeamWorkspaceView({
           <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
         </>}</MenuButton>
         <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
-          <button type="button" aria-pressed={!advanced} onClick={() => {onLeaveSearch?.();setAdvanced(false)}}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
-          <button type="button" aria-pressed={advanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
+          <button type="button" aria-pressed={!viewAdvanced} onClick={() => {onLeaveSearch?.();setAdvanced(false)}}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
+          <button type="button" aria-pressed={viewAdvanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
             {runIsActive ? <i className="pp-spin" aria-hidden="true" /> : <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}Group run</button>
         </div>
       </ChatBar>
 
-      {!advanced && hasUncertain && <button type="button"
+      {!viewAdvanced && hasUncertain && <button type="button"
         className="gb-btn-outline gb-team-attention" onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
         Uncertain task outcome
       </button>}
-      {!advanced && discussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !advanced ? (
-        <TeamDiscussionView searchHit={searchHit?.kind==='group' && searchHit.teamId===team.id?searchHit:undefined}
-          key={`${team.id}:${discussion ?? ''}`}
-          discussionId={discussion ?? undefined}
+      {!viewAdvanced && effectiveDiscussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !viewAdvanced ? (
+        <TeamDiscussionView searchHit={searchHit?.kind==='group' && searchHit.teamId===team.id && (searchHit.discussionId??null)===effectiveDiscussion?searchHit:undefined}
+          key={`${team.id}:${effectiveDiscussion ?? ''}`}
+          discussionId={effectiveDiscussion ?? undefined}
           team={team}
           bots={bots}
           isMockMode={isMockMode}
