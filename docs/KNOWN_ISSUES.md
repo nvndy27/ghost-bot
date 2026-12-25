@@ -1,3 +1,8 @@
+## Chat replies (#251)
+
+- After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.
+- "Sending…" shows only until the daemon has taken the message, often under a second.
+
 ## RPM self-update (#233)
 
 - Fedora asks for the administrator password (polkit) on each update: the app is installed in `/opt`. Cancelling it leaves the downloaded update; clicking Update again asks again.

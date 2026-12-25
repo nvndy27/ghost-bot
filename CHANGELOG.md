@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Chat (#251): every message ends with a reply or with why it failed and Retry. Sending shows your message and "Sending…" at once; Codex plan checks and a slow `codex --version` no longer hold it up or cut Claude and Antigravity.
+- When Claude Code or Codex retries its connection, the reply says "Connection problem, trying again (2 of 10)" until text arrives.
+- Antigravity: a slow or failed start is opened again once (never after the prompt is sent) and reconnects by itself with longer waits; when agy quits, what it printed is the reason.
+- Time limits count silence, not total time: a long reply that keeps writing is not cut, and waiting for approval does not count.
+- A crash no longer leaves a chat locked when its CLI is gone; a CLI still running is stopped first.
+- In a group, a bot whose reply failed has Retry, which asks only that bot again.
+
 ## 0.2.56
 
 - Groups: **New discussion** starts another topic with the same bots. Press the group's name to go back to an earlier one. Each keeps its own messages, draft and queue, and two can reply at the same time. Messages you already have stay in the first discussion.
