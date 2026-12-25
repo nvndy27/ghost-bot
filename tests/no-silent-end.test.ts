@@ -72,7 +72,7 @@ test('a stream cut mid-way says so in words, and can be retried', async () => {
 
 test('when agy quits, what it said on stderr is the reason', () => {
   const exited = new JsonRpcClientError('PROCESS_EXITED', 'Process exited with code 1')
-  assert.match(safeFailure(exited, 'Error: quota exhausted for this account'), /quit before finishing.*quota exhausted.*Retry/)
+  assert.match(safeFailure(exited, 'Error: quota exhausted for this account'), /quit before finishing.*quota exhausted for this account\. Retry/)
   assert.doesNotMatch(safeFailure(exited), /subscription/, 'an exit is not called a rejected request')
 })
 

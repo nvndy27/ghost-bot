@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { EventPayload } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
+import { hostCliEnv, ownGroup, quoteSaid, stopCli, stopOnAbort } from '../host-cli.ts'
 import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 
@@ -90,7 +90,7 @@ export async function* runAntigravityCli(input: {
     await exited
     if (!finished) yield input.signal.aborted ? { type: 'run.cancelled' }
       : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: said.trim()
-        ? `Antigravity stopped before finishing. It said: ${said.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300)} Retry to ask again.`
+        ? `Antigravity stopped before finishing.${quoteSaid(said)} Retry to ask again.`
         : 'Antigravity stopped before finishing. Sign in by running agy once in a terminal.' }
   } finally {
     stopCli(child)

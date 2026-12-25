@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, silenceLimit, silenceMs, silentFor } from '../host-cli.ts'
+import { hostCliEnv, quoteSaid, silenceLimit, silenceMs, silentFor } from '../host-cli.ts'
 import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
@@ -64,7 +64,7 @@ export function safeFailure(error: unknown, said = ''): string {
     if (error.rpcCode === -32000) return 'Sign in with a personal Google account using agy, then reconnect.'
     if (error.code === 'TIMEOUT') return 'Antigravity timed out. No request was retried.'
     if (['PROCESS_EXITED', 'PROCESS_ERROR', 'TRANSPORT_ERROR'].includes(error.code)) {
-      return `Antigravity quit before finishing the reply.${said ? ` It said: ${said.slice(-300)}` : ''} Retry to ask again.`
+      return `Antigravity quit before finishing the reply.${quoteSaid(said)} Retry to ask again.`
     }
     return 'Antigravity rejected the request. Check the subscription and remaining quota in the official CLI.'
   }

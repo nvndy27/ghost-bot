@@ -50,6 +50,12 @@ export function silenceLimit(ms: number, onSilent: () => void) {
   return { touch, pause: () => clearTimeout(timer), clear: () => clearTimeout(timer), fired: () => fired }
 }
 
+/** What a CLI wrote on stderr, made a sentence: "It said: …." */
+export const quoteSaid = (said: string) => {
+  const text = said.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300)
+  return text ? ` It said: ${text}${/[.!?]$/.test(text) ? '' : '.'}` : ''
+}
+
 /** Why a silent reply was stopped. */
 export const silentFor = (who: string, ms: number) =>
   `${who} sent nothing for ${ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`}, so the reply was stopped. Retry to ask again.`
