@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: B4 mock schedule safety (#278)
+
+- Backend-only opt-in guard, migration 19, atomic claim-day caps, Stop All epoch and approval revalidation. See [schedule safety](SCHEDULE_SAFETY.md). All live providers locked; old Routines UI unchanged. Migration 18 must land before 19; no release.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.

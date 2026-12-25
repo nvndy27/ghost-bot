@@ -42,3 +42,7 @@ First slice complete; #68 is closed. The statements below record its scope and l
 - **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
 
 The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/ROADMAP.md).
+
+## B4 schedule safety (#278)
+
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Require #261 migration 18 first, real copied-profile 17→18→19 tests, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).

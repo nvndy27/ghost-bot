@@ -474,6 +474,7 @@ export class GhostBotDaemon {
 
     this.schedulerService = new SchedulerService(dbHandle, this.botRepo, this.teamsService, {
       tickIntervalMs: 5_000,
+      isMockScheduleRuntime:()=>this.runtimeMode==='mock',
     })
     const routineDispatcher = new DaemonRoutineDispatcher({
       dbHandle,
@@ -483,6 +484,7 @@ export class GhostBotDaemon {
       policyBroker,
       teamsService: this.teamsService,
       approvalCoordinator: this.schedulerService.approvals,
+      authorizeScheduleTask:(id,scope)=>this.schedulerService?.authorizeMockScheduleTask(id,scope)===true,
       getRuntimeState: () => ({
         runtimeMode: this.runtimeMode,
         codexVersion: this.options.codexVersion ?? null,
@@ -2645,6 +2647,7 @@ export class GhostBotDaemon {
             parsed.data.approvalId,
             parsed.data.decision,
             parsed.data.argsHash,
+            ()=>this.schedulerService?.authorizeScheduleApproval(parsed.data.runId)===true,
           )
           if (this.schedulerService) {
             this.schedulerService.handleDaemonApprovalResolved(

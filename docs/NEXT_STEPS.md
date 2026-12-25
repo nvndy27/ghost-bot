@@ -19,3 +19,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - [#4](https://github.com/nvndy27/ghost-bot/issues/4): live Teams, Scheduler, Computer Use and other gated features.
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
+
+## B4 schedule safety (#278)
+
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Require #261 migration 18 first, real copied-profile 17→18→19 tests, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).

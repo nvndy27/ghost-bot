@@ -969,6 +969,13 @@ export const MIGRATIONS: readonly Migration[] = [
     // NULL is the group's first discussion, which holds every message from before there were several.
     sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
   },
+  {version:19,name:'0019_schedule_safety',sql:`
+CREATE TABLE scheduler_safety_owner(owner_id TEXT PRIMARY KEY, timezone TEXT NOT NULL, global_cap INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, day_watermark TEXT NOT NULL);
+CREATE TABLE scheduler_safety_policy(routine_id TEXT PRIMARY KEY REFERENCES scheduler_routines(id) ON DELETE CASCADE, owner_id TEXT NOT NULL, bot_id TEXT NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL, daily_cap INTEGER NOT NULL, epoch INTEGER NOT NULL, enabled INTEGER NOT NULL);
+CREATE TABLE scheduler_safety_reservations(task_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,routine_id TEXT NOT NULL,day TEXT NOT NULL,epoch INTEGER NOT NULL,attempt INTEGER NOT NULL,revision INTEGER NOT NULL,occurrence_key TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE INDEX scheduler_safety_budget ON scheduler_safety_reservations(owner_id,day,routine_id);
+CREATE TABLE scheduler_safety_audit(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL,routine_id TEXT,task_id TEXT,code TEXT NOT NULL,created_at TEXT NOT NULL);
+`},
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {

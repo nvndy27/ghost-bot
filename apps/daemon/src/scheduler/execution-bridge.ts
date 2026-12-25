@@ -28,6 +28,7 @@ export interface DaemonRoutineDispatcherDeps {
     authMethod: 'chatgpt' | 'apiKey' | 'none'
     accountId: string | null
   }
+  authorizeScheduleTask?:(id:string,scope:RoutineScope)=>boolean
   pollIntervalMs?: number
   dispatchTimeoutMs?: number
 }
@@ -155,6 +156,8 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         message: 'Autonomous live provider inference is disabled in Phase 5B (mock mode only)',
       }
     }
+
+    if(this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})===false)return {status:'failed',code:'SCHEDULE_SAFETY_STALE',message:'Schedule consent or reservation no longer current.'}
 
     const pollMs = this.deps.pollIntervalMs ?? 20
     const timeoutMs = this.deps.dispatchTimeoutMs ?? 15_000
@@ -295,10 +298,19 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
       // Individual bot target routed through authoritative RunOrchestrator
       const sessionId = this.getOrCreateRoutineSessionId(ctx.routineId, ctx.botId)
       try {
+        if(this.deps.getRuntimeState().runtimeMode!=='mock'||this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})===false)
+          return {status:'failed',code:'SCHEDULE_SAFETY_STALE',message:'Schedule authorization changed before dispatch.'}
         const { run } = await this.deps.orchestrator.startRun({
           sessionId,
           text: ctx.untrustedTask.prompt,
           idempotencyKey: `sched:${ctx.taskId}:attempt:${taskRow.attempt}`,
+        },undefined,()=>{
+          if(this.deps.getRuntimeState().runtimeMode!=='mock'||flightState.cancelled)return false
+          const exact=this.deps.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_tasks t JOIN scheduler_routines r ON r.id=t.routine_id
+            WHERE t.id=? AND t.status='running' AND t.attempt=? AND t.routine_revision=? AND t.occurrence_key=? AND t.owner_id=? AND t.bot_id=?
+              AND r.enabled=1 AND r.archived_at IS NULL AND r.ownership='ghost-bot' AND r.revision=t.routine_revision AND r.id=? AND r.target_type='bot'`).get(
+                ctx.taskId,taskRow.attempt,ctx.routineRevision,ctx.occurrenceKey,ctx.ownerId,ctx.botId,ctx.routineId)
+          return Boolean(exact)&&this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})!==false
         })
         if (
           (run.agentId && run.agentId !== ctx.botId) ||
@@ -462,6 +474,8 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Routine dispatch error'
+        // This specific denial originates inside the atomic pre-insert transaction.
+        if(err instanceof DaemonError&&err.code==='SCHEDULE_SAFETY_STALE')return {status:'failed',code:err.code,message:msg}
         return {
           status: 'unknown',
           reason: redactSecrets(msg),
@@ -760,9 +774,10 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
 
   async cancelTaskExecution(taskId: string, scope: RoutineScope): Promise<{ confirmed: boolean }> {
     const taskRow = this.deps.dbHandle.sqlite
-      .prepare(`SELECT status, attempt FROM scheduler_tasks WHERE id = ? AND owner_id = ?`)
-      .get(taskId, scope.ownerId) as { status: string; attempt: number } | undefined
+      .prepare(`SELECT status, attempt FROM scheduler_tasks WHERE id = ? AND owner_id = ? AND bot_id = ?`)
+      .get(taskId, scope.ownerId,scope.botId) as { status: string; attempt: number } | undefined
 
+    if(!taskRow)return {confirmed:false}
     if (taskRow) {
       const inFlight = this.inFlightDispatches.get(`${taskId}:${taskRow.attempt}`)
       if (inFlight) {
@@ -789,10 +804,11 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         `SELECT l.target_type, l.daemon_run_id, l.team_run_id
          FROM scheduler_execution_links l
          JOIN scheduler_tasks t ON t.id = l.scheduler_task_id
-         WHERE l.scheduler_task_id = ? AND t.owner_id = ?
+         WHERE l.scheduler_task_id = ? AND t.owner_id = ? AND t.bot_id = ?
+           AND l.attempt=t.attempt AND l.routine_id=t.routine_id AND l.routine_revision=t.routine_revision AND l.occurrence_key=t.occurrence_key AND l.bot_id=t.bot_id
          ORDER BY l.attempt DESC LIMIT 1`,
       )
-      .get(taskId, scope.ownerId) as
+      .get(taskId, scope.ownerId,scope.botId) as
       | { target_type: string; daemon_run_id: string | null; team_run_id: string | null }
       | undefined
     if (!link) {

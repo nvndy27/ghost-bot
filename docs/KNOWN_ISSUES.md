@@ -176,3 +176,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
 
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
+
+## B4 schedule safety (#278)
+
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Require #261 migration 18 first, real copied-profile 17→18→19 tests, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).

@@ -22,6 +22,7 @@ export function isTerminalTaskStatus(status: TaskStatus): boolean {
 
 export interface ExecutionQueueOptions {
   maxQueueCapacity?: number
+  claimGuard?: (task:ScheduledTaskRecord,nowMs:number)=>string
 }
 
 export interface EnqueueOptions {
@@ -46,10 +47,12 @@ export function computeTaskPayloadHash(routine: RoutineRecord): string {
 
 export class ExecutionQueue {
   private readonly db: SchedulerDatabaseHandle
+  private readonly claimGuard?:ExecutionQueueOptions["claimGuard"]
   private readonly maxQueueCapacity: number
 
   constructor(db: SchedulerDatabaseHandle, options: ExecutionQueueOptions = {}) {
     this.db = db
+    this.claimGuard=options.claimGuard
     this.maxQueueCapacity = options.maxQueueCapacity ?? DEFAULT_QUEUE_CAPACITY
   }
 
@@ -286,6 +289,12 @@ export class ExecutionQueue {
           continue
         }
 
+        const guard=this.claimGuard?.(rowToTask(cand),nowMs)??'allow'
+        if(guard==='defer')continue
+        if(guard!=='allow'){
+          this.db.sqlite.prepare("UPDATE scheduler_tasks SET status='expired',error_code=?,ended_at=?,updated_at=? WHERE id=? AND status='queued'").run(guard,nowIso,nowIso,cand.id)
+          continue
+        }
         const updated = this.db.sqlite
           .prepare(
             `UPDATE scheduler_tasks

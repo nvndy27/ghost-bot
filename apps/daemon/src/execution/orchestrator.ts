@@ -701,7 +701,7 @@ export class RunOrchestrator {
     }
   }
 
-  async startRun(input: StartRunInput, team?: OfflineTeamDispatch): Promise<StartRunResult> {
+  async startRun(input: StartRunInput, team?: OfflineTeamDispatch, authorizeNativeStart?:()=>boolean): Promise<StartRunResult> {
     if (this.stopping) {
       throw new DaemonError('DAEMON_STOPPING', 'Daemon is shutting down', {
         statusCode: 503,
@@ -1078,6 +1078,9 @@ export class RunOrchestrator {
     const now = new Date().toISOString()
 
     const txResult = this.dbHandle.transaction(() => {
+      // Native-only admission (never part of renderer StartRunInput). Recheck after
+      // asynchronous preflight and inside the same write transaction as run creation.
+      if(authorizeNativeStart?.()===false)throw new DaemonError('SCHEDULE_SAFETY_STALE','Schedule admission changed before run insertion.',{statusCode:409})
       this.assertTeamSession(input.sessionId, team)
       team?.revalidate()
       const session = this.dbHandle.sqlite
@@ -1830,10 +1833,13 @@ export class RunOrchestrator {
     approvalId: string,
     decision: 'approved' | 'denied',
     expectedArgsHash?: string,
+    authorizeContinuation?:()=>boolean,
   ): Promise<{ run: RunRecord }> {
     const control = this.activeControls.get(runId)
 
     const prep = this.dbHandle.transaction(() => {
+      if(decision==='approved'&&authorizeContinuation?.()===false)
+        throw new DaemonError('SCHEDULE_APPROVAL_STALE','Schedule consent or reservation no longer current.',{statusCode:409})
       const appRow = this.dbHandle.sqlite
         .prepare(
           `SELECT id, run_id, runtime_generation, args_hash, permission_mode, status, expires_at
