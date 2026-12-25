@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: version 0.2.53 (branch chore/release-0.2.53)
+
+- 0.2.52 was never released, but test builds with that number are installed, and the app offers only a higher one. So the same code goes out as 0.2.53, and the changelog section moved with it. The RPM takes its version from `apps/desktop/package.json`.
+
 ## 2026-12-25: folders without Git, after trying #229 and #230 together (branch fix/0.2.52-non-git-and-permission-names)
 
 - #229 and #230 were run together in the app and do what they say. Found next to them and fixed here:

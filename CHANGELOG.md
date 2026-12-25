@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.52
+## 0.2.53
 
-Fixes from testing 0.2.51.
+Fixes from testing 0.2.51. There is no 0.2.52 release: its number was used by test builds, and all of it is here.
 
 - Terminal: **Close idle** no longer closes a terminal that has a command running, even one that prints nothing. It lists what it will close and asks first.
 - Notes on diff lines: a note you are still typing stays when Git refreshes, when you change tabs or open another file, and after staging. Deleting a note has Undo. Notes on a file with no changes left are listed instead of disappearing.
