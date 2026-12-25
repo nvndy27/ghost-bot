@@ -1,6 +1,6 @@
 import { errorText } from '../state/userText.ts'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, FileUp, Pencil, Plus, Replace, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, FileUp, SquarePen, Plus, Replace, Search, Trash2 } from 'lucide-react'
 import type {
   KnowledgeCitationDto,
   KnowledgeCollectionDto,
@@ -333,7 +333,7 @@ export function KnowledgeSettingsSection({ enabled, owner, picker }: { enabled: 
               <small>{doc.status === 'ready' ? doc.tags.map(tag => `#${tag}`).join(' ') : doc.status === 'archived' ? 'Archived' : doc.status}</small>
               {doc.status === 'archived' && <IconButton label={`Restore ${doc.title}`} title="Restore" onClick={() => void handleRestore(doc.id)}><ArchiveRestore size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
               {doc.status === 'ready' && <>
-                <IconButton label={`Edit ${doc.title}`} title="Edit title and tags" onClick={() => { setEditingId(doc.id); setEditTitle(doc.title); setEditTags(doc.tags.join(', ')); setReplacingId(null) }}><Pencil size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                <IconButton label={`Edit ${doc.title}`} title="Edit title and tags" onClick={() => { setEditingId(doc.id); setEditTitle(doc.title); setEditTags(doc.tags.join(', ')); setReplacingId(null) }}><SquarePen size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
                 <IconButton label={`Replace the text of ${doc.title}`} title="Replace text" onClick={() => { setReplacingId(doc.id); setReplaceText(''); setReplaceFormat(doc.sourceType === 'markdown' ? 'markdown' : 'direct_text'); setEditingId(null) }}><Replace size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
                 <IconButton label={`Archive ${doc.title}`} title="Archive" onClick={() => void handleArchive(doc.id)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
               <IconButton label={`Delete ${doc.title}`} title="Delete" onClick={() => setConfirmDeleteId(doc.id)}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}

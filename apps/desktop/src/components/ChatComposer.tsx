@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
-  BrainCircuit,
-  Eraser,
-  FolderGit2,
+  Columns2,
+  Cpu,
+  Folder,
   Minimize2,
   Paperclip,
+  RefreshCw,
+  Settings2,
   Plus,
   ShieldCheck,
-  Sparkles,
   SquarePen,
   SquareTerminal,
   Zap,
@@ -290,7 +291,7 @@ export function ChatComposer({
           id: `model:${m.id}`,
           label: cleanModelLabel(m.label),
           detail: m.id === bot.modelId ? 'Current' : m.id,
-          icon: Sparkles,
+          icon: Cpu,
           onSelect: () => {
             onModelChange(m.id)
             onDraftChange('')
@@ -325,7 +326,7 @@ export function ChatComposer({
           id: `effort:${eff}`,
           label: formatEffortLabel(eff),
           detail: eff === bot.effort ? 'Current' : 'Reasoning effort',
-          icon: BrainCircuit,
+          icon: Settings2,
           onSelect: () => {
             onEffortChange(eff)
             onDraftChange('')
@@ -336,26 +337,26 @@ export function ChatComposer({
     const pick = (action: () => void) => () => { onDraftChange(''); action() }
     const terminals = listTerminals()
     const base: SlashOption[] = [
-      ...(onModelChange ? [{ id: 'cmd-model', label: '/model', icon: Sparkles, onSelect: () => onDraftChange('/model '),
+      ...(onModelChange ? [{ id: 'cmd-model', label: '/model', icon: Cpu, onSelect: () => onDraftChange('/model '),
         detail: matchedModel ? cleanModelLabel(matchedModel.label) : providerEntry.statusText }] : []),
-      ...(onEffortChange && activeModel.efforts.length > 0 ? [{ id: 'cmd-effort', label: '/effort', icon: BrainCircuit, onSelect: () => onDraftChange('/effort '),
+      ...(onEffortChange && activeModel.efforts.length > 0 ? [{ id: 'cmd-effort', label: '/effort', icon: Settings2, onSelect: () => onDraftChange('/effort '),
         detail: formatEffortLabel(bot.effort) }] : []),
       { id: 'cmd-permissions', label: '/permissions', icon: ShieldCheck, detail: permissionName(bot.permission, bot.runtimeId)[0], onSelect: () => onDraftChange('/permissions ') },
       ...(supportsFast && onToggleFastMode ? [{ id: 'cmd-fast', label: '/fast', icon: Zap, detail: fastMode ? 'On' : 'Off', onSelect: pick(onToggleFastMode) }] : []),
       ...(onCompactSession ? [{ id: 'cmd-compact', label: '/compact', icon: Minimize2, detail: 'Summarize this chat', onSelect: pick(onCompactSession) }] : []),
       ...(onNewChat ? [{ id: 'cmd-new', label: '/new', icon: SquarePen, detail: 'Start a new chat', onSelect: pick(onNewChat) },
-        { id: 'cmd-clear', label: '/clear', icon: Eraser, detail: 'Old chat stays in history', onSelect: pick(onNewChat) }] : []),
+        { id: 'cmd-clear', label: '/clear', icon: RefreshCw, detail: 'Old chat stays in history', onSelect: pick(onNewChat) }] : []),
       // One entry per open terminal; the output lands in the draft so it can be checked before sending.
       // Listed even with no terminal, so typing /output never sends it to the model as a message.
-      ...(terminals.length ? [] : [{ id: 'output:none', label: '/output', icon: Paperclip, detail: 'Open a terminal first', onSelect: () => onDraftChange('') }]),
+      ...(terminals.length ? [] : [{ id: 'output:none', label: '/output', icon: SquareTerminal, detail: 'Open a terminal first', onSelect: () => onDraftChange('') }]),
       ...terminals.map((pane) => ({
-        id: `output:${pane.id}`, label: '/output', icon: Paperclip, detail: terminals.length > 1 ? `Attach output of ${pane.label}` : 'Attach terminal output',
+        id: `output:${pane.id}`, label: '/output', icon: SquareTerminal, detail: terminals.length > 1 ? `Attach output of ${pane.label}` : 'Attach terminal output',
         onSelect: () => {
           const output = maskSecrets(readTerminalOutput(pane.id)).replace(/```/g, "'''")
           onDraftChange(output ? `Terminal "${pane.label}" output:\n\`\`\`\n${output}\n\`\`\`\n` : '')
         },
       })),
-      ...(onOpenTerminal ? [{ id: 'cmd-terminal', label: '/terminal', icon: SquareTerminal, detail: 'Go to Terminal', onSelect: pick(onOpenTerminal) }] : []),
+      ...(onOpenTerminal ? [{ id: 'cmd-terminal', label: '/terminal', icon: Columns2, detail: 'Go to Terminal', onSelect: pick(onOpenTerminal) }] : []),
     ]
 
     return base.filter((item) => item.label.slice(1).includes(cmdPrefix))
@@ -528,7 +529,7 @@ export function ChatComposer({
               {hasMenuActions && (
                 <MenuButton label="Open composer actions" title="Actions" width={300} icon={<Plus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}>
                   {(close) => <>
-                    {onOpenBotSettings && <MenuItem icon={FolderGit2} label={bot.workspacePath ? 'Change project' : 'Link a project'} note={bot.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1)}
+                    {onOpenBotSettings && <MenuItem icon={Folder} label={bot.workspacePath ? 'Change project' : 'Link a project'} note={bot.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1)}
                       onSelect={() => { close(); onOpenBotSettings() }} />}
                     {onCompactSession && <MenuItem icon={Minimize2} label="Compact conversation" note="/compact" onSelect={() => { close(); onCompactSession() }} />}
                     {onOpenTerminal && <MenuItem icon={SquareTerminal} label="Open Terminal" note="/terminal" onSelect={() => { close(); onOpenTerminal() }} />}

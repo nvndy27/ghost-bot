@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bot, GitCommitHorizontal, Save, Sparkles, SquareTerminal } from 'lucide-react'
+import { GitCommitHorizontal, MessageCircle, Save, ShieldCheck, SquareTerminal } from 'lucide-react'
 import { SettingRow, SettingsGroup, Switch } from '../components/SettingsParts.tsx'
 import type { DesktopPermissions } from '@ghost-bot/shared-types/ipc'
 
@@ -10,7 +10,7 @@ const rows: [keyof DesktopPermissions, string][] = [
   ['commit', 'Git stage and commit'],
   ['auto', 'Turn on Auto for a bot'],
 ]
-const icons = { terminal: SquareTerminal, agent: Bot, save: Save, commit: GitCommitHorizontal, auto: Sparkles }
+const icons = { terminal: SquareTerminal, agent: MessageCircle, save: Save, commit: GitCommitHorizontal, auto: ShieldCheck }
 // Auto is remembered from its own warning, so the first-launch question never offers it.
 const suggested: DesktopPermissions = { terminal: true, agent: false, save: true, commit: false, auto: false }
 const none: DesktopPermissions = { terminal: false, agent: false, save: false, commit: false, auto: false }
@@ -60,7 +60,7 @@ export function PermissionSettings() {
   }, [bridge])
   if (!value) return null
   const change = (next: DesktopPermissions) => void bridge!.setPermissions!(next).then(saved => { if (saved) setValue(next) }).catch(() => {})
-  return <SettingsGroup title="Do without asking">
+  return <SettingsGroup title="Do without asking" tight>
     {rows.map(([key, label]) => {
       const Icon = icons[key]
       return <SettingRow key={key} icon={<Icon size={16} aria-hidden="true" />} label={label}>

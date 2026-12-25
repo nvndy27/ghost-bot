@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Database, MessageCircle, Send, Users } from 'lucide-react'
 import type { AppSettings, AppSettingsPatch } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { KnowledgeSettingsSection } from './KnowledgeSettingsSection.tsx'
@@ -10,10 +11,10 @@ import { Segments, Switch } from './SettingsParts.tsx'
 export type Owner = { kind: 'bot' | 'workspace' | 'user'; botId: string }
 
 const ROWS = [
-  ['enabled', 'Store on this computer'],
-  ['automaticRetrieval', 'Add to new replies'],
-  ['includeUserWide', 'Include ones shared by all bots'],
-  ['externalProviderConsent', 'Send to AI providers', 'Once sent, deleting here cannot remove it there.'],
+  ['enabled', Database, 'Store on this computer'],
+  ['automaticRetrieval', MessageCircle, 'Add to new replies'],
+  ['includeUserWide', Users, 'Include ones shared by all bots'],
+  ['externalProviderConsent', Send, 'Send to AI providers', 'Once sent, deleting here cannot remove it there.'],
 ] as const
 
 export function MemoryPage({ settings, bots, activeBotId, start, onUpdateSettings }: {
@@ -28,8 +29,8 @@ export function MemoryPage({ settings, bots, activeBotId, start, onUpdateSetting
   const from = kind === 'notes' ? settings.memory : settings.knowledge
   const picker = <>
     <Segments label="Show" value={kind} onChange={setKind} options={[['notes', 'Notes'], ['documents', 'Documents']]} />
-    <label className="gb-set-owner"><span>Belongs to</span>
-      <select className="gb-select" value={`${owner.kind}:${owner.kind === 'user' ? '' : owner.botId}`} onChange={event => {
+    <label className="gb-set-owner"><span className="gb-set-hidden">Belongs to</span>
+      <select className="gb-select" title="Belongs to" value={`${owner.kind}:${owner.kind === 'user' ? '' : owner.botId}`} onChange={event => {
         const [next, ...id] = event.currentTarget.value.split(':')
         setOwner({ kind: next as Owner['kind'], botId: id.join(':') || owner.botId })
       }}>
@@ -44,8 +45,8 @@ export function MemoryPage({ settings, bots, activeBotId, start, onUpdateSetting
   return <>
     <table className="gb-set-matrix">
       <thead><tr><th><span className="gb-set-hidden">Setting</span></th><th scope="col">Notes</th><th scope="col">Documents</th></tr></thead>
-      <tbody>{ROWS.map(([key, label, hint]) => <tr key={key} data-setting={label}>
-        <th scope="row"><span className="gb-set-label"><span>{label}</span>{hint && <small>{hint}</small>}</span></th>
+      <tbody>{ROWS.map(([key, Icon, label, hint]) => <tr key={key} data-setting={label}>
+        <th scope="row"><Icon size={16} aria-hidden="true" /><span className="gb-set-label"><span>{label}</span>{hint && <small>{hint}</small>}</span></th>
         <td><Switch label={`${label}: notes`} checked={settings.memory[key]} disabled={key !== 'enabled' && !settings.memory.enabled}
           onChange={on => void onUpdateSettings({ memory: { [key]: on } })} /></td>
         <td><Switch label={`${label}: documents`} checked={settings.knowledge[key]} disabled={key !== 'enabled' && !settings.knowledge.enabled}

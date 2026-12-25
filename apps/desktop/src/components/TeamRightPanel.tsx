@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { ListChecks, MessagesSquare, RefreshCw, SlidersHorizontal, UserPlus, Users } from 'lucide-react'
+import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed } from '../state/userText.ts'
 import { usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
@@ -88,7 +88,7 @@ export function TeamRightPanel({
             </section>}
             <section className="gb-panel-members" aria-label="Members">
               <h2><Users size={13} aria-hidden="true" />Members<span>{team.memberBotIds.length}</span>
-                <IconButton label="Add member" onClick={onEditTeam}><UserPlus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
+                <IconButton label="Add member" onClick={onEditTeam}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
               {team.memberBotIds.map(memberId => <TeamMemberCard key={memberId} team={team} memberId={memberId} bot={bots.find(entry => entry.id === memberId)}
                 step={activeRun ? stepOf(memberId) : undefined}
                 open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
@@ -99,7 +99,7 @@ export function TeamRightPanel({
         </section>
         <footer className="gb-panel-foot">
           <IconButton label="Refresh group activity" title="Refresh" onClick={() => { setReload(count => count + 1); onRefresh() }}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
-          <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><SlidersHorizontal size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+          <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><Settings2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
         </footer>
       </>}
     </PanelShell>
