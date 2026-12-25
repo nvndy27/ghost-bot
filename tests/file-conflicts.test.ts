@@ -88,3 +88,12 @@ test('scope resolver is daemon-local and advisory; stopping an old registry cann
   ledger.bindScopeReader(() => { throw new Error('busy') })
   assert.equal(await ledger.resolveScope('path', signal), null)
 })
+
+test('snapshot disagreement means incomplete even with no named writer; never reveal ignored-only names', async () => {
+  const { reconcileConflictPaths } = await import('../apps/daemon/src/projects/conflict-status.ts')
+  const result = reconcileConflictPaths(new Set(['stable', 'vanished', 'held/nested']), new Set(['stable', 'local-ignore-only', 'held/nested']), new Set(['held']))
+  assert.deepEqual(result.dirty, ['stable']); assert.equal(result.incomplete, true)
+  for (const path of ['vanished', 'local-ignore-only', 'held/nested']) assert.equal(result.omitted(path), true)
+  assert.equal(result.omitted('clean'), false)
+  assert.equal(reconcileConflictPaths(new Set(['stable']), new Set(['stable']), new Set()).incomplete, false)
+})

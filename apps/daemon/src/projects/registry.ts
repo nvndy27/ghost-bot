@@ -445,6 +445,7 @@ export class ProjectRegistry {
         try {
           const status = await inspectConflictStatus(this.root(row), this.lookup, signal)
           if (status.repositoryId !== inventory.repositoryId || status.worktreeId !== target.worktreeId) throw stale()
+          incomplete ||= status.incomplete
           trees.push({ projectId: row.id, workspace: writerKey(row, status.repositoryId, status.worktreeId), ...status })
           checked.push({ target, generation: row.generation })
         } catch {
