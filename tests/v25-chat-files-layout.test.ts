@@ -44,11 +44,16 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       const page = await app.firstWindow()
       page.setDefaultTimeout(7000)
       const resizeWindow = async (width: number, height: number) => {
-        await app.evaluate(({ BrowserWindow }, size) => {
-          BrowserWindow.getAllWindows()[0].setSize(size.width, size.height)
-        }, { width, height })
-        await page.waitForFunction((size) =>
-          Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, { width, height })
+        // The desktop may ignore a size set while the window is still opening, so it is set until it holds.
+        for (let left = 10; ; left -= 1) {
+          await app.evaluate(({ BrowserWindow }, size) => {
+            BrowserWindow.getAllWindows()[0].setSize(size.width, size.height)
+          }, { width, height })
+          const held = await page.waitForFunction((size) =>
+            Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, { width, height }, { timeout: 1000 })
+            .then(() => true, (error: unknown) => { if (left <= 1) throw error; return false })
+          if (held) return
+        }
       }
       await resizeWindow(1440, 900)
 
