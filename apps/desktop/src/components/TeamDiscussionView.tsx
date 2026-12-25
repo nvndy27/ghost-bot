@@ -593,7 +593,7 @@ export function TeamDiscussionView({
               }
             }} />
           <div className="gb-composer-footer">
-            <GroupComposerControls memberIds={team.memberBotIds} bots={bots} rounds={rounds}
+            <GroupComposerControls leadId={team.leadBotId} memberIds={team.memberBotIds} bots={bots} rounds={rounds}
               disabled={!available} delegationOpen={delegateOpen} onRounds={setRounds}
               onDelegate={() => setDelegateOpen(!delegateOpen)}
               onMention={(memberId) => {
