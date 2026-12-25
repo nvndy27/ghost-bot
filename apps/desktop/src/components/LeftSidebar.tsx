@@ -16,6 +16,7 @@ import { ProviderMark } from './ModelPicker.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { ArchivedPanel, type ArchivedDelete, type ArchivedSource } from './ArchivedPanel.tsx'
 import { AskDialog } from './AskDialog.tsx'
+import { DeleteBotAsk } from './EditorParts.tsx'
 import { MenuButton, MenuItem } from './Menu.tsx'
 import { foldSearch } from '../state/userText.ts'
 import { isTaskFinished, readClearedTasks, taskStatusLabel, writeClearedTasks } from '../state/taskStatus'
@@ -96,7 +97,6 @@ export function SidebarFoot({ onOpenSettings, collapsed }: { onOpenSettings: () 
   </footer>
 }
 
-const names = (list: string[]) => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
 
 export function LeftSidebar(props: LeftSidebarProps) {
   const { bots, teams, projects = [], privateTasks = [], organization, unreadCountByBot = {}, waitingBotIds, searchQuery } = props
@@ -281,11 +281,9 @@ export function LeftSidebar(props: LeftSidebarProps) {
 
       <SidebarFoot onOpenSettings={props.onOpenSettings} />
 
-      {deletingBot && createPortal(<AskDialog title={`Delete ${deletingBot.bot.name}?`}
-        text={`Deletes ${deletingBot.bot.name} and ${deletingBot.chats === null ? 'its conversations' : `its ${deletingBot.chats} conversation${deletingBot.chats === 1 ? '' : 's'}`}. You can't undo this.`}
-        note={(() => { const left = teams.filter((team) => team.memberBotIds.includes(deletingBot.bot.id)).map((team) => team.name); return left.length ? `It also leaves ${names(left)}.` : undefined })()}
-        keep="Keep bot" confirm="Delete bot" failed="The bot could not be deleted"
-        onConfirm={() => props.onDeleteBot?.(deletingBot.bot.id)} onClose={() => setDeletingBot(null)} />, document.body)}
+      {deletingBot && createPortal(<DeleteBotAsk name={deletingBot.bot.name} conversations={deletingBot.chats}
+        groups={teams.filter((team) => team.memberBotIds.includes(deletingBot.bot.id)).map((team) => team.name)}
+        onDelete={() => props.onDeleteBot?.(deletingBot.bot.id)} onClose={() => setDeletingBot(null)} />, document.body)}
       {deleting && createPortal(<AskDialog
         title={deleting.kind === 'chat' ? `Delete "${deleting.session.title}"?` : deleting.kind === 'group' ? `Delete ${deleting.team.name} for good?` : `Delete ${deleting.sessions.length} archived ${deleting.sessions.length === 1 ? 'chat' : 'chats'}?`}
         text={deleting.kind === 'group' ? 'Its runs and messages go too.' : "You can't undo this."}

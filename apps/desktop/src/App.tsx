@@ -3362,6 +3362,10 @@ export function App({
         projects={projects}
         initialProjectId={teamEditor.mode === 'create' ? (teamEditor.initialProjectId ?? null) : null}
         bots={bots}
+        isMockMode={isMockMode}
+        runtimeSnapshot={runtimeSnapshot}
+        providerCatalog={providerCatalog}
+        onPermissionChange={(id, permission) => handleEditBot({ id, patch: { permission } })}
         onSaveCreate={handleCreateTeam}
         onSaveEdit={handleEditTeam}
         onArchive={handleArchiveTeam}
