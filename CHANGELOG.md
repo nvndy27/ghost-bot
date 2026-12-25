@@ -20,6 +20,9 @@ Fixes from testing 0.2.51.
 - Stage, Commit and other Git clicks right after the Git tab opens are no longer refused as "busy", and a note you are still typing follows its file when you stage it.
 - Groups: a draft, queued messages and a half-typed goal stay when you open another chat. Run limits say their range and keep to it, so 0 minutes no longer stops a run after one second. Steps are listed in plan order.
 - The Fedora RPM can be built again: since 0.2.50 its spec still said 0.2.49.
+- Claude and Codex terminals of a folder that is not a Git repository reopen after a restart, also when `git init` was run there since. The notice about terminals that did not reopen has a button that goes to them.
+- A project no longer disappears from the list, and its terminals keep their place, after a `git init`. The file list drops its change marks when a folder is no longer a repository.
+- The bot editor names the permissions as each provider does and lists only what it offers. Messages about Antigravity say "Accept edits", like its menu.
 
 ## 0.2.51
 

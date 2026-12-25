@@ -301,15 +301,21 @@ export class ProjectRegistry {
         const current = this.byPath(row.data.path)
         if (!current || current.id !== row.data.id || !sameDirectory(row.data, current)) continue
         let snapshot = current
-        try {
-          if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
-          snapshot = this.byId(current.id)
-          const trust = await this.trustState(snapshot, availability, signal)
-          observed.push({ row: snapshot, availability, trust })
-        } catch (error) {
-          signal.throwIfAborted()
-          if (code(error) === 'PROJECT_STALE' || code(error) === 'PROJECT_NOT_FOUND') continue
-          observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+        for (let tries = 0; ; tries += 1) {
+          try {
+            if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
+            snapshot = this.byId(current.id)
+            const trust = await this.trustState(snapshot, availability, signal)
+            observed.push({ row: snapshot, availability, trust })
+            break
+          } catch (error) {
+            signal.throwIfAborted()
+            if (code(error) === 'PROJECT_NOT_FOUND') break
+            // Another request changed its trust meanwhile, as after a git init: read it again, never leave the project out.
+            if (code(error) === 'PROJECT_STALE' && tries < 3) continue
+            observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+            break
+          }
         }
       }
       signal.throwIfAborted()

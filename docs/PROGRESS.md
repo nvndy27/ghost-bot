@@ -2,6 +2,19 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: folders without Git, after trying #229 and #230 together (branch fix/0.2.52-non-git-and-permission-names)
+
+- #229 and #230 were run together in the app and do what they say. Found next to them and fixed here:
+  - A pane saved without a worktree was still refused once `git init` had been run in its folder (and one saved with a worktree once `.git` was gone). `reopenPane` now asks for the folder's worktree as it is instead of using the saved one.
+  - Coming back to the app after a `git init`, it could say "No projects registered": the list left out a project whose trust another request was invalidating. It is read again now.
+  - From another project the notice about terminals that did not reopen could not be cleared. It has "Show the one in <project>".
+  - After a `git init` the running terminals vanished from the project list; it matched them by worktree. After `.git` was removed, Files kept its change marks.
+  - "Add repository folder" with the same folder chosen again did nothing and said nothing.
+  - Editor: a Bypass bot switched to Codex while Codex is not connected kept Full Access, which Codex never offers; and Bypass left the list as soon as another mode was picked.
+  - Antigravity's messages said "Workspace Auto" and "Read Only"; its menu says "Accept edits" and "Read only". `scripts/verify-subscription-routes-desktop.mjs` looks for the new names, not run.
+- Checked: typecheck, lint, unit tests, `tests/reopen-panes-electron.test.ts` (new); in the running app with stand-in `claude` and `codex` commands: restart with panes of a plain and a Git project, `git init` and removing `.git` in between, chat, group, Files, Git tab, Split, moving the folder and reconnecting; the editor with Claude, Antigravity and Codex answering by hand, Codex also as not connected.
+- Not checked: Windows by hand, the real CLIs and accounts.
+
 ## 2026-12-25: permission names in the bot editor (#227, branch fix/227-bot-editor-permission-names)
 
 - The Create/Edit bot dialog listed fixed names (Read Only, Ask Approval, Workspace Auto, Auto) and showed modes the provider lacks as "(Unavailable)". It now uses `PERMISSION_ORDER` and `permissionName(mode, runtimeId)`, like the chat menu: each provider's own names, and only the modes it offers. Read only stays; Bypass still shows only for a bot that already has it.

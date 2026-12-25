@@ -132,6 +132,23 @@ test('an observed worktree transition permanently invalidates trust for the old 
   assert.equal((await f.registry.list()).projects[0]?.trust, 'invalidated')
 })
 
+test('a list read while another request invalidates trust, as after a git init, keeps the project', async (t) => {
+  const f = await fixture(t)
+  const { projectId } = await f.registry.register(f.path)
+  await f.registry.confirmConsent((await f.registry.beginConsent({ projectId, worktreeId: null })).id, 'remembered')
+  git(f.path, 'init', '-q')
+  type Inside = { trustState(row: unknown, ...rest: unknown[]): Promise<string>; rotate(row: unknown, state: string): void }
+  const inside = f.registry as unknown as Inside
+  const read = inside.trustState.bind(f.registry)
+  let first = true
+  inside.trustState = (row, ...rest) => {
+    const pending = read(row, ...rest)
+    if (first) { first = false; inside.rotate(row, 'invalidated') } // the other request, while this one reads the folder
+    return pending
+  }
+  assert.deepEqual((await f.registry.list()).projects.map(item => [item.projectId, item.trust]), [[projectId, 'invalidated']])
+})
+
 test('an in-flight project list does not return trust revoked while a later row was pending', async (t) => {
   const f = await fixture(t)
   const first = await f.registry.register(f.path)

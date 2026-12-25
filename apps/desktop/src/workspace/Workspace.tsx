@@ -520,8 +520,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           if (!sessionId) return fail('Its conversation could not be found.')
           if (pane.agent === 'claude' && terminal.saved && !await terminal.saved(sessionId)) return fail('Nothing was saved for this conversation in the Claude account in use.')
         }
-        // A folder that is not a Git repository has no worktree: its panes are saved without one.
-        const place = { projectId: pane.projectId, worktreeId: pane.worktreeId ?? null }
+        // The folder as it is now, not as saved: a git init since then, or a .git taken away, changes its worktree.
+        const now = await retryInspection(() => bridge.listProjectWorktrees(pane.projectId), new AbortController().signal)
+        if (now.kind === 'unsupported') return fail('Ghost Terminal cannot read this folder’s Git data.')
+        const place = { projectId: pane.projectId, worktreeId: now.worktreeId }
         const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
         if (untrusted && !await bridge.authorizeProjectShell(place)) return fail('A shell was not allowed in this folder.')
         const session = await terminal.create(place, { cols: 80, rows: 24 })
@@ -530,7 +532,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         const command = elsewhere ? resumeCommand({ agent: pane.agent as 'claude' | 'codex', id: nextId!, cwd: pane.cwd! } as AgentSession, session.profile)
           : agentCommand(pane.agent, nextId, !fresh)
         await terminal.rename(session.id, `${AGENT_CLI_LABELS[pane.agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
-        saveAgentPane({ ...pane, terminal: session.id, sessionId: nextId, cwd: fresh ? owner.path : pane.cwd })
+        saveAgentPane({ ...pane, worktreeId: place.worktreeId ?? undefined, terminal: session.id, sessionId: nextId, cwd: fresh ? owner.path : pane.cwd })
         setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
         // Same place in the layout; a pane that never had one is added to it.
         setLayouts(current => restoreLayouts(JSON.stringify(current).replaceAll(pane.terminal, session.id), withWaiting([...sessionsNow.current, session])))
@@ -551,6 +553,17 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   function retryPane(pane: AgentPane) { attempts.current.delete(pane.key); reopenPane(pane) }
+  const elsewhere = waiting.find(pane => stuck[pane.key] && !panes(tree).some(item => item.id === pane.terminal))
+  function showWaiting(pane: AgentPane) {
+    void run(async () => {
+      if (pane.projectId !== projectId) { await bridge.selectProject(pane.projectId); setProjectId(pane.projectId) }
+      const next = restoreLayouts(JSON.stringify(layouts), withWaiting(sessions))
+      setLayouts(next)
+      setWorkspaceId(next.find(item => item.projectId === pane.projectId && panes(item.tree).some(leaf => leaf.id === pane.terminal))?.id ?? defaultWorkspace)
+      setCenterTab('Terminal')
+      setMaximize(undefined)
+    })
+  }
   function dropPane(pane: AgentPane) {
     forgetAgentPane(pane.terminal)
     setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, id => id !== pane.terminal) })))
@@ -567,8 +580,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (fixture || !terminal || !target || !restored || busy || project?.availability !== 'available') return
     // Each workspace opens its own shell once; closing it by hand does not bring it back.
     const key = workspaceId + ':' + target.projectId + ':' + (target.worktreeId ?? '')
-    const open = (tree !== null && sessions.some(session => session.target.projectId === target.projectId && session.target.worktreeId === target.worktreeId)) ||
-      waiting.some(pane => pane.projectId === target.projectId && pane.worktreeId === (target.worktreeId ?? undefined))
+    const open = (tree !== null && sessions.some(session => session.target.projectId === target.projectId)) ||
+      waiting.some(pane => pane.projectId === target.projectId)
     if (open) shellOpened.current.add(key)
     if (visible && (shellAllowed || trusted) && !open && !shellOpened.current.has(key)) {
       shellOpened.current.add(key)
@@ -708,6 +721,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const registerProject = (near?: string) => void run(async () => {
     const registration = await bridge.addProject(near)
     if (!registration) return
+    if (near && registration.projectId === near) { announce('That folder is this project already. Choose the folder inside it that has .git.'); return }
     await bridge.selectProject(registration.projectId)
     setProjectId(registration.projectId)
     setWorkspaceId(defaultWorkspace)
@@ -953,6 +967,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           {waiting.some(pane => stuck[pane.key]) && <p role="alert" className="wt-reopen-notice">
             Agent terminals not reopened: {waiting.filter(pane => stuck[pane.key]).length}{' '}
             <button type="button" className="gb-btn" disabled={busy} onClick={() => { attempts.current.clear(); setStuck({}) }}>Try all again</button>
+            {/* Its buttons stand in its own place, which can be in another project or workspace. */}
+            {elsewhere && <button type="button" className="gb-btn" disabled={busy} onClick={() => showWaiting(elsewhere)}>
+              Show the one in {projects?.find(item => item.projectId === elsewhere.projectId)?.name}</button>}
           </p>}
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
@@ -998,7 +1015,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>
           </section>
           <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" role="tabpanel" aria-label="Editor" hidden={view !== 'Editor'}>
-            <ProjectFilesPanel changed={changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible || embedded} explorerHost={explorerHost}
+            <ProjectFilesPanel changed={target?.worktreeId && changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible || embedded} explorerHost={explorerHost}
               explorerVisible={inspecting && inspectorTab === 'Files'} editorVisible={view === 'Editor'}
               file={files.active} line={lineTarget?.path === files.active ? lineTarget : undefined} onOpenFile={openFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>

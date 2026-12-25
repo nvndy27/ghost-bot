@@ -108,7 +108,8 @@ export function ProjectPanel(props: {
     const active = item.projectId === props.activeGroup
     const git = active && props.inventory?.kind === 'git' ? props.inventory : undefined
     const known = git?.worktrees ?? props.seen[item.projectId]
-    const has = (entry: WorktreeEntry) => sessions.some(session => session.target.worktreeId === entry.worktreeId && session.target.projectId === entry.projectId)
+    // By project, not by worktree: a terminal opened before a git init keeps running in the same folder.
+    const has = (entry: WorktreeEntry) => sessions.some(session => session.target.projectId === entry.projectId)
     const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary' || has(entry)) ?? [undefined]
     const hidden = known?.filter(entry => !cards.includes(entry)) ?? []
     const open = !props.closed.has(item.projectId)
@@ -139,7 +140,7 @@ export function ProjectPanel(props: {
         {cards.map(entry => {
           const current = active && (!entry || entry.worktreeId === git?.worktreeId)
           const owner = entry ? entry.projectId : item.projectId
-          const here = sessions.filter(session => session.target.projectId === owner && (!entry || session.target.worktreeId === entry.worktreeId))
+          const here = sessions.filter(session => session.target.projectId === owner)
           const label = entry?.branch ?? 'Detached HEAD'
           const key = entry?.worktreeId ?? item.projectId + ':folder'
           // A plain folder has no branch to name: its terminals sit right under the project.
