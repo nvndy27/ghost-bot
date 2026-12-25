@@ -429,7 +429,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* One header row: center tabs, then the controls that belong to the current tab. */
 .wt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.wt-project-bar .wt-center-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; }
+/* The open tab is always scrolled into view, so no bar over the window's title row. */
+.wt-project-bar .wt-center-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .wt-center-tab { display: flex; align-items: center; flex: none; }
 .wt-center-tabs button { white-space: nowrap; }
 .wt-center-tabs button.wt-center-tab-close, .wt-diff-tab button.wt-center-tab-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--gb-muted); }

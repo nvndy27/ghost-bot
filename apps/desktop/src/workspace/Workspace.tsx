@@ -770,11 +770,21 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     return () => window.removeEventListener('focus', reloadProjects)
   }, [])
   const listState = projectListState({ projectsLoaded: Boolean(projects), count: projects?.length ?? 0, registryError })
+  const tabStrip = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const strip = tabStrip.current
+    if (!strip) return
+    const reveal = () => strip.querySelector('[aria-selected="true"], [aria-current="page"]')?.closest('span')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [tabKey, diffName, visible])
   const toolbar = <header className="wt-project-bar wt-workbar">
         <div className="wt-sr-only">
           <h1>{project?.name ?? 'Local workspace'}</h1>
         </div>
-        <nav className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
+        <nav ref={tabStrip} className="wt-tab-list wt-center-tabs" role="tablist" aria-label="Work area"
           onKeyDown={event => moveTab(event, tabKeys, tabKey, 'wt-center-tab-', selectTab)}>
           {tabKeys.map(key => {
             const path = key.startsWith('file:') ? key.slice(5) : undefined

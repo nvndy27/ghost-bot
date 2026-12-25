@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: second full pass over the 0.2.52 fixes (branch fix/0.2.51-retest-bugs)
+
+- The whole app again on the fixed build, not only the listed findings. Old findings: none came back, except that the arrow keys did not reach the menu of a bot under Conversations (those bots are a list themselves).
+- New, all fixed: words shown twice when a message joined a running reply (the stored text was ahead of the events still to be read); Git, file and folder clicks refused while a panel was loading; a half-written diff note staying behind when its file was staged; a group's draft, queue and goal lost on opening another chat; run limits saved as something else or refused with a raw message; plan steps made in the same millisecond listed in random order; letters typed right after picking an @ name; inner words in a stopped step; a denied action failing the run with an internal error (offline preview only); a bot's line in the sidebar going blank while it writes; the tabs of a 960 px Split hiding the open file.
+- Checked: typecheck, lint, unit tests, the Electron tests; in the running app with the offline mock and, for steps, approvals, joining, queueing, Stop and groups, a stand-in Claude Code (`~/.local/bin/claude` speaking stream-json). `diff-notes-electron` failed in about one of three runs before the busy fix and passed 12 of 12 after it.
+- Not checked: Windows by hand (CI installs and drives the installer), real accounts, real `agy` output, typing with Unikey.
+
 ## 2026-12-25: fixes from retesting 0.2.51 (branch fix/0.2.51-retest-bugs)
 
 - 36 findings of the 0.2.51 retest: one severe (Close idle closed terminals with a command running), the medium and small ones, and the parts of 13 older findings that were still open. The type-to-jump list of the bot editor is left out: it exists only on `fix/bot-editor` (#218). The Electron test fixes of #225 are merged into this branch, so that CI can check it.

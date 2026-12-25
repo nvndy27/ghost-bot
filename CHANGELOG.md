@@ -16,6 +16,9 @@ Fixes from testing 0.2.51.
 - Menus and pick lists move with the arrow keys, Ctrl+N puts the cursor in the new chat, and holding an arrow key on a panel's edge resizes it steadily.
 - Browser: screenshots can be attached and copied again, and the console keeps every message. MCP servers can be deleted.
 - "N changed" counts a file once, and a failed memory list no longer also says there are none.
+- A message added while a bot is writing no longer makes words of the reply show twice.
+- Stage, Commit and other Git clicks right after the Git tab opens are no longer refused as "busy", and a note you are still typing follows its file when you stage it.
+- Groups: a draft, queued messages and a half-typed goal stay when you open another chat. Run limits say their range and keep to it, so 0 minutes no longer stops a run after one second. Steps are listed in plan order.
 
 ## 0.2.51
 
