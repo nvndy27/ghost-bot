@@ -82,6 +82,8 @@ export type ChatMessage =
       error?: string
       /** The provider is reconnecting; cleared by the next text or step. */
       reconnecting?: string
+      /** Shown at once while the message is on its way to the daemon. */
+      sending?: boolean
     }
 
 export interface WorkspaceBot {

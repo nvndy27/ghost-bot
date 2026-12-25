@@ -279,6 +279,16 @@ export function App({
   const [activeSessionByBot, setActiveSessionByBot] = useState<Record<string, string | null>>({})
   const [messagesBySession, setMessagesBySession] = useState<Record<string, ChatMessage[]>>({})
   const [activeRunBySession, setActiveRunBySession] = useState<Record<string, RunRecord | null>>({})
+  /** Conversations (or `pending:<bot>` before one exists) whose message is on its way to the daemon. */
+  const [sendingKeys, setSendingKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const sendingKeysRef = useRef<ReadonlySet<string>>(sendingKeys)
+  const markSending = (key: string, on: boolean) => {
+    const next = new Set(sendingKeysRef.current)
+    if (on) next.add(key)
+    else next.delete(key)
+    sendingKeysRef.current = next
+    setSendingKeys(next)
+  }
   const [inspectionBySession, setInspectionBySession] = useState<
     Record<string, SessionInspectionResponse | null>
   >({})
@@ -477,7 +487,8 @@ export function App({
   const activeSessionInspection = activeSessionId
     ? (inspectionBySession[activeSessionId] ?? null)
     : null
-  const activeSessionIsStreaming = Boolean(
+  const activeSessionSending = Boolean(activeBot && sendingKeys.has(activeSessionId ?? `pending:${activeBot.id}`))
+  const activeSessionIsStreaming = activeSessionSending || Boolean(
     activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status),
   )
   const activeMessages = hasBridge
@@ -2258,6 +2269,10 @@ export function App({
     if (!bridge) return
     const targetBot = botsRef.current.find((b) => b.id === botId)
     if (!targetBot) return
+    const sendKeys = [preferredSessionId ?? `pending:${botId}`]
+    markSending(sendKeys[0]!, true)
+    let shownIn: string | null = null
+    const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`
     try {
       if (pendingBotUpdateRef.current) {
         await pendingBotUpdateRef.current
@@ -2296,6 +2311,8 @@ export function App({
           agentId: botId,
         })
         targetSessionId = created.id
+        sendKeys.push(created.id)
+        markSending(created.id, true)
         setSessionsByBot((prev) => ({
           ...prev,
           [botId]: [created, ...(prev[botId] ?? [])],
@@ -2326,6 +2343,12 @@ export function App({
         Boolean(fastModeByBotRef.current[botId]) &&
         Boolean(activeModelMeta?.serviceTiers?.includes('fast'))
 
+      // The message and "Sending…" show at once; the stored ones replace them when the daemon answers.
+      const now = new Date().toISOString()
+      shownIn = targetSessionId
+      setMessagesBySession((prev) => ({ ...prev, [targetSessionId]: [...(prev[targetSessionId] ?? []),
+        { id: `${pendingId}-user`, role: 'user', text: text.split(TERMINAL_MARK)[0]!, timestamp: 'Just now', createdAt: now },
+        { id: `${pendingId}-reply`, role: 'assistant', text: '', streaming: true, sending: true, timestamp: 'Just now', createdAt: now }] }))
       const started = await bridge.startRun({
         sessionId: targetSessionId,
         idempotencyKey,
@@ -2346,11 +2369,25 @@ export function App({
       return started
     } catch (err) {
       setBannerError(errorText(err, 'Failed to start run'))
-      // Give back what was typed, unless something new is already in the box.
+      const failedIn = shownIn
+      if (failedIn) setMessagesBySession((prev) => ({ ...prev, [failedIn]: (prev[failedIn] ?? []).filter((m) => !m.id.startsWith(pendingId)) }))
+      // Give back what was typed, and what waited behind it, unless something new is already in the box.
       const key = draftKeyFor(botId, preferredSessionId)
-      const typed = text.split(TERMINAL_MARK)[0]!
-      if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
+      const waiting: string[] = []
+      for (const qKey of [`session:${failedIn ?? preferredSessionId}`, `pending:${botId}`]) {
+        for (;;) {
+          const { nextItem, nextQueues } = dequeueNextPromptItem(queuedPromptsByKeyRef.current, qKey)
+          if (!nextItem) break
+          waiting.push(nextItem.text)
+          queuedPromptsByKeyRef.current = nextQueues
+        }
+      }
+      if (waiting.length) setQueuedPromptsByKey(queuedPromptsByKeyRef.current)
+      const typed = [restore ? text.split(TERMINAL_MARK)[0]! : '', ...waiting].filter(Boolean).join('\n\n')
+      if (typed) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
       if (files.length) setFilesByKey((previous) => ({ ...previous, [key]: files }))
+    } finally {
+      for (const key of sendKeys) markSending(key, false)
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2488,7 +2525,7 @@ export function App({
         const queue = () => updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
         const run = activeSessionRun
         // A typed message joins the running reply at once, unless others are already waiting their turn.
-        if (overrideText || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
+        if (overrideText || activeSessionSending || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
           queue()
           return
         }

@@ -25,3 +25,9 @@ test('a running reply says it is reconnecting instead of Thinking', () => {
     waitingFor: undefined, reconnecting: 'Connection problem, trying again (2 of 10)' }))
   assert.match(html, /role="status">Connection problem, trying again \(2 of 10\)</)
 })
+
+test('a message on its way to the daemon says Sending…', () => {
+  const html = renderToStaticMarkup(createElement(RunProgress, { since: undefined, writing: false, tools: undefined, stopping: false,
+    waitingFor: undefined, sending: true }))
+  assert.match(html, /role="status">Sending…</)
+})

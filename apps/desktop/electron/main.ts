@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { encodeDaemonBody, steerRequest } from './daemon-request.js'
+import { askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
@@ -583,7 +583,7 @@ function queryDaemon<T>(
     )
     req.on('error', rejectReq)
     req.on('timeout', () => {
-      req.destroy(new Error('Daemon request timed out'))
+      req.destroy(new Error(DAEMON_TIMEOUT))
     })
     if (payload !== undefined) req.write(payload)
     req.end()
@@ -1394,7 +1394,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.RUNS_START, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = StartRunInputSchema.parse(params)
-    return queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed })
+    return askAgainOnTimeout(() => queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed, timeoutMs: RUN_REQUEST_MS }))
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_GET, async (event, params) => {
@@ -1462,18 +1462,19 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/sessions/${encodeURIComponent(sessionId)}/inspect`,
       SessionInspectionResponseSchema,
-      { timeoutMs: 25_000 },
+      { timeoutMs: RUN_REQUEST_MS },
     )
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_RETRY, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = RetryRunInputSchema.parse(params)
-    return queryDaemon(
+    return askAgainOnTimeout(() => queryDaemon(
       `/runs/${encodeURIComponent(parsed.runId)}/retry`,
       StartRunResponseSchema,
       {
         method: 'POST',
+        timeoutMs: RUN_REQUEST_MS,
         body: {
           idempotencyKey: parsed.idempotencyKey,
           ...(parsed.confirmSideEffects !== undefined
@@ -1481,7 +1482,7 @@ function registerIpcHandlers(): void {
             : {}),
         },
       },
-    )
+    ))
   })
 
   function assertBoundedMemoryIpcPayload(raw: unknown): void {

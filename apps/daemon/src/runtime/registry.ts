@@ -229,7 +229,16 @@ export class RuntimeRegistry {
       )
     }
 
-    const snapshot = await this.getSnapshot(false)
+    // A send never waits for account, models and plan limits over the network: an old snapshot is used and
+    // refreshed in the background. The account is still checked live below.
+    const cached = this.cachedSnapshot
+    let snapshot: RuntimeSnapshot
+    if (cached?.status === 'available' && this.codexClient) {
+      void this.getSnapshot(false).catch(() => undefined)
+      snapshot = { ...cached, cached: true }
+    } else {
+      snapshot = await this.getSnapshot(false)
+    }
     if (snapshot.status !== 'available' || snapshot.authStatus !== 'connected') {
       throw new DaemonError('RUNTIME_UNAVAILABLE', snapshot.detail, { statusCode: 503 })
     }
