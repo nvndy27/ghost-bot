@@ -78,7 +78,10 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
       const goal=dialog.getByRole('textbox',{name:'Goal'});assert.match(await goal.inputValue(),/Sửa lỗi đăng nhập/);assert.doesNotMatch(await goal.inputValue(),/synthetic-test-password|unrelated-private-marker/)
       assert.equal(await dialog.getByRole('textbox',{name:'Done'}).inputValue(),'');assert.equal(await dialog.getByRole('checkbox',{name:'changed.txt'}).isChecked(),true);await dialog.getByRole('checkbox',{name:'excluded.txt'}).uncheck()
       assert.equal(await dialog.getByRole('checkbox',{name:'.env'}).count(),0);await choose()
-      await handoffShot(page,'A4','HandoffMain',view,async()=>{const box=await dialog.boundingBox();assert.ok(box&&box.width<=640&&box.y>=0&&box.y+box.height<=view.height);await poll(()=>dialog.getByRole('button',{name:'Hand off',exact:true}).isEnabled(),Boolean)})
+      await handoffShot(page,'A4','HandoffMain',view,async()=>{const box=await dialog.boundingBox();assert.ok(box&&Math.abs(box.width-640)<=1&&box.y>=0&&box.y+box.height<=view.height)
+        const dimensions=await dialog.evaluate(el=>({header:el.querySelector('header')!.getBoundingClientRect().height,footer:el.querySelector('footer')!.getBoundingClientRect().height,overflow:getComputedStyle(el.querySelector('.gb-handoff-body')!).overflowY}))
+        assert.ok(Math.abs(dimensions.header-56)<=1&&Math.abs(dimensions.footer-56)<=1);assert.equal(dimensions.overflow,'auto')
+        await poll(()=>dialog.getByRole('button',{name:'Hand off',exact:true}).isEnabled(),Boolean)})
       await discard()
     }
     assert.deepEqual(await page.evaluate(async()=>{const b=window.ghostBot!;return {target:(await b.listSessions({agentId:'researcher'})).total,source:(await b.listMessages({sessionId:'handoff-src'})).messages.map(m=>m.id)}}),before)

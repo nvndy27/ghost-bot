@@ -1,5 +1,5 @@
 .gb-handoff-backdrop{background:rgb(0 0 0 / 58%)}
-.gb-handoff{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);border-radius:14px;background:var(--gb-canvas);display:flex;flex-direction:column}
+.gb-modal.gb-handoff{width:min(640px,calc(100vw - 32px));max-width:640px;max-height:calc(100vh - 32px);border-radius:14px;background:var(--gb-canvas);display:flex;flex-direction:column}
 .gb-handoff header,.gb-handoff footer{min-height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:8px;flex-shrink:0}
 .gb-handoff-body{overflow:auto;padding:12px 16px 16px;display:grid;gap:12px;font-size:13px}
 .gb-handoff label{display:grid;gap:4px}
