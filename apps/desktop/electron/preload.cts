@@ -49,6 +49,7 @@ const bridge: GhostBotBridge = {
   revealProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:reveal', input),
   listRealAppChecks: (projectId) => ipcRenderer.invoke('ghost:project-registry:check:runs', { projectId }),
   runRealAppCheck: (projectId) => ipcRenderer.invoke('ghost:project-registry:check:run', { projectId }),
+  stopRealAppCheck: (projectId) => ipcRenderer.invoke('ghost:project-registry:check:stop', { projectId }),
   readRealAppCheckShot: (input) => ipcRenderer.invoke('ghost:project-registry:check:shot', input),
   previewProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:preview', input),
   saveProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:save', input),

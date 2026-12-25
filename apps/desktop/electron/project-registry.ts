@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
-import { hasCheck, listRuns, readShot, startCheck } from './real-app-check.js'
+import { hasCheck, listRuns, readShot, settle, startCheck, stopCheck } from './real-app-check.js'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
@@ -275,7 +275,8 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const project = await registered(projectId)
     const base = checksOf(projectId)
     if (!project || !base) return { available: false, running: false, runs: [] }
-    return { available: await hasCheck(project.path), running: checking.has(projectId), runs: await listRuns(base) }
+    const running = checking.has(projectId)
+    return { available: await hasCheck(project.path), running, runs: settle(await listRuns(base), running) }
   })
   register('check:run', ProjectKey, async ({ projectId }, guard) => {
     const project = await registered(projectId)
@@ -287,6 +288,11 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     if (checking.has(projectId)) return { started: true }
     checking.set(projectId, startCheck(project.path, base, () => checking.delete(projectId)))
     return { started: true }
+  })
+  register('check:stop', ProjectKey, async ({ projectId }) => {
+    const child = checking.get(projectId)
+    if (child) stopCheck(child)
+    return { stopped: Boolean(child) }
   })
   register('check:shot', ProjectKey.extend({ run: z.string().max(40), shot: z.string().max(20) }), async ({ projectId, run, shot }) => {
     const base = checksOf(projectId)

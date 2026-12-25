@@ -62,9 +62,23 @@ export async function readShot(base: string, run: string, shot: string): Promise
 
 /** Starts the project's check; the output folder goes in through the environment, never into the command line. */
 export function startCheck(projectPath: string, out: string, done: (code: number | null) => void): ChildProcess {
+  // Its own process group off Windows, so Stop can end the shell and the app it opened together.
   const child = spawn('npm run --silent real-app-check', { cwd: projectPath, shell: true, windowsHide: true, stdio: 'ignore',
-    env: { ...process.env, GHOST_CHECK_OUT: out } })
+    detached: process.platform !== 'win32', env: { ...process.env, GHOST_CHECK_OUT: out } })
   child.once('error', () => done(null))
   child.once('exit', code => done(code))
   return child
+}
+
+/** Ends a running check with everything it started (the build, the test app). */
+export function stopCheck(child: ChildProcess) {
+  if (!child.pid || child.exitCode !== null) return
+  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).once('error', () => child.kill())
+  else try { process.kill(-child.pid, 'SIGTERM') } catch { child.kill() }
+}
+
+/** A run left as running with no check behind it was stopped or crashed: show it as failed. */
+export function settle(runs: CheckRun[], running: boolean): CheckRun[] {
+  return running || runs[0]?.status !== 'running' ? runs
+    : [{ ...runs[0], status: 'failed', error: 'The check stopped before it finished.', steps: runs[0].steps.map(step => step.status === 'running' ? { ...step, status: 'not-run' } : step) }, ...runs.slice(1)]
 }

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { hasCheck, listRuns, readRun, readShot } from '../apps/desktop/electron/real-app-check.ts'
+import { hasCheck, listRuns, readRun, readShot, settle } from '../apps/desktop/electron/real-app-check.ts'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'ghost-check-main-'))
 
@@ -42,4 +42,13 @@ test('a run with an unknown status is ignored, and shots outside a run folder ar
   assert.match(await readShot(base, id, 'step-1.png') ?? '', /^data:image\/png;base64,iVBORw/)
   assert.equal(await readShot(base, '..', 'step-1.png'), undefined)
   assert.equal(await readShot(base, id, '../run.json'), undefined)
+})
+
+test('a run still marked running with no check behind it shows as failed, its live step as not run', () => {
+  const run = { id: 'a', status: 'running' as const, steps: [{ action: 'Open', expected: 'x', status: 'passed' as const }, { action: 'Send', expected: 'y', status: 'running' as const }] }
+  assert.equal(settle([run], true)[0], run)
+  const [stopped] = settle([run], false)
+  assert.equal(stopped!.status, 'failed')
+  assert.match(stopped!.error!, /stopped before it finished/)
+  assert.deepEqual(stopped!.steps.map(step => step.status), ['passed', 'not-run'])
 })

@@ -200,6 +200,7 @@ export interface ProjectRegistryBridge {
   /** The project's real-app checks, newest first (electron/real-app-check.ts). */
   listRealAppChecks?(projectId: string): Promise<{ available: boolean; running: boolean; runs: RealAppCheckRun[] }>
   runRealAppCheck?(projectId: string): Promise<{ started: boolean; reason?: string }>
+  stopRealAppCheck?(projectId: string): Promise<{ stopped: boolean }>
   readRealAppCheckShot?(input: { projectId: string; run: string; shot: string }): Promise<string | null>
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
