@@ -159,6 +159,25 @@ export type ProjectFileSaveResult = z.infer<typeof ProjectFileSaved> | { status:
 export const GitWriteTarget = ProjectTarget.extend({ worktreeId: WorktreeId })
 const gitWritePath = ProjectFilePath.min(1).refine(path =>
   !path.includes('\\') && path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && part.toLowerCase() !== '.git'))
+const actorId = z.string().min(1).max(120).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u)
+export const ConflictAudience = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('chat'), botId: actorId, sessionId: actorId }),
+  z.strictObject({ kind: z.literal('group'), teamId: actorId, teamRunId: actorId }),
+])
+export const GroupFileStop = GitWriteTarget.extend({ teamId:actorId, teamRunId:actorId, fileId:z.string().min(1).max(2048), runId:actorId }).strict()
+export type GroupFileStop = z.infer<typeof GroupFileStop>
+export const FileConflictQuery = GitWriteTarget.extend({ audience: ConflictAudience })
+const conflictWriter = GitWriteTarget.extend({ botId: actorId, sessionId: actorId, runId: actorId, group: z.strictObject({ teamId:actorId, teamRunId:actorId }).optional() })
+const conflictFile = z.strictObject({ id: z.string().min(1).max(2048), repositoryId: WorktreeId,
+  path: gitWritePath, differentWorktrees: z.boolean(), writers: z.array(conflictWriter).min(1).max(128) })
+export const FileConflictResult = z.strictObject({ conflicts: z.array(conflictFile).max(2000), inUse: z.array(conflictFile).max(2000),
+  unattributed: z.array(GitWriteTarget.extend({ kind: z.literal('unattributed'), path: gitWritePath })).max(2000), incomplete: z.boolean() })
+export type ConflictAudience = z.infer<typeof ConflictAudience>
+export type ConflictFile = z.infer<typeof conflictFile>
+export type ConflictWriter = z.infer<typeof conflictWriter>
+export type FileConflictResult = z.infer<typeof FileConflictResult>
+export type FileConflictQuery = z.infer<typeof FileConflictQuery>
+
 const gitRevision = z.string().min(16).max(256).regex(/^[a-zA-Z0-9:_.-]+$/)
 const gitBranch = z.string().max(512).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u)
 export const GitWriteState = z.discriminatedUnion('kind', [
@@ -211,6 +230,8 @@ export interface ProjectRegistryBridge {
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
   removeWorktree?(projectId: string): Promise<boolean>
   removeProject(projectId: string): Promise<boolean>
+  stopGroupFileWriter?(input: GroupFileStop): Promise<{requested:true}>
+  listProjectConflicts?(input: FileConflictQuery): Promise<FileConflictResult>
   listProjectWorktrees(projectId: string): Promise<WorktreeInventory>
   /** A one-line English commit subject for the staged changes, written by the chat's CLI and model. */
   writeCommitMessage?(input: { projectId: string; worktreeId: string; agent: 'claude' | 'codex' | 'antigravity'; model?: string }): Promise<string>

@@ -55,7 +55,7 @@ export function useChatSearch(query: string, clear: () => void) {
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
   },[])
-  return {active,text,rows,selected,index,open,move,visible,unselect:()=>setPick(undefined),more:()=>setVisible(v=>v+7),
+  return {active,text,rows,selected,index,open,move,visible,navigationTicket:nextTicket.current,unselect:()=>setPick(undefined),more:()=>setVisible(v=>v+7),
     loading:active && data?.text!==text, error:data?.text===text && data.error, retry:()=>setRetry(v=>v+1),
     openError,setOpenError}
 }

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, PullRequestsRequest, TrustMode } from '@ghost-bot/shared-types/project-registry'
+import { FileConflictQuery, GroupFileStop, GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, PullRequestsRequest, TrustMode } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
 import { directoryPath } from './directory.ts'
@@ -15,6 +15,7 @@ export async function handleProjectRequest(
   registry: ProjectRegistry, request: IncomingMessage, response: ServerResponse, pathname: string,
   readJsonBody: (request: IncomingMessage, maxBytes?: number) => Promise<unknown>,
   sendJson: (response: ServerResponse, status: number, body: unknown) => void,
+  stopGroupWriter?: (runId:string)=>boolean,
 ) {
   if (request.method !== 'POST' || !pathname.startsWith('/project-registry/')) return false
   const controller = new AbortController()
@@ -94,6 +95,18 @@ export async function handleProjectRequest(
       case '/project-registry/git/cancel-write':
         registry.cancelGitWrite((await input(challenge)).id)
         break
+      case '/project-registry/git/file-conflict-view':
+        respond(await registry.inspectConflictView(await input(FileConflictQuery),signal))
+        return true
+      case '/project-registry/git/stop-group-file-writer': {
+        const selected=await input(GroupFileStop)
+        if (!stopGroupWriter) throw new DaemonError('STOP_UNAVAILABLE','Group Stop is unavailable.',{statusCode:409})
+        respond(await registry.stopGroupFileWriter(selected,stopGroupWriter,signal))
+        return true
+      }
+      case '/project-registry/git/file-conflicts':
+        respond(await registry.inspectFileConflicts(await input(GitWriteTarget), signal))
+        return true
       case '/project-registry/git/inspect':
         respond(await registry.inspect(await input(GitInspection), signal))
         return true

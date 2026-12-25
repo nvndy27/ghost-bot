@@ -12,6 +12,7 @@
     "./workspace-browser": "./workspace-browser.ts",
     "./workspace-output": "./workspace-output.ts",
     "./project-registry": "./project-registry.ts",
+    "./file-conflict-view": "./file-conflict-view.ts",
     "./native-terminal-policy": "./native-terminal-policy.ts",
     "./terminal-fixture": "./terminal-fixture.ts",
     "./windows-tools": "./windows-tools.ts",

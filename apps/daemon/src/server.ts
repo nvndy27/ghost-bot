@@ -1314,7 +1314,10 @@ export class GhostBotDaemon {
         return
       }
       if (this.options.socketPath && this.projectRegistry &&
-          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson, id => {
+            const orchestrator=this.runOrchestrator
+            return Boolean(orchestrator && !orchestrator.cancelRun(id).alreadyTerminal)
+          })) return
       // Local message search is exposed to the Main socket only, never to TCP or a provider.
       if (this.options.socketPath && this.dbHandle && req.method === 'POST' && url.pathname === '/chat/search') {
         const input = z.strictObject({

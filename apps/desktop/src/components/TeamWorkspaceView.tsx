@@ -22,6 +22,7 @@ import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 export interface TeamWorkspaceViewProps {
   searchHit?: ChatSearchHitDto
   searchControls?: React.ReactNode
+  conflictBanner?: ReactNode
   team: TeamRecordDto
   bots: WorkspaceBot[]
   runs: Array<Record<string, unknown>>
@@ -141,6 +142,7 @@ function DiscussionRows({ teamId, current, bots, onPick }: { teamId: string; cur
 
 export function TeamWorkspaceView({
   team,
+  conflictBanner,
   bots,
   runs,
   activeRun, searchHit, searchControls,
@@ -286,6 +288,7 @@ export function TeamWorkspaceView({
           isMockMode={isMockMode}
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
+          conflictBanner={conflictBanner}
           onSaveNote={onSaveNote}
           runApprovals={approvals}
           onApprovalAnswered={onApprovalAnswered}
@@ -403,6 +406,7 @@ export function TeamWorkspaceView({
         </div>}
       </div>
 
+      {conflictBanner}
       <div className="gb-composer-wrap">
         {approvalCards}
         <form className="gb-composer gb-composer--floating" onSubmit={(event) => { event.preventDefault(); void handleSubmitGoal() }}>
