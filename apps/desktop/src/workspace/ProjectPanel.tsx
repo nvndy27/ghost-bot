@@ -14,7 +14,7 @@ import './projectPanel.css'
 
 const widthKey = 'ghost-project-panel-width'
 const runningKey = 'ghost-project-panel-running'
-const clampWidth = (width: number) => Math.min(380, Math.max(200, width))
+const clampWidth = (width: number) => Math.min(380, Math.max(180, width))
 
 export function ProjectPanel(props: {
   projects: ProjectEntry[] | undefined
@@ -207,7 +207,7 @@ export function ProjectPanel(props: {
     </section>}
     <SidebarFoot onOpenSettings={props.openSettings} collapsed={collapsed} />
     {!collapsed && <div className="pp-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Panel width"
-      aria-valuemin={200} aria-valuemax={380} aria-valuenow={width || 240} style={{ '--pp-at': `${width || 240}px` } as CSSProperties}
+      aria-valuemin={180} aria-valuemax={380} aria-valuenow={width || 240} style={{ '--pp-at': `${width || 240}px` } as CSSProperties}
       onDoubleClick={() => { setWidth(0); localStorage.removeItem(widthKey) }}
       onKeyDown={event => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
