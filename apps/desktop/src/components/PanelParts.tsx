@@ -2,6 +2,7 @@ import { ArrowRight, Check, CircleAlert, Clock, FolderOpen } from 'lucide-react'
 import { elapsed } from '../state/userText.ts'
 import { TerminalProjectSelectedEvent } from '../workspace/projectRegistryEvents.ts'
 import type { PanelMode, PanelTerminal } from '../workspace/panelCell.ts'
+import { questionLine } from '../workspace/terminalAgent.ts'
 import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { ProjectChanges } from './ProjectChanges.tsx'
 import { ProjectStatus } from './ProjectStatus.tsx'
@@ -26,8 +27,7 @@ function goTo(terminal: PanelTerminal, mode: PanelMode) {
 
 export function TerminalOverview({ terminal, mode }: { terminal: PanelTerminal; mode: PanelMode }) {
   const { question } = terminal
-  const asks = question && (question.kind === 'password' ? 'It wants a password or a code'
-    : question.choice?.parts.filter(part => !part.code).at(-1)?.text.trim() || question.text.split('\n').find(line => line.trim())?.trim() || 'Needs you')
+  const asks = question && questionLine(question)
   return <>
     <header className="gb-panel-title"><h1 title={terminal.title || terminal.label}>{terminal.title || terminal.label}</h1>
       <WorkTimes since={terminal.since} ended={terminal.ended} /></header>

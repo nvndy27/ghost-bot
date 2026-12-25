@@ -71,7 +71,7 @@ test('the arrow keys move through the menu of a bot row, a group row and a proje
       await page.keyboard.press('ArrowDown')
       assert.equal(await focused(), 'menuitem ' + first)
       await page.keyboard.press('ArrowDown')
-      assert.equal(await focused(), 'menuitem ' + second)
+      assert.ok((await focused()).startsWith('menuitem ' + second)) // a count may follow
       await page.keyboard.press('Escape')
       assert.equal(await sidebar.getByRole('menu').count(), 0)
       assert.equal(await button.evaluate(element => element === document.activeElement), true)

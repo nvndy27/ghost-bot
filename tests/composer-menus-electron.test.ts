@@ -77,8 +77,11 @@ test('the message box menus: +, /, model, permission, members, rounds', { timeou
     await page.keyboard.press('Escape')
 
     // 960x640: every menu stays inside the window
+    // A small screen opens the window maximised; leaving that restores the old size a moment later.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.unmaximize())
+    await page.waitForTimeout(500)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640))
-    await page.waitForFunction(() => innerWidth === 960)
+    await page.waitForFunction(() => innerWidth === 960 && innerHeight === 640)
     for (const [button, role] of [[plus, 'menu'], [model, 'dialog']] as const) {
       await button.click()
       const open = page.locator(`[popover][role="${role}"]`)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { agentState, armAuto, notifyFinished, previewLines, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentState, armAuto, notifyFinished, previewLines, questionLine, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
 import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
@@ -152,5 +152,6 @@ test('the card preview leaves out tips, an empty prompt, rules and the mode line
   const question = 'Do you want to run npm test?\n❯ 1. Yes\n  2. No\n⏵⏵ auto mode on'
   assert.equal(previewLines(question), 'Do you want to run npm test?\n❯ 1. Yes\n  2. No')
   assert.equal(waitingFor(question), 'question')
+  assert.equal(questionLine({ kind: 'question', text: 'bash$ read x\nOverwrite file? (y/N) ', choice: null }), 'Overwrite file? (y/N)')
   assert.equal(previewLines('Multiple: a tip: b\n> npm test'), 'Multiple: a tip: b\n> npm test')
 })

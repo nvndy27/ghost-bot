@@ -27,10 +27,9 @@ import {
   providerSetup,
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import type { ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import { PermissionMenu } from './EditorParts.tsx'
 import { MenuButton, MenuItem } from './Menu.tsx'
-import { ModelPicker } from './ModelPicker.tsx'
+import { ModelPicker, type ComposerMenuOption } from './ModelPicker.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
