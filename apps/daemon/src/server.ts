@@ -133,6 +133,9 @@ import { RuntimeRegistry } from './runtime/registry.ts'
 import { DaemonRoutineDispatcher } from './scheduler/execution-bridge.ts'
 import { SchedulerService } from './scheduler/service.ts'
 import { SessionRepository } from './sessions/repository.ts'
+import { searchChatMessages, searchChatTitles } from './sessions/chat-search.ts'
+
+import { dismissDailySummary, getDailySummary } from './sessions/daily-summary.ts'
 import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
@@ -1313,7 +1316,41 @@ export class GhostBotDaemon {
         return
       }
       if (this.options.socketPath && this.projectRegistry &&
-          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson, id => {
+            const orchestrator=this.runOrchestrator
+            return Boolean(orchestrator && !orchestrator.cancelRun(id).alreadyTerminal)
+          })) return
+      // Local message search is exposed to the Main socket only, never to TCP or a provider.
+      if (this.options.socketPath && this.dbHandle && req.method === 'POST' && url.pathname === '/chat/search') {
+        const input = z.strictObject({
+          includeTitles: z.boolean().optional(), query: z.string().max(256), projectId: z.uuid().nullable().optional(), limit: z.number().int().min(1).max(40).optional(),
+        }).safeParse(await readJsonBody(req, 4096))
+        if (!input.success || url.search) throw new DaemonError('VALIDATION_ERROR', 'Invalid chat search.', { statusCode: 400 })
+        const controller = new AbortController()
+        const close = () => controller.abort()
+        res.once('close', close)
+        try {
+          const results = await searchChatMessages(this.dbHandle.sqlite, input.data, controller.signal)
+          if (!controller.signal.aborted) sendJson(res, 200, { results, ...(input.data.includeTitles ? { titles: searchChatTitles(this.dbHandle.sqlite, input.data) } : {}) })
+        } catch (error) {
+          if (!controller.signal.aborted) throw error
+        } finally { res.off('close', close) }
+        return
+      }
+      // Local history is a Main-only surface, never exposed on the TCP test listener.
+      if (this.options.socketPath && this.dbHandle) {
+        if (req.method === 'GET' && url.pathname === '/daily-summary') {
+          if (url.search) throw new DaemonError('VALIDATION_ERROR', 'Unexpected summary query.', { statusCode: 400 })
+          sendJson(res, 200, { summary: getDailySummary(this.dbHandle) })
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/daily-summary/dismiss') {
+          const parsed = z.strictObject({ displayDay: z.iso.date() }).safeParse(await readJsonBody(req, 1024))
+          if (!parsed.success || url.search) throw new DaemonError('VALIDATION_ERROR', 'Invalid summary dismissal.', { statusCode: 400 })
+          sendJson(res, 200, { dismissed: dismissDailySummary(this.dbHandle, parsed.data.displayDay) })
+          return
+        }
+      }
       if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
         sendJson(res, 200, await discoverWorkspaceRuntimes())
         return
@@ -2466,7 +2503,14 @@ export class GhostBotDaemon {
           const offsetRaw = url.searchParams.get('offset')
           const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined
           const offset = offsetRaw ? Number.parseInt(offsetRaw, 10) : undefined
-          sendJson(res, 200, sessionRepo.getSessionMessages(idCheck.data, { limit, offset }))
+          const searchVisibleOnly=url.searchParams.get('searchVisibleOnly')==='1'
+          if (url.searchParams.has('searchVisibleOnly') && (!this.options.socketPath || !searchVisibleOnly))
+            throw new DaemonError('VALIDATION_ERROR','Invalid search scope',{statusCode:400})
+          const aroundMessageId = url.searchParams.get('around') ?? undefined
+          if (aroundMessageId !== undefined && (!this.options.socketPath || !aroundMessageId || aroundMessageId.length > 512 || offset !== undefined)) {
+            throw new DaemonError('VALIDATION_ERROR','Invalid message anchor',{statusCode:400})
+          }
+          sendJson(res, 200, sessionRepo.getSessionMessages(idCheck.data, { limit, offset, aroundMessageId, searchVisibleOnly }))
           return
         }
 
@@ -3332,10 +3376,13 @@ export class GhostBotDaemon {
             return
           }
           if (action === 'messages' && req.method === 'GET') {
+            if(url.searchParams.has('searchAnchorMessageId')&&!this.options.socketPath)
+              throw new DaemonError('VALIDATION_ERROR','Search context requires the desktop socket.',{statusCode:400})
             const parsed = ListTeamMessagesIpcInputSchema.safeParse({
               teamId: idCheck.data.teamId,
               ...(url.searchParams.has('teamRunId') ? { teamRunId: url.searchParams.get('teamRunId') ?? undefined } : {}),
               ...(url.searchParams.has('viewerBotId') ? { viewerBotId: url.searchParams.get('viewerBotId') ?? undefined } : {}),
+              ...(url.searchParams.has('searchAnchorMessageId') ? {searchAnchorMessageId:url.searchParams.get('searchAnchorMessageId')??undefined}:{}),
               ...(url.searchParams.has('afterSeq') ? { afterSeq: Number(url.searchParams.get('afterSeq')) } : {}),
               ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
             })

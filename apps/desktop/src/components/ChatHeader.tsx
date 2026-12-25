@@ -12,17 +12,18 @@ export interface ChatHeaderProps extends Partial<Omit<ConversationMenuProps, 'bo
   bot: WorkspaceBot | null
   project?: { projectId: string; name: string } | null
   nav: ChatNav
+  searchControls?: ReactNode
   bell?: ReactNode
   onHandoff?: () => void
 }
 
-export function ChatHeader({ bot, project, nav, bell, onHandoff, sessions, onSelectSession, onNewChat, ...menu }: ChatHeaderProps) {
+export function ChatHeader({ bot, project, nav, bell, searchControls, onHandoff, sessions, onSelectSession, onNewChat, ...menu }: ChatHeaderProps) {
   const name = bot && <>
     <ProjectCrumb project={project} />
     <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} label={`${bot.name} avatar`} />
     <strong className="gb-chat-header-title">{bot.name}</strong>
   </>
-  return <ChatBar nav={nav} tools={<>
+  return <ChatBar nav={nav} tools={searchControls ?? <>
     {bot && onNewChat && <IconButton label={`New chat with ${bot.name}`} title="New chat (Ctrl+N)" onClick={onNewChat}>
       <SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
     {onHandoff && <MenuButton label="Chat actions" icon={<Ellipsis size={16}/>} alignRight>{close=><MenuItem icon={ArrowRightLeft} label="Hand off" onSelect={()=>{close();onHandoff()}}/>}</MenuButton>}
