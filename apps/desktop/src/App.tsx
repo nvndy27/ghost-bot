@@ -1468,7 +1468,7 @@ export function App({
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to start team run'))
+      setTeamRunError(errorText(err, 'Failed to start the group run'))
       return false
     } finally {
       setStartingTeamRun(false)
@@ -1484,7 +1484,7 @@ export function App({
       await bridge.cancelTeamRun(teamRunId)
       await loadTeamWorkspace(activeTeam.id, teamRunId)
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to cancel team run'))
+      setTeamRunError(errorText(err, 'Failed to stop the group run'))
     } finally {
       setCancellingTeamRun(false)
     }

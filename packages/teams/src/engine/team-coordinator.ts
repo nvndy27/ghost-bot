@@ -333,7 +333,7 @@ export class TeamCoordinator {
       .prepare(
         `SELECT id FROM team_tasks
          WHERE team_run_id = ? AND owner_id = ?
-         ORDER BY depth ASC, created_at ASC`,
+         ORDER BY depth ASC, created_at ASC, rowid ASC`,
       )
       .all(teamRunId, ownerId) as Array<{ id: string }>
     return rows.map((r) => this.engine.getTask(r.id, ownerId))

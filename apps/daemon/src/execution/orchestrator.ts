@@ -2670,6 +2670,11 @@ export class RunOrchestrator {
         }
 
         if (decision === 'denied') {
+          this.transitionRun(runId, 'cancelling', {
+            eventKey: `run.cancelling:approval_denied:${mockApprovalId}`,
+            type: 'run.cancelling',
+            payload: { reason: 'approval_denied', approvalId: mockApprovalId },
+          })
           accumulatedText += '\n\n[Simulated action denied by user]'
           this.finalizeRun({
             runId,

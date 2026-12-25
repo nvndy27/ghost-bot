@@ -397,7 +397,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
           return {
             status: 'failed',
             code: latest.error?.code ?? 'RUN_FAILED',
-            message: redactSecrets(latest.error?.message ?? `Child run ${latest.status}`),
+            message: redactSecrets(latest.error?.message ?? (latest.status === 'cancelled' ? 'It was stopped before it finished.' : 'It ended without saying why.')),
             retryable: false,
             durationMs: Math.max(1, Date.now() - startMs),
           }

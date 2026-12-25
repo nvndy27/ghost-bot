@@ -112,7 +112,7 @@ export function TeamRightPanel({
           )}
 
           {(activeRun || tasks.length > 0) && (
-            <PanelFold id="gb.teamPanel.run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
+            <PanelFold id="gb.teamPanel.run" title="Group run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
               <dl className="gb-context-details">
                 <div><dt>Done</dt><dd>{done} of {steps.length}</dd></div>
                 {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

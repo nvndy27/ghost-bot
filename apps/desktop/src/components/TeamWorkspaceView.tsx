@@ -271,12 +271,12 @@ export function TeamWorkspaceView({
         />
       ) : (
         <>
-      <div className="gb-messages" role="log" aria-label={`${team.name} team run`} ref={listRef}>
+      <div className="gb-messages" role="log" aria-label={`${team.name} group run`} ref={listRef}>
         {nothingYet ? <EmptyTeam team={team} bots={bots}
           text={`Give the group a goal. ${leadBot?.name ?? 'The lead'} splits it into steps and hands them to the members.${isMockMode ? '' : ' Each bot works with its own permission and uses your plan limits.'}`} /> :
         <div className="gb-messages-inner">
           {runs.length > 1 && (
-            <select className="gb-team-run-select" aria-label="Select team run" value={activeRunId} onChange={(e) => onSelectRun(e.target.value)}>
+            <select className="gb-team-run-select" aria-label="Select group run" value={activeRunId} onChange={(e) => onSelectRun(e.target.value)}>
               {runs.map((run) => {
                 const id = asString(run.id)
                 return <option key={id} value={id}>{asString(run.goal, id).slice(0, 60)} ({taskStatusLabel(asString(run.status, 'unknown'))})</option>
@@ -410,7 +410,7 @@ export function TeamWorkspaceView({
               onStop={() => { if (!cancellingRun) void onCancelRun(activeRunId) }}
               sendLabel="Start group run"
               queueLabel="Start another group run"
-              stopLabel={cancellingRun ? 'Stopping team run' : 'Stop team run'}
+              stopLabel={cancellingRun ? 'Stopping group run' : 'Stop group run'}
               disabledTitle={startingRun ? 'Starting…' : 'Type a goal to start'}
             />
           </div>
