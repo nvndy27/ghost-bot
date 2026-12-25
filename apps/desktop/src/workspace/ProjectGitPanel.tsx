@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { errorText } from '../state/userText.ts'
 import { createPortal } from 'react-dom'
-import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
+import { ArrowUp, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { draftsFollowStaging, followStaging, notesKey as keyFor, updateNotes } from '../state/diffNotes.ts'
@@ -230,13 +230,13 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
   </>
   return <section className="wt-git-panel" aria-label="Worktree Git">
     <div className="wt-git-toolbar">
-      <div className="wt-git-modes" aria-label="Git views">
+      <div className="gb-seg" role="group" aria-label="Git view">
         <button type="button" aria-pressed={mode === 'changes'} onClick={() => selectMode('changes')}>Changes</button>
         <button type="button" aria-pressed={mode === 'history'} onClick={() => selectMode('history')}>History</button>
       </div>
-      <button type="button" className="wt-icon" title="Refresh Git" aria-label="Refresh Git" onClick={() => {
+      <button type="button" className="gb-icon-btn" title="Refresh Git" aria-label="Refresh Git" onClick={() => {
         setDetail(undefined); setSelectedCommit(undefined); setRevision(r => r + 1)
-      }}><RefreshCw size={14} aria-hidden="true" /></button>
+      }}><RefreshCw size={16} aria-hidden="true" /></button>
     </div>
 
     {!listing && <WorkspaceState kind="loading" compact title="Inspecting selected worktree…" />}
@@ -288,38 +288,20 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
       {writeState?.kind === 'unavailable' && <p>Couldn’t check Git actions for this checkout. <button className="wt-action" onClick={() => setRevision(value => value + 1)}>Check again</button></p>}
       {writeState?.kind === 'ready' && !writeState.branch && <p>Switch to a branch before editing Git state.</p>}
       {writeState?.kind === 'ready' && writeState.branch && <>
-        <form className="wt-git-commit-form" onSubmit={event => {
-          event.preventDefault()
-          if (commitMessage.trim() && staged.length) {
-            void mutate({ kind: 'commit', message: commitMessage.trim(), revision: writeState.revision })
-          }
-        }}>
-          <label>Commit message<input type="text" maxLength={240} value={commitMessage} disabled={pending || busy}
-            placeholder="Describe the staged changes" onChange={event => setCommitMessage(event.currentTarget.value)} /></label>
-          <div>
-            <button type="button" className="wt-action" disabled={pending || busy || writing || !staged.length}
-              title="Write the message with the model chosen in the chat" onClick={() => void writeWithAi()}>
-              <Sparkles size={13} aria-hidden="true" />{writing ? 'Writing…' : 'Write with AI'}</button>
-            <button className="wt-action wt-action-primary" disabled={pending || busy || !commitMessage.trim() || !staged.length}>Commit</button>
-            <button type="button" className="wt-action" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
-              onClick={() => void mutate({ kind: 'push' })}>Review push</button>
-          </div>
-          {/^(main|master)$/i.test(writeState.branch) && <p className="wt-git-quiet">Switch to a feature branch before pushing.</p>}
-        </form>
         {([
-          { heading: 'Changes', files: unstaged, action: 'stage', label: 'Stage', Icon: Plus },
+          { heading: 'To stage', files: unstaged, action: 'stage', label: 'Stage', Icon: Plus },
           { heading: 'Staged', files: staged, action: 'unstage', label: 'Unstage', Icon: Minus },
         ] as const).map(({ heading, files, action, label, Icon }) => (
           <section className="wt-git-files-group" key={heading} aria-label={heading}>
-            <h3>{heading} <span>{files.length}</span>
-              {action === 'stage' && files.length > 1 && <button type="button" className="wt-action wt-git-stage-all" disabled={pending || busy}
+            <h3>{heading}<span>{files.length}</span>
+              {action === 'stage' && files.length > 1 && <button type="button" className="wt-git-stage-all" disabled={pending || busy}
                 onClick={() => void mutate({ kind: 'stage-all', revision: writeState.revision })}>Stage all</button>}</h3>
             {files.length ? <ul className="wt-git-action-files">
               {files.map(file => {
                 const separator = file.path.lastIndexOf('/')
                 const count = notes.filter(note => note.path === file.path && (!(file.staged && file.unstaged) || Boolean(note.staged) === (action === 'unstage'))).length
                 return <li key={file.path}>
-                  <FileText size={15} aria-hidden="true" />
+                  <span className="wt-git-mark" data-change={file.change} role="img" title={file.change} aria-label={file.change}>{file.change?.[0]!.toUpperCase()}</span>
                   <button type="button" className="wt-git-file-name" title={`Show changes in ${file.path}`}
                     aria-label={`Show ${action === 'stage' ? 'unstaged' : 'staged'} changes in ${file.path}${count ? `, ${count} note${count === 1 ? '' : 's'}` : ''}`}
                     aria-pressed={diffTarget?.path === file.path && diffTarget.staged === (action === 'unstage')}
@@ -327,11 +309,10 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
                     <strong>{file.path.slice(separator + 1)}{count > 0 && <span className="wt-git-note-count"> · {count} note{count === 1 ? '' : 's'}</span>}</strong>
                     {separator >= 0 && <small>{file.path.slice(0, separator)}</small>}
                   </button>
-                  {file.change && <span className="wt-git-mark" data-change={file.change} title={file.change} aria-label={file.change}>{file.change[0]!.toUpperCase()}</span>}
-                  <button type="button" className="wt-action wt-git-file-action" disabled={pending || busy}
+                  <button type="button" className="gb-icon-btn" disabled={pending || busy}
                     aria-label={`${label} ${file.path}`} title={label}
                     onClick={() => void mutate({ kind: action, path: file.path, revision: writeState.revision })}>
-                    <Icon size={14} aria-hidden="true" />
+                    <Icon size={16} aria-hidden="true" />
                   </button>
                 </li>
               })}
@@ -340,6 +321,23 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
         ))}
         {(diffHost || !diffView) && notesBar()}
         {diffView && (diffHost ? createPortal(diffView, diffHost) : diffView)}
+        <form className="wt-git-commit-form" onSubmit={event => {
+          event.preventDefault()
+          if (commitMessage.trim() && staged.length) {
+            void mutate({ kind: 'commit', message: commitMessage.trim(), revision: writeState.revision })
+          }
+        }}>
+          <div className="wt-git-message"><input type="text" aria-label="Commit message" maxLength={240} value={commitMessage} disabled={pending || busy}
+            placeholder={writing ? 'Writing…' : 'Describe the staged changes'} onChange={event => setCommitMessage(event.currentTarget.value)} />
+            <button type="button" className="gb-icon-btn" disabled={pending || busy || writing || !staged.length} aria-label="Write with AI"
+              title="Write with AI, by the model chosen in the chat" onClick={() => void writeWithAi()}><Sparkles size={16} aria-hidden="true" /></button></div>
+          <div className="wt-git-commit-actions">
+            <button className="gb-btn gb-btn-primary" disabled={pending || busy || !commitMessage.trim() || !staged.length}>Commit</button>
+            <button type="button" className="gb-btn" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
+              onClick={() => void mutate({ kind: 'push' })}><ArrowUp size={16} aria-hidden="true" />Review push</button>
+          </div>
+          {/^(main|master)$/i.test(writeState.branch) && <p className="wt-git-quiet">Switch to a feature branch before pushing.</p>}
+        </form>
       </>}
       {resultNote && <p className="wt-git-result" data-failed={resultFailed || undefined} role={resultFailed ? 'alert' : 'status'}>
         <span>{resultNote}</span>

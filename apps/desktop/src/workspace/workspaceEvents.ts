@@ -26,7 +26,6 @@ export function chatAgent(runtimeId: string): 'claude' | 'codex' | 'antigravity'
 
 /** One right panel for Chat, Split and Terminal: the chat's. Terminal's title-bar button folds it. */
 export const rightPanelToggle = 'ghost-right-panel-toggle'
-export const rightPanelState = 'ghost-right-panel-state'
 export const rightPanel = { open: true }
 
 /** The bot chat on screen, so Terminal can say where its diff notes will go. None for a group or task chat. */
@@ -48,11 +47,11 @@ export function watchChat(watcher: () => void): () => void {
   return () => { chatWatchers.delete(watcher) }
 }
 
-/** Arrow keys, Home and End move a tab list's selection and focus (ARIA tabs); tab ids are prefix + item. */
+/** Arrow keys (up and down too, for a column), Home and End move a tab list's selection and focus (ARIA tabs); tab ids are prefix + item. */
 export function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: readonly T[], selected: T, prefix: string, select: (item: T) => void) {
   const index = items.indexOf(selected)
   const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1)
-    : event.key === 'ArrowRight' ? items[(index + 1) % items.length]
-    : event.key === 'ArrowLeft' ? items[(index + items.length - 1) % items.length] : undefined
+    : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? items[(index + 1) % items.length]
+    : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? items[(index + items.length - 1) % items.length] : undefined
   if (next) { event.preventDefault(); select(next); document.getElementById(prefix + next)?.focus() }
 }

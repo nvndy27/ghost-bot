@@ -99,3 +99,19 @@
   .gb-editor-look { width: auto; border-right: 0; border-bottom: 1px solid var(--gb-border); overflow: visible; }
   .gb-editor-body { overflow: visible; }
 }
+
+/* Add project or worktree (workspace/NewDialog.tsx) */
+.gb-new-dialog { width: min(480px, 92vw); padding: var(--gb-space-4) 20px; border: 1px solid var(--gb-border); border-radius: 14px; background: var(--gb-canvas); color: var(--gb-text); font-size: var(--gb-text-sm); }
+.gb-new-dialog::backdrop { background: rgb(0 0 0 / 58%); }
+.gb-new-dialog > header { display: flex; align-items: center; margin-right: -8px; }
+.gb-new-dialog > header > h2 { flex: 1; margin: 0; font-size: var(--gb-text-lg); font-weight: 600; }
+.gb-new-kinds { display: flex; gap: var(--gb-space-2); margin: var(--gb-space-3) 0; }
+.gb-new-kinds > button { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: var(--gb-space-2); height: 64px; padding: 0; border: 0; border-radius: 8px; background: var(--gb-surface-active); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-new-kinds > button:is(:hover, [aria-pressed='true']) { color: var(--gb-text); }
+.gb-new-kinds > button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--gb-accent); }
+.gb-new-dialog > form { display: flex; flex-direction: column; gap: var(--gb-space-3); }
+.gb-new-dialog p { margin: 0; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-new-dialog [role='alert'] { color: var(--gb-danger); }
+.gb-new-row { display: flex; align-items: center; justify-content: space-between; }
+.gb-new-actions { display: flex; justify-content: flex-end; gap: var(--gb-space-2); margin-top: var(--gb-space-3); }
+.gb-new-actions > .gb-btn-accent { height: 32px; padding: 0 var(--gb-space-4); font-weight: 600; }

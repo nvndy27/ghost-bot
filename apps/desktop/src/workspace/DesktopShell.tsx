@@ -1,6 +1,6 @@
 import { FirstRunPermissions } from './Permissions.tsx'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2, PanelRight } from 'lucide-react'
+import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
@@ -10,7 +10,7 @@ import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { paneQuestion } from './terminalAgent.ts'
 import { busyTerminals, commandRunning, paneTitles, settledOutput, watchBusy } from './terminalLink.ts'
-import { rightPanel, rightPanelState, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
+import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
 type Mode = 'chat' | 'split' | 'terminal'
@@ -75,7 +75,6 @@ export function DesktopShell() {
   }, [bridge])
   // Split: the chat's share of the width, kept between runs. Drag or arrow keys move it; a double click halves it.
   const [rightHost, setRightHost] = useState<HTMLDivElement | null>(null)
-  const [panelOpen, setPanelOpen] = useState(rightPanel.open)
   // Split in a small window has no room for the right panel as well: it folds once on the way in, and can be opened again.
   const [narrow, setNarrow] = useState(() => window.innerWidth < SPLIT_ROOM)
   useEffect(() => {
@@ -96,12 +95,6 @@ export function DesktopShell() {
     foldedForSplit.current = true
     window.dispatchEvent(new Event(rightPanelToggle))
   }
-  useEffect(() => {
-    const sync = () => setPanelOpen(rightPanel.open)
-    window.addEventListener(rightPanelState, sync)
-    sync() // the chat may have announced its state before this listener existed
-    return () => window.removeEventListener(rightPanelState, sync)
-  }, [])
   const [chatShare, setChatShare] = useState(() => {
     const saved = Number(localStorage.getItem('ghost-split-chat-share'))
     return saved >= 20 && saved <= 80 ? saved : 50
@@ -205,9 +198,6 @@ export function DesktopShell() {
       <div className="wt-top-end">
         {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
         <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode === 'chat'} />
-        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle right panel" title="Toggle right panel"
-          aria-expanded={panelOpen} onClick={() => window.dispatchEvent(new Event(rightPanelToggle))}>
-          <PanelRight size={16} aria-hidden="true" /></button>
         {windowControls}
       </div>
     </header>
