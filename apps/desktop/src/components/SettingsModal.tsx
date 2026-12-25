@@ -18,7 +18,7 @@ import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { PermissionSettings } from '../workspace/Permissions.tsx'
 import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
 import { UpdateNotice } from '../workspace/UpdateNotice.tsx'
-import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
+import { BotBrowserSupport, useBotBrowserSupport } from './BotBrowserSupport.tsx'
 import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { LocalSkillsSettingsSection } from './LocalSkillsSettingsSection.tsx'
@@ -92,7 +92,6 @@ export interface SettingsModalProps {
   onRefreshWorkspaceRoutines?: () => void
   onNavigateToBot?: (botId: string) => void
   onNavigateToTeam?: (teamId: string) => void
-  onOpenComputerUseLiveViewer?: (sessionId?: string) => void
   onClose: () => void
 }
 
@@ -112,10 +111,10 @@ export function SettingsModal({
   onRefreshWorkspaceRoutines,
   onNavigateToBot,
   onNavigateToTeam,
-  onOpenComputerUseLiveViewer,
   onClose,
 }: SettingsModalProps) {
   const [page, setPage] = useState<SettingsPageId>(() => pageOf(initialSection))
+  const support = useBotBrowserSupport(page === 'system')
   const [query, setQuery] = useState('')
   const [target, setTarget] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -248,10 +247,9 @@ export function SettingsModal({
                 <StateDot tone={daemonHealth?.ok ? 'ok' : 'muted'}>{daemonHealth?.ok ? 'Healthy' : 'Browser preview'}</StateDot></SettingRow>
               <details className="gb-set-details"><summary>Diagnostics</summary>
                 <p>Process {daemonHealth?.pid ?? 'unknown'}, mode {daemonHealth?.runtimeMode ?? 'browser-preview'}</p></details>
-              <SettingRow icon={<Globe size={16} aria-hidden="true" />} label="Browser for bots" hint="A separate browser, started for one bot at a time." />
-              <details className="gb-set-details" open={initialSection === 'computer-use'}><summary>Sessions and what this computer supports</summary>
-                <ComputerUseSettingsSection bots={bots} activeBotId={activeBotId}
-                  onOpenLiveViewer={(sId) => { onClose(); onOpenComputerUseLiveViewer?.(sId) }} /></details>
+              <SettingRow icon={<Globe size={16} aria-hidden="true" />} label="Browser for bots" hint="Open it from Browser in the right panel.">
+                {support.state && <StateDot tone={support.state === 'Available' ? 'ok' : 'muted'}>{support.state}</StateDot>}</SettingRow>
+              <BotBrowserSupport support={support} open={initialSection === 'computer-use'} />
               <SettingRow icon={<RotateCcw size={16} aria-hidden="true" />} label="Reset settings" hint="Only General and Permissions. Asks once more first.">
                 {confirmReset ? <ConfirmInline question="Reset to defaults?" action="Reset" onCancel={() => setConfirmReset(false)}
                   onConfirm={() => {
