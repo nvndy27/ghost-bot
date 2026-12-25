@@ -412,6 +412,9 @@ try {
     const dialog=handoffDialog()
     await dialog.waitFor()
     await dialog.getByText('Hand off · '+name,{exact:true}).waitFor()
+    const dimensions=await dialog.evaluate(el=>({width:el.getBoundingClientRect().width,header:el.querySelector('header').getBoundingClientRect().height,footer:el.querySelector('footer').getBoundingClientRect().height,overflow:getComputedStyle(el.querySelector('.gb-handoff-body')).overflowY}))
+    assert.ok(Math.abs(dimensions.width-640)<=1&&Math.abs(dimensions.header-56)<=1&&Math.abs(dimensions.footer-56)<=1,'A4 modal design dimensions: '+JSON.stringify(dimensions))
+    assert.equal(dimensions.overflow,'auto')
     await pollRead('source local fallback',()=>dialog.getByRole('textbox',{name:'Goal',exact:true}).inputValue(),value=>value===chatText)
     return dialog
   }
