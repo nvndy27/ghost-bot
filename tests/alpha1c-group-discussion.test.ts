@@ -303,6 +303,16 @@ test('a real group answers in text only and a member that reaches for a tool los
     await discussion.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000021', text: '@chief second' })
     assert.match(prompts.at(-1)!, /@Chief second/)
 
+    // A second discussion starts without what was said in the first, and each keeps its own messages.
+    const discussionId = '00000000-0000-4000-8000-0000000000d2'
+    const other = { teamId: fx.team.id, discussionId, operationId: '00000000-0000-4000-8000-000000000023', text: '@chief other topic' }
+    const [moved] = await Promise.all([discussion.send(other), discussion.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000024', text: '@chief third' })])
+    assert.doesNotMatch(prompts.find((prompt) => prompt.includes('other topic'))!, /first|second/)
+    assert.deepEqual(discussion.list({ teamId: fx.team.id, discussionId }).turns.map((entry) => entry.id), [moved.id])
+    assert.deepEqual(discussion.list({ teamId: fx.team.id }).turns.map((entry) => entry.text), ['first', '@chief second', '@chief third'])
+    assert.deepEqual(new Map(discussion.list({ teamId: fx.team.id }).discussions.map((entry) => [entry.id, entry.title])), new Map([[null, 'first'], [discussionId, '@chief other topic']]))
+    await assert.rejects(discussion.send({ ...other, discussionId: undefined }), /another discussion/)
+
     const key = `ghp_${'a1B2'.repeat(9)}`
     const send = { teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000022', text: `@chief key ${key}` }
     const saved = await discussion.send(send)

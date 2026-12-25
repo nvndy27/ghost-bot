@@ -963,6 +963,12 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_teams_project ON teams(project_id);
     `,
   },
+  {
+    version: 17,
+    name: '0017_group_discussions',
+    // NULL is the group's first discussion, which holds every message from before there were several.
+    sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
+  },
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {

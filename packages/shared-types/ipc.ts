@@ -1589,10 +1589,14 @@ export type TeamMemberRoutingKey = z.infer<typeof TeamMemberRoutingKeySchema>
 export type SetTeamMemberRouting = z.infer<typeof SetTeamMemberRoutingSchema>
 export type TeamMemberRoutingDto = z.infer<typeof TeamMemberRoutingDtoSchema>
 
+/** Without one, the group's first discussion. */
+const DiscussionIdSchema = z.uuid().optional()
 export const TeamDiscussionListSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   beforeSeq: z.number().int().positive().optional(),
 })
 export const TeamDiscussionSendSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   operationId: z.uuid(),
   text: z.string().trim().min(1).max(4000),
   rounds: z.number().int().min(1).max(2).optional(),
@@ -1651,6 +1655,8 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
+  /** The group's discussions, the last used first; null is the first one. The title is its first message. */
+  discussions: z.array(z.object({ id: z.uuid().nullable(), title: z.string().max(200), updatedAt: z.string(), running: z.boolean() })).max(200),
   active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional(),
     /** What each member has written so far. */
     writing: z.array(z.object({ botId: BotIdSchema, round: z.number(), text: z.string() })).optional() }).nullable().optional(),
@@ -1661,6 +1667,7 @@ export type TeamDiscussionCancel = z.infer<typeof TeamDiscussionCancelSchema>
 export type TeamDiscussionCancelResponse = z.infer<typeof TeamDiscussionCancelResponseSchema>
 
 export const DelegateTeamTaskInputSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   assignedBotId: BotIdSchema,
   objective: z.string().trim().min(1).max(2000),
   operationId: z.uuid(),
@@ -1674,6 +1681,8 @@ export const PrivateTaskChatRecordSchema = z.object({
   teamId: TeamIpcIdSchema,
   teamName: z.string(),
   assignedBotId: BotIdSchema,
+  /** The discussion its summary is written to. */
+  discussionId: DiscussionIdSchema,
   objective: z.string(),
   sessionId: SessionIdSchema.nullable(),
   daemonRunId: RunIdSchema.nullable(),
