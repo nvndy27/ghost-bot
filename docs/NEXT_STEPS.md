@@ -12,6 +12,7 @@ Updated 2026-12-24 against local `main` (0.2.49 test-3: test-2 plus the startup 
 | 4 | Push `main` to `origin` and release 0.2.49. | `origin/main` equals local `main`; tag and installer published. | Approval to push and release |
 | 5 | Try 0.2.53 on Windows: Close idle with a command running, step output with the real CLIs, Split in a small window. | Results in [progress](PROGRESS.md). | Installed app, signed-in CLIs |
 | 6 | Review the PR for [#219](https://github.com/nvndy27/ghost-bot/issues/219) (notes on diff lines) and try it with Unikey and a CRLF file. | Merged, or changes asked. | Review and merge |
+| 7 | Review the PR for [#233](https://github.com/nvndy27/ghost-bot/issues/233) (RPM updates itself). From the next release, attach `latest-linux.yml` from `ghost-bot-linux-x64` next to the RPM. Install that release by hand once, then update to the one after from the app. | The second update installs from the app and leaves no `pending` folder. | Review, release, administrator password |
 
 ## Later
 

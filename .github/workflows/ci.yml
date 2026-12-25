@@ -130,13 +130,18 @@ jobs:
               ! ldd "$file" | grep "not found"
             done
             ELECTRON_RUN_AS_NODE=1 "$app/ghost-bot-v02-dev" -e "require(process.argv[1])" "$app/resources/native-pty/pty-linux.node"
+            # The in-app update installs RPMs only when both files are there.
+            test "$(cat "$app/resources/package-type")" = rpm
+            grep -q "^updaterCacheDirName: " "$app/resources/app-update.yml"
           '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ghost-bot-linux-x64
           path: |
             apps/desktop/release/v02-development/*.rpm
+            apps/desktop/release/v02-development/latest-linux.yml
             apps/desktop/release/v02-development/*.AppImage
+          if-no-files-found: error
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
