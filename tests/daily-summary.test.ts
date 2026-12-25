@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
+import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
+import { privateTaskSessionIdentity } from '../apps/daemon/src/teams/private-task-identity.ts'
+import { getDailySummary, dismissDailySummary, localSummaryWindow } from '../apps/daemon/src/sessions/daily-summary.ts'
+
+test('previous local calendar day spans spring/fall clock changes and crosses the international date line', () => {
+  const saved = process.env.TZ
+  try {
+    process.env.TZ = 'America/New_York'
+    assert.deepEqual(localSummaryWindow(new Date('2026-03-09T04:00:00Z')), {
+      day: '2026-03-08', displayDay: '2026-03-09', start: '2026-03-08T05:00:00.000Z', end: '2026-03-09T04:00:00.000Z',
+    })
+    const fall = localSummaryWindow(new Date('2026-11-02T05:00:00Z'))
+    assert.equal(Date.parse(fall.end) - Date.parse(fall.start), 25 * 3600_000)
+    process.env.TZ = 'Asia/Ho_Chi_Minh'
+    assert.equal(localSummaryWindow(new Date('2026-12-31T17:00:00Z')).day, '2026-12-31')
+    process.env.TZ = 'America/Los_Angeles'
+    assert.equal(localSummaryWindow(new Date('2026-12-31T17:00:00Z')).day, '2026-12-30')
+  } finally { if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved }
+})
+
+test('offline summary uses exact chat scope, successful dated writes and live approvals; old dismissals cannot hide today', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-daily-'))
+  const db = await openGhostBotDatabase(dir)
+  const originalFetch = globalThis.fetch
+  let networkCalls = 0
+  globalThis.fetch = () => { networkCalls++; throw new Error('summary must not call a model or network') }
+  try {
+    seedInitialBotsIfNeeded(db)
+    const now = new Date(2026, 5, 17, 12), { start, end, displayDay } = localSummaryWindow(now)
+    const old = new Date(Date.parse(start) - 1).toISOString(), live = new Date(now.valueOf() + 60000).toISOString()
+    assert.equal(getDailySummary(db, now), null)
+    const sql = db.sqlite
+    const addSession = (id: string) => sql.prepare(`INSERT INTO sessions
+      (id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline',?,?,?)`).run(id, id, old, old)
+    const addRun = (id: string, ts: string) => sql.prepare(`INSERT INTO runs
+      (id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,started_at,created_at)
+      VALUES (?,?,'developer',?,'mock-offline','mock','low','read-only','{"workspacePath":"/work/project"}','running',?,?)`).run(id, id, id, ts, ts)
+    for (const [id, ts] of [['personal',old],['child',start],['today',end],['lost-child-marker',start]]) { addSession(id); addRun(id,ts) }
+    sql.prepare("INSERT INTO settings VALUES ('teams.child-session:child','{}',?)").run(old)
+    sql.prepare(`UPDATE runs SET config_snapshot_json='{"teamRouting":{"teamId":"foreign"}}' WHERE id='lost-child-marker'`).run()
+    sql.prepare(`INSERT INTO messages(id,session_id,role,content_json,seq_order,status,created_at,updated_at,run_id)
+       VALUES ('ask','personal','user','{"text":"Fix module tests"}',1,'complete',?,?,'personal')`).run(old,old)
+    const event = (seq: number,type: string,data: unknown,ts: string) => sql.prepare(`INSERT INTO run_events
+      VALUES (?, 'personal', ?, ?, ?, ?, ?)`).run('event'+seq,seq,String(seq),type,JSON.stringify(data),ts)
+    event(1,'tool.started',{toolCallId:'write',toolName:'Edit',summary:'/work/project/src/foo.ts'},old)
+    event(2,'tool.completed',{toolCallId:'write',toolName:'Edit',summary:'ok'},start)
+    event(3,'tool.started',{toolCallId:'read',toolName:'Read',summary:'secret-file'},start)
+    event(4,'tool.completed',{toolCallId:'read',toolName:'Read',summary:'ok'},start)
+    event(5,'tool.started',{toolCallId:'fail',toolName:'Write',summary:'nope'},start)
+    event(6,'tool.completed',{toolCallId:'fail',toolName:'Write',summary:'failed'},start)
+    event(7,'file.changed',{path:'/work/other/hidden'},start)
+    event(8,'file.changed',{path:'tomorrow'},end)
+    const approval = sql.prepare(`INSERT INTO approvals
+      (id,run_id,session_id,agent_id,runtime_generation,account_id,action_type,action_summary,args_json,args_hash,permission_mode,status,created_at,expires_at)
+      VALUES (?,'personal','personal','developer',1,'local','tool','Review','{}','hash','ask-approval',?,?,?)`)
+    approval.run('a','pending',start,live); approval.run('b','approved',start,live); approval.run('c','pending',start,end)
+    sql.prepare("INSERT INTO teams(id,name) VALUES ('group','Group'),('foreign','Foreign')").run()
+    sql.prepare("UPDATE teams SET owner_id='other' WHERE id='foreign'").run()
+    const turn = sql.prepare(`INSERT INTO team_discussion_turns
+      (id,team_id,operation_id,prompt,replies_json,created_at,discussion_id) VALUES (?,?,?,?,?,?,?)`)
+    for (const team of ['group','foreign']) turn.run(team,team,'op','Review docs',JSON.stringify([{botId:'developer'}]),start,'discussion-1')
+    const summary = getDailySummary(db,now)!
+    assert.equal(summary.rows.length,2)
+    const personal = summary.rows.find(r=>r.target.kind==='session')!
+    assert.deepEqual(personal.target,{kind:'session',sessionId:'personal',agentId:'developer'})
+    assert.equal(personal.title,'Fix module tests')
+    assert.deepEqual(personal.files,['src/foo.ts'])
+    assert.equal(personal.pendingApprovals,1)
+    assert.deepEqual(summary.rows.find(r=>r.target.kind==='discussion')!.target,{kind:'discussion',teamId:'group',discussionId:'discussion-1'})
+    assert.equal(dismissDailySummary(db,summary.day,now),false)
+    assert.ok(getDailySummary(db,now))
+    assert.equal(dismissDailySummary(db,displayDay,now),true)
+    assert.equal(getDailySummary(db,now),null)
+    const tomorrow = new Date(2026,5,18,12)
+    assert.ok(getDailySummary(db,tomorrow))
+    assert.equal(networkCalls,0)
+  } finally { globalThis.fetch=originalFetch; db.close(); await rm(dir,{recursive:true,force:true}) }
+})
+
+test('a validated unfinished private task opens only its private chat; corrupted binding and archived groups fail closed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-daily-private-'))
+  const db = await openGhostBotDatabase(dir)
+  try {
+    seedInitialBotsIfNeeded(db)
+    const now = new Date(2026,6,18,8)
+    const {start} = localSummaryWindow(now)
+    const sql = db.sqlite
+    const meta = { teamId:'alpha',teamRunId:'run-1',taskId:'task-1',teamName:'Group',assignedBotId:'developer',objective:'Review a module',
+      sessionId:'private',routing:{runtimeId:'mock-offline',accountId:'local',modelId:'mock',effort:'low'},revision:'revision-1',createdAt:start }
+    sql.prepare("INSERT INTO teams(id,name) VALUES ('alpha','Group')").run()
+    sql.prepare(`INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at)
+      VALUES ('private','developer','local','mock-offline','Private',?,?)`).run(start,start)
+    sql.prepare(`INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,
+      goal_hash,status,bounds_json,created_at,updated_at) VALUES ('run-1','alpha','local-user','chief','task-1','chat',
+      'private-task:op',?,'hash','running','{}',?,?)`).run(meta.objective,start,start)
+    sql.prepare(`INSERT INTO team_tasks(id,team_id,team_run_id,plan_key,owner_id,root_task_id,depth,assigned_bot_id,
+      idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+      VALUES ('task-1','alpha','run-1','delegated_task','local-user','task-1',1,'developer','t',?,'hash','queued',1,1,10,20,?,?)`).run(meta.objective,start,start)
+    const setting = sql.prepare('INSERT OR REPLACE INTO settings VALUES (?,?,?)')
+    setting.run('teams.child-session:private',JSON.stringify(privateTaskSessionIdentity(meta)),start)
+    setting.run('teams.private-task-meta:run-1',JSON.stringify(meta),start)
+    const rows = getDailySummary(db,now)!.rows
+    assert.equal(rows.length,1)
+    assert.equal(rows[0].status,'queued')
+    assert.deepEqual(rows[0].target,{kind:'privateTask',teamId:'alpha',teamRunId:'run-1',taskId:'task-1',sessionId:'private',agentId:'developer'})
+    setting.run('teams.child-session:private','"wrong"',start)
+    assert.equal(getDailySummary(db,now),null)
+    setting.run('teams.child-session:private',JSON.stringify(privateTaskSessionIdentity(meta)),start)
+    sql.prepare("UPDATE teams SET archived_at=? WHERE id='alpha'").run(start)
+    assert.equal(getDailySummary(db,now),null)
+  } finally { db.close(); await rm(dir,{recursive:true,force:true}) }
+})
