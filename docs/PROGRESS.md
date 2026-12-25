@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: permission names in the bot editor (#227, branch fix/227-bot-editor-permission-names)
+
+- The Create/Edit bot dialog listed fixed names (Read Only, Ask Approval, Workspace Auto, Auto) and showed modes the provider lacks as "(Unavailable)". It now uses `PERMISSION_ORDER` and `permissionName(mode, runtimeId)`, like the chat menu: each provider's own names, and only the modes it offers. Read only stays; Bypass still shows only for a bot that already has it.
+- Checked: typecheck, lint, `tests/bot-delete-confirm.test.ts` and `tests/design-system.test.ts`.
+- Not checked: the dialog in the running app; `scripts/verify-subscription-routes-desktop.mjs` still looks for the old names in the chat menu and was not run.
+
 ## 2026-12-25: second full pass over the 0.2.52 fixes (branch fix/0.2.51-retest-bugs)
 
 - The whole app again on the fixed build, not only the listed findings. Old findings: none came back, except that the arrow keys did not reach the menu of a bot under Conversations (those bots are a list themselves).

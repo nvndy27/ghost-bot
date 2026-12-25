@@ -14,6 +14,7 @@ import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 const DEFAULT_PRESET_AVATAR: PresetAvatarConfig = {
@@ -712,11 +713,13 @@ export function BotEditorModal({
                   setPermission(e.target.value as PermissionMode)
                 }}
               >
-                <option value="read-only">Read Only</option>
-                <option value="ask-approval" disabled={!allowedPermissions.includes('ask-approval')}>Ask Approval{!allowedPermissions.includes('ask-approval') ? ' (Unavailable)' : ''}</option>
-                <option value="workspace" disabled={!allowedPermissions.includes('workspace')}>Workspace Auto{!allowedPermissions.includes('workspace') ? ' (Unavailable)' : ''}</option>
-                <option value="auto" disabled={!allowedPermissions.includes('auto')}>Auto{!allowedPermissions.includes('auto') ? ' (Unavailable)' : ''}</option>
-                {permission === 'full-access' && <option value="full-access">Bypass</option>}
+                {/* Same per-provider names and order as the chat menu; Bypass only shows for a bot that already has it. */}
+                {PERMISSION_ORDER.filter(value => value === 'full-access'
+                  ? permission === 'full-access'
+                  : value === 'read-only' || value === shownPermission || allowedPermissions.includes(value)
+                ).map(value => (
+                  <option key={value} value={value}>{permissionName(value, runtimeId)[0]}</option>
+                ))}
               </select>
                 </label>
               </div>
