@@ -6,38 +6,50 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
   const [projects,setProjects]=useState<Array<{projectId:string;name:string}>>([])
   const [projectId,setProjectId]=useState(''),[rules,setRules]=useState('')
   const [preview,setPreview]=useState<SharedRulesPreview>(),[tab,setTab]=useState(0)
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState('')
+  const [busy,setBusy]=useState<'preview'|'write'|null>(null),[error,setError]=useState(''),[note,setNote]=useState('')
+  const [unwritten,setUnwritten]=useState(false)
+  const markDirty=(value:boolean)=>{setUnwritten(value);dirty(value)}
   const ticket=useRef(0)
   useEffect(()=>{let alive=true;void window.ghostBot?.listProjects().then(result=>{
     if(!alive)return
     const items=result.projects.filter(p=>p.availability==='available')
     setProjects(items);setProjectId(items[0]?.projectId??'')
   }).catch(()=>{if(alive)setError('Could not list projects.')});return()=>{alive=false;ticket.current++}},[])
-  const clear=()=>{setPreview(undefined);setNote('');setError('');ticket.current++}
+  const clear=()=>{setPreview(undefined);setTab(0);setNote('');setError('');ticket.current++}
+  const changeProject=(id:string)=>{
+    if(id===projectId)return
+    if(unwritten&&!window.confirm('Discard unwritten project rules?'))return
+    setProjectId(id);setRules('');markDirty(false);clear()
+  }
   const request=async()=>{
     const api=window.ghostBot
     if(!api?.previewSharedRules||busy||!projectId)return
     const t=++ticket.current
-    setBusy(true);setError('');setPreview(undefined)
+    setBusy('preview');setError('');setNote('');setPreview(undefined);setTab(0)
     try{const result=await api.previewSharedRules({projectId,rules});if(t===ticket.current)setPreview(result)}
     catch(e){if(t===ticket.current)setError(e instanceof Error?e.message:'Preview unavailable.')}
-    finally{if(t===ticket.current)setBusy(false)}
+    finally{if(t===ticket.current)setBusy(null)}
   }
   const write=async()=>{
     if(!preview?.canWrite||!window.ghostBot?.writeSharedRules||busy)return
-    const t=++ticket.current;setBusy(true);setError('')
+    const t=++ticket.current;setBusy('write');setError('');setNote('')
     try{const result=await window.ghostBot.writeSharedRules({id:preview.id});if(t!==ticket.current)return
-      setPreview(undefined);if(result!=='cancelled'){dirty(false);setNote(result==='saved'?'Rules saved.':'Rules already match.')}}
+      setPreview(undefined);if(result==='cancelled')setNote('Write cancelled. Nothing was written.')
+      else{markDirty(false);setNote(result==='saved'?'Rules saved.':'Rules already match.')}}
     catch(e){if(t===ticket.current){
       const message=e instanceof Error?e.message:'Write failed.'
-      setError(message);setPreview(undefined)
-      // A stale confirmation never writes. Show a fresh diff, never auto-confirm it.
-      if(/changed on disk/i.test(message)&&window.ghostBot.previewSharedRules){
-        try{const fresh=await window.ghostBot.previewSharedRules({projectId,rules});if(t===ticket.current)setPreview(fresh)}
-        catch{/* Keep the explicit conflict error and allow manual retry. */}
-      }
+      setPreview(undefined);setTab(0)
+      // Only the recognized pre-publication revision rejection permits automatic
+      // re-preview. Timeout/disconnect/other errors might follow a successful
+      // rename; keep the user's draft, require an explicit fresh preview, and
+      // never retry a write or imply that nothing was written.
+      if(message.includes('Files changed on disk. Preview the new diff.')){
+        setError(message)
+        if(window.ghostBot.previewSharedRules)try{const fresh=await window.ghostBot.previewSharedRules({projectId,rules});if(t===ticket.current)setPreview(fresh)}
+        catch{/* Keep the explicit conflict error and allow manual preview. */}
+      }else setError('Write outcome uncertain. Preview both files before making another write.')
     }}
-    finally{if(t===ticket.current)setBusy(false)}
+    finally{if(t===ticket.current)setBusy(null)}
   }
   const file=preview?.files[tab]
   const lines=(text:string)=>text.split(/\r\n|[\r\n]/)
@@ -56,18 +68,19 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
     if(e.ctrlKey&&e.key==='Enter'&&preview?.canWrite){e.preventDefault();void write()}
   }}>
     <h2>Shared rules</h2>
-    <label>Project<select className="gb-input" value={projectId} disabled={busy} onChange={e=>{setProjectId(e.target.value);clear()}}>
+    <label>Project<select className="gb-input" value={projectId} disabled={Boolean(busy)} onChange={e=>changeProject(e.target.value)}>
       {!projects.length&&<option value="">No project</option>}{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}
     </select></label>
-    <label>Project rules<textarea className="gb-input" rows={6} maxLength={32000} disabled={busy} value={rules}
-      onChange={e=>{setRules(e.target.value);dirty(true);clear()}}/></label>
-    <button type="button" className="gb-btn-outline" disabled={!projectId||busy||!window.ghostBot?.previewSharedRules} onClick={()=>void request()}>Preview diff</button>
-    {busy&&<p role="status">Working…</p>}{error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
+    <label>Project rules<textarea className="gb-input" rows={6} maxLength={32000} disabled={Boolean(busy)} value={rules}
+      onChange={e=>{setRules(e.target.value);markDirty(true);clear()}}/></label>
+    <button type="button" className="gb-btn-outline" disabled={!projectId||Boolean(busy)||!window.ghostBot?.previewSharedRules} onClick={()=>void request()}>Preview diff</button>
+    {!rules&&!preview&&!busy&&<p>No rules drafted.</p>}
+    {busy&&<p role="status">{busy==='write'?'Write pending…':'Reading rule files…'}</p>}{error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
     {preview&&<><div role="tablist" aria-label="Rule files" onKeyDown={e=>{
       if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setTab(n=>1-n);(e.currentTarget.children[1-tab] as HTMLElement).focus()}
     }}>{preview.files.map((f,i)=><button key={f.file} type="button" role="tab" aria-selected={tab===i} className="gb-btn-outline" onClick={()=>setTab(i)}>{f.file}{f.before===null?' · New':''}</button>)}</div>
       <div role="tabpanel" className="gb-rules-diff">{diff?<DiffText text={diff} path={file?.file}/>:<p>Already matches.</p>}</div>
       {!preview.canWrite&&<p role="alert">Safe multi-file replacement or creation is unavailable. Nothing will be written.</p>}
-      <button className="gb-btn-accent" type="button" disabled={!preview.canWrite||busy} onClick={()=>void write()}>Write</button></>}
+      <button className="gb-btn-accent" type="button" disabled={!preview.canWrite||Boolean(busy)} onClick={()=>void write()}>Write</button></>}
   </section>
 }

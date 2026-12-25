@@ -35,8 +35,8 @@ const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
-type RulesSnapshot = {content:string|null;revision:string|null;readOnly:boolean;mode:number|null}
-const sameRulesSnapshot=(a:RulesSnapshot,b:RulesSnapshot)=>a.content===b.content&&a.revision===b.revision&&a.readOnly===b.readOnly&&a.mode===b.mode
+type RulesSnapshot = {content:string|null;revision:string|null;readOnly:boolean;mode:number|null;ctimeMs:number|null}
+const sameRulesSnapshot=(a:RulesSnapshot,b:RulesSnapshot)=>a.content===b.content&&a.revision===b.revision&&a.readOnly===b.readOnly&&a.mode===b.mode&&a.ctimeMs===b.ctimeMs
 const rulesConflict=()=>new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
 const rulesUncertain=()=>new DaemonError('RULES_OUTCOME_UNCERTAIN','Write outcome uncertain. Preview both files before making another write.',{statusCode:409})
 const scope = 'human-shell' as const
@@ -81,10 +81,10 @@ export class ProjectRegistry {
   private readonly pulls: PullRequests
   private readonly releaseWriterScope: () => void
   // Daemon-local test observation only. No IPC path may provide these hooks.
-  private readonly rulesHooks?:{afterWrite?:()=>Promise<void>|void}
+  private readonly rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests(), rulesHooks?:{afterWrite?:()=>Promise<void>|void}) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests(), rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}) {
     this.db = db
     this.pulls = pulls
     this.rulesHooks = rulesHooks
@@ -718,9 +718,9 @@ export class ProjectRegistry {
         const content=doc.bytes.toString('utf8')
         if(!Buffer.from(content,'utf8').equals(doc.bytes) || content.includes('\0'))
           throw new DaemonError('RULES_ENCODING','Rules require valid UTF-8 text.',{statusCode:415})
-        return {content,revision:doc.revision,readOnly:doc.readOnly,mode:doc.mode}
+        return {content,revision:doc.revision,readOnly:doc.readOnly,mode:doc.mode,ctimeMs:doc.ctimeMs}
       } catch(error) {
-        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false,mode:null}
+        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false,mode:null,ctimeMs:null}
         throw error
       }
     }))
@@ -732,7 +732,7 @@ export class ProjectRegistry {
       const files=planSharedRules(snapshots[0]!.content,snapshots[1]!.content,rules)
       if(files.some(f=>Buffer.byteLength(f.after,'utf8')>projectFileLimit))throw new DaemonError('RULES_TOO_LARGE','Rules exceed the edit limit.',{statusCode:413})
       const changes=files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
-      const canWrite=changes.length===0 || (changes.length===1 && changes.every(({i})=>snapshots[i]!.revision&&!snapshots[i]!.readOnly))
+      const canWrite=changes.length===0 || (changes.length===1 && changes.every(({i})=>snapshots[i]!.revision&&!snapshots[i]!.readOnly&&(snapshots[i]!.mode!&0o7000)===0))
       const now=this.now()
       for(const [id,t] of this.rulesTickets)if(t.expires<=now)this.rulesTickets.delete(id)
       if(this.rulesTickets.size>=ticketLimit)throw busy()
@@ -761,21 +761,22 @@ export class ProjectRegistry {
         const changes=ticket.files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
         if(!changes.length)return 'unchanged' as const
         const {f,i}=changes[0]!,revision=ticket.snapshots[i]!.revision
-        if(changes.length!==1 || !revision || ticket.snapshots[i]!.readOnly)
+        if(changes.length!==1 || !revision || ticket.snapshots[i]!.readOnly || (ticket.snapshots[i]!.mode!&0o7000)!==0)
           throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Safe multi-file replacement or creation is unavailable. Nothing was written.',{statusCode:422})
         let publicationAttempted=false
         try {
           const saved=await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
             checkDescriptor:this.fileDescriptorCheck(row,signal),
+            strictMetadata:true,
             // Validate both preview snapshots, then final target/stage identity and
             // bytes immediately before the existing guarded single-file rename.
             // This is not an OS-level compare-and-swap against external processes.
-            commit:async(validate,operation)=>{await check();await validate();current();publicationAttempted=true;return operation()},
+            commit:async(validate,operation)=>{await check();await this.rulesHooks?.beforeFinalValidation?.();await validate();current();publicationAttempted=true;return operation()},
           })
           await this.rulesHooks?.afterWrite?.()
           current()
           const fresh=await this.rulesSnapshot(row,signal)
-          const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after}:snapshot)
+          const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after,ctimeMs:saved.ctimeMs}:snapshot)
           if(fresh.some((snapshot,index)=>!sameRulesSnapshot(snapshot,expected[index]!)))throw rulesUncertain()
           current()
           return 'saved' as const
