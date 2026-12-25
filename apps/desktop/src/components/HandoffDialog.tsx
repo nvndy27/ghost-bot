@@ -19,7 +19,7 @@ async function gitFor(bridge:GhostBotBridge,botId:string):Promise<Git> {
 const unavailableGit:Git={branch:'Unknown',files:[],available:false}
 const blank:Handoff={goal:'',done:'',blocked:''}
 export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,generate}:{bridge:GhostBotBridge;source:WorkspaceBot;sessionId:string;bots:WorkspaceBot[];
-  onHandOff:(recipient:string,text:string)=>Promise<void>;onClose:()=>void;generate?:(signal:AbortSignal)=>Promise<Handoff>}) {
+  onHandOff:(recipient:string,text:string,revalidateGit:()=>Promise<boolean>)=>Promise<void>;onClose:()=>void;generate?:(signal:AbortSignal)=>Promise<Handoff>}) {
   const ref=useRef<HTMLDivElement>(null),dirty=useRef(new Set<keyof Handoff>()),generation=useRef(0)
   const changed=useRef(false)
   const abort=useRef<AbortController|null>(null),busyRef=useRef(false)
@@ -51,7 +51,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     const controller=new AbortController();abort.current=controller
     setGenerating(true);setGenerated(true);setError('')
     const seq=++generation.current
-    try {const incoming=await generate(controller.signal);if(!controller.signal.aborted&&seq===generation.current)setForm(f=>mergeHandoff(f,incoming,dirty.current))}
+    try {const incoming=await generate(controller.signal);if(!controller.signal.aborted&&seq===generation.current)setForm(f=>mergeHandoff(f,{...incoming,goal:incoming.goal||f.goal,done:incoming.done||f.done},dirty.current))}
     catch {if(!controller.signal.aborted)setError('The source bot did not finish the summary. Local draft is still available.')}
     finally {if(!controller.signal.aborted){setGenerating(false);abort.current=null}}
   }
@@ -63,7 +63,10 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
       const [fresh,recipientGit]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>null)])
       if(!fresh||!sameHandoffWorkspace(git,fresh,files)) throw new Error('Git changed; reopen handoff')
       if(!sameHandoffWorkspace(target,recipientGit??unavailableGit))throw new Error('Recipient changed')
-      await onHandOff(recipient,handoffText(form,files,fresh.branch,recipientGit?.branch??'Unknown'))
+      await onHandOff(recipient,handoffText(form,files,fresh.branch,recipientGit?.branch??'Unknown'),async()=>{
+        const [latestSource,latestTarget]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>unavailableGit)])
+        return sameHandoffWorkspace(fresh,latestSource,files)&&sameHandoffWorkspace(recipientGit??unavailableGit,latestTarget)
+      })
       onClose()
     }catch{setError('Could not hand off. Git or recipient may have changed. Reopen and try again.')}
     finally{busyRef.current=false;setBusy(false)}
@@ -73,10 +76,10 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
       <header className="gb-modal-head"><strong>Hand off · {source.name}</strong><button className="gb-btn-outline" onClick={close} disabled={busy}>Close</button></header>
       <div className="gb-handoff-body">
         {loading&&<span role="status">Reading local chat and Git…</span>}
-        <p className="gb-muted">Local draft. A summary from {source.name} costs one model reply. Nothing is sent to the recipient.</p>
-        <button type="button" className="gb-btn-outline" disabled={!generate||loading||generating||generated||busy} onClick={()=>void askBot()}>Ask {source.name} (1 reply)</button>
+        <p className="gb-muted">Local draft. Mock summary uses no live provider. Nothing is sent to the recipient.</p>
+        <button type="button" className="gb-btn-outline" disabled={!generate||loading||generating||generated||busy} onClick={()=>void askBot()}>Mock summary · {source.name}</button>
         {generating&&<p role="status">Writing handoff…</p>}
-        {!generate&&<small className="gb-muted">Model summary unavailable. Fill missing fields yourself.</small>}
+        {!generate&&<small className="gb-muted">Live model summary unavailable. Fill missing fields yourself.</small>}
         {(['goal','done','blocked'] as const).map(k=><label key={k}>{k==='goal'?'Goal':k==='done'?'Done':'Still blocked'}<textarea data-autofocus={k==='goal'||undefined} value={form[k]} maxLength={6000} disabled={busy} onChange={e=>edit(k,e.target.value)}/></label>)}
         <strong>Files from current Git changes</strong>
         {!git.available&&<small className="gb-muted">Git list unavailable or incomplete.</small>}
@@ -85,7 +88,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
         <label>Recipient<select value={recipient} disabled={busy} onChange={e=>{changed.current=true;setRecipient(e.target.value)}}><option value="">Choose a bot</option>{bots.filter(b=>b.id!==source.id).map(b=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
         {recipient&&<small>Worktree: {redactHandoff(git.branch)} → {redactHandoff(target.branch)}</small>}
         {error&&<p role="alert">{error}</p>}
-        {confirm&&<div role="alert"><p>Discard the handoff draft? A model reply already started may count toward usage.</p><button onClick={()=>setConfirm(false)}>Keep editing</button><button onClick={()=>{generation.current++;abort.current?.abort();onClose()}}>Discard</button></div>}
+        {confirm&&<div role="alert"><p>Discard the handoff draft? Any in-progress mock summary will be stopped.</p><button onClick={()=>setConfirm(false)}>Keep editing</button><button onClick={()=>{generation.current++;abort.current?.abort();onClose()}}>Discard</button></div>}
       </div>
       <footer><button className="gb-btn-outline" disabled={busy} onClick={close}>Cancel</button>
         <button type="button" className="gb-btn-accent" disabled={busy||loading||generating||!form.goal.trim()||!recipient} onClick={()=>void submit()}>{busy?'Opening chat…':'Hand off'}</button></footer>

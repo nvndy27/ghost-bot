@@ -48,10 +48,11 @@ export function sameHandoffWorkspace(expected:GitHandoffSnapshot,actual:GitHando
 }
 
 /** Validate before an inactive create, always store its draft, and navigate only if its originating intent survived. */
-export async function acceptHandoffDraft<T extends {id:string;agentId:string}>(ops:{current:()=>boolean;validateSource:()=>Promise<boolean>;create:()=>Promise<T>;recipientId:string;store:(session:T)=>void;open:(session:T)=>Promise<void>}) {
+export async function acceptHandoffDraft<T extends {id:string;agentId:string}>(ops:{current:()=>boolean;validateSource:()=>Promise<boolean>;create:()=>Promise<T>;recipientId:string;validateBeforeStore?:(session:T)=>Promise<boolean>;onInvalidated?:(session:T)=>void;store:(session:T)=>void;open:(session:T)=>Promise<void>}) {
   if(!ops.current()||!await ops.validateSource()||!ops.current())throw new Error('Chat unavailable')
   const created=await ops.create()
   if(created.agentId!==ops.recipientId)throw new Error('Recipient mismatch')
+  if(ops.validateBeforeStore&&!await ops.validateBeforeStore(created).catch(()=>false)){ops.onInvalidated?.(created);return}
   ops.store(created)
   if(ops.current())await ops.open(created)
 }

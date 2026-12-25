@@ -1891,14 +1891,23 @@ export function App({
   const [handoffSource,setHandoffSource] = useState<{botId:string;sessionId:string;intent:number}|null>(null)
   const handoffBot = bots.find(b=>b.id===handoffSource?.botId)
   const handoffSession = handoffSource ? (sessionsByBot[handoffSource.botId]??[]).find(s=>s.id===handoffSource.sessionId) : undefined
-  const receiveHandoff = async (recipientId:string,text:string) => {
+  const receiveHandoff = async (recipientId:string,text:string,revalidateGit:()=>Promise<boolean>) => {
     const bridge=window.ghostBot,source=handoffSource
     if(!bridge||!source||!botsRef.current.some(b=>b.id===recipientId)||recipientId===source.botId)throw new Error('Chat unavailable')
     const current=()=>navigationIntent.current(source.intent)&&activeBotIdRef.current===source.botId&&activeSessionIdRef.current===source.sessionId&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current
-    await acceptHandoffDraft({current,recipientId,validateSource:async()=>{
+    const validateSource=async()=>{
       const {session}=await bridge.listMessages({sessionId:source.sessionId,limit:1,searchVisibleOnly:true})
       return session.id===source.sessionId&&session.agentId===source.botId&&!session.archivedAt
-    },create:()=>bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false}),store:created=>{
+    }
+    await acceptHandoffDraft({current,recipientId,validateSource,create:()=>bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false}),
+    validateBeforeStore:async created=>{
+      const [{session:target},sourceValid,gitValid]=await Promise.all([
+        bridge.listMessages({sessionId:created.id,limit:1,searchVisibleOnly:true}),validateSource(),revalidateGit()])
+      return sourceValid&&gitValid&&target.id===created.id&&target.agentId===recipientId&&!target.archivedAt
+    },onInvalidated:created=>{
+      setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
+      setBannerError('Handoff not transferred: source or recipient changed. An empty recipient conversation was created.')
+    },store:created=>{
       setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
       setMessagesBySession(prev=>({...prev,[created.id]:[]}))
       setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
@@ -1918,11 +1927,13 @@ export function App({
   }
   const generateHandoff = async (signal:AbortSignal):Promise<Handoff> => {
     const bridge=window.ghostBot,source=handoffSource
-    if(!bridge||!source||signal.aborted)throw new Error('Unavailable')
+    if(!bridge||!source||signal.aborted||!navigationIntent.current(source.intent))throw new Error('Unavailable')
     const bot=botsRef.current.find(b=>b.id===source.botId)
     const session=sessionsByBotRef.current[source.botId]?.find(s=>s.id===source.sessionId)
     // Never implicitly change provider, permissions or session. Only a source already read-only may write the draft.
-    if(!bot||bot.permission!=='read-only'||!session||session.runtimeId!==bot.runtimeId||session.activeRunId)throw new Error('Unavailable')
+    if(!bot||bot.permission!=='read-only'||!['mock','mock-offline'].includes(bot.runtimeId??'')||!session||session.runtimeId!==bot.runtimeId||session.activeRunId)throw new Error('Unavailable')
+    const visible=await bridge.listMessages({sessionId:source.sessionId,limit:1,searchVisibleOnly:true})
+    if(signal.aborted||!navigationIntent.current(source.intent)||visible.session.id!==source.sessionId||visible.session.agentId!==source.botId||visible.session.archivedAt||visible.session.activeRunId)throw new Error('Unavailable')
     const prompt='Prepare a handoff from this discussion. Reply only with a JSON object of strings: goal, done, blocked. Do not include secrets, file names, paths or credentials. Do not use tools or alter files.'
     const {run:started}=await bridge.startRun({sessionId:source.sessionId,idempotencyKey:crypto.randomUUID(),text:prompt,handoffSource:{botId:bot.id,runtimeId:session.runtimeId}})
     let run=started
@@ -3632,7 +3643,7 @@ export function App({
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />
       {handoffSource&&handoffBot&&window.ghostBot&&createPortal(<HandoffDialog bridge={window.ghostBot} source={handoffBot}
         sessionId={handoffSource.sessionId} bots={bots} onHandOff={receiveHandoff} onClose={()=>setHandoffSource(null)}
-        generate={handoffBot.permission==='read-only'&&handoffSession?.runtimeId===handoffBot.runtimeId&&!handoffSession?.activeRunId?generateHandoff:undefined}/>,document.body)}
+        generate={handoffBot.permission==='read-only'&&['mock','mock-offline'].includes(handoffBot.runtimeId??'')&&handoffSession?.runtimeId===handoffBot.runtimeId&&!handoffSession?.activeRunId?generateHandoff:undefined}/>,document.body)}
       {createPortal(<SettingsModal
         open={settingsOpen}
         settings={settings}

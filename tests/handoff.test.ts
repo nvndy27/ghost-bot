@@ -68,7 +68,7 @@ test('handoff stores exact created draft but never steals a newer search/group n
  const {acceptHandoffDraft}=await import('../apps/desktop/src/state/handoff.ts')
  const {NavigationIntent}=await import('../apps/desktop/src/state/navigationIntent.ts')
  const nav=new NavigationIntent(),ticket=nav.capture()
- let release!:()=>void,opened:string[]=[];const created=new Promise<void>(resolve=>{release=resolve})
+ let release!:()=>void;const opened:string[]=[];const created=new Promise<void>(resolve=>{release=resolve})
  const stored:string[]=[]
  const pending=acceptHandoffDraft({current:()=>nav.current(ticket),validateSource:async()=>true,
   create:async()=>{await created;return {id:'target-session',agentId:'recipient'}},recipientId:'recipient',
@@ -85,4 +85,38 @@ test('bare credential formats and URL userinfo do not transfer between bots',()=
   const text=handoffText({goal:'Goal '+secret,done:'',blocked:''},['src/'+secret], 'main','topic')
   assert.ok(!text.includes(secret),secret)
  }
+})
+
+test('native handoff generation only accepts visible mock read-only source and never dispatches tools',async()=>{
+ const {mkdtemp,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path')
+ const {openGhostBotDatabase}=await import('../apps/daemon/src/db/client.ts');const {seedInitialBotsIfNeeded}=await import('../apps/daemon/src/db/seed.ts');const {RunOrchestrator}=await import('../apps/daemon/src/execution/orchestrator.ts')
+ const dir=await mkdtemp(join(tmpdir(),'handoff-mock-'));const db=await openGhostBotDatabase(dir)
+ try {
+  seedInitialBotsIfNeeded(db);const now=new Date().toISOString()
+  db.sqlite.prepare("UPDATE agents SET permission_mode='read-only',runtime_id='mock-offline' WHERE id='developer'").run()
+  for(const id of ['handoff-visible','handoff-private'])db.sqlite.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline','Source',?,?)").run(id,now,now)
+  db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run('teams.child-session:handoff-private','null',now)
+  const orch=new RunOrchestrator(db)
+  const input={sessionId:'handoff-visible',idempotencyKey:'source-summary',text:'Prepare a handoff',handoffSource:{botId:'developer',runtimeId:'mock-offline'}}
+  await assert.rejects(()=>orch.startRun({...input,sessionId:'handoff-private'}))
+  const started=await orch.startRun(input);const deadline=Date.now()+4000
+  while(orch.getRun(started.run.id).status!=='completed'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25))
+  assert.equal(orch.getRun(started.run.id).status,'completed')
+  const events=orch.getRunEvents(started.run.id,0,100).events
+  const output=events.filter(e=>e.type==='message.delta').map(e=>e.payload.delta).join('')
+  const parsed=JSON.parse(output);assert.equal(typeof parsed.blocked,'string');assert.match(parsed.blocked,/Mock/)
+  assert.ok(!events.some(e=>/tool|approval/i.test(e.type)))
+  assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs WHERE session_id<>?').get('handoff-visible')?.n,0)
+  db.sqlite.prepare("UPDATE agents SET runtime_id='codex' WHERE id='developer'").run()
+  db.sqlite.prepare("UPDATE sessions SET runtime_id='codex' WHERE id='handoff-visible'").run()
+  await assert.rejects(()=>orch.startRun({...input,idempotencyKey:'live',handoffSource:{botId:'developer',runtimeId:'codex'}}),{code:'HANDOFF_SOURCE_CHANGED'})
+ }finally{db.close();await rm(dir,{recursive:true,force:true})}
+})
+
+test('authority changed while inactive recipient is created never transfers draft or opens chat',async()=>{
+ const {acceptHandoffDraft}=await import('../apps/desktop/src/state/handoff.ts')
+ let stored=false,opened=false,invalidated=false
+ await acceptHandoffDraft({current:()=>true,validateSource:async()=>true,recipientId:'recipient',create:async()=>({id:'target',agentId:'recipient'}),
+  validateBeforeStore:async()=>false,onInvalidated:()=>{invalidated=true},store:()=>{stored=true},open:async()=>{opened=true}})
+ assert.equal(invalidated,true);assert.equal(stored,false);assert.equal(opened,false)
 })
