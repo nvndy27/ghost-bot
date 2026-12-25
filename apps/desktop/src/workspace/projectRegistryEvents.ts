@@ -46,3 +46,22 @@ export async function retryInspection<T>(operation: () => Promise<T>, signal: Ab
     }
   }
 }
+
+/**
+ * Reads the worktree list again while the window shows, so a branch switched in an embedded terminal shows up
+ * without a focus change. One read at a time, a failed or busy read is skipped, and only a change is reported.
+ */
+export function watchWorktrees<T>(read: () => Promise<T>, current: T, onChange: (value: T) => void,
+  every = 10_000, visible = () => document.visibilityState === 'visible') {
+  let last = JSON.stringify(current)
+  let reading = false
+  const timer = setInterval(() => {
+    if (reading || !visible()) return
+    reading = true
+    read().then(value => {
+      const text = JSON.stringify(value)
+      if (text !== last) { last = text; onChange(value) }
+    }, () => undefined).finally(() => { reading = false })
+  }, every)
+  return () => clearInterval(timer)
+}
