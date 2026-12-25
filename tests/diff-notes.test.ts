@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { diffRows } from '../apps/desktop/src/components/diffLines.ts'
-import { deletedNotes, deleteNotes, draftsFor, followStaging, isUnsaved, setDraft, settleNote, undoDelete, formatNotes, hasUnsentNotes, noteRange, notesFor, placeNote, quoteForChat, updateNotes, type DiffNote } from '../apps/desktop/src/state/diffNotes.ts'
+import { deletedNotes, deleteNotes, draftsFollowStaging, draftsFor, followStaging, isUnsaved, setDraft, settleNote, undoDelete, formatNotes, hasUnsentNotes, noteRange, notesFor, placeNote, quoteForChat, updateNotes, type DiffNote } from '../apps/desktop/src/state/diffNotes.ts'
 
 const diff = '@@ -10,4 +10,5 @@\n a\n-return sum(items)\n+return sum(items) * 1.1\n+log()\n b\n c'
 const rows = diffRows(diff)
@@ -115,4 +115,18 @@ test('a deleted note can be brought back for a few seconds', t => {
   assert.equal(deletedNotes('p:u').length, 0)
   undoDelete('p:u')
   assert.equal(notesFor('p:u').length, 0)
+})
+
+test('a note still being written moves with its file when all of it is staged, and never over another one', () => {
+  const range = noteRange(rows, 2, 3)!, path = 'src/cart.ts'
+  const write = (staged: boolean, text: string) => setDraft('p:s', path, staged, { path, staged, text, from: '', ...range })
+  write(false, 'half a tho')
+  draftsFollowStaging('p:s', [{ path, staged: true, unstaged: true }])
+  assert.equal(draftsFor('p:s')[0]!.staged, false, 'the file has both halves: the note stays')
+  draftsFollowStaging('p:s', [{ path, staged: true, unstaged: false }])
+  assert.deepEqual(draftsFor('p:s').map(draft => [draft.staged, draft.text]), [[true, 'half a tho']])
+  write(false, 'another')
+  draftsFollowStaging('p:s', [{ path, staged: false, unstaged: true }])
+  assert.deepEqual(draftsFor('p:s').map(draft => [draft.staged, draft.text]), [[true, 'half a tho'], [false, 'another']])
+  setDraft('p:s', path, true, undefined); setDraft('p:s', path, false, undefined)
 })

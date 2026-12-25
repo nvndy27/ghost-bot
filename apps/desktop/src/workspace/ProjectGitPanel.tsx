@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { FileText, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
-import { followStaging, notesKey as keyFor, updateNotes } from '../state/diffNotes.ts'
+import { draftsFollowStaging, followStaging, notesKey as keyFor, updateNotes } from '../state/diffNotes.ts'
 import { DiffWithNotes, NotesBar, useNotes } from './DiffNotes.tsx'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import { retryInspection } from './projectRegistryEvents.ts'
@@ -103,6 +103,7 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
     if (writeState?.kind !== 'ready') return
     onChangedPaths?.(writeState.files.map(file => file.path))
     updateNotes(notesKey, list => followStaging(list, writeState.files))
+    draftsFollowStaging(notesKey, writeState.files)
   }, [writeState, onChangedPaths, notesKey])
   useEffect(() => {
     const inspect = bridge.inspectProjectGitWrite
@@ -141,11 +142,13 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
     let current = true
     const input = { projectId, worktreeId, operationId: crypto.randomUUID(),
       ...(mode === 'history' ? { view: { kind: 'history' as const } } : {}) }
-    void bridge.inspectProjectGit(input).then(result => {
+    const controller = new AbortController()
+    void retryInspection(() => bridge.inspectProjectGit(input), controller.signal).then(result => {
       if (current) setListing(result)
     }).catch(() => { if (current) setListing({ kind: 'unavailable' }) })
     return () => {
       current = false
+      controller.abort()
       void bridge.cancelProjectGit(input).catch(() => {})
     }
   }, [bridge, projectId, worktreeId, mode, revision])
@@ -155,11 +158,13 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
     let current = true
     const input = { projectId, worktreeId, operationId: crypto.randomUUID(),
       view: { kind: 'commit' as const, id: selectedCommit } }
-    void bridge.inspectProjectGit(input).then(result => {
+    const controller = new AbortController()
+    void retryInspection(() => bridge.inspectProjectGit(input), controller.signal).then(result => {
       if (current) setDetail(result)
     }).catch(() => { if (current) setDetail({ kind: 'unavailable' }) })
     return () => {
       current = false
+      controller.abort()
       void bridge.cancelProjectGit(input).catch(() => {})
     }
   }, [bridge, projectId, worktreeId, selectedCommit, mode])

@@ -92,6 +92,17 @@ export function followStaging(notes: readonly DiffNote[], files: readonly { path
   return moved ? next : notes
 }
 
+/** A note still being written goes where its file went, unless another one is being written there. */
+export function draftsFollowStaging(key: string, files: readonly { path: string; staged: boolean; unstaged: boolean }[]): void {
+  for (const draft of draftsFor(key)) {
+    const file = files.find(item => item.path === draft.path)
+    if (!file || file.staged === file.unstaged || draft.staged === file.staged) continue
+    if (draftsFor(key).some(item => item.path === draft.path && item.staged === file.staged)) continue
+    setDraft(key, draft.path, draft.staged, undefined)
+    setDraft(key, draft.path, file.staged, { ...draft, staged: file.staged })
+  }
+}
+
 /** A note against the diff of its half, as last read. `split`: the file has staged and unstaged changes at once. */
 export function settleNote(rows: readonly DiffRow[], note: DiffNote, split: boolean): DiffNote {
   const place = placeNote(rows, note)
