@@ -108,6 +108,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const [deletingBot, setDeletingBot] = useState<{ bot: WorkspaceBot; chats: number | null } | null>(null)
   const [deleting, setDeleting] = useState<ArchivedDelete | null>(null)
   // The chosen bot, such as a new one, is never left inside a closed project.
+  const currentProjectId = teams.find((team) => team.id === props.activeTeamId)?.projectId ?? bots.find((bot) => bot.id === props.activeBotId)?.projectId
   const activeProjectId = bots.find((bot) => bot.id === props.activeBotId)?.projectId
   useEffect(() => {
     if (activeProjectId) setFolded((prev) => ({ ...prev, [activeProjectId]: false }))
@@ -239,7 +240,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
                 <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-side-chevron" data-open={open || undefined} aria-hidden="true" />
               </div>}
               {open && <div className="gb-side-children" role="group" aria-label={`${project.name} conversations`}>
-                <ProjectWorktrees projectId={id} />
+                <ProjectWorktrees projectId={id} current={id === currentProjectId} />
                 {projectBots.length > 0 && <div className="gb-side-sub">Bots</div>}
                 {projectBots.map(botRow)}
                 {projectTeams.length > 0 && <div className="gb-side-sub">Groups</div>}
@@ -331,7 +332,7 @@ function ProjectMenu({ project, props, create, archived, countArchived, rename }
 }
 
 /** The project's branch, and its other Git worktrees when opened, read from the same registry as Terminal. Pressing one opens it beside the chat. */
-function ProjectWorktrees({ projectId }: { projectId: string }) {
+function ProjectWorktrees({ projectId, current }: { projectId: string; current: boolean }) {
   const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([])
   useEffect(() => {
     let active = true
@@ -355,7 +356,7 @@ function ProjectWorktrees({ projectId }: { projectId: string }) {
   const labelOf = (entry: WorktreeEntry) => entry.branch ?? (entry.detached ? 'Detached HEAD' : entry.path.split(/[\\/]/).pop() ?? entry.path)
   const primary = worktrees.find(entry => entry.kind === 'primary') ?? worktrees[0]!
   return <div role="group" aria-label="Worktrees">
-    <button type="button" className="gb-list-row gb-side-branch" aria-expanded={open} onClick={toggle} title={`${labelOf(primary)}\n${open ? 'Hide worktrees' : 'Show worktrees'}`}>
+    <button type="button" className="gb-list-row gb-side-branch" data-current={current || undefined} aria-expanded={open} onClick={toggle} title={`${labelOf(primary)}\n${open ? 'Hide worktrees' : 'Show worktrees'}`}>
       <GitBranch size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">{labelOf(primary)}</span>
       <span>{worktrees.length}</span><ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} data-open={open || undefined} aria-hidden="true" />
     </button>

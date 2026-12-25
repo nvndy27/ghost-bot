@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
-import { ArrowLeft, ArrowRight, Bell, ChevronRight, ListTodo, MessageCircle, PanelLeft, Terminal, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, ListTodo, Loader2, MessageCircle, PanelLeft, Terminal } from 'lucide-react'
 import { signedOutProviders, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import type { BackgroundActivityItem } from '../state/promptQueue.ts'
 import { ProjectIcon } from '../workspace/ProjectIcon.tsx'
+import type { WorkspaceBot } from '../types/workspace.ts'
+import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { MenuButton } from './Menu.tsx'
 import { ProviderMark } from './ModelPicker.tsx'
@@ -38,12 +40,12 @@ export function ProjectCrumb({ project }: { project?: { projectId: string; name:
     <span className="gb-chat-bar-slash" aria-hidden="true">/</span></> : null
 }
 
-const kindIcon = (item: BackgroundActivityItem) => item.status === 'awaiting_approval' ? <TriangleAlert {...icon} className="gb-inbox-needs" />
-  : item.kind === 'terminal' || item.kind === 'command' ? <Terminal {...icon} /> : item.kind === 'task' ? <ListTodo {...icon} /> : <MessageCircle {...icon} />
+const kindIcon = (item: BackgroundActivityItem) => item.kind === 'terminal' || item.kind === 'command' ? <Terminal {...icon} /> : item.kind === 'task' ? <ListTodo {...icon} /> : <MessageCircle {...icon} />
 
 /** The bell: what waits for you, what is running, and which provider needs you to sign in again. */
-export function Inbox({ items, isMockMode, runtimeSnapshot, providerCatalog, onSelect, onOpenAccountsSettings }: {
+export function Inbox({ items, bots, isMockMode, runtimeSnapshot, providerCatalog, onSelect, onOpenAccountsSettings }: {
   items: BackgroundActivityItem[]
+  bots: WorkspaceBot[]
   isMockMode: boolean
   runtimeSnapshot: RuntimeSnapshot | null
   providerCatalog: LiveProviderCatalog
@@ -55,10 +57,15 @@ export function Inbox({ items, isMockMode, runtimeSnapshot, providerCatalog, onS
   const signedOut = isMockMode ? [] : signedOutProviders(runtimeSnapshot, providerCatalog)
   const news = [needs.length && `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`, running.length && `${running.length} running`].filter(Boolean).join(', ')
   const label = news ? `Notifications: ${news}` : 'Notifications'
+  const mark = (item: BackgroundActivityItem) => {
+    const bot = bots.find(({ id }) => id === (item.botId ?? item.assignedBotId))
+    return bot ? <BotAvatar config={bot.avatar} status="idle" size={18} /> : item.runtimeId ? <ProviderMark runtimeId={item.runtimeId} /> : kindIcon(item)
+  }
   const list = (title: string, rows: BackgroundActivityItem[], close: () => void) => rows.length > 0 && <section aria-label={title}>
     <h3 className="gb-inbox-head"><span>{title}</span>{rows.length}</h3>
     {rows.map((item) => <button key={item.id} type="button" className="gb-list-row gb-inbox-row" onClick={() => { close(); onSelect?.(item) }}>
-      {kindIcon(item)}<span className="gb-grow"><span>{item.title}</span><small data-needs={item.status === 'awaiting_approval' || undefined}>{item.detail}</small></span><ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /></button>)}
+      {mark(item)}<span className="gb-grow"><span>{item.title}</span><small data-needs={item.status === 'awaiting_approval' || undefined}>{item.detail}</small></span>
+      {item.status === 'awaiting_approval' ? <ArrowRight {...icon} className="gb-inbox-needs" /> : <Loader2 {...icon} className="gb-spin gb-inbox-running" />}</button>)}
   </section>
   return <MenuButton label={label} kind="dialog" width={320} alignRight className="gb-icon-btn gb-bell" icon={<><Bell {...icon} />{news && <span className="gb-bell-dot" aria-hidden="true" />}</>}>
     {(close) => <div className="gb-inbox">

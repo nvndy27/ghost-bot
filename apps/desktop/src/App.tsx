@@ -2843,7 +2843,7 @@ export function App({
     </div>
   )
   const chatNav = { leftCollapsed, onToggleLeft: () => showLeft(leftCollapsed), canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }
-  const bell = <Inbox items={backgroundActivities} isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog}
+  const bell = <Inbox items={backgroundActivities} bots={bots} isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog}
     onSelect={handleSelectBackgroundActivity} onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
 
   return (
