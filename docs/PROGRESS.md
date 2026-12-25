@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: Terminal's left panel, one line per item (#252, branch feat/252-terminal-left-panel)
+
+- Handoff 2, part 3. Project 32, branch 28, terminal 32. A project lists main, where the person stands and branches with terminals; the count cells, "N more worktrees" and Running terminals are gone. The main branch opens the worktree picker (300 wide: search, Has terminals, Nothing open, folder at the foot, New worktree; Open and, for worktrees opened as projects, a bin on hover). A terminal line is its task with a state icon; × on hover closes it, asking first while it runs.
+- Checked on Windows 11: typecheck, lint, `tests/panel-rows.test.ts` (3, two new) and `tests/design-system.test.ts`. Dev build on a throwaway profile with a repo of four worktrees: the left panel and the open picker match the handoff.
+- Not checked: terminal lines, their states and × (embedded terminals need the packaged app, which shares its profile and lock with the installed one); the Electron window tests.
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.

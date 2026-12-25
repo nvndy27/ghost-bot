@@ -905,7 +905,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         sessions={sessions} busyPanes={busyPanes} titles={titles} focus={focus} closed={closed}
         toggle={(id, shut) => setClosed(current => { const next = new Set(current); if (shut) next.add(id); else next.delete(id); store('ghost-project-panel-closed', JSON.stringify([...next]), false); return next })}
         collapsed={sidebarCollapsed} busy={busy} fixture={Boolean(fixture)} directoryLabel={directoryLabel}
-        agentOf={title => agentOfTitle(title, agentClis)} agentMarks={agentMarks} select={select} reveal={reveal}
+        agentOf={title => agentOfTitle(title, agentClis)} agentMarks={agentMarks} select={select} reveal={reveal} close={terminal ? id => closePane(id) : undefined}
         openWorktree={bridge.openWorktree ? openWorktree : undefined}
         register={() => { if (fixture || !bridge.createProject) registerProject(); else setAdding({ kind: 'open', projectId: groupId }) }}
         newWorktree={!fixture && bridge.createProject ? id => setAdding({ kind: 'worktree', projectId: id }) : undefined}
