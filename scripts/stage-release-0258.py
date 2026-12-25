@@ -21,7 +21,7 @@ BASE = "b401552d8cebc1877bf0a98915d890e370ae41eb"
 ROOT = Path.cwd()
 WIN = "GhostBot-Windows-0.2.58-x64-Setup.exe"
 RPM = "ghost-bot-v02-dev-0.2.58-1.x86_64.rpm"
-IMAGE = "GhostBot-v02-development-0.2.58-x64.AppImage"
+IMAGE = "GhostBot-v02-development-0.2.58-x86_64.AppImage"
 ASSETS = [WIN, WIN + ".blockmap", "latest.yml", RPM, IMAGE, "latest-linux.yml"]
 
 

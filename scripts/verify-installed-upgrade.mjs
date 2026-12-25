@@ -175,7 +175,7 @@ function appEnvironment(){
       assert.match(installerSha256,/^[0-9a-f]{64}$/)
       assert.equal(await sha256(installer),installerSha256)
     }else{
-      assert.equal(basename(executablePath),'GhostBot-v02-development-0.2.58-x64.AppImage')
+      assert.equal(basename(executablePath),'GhostBot-v02-development-0.2.58-x86_64.AppImage')
       assert.ok(!installerPath && !installerSha256)
     }
     const { _electron:electron }=await import('playwright-core')
