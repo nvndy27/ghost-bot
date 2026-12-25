@@ -8,7 +8,7 @@ import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
-import { paneQuestion } from './terminalAgent.ts'
+import { paneQuestion, questionLine } from './terminalAgent.ts'
 import { busyTerminals, commandRunning, paneTitles, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
@@ -55,7 +55,7 @@ export function DesktopShell() {
           return {
             id: s.id,
             label: title || name,
-            detail: question ? question.text.split('\n').at(-1)!.trim() || 'Waiting for you' : title && title !== name ? name : 'Running a command',
+            detail: question ? questionLine(question) : title && title !== name ? name : 'Running a command',
             state: s.state,
             activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
           }
