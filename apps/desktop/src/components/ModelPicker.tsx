@@ -2,10 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
 import { Check, ChevronDown, KeyRound, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
-import type { ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import claude from '../workspace/runtime/claude.svg'
 import codex from '../workspace/runtime/codex.svg'
 import antigravity from '../workspace/runtime/antigravity.svg'
+
+export interface ComposerMenuOption {
+  value: string
+  label: string
+  detail?: string
+  badge?: string
+  dotState?: 'ready' | 'pending' | 'off'
+  disabled?: boolean
+}
 
 // With more than five levels the longest labels get their short form; titles keep the full word.
 const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label

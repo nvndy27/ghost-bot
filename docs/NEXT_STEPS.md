@@ -9,6 +9,7 @@ Updated 2026-12-25 for 0.2.55 (#236, the new layout). Everything older was repla
 | 1 | Try 0.2.55 on Windows and Fedora with real accounts: every Settings page, New bot and New group, Split in a small window, Close idle with a command running, images in every permission mode, terminals after a restart, a note on a diff line typed with Unikey and in a CRLF file. | Results in [progress](PROGRESS.md); bugs fixed on a branch from `main`. | Installed app, signed-in CLIs |
 | 2 | Codex 0.180 is reported as unsupported. Decide: verify 0.180 and add it, or keep refusing with a clear message. | Decision and test recorded. | Decision |
 | 3 | [#233](https://github.com/nvndy27/ghost-bot/issues/233) (RPM updates itself) is in 0.2.54. Attach `latest-linux.yml` from `ghost-bot-linux-x64` next to the RPM in every release. With 0.2.54 installed by hand, update to the next release from the app. | The second update installs from the app and leaves no `pending` folder. | Review, release, administrator password |
+| 4 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). The branch is not on `origin` or on the Fedora machine; it is probably still on the Windows one. | Merged into `main` with its test. | Push the branch |
 
 ## Later
 

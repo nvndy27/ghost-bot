@@ -163,7 +163,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 
 | Component | Class or file | Variants and states |
 |---|---|---|
-| Button | `.gb-btn` | 32 high. `.gb-btn-primary` / `-accent` (one per view), `.gb-btn-outline`, `.gb-btn-danger`, `.gb-btn-danger-fill` (the button that deletes, in a dialog), `.gb-btn-sm`. |
+| Button | `.gb-btn` | 32 high. `.gb-btn-primary` / `-accent` (one per view), `.gb-btn-outline`, `.gb-btn-danger-fill` (the button that deletes, in a dialog), `.gb-btn-sm`. |
 | Segmented group | `.gb-seg` | Segments 28 high, 2px inside the frame; `aria-pressed` or `aria-selected` marks the chosen one. |
 | Row | `.gb-list-row` | 36 high for bots, groups and menu items; `--sm` is 32 for projects, files and pull requests. `aria-current` or `aria-selected` marks the chosen one. |
 | Menu surface | `.gb-menu` | 4px under its button, 8px above when it opens upwards. Left edges line up, or right edges when it would leave the window. |
