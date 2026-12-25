@@ -136,7 +136,7 @@ try {
 
     // 3-4. Check composer selectors & permission mode
     await page.getByRole('button', { name: 'Model and effort' }).waitFor()
-    await page.getByRole('button', { name: /^Permission mode/ }).click()
+    await page.getByRole('button', { name: /^Permission for/ }).click()
     await page.getByRole('menuitemradio', { name: /^Read Only/ }).click()
 
     // 5. Create conversation
@@ -216,7 +216,7 @@ try {
     // 14-15. Open Settings -> Usage & Accounts, switch theme to Light
     await page.getByRole('button', { name: 'Open Settings' }).click()
     await page.getByRole('button', { name: 'Accounts & usage' }).click()
-    await page.waitForSelector('text=Mock mode active')
+    await page.waitForSelector('text=Local Mock Runtime')
     await page.screenshot({ path: join(outDir, '03-settings-usage-and-providers.png') })
 
     await page.getByRole('button', { name: 'General' }).click()
