@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
-  GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
+  GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult, PullRequestsRequest, PullRequestList, OpenPullRequest,
 } from '@ghost-bot/shared-types/project-registry'
 import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
@@ -41,6 +41,8 @@ interface ProjectMainDependencies {
   /** The chosen folder is not the one the project had. */
   confirmOtherFolder?: (window: BrowserWindow, before: string, after: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+  /** Opens a checked web address in the system browser. */
+  openLink?: (url: string) => Promise<void>
   picture?: (url: string) => Promise<string | null>
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
@@ -311,6 +313,19 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     }
   }))
   register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))
+  // The window names a number only; the repository is the one the daemon read for that project.
+  const repositories = new Map<string, string>()
+  register('pull-requests', PullRequestsRequest, async (body) => {
+    const list = await query('git/pull-requests', PullRequestList.nullable(), body, 16_000)
+    if (list) repositories.set(body.projectId, `https://github.com/${list.owner}/${list.repo}`)
+    else repositories.delete(body.projectId)
+    return list
+  })
+  register('open-pull-request', OpenPullRequest, async ({ projectId, number }) => {
+    const repository = repositories.get(projectId)
+    if (!repository || !deps.openLink) throw new Error('Pull requests were not read for this project.')
+    await deps.openLink(number ? `${repository}/pull/${number}` : `${repository}/pulls`)
+  })
   register('cancel-inspection', GitInspection, (body) => query('git/cancel', z.boolean(), body))
   register('revoke-shell', ProjectKey, (body) => query('trust/revoke', z.null(), body))
   register('authorize-shell', ProjectTarget, (body, guard) => withDialog(async (window) => {

@@ -62,7 +62,13 @@ async function trustedFile(path: string) {
   return resolved
 }
 
-async function githubAuthorization(home: string, signal: AbortSignal) {
+/** The person's home, only in the normal app: a preview or a test must never use their GitHub sign-in. */
+export async function signedInHome() {
+  const home = process.env.GHOST_BOT_HOST_HOME
+  return home && await realpath(home).catch(() => '') === await realpath(userInfo().homedir) ? home : undefined
+}
+
+export async function githubToken(home: string, signal: AbortSignal) {
   try {
     const executable = windows ? locateWindowsCli('gh', home) : await trustedFile(gh)
     if (!executable) return undefined
@@ -70,12 +76,17 @@ async function githubAuthorization(home: string, signal: AbortSignal) {
       HOME: home, GH_CONFIG_DIR: join(home, '.config', 'gh'), PATH: '/usr/bin:/bin', GH_PROMPT_DISABLED: '1',
       ...(process.env.DBUS_SESSION_BUS_ADDRESS ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS } : {}),
     }, signal, 3500, 512)).trim()
-    if (/^[A-Za-z0-9_]{20,512}$/.test(token)) return 'Authorization: Basic ' + Buffer.from('x-access-token:' + token).toString('base64')
+    if (/^[A-Za-z0-9_]{20,512}$/.test(token)) return token
   } catch { signal.throwIfAborted() }
   return undefined
 }
 
-function normalizeRemote(value: string) {
+async function githubAuthorization(home: string, signal: AbortSignal) {
+  const token = await githubToken(home, signal)
+  return token && 'Authorization: Basic ' + Buffer.from('x-access-token:' + token).toString('base64')
+}
+
+export function normalizeRemote(value: string) {
   const match = ghUrl.exec(value)
   if (!match || ['.', '..'].includes(match[2]!)) throw unavailable('Push requires one HTTPS github.com origin.')
   const repo = match[2]!.endsWith('.git') ? match[2]! : match[2]! + '.git'
@@ -190,8 +201,8 @@ async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string,
   const test = testRemote !== undefined
   const destination = test ? windows ? testRemote : '/fixture-remote.git' : i.remote
   const protocol = test ? 'file' : 'https'
-  const hostHome = process.env.GHOST_BOT_HOST_HOME
-  if (!test && !anonymousTest && (!hostHome || await realpath(hostHome).catch(() => '') !== await realpath(userInfo().homedir))) {
+  const hostHome = test || anonymousTest ? undefined : await signedInHome()
+  if (!test && !anonymousTest && !hostHome) {
     throw unavailable('GitHub Push is only available in the normal app with a user sign-in.')
   }
   const auth = test || anonymousTest ? undefined : await githubAuthorization(hostHome!, signal)

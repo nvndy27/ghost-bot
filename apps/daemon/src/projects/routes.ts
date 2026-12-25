@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, TrustMode } from '@ghost-bot/shared-types/project-registry'
+import { GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, PullRequestsRequest, TrustMode } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
 import { directoryPath } from './directory.ts'
@@ -97,6 +97,11 @@ export async function handleProjectRequest(
       case '/project-registry/git/inspect':
         respond(await registry.inspect(await input(GitInspection), signal))
         return true
+      case '/project-registry/git/pull-requests': {
+        const { projectId, refresh } = await input(PullRequestsRequest)
+        respond(await registry.pullRequests(projectId, refresh, signal))
+        return true
+      }
       case '/project-registry/git/cancel':
         respond(registry.cancelInspection(await input(GitInspection)))
         return true

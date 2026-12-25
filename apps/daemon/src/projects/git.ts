@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { lstat, mkdtemp, opendir, readFile, rm, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdtemp, opendir, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { ProjectCommitSummary, WorktreeEntry, WorktreeInventory, GitInspection, ProjectGitStatus } from '@ghost-bot/shared-types/project-registry'
@@ -258,13 +258,31 @@ export async function resolveWorktree(
   return await withGit(root, lookup, signal, async (layout) => layout?.worktreeId ?? null)
 }
 
+/** The `origin` address in the repository's own configuration, for any branch, a detached HEAD or a linked worktree. */
+export async function originAddress(
+  root: RegisteredRoot, lookup: Parameters<typeof withGit>[1], signal: AbortSignal,
+) {
+  return await withGit(root, lookup, signal, async (layout) => {
+    if (!layout) return null
+    const temporary = await mkdtemp(join(tmpdir(), 'ghost-project-origin-'))
+    try {
+      await writeFile(join(temporary, 'origin-config'), await metadata(layout.common, 'config', 65536, signal), { flag: 'wx', mode: 0o600 })
+      const { output } = await runGit(temporary, ['config', '--null', '--no-includes', '--file', '/workspace/origin-config',
+        '--get-all', 'remote.origin.url'], signal)
+      return /^([^\0\r\n]+)\0$/.exec(output)?.[1] ?? null
+    } finally {
+      await rm(temporary, { recursive: true, force: true })
+    }
+  })
+}
+
 const commitFormat = '%H%x00%an%x00%aI%x00%s'
 const sha = /^[a-f0-9]{40}$/
 type GitView = NonNullable<z.infer<typeof GitInspection>['view']>
 type GitResult = z.infer<typeof ProjectGitStatus>
 type ReadGit = (args: readonly string[]) => ReturnType<typeof runGit>
 
-function cleanGitText(text: string, limit: number, multiline = false): string {
+export function cleanGitText(text: string, limit: number, multiline = false): string {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, char =>
     multiline && (char === '\n' || char === '\t') ? char : '',
   ).slice(0, limit)
