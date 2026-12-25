@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText } from '../state/userText.ts'
 import { branchNameProblem, createError, projectNameProblem } from './newErrors.ts'
-import { ChevronDown, FolderGit2, FolderOpen, FolderPlus, GitBranch, X, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Folder, GitBranch, GitFork, Plus, X, type LucideIcon } from 'lucide-react'
 import { Choice, ProjectPick } from '../components/EditorParts.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from '../components/IconButton.tsx'
 import { MenuButton } from '../components/Menu.tsx'
@@ -57,7 +57,7 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
   }
   // Checked while typing: a branch name against Git's rules, a project name against what the folder may be called.
   const nameProblem = kind === 'worktree' ? branchNameProblem(name) : kind === 'project' && name.trim() ? projectNameProblem(name) : null
-  const tabs: [NewKind, string, LucideIcon][] = [['open', 'Open folder', FolderOpen], ['clone', 'From GitHub', FolderGit2], ['project', 'New project', FolderPlus], ['worktree', 'Worktree', GitBranch]]
+  const tabs: [NewKind, string, LucideIcon][] = [['open', 'Open folder', Folder], ['clone', 'From GitHub', GitBranch], ['project', 'New project', Plus], ['worktree', 'Worktree', GitFork]]
   return <dialog ref={dialog} className="gb-new-dialog" aria-labelledby="wt-new-heading" onClose={close}>
     <header><h2 id="wt-new-heading">Add project</h2><IconButton label="Close (Esc)" onClick={close}><X {...icon} /></IconButton></header>
     <div className="gb-new-kinds" role="group" aria-label="What to add">

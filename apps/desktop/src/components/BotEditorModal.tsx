@@ -377,10 +377,10 @@ export function BotEditorModal({
         <input ref={svgInput} type="file" accept=".svg,image/svg+xml" hidden aria-label="Import custom SVG avatar" onChange={(e) => void handleSvgFileChange(e)} />
       </div>
       <FacePicker base={presetAvatar} picked={picked} onPick={updatePreset} />
-      <div className="gb-seg" role="group" aria-label="Eyes">
+      <div className="gb-seg gb-editor-eyes" role="group" aria-label="Eyes">
         {EYES.map((eyes) => <button key={eyes} type="button" aria-label={`Eyes: ${eyes}`} title={eyes[0]!.toUpperCase() + eyes.slice(1)}
           aria-pressed={picked?.eyes === eyes} onClick={() => updatePreset({ eyes })}>
-          <BotAvatar config={{ ...presetAvatar, eyes, rotation: 0, animation: false }} size={20} /></button>)}
+          <BotAvatar config={{ ...presetAvatar, eyes, rotation: 0, animation: false }} size={48} /></button>)}
       </div>
       <label className="gb-editor-tilt">Tilt<input type="range" min={-20} max={20} value={presetAvatar.rotation} title={`${presetAvatar.rotation}°`}
         onChange={(e) => updatePreset({ rotation: Number(e.target.value) })} /></label>

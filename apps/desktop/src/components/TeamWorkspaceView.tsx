@@ -6,7 +6,7 @@ import { shortDate } from '../state/userText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamDiscussionPage, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Pencil, ShieldCheck, SquarePen } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
@@ -256,7 +256,7 @@ export function TeamWorkspaceView({
           {bots.filter((bot) => (bot.projectId ?? null) === (team.projectId ?? null)).map((bot) => <button key={bot.id} type="button" role="menuitemradio" aria-checked={false} className="gb-list-row"
             onClick={() => { close(); onSelectBot(bot.id) }}><BotAvatar config={bot.avatar} status="idle" size={20} /><span className="gb-grow">{bot.name}</span></button>)}
           <hr />
-          <MenuItem icon={Pencil} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
+          <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
         </>}</MenuButton>
         <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
           <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>

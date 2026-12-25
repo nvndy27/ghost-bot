@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Circle, CircleCheck, CircleX, Ellipsis, Folder, GitBranch, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, Circle, CircleCheck, CircleX, Ellipsis, Folder, FolderPlus, GitBranch, GitBranchPlus, ListX, TerminalSquare, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
@@ -187,7 +187,7 @@ export function ProjectPanel(props: {
         <SidebarSearch label="Search projects and terminals" value={filter} onChange={setFilter} />
         <ProjectFilter projectIds={primaries.map(item => item.projectId)} value={source} onChange={setSource} />
       </>}
-      <IconButton label="Add project" title="Open a folder, download from GitHub or create a project" disabled={props.busy} onClick={props.register}><Plus size={16} aria-hidden="true" /></IconButton>
+      <IconButton label="Add project" title="Open a folder, download from GitHub or create a project" disabled={props.busy} onClick={props.register}><FolderPlus size={16} aria-hidden="true" /></IconButton>
     </div>
     <div className="wt-projects pp-list">
       {shown.map(projectBlock)}
