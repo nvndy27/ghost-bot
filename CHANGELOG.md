@@ -19,6 +19,7 @@ Fixes from testing 0.2.51.
 - A message added while a bot is writing no longer makes words of the reply show twice.
 - Stage, Commit and other Git clicks right after the Git tab opens are no longer refused as "busy", and a note you are still typing follows its file when you stage it.
 - Groups: a draft, queued messages and a half-typed goal stay when you open another chat. Run limits say their range and keep to it, so 0 minutes no longer stops a run after one second. Steps are listed in plan order.
+- The Fedora RPM can be built again: since 0.2.50 its spec still said 0.2.49.
 
 ## 0.2.51
 
