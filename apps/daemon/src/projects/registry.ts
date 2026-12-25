@@ -35,6 +35,10 @@ const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
+type RulesSnapshot = {content:string|null;revision:string|null;readOnly:boolean;mode:number|null}
+const sameRulesSnapshot=(a:RulesSnapshot,b:RulesSnapshot)=>a.content===b.content&&a.revision===b.revision&&a.readOnly===b.readOnly&&a.mode===b.mode
+const rulesConflict=()=>new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
+const rulesUncertain=()=>new DaemonError('RULES_OUTCOME_UNCERTAIN','Write outcome uncertain. Preview both files before making another write.',{statusCode:409})
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
 /** What the person clicks may use more slots than background reads, so a click is not refused while a panel loads. */
@@ -65,7 +69,7 @@ export class ProjectRegistry {
   private readonly fileSaves = new Map<string, {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
   }>()
-  private readonly rulesTickets = new Map<string,{projectId:string;generation:string;expires:number;snapshots:Array<{content:string|null;revision:string|null;readOnly:boolean}>;files:ReturnType<typeof planSharedRules>}>()
+  private readonly rulesTickets = new Map<string,{projectId:string;generation:string;expires:number;snapshots:RulesSnapshot[];files:ReturnType<typeof planSharedRules>}>()
   private readonly projectSaves = new Set<string>()
   private readonly gitWrites = new Map<string, Ticket & { action: GitWriteRequest['action']; revision: string }>()
   private readonly activeGitWrites = new Map<string, AbortController>()
@@ -76,11 +80,14 @@ export class ProjectRegistry {
   private readonly now: () => number
   private readonly pulls: PullRequests
   private readonly releaseWriterScope: () => void
+  // Daemon-local test observation only. No IPC path may provide these hooks.
+  private readonly rulesHooks?:{afterWrite?:()=>Promise<void>|void}
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests(), rulesHooks?:{afterWrite?:()=>Promise<void>|void}) {
     this.db = db
     this.pulls = pulls
+    this.rulesHooks = rulesHooks
     this.now = now
     this.releaseWriterScope = fileConflicts(db).bindScopeReader((path, signal) => this.writerScope(path, signal))
   }
@@ -704,16 +711,16 @@ export class ProjectRegistry {
     }, caller, 5000, CLICK_SLOTS)
   }
 
-  private async rulesSnapshot(row:Row, signal:AbortSignal) {
+  private async rulesSnapshot(row:Row, signal:AbortSignal):Promise<RulesSnapshot[]> {
     return Promise.all(rulesFiles.map(async file=>{
       try {
         const doc=await readContainedFileBytes(row.path,...this.fileDevice(row),file,projectFileLimit,this.fileDescriptorCheck(row,signal))
         const content=doc.bytes.toString('utf8')
         if(!Buffer.from(content,'utf8').equals(doc.bytes) || content.includes('\0'))
           throw new DaemonError('RULES_ENCODING','Rules require valid UTF-8 text.',{statusCode:415})
-        return {content,revision:doc.revision,readOnly:doc.readOnly}
+        return {content,revision:doc.revision,readOnly:doc.readOnly,mode:doc.mode}
       } catch(error) {
-        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false}
+        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false,mode:null}
         throw error
       }
     }))
@@ -744,8 +751,7 @@ export class ProjectRegistry {
       const current=()=>{signal.throwIfAborted();this.requireGeneration(row.id,ticket.generation);if(ticket.expires<=this.now())throw stale()}
       const check=async()=>{current()
         const fresh=await this.rulesSnapshot(row,signal)
-        if(fresh.some((f,i)=>f.revision!==ticket.snapshots[i]!.revision || f.content!==ticket.snapshots[i]!.content || f.readOnly!==ticket.snapshots[i]!.readOnly))
-          throw new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
+        if(fresh.some((f,i)=>!sameRulesSnapshot(f,ticket.snapshots[i]!))) throw rulesConflict()
         current()
       }
       if(this.projectSaves.has(row.id))throw busy()
@@ -757,11 +763,29 @@ export class ProjectRegistry {
         const {f,i}=changes[0]!,revision=ticket.snapshots[i]!.revision
         if(changes.length!==1 || !revision || ticket.snapshots[i]!.readOnly)
           throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Safe multi-file replacement or creation is unavailable. Nothing was written.',{statusCode:422})
-        await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
-          checkDescriptor:this.fileDescriptorCheck(row,signal),
-          commit:async(validate,operation)=>{await validate();await check();return operation()},
-        })
-        return 'saved' as const
+        let publicationAttempted=false
+        try {
+          const saved=await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
+            checkDescriptor:this.fileDescriptorCheck(row,signal),
+            // Validate both preview snapshots, then final target/stage identity and
+            // bytes immediately before the existing guarded single-file rename.
+            // This is not an OS-level compare-and-swap against external processes.
+            commit:async(validate,operation)=>{await check();await validate();current();publicationAttempted=true;return operation()},
+          })
+          await this.rulesHooks?.afterWrite?.()
+          current()
+          const fresh=await this.rulesSnapshot(row,signal)
+          const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after}:snapshot)
+          if(fresh.some((snapshot,index)=>!sameRulesSnapshot(snapshot,expected[index]!)))throw rulesUncertain()
+          current()
+          return 'saved' as const
+        } catch(error) {
+          // No destructive automatic rollback: external edits may now belong to
+          // another writer. A timed-out/disconnected UI must not blindly retry.
+          if(publicationAttempted) throw rulesUncertain()
+          if(error instanceof DaemonError&&error.code==='FILE_CONFLICT')throw rulesConflict()
+          throw error
+        }
       } finally {this.projectSaves.delete(row.id)}
     },caller,5000,CLICK_SLOTS)
   }

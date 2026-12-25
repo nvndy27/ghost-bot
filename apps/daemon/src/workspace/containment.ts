@@ -573,7 +573,7 @@ export async function readContainedTextFile(
     })
   }
 
-  const { bytes, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes, checkDescriptor)
+  const { bytes, mode: _mode, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes, checkDescriptor)
   return { ...file, content: assertValidUtf8Text(bytes, file.normalizedRelativePath) }
 }
 
@@ -631,10 +631,15 @@ export async function readContainedFileBytes(
 
     const exactBuf = await readExactFromHandle(fileHandle, st.size)
     await checkDescriptor?.(fileHandle, segments)
+    const afterRead=await fileHandle.stat()
+    if (afterRead.dev!==st.dev || afterRead.ino!==st.ino || afterRead.size!==st.size ||
+        afterRead.mode!==st.mode || afterRead.nlink!==st.nlink || afterRead.mtimeMs!==st.mtimeMs || afterRead.ctimeMs!==st.ctimeMs)
+      throw new DaemonError('FILE_CONFLICT','File changed while its contents were being read.',{statusCode:409})
     const revision = computeRevisionToken(st, exactBuf)
 
     return {
       bytes: exactBuf,
+      mode: st.mode & 0o777,
       revision,
       readOnly: (st.mode & 0o222) === 0,
       sizeBytes: exactBuf.length,
