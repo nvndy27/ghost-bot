@@ -51,7 +51,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     page.on('pageerror', (err) => consoleErrors.push(err.message))
 
     // 1. Sidebar Bot Identity UI contract: avatar + bot name + provider label only (no model/effort)
-    const botOptions = page.getByRole('listbox', { name: 'Personal bots' }).getByRole('option')
+    const botOptions = page.getByRole('region', { name: 'Personal' }).locator('.gb-side-row')
     await botOptions.first().waitFor()
     assert.ok(await botOptions.count() >= 2, 'Expected at least 2 seeded bots in sidebar')
     const firstBotText = (await botOptions.first().innerText()).trim()

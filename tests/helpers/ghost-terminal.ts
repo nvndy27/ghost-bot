@@ -34,7 +34,7 @@ export function terminalRegions(page: Page) {
 /** Opens the shared right panel if it is closed, then one of its tabs. */
 export async function showPanelTab(page: Page, name: 'Overview' | 'Browser' | 'Changes' | 'Files' | 'Sessions') {
   const { inspector, inspectorTabs } = terminalRegions(page)
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel', exact: true }).click()
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel', exact: true }).click()
   await inspectorTabs.getByRole('tab', { name, exact: true }).click()
 }
 

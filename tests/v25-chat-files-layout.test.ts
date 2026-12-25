@@ -128,12 +128,12 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       assert.equal(await source.inputValue(), draft)
       await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
       const beforeInspector = (await box(editor)).width
-      await page.getByRole('button', { name: 'Toggle right panel', exact: true }).click()
+      await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
       await inspector.waitFor({ state: 'hidden' })
       await explorer.waitFor({ state: 'detached' })
       assert.ok((await box(editor)).width > beforeInspector)
       assert.equal(await source.inputValue(), draft)
-      await page.getByRole('button', { name: 'Toggle right panel', exact: true }).click()
+      await page.getByRole('button', { name: 'Open panel', exact: true }).click()
       await inspector.waitFor()
 
       // Switching to Ghost Chat and back keeps both the chat draft and the file draft.

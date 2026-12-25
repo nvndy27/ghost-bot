@@ -64,7 +64,7 @@ test('the arrow keys move through the menu of a bot row, a group row and a proje
     const sidebar = page.locator('.gb-left-sidebar')
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute('role') + ' ' + document.activeElement?.textContent)
     for (const [button, first, second] of [
-      [sidebar.getByRole('button', { name: /^More actions for (?!Launch)/ }).last(), 'Edit bot', 'Duplicate'],
+      [sidebar.getByRole('button', { name: /^More actions for (?!Launch)/ }).last(), 'New chat', 'Archived chats'],
       [sidebar.getByRole('button', { name: 'More actions for Launch' }), 'Edit group', 'Pin group'],
     ] as const) {
       await button.hover({ force: true }); await button.click({ force: true })
@@ -77,7 +77,8 @@ test('the arrow keys move through the menu of a bot row, a group row and a proje
       assert.equal(await button.evaluate(element => element === document.activeElement), true)
     }
     const project = sidebar.getByRole('button', { name: 'Project options for shop' })
-    await project.click({ force: true })
+    await sidebar.locator('.gb-side-project', { hasText: 'shop' }).hover()
+    await project.click()
     await page.keyboard.press('ArrowDown')
     assert.match(await focused(), /^menuitem /)
   } finally {
