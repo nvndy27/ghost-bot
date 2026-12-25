@@ -184,7 +184,7 @@ test('collectBackgroundActivity aggregates running chats, private tasks, workspa
     activities.map((a) => `${a.kind}:${a.title}`),
     [
       'chat:Dev',
-      'chat:Researcher',
+      'chat:Docs scan',
       'task:Dev: Audit auth boundary',
       'command:pnpm test',
       'terminal:Terminal (bash)',

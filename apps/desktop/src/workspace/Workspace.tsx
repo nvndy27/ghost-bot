@@ -6,7 +6,7 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel, type DiffTarget } from './ProjectGitPanel.tsx'
 import { hasUnsentNotes } from '../state/diffNotes.ts'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -897,6 +897,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (request.slot && !visible && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
       return
     }
+    if (request.kind === 'terminal') {
+      const session = sessions.find(item => item.id === request.id)
+      if (session) reveal(session)
+      return
+    }
     if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
     if (request.projectId) select(request.projectId)
     else if (bridge.openWorktree) openWorktree(request.owner, request.worktreeId)
@@ -933,17 +938,16 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         removeWorktree={bridge.removeWorktree && !fixture ? id => removeProject(id, bridge.removeWorktree!, 'Worktree removed. The branch is kept.') : undefined}
         empty={listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
           action={stateAction(listState.action, reloadProjects)} />}
-        notes={!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
+        openSettings={() => openSettings('terminal')}
+        notes={<>{fixture && <p>Developer fixture</p>}{window.workspaceTerminalReview && <p>Native terminal review · offline profile</p>}{!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
           <summary>Developer tools</summary>
           <p>Opens a separate test window, not this project.</p>
           <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
-        </details>} />
+        </details>}</>} />
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
       </Suspense>}
       {window.ghostActivityDemo && <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />}
-      <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
-        {fixture && <small>Developer fixture</small>}{window.workspaceTerminalReview && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
       {adding && <NewDialog initial={adding} close={() => setAdding(undefined)} openFolder={() => registerProject()}

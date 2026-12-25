@@ -296,14 +296,14 @@ function resolveProviderEntryRaw(
   }
 }
 
-export function listProviderNotifications(
-  _isMockMode: boolean,
-  runtimeSnapshot: RuntimeSnapshot | null,
-  catalog: LiveProviderCatalog,
-): ProviderLiveEntry[] {
-  // The three subscription tools; the local and API-key providers stay in Settings.
-  const ids = ['codex', 'claude-plan', 'antigravity-acp']
-  return ids.map((id) => resolveProviderEntry(id, false, runtimeSnapshot, catalog))
+/** Which of the three subscription tools has answered and says it is signed out. */
+export function signedOutProviders(runtimeSnapshot: RuntimeSnapshot | null, catalog: LiveProviderCatalog): ProviderLiveEntry[] {
+  const out = [
+    runtimeSnapshot?.status === 'auth-required' && 'codex',
+    catalog.claudePlan && !catalog.claudePlan.ready && 'claude-plan',
+    catalog.antigravity && !catalog.antigravity.ready && 'antigravity-acp',
+  ].filter((id): id is string => Boolean(id))
+  return out.map((id) => resolveProviderEntry(id, false, runtimeSnapshot, catalog))
 }
 
 /** Format backend minute quota window labels (e.g. `300m`, `10080m`) for UI display. */

@@ -1,5 +1,5 @@
 import { FirstRunPermissions } from './Permissions.tsx'
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
 import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2, PanelRight } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
@@ -7,8 +7,9 @@ import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
-import { UpdateNotice } from './UpdateNotice.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
+import { paneQuestion } from './terminalAgent.ts'
+import { busyTerminals, commandRunning, paneTitles, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelState, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
@@ -39,18 +40,32 @@ export function DesktopShell() {
   const [chatOrigin, setChatOrigin] = useState<ChatOrigin | null>(null)
   const [restoreRequest, setRestoreRequest] = useState<ChatRestoreRequest>()
   const bridge = window.ghostBot
+  // The switch says what the terminals are doing: yellow when one needs you, green while one works.
+  const busy = useSyncExternalStore(watchBusy, busyTerminals)
+  const settled = useSyncExternalStore(watchBusy, settledOutput)
+  const titles = useSyncExternalStore(watchBusy, paneTitles)
   const backgroundTerminals: BackgroundTerminalSummary[] = useMemo(
     () =>
       terminalSessions
         .filter((s) => s.state === 'live')
-        .map((s) => ({
-          id: s.id,
-          label: s.title || `Terminal (${s.profile})`,
-          detail: s.detail ? `${s.profile} · ${s.detail}` : `${s.profile} PTY running`,
-          state: s.state,
-        })),
-    [terminalSessions],
+        .map((s) => {
+          const question = busy.has(s.id) ? null : paneQuestion(s.id)
+          const name = s.title || `Terminal (${s.profile})`
+          const title = titles.get(s.id)
+          return {
+            id: s.id,
+            label: title || name,
+            detail: question ? question.text.split('\n').at(-1)!.trim() || 'Waiting for you' : title && title !== name ? name : 'Running a command',
+            state: s.state,
+            activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
+          }
+        }),
+    [terminalSessions, busy, settled, titles],
   )
+  const needing = backgroundTerminals.filter((item) => item.activity === 'needs you').length
+  const working = backgroundTerminals.filter((item) => item.activity === 'running').length
+  const switchNote = backgroundTerminals.length > 0
+    ? `${backgroundTerminals.length} terminal${backgroundTerminals.length > 1 ? 's' : ''}, ${needing ? `${needing} need${needing > 1 ? '' : 's'} you` : working ? `${working} running` : 'idle'}` : undefined
   useEffect(() => {
     if (!bridge) return
     let active = true
@@ -181,9 +196,10 @@ export function DesktopShell() {
         <button type="button" aria-label="Chat and terminal side by side" title="Chat and terminal side by side" aria-pressed={mode === 'split'}
           onClick={() => choose('split')}><Columns2 size={15} aria-hidden="true" />Split</button>
         <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
-          title={backgroundTerminals.length > 0 ? `Ghost Terminal (${backgroundTerminals.length} running)` : 'Ghost Terminal'}>
+          title={['Ghost Terminal', switchNote].filter(Boolean).join(': ')} aria-description={switchNote}>
           <SquareTerminal size={15} aria-hidden="true" />Terminal
-          {backgroundTerminals.length > 0 && <span className="wt-nav-dot" aria-hidden="true" />}
+          {backgroundTerminals.length > 0 && <span className="wt-nav-count">{backgroundTerminals.length}
+            {(needing > 0 || working > 0) && <span className="wt-nav-dot" data-needs={needing > 0 || undefined} aria-hidden="true" />}</span>}
         </button>
       </nav>
       <div className="wt-top-end">
@@ -192,7 +208,6 @@ export function DesktopShell() {
         <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle right panel" title="Toggle right panel"
           aria-expanded={panelOpen} onClick={() => window.dispatchEvent(new Event(rightPanelToggle))}>
           <PanelRight size={16} aria-hidden="true" /></button>
-        <UpdateNotice />
         {windowControls}
       </div>
     </header>
@@ -222,12 +237,6 @@ export function DesktopShell() {
       <div id="wt-globalbar-slot" className="wt-globalbar-slot" />
       <div className="wt-globalbar-end">
         <UsageMeter bridge={bridge} />
-        <button type="button" className="wt-globalbar-terms" aria-pressed={mode === 'split'}
-          title={mode === 'split' ? 'Close the terminal beside the chat' : 'Show terminals beside the chat'}
-          onClick={() => choose(mode === 'split' ? 'chat' : 'split')}>
-          <span className="wt-globalbar-dot" data-live={backgroundTerminals.length > 0 || undefined} aria-hidden="true" />
-          {backgroundTerminals.length} {backgroundTerminals.length === 1 ? 'terminal' : 'terminals'}
-        </button>
       </div>
     </footer>
   </div>
