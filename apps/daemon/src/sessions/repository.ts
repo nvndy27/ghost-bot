@@ -149,7 +149,7 @@ export const TEAM_SESSION_SETTING_PREFIX = 'teams.child-session:'
 const PERSONAL_SESSION = "NOT EXISTS (SELECT 1 FROM settings WHERE key = 'teams.child-session:' || sessions.id)"
 const SESSION_RUNS = '(SELECT id FROM runs WHERE session_id = sessions.id)'
 /** Work of a group or a routine, which still points at the conversation. The titles cover one that has not run yet. */
-const LINKED_SESSION = `(
+export const LINKED_SESSION = `(
   NOT ${PERSONAL_SESSION}
   OR EXISTS (SELECT 1 FROM team_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})
   OR EXISTS (SELECT 1 FROM scheduler_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})

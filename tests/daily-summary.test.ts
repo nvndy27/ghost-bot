@@ -41,11 +41,20 @@ test('offline summary uses exact chat scope, successful dated writes and live ap
     const addRun = (id: string, ts: string) => sql.prepare(`INSERT INTO runs
       (id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,started_at,created_at)
       VALUES (?,?,'developer',?,'mock-offline','mock','low','read-only','{"workspacePath":"/work/project"}','running',?,?)`).run(id, id, id, ts, ts)
-    for (const [id, ts] of [['personal',old],['child',start],['today',end],['lost-child-marker',start]]) { addSession(id); addRun(id,ts) }
+    for (const [id, ts] of [['personal',old],['child',start],['today',end],['lost-child-marker',start],['scheduled',start],['opaque-routine',start],['unfinished-group',start],['corrupt',start]]) { addSession(id); addRun(id,ts) }
     sql.prepare("INSERT INTO settings VALUES ('teams.child-session:child','{}',?)").run(old)
     sql.prepare(`UPDATE runs SET config_snapshot_json='{"teamRouting":{"teamId":"foreign"}}' WHERE id='lost-child-marker'`).run()
     sql.prepare(`INSERT INTO messages(id,session_id,role,content_json,seq_order,status,created_at,updated_at,run_id)
        VALUES ('ask','personal','user','{"text":"Fix module tests"}',1,'complete',?,?,'personal')`).run(old,old)
+    sql.prepare("UPDATE runs SET config_snapshot_json='invalid' WHERE id='corrupt'").run()
+    sql.prepare("UPDATE sessions SET title='team:standalone:developer' WHERE id='unfinished-group'").run()
+    sql.prepare(`INSERT INTO scheduler_routines(id,name,description,owner_id,bot_id,trigger_json,timezone,task_json,
+      enabled,missed_run_policy,max_catch_up_runs,concurrency_policy,max_concurrent_runs,retry_policy_json,created_at,updated_at)
+      VALUES ('morning','Morning','','local-user','developer','{}','UTC','{}',0,'skip',1,'skip',1,'{}',?,?)`).run(start,start)
+    sql.prepare("UPDATE sessions SET title='routine:morning:developer' WHERE id='scheduled'").run()
+    sql.prepare(`INSERT INTO scheduler_tasks(id,routine_id,owner_id,bot_id,occurrence_key,scheduled_for,status,attempt,
+      max_attempts,task_snapshot_json,payload_hash,created_at,updated_at,daemon_run_id)
+      VALUES ('work','morning','local-user','developer','due',?,'running',1,1,'{}','h',?,?,'opaque-routine')`).run(start,start,start)
     const event = (seq: number,type: string,data: unknown,ts: string) => sql.prepare(`INSERT INTO run_events
       VALUES (?, 'personal', ?, ?, ?, ?, ?)`).run('event'+seq,seq,String(seq),type,JSON.stringify(data),ts)
     event(1,'tool.started',{toolCallId:'write',toolName:'Edit',summary:'/work/project/src/foo.ts'},old)
@@ -80,6 +89,27 @@ test('offline summary uses exact chat scope, successful dated writes and live ap
     const tomorrow = new Date(2026,5,18,12)
     assert.ok(getDailySummary(db,tomorrow))
     assert.equal(networkCalls,0)
+    // An earlier real approval outranks arbitrarily many later completed runs.
+    db.transaction(()=>{
+      // Fifty thousand out-of-window legacy events must not pollute the card.
+      sql.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<50000)
+        INSERT INTO run_events(id,run_id,seq,event_key,type,payload_json,timestamp)
+        SELECT 'historic-'||i,'personal',-i,'historic-'||i,'message.delta','{}',? FROM n`).run(old)
+      for (let i=0;i<400;i++) {
+        const id='bulk-'+i, at=new Date(Date.parse(start)+i+1).toISOString()
+        addSession(id); addRun(id,at)
+        sql.prepare("UPDATE runs SET status='completed' WHERE id=?").run(id)
+      }
+      for (let i=0;i<600;i++) event(100+i,'file.changed',{path:'src/'+i+'.ts'},start)
+    })
+    sql.prepare("DELETE FROM settings WHERE key LIKE 'daily-summary.%'").run()
+    const bulk = getDailySummary(db,now)!
+    assert.equal(bulk.truncated,true)
+    assert.ok(bulk.rows.length<=40)
+    assert.equal(bulk.rows[0].pendingApprovals,1)
+    assert.ok(bulk.rows[0].files.length<=16)
+    assert.deepEqual(getDailySummary(db,now),bulk)
+
   } finally { globalThis.fetch=originalFetch; db.close(); await rm(dir,{recursive:true,force:true}) }
 })
 
@@ -109,6 +139,12 @@ test('a validated unfinished private task opens only its private chat; corrupted
     assert.equal(rows.length,1)
     assert.equal(rows[0].status,'queued')
     assert.deepEqual(rows[0].target,{kind:'privateTask',teamId:'alpha',teamRunId:'run-1',taskId:'task-1',sessionId:'private',agentId:'developer'})
+    sql.prepare(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,
+      created_at,started_at) VALUES ('corrupted','private','developer','op','mock-offline','mock','low','read-only','{bad','running',?,?)`).run(start,start)
+    sql.prepare(`INSERT INTO team_execution_links(id,team_run_id,team_task_id,agent_id,session_id,daemon_run_id,runtime_id,account_id,attempt,role,created_at)
+      VALUES ('link','run-1','task-1','developer','private','corrupted','mock-offline','local',1,'worker',?)`).run(start)
+    assert.doesNotThrow(()=>getDailySummary(db,now))
+    assert.ok(getDailySummary(db,now)!.rows.every(r=>r.target.kind==='privateTask' && !r.files.length))
     setting.run('teams.child-session:private','"wrong"',start)
     assert.equal(getDailySummary(db,now),null)
     setting.run('teams.child-session:private',JSON.stringify(privateTaskSessionIdentity(meta)),start)
