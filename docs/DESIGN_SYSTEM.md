@@ -126,6 +126,13 @@ An 820-wide window in two parts (`EditorFrame`): the look on the left, 264 wide;
 - A question in the page is `AskDialog`: what will happen, what is kept, Cancel with the focus.
 - Auto, Skip permissions, removing a project and removing a worktree are asked in a window of the main process (`electron/mode-confirm.ts`), so the page that shows bot output can never answer. Cancel has the focus, Escape is Cancel.
 
+### Real-app check (C2, HANDOFF-3)
+- `/check` in a bot's chat opens it for the bot's project, in place of the chat (`RealAppCheck.tsx`); Back or Esc returns to the chat and a running check keeps running. The project's `package.json` names the check as the `real-app-check` script; running it needs the shell allowed for the project.
+- Bar 48: Back, the title, the branch, then the buttons. Step list 320 wide with a head (state icon, title, note) and rows of 40: a mark, the step and its time, `Now` while it runs, `Failed` in `--gb-danger`. The rest shows the chosen step: Up, Down and Open full size, Expected and Saw (Saw in `--gb-danger` when it failed), and the picture with radius 10.
+- Five states: Not run yet (No pictures yet, Run check); Checking the app (Step N of M, Stop, `Live` and "Your own chats are not touched."); Passed; Failed at step N; Could not build (a failed Build the app row and the end of the build log). A stopped run reads Stopped.
+- One green button at most: Run check while there is nothing to fix, else Ask Developer to fix, which puts the step, what was expected and what was seen in the composer. Stop is never green. The head is `role="status"` while it runs and `role="alert"` when it failed.
+- Keys while the step list has the focus: Up and Down change the step and the picture, Enter opens it full size, R runs again. Pictures of the last 5 runs are kept.
+
 ### Deleting and archiving
 - Delete in Edit bot never deletes on its own: the whole foot becomes the question (`DeleteBotAsk`), naming the bot, how many conversations go with it and the groups it leaves, with Keep bot focused and Delete bot at the far right, away from where Delete was. A second click of a double-click is ignored.
 - Archive group in the sidebar menu archives at once, with Undo; in Edit group Keep group takes the place of Archive group with Confirm archive beside it, so a double-click never archives. After an archive the chat shows "Archived <name>" with Undo. Archived beside Personal, and in a project's menu, lists its archived groups, each with Restore and Delete; Delete turns the row into the question (Cancel focused, Delete forever lower down) and only an archived group can be deleted.

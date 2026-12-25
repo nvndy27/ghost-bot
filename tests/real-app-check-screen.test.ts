@@ -22,6 +22,8 @@ test('the head names the state of the newest run', () => {
   assert.deepEqual(summary(run('passed', [step('Open', 'passed', 9000), step('Send', 'passed', 67000)])), { title: 'Passed', note: '2 of 2 steps, 1m 16s', state: 'passed' })
   const failed = summary(run('failed', [step('Open', 'passed', 2000), step('Send', 'failed', 1000), step('Close', 'not-run')]))
   assert.deepEqual(failed, { title: 'Failed at step 2', note: '1 of 3 steps passed, 3s', state: 'failed' })
+  assert.deepEqual(summary(run('failed', [step('Open', 'passed', 1000), step('Send', 'not-run')], { error: 'The check stopped before it finished.' })),
+    { title: 'Stopped', note: '1 of 2 steps passed. The check stopped before it finished.', state: 'failed' })
   assert.equal(summary(run('build-error', [step('Open', 'not-run')])).title, 'Could not build')
   assert.equal(summary(run('running', [], { phase: 'building' })).title, 'Building the app')
   assert.deepEqual(summary(run('running', [step('Open', 'passed', 9000), step('Send', 'running'), step('Close', 'not-run')])), { title: 'Checking the app', note: 'Step 2 of 3, 9s', state: 'running' })

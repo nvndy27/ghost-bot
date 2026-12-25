@@ -17,7 +17,8 @@ export function summary(run: RealAppCheckRun | undefined): { title: string; note
     : { title: 'Checking the app', note: `Step ${Math.min(passed + 1, count)} of ${count}, ${total(run.steps)}`, state: 'running' }
   if (run.status === 'build-error') return { title: 'Could not build', note: `0 of ${count} steps`, state: 'failed' }
   const failed = run.steps.findIndex(step => step.status === 'failed')
-  if (run.status === 'failed') return { title: failed >= 0 ? `Failed at step ${failed + 1}` : 'Failed', note: `${passed} of ${count} steps passed, ${total(run.steps)}`, state: 'failed' }
+  if (run.status === 'failed' && failed < 0) return { title: 'Stopped', note: `${passed} of ${count} steps passed. ${run.error ?? ''}`.trim(), state: 'failed' }
+  if (run.status === 'failed') return { title: `Failed at step ${failed + 1}`, note: `${passed} of ${count} steps passed, ${total(run.steps)}`, state: 'failed' }
   return { title: 'Passed', note: `${count} of ${count} steps, ${total(run.steps)}`, state: 'passed' }
 }
 
@@ -52,10 +53,10 @@ export function RealAppCheck({ projectId, onBack, onAsk }: { projectId: string; 
   }, [busy, load])
   const built = run?.status === 'build-error'
   const steps = built ? [{ action: 'Build the app', expected: 'The app builds', status: 'failed' as const }, ...run.steps] : run?.steps ?? []
-  // Follow the step that runs now, else show the one that failed, else the last.
-  const live = steps.findIndex(step => step.status === 'running')
-  const failedAt = steps.findIndex(step => step.status === 'failed')
-  const current = Math.min(picked ?? (live >= 0 ? live : failedAt >= 0 ? failedAt : steps.length - 1), steps.length - 1)
+  // Follow the step that runs now, else the one that failed, else where a stopped run ended, else the last.
+  const first = (status: RealAppCheckStep['status']) => steps.findIndex(step => step.status === status)
+  const fallback = [first('running'), first('failed'), first('not-run')].find(index => index >= 0) ?? steps.length - 1
+  const current = Math.min(picked ?? fallback, steps.length - 1)
   const step = current >= 0 ? steps[current] : undefined
   useEffect(() => {
     setShot(undefined)

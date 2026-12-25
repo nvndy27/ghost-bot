@@ -1,3 +1,10 @@
+## Real-app check (#268)
+
+- While a step runs the screen shows no live picture, only the note; the picture comes when the step ends.
+- Ask Developer to fix puts the text in the composer but does not attach the picture.
+- The C2 screen opens from chat (`/check`) only, not yet from the diff screen; Add a step of the Not run yet frame is not built, the steps live in `scripts/real-app-check.mjs`.
+- `pnpm real-app-check` builds the Windows folder build only; Linux is not done.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.
