@@ -2,6 +2,16 @@ param([Parameter(Mandatory = $true)][string]$Installer, [string]$Screenshots, [s
 $ErrorActionPreference = 'Stop'
 $resolved = (Resolve-Path -LiteralPath $Installer).Path
 if ($VerifyUpgrade) {
+    # Refuse accidental local execution before installation or registry changes.
+    if ($env:CI -ne 'true' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+        throw 'Installed upgrade acceptance is restricted to a disposable GitHub-hosted Windows runner'
+    }
+    $actualAppData = [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData)
+    if (-not $actualAppData -or -not $env:APPDATA) { throw 'Missing canonical AppData' }
+    $actualPath = (Resolve-Path -LiteralPath $actualAppData).Path
+    $envPath = (Resolve-Path -LiteralPath $env:APPDATA).Path
+    if ($actualPath -ine $envPath -or $actualPath -notmatch '^[a-z]:\\') { throw 'Refuse unexpected AppData path' }
+    if (Test-Path -LiteralPath (Join-Path $actualPath 'ghost-bot-v02-dev')) { throw 'Refuse pre-existing Ghost Bot profile before installation' }
     if (-not $Screenshots -or -not $UpgradeEvidence) { throw 'Upgrade acceptance requires screenshot and evidence output paths' }
     if ((Split-Path -Leaf $resolved) -ne 'GhostBot-Windows-0.2.58-x64-Setup.exe') { throw 'Expected exact 0.2.58 installer' }
     $installerSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $resolved).Hash.ToLowerInvariant()
