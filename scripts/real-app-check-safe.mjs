@@ -15,6 +15,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { DatabaseSync } from 'node:sqlite'
 
 const { values } = parseArgs({
   options: { checkout: { type: 'string' }, out: { type: 'string' } },
@@ -80,11 +81,13 @@ const originals = [
   'Open the app', 'Press Ghost Terminal', 'Press Chat and terminal side by side',
   'Press Ghost Chat', 'Open Settings', 'Press Escape',
 ]
+const a4Smoke = ['Open A4 handoff', 'Cancel A4 handoff', 'Open A4 recipient draft']
 const planned = [
   ...originals, 'Register disposable project',
   'Create a read-only mock bot', 'Send and receive chat', 'Create a mock group',
   'Send and receive group discussion', 'View real Git diff',
   'Close and reopen app; restore chat', 'Restore group discussion',
+  ...a4Smoke,
   'Open native shell and print marker', 'Exit native shell',
 ]
 async function save(status, error) {
@@ -94,7 +97,8 @@ async function save(status, error) {
   }
   const report = {
     originalSmokeStatus: sectionStatus(originals),
-    normalMockRegressionStatus: sectionStatus(planned.slice(0, -2)),
+    normalMockRegressionStatus: sectionStatus(planned.slice(0, -2-a4Smoke.length)),
+    a4SmokeStatus: sectionStatus(a4Smoke),
     nativeFixtureStatus: sectionStatus(planned.slice(-2)),
     startedAt, updatedAt: new Date().toISOString(), checkoutSha: sha, status,
     source: 'feat/268-real-app-check',
@@ -382,6 +386,98 @@ try {
     await log.locator('.gb-assistant-turn').first().waitFor()
     await pollRead('restored group discussion', groupState, okGroup)
     await completedProse(log)
+  })
+  // A4 C2: separate from the feature-specific Git/summary/chaos tests.
+  // Existing V5 source chat already has a real completed mock reply.
+  let recipientId, recipientName, sourceMessages, beforeRecipient, beforeCounts
+  const handoffGoal='Kiểm tra bàn giao A4: chỉ tạo nháp.'
+  const handoffDone='Đã kiểm tra cuộc trò chuyện nguồn.'
+  const handoffBlocked='Chờ xác nhận trước khi gửi.'
+  const handoffDialog=()=>page.getByRole('dialog',{name:'Hand off',exact:true})
+  const readSource=()=>page.evaluate(sid=>window.ghostBot.listMessages({sessionId:sid,limit:100}),sessionId)
+  const readRecipient=()=>page.evaluate(id=>window.ghostBot.listSessions({agentId:id}),recipientId)
+  function readCounts(){
+    // Actual SQLite read-only: an empty chat alone does not prove zero run rows.
+    const db=new DatabaseSync(join(profile,'state','ghost-bot.sqlite'),{readOnly:true})
+    try{
+      return {
+        runs:db.prepare('SELECT count(*) AS n FROM runs').get().n,
+        messages:db.prepare('SELECT count(*) AS n FROM messages').get().n,
+      }
+    }finally{db.close()}
+  }
+  async function openHandoff(){
+    await button('Chat actions').click()
+    await page.getByRole('menuitem',{name:'Hand off',exact:true}).click()
+    const dialog=handoffDialog()
+    await dialog.waitFor()
+    await dialog.getByText('Hand off · '+name,{exact:true}).waitFor()
+    await pollRead('source local fallback',()=>dialog.getByRole('textbox',{name:'Goal',exact:true}).inputValue(),value=>value===chatText)
+    return dialog
+  }
+  await step('Open A4 handoff','Exact visible personal source, local draft and no recipient run',async()=>{
+    // Group view must not expose the hidden last personal source.
+    assert.equal(await button('Chat actions').count(),0)
+    await sideRow(name).click()
+    await page.getByRole('textbox',{name:'Message '+name,exact:true}).waitFor()
+    await pollRead('A4 active source',()=>page.evaluate(id=>window.ghostBot.listSessions({agentId:id}),botId),r=>r.activeSessionId===sessionId)
+    sourceMessages=(await readSource()).messages
+    const result=await page.evaluate(()=>window.ghostBot.listBots())
+    const source=result.bots.find(b=>b.id===botId)
+    assert.ok(source&&source.permission==='read-only'&&/^mock(?:-offline)?$/.test(source.runtimeId))
+    const recipient=result.bots.find(b=>b.id==='developer'&&b.id!==source.id&&/^mock(?:-offline)?$/.test(b.runtimeId))
+    assert.ok(recipient,'expected separate seeded mock recipient')
+    recipientId=recipient.id;recipientName=recipient.name
+    beforeRecipient=await readRecipient()
+    beforeCounts=readCounts()
+    const dialog=await openHandoff()
+    assert.equal(await dialog.getByRole('button',{name:'Hand off',exact:true}).isEnabled(),false,'recipient required')
+    await dialog.getByRole('textbox',{name:'Goal',exact:true}).fill(handoffGoal)
+    await dialog.getByRole('combobox',{name:'Recipient',exact:true}).selectOption(recipientId)
+    await dialog.getByText('No verified changed files.',{exact:true}).waitFor()
+    assert.ok(await dialog.getByRole('button',{name:'Hand off',exact:true}).isEnabled())
+    assert.deepEqual(readCounts(),beforeCounts)
+    return 'Visible exact personal source; local editable fallback; no model run'
+  })
+  await step('Cancel A4 handoff','Discard edited local form without creating recipient session or message',async()=>{
+    const dialog=handoffDialog()
+    await page.keyboard.press('Escape')
+    await dialog.getByRole('button',{name:'Keep editing',exact:true}).click()
+    assert.equal(await dialog.getByRole('textbox',{name:'Goal',exact:true}).inputValue(),handoffGoal)
+    await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+    await dialog.getByRole('button',{name:'Discard',exact:true}).click()
+    await dialog.waitFor({state:'detached'})
+    assert.deepEqual(await readRecipient(),beforeRecipient)
+    assert.deepEqual((await readSource()).messages,sourceMessages)
+    assert.deepEqual(readCounts(),beforeCounts)
+    return 'Edited handoff discarded; no new session/run/message'
+  })
+  await step('Open A4 recipient draft','Exactly one new recipient chat, only an unsent editable draft',async()=>{
+    const dialog=await openHandoff()
+    await dialog.getByRole('textbox',{name:'Goal',exact:true}).fill(handoffGoal)
+    await dialog.getByRole('textbox',{name:'Done',exact:true}).fill(handoffDone)
+    await dialog.getByRole('textbox',{name:'Still blocked',exact:true}).fill(handoffBlocked)
+    await dialog.getByRole('combobox',{name:'Recipient',exact:true}).selectOption(recipientId)
+    await dialog.getByRole('button',{name:'Hand off',exact:true}).click()
+    await dialog.waitFor({state:'detached'})
+    const after=await pollRead('exact new recipient chat',readRecipient,r=>r.total===beforeRecipient.total+1&&r.activeSessionId&&r.activeSessionId!==beforeRecipient.activeSessionId)
+    const target=after.sessions.find(s=>s.id===after.activeSessionId)
+    assert.ok(target&&target.agentId===recipientId&&target.title==='Handoff')
+    assert.ok(!beforeRecipient.sessions.some(s=>s.id===target.id))
+    const box=page.getByRole('textbox',{name:'Message '+recipientName,exact:true})
+    await box.waitFor()
+    const draft=await pollRead('editable recipient draft',()=>box.inputValue(),t=>t.includes(handoffGoal)&&t.includes(handoffDone)&&t.includes(handoffBlocked))
+    assert.match(draft,/^Handoff/)
+    assert.match(draft,/Not available \/ none selected/)
+    assert.match(draft,/Worktree branch: Unknown → Unknown/)
+    const history=await page.evaluate(sid=>window.ghostBot.listMessages({sessionId:sid,limit:100}),target.id)
+    assert.equal(history.session.agentId,recipientId)
+    assert.deepEqual(history.messages,[])
+    assert.deepEqual((await readSource()).messages,sourceMessages)
+    assert.deepEqual(readCounts(),beforeCounts)
+    assert.equal(await readFile(file,'utf8'),'After review\n')
+    assert.equal(git(project,'status','--short'),'M qa.txt'.trim())
+    return 'One recipient session, editable unsent draft, zero additional run/message rows, fixture untouched'
   })
   await step('Open native shell and print marker', 'Real human shell prints a unique fixed marker and actual fixture working directory', async () => {
     // Normal mock regression and same-profile restart completed above.
