@@ -57,7 +57,10 @@ test("a bot's browser: agree, allow each action, and Stop in sight everywhere", 
     await tab.getByRole('switch', { name: 'Click and type' }).check()
     await tab.getByRole('checkbox', { name: /^I agree/ }).check()
     await start.click()
-    await tab.getByAltText("The bot's page").waitFor()
+    // Starting the browser and the first picture may each take the 15 s the worker allows; an error on screen ends the wait.
+    const picture = tab.getByAltText("The bot's page"), alert = tab.getByRole('alert')
+    await picture.or(alert).first().waitFor({ timeout: 35_000 })
+    assert.deepEqual(await alert.allInnerTexts(), [])
     const sessionId = await page.evaluate(async (port) => {
       const session = (await window.ghostBot!.listComputerUseSessions({ limit: 5 })).sessions[0]!
       await window.ghostBot!.startComputerUseTestFixture!({ sessionId: session.id, port, routes: {
