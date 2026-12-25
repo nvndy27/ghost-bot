@@ -2277,7 +2277,7 @@ export class RunOrchestrator {
     const { runId, sessionId, assistantMessageId, prompt, botName, workspacePath, control } = params
     const signal = control.abortController.signal
     // Dedicated mock response: no provider, tools, approvals, or file access. It never claims completed work.
-    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:600,chunkDelayMs:20,
+    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
       chunks:[JSON.stringify({goal:'',done:'',blocked:'Mock summary: review the source chat; completion not verified.'})]} : buildMockScenarioPlan(prompt, botName, workspacePath)
 
     let accumulatedText = ''
