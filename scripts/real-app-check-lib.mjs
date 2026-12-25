@@ -13,11 +13,13 @@ export async function runSteps(steps, shoot, report = () => {}) {
     if (failed) { results.push({ action: step.action, expected: step.expected, status: 'not-run' }); continue }
     let seen
     let error
+    const started = Date.now()
     try { seen = await step.run() } catch (cause) { error = cause instanceof Error ? cause.message.split('\n')[0] : String(cause) }
     const passed = error === undefined && step.pass(seen)
     let shot
     try { shot = await shoot(index) } catch { /* a window that closed has nothing to show */ }
-    const result = { action: step.action, expected: step.expected, seen: error ? `Error: ${error}` : String(seen), status: passed ? 'passed' : 'failed', ...(shot ? { shot } : {}) }
+    const result = { action: step.action, expected: step.expected, seen: error ? `Error: ${error}` : String(seen), status: passed ? 'passed' : 'failed',
+      ms: Date.now() - started, at: new Date().toISOString(), ...(shot ? { shot } : {}) }
     results.push(result)
     report({ step: index + 1, ...result })
     failed = !passed

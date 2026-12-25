@@ -31,8 +31,10 @@ export function readRun(id: string, raw: unknown): CheckRun | undefined {
     if (status !== 'passed' && status !== 'failed' && status !== 'not-run' && status !== 'running') return []
     const shot = text(item.shot)
     const seen = text(item.seen)
+    const ms = typeof item.ms === 'number' && Number.isFinite(item.ms) && item.ms >= 0 ? Math.round(item.ms) : undefined
+    const at = text(item.at, 40)
     return [{ action: text(item.action, 200) ?? '', expected: text(item.expected, 400) ?? '', status,
-      ...(seen !== undefined ? { seen } : {}), ...(shot && SHOT.test(shot) ? { shot } : {}) }]
+      ...(seen !== undefined ? { seen } : {}), ...(shot && SHOT.test(shot) ? { shot } : {}), ...(ms !== undefined ? { ms } : {}), ...(at ? { at } : {}) }]
   }) : []
   const startedAt = text(value.startedAt, 40)
   const log = text(value.log, 8000)
