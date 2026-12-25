@@ -111,7 +111,7 @@ export function RightPanel({
         </footer>}
       </>}
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitFocus.path : undefined} />)}
-      {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible={visible} isMockMode={isMockMode} /></div>}
+      {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible={visible} isMockMode={isMockMode} bots={bot ? [bot] : []} /></div>}
     </PanelShell>
   )
 }

@@ -49,7 +49,8 @@ import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
-import { ComputerUseLiveViewerModal } from './components/ComputerUseLiveViewerModal.tsx'
+import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
+import { setBrowserView } from './state/botBrowsers.ts'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
 import { LeftSidebar } from './components/LeftSidebar.tsx'
 import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
@@ -250,8 +251,6 @@ export function App({
     collapsed: prefs.rightCollapsed, onToggle: () => toggleRight.current(),
   })
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
-  const [liveViewerOpen, setLiveViewerOpen] = useState(false)
-  const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     if (hasBridge) return DEFAULT_APP_SETTINGS
@@ -1055,7 +1054,7 @@ export function App({
   // A clicked link was opened in the in-app Browser: open the right panel on that tab.
   const [showBrowser, setShowBrowser] = useState(false)
   const browserShown = useCallback(() => setShowBrowser(false), [])
-  useEffect(() => window.ghostBot?.onShowWorkspaceBrowser?.(() => setShowBrowser(true)), [])
+  useEffect(() => window.ghostBot?.onShowWorkspaceBrowser?.(() => { setBrowserView('yours'); setShowBrowser(true) }), [])
   useEffect(() => {
     if (showBrowser && prefs.rightCollapsed) updateAppearance({ rightCollapsed: false })
   }, [showBrowser])
@@ -3299,20 +3298,16 @@ export function App({
         onRefreshRuntime={handleRefreshRuntime}
         onNavigateToBot={handleSelectBot}
         onNavigateToTeam={handleSelectTeam}
-        onOpenComputerUseLiveViewer={(sId) => {
-          setLiveViewerSessionId(sId ?? null)
-          setLiveViewerOpen(true)
-        }}
         onClose={() => {
           setSettingsOpen(false)
           setSettingsInitialSection('appearance')
         }}
       />, document.body)}
-      <ComputerUseLiveViewerModal
-        open={liveViewerOpen}
-        initialSessionId={liveViewerSessionId}
-        onClose={() => setLiveViewerOpen(false)}
-      />
+      <BotBrowserStatus bots={bots} onShow={(botId) => {
+        if (botId !== activeBotId || activeTeamId) handleSelectBot(botId)
+        setBrowserView('bot')
+        setShowBrowser(true)
+      }} />
       <BotEditorModal
         open={botEditor.open}
         mode={botEditor.mode}

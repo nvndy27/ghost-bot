@@ -63,7 +63,7 @@ export function TeamRightPanel({
       section={section} onSelect={next => { setGitPath(undefined); setSection(next) }} terminals={terminals} terminal={terminal}
       chat={{ name: team.name, mark: <span className="gb-group-tile"><TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={18} /></span> }}>
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitPath : undefined} />)}
-      {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible isMockMode={isMockMode} /></div>}
+      {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible isMockMode={isMockMode} bots={bots.filter(bot => team.memberBotIds.includes(bot.id))} /></div>}
       {section === 'preview' && <>
         <section className="gb-panel-body" aria-label="Team activity panel">
           {terminal ? <TerminalOverview terminal={terminal} mode={mode} /> : <>
