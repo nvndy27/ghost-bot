@@ -53,6 +53,8 @@ import { ChatComposer } from './components/ChatComposer.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
 import { setBrowserView } from './state/botBrowsers.ts'
+import { useFileConflicts } from './hooks/useFileConflicts.ts'
+import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
 import { LeftSidebar } from './components/LeftSidebar.tsx'
 import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
@@ -2665,6 +2667,13 @@ export function App({
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
+  const conflictProject = activeTeam ? activeTeam.projectId : activeBot?.projectId ??
+    projects.find(p => p.path === activeBot?.workspacePath)?.projectId
+  const conflictState = useFileConflicts(conflictProject ?? undefined, activeTeam ? (activeTeamRunId ? { kind: 'group', teamId:activeTeam.id, teamRunId:activeTeamRunId } : null) :
+    activeBot && activeSessionId ? { kind: 'chat', botId: activeBot.id, sessionId: activeSessionId } : null,
+    hasBridge && chatVisible && !activePrivateTaskId && (activeTeam ? Boolean(activeTeamRun &&
+      ['running','queued','awaiting_approval','cancelling'].includes(String(activeTeamRun.status))) : activeSessionIsStreaming))
+  const filesInUse = <FilesInUse state={conflictState} bots={bots}/>
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
 
@@ -3008,9 +3017,10 @@ export function App({
                 onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
-            ) : activeTeam ? (
+            ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
                 key={activeTeam.id}
+                conflictBanner={<FileConflictCard state={conflictState} bots={bots}/>}
                 team={activeTeam}
                 bots={bots}
                 runs={teamRuns}
@@ -3075,6 +3085,7 @@ export function App({
                 <TeamRightPanel
                   key={activeTeam.id}
                   {...rightPanelFrame()}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
                   width={rightWidth}
                   team={activeTeam}
                   bots={bots}
@@ -3088,6 +3099,7 @@ export function App({
                   aggregateUsage={teamAggregateUsage}
                   onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
+                  filesInUse={filesInUse}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
                   onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
@@ -3177,7 +3189,7 @@ export function App({
 
         {!botsLoaded ? (
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
-        ) : activeBot ? (
+        ) : activeBot && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeBot ? (
           <>
             <ChatProject.Provider value={activeBot.projectId ?? undefined}><TerminalChat.Provider value={hasBridge && activeSessionId ? {
               sessionId: activeSessionId,
@@ -3207,6 +3219,7 @@ export function App({
             {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
+            <FileConflictCard state={conflictState} bots={bots}/>
             <ChatComposer
               bot={activeBot}
               draft={draft}
@@ -3321,6 +3334,8 @@ export function App({
                 />}
                 <RightPanel
                   {...rightPanelFrame()}
+                  filesInUse={filesInUse}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
                   width={rightWidth}
                   visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}

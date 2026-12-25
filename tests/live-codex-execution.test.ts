@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -14,6 +14,9 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
+import { execFileSync } from 'node:child_process'
+import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
+import { fileConflicts } from '../apps/daemon/src/projects/file-conflicts.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
 import { isTerminalStatus } from '../apps/daemon/src/execution/state-machine.ts'
 import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
@@ -23,7 +26,7 @@ import { SettingsRepository } from '../apps/daemon/src/settings/repository.ts'
 
 function createFakeCodexClient(options?: {
   authType?: 'chatgpt' | 'apiKey' | null
-  scenario?: 'normal' | 'approval' | 'disconnect' | 'slow-cancel' | 'cancel-timeout'
+  scenario?: 'normal' | 'approval' | 'disconnect' | 'slow-cancel' | 'cancel-timeout' | 'file-write'
 }) {
   const scenario = options?.scenario ?? 'normal'
   const authType = options?.authType === undefined ? 'chatgpt' : options.authType
@@ -31,6 +34,8 @@ function createFakeCodexClient(options?: {
   const resumedThreads: string[] = []
   const cancelledRuns: string[] = []
   const resolvedApprovals: ApprovalDecision[] = []
+  const writeGates = new Map<string, () => void>()
+  const sessions = new Map<string, SessionConfig>()
   let threadCounter = 0
 
   const client: CodexMetadataClient = {
@@ -77,6 +82,7 @@ function createFakeCodexClient(options?: {
     async createSession(config: SessionConfig): Promise<Session> {
       createdSessions.push(config)
       threadCounter += 1
+      sessions.set('thr-live-' + threadCounter, config)
       return {
         id: `thr-live-${threadCounter}`,
         externalId: `thr-live-${threadCounter}`,
@@ -96,6 +102,16 @@ function createFakeCodexClient(options?: {
       const next = (ev: Omit<AgentEvent, 'runId' | 'seq' | 'timestamp'>): AgentEvent => {
         seq += 1
         return { ...ev, runId: request.runId, seq, timestamp: new Date().toISOString() } as AgentEvent
+      }
+
+      if (scenario === 'file-write') {
+        const session = sessions.get(request.session.externalId)!
+        await writeFile(join(session.workspace, 'overlap.txt'), session.agentId)
+        yield next({ type: 'tool.completed', tool: 'fileChange', callId: 'step',
+          summary: 'ok', writtenPaths: ['overlap.txt'] })
+        await new Promise<void>(resolve => writeGates.set(request.runId, resolve))
+        yield next({ type: cancelledRuns.includes(request.runId) ? 'run.cancelled' : 'run.completed' })
+        return
       }
 
       if (scenario === 'disconnect') {
@@ -147,13 +163,14 @@ function createFakeCodexClient(options?: {
     },
     async cancel(runId: string) {
       cancelledRuns.push(runId)
+      writeGates.get(runId)?.()
     },
     async resolveApproval(decision: ApprovalDecision) {
       resolvedApprovals.push(decision)
     },
   }
 
-  return { client, createdSessions, resumedThreads, cancelledRuns, resolvedApprovals }
+  return { client, createdSessions, resumedThreads, cancelledRuns, resolvedApprovals, writeGates }
 }
 
 async function waitTerminal(orchestrator: RunOrchestrator, runId: string) {
@@ -398,4 +415,87 @@ test('Phase 2B denies unexpected live approval requests, handles cancellation, a
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+
+test('two standalone fake Codex writers bind evidence to their actual runs; stopping one leaves the other running', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-writer-runs-'))
+  const work = join(dir, 'checkout')
+  await mkdir(work)
+  const db = await openGhostBotDatabase(join(dir, 'db'))
+  seedInitialBotsIfNeeded(db)
+  const fake = createFakeCodexClient({ scenario: 'file-write' })
+  const runtime = new RuntimeRegistry({ runtimeMode: 'codex', codexVersionOverride: '0.172.0', codexClientFactory: () => fake.client })
+  const projects = new ProjectRegistry(db)
+  execFileSync('git', ['-C', work, 'init', '-qb', 'main'], { env: { PATH: process.env.PATH, HOME: dir,
+    GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
+  await projects.register(work)
+  const runs = new RunOrchestrator(db, { runtimeRegistry: runtime, settingsRepo: new SettingsRepository(db) })
+  t.after(async () => {
+    for (const release of fake.writeGates.values()) release()
+    await runs.stop(); projects.stop(); await runtime.stop(); db.close(); await rm(dir, { recursive: true, force: true })
+  })
+  db.sqlite.prepare("UPDATE agents SET runtime_id = 'codex', model_id = 'gpt-5-codex', permission_mode = 'ask-approval', workspace_path = ?").run(work)
+  const chats = new SessionRepository(db)
+  const [first, second] = await Promise.all(['chief', 'developer'].map(async bot => {
+    const session = chats.createSession({ agentId: bot, title: bot })
+    return (await runs.startRun({ sessionId: session.id, idempotencyKey: bot, text: 'fixture write' })).run.id
+  }))
+  for (let i = 0; i < 200 && fake.writeGates.size < 2; ++i) await new Promise(r => setTimeout(r, 10))
+  assert.equal(fake.writeGates.size, 2)
+  const ledger = fileConflicts(db)
+  const workspace = await projects.writerScope(work, new AbortController().signal); assert.ok(workspace)
+  const inspect = () => ledger.inspect([{ projectId: 'p', worktreeId: 'w', repositoryId: 'r', workspace, dirty: ['overlap.txt'] }])
+  const affected = inspect().conflicts[0]?.writers ?? []
+  assert.deepEqual(new Set(affected.map(w => w.runId)), new Set([first, second]))
+  const toStop = affected.find(w => w.botId === 'chief')!
+  runs.cancelRun(toStop.runId)
+  assert.equal((await waitTerminal(runs, first!)).status, 'cancelled')
+  assert.equal(runs.getRun(second!).status, 'running')
+  assert.equal(inspect().conflicts.length, 0)
+  assert.deepEqual(fake.cancelledRuns, [first])
+  assert.equal(db.sqlite.prepare("SELECT 1 FROM run_events WHERE payload_json LIKE '%overlap.txt%'").get(), undefined)
+})
+
+test('ordinary group workers use dispatch links from the migrated database and cancel only a still-bound child', async t => {
+  const dir=await mkdtemp(join(tmpdir(),'ghost-group-writer-')), work=join(dir,'repo')
+  await mkdir(work)
+  const db=await openGhostBotDatabase(join(dir,'db')); seedInitialBotsIfNeeded(db)
+  const fake=createFakeCodexClient({scenario:'file-write'})
+  const runtime=new RuntimeRegistry({runtimeMode:'codex',codexVersionOverride:'0.172.0',codexClientFactory:()=>fake.client})
+  const projects=new ProjectRegistry(db), runs=new RunOrchestrator(db,{runtimeRegistry:runtime,settingsRepo:new SettingsRepository(db)})
+  t.after(async()=>{for(const release of fake.writeGates.values()) release(); await runs.stop();projects.stop();await runtime.stop();db.close();await rm(dir,{recursive:true,force:true})})
+  execFileSync('git',['-C',work,'init','-qb','main'],{env:{PATH:process.env.PATH,HOME:dir,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}})
+  await projects.register(work)
+  db.sqlite.prepare("UPDATE agents SET runtime_id='codex', model_id='gpt-5-codex', permission_mode='ask-approval', workspace_path=?").run(work)
+  db.sqlite.exec(`
+    INSERT INTO teams(id,name,owner_id,lead_bot_id,member_bot_ids_json) VALUES('a1-group','Group','local-user','chief','["chief","developer"]');
+    INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,goal_hash,status,bounds_json,created_at,updated_at)
+    VALUES('a1-parent','a1-group','local-user','chief','root','conv','ordinary','test','digest','running','{}','now','now');
+  `)
+  const group={teamId:'a1-group',teamRunId:'a1-parent'}, chats=new SessionRepository(db)
+  const accountId='chatgpt:plus:TestWS'
+  const [first,second]=await Promise.all(['chief','developer'].map(async botId=>{
+    const role={...group,live:true,botId,accountId,runtimeId:'codex',modelId:'gpt-5-codex',effort:'medium',revision:'rev',identity:'a1-'+botId}
+    const sessionId=chats.getOrCreateTeamSession({identity:role.identity,agentId:botId,runtimeId:role.runtimeId,accountId})
+    db.sqlite.prepare(`INSERT INTO team_tasks(id,team_id,team_run_id,owner_id,root_task_id,depth,assigned_bot_id,idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+      VALUES(?,'a1-group','a1-parent','local-user','root',1,?,?,'write','digest','running',1,1,10,1000,'now','now')`).run('task-'+botId,botId,botId)
+    return (await runs.startRun({sessionId,idempotencyKey:'team:task-'+botId+':attempt:1',text:'fixture write'},{
+      ...role,revalidate:()=>{},onCreateRun:runId=>{db.sqlite.prepare(`INSERT INTO team_execution_links(id,team_run_id,team_task_id,agent_id,session_id,daemon_run_id,runtime_id,account_id,attempt,role,created_at)
+        VALUES(?,'a1-parent',?,?,?,?,'codex',?,1,'worker','now')`).run('link-'+botId,'task-'+botId,botId,sessionId,runId,accountId)},
+    })).run.id
+  }))
+  for(let i=0;i<300&&fake.writeGates.size<2;i++) await new Promise(r=>setTimeout(r,10))
+  assert.equal(fake.writeGates.size,2)
+  const ledger=fileConflicts(db), workspace=await projects.writerScope(work,new AbortController().signal);assert.ok(workspace)
+  const inspect=()=>ledger.inspect([{projectId:'p',worktreeId:'w',repositoryId:'repo',workspace,dirty:['overlap.txt']}])
+  const file=inspect().conflicts[0];assert.ok(file)
+  assert.deepEqual(new Set(file.writers.map(w=>w.group?.teamRunId)),new Set(['a1-parent']))
+  const cancel=(id:string)=>!runs.cancelRun(id).alreadyTerminal
+  assert.equal(ledger.stopGroupWriter(file,{...group,teamId:'wrong'},first!,cancel),false)
+  assert.equal(ledger.stopGroupWriter(file,group,first!,cancel),true)
+  assert.equal((await waitTerminal(runs,first!)).status,'cancelled')
+  assert.equal(runs.getRun(second!).status,'running')
+  assert.deepEqual(fake.cancelledRuns,[first])
+  assert.equal(inspect().conflicts.length,0)
 })

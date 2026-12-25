@@ -26,6 +26,7 @@ const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_
 export function TeamDiscussionView({
   team,
   discussionId,
+  conflictBanner,
   bots,
   isMockMode,
   onOpenPrivateTask,
@@ -35,6 +36,7 @@ export function TeamDiscussionView({
   onSaveNote,
 }: {
   /** What the group run on screen waits on; what private tasks wait on is read here. */
+  conflictBanner?: React.ReactNode
   runApprovals?: Array<Record<string, unknown>>
   onApprovalAnswered?: () => void
   /** Saves a reply to the memory of the bot that wrote it. */
@@ -534,6 +536,7 @@ export function TeamDiscussionView({
           </div>
         </div>
       )}
+      {conflictBanner}
       <div className="gb-composer-wrap">
         <PinnedApprovals approvals={[...taskApprovals, ...runApprovals.filter((entry) => !taskApprovals.some((task) => approvalKey(task) === approvalKey(entry)))]}
           bots={bots} busy={answering} onResolve={answerTask} />
