@@ -30,7 +30,7 @@ await mkdir(base, { recursive: true, mode: 0o700 })
 // Never prune/delete another run or write into the app's own profile.
 const folder = await mkdtemp(join(base, 'real-app-'))
 const profile = await mkdtemp(join(await realpath(tmpdir()), 'ghost-regression-'))
-const terminalTmp = await realpath(await mkdtemp(join(profile, 'native-fixture-')))
+const nativeEnvRoot = await realpath(await mkdtemp(join(profile, 'native-env-')))
 const manifestPath = join(folder, 'run.json')
 const steps = []
 const name = 'Regression QA Bot'
@@ -140,12 +140,41 @@ async function step(action, expected, run) {
   await save(error ? 'failed' : 'running', error)
   if (error) throw Error(error)
 }
+async function nativeFixtureEnv() {
+  const result = {...env}
+  for (const [key, folder] of Object.entries({HOME:'home',XDG_CONFIG_HOME:'config',XDG_CACHE_HOME:'cache',XDG_DATA_HOME:'data',XDG_RUNTIME_DIR:'runtime',GHOST_BOT_DATA_DIR:'state',GHOST_BOT_CODEX_PROFILE_DIR:'codex-profile'})) {
+    const path = join(nativeEnvRoot, folder)
+    await mkdir(path, {mode:0o700})
+    result[key] = path
+  }
+  // The daemon validates its own canonical default temp parent; altering only Electron's
+  // TMPDIR would correctly fail its fixture admission. Existing fixture creates a private root.
+  assert.equal(await realpath(tmpdir()), '/tmp', 'unexpected hosted fixture temp parent')
+  // Existing native tests use the CI user's actual systemd endpoint. Use it only on a
+  // verified disposable GitHub runner and only if canonical, owned, private + real socket.
+  // Never create a service, widen access, alter systemd, or use a local user's session.
+  const uid = process.getuid()
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+      && process.env.XDG_RUNTIME_DIR === '/run/user/' + uid) {
+    const path = process.env.XDG_RUNTIME_DIR
+    try {
+      const info = await stat(path)
+      const bus = await stat(join(path,'bus'))
+      if (await realpath(path) === path && await realpath(join(path,'bus')) === join(path,'bus')
+          && info.isDirectory() && info.uid === uid && (info.mode & 0o077) === 0
+          && bus.isSocket() && bus.uid === uid) result.XDG_RUNTIME_DIR = path
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+  }
+  return result
+}
 async function launch(nativeFixture = false) {
   // The original branch's --ghost-real-app-check creates a fresh profile per process.
   // Explicit verified Linux mock profile is retained across a real process restart.
   const require = createRequire(join(checkout, 'package.json'))
   const { _electron: electron } = require('playwright-core')
-  app = await electron.launch({ executablePath: executable, args: [main, '--disable-webgl', '--disable-webgl2', ...(nativeFixture ? ['--ghost-v25-workspace-fixture'] : [])], cwd: desktop, chromiumSandbox: true, env: nativeFixture ? {...env, TMPDIR: terminalTmp} : env, timeout: 90_000 })
+  app = await electron.launch({ executablePath: executable, args: [main, '--disable-webgl', '--disable-webgl2', ...(nativeFixture ? ['--ghost-v25-workspace-fixture'] : [])], cwd: desktop, chromiumSandbox: true, env: nativeFixture ? await nativeFixtureEnv() : env, timeout: 90_000 })
   page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
   page.on('pageerror', error => errors.push(String(error)))
@@ -360,7 +389,9 @@ try {
     await app.close(); app = undefined; page = undefined
     assert.notEqual(await launch(true), mainPid)
     const fixtureRoot = await realpath(await app.evaluate(({ app }) => app.getPath('appData')))
-    assert.equal(dirname(fixtureRoot), terminalTmp, 'native fixture is outside dedicated temporary root')
+    assert.equal(dirname(fixtureRoot), '/tmp', 'native fixture outside canonical default temp root')
+    const info = await stat(fixtureRoot)
+    assert.ok(info.isDirectory() && info.uid === process.getuid() && (info.mode & 0o077) === 0, 'native fixture root is not private and owned')
     assert.match(basename(fixtureRoot), /^ghost-v23-/)
     const fixtureProject = await realpath(join(fixtureRoot, 'checkouts', 'checkout-a'))
     assert.equal(fixtureProject, join(fixtureRoot, 'checkouts', 'checkout-a'))
