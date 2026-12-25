@@ -1,0 +1,28 @@
+/* Shared parts of the interface (docs/DESIGN_SYSTEM.md, "Shared parts"). Switches: `<input type="checkbox" role="switch">` in tokens.css. */
+
+/* Segmented group: put aria-pressed or aria-selected on the buttons. */
+.gb-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--gb-surface-active); }
+.gb-seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--gb-muted); font-size: var(--gb-text-sm); white-space: nowrap; }
+.gb-seg > button:hover:not(:disabled) { color: var(--gb-text); }
+.gb-seg > button:is([aria-pressed='true'], [aria-selected='true']) { background: var(--gb-surface-active); color: var(--gb-text); }
+
+/* A row of a list or menu: bots, groups and menu items are 36 high; projects, files and pull requests 32 (--sm). */
+.gb-list-row { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--gb-text); font-size: var(--gb-text-sm); text-align: left; }
+.gb-list-row--sm { min-height: 32px; }
+.gb-list-row:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.gb-list-row:is([aria-current='true'], [aria-current='page'], [aria-selected='true']) { background: var(--gb-surface); font-weight: 600; }
+.gb-list-row > svg { flex: none; }
+.gb-list-row > .gb-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-list-row > small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-list-row.danger { color: var(--gb-danger); }
+
+/* Surface of a menu; its place comes from the caller (4px under its button, 8px above it). */
+.gb-menu { padding: var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: var(--gb-radius-md); background: var(--gb-panel); color: var(--gb-text); box-shadow: var(--gb-shadow-md); }
+.gb-menu hr { margin: var(--gb-space-2); border: 0; border-top: 1px solid var(--gb-border); }
+
+/* A group's mark: always this square, with members' faces, a people icon or the chosen picture inside. */
+.gb-group-tile { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--gb-group); color: var(--gb-group-mark); }
+
+.gb-btn-danger-fill,
+.gb-btn-danger-fill:hover:not(:disabled) { border-color: transparent; background: var(--gb-danger-fill); color: var(--gb-on-accent); font-weight: 600; }
+.gb-btn-danger-fill:hover:not(:disabled) { filter: brightness(1.1); }

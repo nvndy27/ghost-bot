@@ -31,6 +31,9 @@
   --gb-avatar-eye: #ffffff;
   --gb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
   --gb-shadow-md: 0 18px 48px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --gb-group: #26343f;
+  --gb-group-mark: #8fc1e3;
+  --gb-danger-fill: #b84242;
 }
 
 /* Theme-independent scales. Legacy half sizes (11.5/12.5/13.5px) still exist in older rules; new code uses these steps. */
@@ -53,6 +56,9 @@
   --gb-chat-text: 14px;
   --gb-accent-soft: color-mix(in srgb, var(--gb-accent) 12%, transparent);
   --gb-accent-line: color-mix(in srgb, var(--gb-accent) 45%, transparent);
+  --gb-warning-soft: color-mix(in srgb, var(--gb-warning) 10%, transparent);
+  --gb-danger-soft: color-mix(in srgb, var(--gb-danger) 14%, transparent);
+  --gb-switch-off: color-mix(in srgb, var(--gb-muted) 28%, var(--gb-surface));
 }
 
 :root[data-theme='light'] {
@@ -73,6 +79,9 @@
   --gb-warning: #a85100;
   --gb-shadow-sm: 0 1px 3px rgba(17, 24, 39, 0.08);
   --gb-shadow-md: 0 6px 22px rgba(0, 0, 0, 0.16);
+  --gb-group: #dbe7f0;
+  --gb-group-mark: #1f5f8b;
+  --gb-danger-fill: #b84242;
 }
 
 * {
@@ -719,26 +728,28 @@ hr.gb-divider {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--gb-border);
-  background: color-mix(in srgb, var(--gb-surface) 72%, transparent);
+  min-height: 32px;
+  border: 1px solid transparent;
+  background: var(--gb-surface);
   color: var(--gb-text);
   border-radius: 8px;
-  padding: 5px 11px;
-  font-size: 12.5px;
-  font-weight: 500;
+  padding: 0 12px;
+  font-size: var(--gb-text-sm);
+  font-weight: 400;
   line-height: 1.25;
   white-space: nowrap;
 }
 
 .gb-btn:hover:not(:disabled),
 .gb-btn-outline:hover:not(:disabled) {
-  background: var(--gb-surface-hover);
-  border-color: color-mix(in srgb, var(--gb-text) 20%, var(--gb-border));
+  border-color: var(--gb-border);
+  box-shadow: inset 0 0 0 99px var(--gb-surface-hover);
 }
 
 .gb-btn-sm {
-  padding: 3px 8px;
-  font-size: 11.5px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: var(--gb-text-xs);
 }
 
 .gb-btn-primary,
@@ -748,12 +759,13 @@ hr.gb-divider {
   justify-content: center;
   gap: 6px;
   background: var(--gb-accent-fill);
+  min-height: 32px;
   color: var(--gb-on-accent);
   border: 1px solid transparent;
   border-radius: 8px;
-  padding: 5px 12px;
-  font-size: 12.5px;
-  font-weight: 500;
+  padding: 0 16px;
+  font-size: var(--gb-text-sm);
+  font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -761,7 +773,7 @@ hr.gb-divider {
 .gb-btn-primary:hover:not(:disabled),
 .gb-btn-accent:hover:not(:disabled) {
   background: var(--gb-accent-fill);
-  opacity: 0.9;
+  filter: brightness(1.1);
 }
 
 .gb-btn-danger {
@@ -1783,6 +1795,7 @@ select option {
   line-height: 1.38;
 }
 
+input[type='checkbox'][role='switch'],
 .gb-setting-row input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
@@ -1792,12 +1805,13 @@ select option {
   height: 20px;
   margin: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--gb-muted) 28%, var(--gb-surface));
+  background: var(--gb-switch-off);
   border: 1px solid var(--gb-border);
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 
+input[type='checkbox'][role='switch']::after,
 .gb-setting-row input[type='checkbox']::after {
   content: '';
   position: absolute;
@@ -1811,11 +1825,13 @@ select option {
   transition: transform 0.16s ease;
 }
 
+input[type='checkbox'][role='switch']:checked,
 .gb-setting-row input[type='checkbox']:checked {
   background: var(--gb-accent-fill);
   border-color: var(--gb-accent);
 }
 
+input[type='checkbox'][role='switch']:checked::after,
 .gb-setting-row input[type='checkbox']:checked::after {
   transform: translateX(14px);
 }
@@ -2687,20 +2703,19 @@ button.gb-conv-select { cursor: pointer; }
 
 .gb-popover-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   right: 0;
   z-index: 20;
   width: max-content;
   min-width: 200px;
   max-width: 280px;
-  padding: 5px;
-  border-radius: 10px;
+  padding: var(--gb-space-2);
+  border-radius: var(--gb-radius-md);
   border: 1px solid var(--gb-border);
   background: var(--gb-panel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--gb-shadow-md);
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .gb-popover-menu button span {
@@ -2728,9 +2743,10 @@ button.gb-conv-select { cursor: pointer; }
   gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
-  font-size: 12.5px;
-  border-radius: 7px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: var(--gb-text-sm);
+  border-radius: 8px;
   border: 0;
   background: transparent;
   color: var(--gb-text);
