@@ -333,7 +333,7 @@ export class TeamCoordinator {
       .prepare(
         `SELECT id FROM team_tasks
          WHERE team_run_id = ? AND owner_id = ?
-         ORDER BY depth ASC, created_at ASC`,
+         ORDER BY depth ASC, created_at ASC, rowid ASC`,
       )
       .all(teamRunId, ownerId) as Array<{ id: string }>
     return rows.map((r) => this.engine.getTask(r.id, ownerId))
@@ -506,8 +506,8 @@ export class TeamCoordinator {
           tokensUsed,
           cancelRes.uncertainCount > 0 ? 'UNCERTAIN_CANCELLATION' : 'CANCELLED',
           cancelRes.uncertainCount > 0
-            ? 'Team run cancelled with unconfirmed active execution termination.'
-            : 'Team run cancelled.',
+            ? 'Group run cancelled with unconfirmed active execution termination.'
+            : 'Group run cancelled.',
           nowIso,
           nowIso,
           run.id,
@@ -529,7 +529,7 @@ export class TeamCoordinator {
           content:
             cancelRes.uncertainCount > 0
               ? `Team run cancellation requested; ${cancelRes.uncertainCount} active execution(s) unconfirmed.`
-              : 'Team run cancelled; queued work stopped.',
+              : 'Group run cancelled; queued work stopped.',
         },
         nowMs,
       )

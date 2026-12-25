@@ -429,7 +429,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* One header row: center tabs, then the controls that belong to the current tab. */
 .wt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.wt-project-bar .wt-center-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; }
+/* The open tab is always scrolled into view, so no bar over the window's title row. */
+.wt-project-bar .wt-center-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .wt-center-tab { display: flex; align-items: center; flex: none; }
 .wt-center-tabs button { white-space: nowrap; }
 .wt-center-tabs button.wt-center-tab-close, .wt-diff-tab button.wt-center-tab-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--gb-muted); }
@@ -642,6 +643,11 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }
 .wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-chat { flex: 0 0 var(--split-chat-share, 50%); min-width: 0; }
 .wt-desktop[data-workspace-mode="split"] .wt-stage > .wt-workspace { flex: 1 1 0; min-width: 0; }
+/* A small window: chat and terminals share what the right panel leaves, and the conversation list opens over the chat. */
+.wt-desktop[data-tight] .wt-stage > .wt-chat { flex: var(--split-chat, 50) 1 0; }
+.wt-desktop[data-tight] .wt-stage > .wt-workspace { flex: var(--split-terminal, 50) 1 0; }
+.gb-shell[data-tight] { position: relative; }
+.gb-shell[data-tight] > .gb-left-sidebar { position: absolute; z-index: 40; inset: 0 auto 0 0; max-width: calc(100% - 48px); box-shadow: var(--gb-shadow-md); }
 /* In Split the right side is Terminal's inspector (Git, Files, Sessions, Browser); the chat's own right panel steps aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-chat .gb-workspace-slot,
 .wt-desktop[data-workspace-mode="split"] .wt-workspace .wt-sidebar { display: none !important; }
@@ -697,4 +703,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-notes-bar .wt-action-primary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-notes-bar small { flex-basis: 100%; color: var(--gb-muted); }
 .wt-notes-bar small[role='alert'] { color: var(--gb-danger); }
+.wt-notes-homeless { display: grid; gap: 6px; flex-basis: 100%; max-height: 40vh; overflow: auto; }
+.wt-notes-homeless .gb-diff-note { margin: 0; }
+.wt-notes-unfinished { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
+.wt-notes-unfinished > span { margin-right: auto; }
+.wt-git-host { display: contents; }
+.wt-git-host[hidden] { display: none; }
 .wt-git-note-count { color: var(--gb-accent); font-weight: 500; }

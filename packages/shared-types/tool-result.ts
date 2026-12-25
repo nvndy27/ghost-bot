@@ -1,0 +1,33 @@
+/** Keys, tokens and passwords by shape and by the name in front of them. Text that leaves its place goes through this. */
+export const maskSecrets = (text: string) => text
+  .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
+  .replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)/g, '[hidden]')
+  .replace(/(Bearer\s+)[\w.~+/=-]{12,}/gi, '$1[hidden]')
+  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|mat_?khau|api_?key|access_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
+
+/** What one step may keep of what it printed. */
+export const TOOL_OUTPUT_MAX = 4000
+
+/** Output as it is kept and shown: no terminal colours, the end kept when it is long (errors come last). */
+export function toolOutput(value: unknown): string | undefined {
+  const raw = typeof value === 'string' ? value
+    : Array.isArray(value) ? value.map(part => part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : '').filter(Boolean).join('\n')
+      : ''
+  // Masking a very long line is slow, and only the end is kept: twice that much is read.
+  const end = raw.slice(-2 * TOOL_OUTPUT_MAX)
+  // eslint-disable-next-line no-control-regex
+  const plain = end.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n?/g, '\n')
+  // A private key whose first line was cut off is still one.
+  const whole = end.length < raw.length ? plain.replace(/^(?:(?!-----BEGIN )[\s\S])*?-----END [A-Z ]*PRIVATE KEY-----/, '[hidden private key]') : plain
+  const text = maskSecrets(whole).trim()
+  if (!text) return undefined
+  return text.length > TOOL_OUTPUT_MAX || end.length < raw.length ? `… (start left out)\n${text.slice(-(TOOL_OUTPUT_MAX - 20))}` : text
+}
+
+/** How a finished step ended, from its event. The bare words "ok" and "failed" say nothing more than the icon does. */
+export function toolResult(payload: { summary?: unknown; output?: unknown; isError?: unknown }): { failed: boolean; output?: string } {
+  const summary = typeof payload.summary === 'string' ? payload.summary.trim() : ''
+  const failed = payload.isError === true || /^(failed|error)/i.test(summary)
+  const output = toolOutput(payload.output) ?? (/^(ok|done|completed|failed|error)$/i.test(summary) ? undefined : toolOutput(summary))
+  return { failed, ...(output ? { output } : {}) }
+}

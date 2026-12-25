@@ -4,6 +4,8 @@ import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 export const ProjectId = z.uuid()
 export const WorktreeId = z.string().regex(/^[a-f0-9]{64}$/)
 export const ProjectKey = z.object({ projectId: ProjectId }).strict()
+/** The registry's answer when a chosen folder is not the project's own one, moved or renamed. */
+export const DIFFERENT_FOLDER = 'That is not the folder this project had.'
 export const AGENT_CLIS = ['claude', 'codex', 'antigravity'] as const
 export const AgentCli = z.enum(AGENT_CLIS)
 export type AgentCli = z.infer<typeof AgentCli>
@@ -79,6 +81,8 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('status'), branch: z.string().max(512).nullable(), staged: z.number().int().nonnegative(),
     unstaged: z.number().int().nonnegative(), untracked: z.number().int().nonnegative(), truncated: z.boolean(),
+    /** Files that are staged and changed again since: counted once in `staged` and once in `unstaged`. Left out when there are none. */
+    both: z.number().int().positive().optional(),
   }).strict(),
 ])
 

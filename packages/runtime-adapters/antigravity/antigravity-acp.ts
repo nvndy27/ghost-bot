@@ -219,7 +219,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       const preview = await this.open(undefined, undefined, undefined, 'probe').catch(() => undefined)
       if (preview) await this.release(preview.rpc, preview.root, preview.stopProxy)
       if (!this.stopped) {
-        this.status = { ready: true, workspaceAuto: Boolean(preview), detail: preview ? 'Personal subscription verified. Workspace Auto can be authorized per bot; extra AI credits disabled.' : 'Personal subscription verified. Text only; Workspace Auto isolation unavailable.',
+        this.status = { ready: true, workspaceAuto: Boolean(preview), detail: preview ? 'Personal subscription verified. Accept edits can be allowed per bot; extra AI credits disabled.' : 'Personal subscription verified. Text only; Accept edits is unavailable.',
           tier: lease.current.tier, models }
       }
     } catch (error) {

@@ -1,18 +1,25 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { ArrowUpRight, CornerDownRight, X } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
+import { PinnedApprovals } from './PinnedApprovals.tsx'
+import { QueuedMessages } from './QueuedMessages.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, errorText } from '../state/userText.ts'
+import { useKept } from '../state/keptText.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { displayName, matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
 import { AssistantMessage, CopyMessage, ReplyText, SaveNote, Timer, UserMessage } from './MessageList.tsx'
 import { EmptyTeam } from './TeamAvatar.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
-import { taskStatusLabel } from '../state/taskStatus'
+import { plainRunNote, taskStatusLabel } from '../state/taskStatus'
+
+const approvalKey = (approval: Record<string, unknown>) => approval.approvalId ?? approval.id
+const asText = (value: unknown) => typeof value === 'string' ? value : ''
 
 const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_approval', 'cancelling'])
 
@@ -22,11 +29,13 @@ export function TeamDiscussionView({
   isMockMode,
   onOpenPrivateTask,
   onTasksChanged,
-  aboveComposer,
+  runApprovals = [],
+  onApprovalAnswered,
   onSaveNote,
 }: {
-  /** Pinned right above the box, such as approvals waiting for an answer. */
-  aboveComposer?: ReactNode
+  /** What the group run on screen waits on; what private tasks wait on is read here. */
+  runApprovals?: Array<Record<string, unknown>>
+  onApprovalAnswered?: () => void
   /** Saves a reply to the memory of the bot that wrote it. */
   onSaveNote?: (botId: string, text: string) => Promise<void>
   team: TeamRecordDto
@@ -38,7 +47,7 @@ export function TeamDiscussionView({
   const [turns, setTurns] = useState<TeamDiscussionTurn[]>([])
   const [loaded, setLoaded] = useState(!window.ghostBot)
   const [beforeSeq, setBeforeSeq] = useState<number | null>(null)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useKept('draft:' + team.id, '')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [caret, setCaret] = useState(0)
@@ -48,7 +57,7 @@ export function TeamDiscussionView({
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   /** Messages typed while the group replies, sent in order once it is done. */
-  const [queued, setQueued] = useState<string[]>([])
+  const [queued, setQueued] = useKept<{ id: string; text: string }[]>('queue:' + team.id, [])
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
@@ -63,6 +72,9 @@ export function TeamDiscussionView({
   const [delegateObjective, setDelegateObjective] = useState('')
   const [delegating, setDelegating] = useState(false)
   const [privateTasks, setPrivateTasks] = useState<PrivateTaskChatRecord[]>([])
+  /** What private tasks of this group wait on, answered here without opening the task. */
+  const [taskApprovals, setTaskApprovals] = useState<Array<Record<string, unknown>>>([])
+  const [answering, setAnswering] = useState<Record<string, boolean>>({})
   const requestRef = useRef<{ text: string; operationId: string } | null>(null)
   const delegateOpRef = useRef<{ key: string; operationId: string } | null>(null)
   const sendingRef = useRef(false)
@@ -110,8 +122,11 @@ export function TeamDiscussionView({
       try {
         const res = await bridge.listPrivateTaskChats({ teamId: team.id })
         const disc = await bridge.listTeamDiscussion({ teamId: team.id })
+        const waiting = await Promise.all(res.tasks.filter((task) => task.status === 'awaiting_approval').map(async (task) =>
+          (await bridge.listTeamRunApprovals(task.teamRunId)).approvals.map((approval) => ({ workerBotId: task.assignedBotId, ...approval, title: `${asText(approval.title) || 'Action approval'} · ${task.objective}` }))))
         if (!cancelled) {
           setPrivateTasks(res.tasks)
+          setTaskApprovals((previous) => previous.length || waiting.length ? waiting.flat() : previous)
           setTurns((previous) => {
             const byId = new Map(previous.map((t) => [t.id, t]))
             for (const t of disc.turns) byId.set(t.id, t)
@@ -134,6 +149,21 @@ export function TeamDiscussionView({
       window.clearInterval(timer)
     }
   }, [bridge, team.id, shouldPollTasks])
+
+  async function answerTask(runId: string, approvalId: string, decision: 'approved' | 'denied') {
+    if (!bridge || answering[approvalId]) return
+    setAnswering((previous) => ({ ...previous, [approvalId]: true }))
+    setError(null)
+    try {
+      await bridge.resolveApproval({ runId, approvalId, decision })
+      setTaskApprovals((previous) => previous.filter((entry) => approvalKey(entry) !== approvalId))
+      onApprovalAnswered?.()
+    } catch (err) {
+      setError(errorText(err, 'Could not answer the approval'))
+    } finally {
+      setAnswering(({ [approvalId]: _, ...rest }) => rest)
+    }
+  }
 
   // Shows what the members are writing, and settles a turn this view did not send; its own send() settles by itself.
   useEffect(() => {
@@ -199,18 +229,15 @@ export function TeamDiscussionView({
     const head = `${draft.slice(0, start)}${mentionNames(`@${memberId}`, bots)} `
     const next = head + tail.replace(/^ /, '')
     if (next.length > 4000) return
-    setDraft(next)
-    setCaret(head.length)
-    setDismissed(start)
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus()
-      textareaRef.current?.setSelectionRange(head.length, head.length)
-    })
+    // At once, not a frame later: letters typed in between would land on both sides of the cursor.
+    flushSync(() => { setDraft(next); setCaret(head.length); setDismissed(start) })
+    textareaRef.current?.focus()
+    textareaRef.current?.setSelectionRange(head.length, head.length)
   }
 
   async function send(raw = draft) {
     if (busy && raw === draft && raw.trim()) {
-      setQueued((previous) => [...previous, raw.trim()])
+      setQueued((previous) => [...previous, { id: crypto.randomUUID(), text: raw.trim() }])
       setDraft('')
       return
     }
@@ -243,11 +270,12 @@ export function TeamDiscussionView({
 
   // The next queued message goes once the group is done; a failed send puts it back in the box.
   useEffect(() => {
-    if (busy || !available || !queued.length) return
+    // Not before the history says whether the group is still replying.
+    if (busy || !loaded || !available || !queued.length) return
     const [next, ...rest] = queued
     setQueued(rest)
-    void send(next)
-  }, [busy, available, queued])
+    void send(next.text)
+  }, [busy, loaded, available, queued])
 
   async function confirmDelegation() {
     const objective = delegateObjective.trim()
@@ -324,17 +352,17 @@ export function TeamDiscussionView({
                     data-private-task-id={task.teamRunId}
                     style={{
                       display: 'flex',
+                      flexWrap: 'wrap',
                       alignItems: 'center',
-                      justifyContent: 'space-between',
                       gap: 8,
                       fontSize: 12,
                       padding: '4px 0',
                       borderTop: '1px solid var(--gb-border)',
                     }}
                   >
-                    <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: 1 }}>
-                      {bot && <BotAvatar config={bot.avatar} status={active ? 'working' : 'idle'} size={24} />}
-                      <span style={{ fontWeight: 500 }}>{bot?.name ?? task.assignedBotId}</span>
+                    <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: '1 1 220px' }}>
+                      {bot && <BotAvatar config={bot.avatar} status={task.status === 'awaiting_approval' ? 'approval' : active ? 'working' : 'idle'} size={24} />}
+                      <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{bot?.name ?? task.assignedBotId}</span>
                       <span className="gb-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.objective}
                       </span>
@@ -383,7 +411,7 @@ export function TeamDiscussionView({
                   </div>
                   <div className="gb-card gb-team-summary">
                     <strong>{summary.objective}</strong>
-                    {turn.replies.map((reply, idx) => <AssistantMessage key={`${reply.botId}-${idx}`} text={reply.text} />)}
+                    {turn.replies.map((reply, idx) => <AssistantMessage key={`${reply.botId}-${idx}`} text={plainRunNote(reply.text)} />)}
                     {summary.blocker && <p className="gb-team-problem">Blocker: {summary.blocker}</p>}
                     {onOpenPrivateTask && linkedTask && (
                       <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
@@ -495,28 +523,14 @@ export function TeamDiscussionView({
         </div>
       )}
       <div className="gb-composer-wrap">
-        {aboveComposer}
+        <PinnedApprovals approvals={[...taskApprovals, ...runApprovals.filter((entry) => !taskApprovals.some((task) => approvalKey(task) === approvalKey(entry)))]}
+          bots={bots} busy={answering} onResolve={answerTask} />
         <form className="gb-composer gb-composer--floating gb-group-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
-          {queued.length > 0 && (
-            <div className="gb-composer-queue" aria-label="Queued group messages">
-              <div className="gb-composer-queue-head">
-                <span>Queued ({queued.length}), sent when the group is done</span>
-                <button type="button" className="gb-composer-queue-clear" onClick={() => setQueued([])}>Clear</button>
-              </div>
-              <div className="gb-composer-queue-list">
-                {queued.map((text, index) => (
-                  <div key={`${index}:${text}`} className="gb-composer-queue-item" title={text}>
-                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span className="gb-composer-queue-text">{text}</span>
-                    <button type="button" className="gb-composer-queue-action" aria-label="Remove queued message" title="Remove from queue"
-                      onClick={() => setQueued((previous) => previous.filter((_, at) => at !== index))}>
-                      <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <QueuedMessages label="Queued group messages" note={`Queued (${queued.length}), sent when the group is done`} items={queued}
+            onClear={() => setQueued([])}
+            onEdit={(id, text) => setQueued((previous) => previous.flatMap((item) => item.id !== id ? [item] : text.trim() ? [{ id, text: text.trim() }] : []))}
+            onRemove={(id) => setQueued((previous) => previous.filter((item) => item.id !== id))}
+            onEditLeft={(text) => setDraft((current) => current.trim() ? `${current.trimEnd()}\n${text}` : text)} />
           {typing && suggestions.length > 0 && (
             <div id="gb-mention-list" className="gb-mention-list" role="listbox" aria-label="Members to mention">
               {suggestions.map((member, index) => (

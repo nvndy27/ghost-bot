@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { diffRows } from '../apps/desktop/src/components/diffLines.ts'
-import { formatNotes, hasUnsentNotes, noteRange, notesFor, placeNote, quoteForChat, updateNotes, type DiffNote } from '../apps/desktop/src/state/diffNotes.ts'
+import { deletedNotes, deleteNotes, draftsFollowStaging, draftsFor, followStaging, isUnsaved, setDraft, settleNote, undoDelete, formatNotes, hasUnsentNotes, noteRange, notesFor, placeNote, quoteForChat, updateNotes, type DiffNote } from '../apps/desktop/src/state/diffNotes.ts'
 
 const diff = '@@ -10,4 +10,5 @@\n a\n-return sum(items)\n+return sum(items) * 1.1\n+log()\n b\n c'
 const rows = diffRows(diff)
@@ -73,4 +73,60 @@ test('the store is per worktree and empties itself', () => {
   assert.equal(hasUnsentNotes(), true)
   updateNotes('p:w', () => [])
   assert.equal(hasUnsentNotes(), false)
+})
+
+test('a note keeps to its half of the file, follows it when all is staged, and is outdated only when neither half has it', () => {
+  const n = note(noteRange(rows, 3, 4)!)
+  const both = [{ path: n.path, staged: true, unstaged: true }]
+  assert.deepEqual(followStaging([n], [{ path: n.path, staged: true, unstaged: false }])[0]!.staged, true)
+  const same = [n]
+  assert.equal(followStaging(same, both), same)
+  assert.equal(followStaging([n], [])[0]!.outdated, true)
+  // Staged outside the app, then the file changed again: the unstaged half no longer has the line, the staged half does.
+  const other = diffRows('@@ -1 +1 @@\n-a\n+b')
+  const missed = settleNote(other, n, true)
+  assert.deepEqual([missed.staged, missed.outdated], [true, undefined])
+  assert.deepEqual([settleNote(rows, missed, true).staged, settleNote(rows, missed, true).outdated], [true, undefined])
+  assert.equal(settleNote(other, missed, true).outdated, true)
+  assert.equal(settleNote(other, n, false).outdated, true)
+  assert.equal(settleNote(rows, n, true), n)
+})
+
+test('text being written outlives the editor, and counts as unsent', () => {
+  const range = noteRange(rows, 3, 3)!
+  setDraft('p:d', 'src/cart.ts', false, { path: 'src/cart.ts', staged: false, text: 'half a tho', from: '', ...range })
+  assert.equal(draftsFor('p:d')[0]!.text, 'half a tho')
+  assert.equal(hasUnsentNotes(), true)
+  setDraft('p:d', 'src/cart.ts', true, { path: 'src/cart.ts', staged: true, text: 'same', from: 'same', ...range })
+  assert.deepEqual(draftsFor('p:d').map(isUnsaved), [true, false])
+  setDraft('p:d', 'src/cart.ts', false, undefined); setDraft('p:d', 'src/cart.ts', true, undefined)
+  assert.equal(hasUnsentNotes(), false)
+})
+
+test('a deleted note can be brought back for a few seconds', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  updateNotes('p:u', () => [note(noteRange(rows, 3, 3)!)])
+  deleteNotes('p:u', () => true)
+  assert.equal(notesFor('p:u').length, 0)
+  undoDelete('p:u')
+  assert.equal(notesFor('p:u').length, 1)
+  deleteNotes('p:u', () => true)
+  t.mock.timers.tick(8000)
+  assert.equal(deletedNotes('p:u').length, 0)
+  undoDelete('p:u')
+  assert.equal(notesFor('p:u').length, 0)
+})
+
+test('a note still being written moves with its file when all of it is staged, and never over another one', () => {
+  const range = noteRange(rows, 2, 3)!, path = 'src/cart.ts'
+  const write = (staged: boolean, text: string) => setDraft('p:s', path, staged, { path, staged, text, from: '', ...range })
+  write(false, 'half a tho')
+  draftsFollowStaging('p:s', [{ path, staged: true, unstaged: true }])
+  assert.equal(draftsFor('p:s')[0]!.staged, false, 'the file has both halves: the note stays')
+  draftsFollowStaging('p:s', [{ path, staged: true, unstaged: false }])
+  assert.deepEqual(draftsFor('p:s').map(draft => [draft.staged, draft.text]), [[true, 'half a tho']])
+  write(false, 'another')
+  draftsFollowStaging('p:s', [{ path, staged: false, unstaged: true }])
+  assert.deepEqual(draftsFor('p:s').map(draft => [draft.staged, draft.text]), [[true, 'half a tho'], [false, 'another']])
+  setDraft('p:s', path, true, undefined); setDraft('p:s', path, false, undefined)
 })

@@ -1,4 +1,5 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
+import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 import type { Terminal } from '@xterm/xterm'
 import { waitingFor } from './terminalQuestion.ts'
 
@@ -146,14 +147,48 @@ const setBusy = (id: string, on: boolean) => {
 /** A newly opened agent draws for a while too; only work that follows the person's Enter counts as done. */
 const asked = new Set<string>()
 const worked = new Set<string>()
-export const noteEnter = (id: string) => { asked.add(id) }
+/** Panes where the last key was Enter: a command was sent and nothing has been typed since. */
+const entered = new Set<string>()
+/** How this shell's prompt ends, learned before the first command: some end in > or λ, and so do some programs' lines. */
+const promptEnd = new Map<string, string>()
+const touched = new Set<string>()
+export const noteEnter = (id: string) => { asked.add(id); noteCommand(id) }
+/** A command went to this shell, by hand or from the app. Looked at again once it has had time to end. */
+export function noteCommand(id: string): void {
+  entered.add(id)
+  touched.add(id)
+  setTimeout(() => { settled++; for (const watcher of watchers) watcher() }, 1200)
+}
+/** A shell command that prints nothing, or stopped half-way through a line, is still at work. */
+export function commandRunning(id: string): boolean {
+  const buffer = entered.has(id) ? panes.get(id)?.terminal()?.buffer.active : undefined
+  if (!buffer) return false
+  const cursor = buffer.baseY + buffer.cursorY
+  let last = cursor
+  while (last > 0 && !buffer.getLine(last)?.translateToString(true).trim()) last--
+  const line = buffer.getLine(last)?.translateToString(true).trim() ?? ''
+  if (!line) return false
+  // A prompt is written on the line the cursor stays on.
+  if (last < cursor) return true
+  const end = promptEnd.get(id)
+  return end !== undefined && !atPrompt(line) && !line.endsWith(end)
+}
 export const hasWorked = (id: string) => worked.has(id)
 export function noteInput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, { ...state, typed: now })
+  entered.delete(id)
+  if (touched.has(id)) return
+  // The first key goes to a waiting prompt: what the last line ends with now is what it will end with again.
+  touched.add(id)
+  const end = readTerminalOutput(id, 5).split('\n').filter(line => line.trim()).at(-1)?.trim().at(-1)
+  if (end) promptEnd.set(id, end)
 }
 /** The redraw after a resize is not work: ignore output a little longer than after typing. */
-export const noteResize = (id: string, now = Date.now()) => noteInput(id, now + 500)
+export function noteResize(id: string, now = Date.now()): void {
+  const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
+  activity.set(id, { ...state, typed: now + 500 })
+}
 export function noteOutput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }
   activity.set(id, state)
@@ -183,11 +218,13 @@ export function noteTitle(id: string, raw: string): void {
   titles = new Map(titles).set(id, next)
   for (const watcher of watchers) watcher()
 }
+/** A line that can only be a shell waiting for a command. A bare > (node, Python) or a % (a download) is not one. */
+// shortcut: bash, PowerShell, cmd and fish as they come, and ❯; other prompt styles get an extra question.
+const atPrompt = (line: string) => /[$#❯]\s*$|^PS .*>\s*$|^[A-Za-z]:\\[^<>]*>\s*$|^[\w.-]+@[\w.-]+ .*>\s*$/.test(line)
 /** A shell is idle when its last line is a prompt. */
-// shortcut: prompts ending in $ # > % or ❯ only; other prompt styles get an extra question.
 export const looksRunning = (output: string) => {
   const last = output.split('\n').filter(line => line.trim()).at(-1)
-  return last !== undefined && !/[$#>%❯]\s*$/.test(last)
+  return last !== undefined && !atPrompt(last)
 }
 export function watchBusy(watcher: () => void): () => void {
   watchers.add(watcher)
@@ -203,11 +240,7 @@ const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. 
   'The app sends it and gives you the result.\n'
 
 /** Keys and passwords that were printed to a terminal stay on this computer. */
-export const maskSecrets = (text: string) => text
-  .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
-  .replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)/g, '[hidden]')
-  .replace(/(Bearer\s+)[\w.~+/=-]{12,}/gi, '$1[hidden]')
-  .replace(/([\w-]*(?:token|secret|passw(?:or)?d|mat_?khau|api_?key|access_?key|private_?key)[\w-]*["']?\s*[=:]\s*)(?!\[hidden)("[^"\n]*"|'[^'\n]*'|\S+)/gi, '$1[hidden]')
+export { maskSecrets }
 
 /** Recent output of the panes in the project used last; nothing when no pane has any. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {

@@ -130,6 +130,15 @@ test('Outside a project, a chosen mode runs with its tools in the bot folder and
   }
 })
 
+test('A step passes on what it returned, or why it failed', async () => {
+  const use = (id: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: id } }] } })
+  const result = (id: string, more: object) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, ...more }] } })
+  const { runs } = await turn([init(), use('a'), result('a', { content: 'line one' }), use('b'), result('b', { is_error: true, content: [{ type: 'text', text: 'File does not exist.' }] }),
+    { type: 'result', subtype: 'success', result: 'ok' }])
+  assert.deepEqual(runs[0]!.flatMap(e => e.type === 'tool.completed' ? [[e.callId, e.summary, e.output]] : []),
+    [['a', 'ok', 'line one'], ['b', 'failed', 'File does not exist.']])
+})
+
 test('Refuses API-key billing and tool use', async () => {
   const key = await turn([init('ANTHROPIC_API_KEY'), text('x'), { type: 'result', subtype: 'success', result: 'x' }])
   assert.equal(key.runs[0].at(-1)?.type, 'run.failed')

@@ -12,6 +12,10 @@ export interface DiffNote {
   /** The chosen diff lines as shown, with their + - or space mark. */
   quote: string[]
   text: string
+  /** Written on the staged half of the file's changes. A file can have a staged and an unstaged half at once. */
+  staged?: boolean
+  /** Not found in the other half either: only then is it outdated. */
+  missed?: boolean
   /** Not found in the diff last shown for this file, or the file has no changes any more. */
   outdated?: boolean
 }
@@ -25,9 +29,42 @@ const store = new Map<string, readonly DiffNote[]>()
 const watchers = new Set<() => void>()
 const NONE: readonly DiffNote[] = []
 
+/** A note still being written, new or an edit. Kept here so that no other click, tab or refresh can lose it. */
+export type NoteDraft = Pick<DiffNote, 'path' | 'side' | 'start' | 'end' | 'quote'> & { staged: boolean; text: string; noteId?: string; /** The saved text an edit started from. */ from: string }
+const drafts = new Map<string, readonly NoteDraft[]>()
+const NO_DRAFTS: readonly NoteDraft[] = []
+export const isUnsaved = (draft: NoteDraft) => Boolean(draft.text.trim()) && draft.text !== draft.from
+export const draftsFor = (key: string) => drafts.get(key) ?? NO_DRAFTS
+/** At most one per half of a file; undefined ends it. */
+export function setDraft(key: string, path: string, staged: boolean, draft: NoteDraft | undefined): void {
+  const next = draftsFor(key).filter(item => item.path !== path || item.staged !== staged)
+  if (draft) next.push(draft)
+  if (next.length) drafts.set(key, next)
+  else drafts.delete(key)
+  changed()
+}
+
+/** The notes deleted last, for a few seconds, so a slip can be undone. */
+let deleted: { key: string; notes: readonly DiffNote[]; timer: ReturnType<typeof setTimeout> } | undefined
+export const deletedNotes = (key: string) => deleted?.key === key ? deleted.notes : NONE
+export function deleteNotes(key: string, gone: (note: DiffNote) => boolean): void {
+  const notes = notesFor(key).filter(gone)
+  if (!notes.length) return
+  if (deleted) clearTimeout(deleted.timer)
+  deleted = { key, notes, timer: setTimeout(() => { deleted = undefined; changed() }, 8000) }
+  updateNotes(key, list => list.filter(note => !gone(note)))
+}
+export function undoDelete(key: string): void {
+  if (deleted?.key !== key) return
+  const { notes, timer } = deleted
+  clearTimeout(timer)
+  deleted = undefined
+  updateNotes(key, list => [...list, ...notes])
+}
+
 export const notesKey = (projectId: string, worktreeId: string) => projectId + ':' + worktreeId
 export const notesFor = (key: string) => store.get(key) ?? NONE
-export const hasUnsentNotes = () => store.size > 0
+export const hasUnsentNotes = () => store.size > 0 || [...drafts.values()].some(list => list.some(isUnsaved))
 export function watchNotes(watcher: () => void): () => void {
   watchers.add(watcher)
   return () => { watchers.delete(watcher) }
@@ -37,7 +74,43 @@ export function updateNotes(key: string, update: (notes: readonly DiffNote[]) =>
   if (next === before) return
   if (next.length) store.set(key, next)
   else store.delete(key)
-  for (const watcher of watchers) watcher()
+  changed()
+}
+function changed(): void { for (const watcher of watchers) watcher() }
+
+/** Notes keep to the half of the file they were written on, and move with it when all of it is staged or unstaged. */
+export function followStaging(notes: readonly DiffNote[], files: readonly { path: string; staged: boolean; unstaged: boolean }[]): readonly DiffNote[] {
+  let moved = false
+  const next = notes.map(note => {
+    const file = files.find(item => item.path === note.path)
+    // A file with no changes left has no diff to show its notes in.
+    if (!file) { if (note.outdated) return note; moved = true; return { ...note, outdated: true } }
+    if (file.staged === file.unstaged || Boolean(note.staged) === file.staged) return note
+    moved = true
+    return { ...note, staged: file.staged, missed: undefined }
+  })
+  return moved ? next : notes
+}
+
+/** A note still being written goes where its file went, unless another one is being written there. */
+export function draftsFollowStaging(key: string, files: readonly { path: string; staged: boolean; unstaged: boolean }[]): void {
+  for (const draft of draftsFor(key)) {
+    const file = files.find(item => item.path === draft.path)
+    if (!file || file.staged === file.unstaged || draft.staged === file.staged) continue
+    if (draftsFor(key).some(item => item.path === draft.path && item.staged === file.staged)) continue
+    setDraft(key, draft.path, draft.staged, undefined)
+    setDraft(key, draft.path, file.staged, { ...draft, staged: file.staged })
+  }
+}
+
+/** A note against the diff of its half, as last read. `split`: the file has staged and unstaged changes at once. */
+export function settleNote(rows: readonly DiffRow[], note: DiffNote, split: boolean): DiffNote {
+  const place = placeNote(rows, note)
+  if (place) return place.start === note.start && place.end === note.end && !note.outdated && !note.missed ? note
+    : { ...note, start: place.start, end: place.end, outdated: undefined, missed: undefined }
+  if (note.outdated) return note
+  // Staged since it was written, and the file changed again: look in the other half before calling it outdated.
+  return split && !note.missed ? { ...note, staged: !note.staged, missed: true } : { ...note, outdated: true }
 }
 
 /** The selection's note fields: numbers on the new side, unless only removed lines are chosen. */

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
-  GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
+  DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
   GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
 } from '@ghost-bot/shared-types/project-registry'
@@ -38,6 +38,8 @@ interface ProjectMainDependencies {
   }
   confirmGitWrite?: (window: BrowserWindow, ticket: z.infer<typeof GitWriteTicket>) => Promise<Electron.MessageBoxReturnValue>
   confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
+  /** The chosen folder is not the one the project had. */
+  confirmOtherFolder?: (window: BrowserWindow, before: string, after: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
   picture?: (url: string) => Promise<string | null>
   /** Injected, so this module stays loadable without a build. */
@@ -52,6 +54,16 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   const empty = z.strictObject({})
   const query = <T>(path: string, schema: z.ZodType<T>, body: unknown, timeoutMs = 6500) =>
     deps.query('/project-registry/' + path, schema, { method: 'POST', body, timeoutMs })
+  /** The daemon refuses a look while two background reads run; what a click needs waits for its turn. */
+  const look = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<T> => {
+    for (const wait of [150, 400, 900]) {
+      try { return await query(path, schema, body) } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('Project inspection is busy')) throw error
+      }
+      await new Promise(resolve => setTimeout(resolve, wait))
+    }
+    return query(path, schema, body)
+  }
   let dialogActive = false
   const register = <T>(
     suffix: string, schema: z.ZodType<T>,
@@ -75,10 +87,10 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     try { return await use(window) } finally { dialogActive = false }
   }
 
-  register('list', empty, (body) => query('list', ProjectList, body))
+  register('list', empty, (body) => look('list', ProjectList, body))
   register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
     // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.
-    const from = near && (await query('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
+    const from = near && (await look('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
     guard()
     const selection = await deps.choose(window, from, 'add')
     guard()
@@ -87,7 +99,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   // The folder comes from the registry or a native chooser; the window only ever names things.
   const registered = async (projectId: string) =>
-    (await query('list', ProjectList, {})).projects.find(item => item.projectId === projectId && item.availability === 'available')
+    (await look('list', ProjectList, {})).projects.find(item => item.projectId === projectId && item.availability === 'available')
   register('branches', ProjectKey, async ({ projectId }) => {
     const project = await registered(projectId)
     return project && deps.git ? await deps.git.listBranches(project.path).catch(() => []) : []
@@ -143,13 +155,13 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   // A worktree git already lists for a registered project: the window names it, git says where it is.
   register('open-worktree', ProjectKey.extend({ worktreeId: z.string().max(200) }), async ({ projectId, worktreeId }, guard) => {
-    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const inventory = await look('worktrees', WorktreeInventory, { projectId })
     const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
     guard()
     return entry ? await query('register-selected', RegistrationResult, { path: entry.path }) : null
   })
   register('repair', ProjectKey, (body, guard) => withDialog(async window => {
-    const registry = await query('list', ProjectList, {})
+    const registry = await look('list', ProjectList, {})
     const project = registry.projects.find(item => item.projectId === body.projectId)
     if (!project) return false
     guard()
@@ -157,9 +169,16 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     guard()
     if (selection.canceled || selection.filePaths.length !== 1) return false
     // The same folder is checked again; another one is where the folder went after a move or rename.
-    const result = selection.filePaths[0] === project.path
-      ? await query('register-selected', RegistrationResult, { path: project.path })
-      : await query('relocate', RegistrationResult, { projectId: project.projectId, path: selection.filePaths[0] })
+    const path = selection.filePaths[0]!
+    const relocate = (different: boolean) => query('relocate', RegistrationResult, { projectId: project.projectId, path, different })
+    const result = path === project.path ? await query('register-selected', RegistrationResult, { path })
+      : await relocate(false).catch(async (error: unknown) => {
+        if (!(error instanceof Error) || error.message !== DIFFERENT_FOLDER || !deps.confirmOtherFolder) throw error
+        const answer = await deps.confirmOtherFolder(window, project.path, path)
+        guard()
+        return answer.response === 1 ? await relocate(true) : null
+      })
+    if (!result) return false
     return result.projectId === project.projectId
   }))
   register('open-system-terminal', OpenSystemTerminal, ({ agent, ...body }, guard) => withDialog(async window => {
@@ -254,7 +273,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     model: z.string().max(120).regex(/^[A-Za-z0-9._:[\]/-]*$/).optional(),
   }), async ({ projectId, worktreeId, agent, model }) => {
     if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') throw new Error('Writing with AI is off in offline preview.')
-    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const inventory = await look('worktrees', WorktreeInventory, { projectId })
     const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
     if (!entry) throw new Error('That worktree is not registered.')
     // Loaded on use, so this module stays importable on its own (tests load it without the CLI helpers).

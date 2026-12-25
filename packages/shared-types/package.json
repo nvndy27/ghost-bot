@@ -20,6 +20,7 @@
     "./attachments": "./attachments.ts",
     "./cli-fixture": "./cli-fixture.ts",
     "./file-preview": "./file-preview.ts",
+    "./tool-result": "./tool-result.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

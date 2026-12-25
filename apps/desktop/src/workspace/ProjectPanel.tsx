@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon, isGitHubProject } from './ProjectIcon.tsx'
-import { hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
+import { commandRunning, hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { groupByKind, type CountState, type PanelRow, type PanelState } from './panelRows.ts'
 import './projectPanel.css'
@@ -61,7 +61,7 @@ export function ProjectPanel(props: {
   const screen = (id: string) => readTerminalOutput(id, 80)
   const stateOf = (session: TerminalSession): PanelState => session.state !== 'live' ? session.state === 'exited' ? 'Exited' : 'Disconnected'
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
-    : hasWorked(session.id) ? 'Done' : 'Idle'
+    : !kindOf(session) && commandRunning(session.id) ? 'Working' : hasWorked(session.id) ? 'Done' : 'Idle'
   const kindOf = (session: TerminalSession) => props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
   const rowsOf = (here: TerminalSession[]): PanelRow[] => here.map(session => ({ agent: kindOf(session), state: stateOf(session), session }))
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
@@ -108,7 +108,8 @@ export function ProjectPanel(props: {
     const active = item.projectId === props.activeGroup
     const git = active && props.inventory?.kind === 'git' ? props.inventory : undefined
     const known = git?.worktrees ?? props.seen[item.projectId]
-    const has = (entry: WorktreeEntry) => sessions.some(session => session.target.worktreeId === entry.worktreeId && session.target.projectId === entry.projectId)
+    // By project, not by worktree: a terminal opened before a git init keeps running in the same folder.
+    const has = (entry: WorktreeEntry) => sessions.some(session => session.target.projectId === entry.projectId)
     const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary' || has(entry)) ?? [undefined]
     const hidden = known?.filter(entry => !cards.includes(entry)) ?? []
     const open = !props.closed.has(item.projectId)
@@ -139,7 +140,7 @@ export function ProjectPanel(props: {
         {cards.map(entry => {
           const current = active && (!entry || entry.worktreeId === git?.worktreeId)
           const owner = entry ? entry.projectId : item.projectId
-          const here = sessions.filter(session => session.target.projectId === owner && (!entry || session.target.worktreeId === entry.worktreeId))
+          const here = sessions.filter(session => session.target.projectId === owner)
           const label = entry?.branch ?? 'Detached HEAD'
           const key = entry?.worktreeId ?? item.projectId + ':folder'
           // A plain folder has no branch to name: its terminals sit right under the project.

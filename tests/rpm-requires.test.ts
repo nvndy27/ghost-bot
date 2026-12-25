@@ -48,3 +48,8 @@ test('the code that needs those programs still names the paths the package provi
   assert.match(browser, /'\/usr\/bin\/bwrap'/)
   assert.match(browser, /BACKEND_FAILED/)
 })
+
+test('the RPM file and its spec take the version from package.json', () => {
+  assert.match(script, /'Name: ghost-bot-v02-dev',\n\s*`Version: \$\{version\}`,/)
+  assert.doesNotMatch(script, /\b0\.2\.\d+/, 'a version written here goes stale at the next release')
+})

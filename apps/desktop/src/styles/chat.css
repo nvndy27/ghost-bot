@@ -24,7 +24,7 @@
 /* The bot's side */
 .gb-assistant-turn { display: flex; flex-direction: column; gap: var(--gb-space-2); min-width: 0; line-height: 1.7; }
 .gb-assistant-author { display: flex; align-items: center; gap: var(--gb-space-2); font-size: var(--gb-text-md); font-weight: 600; }
-.gb-assistant-author small { font-size: var(--gb-text-xs); font-weight: 400; }
+.gb-assistant-author :is(small, time) { font-size: var(--gb-text-xs); font-weight: 400; }
 .gb-assistant-turn > :not(.gb-assistant-author) { margin-left: var(--gb-chat-indent); }
 .gb-assistant-prose { overflow-wrap: anywhere; font-size: var(--gb-chat-text); line-height: 1.7; }
 .gb-message-references { margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); overflow-wrap: anywhere; }

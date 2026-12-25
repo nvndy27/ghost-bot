@@ -52,7 +52,7 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
       if (!await panel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
       return panel
     }
-    const model = page.getByRole('button', { name: /^Model/ })
+    const model = page.getByRole('button', { name: 'Model and effort', exact: true })
 
     let panel = await answer({ credentialConfigured: false, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Add API key' }).waitFor()
@@ -60,10 +60,12 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
     assert.equal(await panel.getByText(/gpt-old/).count(), 0)
 
     // The user's own Claude plan is a chat provider of its own; nothing in this menu opens a terminal any more.
-    await page.getByLabel('Provider, model and reasoning').getByRole('button', { name: /^Provider/ }).click()
-    await page.getByRole('option', { name: /Anthropic API key/ }).waitFor()
-    await page.getByRole('option', { name: /Your Claude plan, via Claude Code/ }).waitFor()
-    assert.equal(await page.getByRole('option', { name: /^Claude Code/ }).count(), 0)
+    // Since 0.2.50 provider, model and effort share one picker.
+    await model.click()
+    const providers = page.getByRole('dialog', { name: 'Model and effort' }).getByRole('listbox', { name: 'Provider' })
+    await providers.getByRole('option', { name: /Anthropic API key/ }).waitFor()
+    await providers.getByRole('option', { name: /Your Claude plan, via Claude Code/ }).waitFor()
+    assert.equal(await providers.getByRole('option', { name: /^Claude Code/ }).count(), 0)
     await page.keyboard.press('Escape')
 
     panel = await answer({ credentialConfigured: true, executionAuthorized: false, models: [] })

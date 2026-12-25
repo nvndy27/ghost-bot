@@ -2,6 +2,46 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: folders without Git, after trying #229 and #230 together (branch fix/0.2.52-non-git-and-permission-names)
+
+- #229 and #230 were run together in the app and do what they say. Found next to them and fixed here:
+  - A pane saved without a worktree was still refused once `git init` had been run in its folder (and one saved with a worktree once `.git` was gone). `reopenPane` now asks for the folder's worktree as it is instead of using the saved one.
+  - Coming back to the app after a `git init`, it could say "No projects registered": the list left out a project whose trust another request was invalidating. It is read again now.
+  - From another project the notice about terminals that did not reopen could not be cleared. It has "Show the one in <project>".
+  - After a `git init` the running terminals vanished from the project list; it matched them by worktree. After `.git` was removed, Files kept its change marks.
+  - "Add repository folder" with the same folder chosen again did nothing and said nothing.
+  - Editor: a Bypass bot switched to Codex while Codex is not connected kept Full Access, which Codex never offers; and Bypass left the list as soon as another mode was picked.
+  - Antigravity's messages said "Workspace Auto" and "Read Only"; its menu says "Accept edits" and "Read only". `scripts/verify-subscription-routes-desktop.mjs` looks for the new names, not run.
+- Checked: typecheck, lint, unit tests, `tests/reopen-panes-electron.test.ts` (new); in the running app with stand-in `claude` and `codex` commands: restart with panes of a plain and a Git project, `git init` and removing `.git` in between, chat, group, Files, Git tab, Split, moving the folder and reconnecting; the editor with Claude, Antigravity and Codex answering by hand, Codex also as not connected.
+- Not checked: Windows by hand, the real CLIs and accounts.
+
+## 2026-12-25: permission names in the bot editor (#227, branch fix/227-bot-editor-permission-names)
+
+- The Create/Edit bot dialog listed fixed names (Read Only, Ask Approval, Workspace Auto, Auto) and showed modes the provider lacks as "(Unavailable)". It now uses `PERMISSION_ORDER` and `permissionName(mode, runtimeId)`, like the chat menu: each provider's own names, and only the modes it offers. Read only stays; Bypass still shows only for a bot that already has it.
+- Checked: typecheck, lint, `tests/bot-delete-confirm.test.ts` and `tests/design-system.test.ts`.
+- Not checked: the dialog in the running app; `scripts/verify-subscription-routes-desktop.mjs` still looks for the old names in the chat menu and was not run.
+
+## 2026-12-25: reopening panes of a folder without Git (#228, branch fix/228-reopen-pane-without-worktree)
+
+- "Try all again" looked dead: the stuck pane was a Claude pane of a project folder that is not a Git repository, saved with `worktreeId: null`, and `reopenPane` refused every pane without a worktree, so each retry failed the same way and the banner came straight back. It now reopens such panes with `worktreeId: null`, as the schema expects.
+- Checked: typecheck, lint, `tests/agent-panes.test.ts`; the stuck pane was read from the saved data of the installed build.
+- Not checked: a reopen in the running app; there is no test for `reopenPane`. The banner still counts panes of every project without naming the project.
+
+## 2026-12-25: second full pass over the 0.2.52 fixes (branch fix/0.2.51-retest-bugs)
+
+- The whole app again on the fixed build, not only the listed findings. Old findings: none came back, except that the arrow keys did not reach the menu of a bot under Conversations (those bots are a list themselves).
+- New, all fixed: words shown twice when a message joined a running reply (the stored text was ahead of the events still to be read); Git, file and folder clicks refused while a panel was loading; a half-written diff note staying behind when its file was staged; a group's draft, queue and goal lost on opening another chat; run limits saved as something else or refused with a raw message; plan steps made in the same millisecond listed in random order; letters typed right after picking an @ name; inner words in a stopped step; a denied action failing the run with an internal error (offline preview only); a bot's line in the sidebar going blank while it writes; the tabs of a 960 px Split hiding the open file.
+- Also fixed: the project list failing as busy, and the RPM, whose spec had stayed at 0.2.49 while the script looked for the new version's file. Both now read `apps/desktop/package.json`; build it in CI with target `packages`, which no push does by itself.
+- Checked: typecheck, lint, unit tests, the Electron tests; in the running app with the offline mock and, for steps, approvals, joining, queueing, Stop and groups, a stand-in Claude Code (`~/.local/bin/claude` speaking stream-json). `diff-notes-electron` failed in about one of three runs before the busy fix and passed 12 of 12 after it.
+- Not checked: Windows by hand (CI installs and drives the installer), real accounts, real `agy` output, typing with Unikey.
+
+## 2026-12-25: fixes from retesting 0.2.51 (branch fix/0.2.51-retest-bugs)
+
+- 36 findings of the 0.2.51 retest: one severe (Close idle closed terminals with a command running), the medium and small ones, and the parts of 13 older findings that were still open. The type-to-jump list of the bot editor is left out: it exists only on `fix/bot-editor` (#218). The Electron test fixes of #225 are merged into this branch, so that CI can check it.
+- Found on the way: the Details panel kept a project's old folder after Reconnect; a held arrow key on a panel's edge counted from an old width; a queued message sent while it was being edited lost the new text; a private task waiting for approval was missing from the header's count; the discovery test hung because nobody answered the read access box, so CI never reached the files after it.
+- Checked: typecheck, lint, the unit tests (the 17 that fail in the Linux sandbox used fail there on 0.2.51 too: no Chrome, keyring, real bubblewrap or KaTeX), and the Electron tests of the areas changed. In the running app (offline mock, Linux, shells and CLIs replaced by stand-ins): each fix by its own steps, dark theme, 1440 and 960 px windows.
+- Not checked: Windows, real accounts, the field names of a real `agy` step's output, typing with Unikey, light theme by eye.
+
 ## 2026-12-24: notes on diff lines (#219, branch feat/219-diff-notes)
 
 - `diffRows` counts each hunk against its `@@` header, so a removed `-- comment` and an added `++ x` line are lines of the hunk, not file headers. Notes are kept per project and worktree in memory only (`state/diffNotes.ts`, at most 50, 2,000 characters each). `placeNote` keeps a note where its code still matches, moves it to the only other match, else marks it Outdated. `formatNotes` masks keys with `maskSecrets`, turns ``` into ''', and cuts quotes to 40 lines and 2,000 characters. The draft goes through a new `draft` workspace request; App refuses a group or task chat, a draft that is a slash command, and a result over 30,000 characters, and then keeps the notes.

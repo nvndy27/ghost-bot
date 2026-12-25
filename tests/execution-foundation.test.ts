@@ -277,6 +277,18 @@ test('RunOrchestrator enforces concurrency, idempotency, approval, cancel, failu
     const appDone = await waitForRunTerminal(orchestrator, appStart.run.id)
     assert.equal(appDone.status, 'completed')
 
+    // Denied: the run ends as cancelled, not as a failure of its own
+    const deniedSession = sessionRepo.createSession({ agentId: 'chief', title: 'Denied' })
+    const denied = await orchestrator.startRun({ sessionId: deniedSession.id, idempotencyKey: 'idem-denied', text: 'Test approval flow' })
+    let asked = orchestrator.getRun(denied.run.id)
+    for (let i = 0; asked.status !== 'awaiting_approval' && i < 150; i += 1) {
+      await new Promise((r) => setTimeout(r, 20))
+      asked = orchestrator.getRun(denied.run.id)
+    }
+    orchestrator.resolveApproval(denied.run.id, asked.pendingApproval!.approvalId, 'denied')
+    const deniedDone = await waitForRunTerminal(orchestrator, denied.run.id)
+    assert.deepEqual([deniedDone.status, deniedDone.error ?? null], ['cancelled', null])
+
     // 4. Failure flow
     const s4 = sessionRepo.createSession({ agentId: 'chief', title: 'Fail' })
     const failStart = await orchestrator.startRun({

@@ -39,6 +39,8 @@ export type TerminalNotice = LeaseKey & { kind: 'gap' | 'detached' }
 export interface WorkspaceTerminalBridge {
   /** The Claude Code conversation running in each terminal, however it was started. */
   agents?(): Promise<RunningAgent[]>
+  /** Terminals whose shell has nothing running in it, from the system's process list; null when that cannot be read. */
+  idle?(): Promise<string[] | null>
   saved?(sessionId: string): Promise<boolean>
   /** Writes the page's storage to disk now, so a forced quit cannot lose what was just noted. */
   keep?(): Promise<void>

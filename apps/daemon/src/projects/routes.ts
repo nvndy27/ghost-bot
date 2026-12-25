@@ -40,8 +40,8 @@ export async function handleProjectRequest(
         respond(await registry.register((await input(path)).path, signal))
         return true
       case '/project-registry/relocate': {
-        const body = await input(ProjectKey.extend({ path: directoryPath }).strict())
-        respond(await registry.relocate(body.projectId, body.path, signal))
+        const body = await input(ProjectKey.extend({ path: directoryPath, different: z.boolean().optional() }).strict())
+        respond(await registry.relocate(body.projectId, body.path, signal, body.different))
         return true
       }
       case '/project-registry/select':

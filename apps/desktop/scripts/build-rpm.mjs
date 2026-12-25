@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -20,7 +20,9 @@ const unpackedDir = join(desktopDir, 'release', artifactDirectory, 'linux-unpack
 const iconPath = join(desktopDir, 'build', 'icon.svg')
 // 0.x sorts below 1, so a review or fixture build never replaces the release RPM on upgrade.
 const release = dailyReview ? '0.2' : artifactDirectory === 'v02-development' ? '1' : '0.1'
-const rpmFile = `ghost-bot-v02-dev-0.2.51-${release}.x86_64.rpm`
+// The file name and the spec must agree, so both take it from the same place.
+const { version } = JSON.parse(await readFile(join(desktopDir, 'package.json'), 'utf8'))
+const rpmFile = `ghost-bot-v02-dev-${version}-${release}.x86_64.rpm`
 const outRpmPath = join(desktopDir, 'release', artifactDirectory, rpmFile)
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
@@ -77,7 +79,7 @@ try {
     '%global __objdump /bin/true',
     'AutoReqProv: no',
     'Name: ghost-bot-v02-dev',
-    'Version: 0.2.49',
+    `Version: ${version}`,
     `Release: ${release}`,
     'Summary: Ghost Bot local-first multi-agent desktop workspace',
     'License: MIT OR Apache-2.0',

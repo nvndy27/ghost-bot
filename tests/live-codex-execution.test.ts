@@ -132,7 +132,7 @@ function createFakeCodexClient(options?: {
       yield next({ type: 'tool.started', tool: 'read_file', callId: 'c1', summary: 'read_file' })
       yield next({ type: 'message.delta', text: 'Hello ' })
       yield next({ type: 'message.delta', text: 'from Codex!' })
-      yield next({ type: 'tool.completed', tool: 'read_file', callId: 'c1', summary: 'read_file' })
+      yield next({ type: 'tool.completed', tool: 'read_file', callId: 'c1', summary: 'ok', output: 'export const answer = 42' })
       yield next({
         type: 'usage.updated',
         usage: {
@@ -249,6 +249,8 @@ test('Phase 2B live Codex orchestration: policy gates, thread continuity, instru
 
     const msgs1 = sessionRepo.getSessionMessages(liveSession.id)
     assert.equal(msgs1.messages[1]?.text, 'Hello from Codex!')
+    // What a step returned reaches the saved reply.
+    assert.deepEqual((msgs1.messages[1]?.meta?.tools as { status: string; output?: string }[]).map((step) => [step.status, step.output]), [['done', 'export const answer = 42']])
 
     // 5. Turn 2: resumes existing thread without creating a second thread
     const turn2 = await orchestrator.startRun({

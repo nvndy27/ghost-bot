@@ -80,21 +80,26 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await page.keyboard.press('End')
     assert.equal(await selected(workArea), 'notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
+    // Since 0.2.50 the tools are tabs of the right panel Terminal shares with the chat:
+    // Details, Browser, Git, Files and Sessions, moved through with the arrow keys.
     await inspectorTabs.getByRole('tab', { name: 'Git', exact: true }).click()
-
     assert.equal(await selected(inspectorTabs), 'Git')
+    await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
     await inspectorTabs.getByRole('tab', { selected: true }).focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await selected(inspectorTabs), 'Files')
-    assert.equal(await focusedId(), 'wt-inspector-tab-Files')
+    assert.equal(await focusedId(), 'gb-panel-tab-files')
     await page.keyboard.press('End')
-    assert.equal(await selected(inspectorTabs), 'Browser')
-    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
+    assert.equal(await selected(inspectorTabs), 'Sessions')
     await page.keyboard.press('Home')
-    assert.equal(await selected(inspectorTabs), 'Git')
-    await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
+    assert.equal(await selected(inspectorTabs), 'Details')
     await page.keyboard.press('ArrowLeft')
+    assert.equal(await selected(inspectorTabs), 'Sessions')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
     assert.equal(await selected(inspectorTabs), 'Browser')
+    assert.equal(await focusedId(), 'gb-panel-tab-browser')
+    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
 
     // 3. The selected tools persist while switching between Ghost Chat and Ghost Terminal.
     await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
@@ -104,34 +109,36 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await selected(inspectorTabs), 'Browser')
     assert.equal(await selected(workArea), 'notes.txt')
 
-    // 4. Inspector resizing via keyboard, clamped to its limits
+    // 4. Panel resizing via keyboard, clamped to its limits
     const inspectorWidth = () => inspector.evaluate((el) => el.getBoundingClientRect().width)
+    const requestedWidth = () => inspector.evaluate((el) => (el as HTMLElement).style.width)
+    const widthIs = (width: string) => page.waitForFunction((expected) =>
+      (document.querySelector('[data-testid="chat-context-panel"]') as HTMLElement | null)?.style.width === expected, width)
     const initialWidth = await inspectorWidth()
-    const resizeHandle = page.getByRole('separator', { name: 'Resize worktree inspector' })
+    const initialRequested = parseInt(await requestedWidth(), 10)
+    const resizeHandle = page.getByRole('separator', { name: 'Resize right context panel' })
     await resizeHandle.focus()
     for (const steps of [1, 2]) {
       await resizeHandle.press('ArrowLeft')
-      await page.waitForFunction((width) =>
-        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, initialWidth + 16 * steps)
+      await widthIs(`${initialRequested + 16 * steps}px`)
     }
-    // The requested width is clamped to 248..580 px; the layout may show less on a narrow window.
-    const requestedWidth = () => inspector.evaluate((el) => (el as HTMLElement).style.width)
-    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowLeft')
-    assert.equal(await requestedWidth(), '580px')
+    // The requested width is clamped to 240..800 px; the layout may show less on a narrow window.
+    for (let i = 0; i < 40; i++) await resizeHandle.press('ArrowLeft')
+    await widthIs('800px')
     assert.ok(await inspectorWidth() > initialWidth + 32)
-    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowRight')
-    assert.equal(await requestedWidth(), '248px')
-    assert.equal(await inspectorWidth(), 248)
+    for (let i = 0; i < 40; i++) await resizeHandle.press('ArrowRight')
+    await widthIs('240px')
+    assert.equal(await inspectorWidth(), 240)
 
     // 5. Collapse and restore
-    const toggle = page.getByRole('button', { name: 'Toggle worktree inspector', exact: true })
+    const toggle = page.getByRole('button', { name: 'Toggle right panel', exact: true })
     await toggle.click()
     await inspector.waitFor({ state: 'hidden' })
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
     await toggle.click()
     await inspector.waitFor()
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
-    assert.equal(await requestedWidth(), '248px')
+    assert.equal(await requestedWidth(), '240px')
 
     // 6. Themes apply to Ghost Terminal from Settings
     for (const theme of ['dark', 'light', 'system'] as const) {
@@ -168,15 +175,14 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()) })
     page.on('pageerror', (err) => consoleErrors.push(err.message))
     const botId = await page.evaluate(async () => (await window.ghostBot!.listBots()).activeBotId!)
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
-    }, dataDir)
-    const wrongFolder = await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id)
-      .then((granted) => String(granted), (error: unknown) => String(error)), botId)
-    assert.match(wrongFolder, /^false$|configured bot workspace/i)
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
-    }, workspace)
+    // The bot's own folder is never chosen again; outside a project the system box asks Cancel (0) or Allow (1).
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+    })
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), false)
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    })
     assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
 
     const original = await page.evaluate(async (botId) => {

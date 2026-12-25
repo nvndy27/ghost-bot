@@ -166,7 +166,7 @@ export class RuntimePolicyBroker {
       }
       return connected && input.requestedPermission === 'read-only'
         ? { allowed: true, reason: 'Personal Antigravity text-only preview', verifiedModes: ['read-only'] }
-        : { allowed: false, reason: 'Connect Antigravity, then authorize this bot by selecting Workspace Auto again, or select Read Only.', verifiedModes: [] }
+        : { allowed: false, reason: 'Connect Antigravity, then choose Accept edits for this bot again, or choose Read only.', verifiedModes: [] }
     }
     if (input.runtimeMode === 'gemini-api') {
       return this.authorizeGeminiApiExecution({

@@ -1,15 +1,16 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
-import { menuStep, shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
 import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
-import { attachFilesEvent, readChatFiles, type ChatFile } from './components/Attachments.tsx'
+import { attachFilesEvent, readChatFiles, type AttachRequest, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { appendDraft, draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
 import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
@@ -42,6 +43,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
@@ -56,6 +58,7 @@ import { RightPanel } from './components/RightPanel.tsx'
 import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
+import { ActivityPill, CreateMenu, ProviderBell } from './components/HeaderTools.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
 import type { ChatOrigin, ChatRestoreRequest } from './state/chatOrigin.ts'
@@ -224,6 +227,7 @@ export function App({
   onOpenTerminal,
   restoreRequest,
   panelHost,
+  tight = false,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
@@ -234,6 +238,8 @@ export function App({
   restoreRequest?: ChatRestoreRequest
   /** In Split and Terminal the right panel is drawn here instead, so all modes share it. */
   panelHost?: HTMLElement | null
+  /** Split in a small window: the conversation list waits behind its button and opens over the chat. */
+  tight?: boolean
 } = {}) {
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   // Inside the desktop shell the title bar holds the only right-panel button.
@@ -369,7 +375,12 @@ export function App({
   const teamRequestSeqRef = useRef(0)
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
-  const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
+  // The list was read before the latest replies: what is running now comes from the runs this window follows.
+  const activeBotSessions = (activeBot ? sessionsByBot[activeBot.id] ?? [] : []).map((session) => {
+    const run = activeRunBySession[session.id]
+    const activeRunId = run === undefined || run === null ? session.activeRunId : TERMINAL_RUN_STATUSES.has(run.status) ? null : run.id
+    return activeRunId === session.activeRunId ? session : { ...session, activeRunId }
+  })
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
@@ -382,8 +393,10 @@ export function App({
   attachRef.current = setChatFiles
   useEffect(() => {
     const attach = (event: Event) => {
-      const files = (event as CustomEvent<File[]>).detail
-      if (Array.isArray(files) && files.length) void readChatFiles(files).then((added) => attachRef.current((current) => [...current, ...added]))
+      const { files, done } = (event as CustomEvent<AttachRequest>).detail
+      if (activeTeamIdRef.current || activePrivateTaskIdRef.current) return done('Open a bot chat to attach this.')
+      const add = attachRef.current
+      void readChatFiles(files).then((added) => { add((current) => [...current, ...added]); done() }, () => done('Could not attach the image.'))
     }
     window.addEventListener(attachFilesEvent, attach)
     return () => window.removeEventListener(attachFilesEvent, attach)
@@ -420,8 +433,8 @@ export function App({
   // Terminal's diff notes go to the bot chat on screen (workspaceEvents.ts); group and task chats take none.
   const chatOnScreen = activePrivateTaskId || activeTeamId || !activeBot ? null : activeBot
   useEffect(() => {
-    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null)
-  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId])
+    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null, Boolean(activePrivateTaskId))
+  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId, activePrivateTaskId])
   useEffect(() => () => publishChat(null), [])
   useEffect(() => {
     const take = (event: Event) => {
@@ -587,6 +600,12 @@ export function App({
         .then((res) => {
           setProjects(res.projects)
           setSelectedProjectId(res.selectedProjectId ?? null)
+          // A reconnected project moved its bots to the new folder.
+          return bridge.listBots().then(({ bots: records }) => {
+            const folders = new Map(records.map((record) => [record.id, record.workspacePath]))
+            setBots((prev) => prev.some((bot) => folders.has(bot.id) && folders.get(bot.id) !== bot.workspacePath)
+              ? prev.map((bot) => folders.has(bot.id) ? { ...bot, workspacePath: folders.get(bot.id)! } : bot) : prev)
+          })
         })
         .catch(() => {})
     }
@@ -655,7 +674,7 @@ export function App({
       if (!runSeqCursorRef.current.has(activeKey)) return
       try {
         const collectedEvents: Awaited<ReturnType<typeof bridge.getRunEvents>>['events'] = []
-        const fromStart = !runSeqCursorRef.current.has(run.id)
+        const fromStart = !runSeqCursorRef.current.get(run.id)
         let afterSeq = runSeqCursorRef.current.get(run.id) ?? 0
         let hasMore = true
         let pages = 0
@@ -705,9 +724,9 @@ export function App({
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
-                const output = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 4000) : undefined
+                const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -935,9 +954,21 @@ export function App({
     }
   }, [activeBotId, botsLoaded])
 
+  /** Changes still being saved; an answer to an older one must not undo what a newer one already shows. */
+  const settingsPending = useRef(0)
   const queueSettingsWrite = (write: () => Promise<AppSettings>): Promise<void> => {
+    settingsPending.current += 1
     const written = settingsWrites.current.then(async () => {
-      setSettings(await write())
+      try {
+        const saved = await write()
+        if (settingsPending.current === 1) setSettings(saved)
+      } catch (err) {
+        // What was shown ahead of the save goes back to what is saved.
+        if (settingsPending.current === 1) await window.ghostBot?.getSettings().then(setSettings).catch(() => {})
+        throw err
+      } finally {
+        settingsPending.current -= 1
+      }
     })
     settingsWrites.current = written.catch(() => undefined)
     return written
@@ -993,15 +1024,33 @@ export function App({
     window.addEventListener(rightPanelToggle, toggle)
     return () => window.removeEventListener(rightPanelToggle, toggle)
   }, [])
-  useEffect(() => {
+  // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
+  useLayoutEffect(() => {
     rightPanel.open = !prefs.rightCollapsed
     window.dispatchEvent(new Event(rightPanelState))
   }, [prefs.rightCollapsed])
   const updateAppearance = (patch: Partial<UiPreferences>) => {
+    // Shown at once: a held arrow key on a panel's edge counts from the width on screen.
+    setSettings((prev) => ({ ...prev, appearance: { ...prev.appearance, ...patch } }))
     void handleUpdateSettings({ appearance: patch }).catch((err: unknown) => {
       setBannerError(errorText(err, 'Failed to save appearance preference'))
     })
   }
+  const [listOver, setListOver] = useState(false)
+  useEffect(() => {
+    if (!listOver) return
+    const down = (event: MouseEvent) => {
+      const at = event.target as Element | null
+      // Menus and dialogs opened from the list are part of it.
+      if (at?.closest('.gb-center, .wt-workspace')) setListOver(false)
+    }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setListOver(false) }
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
+  }, [listOver])
+  const leftCollapsed = tight ? !listOver : prefs.leftCollapsed
+  const showLeft = (on: boolean) => tight ? setListOver(on) : updateAppearance({ leftCollapsed: !on })
 
   // A clicked link was opened in the in-app Browser: open the right panel on that tab.
   const [showBrowser, setShowBrowser] = useState(false)
@@ -1419,7 +1468,7 @@ export function App({
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to start team run'))
+      setTeamRunError(errorText(err, 'Failed to start the group run'))
       return false
     } finally {
       setStartingTeamRun(false)
@@ -1435,7 +1484,7 @@ export function App({
       await bridge.cancelTeamRun(teamRunId)
       await loadTeamWorkspace(activeTeam.id, teamRunId)
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to cancel team run'))
+      setTeamRunError(errorText(err, 'Failed to stop the group run'))
     } finally {
       setCancellingTeamRun(false)
     }
@@ -1749,6 +1798,7 @@ export function App({
       }))
       setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
+      setComposerFocus((value) => value + 1)
     } catch (err) {
       setBannerError(errorText(err, 'Failed to create conversation'))
     }
@@ -1889,7 +1939,7 @@ export function App({
     return () => window.clearTimeout(timer)
   }, [archived])
   const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
-  const [archivedRequest, setArchivedRequest] = useState(0)
+  const [archivedRequest, setArchivedRequest] = useState(false)
   const loadArchived = async (botId: string) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1900,10 +1950,17 @@ export function App({
       setBannerError(errorText(err, 'Failed to load archived chats'))
     }
   }
+  const reloadSessions = async (botId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    // A failed refresh keeps the list as it is.
+    const list = await listBotConversations(bridge, botId).catch(() => null)
+    if (list) setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
+  }
   const viewArchived = () => {
     if (!archived) return
     if (activeTeamId || activePrivateTaskId || activeBotId !== archived.botId) handleSelectBot(archived.botId)
-    setArchivedRequest((n) => n + 1)
+    setArchivedRequest(true)
     setArchived(null)
   }
   const undoArchive = async () => {
@@ -2524,10 +2581,10 @@ export function App({
   const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
   shortcutRef.current = (shortcut) => {
     if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
-    else if (shortcut === 'sidebar') updateAppearance({ leftCollapsed: !prefs.leftCollapsed })
+    else if (shortcut === 'sidebar') showLeft(leftCollapsed)
     else if (shortcut === 'settings') setSettingsOpen(true)
     else {
-      if (prefs.leftCollapsed) updateAppearance({ leftCollapsed: false })
+      if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
         const box = document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')
@@ -2542,18 +2599,14 @@ export function App({
       const target = event.target as HTMLElement | null
       const shortcut = shortcutFor(event, Boolean(target?.closest('.xterm')))
       if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
-      const active = document.activeElement as HTMLElement | null
-      const menu = active?.closest('[role="menu"]') ?? (active?.tagName === 'BUTTON' ? active.parentElement?.querySelector('[role="menu"]') : null)
-      if (!menu) return
-      const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !item.hasAttribute('disabled'))
-      const next = menuStep(event.key, items.indexOf(active!), items.length)
-      if (next === null) return
-      event.preventDefault()
-      items[next]!.focus()
+      if (!event.defaultPrevented) moveInMenu(event)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // The list that opens over a small Split goes away once a chat was picked in it.
+  useEffect(() => { setListOver(false) }, [tight, activeBot?.id, activeSessionId, activeTeamId])
 
   // Every chat that comes on screen is a visit; going back or forward is not a new one.
   const navigatingRef = useRef<NavEntry | null>(null)
@@ -2751,9 +2804,27 @@ export function App({
             </div>
           )
 
+  // Under the header of whatever is on screen: archiving one group often leaves another one open.
+  const archivedTeamBar = archivedTeam && (
+    <div role="status" className="gb-undo-bar">
+      <span>Archived {archivedTeam.name}</span>
+      <button type="button" className="gb-btn-outline"
+        onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
+        Undo
+      </button>
+      <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
+        <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+    </div>
+  )
+  const createMenu = (project: string | null | undefined, name: string | null) => <CreateMenu projectId={project} projectName={name}
+    onCreateBot={(projectId) => setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })}
+    onCreateTeam={(projectId) => setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })}
+    onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined} />
+
   return (
-    <div className="gb-shell">
-      {!prefs.leftCollapsed && (
+    <div className="gb-shell" data-tight={tight || undefined}>
+      {!leftCollapsed && (
         <>
           <LeftSidebar
           waitingBotIds={waitingBotIds}
@@ -2815,7 +2886,7 @@ export function App({
             onRenameProject={handleRenameProject}
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
-            onCollapse={() => updateAppearance({ leftCollapsed: true })}
+            onCollapse={() => showLeft(false)}
             showSettingsButton
           />
           <div
@@ -2833,11 +2904,12 @@ export function App({
       {activePrivateTask || activeTeam ? (
         <>
           <main className="gb-center">
+            {archivedTeamBar}
             {activePrivateTask ? (
               <PrivateTaskChatView
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
-                leftCollapsed={prefs.leftCollapsed}
+                leftCollapsed={leftCollapsed}
                 rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
@@ -2849,7 +2921,7 @@ export function App({
                     prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
                   )
                 }}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
             ) : activeTeam ? (
@@ -2870,7 +2942,14 @@ export function App({
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
-                leftCollapsed={prefs.leftCollapsed}
+                leftCollapsed={leftCollapsed}
+                createMenu={createMenu(activeTeam.projectId, projects.find((project) => project.projectId === activeTeam.projectId)?.name ?? null)}
+                headerTools={<>
+                  <ActivityPill items={backgroundActivities} onSelect={handleSelectBackgroundActivity} />
+                  <ProviderBell isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog} appInfo={appInfo}
+                    onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
+                    onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
+                </>}
                 nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
@@ -2881,6 +2960,7 @@ export function App({
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}
+                onApprovalAnswered={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
                 onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                 onOpenPrivateTask={(task) => {
                   clearTeamWorkspaceState()
@@ -2889,7 +2969,7 @@ export function App({
                   setActivePrivateTaskId(task.teamRunId)
                 }}
                 onTasksChanged={refreshPrivateTasks}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               /></ChatProject.Provider>
             ) : null}
@@ -2943,7 +3023,7 @@ export function App({
             <ChatHeader
               bot={activeBot}
               projectName={activeBotProjectName}
-              leftCollapsed={prefs.leftCollapsed}
+              leftCollapsed={leftCollapsed}
               rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
@@ -2970,7 +3050,8 @@ export function App({
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
               archivedSessions={activeBot ? archivedByBot[activeBot.id] : undefined}
               archivedRequest={archivedRequest}
-              onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
+              onArchivedShown={() => setArchivedRequest(false)}
+              onLoadArchived={() => { if (activeBot) { void loadArchived(activeBot.id); void reloadSessions(activeBot.id) } }}
               onRestoreSession={handleRestoreSession}
               onDeleteSession={handleDeleteSession}
               onStopRun={hasBridge ? stopRunAndWait : undefined}
@@ -2984,7 +3065,7 @@ export function App({
               backgroundActivities={backgroundActivities}
               onSelectBackgroundActivity={handleSelectBackgroundActivity}
               onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+              onToggleLeft={() => showLeft(leftCollapsed)}
               onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
             {archived && (
@@ -2997,18 +3078,7 @@ export function App({
                 </IconButton>
               </div>
             )}
-            {archivedTeam && (
-              <div role="status" className="gb-undo-bar">
-                <span>Archived {archivedTeam.name}</span>
-                <button type="button" className="gb-btn-outline"
-                  onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
-                  Undo
-                </button>
-                <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
-                  <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </IconButton>
-              </div>
-            )}
+            {archivedTeamBar}
             {bannerError && (
           <div
             role="alert"

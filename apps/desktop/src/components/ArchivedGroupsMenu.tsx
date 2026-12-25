@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Archive, RotateCcw, Trash2 } from 'lucide-react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ICON_STROKE } from './IconButton.tsx'
-import { friendlyError } from '../state/userText.ts'
+import { friendlyError, shortDate } from '../state/userText.ts'
 
 type Props = {
+  bots: readonly { id: string; name: string }[]
   loadArchived: () => Promise<TeamRecordDto[]>
   onRestore: (teamId: string) => Promise<void>
   onDelete: (teamId: string) => Promise<void>
 }
 
 /** "Archived" beside Groups: archived groups with Restore, and Delete that asks first. */
-export function ArchivedGroupsMenu({ loadArchived, onRestore, onDelete }: Props) {
+export function ArchivedGroupsMenu({ bots, loadArchived, onRestore, onDelete }: Props) {
   const [open, setOpen] = useState(false)
   const [groups, setGroups] = useState<TeamRecordDto[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -54,6 +55,7 @@ export function ArchivedGroupsMenu({ loadArchived, onRestore, onDelete }: Props)
           {groups === null && !error && <p className="gb-muted gb-delete-warning">Loading...</p>}
           {groups?.length === 0 && <p className="gb-muted gb-delete-warning">No archived groups.</p>}
           {groups?.map(team => <ArchivedGroupRow key={team.id} team={team} busy={busy === team.id}
+            members={team.memberBotIds.map(id => bots.find(bot => bot.id === id)?.name ?? 'Removed bot')}
             onRestore={() => void act(team.id, onRestore)} onDelete={() => void act(team.id, onDelete)} />)}
           {error && <p role="alert" className="gb-delete-warning gb-archived-groups-error">{error}</p>}
         </div>
@@ -62,7 +64,7 @@ export function ArchivedGroupsMenu({ loadArchived, onRestore, onDelete }: Props)
   )
 }
 
-export function ArchivedGroupRow({ team, busy, onRestore, onDelete }: { team: TeamRecordDto; busy: boolean; onRestore: () => void; onDelete: () => void }) {
+export function ArchivedGroupRow({ team, members = [], busy, onRestore, onDelete }: { team: TeamRecordDto; members?: string[]; busy: boolean; onRestore: () => void; onDelete: () => void }) {
   const [asking, setAsking] = useState(false)
   if (asking) {
     return (
@@ -82,6 +84,9 @@ export function ArchivedGroupRow({ team, busy, onRestore, onDelete }: { team: Te
   return (
     <div className="gb-archived-group">
       <span className="gb-archived-group-name" title={team.name}>{team.name}</span>
+      <span className="gb-muted gb-archived-group-note" title={members.join(', ')}>
+        {team.archivedAt && <time dateTime={team.archivedAt} title={new Date(team.archivedAt).toLocaleString()}>Archived {shortDate(team.archivedAt)}</time>}
+        {members.length > 0 && ` · ${members.join(', ')}`}</span>
       <div className="gb-archived-group-actions">
         <button type="button" disabled={busy} onClick={onRestore}>
           <RotateCcw size={13} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Restore</span>

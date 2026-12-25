@@ -3,19 +3,16 @@ import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
   BrainCircuit,
-  CornerDownRight,
   FolderGit2,
   Minimize2,
   PanelRight,
   Paperclip,
-  Pencil,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   SquarePen,
   Terminal,
-  X,
   Zap,
   SquareTerminal,
 } from 'lucide-react'
@@ -36,6 +33,7 @@ import { ModelPicker } from './ModelPicker.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
+import { QueuedMessages } from './QueuedMessages.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { chatModel } from '../workspace/workspaceEvents.ts'
 import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
@@ -202,7 +200,6 @@ export function ChatComposer({
   focusRequest,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
-  const [queueEdit, setQueueEdit] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
     if (!focusRequest) return
     let frame = 0, tries = 0
@@ -655,79 +652,9 @@ export function ChatComposer({
         >
           {files.length > 0 && <AttachmentList files={files} onRemove={(id) => onFilesChange?.(current => current.filter(file => file.id !== id))} />}
           {fileProblem && <p className="gb-composer-limit over" role="alert">{fileProblem}</p>}
-          {queuedPrompts.length > 0 && (
-            <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
-              <div className="gb-composer-queue-head">
-                <span>Queued ({queuedPrompts.length}), sent when this reply ends</span>
-                {onClearQueue && (
-                  <button
-                    type="button"
-                    className="gb-composer-queue-clear"
-                    onClick={onClearQueue}
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-              <div className="gb-composer-queue-list">
-                {queuedPrompts.map((item) => queueEdit?.id === item.id && onEditQueuedPrompt ? (
-                  <div key={item.id} className="gb-composer-queue-item gb-composer-queue-editing">
-                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <textarea
-                      className="gb-composer-queue-input"
-                      aria-label="Edit queued message"
-                      autoFocus
-                      rows={Math.min(4, queueEdit.text.split('\n').length)}
-                      value={queueEdit.text}
-                      onChange={(event) => setQueueEdit({ id: item.id, text: event.target.value })}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setQueueEdit(null) }
-                        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                          event.preventDefault()
-                          onEditQueuedPrompt(item.id, queueEdit.text)
-                          setQueueEdit(null)
-                        }
-                      }}
-                    />
-                    <button type="button" className="gb-composer-queue-clear" onClick={() => { onEditQueuedPrompt(item.id, queueEdit.text); setQueueEdit(null) }}>Save</button>
-                    <button type="button" className="gb-composer-queue-clear" onClick={() => setQueueEdit(null)}>Cancel</button>
-                  </div>
-                ) : (
-                  <div key={item.id} className="gb-composer-queue-item" title={item.text}>
-                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span className="gb-composer-queue-text">{item.text}</span>
-                    {onSendQueuedNow && !stopping && (
-                      <button type="button" className="gb-composer-queue-clear gb-composer-send-now" title="Stop this reply and send the message now" onClick={() => onSendQueuedNow(item.id)}>
-                        Stop and send
-                      </button>
-                    )}
-                    {onEditQueuedPrompt && (
-                      <button
-                        type="button"
-                        className="gb-composer-queue-action"
-                        aria-label="Edit queued prompt"
-                        title="Edit here"
-                        onClick={() => setQueueEdit({ id: item.id, text: item.text })}
-                      >
-                        <Pencil size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                    )}
-                    {onRemoveQueuedPrompt && (
-                      <button
-                        type="button"
-                        className="gb-composer-queue-action"
-                        aria-label="Remove queued prompt"
-                        title="Remove from queue"
-                        onClick={() => onRemoveQueuedPrompt(item.id)}
-                      >
-                        <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <QueuedMessages label="Queued follow-up prompts" note={`Queued (${queuedPrompts.length}), sent when this reply ends`} items={queuedPrompts}
+            onClear={onClearQueue} onEdit={onEditQueuedPrompt} onRemove={onRemoveQueuedPrompt} onSendNow={stopping ? undefined : onSendQueuedNow}
+            onEditLeft={(text) => onDraftChange(draft.trim() ? `${draft.trimEnd()}\n${text}` : text)} />
 
           <textarea
             ref={textareaRef}
@@ -846,7 +773,7 @@ export function ChatComposer({
               {(onProviderChange || (onModelChange && onEffortChange)) ? (
                 <ModelPicker
                   provider={{ value: activeRuntimeId, label: currentProviderLabel, options: providerOptions, onChange: onProviderChange }}
-                  model={{ value: currentModelValue, label: matchedModel ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
+                  model={{ value: currentModelValue, label: matchedModel || !providerEntry.ready ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
                   effort={{ value: currentEffort, label: formatEffortLabel(currentEffort), options: effortOptions, defaultValue: matchedModel?.defaultEffort, onChange: onEffortChange }}
                   fast={supportsFast && onToggleFastMode ? { on: Boolean(fastMode), onToggle: onToggleFastMode } : undefined}
                   disabled={isStreaming}

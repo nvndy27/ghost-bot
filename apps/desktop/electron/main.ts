@@ -676,6 +676,11 @@ function registerIpcHandlers(): void {
       detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
       buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
     }),
+    confirmOtherFolder: (window, before, after) => dialog.showMessageBox(window, {
+      type: 'warning', title: 'Use a different folder?', message: 'This is not the folder the project had. Use it anyway?',
+      detail: `Before: ${before}\nChosen: ${after}\n\nChoose it only if it is the same project, for example a copy on another disk or a new clone. The project's terminals, Git, files and bots will use this folder.`,
+      buttons: ['Cancel', 'Use this folder'], defaultId: 0, cancelId: 0, noLink: true,
+    }),
     removal: {
       confirm: (window, path) => dialog.showMessageBox(window, {
         type: 'warning',
@@ -944,7 +949,7 @@ function registerIpcHandlers(): void {
       }
       if (targetRuntime === 'antigravity-acp' && targetPermission === 'workspace') {
         const workspace = patch.workspacePath ?? previous?.workspacePath
-        if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
+        if (!workspace) throw new Error('Set a project folder before choosing Accept edits.')
         const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
         const grant = { botId: id, workspace: resolved }
         const alreadyAllowed = await queryDaemon('/antigravity/check-workspace', z.boolean(), {
@@ -952,20 +957,20 @@ function registerIpcHandlers(): void {
         })
         if (!alreadyAllowed) {
           const win = BrowserWindow.fromWebContents(event.sender)
-          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before allowing Accept edits.')
           const answer = await dialog.showMessageBox(win, {
             type: 'warning',
-            title: 'Authorize Antigravity Workspace Auto',
+            title: 'Antigravity: Accept edits',
             message: `Allow automatic file edits in ${resolved}?`,
             detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
             buttons: ['Allow edits in this folder', 'Cancel'],
             defaultId: 1, cancelId: 1,
           })
-          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Accept edits was not allowed.')
           const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
             method: 'POST', body: grant, timeoutMs: 35_000,
           })
-          if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+          if (!authorized) throw new Error('The Accept edits sandbox is unavailable. Reconnect Antigravity or use Read only.')
         }
       } else if (previous?.runtimeId === 'antigravity-acp') {
         await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
@@ -1047,7 +1052,15 @@ function registerIpcHandlers(): void {
     // A folder inside a project the person added (chosen in the system dialog then) is not chosen again;
     // any other folder still needs a yes in a system box the window cannot answer for itself.
     const root = context.canonicalRoot
-    const { projects } = await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })
+    // The registry answers "busy" while its few read slots are taken; wait a moment and ask again.
+    let projects: z.infer<typeof ProjectList>['projects'] = []
+    for (let attempt = 0; ; attempt++) {
+      try { projects = (await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })).projects; break }
+      catch (error) {
+        if (attempt >= 20 || !(error instanceof Error) || !error.message.includes('busy')) throw error
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    }
     const inProject = projects.some(project => {
       const inside = relative(project.path, root)
       return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))

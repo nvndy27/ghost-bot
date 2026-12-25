@@ -72,6 +72,9 @@ async function openTerminalFromChat(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
   await inspector.getByRole('tab', { name: 'Details' }).click() // the Working folder value opens Ghost Terminal for every bot with a folder
+  // Since 0.2.50 the Working folder sits in the project card, which starts folded.
+  const scope = inspector.getByRole('region', { name: 'Chat scope' }).locator('details').first()
+  if (!await scope.evaluate(node => (node as HTMLDetailsElement).open)) await scope.locator('summary').click()
   await page.getByRole('button', { name: 'Open in Ghost Terminal' }).first().click()
   await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor() // the Terminal header is showing
 }
@@ -238,8 +241,9 @@ test('with 60-character bot and conversation names the Back arrow keeps its size
     const back = backButton(page)
     await back.waitFor()
     const arrow = await back.locator('svg').boundingBox()
-    assert.equal(arrow?.width, 14)
-    assert.equal(arrow?.height, 14)
+    // Rounded: a scaled display reports 14.000001.
+    assert.equal(Math.round(arrow?.width ?? 0), 14)
+    assert.equal(Math.round(arrow?.height ?? 0), 14)
     const box = (await back.boundingBox())!
     const controls = (await page.getByRole('button', { name: 'Minimize window' }).boundingBox())!
     assert.ok(box.x + box.width < controls.x, 'the button must end before the window controls')

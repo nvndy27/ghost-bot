@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
+import { DIFFERENT_FOLDER } from '../packages/shared-types/project-registry.ts'
 import { terminalSurfaceState } from '../apps/desktop/src/workspace/workspaceStates.ts'
 
 test('a moved or renamed project folder is reconnected in place, and its bots follow it', async (t) => {
@@ -41,6 +42,13 @@ test('a moved or renamed project folder is reconnected in place, and its bots fo
   assert.deepEqual(paths, { 'root-bot': after, 'web-bot': join(after, 'web'), lookalike: before + '-old', stranger: before })
 
   await assert.rejects(registry.relocate(projectId, other), /already another project/)
+  // A folder that never was this project needs the person's word first.
+  const unrelated = join(root, 'unrelated')
+  await mkdir(unrelated)
+  await assert.rejects(registry.relocate(projectId, unrelated), { code: 'PROJECT_DIFFERENT_FOLDER', message: DIFFERENT_FOLDER })
+  assert.equal((await registry.list()).projects.find(p => p.projectId === projectId)?.path, after)
+  await registry.relocate(projectId, unrelated, undefined, true)
+  assert.equal((await registry.list()).projects.find(p => p.projectId === projectId)?.path, unrelated)
   assert.equal((await registry.list()).projects.find(p => p.projectId === otherId)?.path, other)
 })
 

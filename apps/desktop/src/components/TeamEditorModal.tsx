@@ -201,8 +201,8 @@ export function TeamEditorModal({
       maxDepth: Math.max(1, Math.min(5, Math.trunc(maxDepth))),
       maxAttempts: Math.max(1, Math.min(5, Math.trunc(maxAttempts))),
       maxTokens: DEFAULT_BOUNDS.maxTokens,
-      maxDurationMs: Math.max(1000, Math.min(3_600_000, Math.trunc(maxDurationMs))),
-      maxConcurrentTasks: Math.max(1, Math.min(10, Math.trunc(maxConcurrentTasks))),
+      maxDurationMs: Math.max(60_000, Math.min(3_600_000, Math.trunc(maxDurationMs))),
+      maxConcurrentTasks: Math.max(1, Math.min(6, Math.trunc(maxConcurrentTasks))),
       maxTasksPerRun: Math.max(2, Math.min(100, Math.trunc(maxTasksPerRun))),
     }
 
@@ -407,22 +407,21 @@ export function TeamEditorModal({
               <summary>Group run limits <span>{maxConcurrentTasks} at once</span></summary>
               <div className="gb-editor-section-body gb-editor-grid">
                 {([
-                  ['Bots working at once', maxConcurrentTasks, setMaxConcurrentTasks, 1, 10],
+                  ['Bots working at once', maxConcurrentTasks, setMaxConcurrentTasks, 1, 6],
                   // A run needs the lead's plan and at least one step after it.
                   ['Steps per run', maxTasksPerRun, setMaxTasksPerRun, 2, 100],
                   ['Tries per step', maxAttempts, setMaxAttempts, 1, 5],
                   ['Hand-off depth', maxDepth, setMaxDepth, 1, 5],
+                  ['Stop a run after (minutes)', Math.round(maxDurationMs / 60_000), (minutes: number) => setMaxDurationMs(minutes * 60_000), 1, 60],
                 ] as const).map(([label, value, set, min, max]) => (
                   <label key={label} className="gb-editor-field">
                     {label}
-                    <input type="number" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
+                    <input type="number" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))}
+                      onBlur={() => set(Math.max(min, Math.min(max, Math.trunc(value))))} />
+                    {(value < min || value > max) && <span className="gb-editor-hint" role="status">From {min} to {max}.</span>}
+                    {min > 1 && <span className="gb-editor-hint">At least {min}: the lead's plan and one step.</span>}
                   </label>
                 ))}
-                <label className="gb-editor-field">
-                  Stop a run after (minutes)
-                  <input type="number" min={1} max={60} value={Math.round(maxDurationMs / 60_000)}
-                    onChange={(e) => setMaxDurationMs(Number(e.target.value) * 60_000)} />
-                </label>
               </div>
             </details>
           </div>

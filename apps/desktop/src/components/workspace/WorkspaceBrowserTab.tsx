@@ -3,7 +3,8 @@ import { errorText } from '../../state/userText.ts'
 import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Monitor, Plus, RotateCw, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { browserAddress } from './browserAddress.ts'
-import { attachFilesEvent } from '../Attachments.tsx'
+import { attachFilesEvent, type AttachRequest } from '../Attachments.tsx'
+import { shotFile } from './browserShot.ts'
 import { useBrowserViewport } from './workspaceBrowserViewport.ts'
 import './workspace-browser.css'
 
@@ -12,23 +13,29 @@ export interface WorkspaceBrowserTabProps {
   isMockMode: boolean
 }
 
-const shotName = (title?: string) => `${(title || 'browser').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'browser'}-screenshot.png`
-const shotBlob = (dataUrl: string) => fetch(dataUrl).then(res => res.blob())
 function saveShot(dataUrl: string, title?: string) {
-  const link = Object.assign(document.createElement('a'), { href: dataUrl, download: shotName(title) })
+  const link = Object.assign(document.createElement('a'), { href: dataUrl, download: shotFile(dataUrl, title).name })
   link.click()
 }
 async function copyShot(dataUrl: string): Promise<string> {
   try {
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await shotBlob(dataUrl) })])
+    // The clipboard takes only PNG.
+    const picture = await createImageBitmap(shotFile(dataUrl))
+    const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height })
+    canvas.getContext('2d')!.drawImage(picture, 0, 0)
+    const png = await new Promise<Blob>((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error('No picture')), 'image/png'))
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
     return 'Copied.'
   } catch {
     return 'Could not copy the image.'
   }
 }
-/** Hands the picture to the chat box as an attachment (App listens). */
-function attachToChat(dataUrl: string, title?: string) {
-  void shotBlob(dataUrl).then(blob => window.dispatchEvent(new CustomEvent(attachFilesEvent, { detail: [new File([blob], shotName(title), { type: 'image/png' })] })))
+/** Hands the picture to the chat box as an attachment (App listens and says when it is there). */
+function attachToChat(dataUrl: string, title: string | undefined, tell: (note: string) => void) {
+  let answered = false
+  const done = (refused?: string) => { answered = true; tell(refused ?? 'Attached to the chat.') }
+  window.dispatchEvent(new CustomEvent<AttachRequest>(attachFilesEvent, { detail: { files: [shotFile(dataUrl, title)], done } }))
+  if (!answered) tell('Attaching…')
 }
 
 export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTabProps) {
@@ -140,6 +147,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
     try {
       const dataUrl = await bridge.captureWorkspaceBrowser(activeTab.id)
       setScreenshotUrl(dataUrl)
+      setShotNote('')
     } catch (err) {
       setLocalError(errorText(err, 'Screenshot failed.'))
     }
@@ -371,7 +379,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode }: WorkspaceBrowserTab
             <div className="gb-browser-shot-actions">
               <button type="button" className="gb-workspace-icon-btn" onClick={() => saveShot(screenshotUrl, activeTab?.title)}>Save</button>
               <button type="button" className="gb-workspace-icon-btn" onClick={() => void copyShot(screenshotUrl).then(setShotNote)}>Copy</button>
-              <button type="button" className="gb-workspace-icon-btn" onClick={() => { attachToChat(screenshotUrl, activeTab?.title); setShotNote('Attached to the chat.') }}>Attach to chat</button>
+              <button type="button" className="gb-workspace-icon-btn" onClick={() => attachToChat(screenshotUrl, activeTab?.title, setShotNote)}>Attach to chat</button>
               <button type="button" className="gb-workspace-icon-btn" onClick={() => setScreenshotUrl(null)}>Dismiss</button>
             </div>
           </div>

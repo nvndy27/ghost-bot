@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.52
+
+Fixes from testing 0.2.51.
+
+- Terminal: **Close idle** no longer closes a terminal that has a command running, even one that prints nothing. It lists what it will close and asks first.
+- Notes on diff lines: a note you are still typing stays when Git refreshes, when you change tabs or open another file, and after staging. Deleting a note has Undo. Notes on a file with no changes left are listed instead of disappearing.
+- A file name in Details opens its diff, also from Chat. The open diff stays when the panel is folded or shows another tab.
+- Reconnect asks before a project takes a folder that is not the one it had, and the Git tab offers Reconnect too. The branch and folder on screen follow at once.
+- Steps in a reply open to what they printed, or why they failed, with Claude and Codex, and with Antigravity where it reports it. Keys and tokens are hidden.
+- Groups: the header has the + menu, what runs in the background and the providers' bell. Approvals a private task waits on are pinned over the box. Queued messages can be edited. Runs show times and plain words, and the parts of a plan renumber when you add or remove one.
+- Undo after archiving a group shows wherever you are, and archived groups list their date and members.
+- Chats: Stop and archive, and Stop and delete, follow a reply that starts or ends while the menu is open. Archived chats show their steps.
+- Split in a small window keeps room for the chat and the terminal: the conversation list opens over the chat, and an open diff folds the side panel. The model picker is no longer cut off.
+- Menus and pick lists move with the arrow keys, Ctrl+N puts the cursor in the new chat, and holding an arrow key on a panel's edge resizes it steadily.
+- Browser: screenshots can be attached and copied again, and the console keeps every message. MCP servers can be deleted.
+- "N changed" counts a file once, and a failed memory list no longer also says there are none.
+- A message added while a bot is writing no longer makes words of the reply show twice.
+- Stage, Commit and other Git clicks right after the Git tab opens are no longer refused as "busy", and a note you are still typing follows its file when you stage it.
+- Groups: a draft, queued messages and a half-typed goal stay when you open another chat. Run limits say their range and keep to it, so 0 minutes no longer stops a run after one second. Steps are listed in plan order.
+- The Fedora RPM can be built again: since 0.2.50 its spec still said 0.2.49.
+- Claude and Codex terminals of a folder that is not a Git repository reopen after a restart, also when `git init` was run there since. The notice about terminals that did not reopen has a button that goes to them.
+- A project no longer disappears from the list, and its terminals keep their place, after a `git init`. The file list drops its change marks when a folder is no longer a repository.
+- The bot editor names the permissions as each provider does and lists only what it offers. Messages about Antigravity say "Accept edits", like its menu.
+
 ## 0.2.51
 
 Fixes from testing 0.2.50 (#221, #222, #223), and notes on diff lines (#220).

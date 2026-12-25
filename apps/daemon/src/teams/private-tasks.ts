@@ -321,7 +321,7 @@ export class PrivateTaskChatService {
         ? `Task completed: ${assistantText}`
         : `Task completed (no assistant text output recorded).`
     } else if (taskRow.status === 'cancelled' || taskRow.status === 'stopped_by_parent') {
-      summaryBody = `Task ${taskRow.status}${safeBlocker ? `: ${safeBlocker}` : ' by user or parent cancellation.'}`
+      summaryBody = `Task cancelled${safeBlocker ? `: ${safeBlocker}` : '.'}`
     } else if (taskRow.status === 'uncertain') {
       summaryBody = `Task outcome uncertain (interrupted or unconfirmed — not auto-replayed)${safeBlocker ? `: ${safeBlocker}` : '.'}`
     } else {

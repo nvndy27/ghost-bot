@@ -75,6 +75,12 @@ export function DesktopShell() {
     // Leaving the squeeze gives back a panel this folded, never one the person closed.
     else if (!squeezed && foldedForSplit.current) { foldedForSplit.current = false; if (!rightPanel.open) window.dispatchEvent(new Event(rightPanelToggle)) }
   }, [mode, narrow])
+  /** A diff was opened: in a small Split it takes the room of the panel it was picked in. */
+  function makeRoom() {
+    if (mode !== 'split' || !narrow || !rightPanel.open) return
+    foldedForSplit.current = true
+    window.dispatchEvent(new Event(rightPanelToggle))
+  }
   useEffect(() => {
     const sync = () => setPanelOpen(rightPanel.open)
     window.addEventListener(rightPanelState, sync)
@@ -95,7 +101,9 @@ export function DesktopShell() {
     const box = stage.current?.getBoundingClientRect()
     if (!box) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) => share((moved.clientX - box.left) / box.width * 100)
+    // In a small window the two share what the right panel leaves; else the chat's share is of the whole stage.
+    const width = box.width - (narrow ? rightHost?.offsetWidth ?? 0 : 0)
+    const move = (moved: PointerEvent) => share((moved.clientX - box.left) / width * 100)
     const handle = event.currentTarget
     const end = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', end) }
     handle.addEventListener('pointermove', move)
@@ -151,7 +159,7 @@ export function DesktopShell() {
     </div>
   )
 
-  return <div className="wt-desktop" data-workspace-mode={mode}>
+  return <div className="wt-desktop" data-workspace-mode={mode} data-tight={(mode === 'split' && narrow) || undefined}>
     <FirstRunPermissions />
     <header className="wt-top">
       <div className="wt-top-start">
@@ -188,7 +196,7 @@ export function DesktopShell() {
         {windowControls}
       </div>
     </header>
-    <div className="wt-stage" ref={stage} style={{ '--split-chat-share': `${chatShare}%` } as CSSProperties}>
+    <div className="wt-stage" ref={stage} style={{ '--split-chat-share': `${chatShare}%`, '--split-chat': chatShare, '--split-terminal': 100 - chatShare } as CSSProperties}>
       <div className="wt-chat" hidden={mode === 'terminal'}>
         <App
           chatVisible={mode !== 'terminal'}
@@ -197,6 +205,7 @@ export function DesktopShell() {
           onOpenTerminal={openTerminalFromChat}
           restoreRequest={restoreRequest}
           panelHost={mode === 'chat' ? null : rightHost}
+          tight={mode === 'split' && narrow}
         />
       </div>
       {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
@@ -205,7 +214,7 @@ export function DesktopShell() {
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
-        openSettings={section => setSettings({ section, nonce: Date.now() })} sharedPanel />
+        openSettings={section => setSettings({ section, nonce: Date.now() })} makeRoom={makeRoom} sharedPanel />
       {/* The chat's right panel moves here in Split and Terminal, so every mode has the same one. */}
       <div className="wt-right-host" ref={setRightHost} hidden={mode === 'chat'} />
     </div>

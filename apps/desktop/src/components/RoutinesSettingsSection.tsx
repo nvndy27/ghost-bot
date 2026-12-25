@@ -688,7 +688,7 @@ export function RoutinesSettingsSection({
               <span>Target type</span>
               <select value={targetType} onChange={(e) => setTargetType(e.target.value as 'bot' | 'team')} className="gb-search-input">
                 <option value="bot">Individual Bot</option>
-                <option value="team">Multi-Agent Team</option>
+                <option value="team">Group</option>
               </select>
             </label>
             <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>

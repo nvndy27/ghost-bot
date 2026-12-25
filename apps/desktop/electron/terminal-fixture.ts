@@ -10,7 +10,7 @@ import {
   FixtureAdmission, WorkspaceTerminalAdmission, Geometry, LeaseKey, SessionId, ShellPreference, Target, TerminalLaunch, type FixtureTargets, type TerminalSession, type RunningAgent,
 } from '@ghost-bot/shared-types/terminal-fixture'
 import { locateAgentCli } from './agent-cli.js'
-import { claudeByShell, claudeProcesses, claudeSaved, processTable, type ProcessInfo } from './agent-running.js'
+import { busyShells, claudeByShell, claudeProcesses, claudeSaved, processTable, shellProcesses, type ProcessInfo } from './agent-running.js'
 import { resolveShellPreference } from './terminal-shell-preference.js'
 import { Supervisor } from './native-pty/client.cjs'
 import { limits, type Frame, type Notice, type Scope } from './native-pty/protocol.cjs'
@@ -326,13 +326,27 @@ export class TerminalFixtureController {
       this.parents = await processTable()
       if (this.parents.size) fresh.forEach(key => this.looked.add(key))
     }
+    const shells = await this.shellPids(live)
+    return [...claudeByShell([...shells.keys()], claudes, this.parents)]
+      .map(([pid, claude]) => ({ terminal: shells.get(pid)!, sessionId: claude.sessionId, cwd: claude.cwd }))
+  }
+
+  private async shellPids(entries: Entry[]) {
     const shells = new Map<number, string>()
-    for (const entry of live) {
+    for (const entry of entries) {
       const stats = await entry.supervisor?.call({ op: 'stats', session: entry.view.id }).catch(() => undefined) as { pid?: number } | undefined
       if (stats?.pid) shells.set(stats.pid, entry.view.id)
     }
-    return [...claudeByShell([...shells.keys()], claudes, this.parents)]
-      .map(([pid, claude]) => ({ terminal: shells.get(pid)!, sessionId: claude.sessionId, cwd: claude.cwd }))
+    return shells
+  }
+
+  /** The live terminals known to have nothing running in them; null when the system would not say. */
+  private async idleSessions(): Promise<string[] | null> {
+    const live = [...this.entries.values()].filter(entry => !entry.starting && entry.view.state === 'live')
+    const [shells, table] = await Promise.all([this.shellPids(live), shellProcesses()])
+    if (!table) return null
+    const busy = busyShells([...shells.keys()], table)
+    return [...shells].filter(([pid]) => !busy.has(pid)).map(([, session]) => session)
   }
 
   private register() {
@@ -358,6 +372,7 @@ export class TerminalFixtureController {
     }
     register('sessions', empty, () => [...this.entries.values()].filter(entry => !entry.starting).map(entry => entry.view))
     register('agents', empty, () => this.runningAgents())
+    register('idle', empty, () => this.idleSessions())
     register('saved', z.string().max(64), id => claudeSaved(id))
     // The page's own write reaches this process a moment after it was made, hence the second flush.
     register('keep', empty, () => {

@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 /** Chat asks Terminal to show something; the shell switches to Split, Terminal does the rest. */
 export type InspectorTabName = 'Changes' | 'Files' | 'Sessions' | 'Browser'
 export type WorkspaceRequest =
@@ -31,12 +32,25 @@ export type OpenChat = { botId: string; name: string; projectId: string | null }
 let openChat: OpenChat = null
 const chatWatchers = new Set<() => void>()
 export const currentChat = () => openChat
-export function publishChat(next: OpenChat): void {
-  if (openChat?.botId === next?.botId && openChat?.name === next?.name && openChat?.projectId === next?.projectId) return
+let taskChat = false
+/** A private task is on screen: it has no Git, so an open diff waits until it is left. */
+export const taskChatOpen = () => taskChat
+export function publishChat(next: OpenChat, task = false): void {
+  if (taskChat === task && openChat?.botId === next?.botId && openChat?.name === next?.name && openChat?.projectId === next?.projectId) return
   openChat = next
+  taskChat = task
   for (const watcher of chatWatchers) watcher()
 }
 export function watchChat(watcher: () => void): () => void {
   chatWatchers.add(watcher)
   return () => { chatWatchers.delete(watcher) }
+}
+
+/** Arrow keys, Home and End move a tab list's selection and focus (ARIA tabs); tab ids are prefix + item. */
+export function moveTab<T extends string>(event: KeyboardEvent<HTMLElement>, items: readonly T[], selected: T, prefix: string, select: (item: T) => void) {
+  const index = items.indexOf(selected)
+  const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1)
+    : event.key === 'ArrowRight' ? items[(index + 1) % items.length]
+    : event.key === 'ArrowLeft' ? items[(index + items.length - 1) % items.length] : undefined
+  if (next) { event.preventDefault(); select(next); document.getElementById(prefix + next)?.focus() }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { noteEnter, noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
+import { noteCommand, noteEnter, noteInput, noteOutput, noteResize, noteTitle } from './terminalLink.ts'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -89,7 +89,12 @@ export function useTerminalSurface(bridge: WorkspaceTerminalBridge, id: string, 
       void bridge.resize(key, size).catch(() => undefined)
     }
     resizeRef.current = resize
-    sendRef.current = data => key ? bridge.input(key, data) : Promise.reject(new Error('Not attached'))
+    sendRef.current = async data => {
+      if (!key) throw new Error('Not attached')
+      noteInput(id)
+      await bridge.input(key, data)
+      if (data.endsWith('\r')) noteCommand(id)
+    }
     const handle = (frame: TerminalFrame) => {
       if (!active || !key || frame.lease !== key.lease || replayGap) return
       if (frame.seq !== nextSeq++) {

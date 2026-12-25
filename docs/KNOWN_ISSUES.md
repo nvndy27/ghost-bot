@@ -1,9 +1,14 @@
 ## Diff notes (#219)
 
 - Notes live in memory only: closing or reloading the app loses them. Closing asks first.
-- A file that is both staged and changed again has two diffs. A note is marked Outdated by the last of them shown where its code is missing, so it can say Outdated in one and be placed in the other.
+- A file that is both staged and changed again has two diffs, each with its own notes. After staging or unstaging, a note follows its lines to the other diff once that diff was opened.
 - Group chats, task chats, diffs of old commits and the approval diff take no notes.
 - Typing a note with Unikey has not been tried with real keys.
+
+## Output of tool steps
+
+- Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
+- A group keeps one discussion, so its header has no New chat.
 
 ## Local Electron E2E failures on a shared desktop
 

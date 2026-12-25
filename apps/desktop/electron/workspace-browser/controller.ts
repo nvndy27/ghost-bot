@@ -10,7 +10,7 @@ type Tab = WorkspaceBrowserState['tabs'][number] & {
   scope?: BrowserScope
   timer?: NodeJS.Timeout
   redirects: number
-  nextConsoleAt: number
+  consoleTimer?: ReturnType<typeof setTimeout>
   epoch: number
 }
 
@@ -129,7 +129,7 @@ export class WorkspaceBrowserController {
     if (this.tabs.size >= 4) throw new Error('Close a tab before opening another.')
     const tab: Tab = {
       id: randomUUID(), url: '', title: '', loading: false, back: false, forward: false,
-      error: null, preset: 'desktop', console: [], redirects: 0, nextConsoleAt: 0, epoch: 0,
+      error: null, preset: 'desktop', console: [], redirects: 0, epoch: 0,
     }
     this.tabs.set(tab.id, tab)
     this.active = tab.id
@@ -287,12 +287,10 @@ export class WorkspaceBrowserController {
     })
     web.on('console-message', (event) => {
       if (!current()) return
-      const time = Date.now()
-      if (time < tab.nextConsoleAt) return
-      tab.nextConsoleAt = time + 250
       // Shown to the person at this computer only; nothing sends console text to a bot.
-      tab.console = [...tab.console, { level: event.level, time, text: String(event.message ?? '').slice(0, 500) }].slice(-40)
-      this.emit()
+      tab.console = [...tab.console, { level: event.level, time: Date.now(), text: String(event.message ?? '').slice(0, 500) }].slice(-40)
+      // A page can log in a loop: every line is kept, the window hears of them a few times a second.
+      tab.consoleTimer ??= setTimeout(() => { tab.consoleTimer = undefined; if (this.tabs.has(tab.id)) this.emit() }, 250)
     })
   }
 

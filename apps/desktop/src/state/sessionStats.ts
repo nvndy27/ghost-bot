@@ -1,3 +1,5 @@
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
+
 export interface SessionActivity { id: string; tool: string; summary: string; done: boolean; failed?: boolean; stopped?: boolean }
 export interface SessionStats { contextTokens?: number; contextWindow?: number; activity: SessionActivity[] }
 
@@ -13,7 +15,7 @@ export function addRunEvents(stats: SessionStats | undefined, events: readonly {
     } else if (type === 'tool.started' && !current.activity.some(item => item.id === id)) {
       next = { ...current, activity: [...current.activity, { id, tool: String(payload.toolName ?? 'tool'), summary: String(payload.summary ?? ''), done: false }].slice(-30) }
     } else if (type === 'tool.completed') {
-      next = { ...current, activity: current.activity.map(item => item.id === id ? { ...item, done: true, ...(payload.isError === true || /^(failed|error)/i.test(String(payload.summary ?? '')) ? { failed: true } : {}) } : item) }
+      next = { ...current, activity: current.activity.map(item => item.id === id ? { ...item, done: true, ...(toolResult(payload).failed ? { failed: true } : {}) } : item) }
     }
   }
   return next

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join, sep } from 'node:path'
 import {
+  DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
   type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
@@ -27,8 +28,8 @@ type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
-/** Shell actions may use more slots than background reads, so a click is not refused while the tree loads. */
-const SHELL_SLOTS = 4
+/** What the person clicks may use more slots than background reads, so a click is not refused while a panel loads. */
+const CLICK_SLOTS = 4
 const busy = () => new DaemonError('PROJECT_BUSY', 'Project inspection is busy. Try again shortly.', { statusCode: 429 })
 const unavailable = () => new DaemonError('PROJECT_UNAVAILABLE', 'Project directory is unavailable or unsupported.', { statusCode: 422 })
 const stale = () => new DaemonError('PROJECT_STALE', 'Project operation is no longer current.', { statusCode: 409 })
@@ -250,12 +251,12 @@ export class ProjectRegistry {
       })
       this.retire(id)
       return { projectId: id, duplicate: false }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   /** The project's folder was moved or renamed: point the project, and its bots' folders inside it, at the folder
    *  the person chose. Trust is asked for again, as after any change of folder. */
-  relocate(projectId: string, path: string, caller?: AbortSignal) {
+  relocate(projectId: string, path: string, caller?: AbortSignal, different = false) {
     return this.bounded(async (signal) => {
       const row = this.byId(projectId)
       const canonical = directoryPath.parse(path)
@@ -268,6 +269,10 @@ export class ProjectRegistry {
         'SELECT id FROM workspace_projects WHERE device = ? AND inode = ? AND mount = ? AND birth = ? AND mountEpoch = ?',
       ).get(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch)?.id
       if (other && other !== row.id) throw new DaemonError('PROJECT_ALREADY_REGISTERED', 'That folder is already another project.', { statusCode: 409 })
+      // A moved or renamed folder keeps its number and birth time on the disk. Any other one needs the person's word.
+      if (!different && !(identity.device === row.device && identity.inode === row.inode && identity.birth === row.birth)) {
+        throw new DaemonError('PROJECT_DIFFERENT_FOLDER', DIFFERENT_FOLDER, { statusCode: 409 })
+      }
       const generation = randomUUID()
       this.db.transaction(() => {
         this.db.sqlite.prepare('UPDATE workspace_projects SET path = ?, device = ?, inode = ?, mount = ?, birth = ?, mountEpoch = ?, generation = ? WHERE id = ?')
@@ -279,7 +284,7 @@ export class ProjectRegistry {
       })
       this.retire(row.id)
       return { projectId: row.id, duplicate: false }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   list(caller?: AbortSignal) {
@@ -296,15 +301,21 @@ export class ProjectRegistry {
         const current = this.byPath(row.data.path)
         if (!current || current.id !== row.data.id || !sameDirectory(row.data, current)) continue
         let snapshot = current
-        try {
-          if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
-          snapshot = this.byId(current.id)
-          const trust = await this.trustState(snapshot, availability, signal)
-          observed.push({ row: snapshot, availability, trust })
-        } catch (error) {
-          signal.throwIfAborted()
-          if (code(error) === 'PROJECT_STALE' || code(error) === 'PROJECT_NOT_FOUND') continue
-          observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+        for (let tries = 0; ; tries += 1) {
+          try {
+            if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
+            snapshot = this.byId(current.id)
+            const trust = await this.trustState(snapshot, availability, signal)
+            observed.push({ row: snapshot, availability, trust })
+            break
+          } catch (error) {
+            signal.throwIfAborted()
+            if (code(error) === 'PROJECT_NOT_FOUND') break
+            // Another request changed its trust meanwhile, as after a git init: read it again, never leave the project out.
+            if (code(error) === 'PROJECT_STALE' && tries < 3) continue
+            observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+            break
+          }
         }
       }
       signal.throwIfAborted()
@@ -472,7 +483,7 @@ export class ProjectRegistry {
       this.gitWrites.set(id, { projectId: row.id, worktreeId: input.worktreeId, generation: row.generation,
         action, revision, expires: now + 90_000 })
       return { id, folder: row.path, operation: action.kind, ...preview }
-    }, caller, input.action.kind === 'push' ? 45_000 : 12_000)
+    }, caller, input.action.kind === 'push' ? 45_000 : 12_000, CLICK_SLOTS)
   }
 
   cancelGitWrite(id: string) {
@@ -496,7 +507,7 @@ export class ProjectRegistry {
         else await applyLocalGit(this.root(row), this.lookup, ticket.revision, ticket.action, deadline)
         return 'done' as const
       } finally { this.activeGitWrites.delete(row.id) }
-    }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000)
+    }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000, CLICK_SLOTS)
   }
 
   private issue(tickets: Map<string, Ticket>, match: Match, lifetime: number) {
@@ -558,7 +569,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
         truncated: result.truncated }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   private async readProjectText(row: Row, relativePath: string, signal: AbortSignal) {
@@ -574,7 +585,7 @@ export class ProjectRegistry {
     return this.bounded(async signal => {
       const row = await this.knownSystemDirectory(projectId, signal)
       return this.readProjectText(row, relativePath, signal)
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   prepareFileSave(input: {
@@ -594,7 +605,7 @@ export class ProjectRegistry {
       const id = randomUUID()
       this.fileSaves.set(id, { ...input, relativePath: doc.relativePath, expires: now + 90_000 })
       return { id, root: row.path, relativePath: doc.relativePath }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelFileSave(id: string) {
@@ -631,7 +642,7 @@ export class ProjectRegistry {
       } finally {
         this.projectSaves.delete(pending.projectId)
       }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   beginSystemTerminal(projectId: string, caller?: AbortSignal) {
@@ -641,7 +652,7 @@ export class ProjectRegistry {
       // the selected directory in a separate human-operated system terminal.
       return { id: this.issue(this.systemChallenges, { projectId, worktreeId: null, generation: row.generation }, 90_000),
         path: row.path, name: row.name }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   consumeSystemTerminal(id: string, caller?: AbortSignal) {
@@ -653,7 +664,7 @@ export class ProjectRegistry {
       if (ticket.expires <= this.now()) throw denied()
       const { path, device, inode, mount, birth } = row
       return { path, device, inode, mount, birth }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelSystemTerminal(id: string) {
@@ -669,7 +680,7 @@ export class ProjectRegistry {
         id: this.issue(this.challenges, { ...input, generation: row.generation }, 120_000),
         path: row.path, name: row.name, scope,
       }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelConsent(id: string) {
@@ -692,7 +703,7 @@ export class ProjectRegistry {
       })
       this.retire(row.id)
       if (mode === 'session') this.sessions.set(row.id, { projectId: row.id, worktreeId: ticket.worktreeId, generation })
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   private requireTrust(row: Row, input: ProjectTarget) {
@@ -711,7 +722,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       this.requireTrust(row, input)
       return this.issue(this.permits, { ...input, generation: row.generation }, 10_000)
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   inspectShellPolicy(id: string, input: ProjectTarget, caller?: AbortSignal) {
@@ -734,7 +745,7 @@ export class ProjectRegistry {
       this.requireTrust(row, input)
       if (ticket.expires <= this.now()) throw denied()
       return { ...input, version: 1, generation: ticket.generation, scope, canonicalPath: row.path, identity: this.root(row).identity, expires: ticket.expires }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   assertShellPolicyCurrent(policy: ShellLaunchPolicy) {
