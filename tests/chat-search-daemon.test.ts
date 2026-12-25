@@ -52,6 +52,9 @@ test('search remains unavailable on test TCP listener even with a valid bearer',
     const res = await fetch(address + '/chat/search', {method:'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:JSON.stringify({query:'sua loi'})})
     assert.equal(res.status,404)
     await res.json()
+    const anchor=await fetch(address+'/teams/local/messages?teamRunId=r&searchAnchorMessageId=hit',{headers:{Authorization:'Bearer '+token}})
+    assert.equal(anchor.status,400)
+    assert.match(JSON.stringify(await anchor.json()),/desktop socket/i)
   } finally {
     await daemon.stop()
     await rm(root, {recursive:true,force:true})

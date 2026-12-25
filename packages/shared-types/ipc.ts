@@ -1793,10 +1793,12 @@ export const ListTeamMessagesIpcInputSchema = z
     teamId: TeamIpcIdSchema,
     teamRunId: TeamIpcIdSchema.optional(),
     viewerBotId: BotIdSchema.optional(),
+    searchAnchorMessageId:SearchKey.optional(),
     afterSeq: z.number().int().min(0).optional(),
     limit: z.number().int().min(1).max(200).optional(),
   })
   .strict()
+  .refine(v=>v.searchAnchorMessageId===undefined||(v.teamRunId!==undefined&&v.viewerBotId===undefined&&v.afterSeq===undefined),{message:"Search anchor requires an exact group run."})
 
 export const TeamRecordDtoSchema = z.object({
   appearance: TeamAppearanceSchema.optional(),

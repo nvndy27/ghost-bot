@@ -2538,6 +2538,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams()
     if (parsed.teamRunId) qs.set('teamRunId', parsed.teamRunId)
     if (parsed.viewerBotId) qs.set('viewerBotId', parsed.viewerBotId)
+    if(parsed.searchAnchorMessageId)qs.set('searchAnchorMessageId',parsed.searchAnchorMessageId)
     if (parsed.afterSeq !== undefined) qs.set('afterSeq', String(parsed.afterSeq))
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     return queryDaemon(

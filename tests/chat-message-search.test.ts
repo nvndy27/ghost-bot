@@ -306,3 +306,32 @@ test('#261 opening a title hit rechecks search visibility after the result was l
     assert.throws(()=>repo.getSessionMessages(chat.id,{searchVisibleOnly:true}),/no longer available/)
   } finally {db.close();rmSync(root,{recursive:true,force:true})}
 })
+
+test('#261 group run search context revalidates exact anchor and filters private neighbors before limit',async()=>{
+  const {TeamRepository,createBorrowedTeamDatabaseHandle}=await import('../packages/teams/src/repository/team-repository.ts')
+  const db=previous()
+  try{
+    runFixture(db)
+    db.exec(`UPDATE team_messages SET seq=100 WHERE id='runmsg';
+      INSERT INTO team_tasks(id,team_id,team_run_id,owner_id,root_task_id,depth,assigned_bot_id,idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at,plan_key)
+      VALUES ('delegated','local','r','local-user','t',1,'bot','delegated-key','prompt','h','completed',1,1,20,100,'now','now','delegated_task');
+      INSERT INTO team_messages(id,team_id,team_run_id,owner_id,author_bot_id,originating_task_id,seq,content,created_at,visibility)
+      VALUES ('public-before','local','r','local-user','bot','t',80,'Before','now','team'),
+      ('direct-before','local','r','local-user','bot','t',90,'Hidden direct','now','direct'),
+      ('delegated-before','local','r','local-user','bot','delegated',99,'Hidden task','now','team'),
+      ('direct-after','local','r','local-user','bot','t',101,'Hidden direct','now','direct'),
+      ('public-after','local','r','local-user','bot','t',120,'After','now','user_and_cos');`)
+    runMigrations(db)
+    const repo=new TeamRepository(createBorrowedTeamDatabaseHandle(db,fn=>{db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x}catch(e){db.exec('ROLLBACK');throw e}}))
+    const found=await search(db,'groupnotice')
+    assert.equal(found[0]?.messageId,'runmsg')
+    const options={teamRunId:'r',searchAnchorMessageId:'runmsg',limit:3}
+    assert.deepEqual(repo.listMessages('local','local-user',options).map(m=>m.id),['public-before','runmsg','public-after'])
+    for(const id of ['direct-before','delegated-before','not-present'])assert.throws(()=>repo.listMessages('local','local-user',{...options,searchAnchorMessageId:id}),/no longer available/)
+    assert.throws(()=>repo.listMessages('other','local-user',options))
+    db.exec("UPDATE team_messages SET visibility='direct' WHERE id='runmsg'")
+    assert.throws(()=>repo.listMessages('local','local-user',options),/no longer available/)
+    db.exec("UPDATE team_messages SET visibility='team' WHERE id='runmsg'; UPDATE team_tasks SET plan_key='delegated_task' WHERE id='t'")
+    assert.throws(()=>repo.listMessages('local','local-user',options),/no longer available/)
+  }finally{db.close()}
+})

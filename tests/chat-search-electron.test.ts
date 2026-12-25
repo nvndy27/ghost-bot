@@ -53,7 +53,7 @@ test('A2 real app: local accent-insensitive search opens an old archived message
       return turn.id
     })
     await page.reload()
-    const input = page.locator('[data-sidebar-search]')
+    const input = page.getByRole('textbox',{name:'Search bots, groups and projects',exact:true})
     const results = page.getByRole('region',{name:'Chat search results'})
     const hits = results.locator('[data-search-message-id]')
     const current = page.locator('[data-search-current="true"]')

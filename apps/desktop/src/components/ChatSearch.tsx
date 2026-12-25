@@ -41,7 +41,7 @@ export function useChatSearch(query: string, clear: () => void) {
       const el=event.target instanceof HTMLElement ? event.target : null
       if (!el || event.isComposing || el.closest('.xterm,[role=dialog],.gb-workspace-shell [data-terminal-input]')) return
       const command=commands.current
-      if (event.key==='ArrowDown' && command.active && el.matches('[data-sidebar-search]')) {
+      if (event.key==='ArrowDown' && command.active && el.matches('.gb-left-sidebar [data-sidebar-search]')) {
         const first=document.querySelector<HTMLElement>('[aria-label="Chat search results"] button[data-result]')
         if (first) {event.preventDefault();first.focus()}
       } else if (event.key==='Escape' && command.active && (el.closest('.gb-left-sidebar') || el.closest('.gb-center'))) {

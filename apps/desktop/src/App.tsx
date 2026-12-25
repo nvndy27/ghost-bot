@@ -2003,7 +2003,7 @@ export function App({
       if(row.archived || row.kind==='group-run') {
         let archive: HistoryRow[]
         if(isMessageHit(row) && row.kind==='group-run' && row.teamRunId) {
-          const page=await bridge.listTeamMessages({teamId,teamRunId:row.teamRunId,afterSeq:Math.max(0,row.seq-32),limit:64})
+          const page=await bridge.listTeamMessages({teamId,teamRunId:row.teamRunId,searchAnchorMessageId:row.messageId,limit:64})
           archive=page.messages.map(m=>({id:String(m.id),reply:null,user:m.senderType==='user',text:String(m.content??''),time:String(m.createdAt)}))
         } else {
           const page=await bridge.listTeamDiscussion({teamId,...(isMessageHit(row)?{discussionId:row.discussionId??undefined,beforeSeq:row.seq+4}:{})})
@@ -2746,7 +2746,8 @@ export function App({
       if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
-        const box = Array.from(document.querySelectorAll<HTMLInputElement>('[data-sidebar-search]')).find((input) => input.offsetParent)
+        const selector=chatVisible ? '.gb-left-sidebar [data-sidebar-search]' : '[data-sidebar-search][aria-label="Search projects and terminals"]'
+        const box = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).find((input) => input.offsetParent)
         box?.focus()
         if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
       }

@@ -3357,10 +3357,13 @@ export class GhostBotDaemon {
             return
           }
           if (action === 'messages' && req.method === 'GET') {
+            if(url.searchParams.has('searchAnchorMessageId')&&!this.options.socketPath)
+              throw new DaemonError('VALIDATION_ERROR','Search context requires the desktop socket.',{statusCode:400})
             const parsed = ListTeamMessagesIpcInputSchema.safeParse({
               teamId: idCheck.data.teamId,
               ...(url.searchParams.has('teamRunId') ? { teamRunId: url.searchParams.get('teamRunId') ?? undefined } : {}),
               ...(url.searchParams.has('viewerBotId') ? { viewerBotId: url.searchParams.get('viewerBotId') ?? undefined } : {}),
+              ...(url.searchParams.has('searchAnchorMessageId') ? {searchAnchorMessageId:url.searchParams.get('searchAnchorMessageId')??undefined}:{}),
               ...(url.searchParams.has('afterSeq') ? { afterSeq: Number(url.searchParams.get('afterSeq')) } : {}),
               ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
             })
