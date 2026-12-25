@@ -24,8 +24,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
 
-- #269 A4: verify exact-head actual Hand off fixture (cancel, scoped worktrees, offline distinct-provider draft, no target run, reload/backlink, seven A4 screenshots and all prior gates); keep live source summary disabled until native no-tools policy proven. Finish independent review and all CI gates before merge.
+- #269 A4: merged into main eee9898 after exact CI, independent review and real fixture screenshots; keep live source summary disabled until native no-tools policy proven. Main post-merge CI and 17 mock regression steps passed. No later release claim.
 
 ## Shared rules (#270; branch candidate)
 
-Approved A5 preview reads only registered AGENTS.md and CLAUDE.md, preserves unmanaged UTF-8/BOM/line endings, and binds one-time confirmation to both revisions. Single existing-file update uses the existing contained-file save path when the other is unchanged or an explicit pointer. Multi-file replacement or missing-file creation is fail-closed: no guarded cross-file CAS/rollback primitive, so no false all-or-nothing guarantee; no auto-commit. Exact real-app acceptance/screenshots remain required.
+Run A5 actual settings fixture and all cumulative CI checks (30 PNGs). Keep the guarded single existing-file path separate from the blocked full dual-file/create contract, including the unresolved external-writer race/Windows path limitation; no automatic retry, rollback or Git commit.

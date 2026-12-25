@@ -53,6 +53,5 @@ The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.
 
 - **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
 
-## Shared rules (#270; branch candidate)
-
-Approved A5 preview reads only registered AGENTS.md and CLAUDE.md, preserves unmanaged UTF-8/BOM/line endings, and binds one-time confirmation to both revisions. Single existing-file update uses the existing contained-file save path when the other is unchanged or an explicit pointer. Multi-file replacement or missing-file creation is fail-closed: no guarded cross-file CAS/rollback primitive, so no false all-or-nothing guarantee; no auto-commit. Exact real-app acceptance/screenshots remain required.
+- **In Progress** — Shared rules (#270): guarded two-file preview and single existing-file update, explicit native confirmation and uncertain-outcome handling; actual cumulative CI pending.
+- **Blocked** — Shared rules full cross-file replacement/create: no safe cross-file conditional publication/rollback mechanism across supported platforms.

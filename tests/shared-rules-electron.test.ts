@@ -164,5 +164,8 @@ test('A5 actual app: exact scoped preview, explicit confirmation, stale refusal 
     assert.equal(await readFile(agents,'utf8'),externalA);assert.equal(await readFile(claude,'utf8'),pointer)
     assert.equal(git('rev-parse','HEAD'),head)
     await closeDirty()
-  } finally {await app?.close();await rm(root,{recursive:true,force:true})}
+  } finally {
+    await app?.evaluate(()=>{(globalThis as typeof globalThis&{releaseRulesConsent?:()=>void}).releaseRulesConsent?.()}).catch(()=>{})
+    await app?.close().catch(()=>{});await rm(root,{recursive:true,force:true})
+  }
 })
