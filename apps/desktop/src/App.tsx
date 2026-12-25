@@ -18,6 +18,7 @@ import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { usePicked } from './workspace/panelCell.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -1057,6 +1058,16 @@ export function App({
   useLayoutEffect(() => {
     rightPanel.open = !prefs.rightCollapsed
   }, [prefs.rightCollapsed])
+  // A terminal shown in the chat's panel gets its own width (480 at first), kept apart from the other tabs'.
+  const [terminalWidth, setTerminalWidth] = useState(() => Number(localStorage.getItem('ghost-right-terminal-width')) || 480)
+  const showsTerminal = Boolean(usePicked()) && !panelHost
+  const rightWidth = showsTerminal ? terminalWidth : prefs.rightWidth
+  const setRightWidth = (width: number) => {
+    const next = Math.min(800, Math.max(240, width))
+    if (!showsTerminal) { updateAppearance({ rightWidth: next }); return }
+    setTerminalWidth(next)
+    localStorage.setItem('ghost-right-terminal-width', String(next))
+  }
   const updateAppearance = (patch: Partial<UiPreferences>) => {
     // Shown at once: a held arrow key on a panel's edge counts from the width on screen.
     setSettings((prev) => ({ ...prev, appearance: { ...prev.appearance, ...patch } }))
@@ -1092,14 +1103,14 @@ export function App({
     (side: 'left' | 'right') => (e: ReactMouseEvent<HTMLDivElement>) => {
       e.preventDefault()
       const startX = e.clientX
-      const startWidth = side === 'left' ? prefs.leftWidth : prefs.rightWidth
+      const startWidth = side === 'left' ? prefs.leftWidth : rightWidth
 
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX
         if (side === 'left') {
           updateAppearance({ leftWidth: Math.min(380, Math.max(180, startWidth + delta)) })
         } else {
-          updateAppearance({ rightWidth: Math.min(800, Math.max(240, startWidth - delta)) })
+          setRightWidth(startWidth - delta)
         }
       }
       const onUp = () => {
@@ -1118,7 +1129,7 @@ export function App({
       if (side === 'left') {
         updateAppearance({ leftWidth: Math.min(380, Math.max(180, prefs.leftWidth + step)) })
       } else {
-        updateAppearance({ rightWidth: Math.min(800, Math.max(240, prefs.rightWidth - step)) })
+        setRightWidth(rightWidth - step)
       }
     }
 
@@ -3064,7 +3075,7 @@ export function App({
                 <TeamRightPanel
                   key={activeTeam.id}
                   {...rightPanelFrame()}
-                  width={prefs.rightWidth}
+                  width={rightWidth}
                   team={activeTeam}
                   bots={bots}
                   isMockMode={isMockMode}
@@ -3311,7 +3322,7 @@ export function App({
                 <RightPanel
                   {...rightPanelFrame()}
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
-                  width={prefs.rightWidth}
+                  width={rightWidth}
                   visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}
                   bot={activeBot}
                   activeTasks={latestTools}

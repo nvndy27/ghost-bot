@@ -12,6 +12,12 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 An installed build had no way to allow a Codex version on Windows (only `pnpm verify:codex` in the source folder), and the picker called that state "not installed". Added `RuntimeRegistry.verifyCodex()` behind `POST /runtime/verify-codex` (IPC `ghost:runtime:verify-codex`), the same five probes, recorded only when all pass and only with a ChatGPT sign-in; "Check Codex" in the model picker and Settings, state "Not checked". Checked: typecheck, eslint on changed files, `tests/codex-verified-versions.test.ts` (new: pass records, leaking sandbox and no sign-in do not) and `tests/minor-fixes.test.ts`, 14/14; 30 related non-window test files show the same 13 failures as `main`, none new. Not checked: a live run against a real Codex 0.180 and the real window.
 
+## 2026-12-25: terminals in the right panel (#252, branch feat/252-terminal-panel)
+
+- Handoff 2, parts 4 and 1. Overview lists every terminal of every project (Needs you, Working, Idle with their times; six at most, "Show N more"), or New terminal when there are none. In Chat a picked terminal is the running pane itself, moved into the panel (480 wide, kept apart from 340) and typed into; × gives it back. Split shows the shown terminal's folder, branch, "No uncommitted changes" and the other terminals, and picking one moves the centre. A pane says when it is starting, could not start or ended.
+- Checked on Windows 11: typecheck, lint, `tests/panel-cells.test.ts` (6, two new) and `tests/design-system.test.ts`. The dev build was opened on a throwaway profile: Overview shows Terminals and New terminal.
+- Not checked: typing in a terminal moved into the panel, in the real app. Embedded terminals need the packaged app, and the packaged app shares its profile and lock with the installed one, so it was not run beside it. The Electron window tests were not run.
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.

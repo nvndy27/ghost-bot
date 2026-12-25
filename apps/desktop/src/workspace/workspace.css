@@ -83,6 +83,11 @@
 .wt-pane[data-drop="right"]::after { left: 50%; }
 .wt-pane[data-drop="up"]::after { bottom: 50%; }
 .wt-pane[data-drop="down"]::after { top: 50%; }
+.wt-pane-home { display: contents; }
+.wt-pane[data-docked] { inset: 0; grid-template-rows: minmax(0, 1fr); }
+.wt-pane[data-docked] > .wt-caption { display: none; }
+.wt-pane[data-docked]::after { display: none; }
+.wt-pane-state { grid-row: -2; grid-column: 1; z-index: 1; display: grid; place-content: center; padding: 16px; background: var(--gb-panel); }
 .wt-caption { min-width: 0; padding: 0 5px; display: flex; align-items: center; gap: 4px; user-select: none; }
 .wt-grip, .wt-pane-actions { opacity: 0; }
 .wt-pane:hover .wt-grip, .wt-pane:focus-within .wt-grip, .wt-pane:hover .wt-pane-actions, .wt-pane:focus-within .wt-pane-actions { opacity: 1; }
