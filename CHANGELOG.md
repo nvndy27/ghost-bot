@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.56
+
+- Groups: **New discussion** starts another topic with the same bots. Press the group's name to go back to an earlier one. Each keeps its own messages, draft and queue, and two can reply at the same time. Messages you already have stay in the first discussion.
+- Right panel: Overview lists the project's open pull requests on GitHub, when `gh` is signed in. Press one to open it in your browser.
+- The bell shows who it is about: the bot's face or the provider's mark.
+- Icons, spacing and small texts in the menus, New bot, New group, Settings, the Browser tab and the panels now match the design.
+- A project's menu says how many archived chats and groups it has.
+
+This version changes the database. After opening it, 0.2.55 and older no longer start with the same data.
+
 ## 0.2.55
 
 A new layout for the whole app (#236). The left panel is where you are, the right panel is what is in it.

@@ -2,6 +2,17 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: discussions, pull requests and the drawings compared, version 0.2.56 (#238, branch feat/238-discussions)
+
+- 0.2.55 was merged (PR #237) and released before this.
+- A group can have several discussions. Migration 17 adds `discussion_id` to `team_discussion_turns`; empty means the first discussion, which holds every older message. One reply runs at a time in each discussion, and a private task's summary goes to the discussion it was given in.
+- Overview lists up to eight open pull requests of the project's github.com `origin`. The daemon asks `api.github.com` with the token of `gh`, which never leaves it; the window gets numbers and titles, and the address opened is built in the main process. No sign-in, no GitHub origin or no network shows nothing. Push was not changed.
+- The drawings were rendered and put beside the running app. Left on purpose: provider permission names, the terminal consent note, "This cannot be undone." when deleting a bot, Everyone in the @ list, the unit beside a limit, CLI setup on its own line in Accounts. The MCP page was left for the maintainer; the state dot and row sizes it shares with the other pages did change.
+- Tests added: old messages kept by migration 17; two discussions replying at once, Stop ending only its own, a second message refused while one runs; drafts kept for each; 27 discussions with long names at 960x640, by keyboard; pull requests with a stand-in for GitHub (addresses, titles with control characters, too many, errors, the kept list) and in the app.
+- Fixed on the way: the bell's dot was on for anything running and off for a signed-out provider.
+- Checked on Fedora 45 (offline runtime, private displays): lint, typecheck, build; 411 tests without a window (5 skipped); 161 Electron tests in three groups (3 skipped) and the 5 of the terminal menu; `scripts/verify-phase-2e-acceptance.mjs` with no console errors. Chat, Split and Terminal at 1440x900 and 960x640, dark and light, with narrow and wide panels: nothing outside the window, every button named and at least 24px. The pull request reader was run once against GitHub with the real `gh` sign-in.
+- Not checked: real Claude, Codex and Antigravity replies in two discussions, Windows by hand, a screen reader.
+
 ## 2026-12-25: the new layout, version 0.2.55 (#236, branch feat/236-ui-handoff)
 
 - Every screen of the UI handoff is built except the parts it leaves as they are, "New discussion" and pull requests (see [known issues](KNOWN_ISSUES.md)). [The design](DESIGN_SYSTEM.md) and its pictures describe the result.

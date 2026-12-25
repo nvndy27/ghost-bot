@@ -55,7 +55,7 @@ export function Inbox({ items, bots, isMockMode, runtimeSnapshot, providerCatalo
   const needs = items.filter((item) => item.status === 'awaiting_approval')
   const running = items.filter((item) => item.status !== 'awaiting_approval')
   const signedOut = isMockMode ? [] : signedOutProviders(runtimeSnapshot, providerCatalog)
-  const news = [needs.length && `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`, running.length && `${running.length} running`].filter(Boolean).join(', ')
+  const news = [needs.length && `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`, running.length && `${running.length} running`, signedOut.length && `${signedOut.length} signed out`].filter(Boolean).join(', ')
   const label = news ? `Notifications: ${news}` : 'Notifications'
   const mark = (item: BackgroundActivityItem) => {
     const bot = bots.find(({ id }) => id === (item.botId ?? item.assignedBotId))
@@ -67,7 +67,7 @@ export function Inbox({ items, bots, isMockMode, runtimeSnapshot, providerCatalo
       {mark(item)}<span className="gb-grow"><span>{item.title}</span><small data-needs={item.status === 'awaiting_approval' || undefined}>{item.detail}</small></span>
       {item.status === 'awaiting_approval' ? <ArrowRight {...icon} className="gb-inbox-needs" /> : <Loader2 {...icon} className="gb-spin gb-inbox-running" />}</button>)}
   </section>
-  return <MenuButton label={label} kind="dialog" width={320} alignRight className="gb-icon-btn gb-bell" icon={<><Bell {...icon} />{news && <span className="gb-bell-dot" aria-hidden="true" />}</>}>
+  return <MenuButton label={label} kind="dialog" width={320} alignRight className="gb-icon-btn gb-bell" icon={<><Bell {...icon} />{needs.length + signedOut.length > 0 && <span className="gb-bell-dot" aria-hidden="true" />}</>}>
     {(close) => <div className="gb-inbox">
       {list('Needs you', needs, close)}
       {list('Running', running, close)}
