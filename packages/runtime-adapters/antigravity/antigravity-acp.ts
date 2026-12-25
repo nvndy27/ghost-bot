@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv } from '../host-cli.ts'
+import { hostCliEnv, silenceLimit, silenceMs, silentFor } from '../host-cli.ts'
 import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
@@ -262,7 +262,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     await rm(root, { recursive: true, force: true }).catch(() => {})
   }
 
-  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false): Promise<AcpLease> {
+  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false, onActivity?: () => void): Promise<AcpLease> {
     if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install the official Antigravity CLI (agy), then reconnect.')
     const { stdout } = await exec(this.command, ['--version'], {
       timeout: VERSION_MS, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
@@ -313,6 +313,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           if (method !== 'session/update') return
           const p = object(params)
           if (!sessionId || p.sessionId !== sessionId) return
+          onActivity?.()
           const u = object(p.update)
           if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') {
             // Stopped on the attempt: a command in this sandbox could still reach the network and the keyring.
@@ -439,9 +440,10 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const written: string[] = []
     let wake = () => {}
     let outcome: EventPayload = { type: 'run.completed' }
+    let silence: ReturnType<typeof silenceLimit> | undefined
     const permission = state.config.permission
     if (permission === 'auto' || permission === 'full-access') {
-      const timer = setTimeout(() => abort.abort(), 30 * 60_000)
+      const silence = silenceLimit(silenceMs.acting, () => abort.abort())
       let saved: Awaited<ReturnType<typeof saveImages>> | undefined
       try {
         if (images.length) saved = await saveImages(images)
@@ -453,7 +455,12 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: text })
           : text
         for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace || this.home!,
-          args: antigravityCliArgs(permission, state.config.modelId, effort, saved?.dir), prompt, signal: abort.signal, onProcess: request.onProcess })) {
+          args: antigravityCliArgs(permission, state.config.modelId, effort, saved?.dir), prompt, signal: abort.signal, onProcess: request.onProcess,
+          onActivity: silence.touch })) {
+          if (event.type === 'run.cancelled' && silence.fired()) {
+            yield emit({ type: 'run.failed', code: 'ANTIGRAVITY_SILENT', message: silentFor('Antigravity', silenceMs.acting) }, ++seq)
+            continue
+          }
           if (event.type === 'message.delta') answer += event.text
           if (event.type === 'run.completed') {
             state.history = [...state.history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)
@@ -461,7 +468,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           yield emit(event, ++seq)
         }
       } finally {
-        clearTimeout(timer)
+        silence.clear()
         if (saved) await rm(saved.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
         this.active = undefined
         settle()
@@ -490,7 +497,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
             written.push(text)
             wake()
           }
-        }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly)
+        }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly, () => silence?.touch())
         try {
           const wanted = this.status.models.find(model => matchesModel(state.config.modelId, model))
           if (wanted && wanted.id !== opened.current.model.id) opened.current.model = await selectModel(opened, wanted.id, abort.signal)
@@ -536,10 +543,12 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           : `The project is in /workspace. You can read and edit its files.${rules}`
       const payload = JSON.stringify({ note, ...(reference ? { referenceData: reference } : {}), conversationHistory: history, latestUserMessage: request.text })
       if (Buffer.byteLength(payload) > 2 * MAX_CONTEXT) throw new AntigravityGateError('This message is too large for the text-only Antigravity preview.')
+      // Counted from the last sign of life, not from the start: a long reply that keeps writing is never cut.
+      silence = silenceLimit(silenceMs.antigravityReading, () => abort.abort())
       const start = lease.rpc.request('session/prompt', {
         sessionId: lease.current.id,
         prompt: [{ type: 'text', text: payload }, ...images.map(image => ({ type: 'image', mimeType: image.mime, data: image.data }))],
-      }, { signal: abort.signal, timeoutMs: 115_000 })
+      }, { signal: abort.signal, timeoutMs: 0 })
       const settled = () => { ended = true; wake() }
       start.then(settled, settled)
       // The reply is shown while it is written, not only once it is complete.
@@ -554,9 +563,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       outcome = toolAttempt ? { type: 'run.failed', code: 'ANTIGRAVITY_TOOL_BLOCKED', message: 'This mode does not allow that tool. ' + (windows ? 'Choose Auto to let Antigravity read files and run commands.'
         : 'Choose Auto to let Antigravity run commands, or link the bot to a project to let it read files.') }
         : overflow ? { type: 'run.failed', code: 'ANTIGRAVITY_REPLY_LIMIT', message: 'Antigravity reply exceeded the size limit.' }
+        : silence?.fired() ? { type: 'run.failed', code: 'ANTIGRAVITY_SILENT', message: silentFor('Antigravity', silenceMs.antigravityReading) }
         : abort.signal.aborted ? { type: 'run.cancelled' }
         : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: safeFailure(error) }
     } finally {
+      silence?.clear()
       try {
         if (lease) {
           if (outcome.type !== 'run.completed') {

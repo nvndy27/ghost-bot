@@ -26,6 +26,8 @@ export async function saveImages(images: { mime: string; data: string }[]): Prom
 
 export async function* runAntigravityCli(input: {
   command: string; home: string; cwd: string; args: string[]; prompt: string; signal: AbortSignal; onProcess?: (pid: number) => void
+  /** Any line agy prints, so a reply that is thinking is not taken for silent. */
+  onActivity?: () => void
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
     cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: ownGroup,
@@ -43,6 +45,7 @@ export async function* runAntigravityCli(input: {
   const tools = new Set<string>()
   try {
     for await (const line of createInterface({ input: child.stdout, signal: input.signal })) {
+      input.onActivity?.()
       let message: { event?: string; result?: { status?: string; error?: string; response?: unknown }
         step_update?: { step_index?: number; state?: string; step_type?: string; text_delta?: unknown; tool_name?: string
           error?: unknown; tool_info?: { parameters?: Record<string, unknown>; output?: unknown; result?: unknown; error?: unknown }; usage?: Record<string, unknown> } }

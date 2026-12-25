@@ -229,6 +229,7 @@ const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'claude-pla
 const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
 /** runId → the provider CLI it started, kept until the run ends so a crash can be cleaned up at the next start. */
 const RUN_PROCESSES_KEY = 'execution.runProcesses.v1'
+const STOPPED_ITSELF = 'The bot stopped before finishing its reply. Retry to ask again.'
 
 export class RunOrchestrator {
   readonly eventStore: RunEventStore
@@ -454,6 +455,11 @@ export class RunOrchestrator {
     }
     this.writeRunProcesses(records)
     return released
+  }
+
+  private stopWasAsked(runId: string): boolean {
+    const row = this.dbHandle.sqlite.prepare('SELECT status FROM runs WHERE id = ?').get(runId) as { status: string } | undefined
+    return row?.status === 'cancelling' || this.stopping
   }
 
   private activeRunForSession(sessionId: string): boolean {
@@ -3306,6 +3312,23 @@ export class RunOrchestrator {
             eventPayload: { assistantMessageId, isMock: false },
           })
           break
+        } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
+          // Nobody pressed Stop, so the bot ended the reply itself: a failure with a reason, never a cancel from running.
+          sawTerminal = true
+          flushCodexBuffer(true)
+          this.finalizeRun({
+            runId,
+            sessionId,
+            assistantMessageId,
+            terminalStatus: 'failed',
+            messageStatus: 'failed',
+            accumulatedText,
+            error: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF, retryable: true },
+            eventKey: 'run.failed',
+            eventType: 'run.failed',
+            eventPayload: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF },
+          })
+          break
         } else if (ev.type === 'run.cancelled') {
           sawTerminal = true
           this.clearQuarantineForSession(sessionId)
@@ -3878,6 +3901,23 @@ export class RunOrchestrator {
               eventKey: 'run.completed',
               eventType: 'run.completed',
               eventPayload: { assistantMessageId, isMock: false },
+            })
+            break
+          } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
+            // Nobody pressed Stop, so the bot ended the reply itself: a failure with a reason, never a cancel from running.
+            sawTerminal = true
+            flushBuffer(true)
+            this.finalizeRun({
+              runId,
+              sessionId,
+              assistantMessageId,
+              terminalStatus: 'failed',
+              messageStatus: 'failed',
+              accumulatedText,
+              error: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF, retryable: true },
+              eventKey: 'run.failed',
+              eventType: 'run.failed',
+              eventPayload: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF },
             })
             break
           } else if (ev.type === 'run.cancelled') {

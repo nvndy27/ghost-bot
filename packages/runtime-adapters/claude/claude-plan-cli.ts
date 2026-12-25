@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
+import { hostCliEnv, ownGroup, silenceLimit, silenceMs, silentFor, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 
@@ -296,7 +296,8 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     stopOnAbort(child, abort.signal)
     if (child.pid) request.onProcess?.(child.pid)
     const asks = Boolean(permission && MODES[permission]!.ask)
-    const timer = setTimeout(() => abort.abort(), permission && permission !== 'read-only' ? 30 * 60_000 : 300_000)
+    const limitMs = permission && permission !== 'read-only' ? silenceMs.acting : silenceMs.reading
+    const silence = silenceLimit(limitMs, () => abort.abort())
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')
     let stderr = ''
     child.stderr.on('data', (d: Buffer) => { if (stderr.length < 2000) stderr += d.toString() })
@@ -316,6 +317,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const tools = new Map<string, string>()
     try {
       for await (const line of createInterface({ input: child.stdout, signal: abort.signal })) {
+        silence.touch()
         let msg: Record<string, unknown>
         try { msg = object(JSON.parse(line)) } catch { continue }
         if (msg.type === 'system' && msg.subtype === 'init' && msg.apiKeySource !== 'none') {
@@ -347,7 +349,9 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
             const target = String(input.command ?? input.file_path ?? input.url ?? input.query ?? JSON.stringify(input))
             yield emit({ type: 'approval.requested', approvalId, tool: String(ask.tool_name), argsHash,
               summary: `${String(ask.tool_name)}: ${target.slice(0, 1500)}`, expiresAt: new Date(Date.now() + APPROVAL_MS).toISOString() })
+            silence.pause() // the person deciding is not silence
             allow = await answered
+            silence.touch()
             clearTimeout(timeout)
             abort.signal.removeEventListener('abort', stop)
             this.approvals.delete(approvalId)
@@ -431,11 +435,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       const code = await (outcome ? Promise.race([exited, new Promise<null>(resolve => setTimeout(resolve, 5000, null).unref())]) : exited)
       missing = state.saved && !answer && stderr.includes('No conversation found')
       if (!outcome) {
-        outcome = abort.signal.aborted ? { type: 'run.cancelled' }
+        outcome = silence.fired() ? { type: 'run.failed', code: 'CLAUDE_PLAN_SILENT', message: silentFor('Claude', limitMs) }
+          : abort.signal.aborted ? { type: 'run.cancelled' }
           : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: `Claude Code stopped (${code ?? 'signal'}). ${stderr.trim().slice(0, 200)}`.trim() }
       }
     } finally {
-      clearTimeout(timer)
+      silence.clear()
       stopCli(child)
       this.active.delete(request.runId)
       this.steers.delete(request.runId)
