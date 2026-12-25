@@ -1,6 +1,11 @@
-param([Parameter(Mandatory = $true)][string]$Installer, [string]$Screenshots)
+param([Parameter(Mandatory = $true)][string]$Installer, [string]$Screenshots, [switch]$VerifyUpgrade, [string]$UpgradeEvidence)
 $ErrorActionPreference = 'Stop'
 $resolved = (Resolve-Path -LiteralPath $Installer).Path
+if ($VerifyUpgrade) {
+    if (-not $Screenshots -or -not $UpgradeEvidence) { throw 'Upgrade acceptance requires screenshot and evidence output paths' }
+    if ((Split-Path -Leaf $resolved) -ne 'GhostBot-Windows-0.2.58-x64-Setup.exe') { throw 'Expected exact 0.2.58 installer' }
+    $installerSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $resolved).Hash.ToLowerInvariant()
+}
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('ghost-windows-alpha-' + [guid]::NewGuid())
 $destination = Join-Path $root 'install'
 $temp = Join-Path $root 'profile-temporary'
@@ -33,6 +38,12 @@ try {
         $env:TEMP = $previousTemp
         $env:TMP = $previousTmp
         $env:GHOST_BOT_SMOKE_EXIT = $previousSmoke
+        if ($VerifyUpgrade) {
+            New-Item -ItemType Directory -Path $UpgradeEvidence -Force | Out-Null
+            node scripts/verify-installed-upgrade.mjs $exe (Join-Path $UpgradeEvidence 'upgrade-0257.json') $resolved $installerSha256
+            if ($LASTEXITCODE -ne 0) { throw 'Installed upgrade check failed' }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $resolved).Hash.ToLowerInvariant() -ne $installerSha256) { throw 'Tested installer changed' }
+        }
         node scripts/verify-windows-app.mjs $exe $Screenshots
         if ($LASTEXITCODE -ne 0) { throw 'Installed Ghost Bot app check failed' }
     }
