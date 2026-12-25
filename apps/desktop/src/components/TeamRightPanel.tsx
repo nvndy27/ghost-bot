@@ -40,6 +40,7 @@ export function TeamRightPanel({
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
   const { terminals, terminal } = usePanelCell(team.projectId, mode)
+  const [reload, setReload] = useState(0)
   const [gitPath, setGitPath] = useState<string>()
   const openGit = window.ghostBot?.listWorkspaceRuntimes ? (path?: string) => { setGitPath(path); setSection('git') } : undefined
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
@@ -93,11 +94,11 @@ export function TeamRightPanel({
                 open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
             </section>
           </>}
-          {projectId && <PanelProject projectId={projectId} otherWorktree={projectId !== team.projectId} refresh={done}
+          {projectId && <PanelProject projectId={projectId} otherWorktree={projectId !== team.projectId} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? undefined : projectName} onOpenTerminal={onOpenTerminal} />}
         </section>
         <footer className="gb-panel-foot">
-          <IconButton label="Refresh group activity" title="Refresh" onClick={onRefresh}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+          <IconButton label="Refresh group activity" title="Refresh" onClick={() => { setReload(count => count + 1); onRefresh() }}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
           <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><SlidersHorizontal size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
         </footer>
       </>}

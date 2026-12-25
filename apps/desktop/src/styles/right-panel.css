@@ -37,7 +37,7 @@
 .gb-panel-waiting svg { flex: none; }
 .gb-panel-rows:empty { display: none; }
 .gb-panel-rows .gb-list-row > svg { color: var(--gb-muted); }
-.gb-panel-rows .gb-changed-files { display: block; margin: 0; padding: 0; list-style: none; }
+.gb-panel-rows :is(.gb-changed-files, .gb-pull-requests) { display: block; margin: 0; padding: 0; list-style: none; }
 .gb-panel-rows .gb-changed-files .gb-list-row > svg { color: var(--gb-warning); }
 .gb-panel-body h2 { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; }
 .gb-panel-body h2 > span { margin-left: auto; font-weight: 400; }

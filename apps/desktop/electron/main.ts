@@ -689,6 +689,7 @@ function registerIpcHandlers(): void {
       const body = Buffer.from(await response.arrayBuffer())
       return body.length > 100_000 ? null : `data:${type.split(';')[0]};base64,${body.toString('base64')}`
     },
+    openLink: async (url) => { const link = webLink(url); if (link) await shell.openExternal(link) },
     confirmWorktree: (window, folder, branch) => allowed()?.commit ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question', title: 'Create worktree?', message: `Create a worktree for ${branch}?`,
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,

@@ -86,6 +86,20 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   }).strict(),
 ])
 
+export const PullRequestsRequest = ProjectKey.extend({ refresh: z.boolean() })
+/** `more`: the repository has more open pull requests than are listed. */
+export const PullRequestList = z.strictObject({
+  owner: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/),
+  repo: z.string().max(100).regex(/^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/),
+  items: z.array(z.strictObject({
+    number: z.number().int().positive(), title: z.string().min(1).max(256).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u),
+  })).max(8),
+  more: z.boolean(),
+})
+export type PullRequestList = z.infer<typeof PullRequestList>
+/** Without a number: the repository's list of pull requests. */
+export const OpenPullRequest = ProjectKey.extend({ number: z.number().int().positive().optional() })
+
 export const SystemTerminalChallenge = z.strictObject({
   id: z.uuid(), path: z.string().max(4096), name: ProjectName,
 })
@@ -202,6 +216,10 @@ export interface ProjectRegistryBridge {
   cancelProjectGit(input: z.infer<typeof GitInspection>): Promise<boolean>
   inspectProjectGitWrite?(input: z.infer<typeof GitWriteTarget>): Promise<GitWriteState>
   applyProjectGitWrite?(input: GitWriteRequest): Promise<z.infer<typeof GitWriteResult>>
+  /** The open pull requests of the project's GitHub origin; null when there is none or they cannot be read. */
+  listPullRequests?(input: z.infer<typeof PullRequestsRequest>): Promise<PullRequestList | null>
+  /** Opens a pull request of the list last read for this project on github.com, in the system browser. */
+  openPullRequest?(input: z.infer<typeof OpenPullRequest>): Promise<void>
   authorizeProjectShell(input: ProjectTarget): Promise<boolean>
   revokeProjectShell(projectId: string): Promise<void>
 }
