@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Cheat flag (#266), 2026-12-26
+
+- Branch `feat/266-cheat-flag`: `tests/cheat-flags.test.ts` (7, the rules, moves and renames, places, the Ask to fix text, F7 order) and `tests/cheat-flag-review.test.ts` (2, the daemon's review of the work since main on a real repository on Windows: commits, untracked files, `secrets/` left out, no main gives no base). Both pass on Windows.
+- Lint and typecheck clean. Not run: the screen in the app (it has no way in yet), screenshots, Linux CI before the PR.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.

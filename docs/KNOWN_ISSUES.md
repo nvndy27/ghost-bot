@@ -1,3 +1,9 @@
+## Cheat flag (#266)
+
+- The screen is built and tested but not shown: HANDOFF-3 C1 draws the screen open, not how one gets there. It waits for a drawing of the way in.
+- Fetch main in the error state is left out: the app has no `git fetch`, and adding a network Git step needs its own review.
+- --no-verify is read from the bot's commands as the chat keeps them (their first 200 characters).
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.
