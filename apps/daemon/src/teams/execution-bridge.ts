@@ -239,6 +239,10 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
 
     const parent = this.deps.dbHandle.sqlite.prepare('SELECT idempotency_key FROM team_runs WHERE id = ?')
       .get(ctx.teamRunId) as { idempotency_key: string } | undefined
+    const generatedPlan = parent?.idempotency_key.startsWith('generated-plan:')
+    if (generatedPlan && !this.isMockMode()) {
+      return { status: 'failed', code: 'LIVE_PLANNER_GATED', message: 'Generated mock plans cannot dispatch live workers', retryable: false }
+    }
     const privateTask = parent?.idempotency_key.startsWith('private-task:')
     const approved = privateTask && ctx.teamRunId ? readPrivateTaskMeta(this.deps.dbHandle, ctx.teamRunId) : null
     if (privateTask && (!approved?.revision || approved.taskId !== ctx.taskId ||
@@ -268,6 +272,9 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
         ...effective, live, accountId: effective.accountId,
         teamId: ctx.teamId, teamRunId: ctx.teamRunId, botId: ctx.assignedBotId, revision, identity,
         revalidate: () => {
+          if (generatedPlan && !this.isMockMode()) {
+            throw new DaemonError('LIVE_PLANNER_GATED', 'Generated mock plans cannot dispatch live workers', { statusCode: 403 })
+          }
           if (this.deps.getRuntimeGeneration?.(effective.runtimeId) !== generation) {
             throw new DaemonError('TEAM_ROUTING_CHANGED', 'Runtime generation changed before dispatch', { statusCode: 409 })
           }
@@ -277,6 +284,9 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
           memberRouting.revalidate(key, resolved)
         },
       }
+    }
+    if (generatedPlan && (!this.isMockMode() || (!routing && !['mock', 'mock-offline'].includes(bot.runtimeId)))) {
+      return { status: 'failed', code: 'LIVE_PLANNER_GATED', message: 'Generated mock plans require an offline worker', retryable: false }
     }
     const sessionId = approved?.sessionId ?? (routing
       ? this.deps.sessionRepo.getOrCreateTeamSession({

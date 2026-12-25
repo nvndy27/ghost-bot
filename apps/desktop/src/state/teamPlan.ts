@@ -53,6 +53,7 @@ export function stepNames(planKeys: readonly string[]): (planKey: string) => str
 }
 
 export function updatePlanStep(plan: TeamPlan, planKey: string, patch: Partial<Pick<TeamPlanStep, 'assignedBotId' | 'prompt'>>): TeamPlan {
+  if (planKey === SYNTHESIS) return plan
   return { ...plan, tasks: plan.tasks.map(task => task.planKey === planKey ? { ...task, ...patch } : task) }
 }
 
@@ -72,11 +73,33 @@ export function addPlanStep(plan: TeamPlan, assignedBotId: string, prompt: strin
 
 /** Removes a step and every wait on it; the last step stays. */
 export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
-  if (plan.tasks.length <= 1) return plan
+  if (planKey === SYNTHESIS || plan.tasks.length <= (plan.tasks.some(task => task.planKey === SYNTHESIS) ? 2 : 1)) return plan
   return renumber({
     ...plan,
     tasks: plan.tasks.filter(task => task.planKey !== planKey).map(task => task.dependsOn
       ? { ...task, dependsOn: task.dependsOn.filter(key => key !== planKey) }
       : task),
   })
+}
+
+
+/** Keyboard/drag reorder may move independent steps, but not a dependency or the lead's summary. */
+export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): TeamPlan {
+  const at = plan.tasks.findIndex(task => task.planKey === planKey)
+  const to = at + delta
+  if (at < 0 || to < 0 || to >= plan.tasks.length || planKey === SYNTHESIS || plan.tasks[to].planKey === SYNTHESIS) return plan
+  const tasks = [...plan.tasks]
+  ;[tasks[at], tasks[to]] = [tasks[to], tasks[at]]
+  const earlier = new Set<string>()
+  for (const task of tasks) {
+    if (task.dependsOn?.some(key => !earlier.has(key))) return plan
+    earlier.add(task.planKey)
+  }
+  return renumber({ ...plan, tasks })
+}
+
+export type TeamPlanDraft = {
+  goal: string
+  plan: TeamPlan
+  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number }
 }

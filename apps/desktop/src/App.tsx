@@ -3,7 +3,7 @@ import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnec
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
-import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
+import { buildTeamPlan, type TeamPlan, type TeamPlanDraft } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
@@ -374,7 +374,16 @@ export function App({
   const [teamPlanPreview, setTeamPlanPreview] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreviewError, setTeamPlanPreviewError] = useState<string | null>(null)
   /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
-  const [teamPlanDraft, setTeamPlanDraft] = useState<{ goal: string; plan: TeamPlan } | null>(null)
+  const [teamPlanDraft, setTeamPlanDraft] = useState<TeamPlanDraft | null>(null)
+  const [writingTeamPlan, setWritingTeamPlan] = useState(false)
+  const planRequestSeq = useRef(0)
+  const startingPlanRef = useRef(false)
+  const generatedDraftRef = useRef<{ teamId: string; draftId: string } | null>(null)
+  const revokeGeneratedDraft = () => {
+    const old = generatedDraftRef.current
+    generatedDraftRef.current = null
+    if (old) void window.ghostBot?.discardGeneratedTeamPlan(old).catch(() => {})
+  }
   const [teamRunError, setTeamRunError] = useState<string | null>(null)
   const [startingTeamRun, setStartingTeamRun] = useState(false)
   const [cancellingTeamRun, setCancellingTeamRun] = useState(false)
@@ -1244,6 +1253,9 @@ export function App({
     setTeamMessages([])
     setTeamDiagnostics(null)
     setTeamAggregateUsage(null)
+    revokeGeneratedDraft()
+    planRequestSeq.current += 1
+    setWritingTeamPlan(false)
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
     setTeamPlanDraft(null)
@@ -1469,44 +1481,109 @@ export function App({
   const handlePreviewTeamPlan = async (goal: string, edited?: TeamPlan) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
+    const seq = ++planRequestSeq.current
+    setWritingTeamPlan(false)
     setTeamPlanPreviewError(null)
+    setTeamPlanPreview(null)
+    const generated = edited && teamPlanDraft?.goal === goal ? teamPlanDraft.generated : undefined
+    if (!generated) revokeGeneratedDraft()
     const plan = edited ?? buildTeamPlan(activeTeam, goal)
-    setTeamPlanDraft({ goal, plan })
+    setTeamPlanDraft({ goal, plan, ...(generated ? { generated: { ...generated, confirmationId: undefined } } : {}) })
     try {
+      if (generated) {
+        const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: generated.draftId, plan })
+        if (seq !== planRequestSeq.current) return
+        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies } })
+      }
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
+      if (seq !== planRequestSeq.current) return
       setTeamPlanPreview(preview)
     } catch (err) {
+      if (seq !== planRequestSeq.current) return
       setTeamPlanPreviewError(errorText(err, 'Could not preview the plan'))
     }
   }
 
+  const handleGenerateTeamPlan = async (goal: string) => {
+    const bridge = window.ghostBot
+    if (!bridge || !activeTeam) return
+    revokeGeneratedDraft()
+    const seq = ++planRequestSeq.current
+    setWritingTeamPlan(true)
+    setTeamPlanDraft(null)
+    setTeamPlanPreview(null)
+    setTeamPlanPreviewError(null)
+    try {
+      const draft = await bridge.generateTeamPlan({ teamId: activeTeam.id, goal })
+      if (seq !== planRequestSeq.current) {
+        void bridge.discardGeneratedTeamPlan({ teamId: activeTeam.id, draftId: draft.draftId }).catch(() => {})
+        return
+      }
+      generatedDraftRef.current = { teamId: activeTeam.id, draftId: draft.draftId }
+      const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: draft.draftId, plan: draft.plan })
+      if (seq !== planRequestSeq.current) return
+      const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan: review.plan })
+      if (seq !== planRequestSeq.current) return
+      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies } })
+      setTeamPlanPreview(preview)
+    } catch (err) {
+      if (seq === planRequestSeq.current) setTeamPlanPreviewError(errorText(err, 'Could not write a plan. Use the local template.'))
+    } finally {
+      if (seq === planRequestSeq.current) setWritingTeamPlan(false)
+    }
+  }
+
+  const handleDiscardTeamPlan = () => {
+    if (startingPlanRef.current) return
+    revokeGeneratedDraft()
+    planRequestSeq.current += 1
+    setTeamPlanDraft(null)
+    setTeamPlanPreview(null)
+    setTeamPlanPreviewError(null)
+    setWritingTeamPlan(false)
+  }
+
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeTeam || startingTeamRun) return false
+    if (!bridge || !activeTeam || startingTeamRun || startingPlanRef.current || writingTeamPlan) return false
+    const draft = teamPlanDraft
+    if (teamPlanPreviewError || (draft && (draft.goal !== goal || !teamPlanPreview || teamPlanPreview.valid !== true ||
+        (draft.generated && !draft.generated.confirmationId)))) return false
+    startingPlanRef.current = true
     setStartingTeamRun(true)
     setTeamRunError(null)
+    const seq = planRequestSeq.current
     try {
-      const plan = teamPlanDraft?.goal === goal ? teamPlanDraft.plan : buildTeamPlan(activeTeam, goal)
+      const plan = draft?.plan ?? buildTeamPlan(activeTeam, goal)
       const started = await bridge.startTeamRun({
         teamId: activeTeam.id,
         goal,
         idempotencyKey: `ui-${activeTeam.id}-${Date.now()}`,
         plan,
         autoExecute: true,
+        ...(draft?.generated?.confirmationId ? { generatedConfirmation: {
+          draftId: draft.generated.draftId, confirmationId: draft.generated.confirmationId,
+        } } : {}),
       })
+      if (seq !== planRequestSeq.current) return false
       const runObj =
         started.run && typeof started.run === 'object'
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
+      generatedDraftRef.current = null
       setTeamPlanPreview(null)
       setTeamPlanDraft(null)
       await loadTeamWorkspace(activeTeam.id, runId)
       return true
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to start the group run'))
+      if (seq === planRequestSeq.current) {
+        setTeamRunError(errorText(err, 'Failed to start the group run'))
+        if (draft?.generated) setTeamPlanDraft({ ...draft, generated: { ...draft.generated, confirmationId: undefined } })
+      }
       return false
     } finally {
+      startingPlanRef.current = false
       setStartingTeamRun(false)
     }
   }
@@ -3022,6 +3099,7 @@ export function App({
                 planPreview={teamPlanPreview}
                 planPreviewError={teamPlanPreviewError}
                 planDraft={teamPlanDraft}
+                writingPlan={writingTeamPlan}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
@@ -3037,6 +3115,8 @@ export function App({
                 } : undefined}
                 onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
                 onPreviewPlan={handlePreviewTeamPlan}
+                onGeneratePlan={handleGenerateTeamPlan}
+                onDiscardPlan={handleDiscardTeamPlan}
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}

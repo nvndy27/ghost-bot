@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (local candidate only)
+
+- Group run: strict editable offline mock plan preview, one-use confirmation and explicit Run. Live planner remains gated.
+
 ## 0.2.57
 
 - Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.

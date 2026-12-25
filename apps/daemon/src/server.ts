@@ -83,6 +83,9 @@ import {
   StartRunInputSchema,
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
+  GenerateTeamPlanInputSchema,
+  ReviewGeneratedTeamPlanSchema,
+  DiscardGeneratedTeamPlanSchema,
   TeamMemberRoutingKeySchema,
   CancelPrivateTaskInputSchema,
   DelegateTeamTaskInputSchema,
@@ -3235,6 +3238,25 @@ export class GhostBotDaemon {
           return
         }
 
+        if (req.method === 'POST' && (url.pathname === '/teams/plan/generate' || url.pathname === '/teams/plan/review' || url.pathname === '/teams/plan/discard')) {
+          if (!this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Plan editing requires the private desktop connection', { statusCode: 403 })
+          const body = await readJsonBody(req)
+          if (url.pathname.endsWith('/discard')) {
+            const input = DiscardGeneratedTeamPlanSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid plan discard request', { statusCode: 400 })
+            sendJson(res, 200, teamsService.discardGeneratedPlan(input.data.teamId, input.data.draftId))
+          } else if (url.pathname.endsWith('/generate')) {
+            const input = GenerateTeamPlanInputSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid planner request', { statusCode: 400 })
+            sendJson(res, 200, teamsService.generatePlan(input.data.teamId, input.data.goal))
+          } else {
+            const input = ReviewGeneratedTeamPlanSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid reviewed plan', { statusCode: 400 })
+            sendJson(res, 200, teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan))
+          }
+          return
+        }
+
         if (req.method === 'GET' && url.pathname === '/teams') {
           const parsed = ListTeamsInputSchema.safeParse({
             ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
@@ -3328,6 +3350,7 @@ export class GhostBotDaemon {
                 statusCode: 400,
               })
             }
+            if (parsed.data.generatedConfirmation && !this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Generated plan execution requires the private desktop connection', { statusCode: 403 })
             sendJson(res, 201, await teamsService.startTeamRun(parsed.data))
             return
           }

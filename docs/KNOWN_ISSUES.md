@@ -1,3 +1,7 @@
+## Generated group plan (#275)
+
+- The local B1 candidate produces a deterministic offline mock draft, not a model/code-reading plan. Real read-only planner capability is blocked for all live providers: existing worker bridge uses the bot's own permission, and a prompt alone is not a native read-only grant. The generated mock plan cannot dispatch live workers. Use the existing template for live groups. Per-step editable reply ceilings, drag/Undo and production UI acceptance/screenshots remain pending. No merge or release.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.

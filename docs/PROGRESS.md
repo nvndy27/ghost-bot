@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: generated group plan slice (#275)
+
+- Offline deterministic fixture only: strict JSON schema, member/DAG/order/bounds and immutable final lead summary checks. Expiring, one-use draft review binds exact edited plan, goal, group and routing state; explicit discard or restart invalidates the capability. Private Main-socket routes and generated mock dispatch refuse live mode. No model, project file read, tool approval or worker dispatch during generation/review.
+- Real migrated SQLite service probe observes zero team runs, tasks and worker runs before Run; altered, revoked and replayed confirmations rejected. Exact explicit Run creates one parent, not an implicit worker. Focused validator/editor and adjacent tests passed (14 total at implementation checkpoint; final targeted 5 passed after credential and revocation hardening). Full lint passed at checkpoint. Complete exact-head lint/type/build/full suite, independent review, installed-app validation and screenshot evidence remain merge gates. A native mock-profile test is defined, but its existence is not evidence of a successful run.
+- Full checkpoint a464bab: frozen install, lint and typecheck passed; root suite 634 tests, 532 passed, 90 failed, 12 existing skips; recursive suite failed in computer-use isolation. Initial full build failed at Electron native-header DNS download after portable build passed. Built Electron launch failed at the Chromium singleton socket (EPERM); no images were produced. Independent mock service probe confirmed both successful offline worker completion and a mode change to live refusing every worker/approval row. Follow-up credential-pattern test first failed then passed after reuse of the memory package recognizer; focused/adjacent 14/14. Exact final build and full regression still pending. Do not classify all failures as environmental.
+- Live lead code-reading is not implemented: no proven strict provider-specific no-approval/read-only planner boundary here. Keep it gated. B1 editable per-step reply ceiling, drag/Undo and exact visual acceptance remain outstanding; no release or merge claimed.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.
