@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Push preview count (#267), 2026-12-26
+
+- Branch `fix/267-push-outgoing-count`: a branch the remote lacks lists only the commits its default branch lacks (the tip from the same `ls-remote`); a tip missing locally omits the list. New `tests/project-git-push-outgoing.test.ts` (real Git, runs on Windows) failed before the change and passes; the Linux-only `project-git-push.test.ts` now expects 1 commit, not 2, and runs on CI only. No UI change, no account.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.

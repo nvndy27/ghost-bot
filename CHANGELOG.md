@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Git: the push confirmation for a new branch lists only the commits the remote does not have yet (#267).
+
 ## 0.2.57
 
 - Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.
