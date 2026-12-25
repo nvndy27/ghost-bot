@@ -62,8 +62,8 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
     // Since 0.2.50 provider, model and effort share one picker.
     await model.click()
     const providers = page.getByRole('dialog', { name: 'Model and effort' }).getByRole('listbox', { name: 'Provider' })
-    await providers.getByRole('option', { name: /Anthropic API key/ }).waitFor()
-    await providers.getByRole('option', { name: /Your Claude plan, via Claude Code/ }).waitFor()
+    await providers.getByRole('option', { name: /API key, billed separately/ }).waitFor()
+    await providers.getByRole('option', { name: /^Claude ?Claude Code/ }).waitFor()
     assert.equal(await providers.getByRole('option', { name: /^Claude Code/ }).count(), 0)
     await page.keyboard.press('Escape')
 

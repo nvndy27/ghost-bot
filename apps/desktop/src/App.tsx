@@ -3219,7 +3219,6 @@ export function App({
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
               }}
-              onOpenContextPanel={() => setShowBrowser(true)}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
               files={chatFiles}
