@@ -13,7 +13,7 @@ const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; for (const tell of listeners) tell() }
 const subscribe = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell) } }
 
-export const useBotBrowsers = () => useSyncExternalStore(subscribe, () => state)
+export const useBotBrowsers = () => useSyncExternalStore(subscribe, () => state, () => state)
 export const setBrowserView = (view: State['view']) => { if (state.view !== view) set({ view }) }
 export const clearBrowserNote = () => set({ note: null })
 /** The Browser button opens straight onto a running bot browser, where Stop is. */

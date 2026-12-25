@@ -43,7 +43,7 @@
 .gb-bot-browser .gb-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-bot-browser small { flex: none; color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-bot-browser-row { display: flex; align-items: center; gap: 4px; min-height: 32px; }
-.gb-bot-stop { display: flex; align-items: center; flex: none; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--gb-danger-soft); color: var(--gb-danger); font-weight: 600; }
+.gb-bot-stop { display: flex; align-items: center; flex: none; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--gb-danger-soft); color: color-mix(in srgb, var(--gb-danger) 80%, var(--gb-text)); font-weight: 600; }
 .gb-bot-page { display: grid; place-items: center; height: 200px; border-radius: 8px; background: var(--gb-canvas); overflow: hidden; font-size: var(--gb-text-xs); }
 .gb-bot-page > img { width: 100%; height: 200px; object-fit: contain; }
 .gb-bot-page > img[data-pick] { cursor: crosshair; }
@@ -73,4 +73,4 @@
 .gb-bot-browsers button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 22px; min-height: 0; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: inherit; font-size: inherit; }
 .gb-bot-browsers button:hover { background: var(--gb-surface-hover); }
 .gb-bot-browsers button > span { max-width: 160px; }
-.gb-bot-browsers .gb-bot-browser-stop { flex: none; background: var(--gb-danger-soft); color: var(--gb-danger); font-weight: 600; }
+.gb-bot-browsers .gb-bot-browser-stop { flex: none; background: var(--gb-danger-soft); color: color-mix(in srgb, var(--gb-danger) 80%, var(--gb-text)); font-weight: 600; }
