@@ -1,3 +1,4 @@
+import { SearchResults, type SearchController } from './ChatSearch.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { TeamAvatar } from './TeamAvatar.tsx'
@@ -36,6 +37,7 @@ export interface LeftSidebarProps {
   waitingBotIds?: ReadonlySet<string>
   teamsLoading?: boolean
   teamsError?: string | null
+  chatSearch?: SearchController
   searchQuery: string
   onSearchChange?: (value: string) => void
   onSelectBot: (botId: string) => void
@@ -213,6 +215,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
       </div>
 
       <div className="gb-side-scroll">
+        {props.chatSearch?.active && <SearchResults state={props.chatSearch}/>}
+        {(!props.chatSearch?.active || Boolean(shownProjects.length || personalBots.length || personalTeams.length)) && <>
         <section data-testid="sidebar-projects">
           <div className="gb-side-label"><span>Projects</span></div>
           {shownProjects.map((project) => {
@@ -282,6 +286,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
               {bot && <BotAvatar config={bot.avatar} status="idle" size={22} />}<span className="gb-grow">{label}</span><small>{taskStatusLabel(task.status)}</small></button>
           })}
         </section>}
+        </>}
       </div>
 
       <SidebarFoot onOpenSettings={props.onOpenSettings} />

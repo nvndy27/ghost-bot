@@ -1,3 +1,7 @@
+## Local chat search (#261)
+
+- Sidebar and message highlighting follow handoff A2 on this branch. Real window acceptance, four screenshots and exact-head evidence are still pending. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. Exact-head real app/CI acceptance and migration upgrade from an installed package are not yet verified.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.

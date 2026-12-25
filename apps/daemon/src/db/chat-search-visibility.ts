@@ -64,7 +64,7 @@ function syncRoutes(keys: string) {
 export const searchVisibilityTriggers = `
   CREATE INDEX idx_chat_search_docs_chat ON chat_search_docs(kind,chat_id);
   CREATE TRIGGER chat_visible_gained AFTER INSERT ON chat_search_visible BEGIN
-    INSERT INTO chat_search_docs(kind,message_id,chat_id,reply_index,body)
+    INSERT INTO chat_search_docs(kind,message_id,chat_id,reply_index,body,sort_time)
       SELECT * FROM chat_search_personal WHERE chat_id=NEW.session_id AND body IS NOT NULL AND body<>''; END;
   CREATE TRIGGER chat_visible_lost AFTER DELETE ON chat_search_visible BEGIN
     DELETE FROM chat_search_docs WHERE kind='personal' AND chat_id=OLD.session_id; END;

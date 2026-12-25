@@ -188,11 +188,11 @@ test('#261 no fallback hit survives a reclassification, edit or deletion while y
   }
 })
 
-test('#261 fallback uses keyset rowid seeks, not per-page sorts, on sparse history', async (t) => {
+test('#261 fallback uses indexed chronological keyset seeks, not per-page sorts, on sparse history', async (t) => {
   let query = ''
   const db = previous(new class extends DatabaseSync {
     override prepare(sql: string) {
-      if (sql.includes('ORDER BY d.id DESC LIMIT 128')) query = sql
+      if (sql.includes('/*chat-search-page*/')) query = sql
       return super.prepare(sql)
     }
   }(':memory:'))
@@ -200,12 +200,12 @@ test('#261 fallback uses keyset rowid seeks, not per-page sorts, on sparse histo
     db.exec(MIGRATIONS.find((step) => step.version === 18)!.sql)
     db.exec(`WITH RECURSIVE n(v) AS (VALUES(1) UNION ALL SELECT v+1 FROM n WHERE v<50000)
       INSERT INTO messages(id,session_id,role,content_json,created_at)
-      SELECT 'm'||v,'chat','user',json_object('text',CASE v WHEN 44445 THEN 'rareword' ELSE 'other' END),'now' FROM n`)
+      SELECT printf('m%05d',v),'chat','user',json_object('text',CASE v WHEN 44445 THEN 'rareword' ELSE 'other' END),'now' FROM n`)
     const start = performance.now()
     assert.equal((await searchChatMessages(db, { query: 'rareword', limit: 1 }))[0]?.messageId, 'm44445')
     t.diagnostic(`fallback: rare hit 5,556 rows deep in ${Math.round(performance.now()-start)}ms on 50k in-memory rows`)
-    const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all(Number.MAX_SAFE_INTEGER).map(row => String(row.detail)).join('\n')
-    assert.match(plan, /SEARCH d USING INTEGER PRIMARY KEY \(rowid<\?\)/)
+    const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all(Number.MAX_SAFE_INTEGER,'','',0).map(row => String(row.detail)).join('\n')
+    assert.match(plan, /SEARCH d USING INDEX idx_chat_search_recent/)
     assert.doesNotMatch(plan, /USE TEMP B-TREE FOR ORDER BY/)
   } finally { db.close() }
 })
@@ -247,7 +247,7 @@ test('#261 indexless last page and early limit check for external WAL commits be
     const db = new class extends DatabaseSync {
       override prepare(sql: string) {
         const statement = super.prepare(sql)
-        if (sql.includes('ORDER BY d.id DESC LIMIT 128')) {
+        if (sql.includes('/*chat-search-page*/')) {
           const iterate = statement.iterate.bind(statement)
           Object.defineProperty(statement, 'iterate', { value: function* (...args: SQLInputValue[]) {
             for (const row of iterate(...args)) {
@@ -269,4 +269,40 @@ test('#261 indexless last page and early limit check for external WAL commits be
       assert.deepEqual(await searchChatMessages(db,{query:'racehit',limit}),[])
     } finally { writer?.close(); db.close(); rmSync(dir, { recursive: true, force: true }) }
   }
+})
+
+test('#261 newest results across source kinds precede the limit (not backfill order); ties are stable', async () => {
+  for (const index of ['fts','plain']) {
+    const db = previous()
+    try {
+      for (let i=0;i<300;i++) message(db,'legacy'+i,'history')
+      message(db,'new','history')
+      db.exec(`UPDATE messages SET created_at='2025-01-01T00:00:00.000Z'; UPDATE messages SET created_at='2026-01-01T00:00:00.000Z' WHERE id='new';
+        INSERT INTO team_discussion_turns(id,team_id,operation_id,prompt,replies_json,created_at) VALUES ('old','local','old','history','[]','corrupt')`)
+      if (index==='fts') runMigrations(db)
+      else db.exec(MIGRATIONS.find(m=>m.version===18)!.sql)
+      const ask = async () => (await searchChatMessages(db,{query:'history',limit:3})).map(h=>h.messageId)
+      const first = await ask()
+      assert.equal(first[0],'new')
+      db.exec(`UPDATE messages SET content_json='{"text":"history edited"}' WHERE id='legacy1'`)
+      assert.deepEqual(await ask(),first)
+    } finally { db.close() }
+  }
+})
+
+test('#261 opening a title hit rechecks search visibility after the result was listed', async () => {
+  const {openGhostBotDatabase}=await import('../apps/daemon/src/db/client.ts')
+  const {seedInitialBotsIfNeeded}=await import('../apps/daemon/src/db/seed.ts')
+  const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
+  const {searchChatTitles}=await import('../apps/daemon/src/sessions/chat-search.ts')
+  const root=mkdtempSync(join(tmpdir(),'ghost-search-title-open-'))
+  const db=await openGhostBotDatabase(root)
+  try {
+    seedInitialBotsIfNeeded(db)
+    const repo=new SessionRepository(db), chat=repo.createSession({agentId:'developer',title:'Visible search fixture'})
+    assert.ok(searchChatTitles(db.sqlite,{query:'visible search'}).some(hit=>hit.sessionId===chat.id))
+    assert.equal(repo.getSessionMessages(chat.id,{searchVisibleOnly:true}).session.id,chat.id)
+    db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run('teams.child-session:'+chat.id,'"private"','now')
+    assert.throws(()=>repo.getSessionMessages(chat.id,{searchVisibleOnly:true}),/no longer available/)
+  } finally {db.close();rmSync(root,{recursive:true,force:true})}
 })

@@ -203,7 +203,7 @@ import {
   ListMcpServersResponseSchema,
   ListMemoriesIpcInputSchema,
   ListMemoriesResponseSchema,
-  ListMessagesParamsSchema,
+  ListMessagesParamsSchema, ChatSearchRequestSchema, ChatSearchResponseSchema,
   ListRunEventsParamsSchema,
   AgentIdParamsSchema,
   DeleteArchivedSessionsResponseSchema,
@@ -1380,12 +1380,19 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.CHAT_SEARCH, async (event, input) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/chat/search', ChatSearchResponseSchema, { method: 'POST', body: ChatSearchRequestSchema.parse(input) })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MESSAGES_LIST, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = ListMessagesParamsSchema.parse(params)
     const qs = new URLSearchParams()
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.aroundMessageId) qs.set('around', parsed.aroundMessageId)
+    if (parsed.searchVisibleOnly) qs.set('searchVisibleOnly','1')
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return queryDaemon(
       `/sessions/${encodeURIComponent(parsed.sessionId)}/messages${suffix}`,

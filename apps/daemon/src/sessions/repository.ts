@@ -752,14 +752,35 @@ export class SessionRepository {
     })
   }
 
-  getSessionMessages(
+  getSessionMessages(sessionId:string,options?:{limit?:number;offset?:number;aroundMessageId?:string;searchVisibleOnly?:boolean}) {
+    if (!options?.searchVisibleOnly && !options?.aroundMessageId) return this.readSessionMessages(sessionId,options)
+    // Pin the canonical visibility decision and the transcript to one read snapshot.
+    const db=this.dbHandle.sqlite
+    db.exec('SAVEPOINT chat_search_open')
+    try {
+      if(!db.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(sessionId))
+        throw new DaemonError('MESSAGE_NOT_FOUND','That search result is no longer available',{statusCode:404})
+      return this.readSessionMessages(sessionId,options)
+    } finally { db.exec('RELEASE chat_search_open') }
+  }
+
+  private readSessionMessages(
     sessionId: string,
-    options?: { limit?: number; offset?: number },
+    options?: { limit?: number; offset?: number; aroundMessageId?: string },
   ): { session: SessionRecord; messages: PersistedMessage[]; total: number; hasMore: boolean } {
     const session = this.getSession(sessionId)
     const limit = Math.min(500, Math.max(1, Math.floor(options?.limit ?? 200)))
-    const offset = Math.max(0, Math.floor(options?.offset ?? 0))
+    let offset = Math.max(0, Math.floor(options?.offset ?? 0))
 
+    if (options?.aroundMessageId) {
+      const anchor = this.dbHandle.sqlite.prepare(`SELECT m.seq_order seq,m.created_at at,m.rowid rowNum FROM messages m
+        JOIN chat_search_docs d ON d.kind='personal' AND d.message_id=m.id AND d.chat_id=m.session_id
+        JOIN chat_search_allowed v ON v.id=m.session_id WHERE m.session_id=? AND m.id=?`).get(sessionId,options.aroundMessageId)
+      if (!anchor) throw new DaemonError('MESSAGE_NOT_FOUND','That search result is no longer available',{statusCode:404})
+      const idx = this.dbHandle.sqlite.prepare(`SELECT count(*) n FROM messages WHERE session_id=?
+        AND (seq_order,created_at,rowid)<(?,?,?)`).get(sessionId,anchor.seq,anchor.at,anchor.rowNum)
+      offset = Math.max(0,Number(idx?.n ?? 0)-Math.floor(limit/2))
+    }
     const countRow = this.dbHandle.sqlite
       .prepare('SELECT COUNT(*) AS cnt FROM messages WHERE session_id = ?')
       .get(sessionId) as { cnt: number } | undefined
@@ -770,7 +791,7 @@ export class SessionRepository {
         `SELECT id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id
          FROM messages
          WHERE session_id = ?
-         ORDER BY seq_order ASC, created_at ASC
+         ORDER BY seq_order ASC, created_at ASC, rowid ASC
          LIMIT ? OFFSET ?`,
       )
       .all(sessionId, limit, offset) as unknown as RawMessageRow[]
