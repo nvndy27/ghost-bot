@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
-import { SquarePen } from 'lucide-react'
+import { Ellipsis, ArrowRightLeft, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ConversationMenu, type ConversationMenuProps } from './ConversationMenu.tsx'
 import { ChatBar, ProjectCrumb, type ChatNav } from './HeaderTools.tsx'
+import { MenuButton, MenuItem } from './Menu.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 export interface ChatHeaderProps extends Partial<Omit<ConversationMenuProps, 'botId' | 'label' | 'title' | 'trigger'>> {
@@ -12,9 +13,10 @@ export interface ChatHeaderProps extends Partial<Omit<ConversationMenuProps, 'bo
   project?: { projectId: string; name: string } | null
   nav: ChatNav
   bell?: ReactNode
+  onHandoff?: () => void
 }
 
-export function ChatHeader({ bot, project, nav, bell, sessions, onSelectSession, onNewChat, ...menu }: ChatHeaderProps) {
+export function ChatHeader({ bot, project, nav, bell, onHandoff, sessions, onSelectSession, onNewChat, ...menu }: ChatHeaderProps) {
   const name = bot && <>
     <ProjectCrumb project={project} />
     <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} label={`${bot.name} avatar`} />
@@ -23,6 +25,7 @@ export function ChatHeader({ bot, project, nav, bell, sessions, onSelectSession,
   return <ChatBar nav={nav} tools={<>
     {bot && onNewChat && <IconButton label={`New chat with ${bot.name}`} title="New chat (Ctrl+N)" onClick={onNewChat}>
       <SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
+    {onHandoff && <MenuButton label="Chat actions" icon={<Ellipsis size={16}/>} alignRight>{close=><MenuItem icon={ArrowRightLeft} label="Hand off" onSelect={()=>{close();onHandoff()}}/>}</MenuButton>}
     {bell}
   </>}>
     {!bot ? <strong className="gb-chat-header-title">Ghost Chat</strong>

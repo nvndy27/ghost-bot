@@ -200,3 +200,6 @@ Clear next action in three seconds, one main button per area; hierarchy from siz
 ## Known gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Some selectors are still defined in more than one place in `tokens.css` and `workspace.css`. Merge them when you touch them.
+
+## Handoff (A4)
+Open Hand off from Chat actions. The 640px dialog has 56px header/footer, scrollable middle, existing theme tokens, 14px corners, editable Goal / Done / Still blocked, 32px file and action rows, and recipient picker. The local draft is free; Ask bot explicitly costs one reply, and is available only for a source already configured read-only. Files come from the current authorized Git status, not the model. Hand off opens a new conversation with an unsent draft. Esc confirms discard of edited content; Ctrl+Enter confirms handoff; focus is trapped. Both worktree branches are identified, or Unknown when access is unavailable. Screenshot acceptance pending.

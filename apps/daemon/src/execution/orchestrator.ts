@@ -77,6 +77,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  handoffSource?: {botId:string;runtimeId:string}
   attachments?: IncomingAttachment[]
 }
 
@@ -798,6 +799,12 @@ export class RunOrchestrator {
       })
     }
 
+    if (input.handoffSource && (team || preBot.id !== input.handoffSource.botId ||
+      preBot.permission_mode !== 'read-only' || preBot.runtime_id !== input.handoffSource.runtimeId ||
+      preSession.runtime_id !== input.handoffSource.runtimeId)) {
+      throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff requires the selected read-only source conversation.', {statusCode:409})
+    }
+
     if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan' && preBot.runtime_id !== 'antigravity-acp') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
@@ -1088,6 +1095,10 @@ export class RunOrchestrator {
         throw new DaemonError('SESSION_NOT_FOUND', `Session "${input.sessionId}" was not found`, {
           statusCode: 404,
         })
+      }
+      if (input.handoffSource && (session.agent_id !== input.handoffSource.botId ||
+        this.dbHandle.sqlite.prepare('SELECT runtime_id FROM sessions WHERE id=?').get(session.id)?.runtime_id !== input.handoffSource.runtimeId)) {
+        throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff source conversation changed.', {statusCode:409})
       }
       if (session.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Cannot start a run in an archived session', {

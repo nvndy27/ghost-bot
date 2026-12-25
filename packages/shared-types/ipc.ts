@@ -679,6 +679,8 @@ export const CreateSessionInputSchema = z
     title: z.string().trim().max(120).optional(),
     /** Open the bot's conversation without messages, if there is one, instead of adding another. */
     reuseEmpty: z.boolean().optional(),
+    /** Create without changing the bot’s selected conversation. */
+    activate: z.boolean().optional(),
   })
   .strict()
 
@@ -798,6 +800,7 @@ export const StartRunInputSchema = z
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
+    handoffSource: z.object({botId:BotIdSchema,runtimeId:z.string().min(1).max(64)}).strict().optional(),
     attachments: z.array(z.object({
       name: z.string().min(1).max(200),
       mime: z.string().max(100),

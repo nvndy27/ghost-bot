@@ -481,7 +481,7 @@ export class SessionRepository {
   }
 
   /** `reuseEmpty`: give back the bot's conversation without messages, if there is one, instead of adding another. */
-  createSession(input: { agentId: string; title?: string; reuseEmpty?: boolean }): SessionRecord {
+  createSession(input: { agentId: string; title?: string; reuseEmpty?: boolean; activate?: boolean }): SessionRecord {
     const bot = this.assertActiveBot(input.agentId)
     const rawTitle = (input.title ?? '').trim()
     const title = (rawTitle.length > 0 ? rawTitle : 'New conversation').slice(0, 120)
@@ -498,7 +498,7 @@ export class SessionRepository {
         // The bot may have changed provider since; nothing was said yet, so the conversation can follow.
         this.dbHandle.sqlite.prepare(`UPDATE sessions SET account_id = 'local', runtime_id = ?, external_session_id = NULL, updated_at = ? WHERE id = ?`)
           .run(bot.runtimeId, now, empty.id)
-        this.writeActiveSessionMap({ ...this.readActiveSessionMap(), [bot.id]: empty.id })
+        if(input.activate!==false)this.writeActiveSessionMap({ ...this.readActiveSessionMap(), [bot.id]: empty.id })
         this.writeSessionReadAtMap({ ...this.readSessionReadAtMap(), [empty.id]: now }, now)
         return this.getSession(empty.id)
       }
@@ -510,9 +510,11 @@ export class SessionRepository {
         )
         .run(id, bot.id, 'local', bot.runtimeId, title, now, now)
 
-      const map = this.readActiveSessionMap()
-      map[bot.id] = id
-      this.writeActiveSessionMap(map)
+      if(input.activate!==false){
+        const map = this.readActiveSessionMap()
+        map[bot.id] = id
+        this.writeActiveSessionMap(map)
+      }
       const readAtMap = this.readSessionReadAtMap()
       readAtMap[id] = now
       this.writeSessionReadAtMap(readAtMap, now)

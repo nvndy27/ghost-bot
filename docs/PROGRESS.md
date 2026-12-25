@@ -265,3 +265,6 @@ KaTeX was added because LaTeX needs a real parser. Only its MathML output is use
 Closing a pane no longer waits for the process tree, and the Sessions tab keeps its last list while reading. `@xterm/addon-webgl` (same publisher and version line as the installed xterm) replaces the DOM renderer, which stuttered on a full coloured screen; context loss or no WebGL falls back to DOM. Checks that read HTML rows need the DOM renderer. `--disable-webgl` had no effect on the packaged Windows app (CI failed on it), so the Windows check refuses the `webgl2` context in the page instead. The Linux verify scripts still pass the flag and were not re-run. Lag was not measured.
 
 Model lists come from Claude Code's `initialize` answer and Antigravity's ACP session options. Neither sends a prompt.
+
+## 2026-12-26 A4 (#269)
+Feature candidate on accepted base 0.2.57. Local fallback extracts a redacted goal; no completion is inferred from claims. Verified current Git status, branch and grant identity are refreshed before handoff. No recipient model invocation. Explicit one-reply source request guarded by existing read-only configuration and native preflight; edits override any late model output. No model credentials or live calls tested. Real Electron screenshots and cross-provider acceptance pending. No merged or released work claimed.

@@ -1,3 +1,5 @@
+import { HandoffDialog } from './components/HandoffDialog.tsx'
+import { type Handoff } from './state/handoff.ts'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
@@ -1818,6 +1820,64 @@ export function App({
     }
   }
 
+  const [handoffSource,setHandoffSource] = useState<{botId:string;sessionId:string}|null>(null)
+  const handoffBot = bots.find(b=>b.id===handoffSource?.botId)
+  const handoffSession = handoffSource ? (sessionsByBot[handoffSource.botId]??[]).find(s=>s.id===handoffSource.sessionId) : undefined
+  const receiveHandoff = async (recipientId:string,text:string) => {
+    const bridge=window.ghostBot
+    if(!bridge||!handoffSource||!botsRef.current.some(b=>b.id===recipientId)||recipientId===handoffSource.botId||
+      !sessionsByBotRef.current[handoffSource.botId]?.some(s=>s.id===handoffSource.sessionId))throw new Error('Chat unavailable')
+    const created=await bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false})
+    if(created.agentId!==recipientId)throw new Error('Recipient mismatch')
+    setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
+    setMessagesBySession(prev=>({...prev,[created.id]:[]}))
+    setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
+    // Do not pull the user away if another navigation happened during session creation.
+    if(activeBotIdRef.current!==handoffSource.botId||activeSessionIdRef.current!==handoffSource.sessionId||activeTeamIdRef.current||activePrivateTaskIdRef.current)return
+    setActiveSessionByBot(prev=>({...prev,[recipientId]:created.id}))
+    clearTeamWorkspaceState();setActivePrivateTaskId(null);setActiveTeamId(null);setActiveBotId(recipientId)
+    void bridge.setActiveSession({agentId:recipientId,sessionId:created.id}).catch(()=>{})
+    pushNavHistory('bot',recipientId)
+    // The new session already exists and owns its draft; a preference failure must not invite a duplicate handoff.
+    void bridge.setActiveBot(recipientId).catch(()=>{})
+    setComposerFocus(v=>v+1)
+  }
+  const generateHandoff = async (signal:AbortSignal):Promise<Handoff> => {
+    const bridge=window.ghostBot,source=handoffSource
+    if(!bridge||!source||signal.aborted)throw new Error('Unavailable')
+    const bot=botsRef.current.find(b=>b.id===source.botId)
+    const session=sessionsByBotRef.current[source.botId]?.find(s=>s.id===source.sessionId)
+    // Never implicitly change provider, permissions or session. Only a source already read-only may write the draft.
+    if(!bot||bot.permission!=='read-only'||!session||session.runtimeId!==bot.runtimeId||session.activeRunId)throw new Error('Unavailable')
+    const prompt='Prepare a handoff from this discussion. Reply only with a JSON object of strings: goal, done, blocked. Do not include secrets, file names, paths or credentials. Do not use tools or alter files.'
+    const {run:started}=await bridge.startRun({sessionId:source.sessionId,idempotencyKey:crypto.randomUUID(),text:prompt,handoffSource:{botId:bot.id,runtimeId:session.runtimeId}})
+    let run=started
+    const cancel=()=>{void bridge.cancelRun(started.id).catch(()=>{})}
+    signal.addEventListener('abort',cancel,{once:true})
+    try {
+      if(signal.aborted){cancel();throw new Error('Cancelled')}
+      for(let i=0;i<120&&!TERMINAL_RUN_STATUSES.has(run.status);i++){
+        if(signal.aborted)throw new Error('Cancelled')
+        await new Promise(resolve=>setTimeout(resolve,500))
+        run=await bridge.getRun(run.id)
+      }
+      if(run.status!=='completed'){cancel();throw new Error('Not completed')}
+      let output='',seq=0
+      for(let i=0;i<10;i++){
+        const page=await bridge.getRunEvents({runId:run.id,afterSeq:seq,limit:200})
+        for(const event of page.events)if(event.type==='message.delta'&&typeof event.payload.delta==='string')output+=event.payload.delta
+        if(output.length>20000)throw new Error('Too long')
+        if(!page.hasMore)break
+        seq=page.lastSeq
+      }
+      const result:unknown=JSON.parse(output)
+      if(!result||typeof result!=='object'||!('goal' in result)||!('done' in result)||!('blocked' in result)||
+        typeof result.goal!=='string'||typeof result.done!=='string'||typeof result.blocked!=='string')throw new Error('Invalid draft')
+      await reloadSessions(source.botId)
+      return {goal:result.goal,done:result.done,blocked:result.blocked}
+    }finally{signal.removeEventListener('abort',cancel)}
+  }
+
   const handleNewChat = async () => {
     const bridge = window.ghostBot
     if (!activeBot) return
@@ -3103,6 +3163,7 @@ export function App({
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
               nav={chatNav}
               bell={bell}
+              onHandoff={hasBridge&&activeBot&&activeSessionId?()=>setHandoffSource({botId:activeBot.id,sessionId:activeSessionId}):undefined}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
@@ -3349,6 +3410,9 @@ export function App({
       )}
 
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />
+      {handoffSource&&handoffBot&&window.ghostBot&&createPortal(<HandoffDialog bridge={window.ghostBot} source={handoffBot}
+        sessionId={handoffSource.sessionId} bots={bots} onHandOff={receiveHandoff} onClose={()=>setHandoffSource(null)}
+        generate={handoffBot.permission==='read-only'&&handoffSession?.runtimeId===handoffBot.runtimeId&&!handoffSession?.activeRunId?generateHandoff:undefined}/>,document.body)}
       {createPortal(<SettingsModal
         open={settingsOpen}
         settings={settings}
