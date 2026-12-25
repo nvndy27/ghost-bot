@@ -72,10 +72,10 @@ function runFiles(db: DatabaseHandle, runId: string, root: unknown, start: strin
        AND length(CAST(payload_json AS BLOB)) <= 65536 AND json_valid(payload_json) THEN payload_json END AS payload
       FROM run_events WHERE run_id=? AND timestamp<? ORDER BY seq DESC LIMIT ?
     )
-    SELECT type,timestamp,CASE WHEN length(json_extract(payload,'$.toolCallId'))<=200 THEN json_extract(payload,'$.toolCallId') END AS call,
-      substr(json_extract(payload,'$.toolName'),1,40) AS tool,
-      substr(json_extract(payload,'$.summary'),1,513) AS summary,
-      substr(json_extract(payload,'$.path'),1,513) AS path FROM recent ORDER BY seq DESC`).all(runId,end,EVENT_LIMIT+1)
+    SELECT type,timestamp,CASE WHEN json_type(payload,'$.toolCallId')='text' AND length(json_extract(payload,'$.toolCallId'))<=200 THEN json_extract(payload,'$.toolCallId') END AS call,
+      CASE WHEN json_type(payload,'$.toolName')='text' THEN substr(json_extract(payload,'$.toolName'),1,40) END AS tool,
+      CASE WHEN json_type(payload,'$.summary')='text' THEN substr(json_extract(payload,'$.summary'),1,513) END AS summary,
+      CASE WHEN json_type(payload,'$.path')='text' THEN substr(json_extract(payload,'$.path'),1,513) END AS path FROM recent ORDER BY seq DESC`).all(runId,end,EVENT_LIMIT+1)
   const writes = new Map<string,{tool: string; path: unknown}>()
   const files = new Set<string>()
   let truncated = recent.length > EVENT_LIMIT
@@ -108,6 +108,11 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
   // First select small scalar candidates, then inspect JSON/targets. Existing
   // schema has no global timestamp index: SQLite may scan historical time keys,
   // but payloads, JS allocations and the returned card are bounded.
+  const workspace = `CASE WHEN length(CAST(r.config_snapshot_json AS BLOB))<=262144 AND json_valid(r.config_snapshot_json)
+    THEN CASE WHEN json_type(r.config_snapshot_json,'$.workspacePath')='text'
+      THEN substr(json_extract(r.config_snapshot_json,'$.workspacePath'),1,4096) END END`
+  const approvals = `(SELECT COUNT(*) FROM approvals p WHERE p.run_id=r.id AND p.session_id=r.session_id AND p.agent_id=r.agent_id
+    AND p.status='pending' AND p.resolved_at IS NULL AND p.expires_at>?3)`
   const runHistory = db.sqlite.prepare(`
     WITH activity(run_id, at) AS (
       SELECT id,created_at FROM runs WHERE created_at>=?1 AND created_at<?2 UNION ALL
@@ -115,60 +120,76 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
       SELECT id,ended_at FROM runs WHERE ended_at>=?1 AND ended_at<?2 UNION ALL
       SELECT run_id,created_at FROM approvals WHERE created_at>=?1 AND created_at<?2
     ), candidate AS MATERIALIZED (
-      SELECT r.id,MAX(activity.at) AS at,
-        (SELECT COUNT(*) FROM approvals p WHERE p.run_id=r.id AND p.session_id=r.session_id AND p.agent_id=r.agent_id
-          AND p.status='pending' AND p.resolved_at IS NULL AND p.expires_at>?3) AS approvals,
-        r.status IN ${activeRun} AS unfinished
+      SELECT r.id,MAX(activity.at) AS at,${approvals} AS approvals,r.status IN ${activeRun} AS unfinished
       FROM activity JOIN runs r ON r.id=activity.run_id
+      JOIN sessions ON sessions.id=r.session_id AND sessions.agent_id=r.agent_id
+      JOIN agents a ON a.id=sessions.agent_id
+      WHERE sessions.archived_at IS NULL AND a.archived_at IS NULL AND NOT ${LINKED_SESSION}
+        AND CASE WHEN length(CAST(r.config_snapshot_json AS BLOB))<=262144 AND json_valid(r.config_snapshot_json)
+          THEN json_type(r.config_snapshot_json)='object' AND json_type(r.config_snapshot_json,'$.teamRouting') IS NULL ELSE 0 END
       GROUP BY r.id ORDER BY (approvals>0) DESC,unfinished DESC,at DESC,r.id LIMIT ${limit}
     )
     SELECT r.id,r.status,sessions.id AS session,substr(sessions.title,1,1000) AS title,sessions.agent_id,a.name,c.at,c.approvals,
-      CASE WHEN length(CAST(r.config_snapshot_json AS BLOB))<=262144 AND json_valid(r.config_snapshot_json) THEN substr(json_extract(r.config_snapshot_json,'$.workspacePath'),1,4096) END AS workspace,
-      (${LINKED_SESSION} OR CASE WHEN length(CAST(r.config_snapshot_json AS BLOB))<=262144 AND json_valid(r.config_snapshot_json)
-        THEN json_type(r.config_snapshot_json,'$.teamRouting') IS NOT NULL ELSE 1 END) AS child,
+      ${workspace} AS workspace,
       (SELECT CASE WHEN length(CAST(m.content_json AS BLOB))<=65536 AND json_valid(m.content_json)
-              THEN substr(json_extract(m.content_json,'$.text'),1,1000) END
+        THEN CASE WHEN json_type(m.content_json,'$.text')='text' THEN substr(json_extract(m.content_json,'$.text'),1,1000) END END
        FROM messages m WHERE m.session_id=sessions.id AND m.run_id=r.id AND m.role='user'
        ORDER BY m.seq_order LIMIT 1) AS prompt
     FROM candidate c JOIN runs r ON r.id=c.id
-    JOIN sessions ON sessions.id=r.session_id AND sessions.agent_id=r.agent_id JOIN agents a ON a.id=sessions.agent_id
-    WHERE sessions.archived_at IS NULL AND a.archived_at IS NULL
+    JOIN sessions ON sessions.id=r.session_id JOIN agents a ON a.id=sessions.agent_id
     ORDER BY (c.approvals>0) DESC,c.unfinished DESC,c.at DESC,r.id
   `).all({'1':start,'2':end,'3':now.toISOString()})
   let truncated = runHistory.length >= limit
-  const makeRow = (r: typeof runHistory[number], target: SummaryTarget, title: string): DailySummaryRow => ({
-    target, actor:displayText(String(r.name)), title:displayText(title), status:String(r.status),
-    files:[], pendingApprovals:Number(r.approvals),
-  })
-  const childRuns = new Map<string,typeof runHistory[number]>()
   for (const r of runHistory.slice(0,CANDIDATE_LIMIT)) {
-    if (r.child) { childRuns.set(String(r.id),r); continue }
-    entries.push({time:String(r.at),files:{id:String(r.id),workspace:r.workspace},row:makeRow(r,{kind:'session',sessionId:String(r.session),agentId:String(r.agent_id)},String(r.prompt || r.title))})
+    entries.push({time:String(r.at),files:{id:String(r.id),workspace:r.workspace},row:{
+      target:{kind:'session',sessionId:String(r.session),agentId:String(r.agent_id)}, actor:displayText(String(r.name)),
+      title:displayText(String(r.prompt || r.title)), status:String(r.status), files:[], pendingApprovals:Number(r.approvals),
+    }})
   }
 
-  // Never project generic child sessions as personal chats. Unvalidated private
-  // bindings (including renamed, forged and foreign-owner metadata) fail closed.
+  // The private pool is independent of personal activity. Pre-filter dates
+  // and owner/identity relationships before spending the *valid entry* budget.
+  const privateActivity = `(SELECT max(at) FROM (
+    SELECT r.created_at AS at WHERE r.created_at>=?1 AND r.created_at<?2
+    UNION ALL SELECT r.ended_at WHERE r.ended_at>=?1 AND r.ended_at<?2
+    UNION ALL SELECT MAX(timestamp) FROM run_events WHERE run_id=r.id AND timestamp>=?1 AND timestamp<?2
+    UNION ALL SELECT MAX(created_at) FROM approvals WHERE run_id=r.id AND created_at>=?1 AND created_at<?2
+  ))`
+  const privateRun = db.sqlite.prepare(`SELECT ${privateActivity} AS at,${workspace} AS workspace,${approvals} AS approvals
+    FROM runs r WHERE r.id=?4`)
+  // Broken legacy bindings are never returned. Keep a *separate* ceiling
+  // for inspecting them, so a corrupt database cannot monopolize the daemon.
+  const validationBudget = 1024
   const tasks = db.sqlite.prepare(`SELECT tr.id,t.status,t.created_at,t.updated_at,a.name
     FROM team_runs tr JOIN teams g ON g.id=tr.team_id AND g.owner_id=tr.owner_id
     JOIN team_tasks t ON t.team_run_id=tr.id AND t.team_id=g.id AND t.owner_id=g.owner_id AND t.plan_key='delegated_task'
     JOIN agents a ON a.id=t.assigned_bot_id AND a.archived_at IS NULL
-    WHERE tr.owner_id=?1 AND g.archived_at IS NULL AND tr.idempotency_key LIKE 'private-task:%'
-      AND (t.created_at>=?2 AND t.created_at<?3 OR t.updated_at>=?2 AND t.updated_at<?3 OR
-        EXISTS (SELECT 1 FROM team_execution_links x JOIN json_each(?4) j ON j.value=x.daemon_run_id WHERE x.team_task_id=t.id))
-      ORDER BY (t.status IN ('pending','queued','running','awaiting_approval','cancelling')) DESC,t.updated_at DESC,t.id LIMIT ${limit}`).all({'1':LOCAL_USER_ID,'2':start,'3':end,'4':JSON.stringify([...childRuns.keys()])})
-  truncated ||= tasks.length >= limit
-  for (const task of tasks.slice(0,CANDIDATE_LIMIT)) {
+    JOIN settings m ON m.key='teams.private-task-meta:'||tr.id
+    JOIN sessions s ON s.agent_id=t.assigned_bot_id AND s.archived_at IS NULL AND s.id=CASE
+      WHEN length(CAST(m.value_json AS BLOB))<=65536 AND json_valid(m.value_json) THEN json_extract(m.value_json,'$.sessionId') END
+    JOIN settings marker ON marker.key='teams.child-session:'||s.id
+    WHERE tr.owner_id=?3 AND g.archived_at IS NULL AND tr.idempotency_key LIKE 'private-task:%'
+      AND (t.created_at>=?1 AND t.created_at<?2 OR t.updated_at>=?1 AND t.updated_at<?2 OR
+        EXISTS (SELECT 1 FROM team_execution_links x JOIN runs r ON r.id=x.daemon_run_id
+          WHERE x.team_task_id=t.id AND x.team_run_id=tr.id AND ${privateActivity} IS NOT NULL))
+    ORDER BY (t.status='awaiting_approval') DESC,(t.status IN ('pending','queued','running','cancelling')) DESC,t.updated_at DESC,t.id
+    LIMIT ${validationBudget+1}`).iterate({'1':start,'2':end,'3':LOCAL_USER_ID})
+  let scanned = 0, valid = 0
+  for (const task of tasks) {
+    if (++scanned > validationBudget) { truncated = true; break }
     const meta = readPrivateTaskMeta(db,String(task.id))
     if (!meta) continue
     const link = readPrivateTaskExecution(db,meta)
-    const r = link && childRuns.get(link.daemon_run_id)
-    const time = [String(task.created_at),String(task.updated_at),...(r ? [String(r.at)] : [])]
+    const r = link && privateRun.get({'1':start,'2':end,'3':now.toISOString(),'4':link.daemon_run_id})
+    const time = [String(task.created_at),String(task.updated_at),...(r?.at ? [String(r.at)] : [])]
       .filter(ts=>ts>=start && ts<end).sort().at(-1)
     if (!time) continue
+    if (++valid > CANDIDATE_LIMIT) { truncated = true; break }
     const target: SummaryTarget = {kind:'privateTask',teamId:meta.teamId,teamRunId:meta.teamRunId,taskId:meta.taskId,sessionId:meta.sessionId,agentId:meta.assignedBotId}
-    const row = r ? makeRow(r,target,meta.objective) : {target,actor:displayText(String(task.name)),title:displayText(meta.objective),status:String(task.status),files:[],pendingApprovals:0}
-    row.status = link?.status === 'awaiting_approval' && task.status === 'running' ? link.status : String(task.status)
-    entries.push({time,row,files:r ? {id:String(r.id),workspace:r.workspace} : undefined})
+    entries.push({time,files:link && r?.at ? {id:link.daemon_run_id,workspace:r.workspace} : undefined,row:{
+      target,actor:displayText(String(task.name)),title:displayText(meta.objective),files:[],pendingApprovals:Number(r?.approvals ?? 0),
+      status:link?.status==='awaiting_approval' && task.status==='running' ? link.status : String(task.status),
+    }})
   }
 
   // Discussion prompts belong only to their original group/thread. Replies
@@ -201,5 +222,5 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
     }
     return entry.row
   })
-  return rows.length ? {day,displayDay,rows,truncated} : null
+  return rows.length || truncated ? {day,displayDay,rows,truncated} : null
 }

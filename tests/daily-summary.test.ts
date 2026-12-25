@@ -82,6 +82,31 @@ test('offline summary uses exact chat scope, successful dated writes and live ap
     assert.deepEqual(personal.files,['src/foo.ts'])
     assert.equal(personal.pendingApprovals,1)
     assert.deepEqual(summary.rows.find(r=>r.target.kind==='discussion')!.target,{kind:'discussion',teamId:'group',discussionId:'discussion-1'})
+    // Scalar-looking valid JSON is still not a text prompt or a filesystem path.
+    for (const value of [{hidden:'not a title'},[17],12]) {
+      sql.prepare("UPDATE messages SET content_json=? WHERE id='ask'").run(JSON.stringify({text:value}))
+      event(20,'file.changed',{path:value},start)
+      event(21,'tool.started',{toolCallId:'bad',toolName:'Edit',summary:value},start)
+      event(22,'tool.completed',{toolCallId:'bad',toolName:'Edit',summary:'ok'},start)
+      const row = getDailySummary(db,now)!.rows.find(r=>r.target.kind==='session')!
+      assert.equal(row.title,'personal')
+      assert.deepEqual(row.files,['src/foo.ts'])
+      sql.prepare("DELETE FROM run_events WHERE seq BETWEEN 20 AND 22").run()
+    }
+    // Hidden/archived runs must not consume the personal source budget.
+    sql.prepare("UPDATE approvals SET status='approved' WHERE id='a'").run()
+    db.transaction(()=>{
+      for (let i=0;i<270;i++) {
+        const id='invisible-'+i, at=new Date(Date.parse(start)+i+1).toISOString()
+        addSession(id); addRun(id,at)
+        if (i%2) sql.prepare("UPDATE sessions SET archived_at=? WHERE id=?").run(start,id)
+        else sql.prepare("UPDATE sessions SET title='team:standalone:developer' WHERE id=?").run(id)
+      }
+    })
+    const visible = getDailySummary(db,now)!
+    assert.equal(visible.rows.length,2)
+    assert.equal(visible.truncated,false)
+    sql.prepare("UPDATE approvals SET status='pending' WHERE id='a'").run()
     assert.equal(dismissDailySummary(db,summary.day,now),false)
     assert.ok(getDailySummary(db,now))
     assert.equal(dismissDailySummary(db,displayDay,now),true)
@@ -135,6 +160,19 @@ test('a validated unfinished private task opens only its private chat; corrupted
     const setting = sql.prepare('INSERT OR REPLACE INTO settings VALUES (?,?,?)')
     setting.run('teams.child-session:private',JSON.stringify(privateTaskSessionIdentity(meta)),start)
     setting.run('teams.private-task-meta:run-1',JSON.stringify(meta),start)
+    // Invalid, newer delegations should not consume the valid task limit.
+    for (let i=0;i<145;i++) {
+      const rid='broken-run-'+i, tid='broken-task-'+i
+      const at=new Date(Date.parse(start)+i+1).toISOString()
+      sql.prepare(`INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,
+        goal_hash,status,bounds_json,created_at,updated_at) SELECT ?,team_id,owner_id,lead_bot_id,?,conversation_id,?,goal,
+        goal_hash,status,bounds_json,?,? FROM team_runs WHERE id='run-1'`).run(rid,tid,'private-task:'+rid,at,at)
+      sql.prepare(`INSERT INTO team_tasks(id,team_id,team_run_id,plan_key,owner_id,root_task_id,depth,assigned_bot_id,
+        idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+        SELECT ?,team_id,?,plan_key,owner_id,?,depth,assigned_bot_id,?,prompt,prompt_hash,status,attempt,max_attempts,
+        token_budget,duration_budget_ms,?,? FROM team_tasks WHERE id='task-1'`).run(tid,rid,tid,tid,at,at)
+      setting.run('teams.private-task-meta:'+rid,JSON.stringify({...meta,teamRunId:rid,taskId:tid}),at)
+    }
     const rows = getDailySummary(db,now)!.rows
     assert.equal(rows.length,1)
     assert.equal(rows[0].status,'queued')
