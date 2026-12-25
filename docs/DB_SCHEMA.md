@@ -54,3 +54,5 @@ Create provider accounts, model profiles, agents, sessions, runs, run events, me
 
 - Added `mcp_servers` (`bot_id REFERENCES agents(id) ON DELETE RESTRICT`, `transport_json` storing opaque `secretRefs` only) and `mcp_approval_bindings` (`approval_id REFERENCES approvals(id) ON DELETE CASCADE`, `server_id REFERENCES mcp_servers(id) ON DELETE CASCADE`, `dispatch_state` in `pending | dispatched | uncertain | completed | failed | cancelled`) in `apps/daemon/src/db/migrations.ts` and `apps/daemon/src/db/schema.ts`.
 - Accessed via `McpService` (`apps/daemon/src/mcp/service.ts`) using `createBorrowedMcpDatabaseHandle()`.
+
+Migration 0018 adds `chat_search_docs`, a derived projection for local message search, and optional external-content `chat_search_fts`. Personal user/assistant text and local-owned group prompt/reply text are projected separately; terminal context and JSON metadata are not searchable. Triggers mirror canonical writes and cascade deletions. Runtime filtering rechecks current ownership, private child status and an optional project restriction before returning results.
