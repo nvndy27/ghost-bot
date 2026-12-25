@@ -123,6 +123,29 @@ test('A1 actual app: same and linked checkouts, anonymous dirty paths, symmetric
     await card.getByRole('button',{name:'View diff'}).click()
     const diff=page.getByRole('region',{name:'File conflict diff'});await diff.getByText(/fixture edit/).first().waitFor()
     await diff.getByRole('button',{name:'Back to chat'}).click()
+    // Integrated A1+A2: selecting a search result in this SAME active chat
+    // must retire its diff without refocusing the old View diff button.
+    await card.getByRole('button',{name:'View diff'}).click()
+    await diff.getByText(/fixture edit/).first().waitFor()
+    const messageId=await page.evaluate(async sessionId=>{
+      const {messages}=await window.ghostBot!.listMessages({sessionId,limit:20})
+      const id=messages.find(m=>m.role==='user' && m.text.includes('Write to the fixture file.'))?.id
+      if(!id) throw new Error('Missing actual persisted writer prompt')
+      return id
+    },a!.session)
+    const search=page.getByRole('textbox',{name:'Search bots, groups and projects',exact:true})
+    await page.keyboard.press('Control+k')
+    await search.fill('Write to the fixture file')
+    await page.getByRole('region',{name:'Chat search results'}).locator(`[data-search-message-id="${messageId}"]`).click()
+    await diff.waitFor({state:'detached'})
+    const selected=page.locator(`main.gb-center [data-search-current="true"][data-search-message-id="${messageId}"]`)
+    await selected.waitFor()
+    assert.equal(await selected.evaluate(el=>document.activeElement===el),true)
+    await search.focus();await page.keyboard.press('Escape')
+    assert.equal(await search.inputValue(),'')
+    await selected.waitFor({state:'detached'})
+    assert.equal(await diff.count(),0,'Clearing a search must not resurrect the previous diff')
+    assert.equal(await search.evaluate(el=>document.activeElement===el),true)
     await card.getByRole('button',{name:'Keep both'}).click();await card.waitFor({state:'detached'})
     // Returning to a chat must not require a reload to Stop a chosen writer: exercise the
     // other chat in a fresh renderer, keeping its own explicit actor selection.

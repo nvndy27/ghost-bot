@@ -120,6 +120,7 @@ const bridge: GhostBotBridge = {
   markSessionRead: (sessionId) => ipcRenderer.invoke('ghost:sessions:mark-read', { sessionId }),
   getSidebarOrganization: () => ipcRenderer.invoke('ghost:sidebar:get-organization', {}),
   updateSidebarOrganization: (input) => ipcRenderer.invoke('ghost:sidebar:update-organization', input),
+  searchChatMessages: (params) => ipcRenderer.invoke('ghost:chat:search', params),
   listMessages: (params) => ipcRenderer.invoke('ghost:messages:list', params),
   startRun: (input) => ipcRenderer.invoke('ghost:runs:start', input),
   getRun: (runId) => ipcRenderer.invoke('ghost:runs:get', { runId }),

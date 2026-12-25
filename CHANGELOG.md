@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search chat titles and messages locally from the sidebar, including archived conversations and groups; open a hit at its exact message. Migration 18 adds the local search index.
+
 - Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
 
 ## 0.2.57

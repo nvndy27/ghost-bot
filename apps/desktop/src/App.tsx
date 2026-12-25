@@ -50,6 +50,9 @@ import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
+import { SearchControls, useChatSearch, useSearchHighlight } from './components/ChatSearch.tsx'
+import { isMessageHit } from './state/chatSearch.ts'
+import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
 import { setBrowserView } from './state/botBrowsers.ts'
@@ -271,6 +274,13 @@ export function App({
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const chatSearch = useChatSearch(searchQuery, () => setSearchQuery(''))
+  const searchNavigation = useRef(Promise.resolve())
+  const picked = chatSearch.selected
+  const hit = picked && isMessageHit(picked.row) ? picked.row : undefined
+  const [searchWindow,setSearchWindow] = useState<{ticket:number;messages?:ChatMessage[];archive?:HistoryRow[]}>()
+  const windowForPick = searchWindow?.ticket===picked?.ticket ? searchWindow : undefined
+  useSearchHighlight(windowForPick ? hit : undefined,chatSearch.text,picked?.ticket)
   const [navHistory, setNavHistory] = useState<NavHistory>(() => ({
     items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
     index: hasBridge ? -1 : 0,
@@ -1263,7 +1273,8 @@ export function App({
 
   const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
-  const handleSelectTeam = (teamId: string, recordHistory = true) => {
+  const handleSelectTeam = (teamId: string, recordHistory = true, fromSearch = false) => {
+    if(!fromSearch)chatSearch.unselect()
     setActivePrivateTaskId(null)
     clearTeamWorkspaceState()
     setActiveTeamId(teamId)
@@ -1539,7 +1550,8 @@ export function App({
     await loadTeamWorkspace(activeTeam.id, activeTeamRunId)
   }
 
-  const handleSelectBot = (id: string, recordHistory = true) => {
+  const handleSelectBot = (id: string, recordHistory = true, pickedSession?: string) => {
+    if(!pickedSession)chatSearch.unselect()
     clearTeamWorkspaceState()
     setActivePrivateTaskId(null)
     setActiveTeamId(null)
@@ -1549,7 +1561,7 @@ export function App({
     if (!bridge) return
     void (async () => {
       await bridge.setActiveBot(id)
-      const sessionId = activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
+      const sessionId = pickedSession ?? activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
       if (!sessionId) return
       const { lastReadAt } = await bridge.markSessionRead(sessionId)
       setSessionsByBot((prev) => ({
@@ -1923,6 +1935,7 @@ export function App({
   }
 
   const handleSelectSession = async (sessionId: string) => {
+    chatSearch.unselect()
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
     try {
@@ -1953,6 +1966,61 @@ export function App({
     }
   }
 
+  // Load the persisted target, not the last page or a workspace inferred from its title.
+  // A newer query/selection invalidates all pending reads before they can change the view.
+  useEffect(() => {
+    const bridge=window.ghostBot
+    if (!bridge || !picked) return
+    let current=true
+    const row=picked.row, ticket=picked.ticket
+    void (async () => {
+      if (row.kind==='personal' && row.sessionId && row.agentId) {
+        const page=await bridge.listMessages({sessionId:row.sessionId,limit:80,searchVisibleOnly:true,...(isMessageHit(row)?{aroundMessageId:row.messageId}:{})})
+        if (!current) return
+        if (page.session.agentId!==row.agentId || page.session.id!==row.sessionId) throw Error('Unavailable')
+        if (page.session.archivedAt) {
+          setSearchWindow({ticket,archive:page.messages.map(m=>({id:m.id,reply:null,user:m.role==='user',text:m.text,time:m.createdAt}))})
+        } else {
+          const sessionId=row.sessionId, agentId=row.agentId
+          const activeRun=page.session.activeRunId ? await bridge.getRun(page.session.activeRunId) : null
+          if(!current)return
+          // Serialize search-originated session changes so a slow prior IPC cannot win.
+          const written=searchNavigation.current.then(async()=>{
+            if(current)await bridge.setActiveSession({agentId,sessionId})
+          })
+          searchNavigation.current=written.catch(()=>{})
+          await written
+          if (!current) return
+          handleSelectBot(agentId,true,sessionId)
+          setActiveSessionByBot(prev=>({...prev,[agentId]:sessionId}))
+          setActiveRunBySession(prev=>({...prev,[sessionId]:activeRun}))
+          setSearchWindow({ticket,messages:page.messages.map(m=>persistedToChatMessage(m,activeRun))})
+          void refreshSessionMessages(sessionId,activeRun).catch(()=>{})
+          if(activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status))startPollingRun(agentId,sessionId,activeRun)
+        }
+        return
+      }
+      if (!row.teamId) throw Error('Unavailable')
+      const teamId=row.teamId
+      if(row.archived || row.kind==='group-run') {
+        let archive: HistoryRow[]
+        if(isMessageHit(row) && row.kind==='group-run' && row.teamRunId) {
+          const page=await bridge.listTeamMessages({teamId,teamRunId:row.teamRunId,searchAnchorMessageId:row.messageId,limit:64})
+          archive=page.messages.map(m=>({id:String(m.id),reply:null,user:m.senderType==='user',text:String(m.content??''),time:String(m.createdAt)}))
+        } else {
+          const page=await bridge.listTeamDiscussion({teamId,...(isMessageHit(row)?{discussionId:row.discussionId??undefined,beforeSeq:row.seq+4}:{})})
+          archive=page.turns.flatMap(t=>[{id:t.id,reply:null as number|null,user:true,text:t.text,time:t.createdAt},
+            ...t.replies.map((r,i)=>({id:t.id,reply:i,user:false,text:r.text,time:t.createdAt}))])
+        }
+        if(isMessageHit(row) && !archive.some(r=>r.id===row.messageId && r.reply===row.replyIndex)) throw Error('Unavailable')
+        if(current)setSearchWindow({ticket,archive})
+        return
+      }
+      handleSelectTeam(teamId,true,true)
+      setSearchWindow({ticket})
+    })().catch(()=>{if(current)chatSearch.setOpenError('This chat is no longer available.')})
+    return ()=>{current=false}
+  },[picked])
   const handleRenameSession = async (sessionId: string, title: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
@@ -2671,8 +2739,8 @@ export function App({
     projects.find(p => p.path === activeBot?.workspacePath)?.projectId
   const conflictState = useFileConflicts(conflictProject ?? undefined, activeTeam ? (activeTeamRunId ? { kind: 'group', teamId:activeTeam.id, teamRunId:activeTeamRunId } : null) :
     activeBot && activeSessionId ? { kind: 'chat', botId: activeBot.id, sessionId: activeSessionId } : null,
-    hasBridge && chatVisible && !activePrivateTaskId && (activeTeam ? Boolean(activeTeamRun &&
-      ['running','queued','awaiting_approval','cancelling'].includes(String(activeTeamRun.status))) : activeSessionIsStreaming))
+    hasBridge && chatVisible && !activePrivateTaskId && !windowForPick?.archive && (activeTeam ? Boolean(activeTeamRun &&
+      ['running','queued','awaiting_approval','cancelling'].includes(String(activeTeamRun.status))) : activeSessionIsStreaming), chatSearch.navigationTicket)
   const filesInUse = <FilesInUse state={conflictState} bots={bots}/>
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
@@ -2687,7 +2755,8 @@ export function App({
       if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
-        const box = Array.from(document.querySelectorAll<HTMLInputElement>('[data-sidebar-search]')).find((input) => input.offsetParent)
+        const selector=chatVisible ? '.gb-left-sidebar [data-sidebar-search]' : '[data-sidebar-search][aria-label="Search projects and terminals"]'
+        const box = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).find((input) => input.offsetParent)
         box?.focus()
         if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
       }
@@ -2939,6 +3008,7 @@ export function App({
             unreadCountByBot={unreadCountByBot}
             teamsLoading={hasBridge && !teamsLoaded}
             teamsError={teamsError}
+            chatSearch={chatSearch}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onSelectBot={handleSelectBot}
@@ -2994,7 +3064,7 @@ export function App({
         </>
       )}
 
-      {activePrivateTask || activeTeam ? (
+      {windowForPick?.archive && picked ? <ArchivedSearchTranscript archived={picked.row.archived} title={picked.row.title} rows={windowForPick.archive} nav={{...chatNav,canGoBack:true,onGoBack:chatSearch.unselect}} tools={<SearchControls state={chatSearch}/>}/> : activePrivateTask || activeTeam ? (
         <>
           <main className="gb-center">
             {archivedTeamBar}
@@ -3019,6 +3089,8 @@ export function App({
               />
             ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
+                searchHit={hit}
+                searchControls={picked && <SearchControls state={chatSearch}/>}
                 key={activeTeam.id}
                 conflictBanner={<FileConflictCard state={conflictState} bots={bots}/>}
                 team={activeTeam}
@@ -3110,7 +3182,7 @@ export function App({
       ) : (
         <>
           <main className="gb-center">
-            <ChatHeader
+            <ChatHeader searchControls={picked && <SearchControls state={chatSearch}/>}
               bot={activeBot}
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
               nav={chatNav}
@@ -3205,7 +3277,8 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
-              messages={activeMessages}
+              searchFocused={Boolean(hit)}
+              messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}
               isMockMode={isMockMode}

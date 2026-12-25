@@ -41,6 +41,7 @@ Title bar 42 high in three columns: logo and name on the left; the Chat / Split 
 
 ### Left sidebar in Chat
 Search, a filter (All, GitHub, Local) and + (new bot, group or project) on top; then two sections, **Projects** and **Personal**. Private tasks come last, only while there are some.
+- Ctrl+K focuses local search. From two characters, wait 200 ms and show conversation titles above message hits, seven rows before Show more. A result opens the exact message; its row glow fades after three seconds, matched words remain until search closes. Archived hits open their saved transcript read-only. Previous/Next and a counter replace the header tools while a result is selected.
 - A project is a row with its coloured letter, its name in bold and an arrow. Open, a rail in the project's side holds its branch with the number of worktrees (pressing it lists at most 8; one opens in Split), then its Bots, then its Groups. New chat and More (new bot or group, archived, rename, remove) show on hover or focus. A project with nothing in it offers New bot.
 - Personal holds the bots and groups that belong to no project, with Archived and + on its heading.
 - A bot or group is one row of 36: face, name, then unread, a warning mark while an approval waits, a pin, or a group's member count. More has every action, and Move up and Move down where the order can change.
