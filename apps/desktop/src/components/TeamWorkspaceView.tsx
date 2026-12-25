@@ -1,7 +1,8 @@
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
 import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
+import { useKept } from '../state/keptText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -148,13 +149,11 @@ export function TeamWorkspaceView({
   createMenu,
   headerTools,
 }: TeamWorkspaceViewProps) {
-  const [goalInput, setGoalInput] = useState('')
+  const [goalInput, setGoalInput] = useKept('goal:' + team.id, '')
   const [advanced, setAdvanced] = useState(false)
   const textareaRef = useComposerTextareaHeight(goalInput)
   const listRef = useRef<HTMLDivElement>(null)
   const [resolvingIds, setResolvingIds] = useState<Record<string, boolean>>({})
-
-  useEffect(() => { setAdvanced(false); setGoalInput('') }, [team.id])
 
   const botById = new Map(bots.map((b) => [b.id, b]))
   const leadBot = botById.get(team.leadBotId)

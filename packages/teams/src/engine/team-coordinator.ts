@@ -506,8 +506,8 @@ export class TeamCoordinator {
           tokensUsed,
           cancelRes.uncertainCount > 0 ? 'UNCERTAIN_CANCELLATION' : 'CANCELLED',
           cancelRes.uncertainCount > 0
-            ? 'Team run cancelled with unconfirmed active execution termination.'
-            : 'Team run cancelled.',
+            ? 'Group run cancelled with unconfirmed active execution termination.'
+            : 'Group run cancelled.',
           nowIso,
           nowIso,
           run.id,
@@ -529,7 +529,7 @@ export class TeamCoordinator {
           content:
             cancelRes.uncertainCount > 0
               ? `Team run cancellation requested; ${cancelRes.uncertainCount} active execution(s) unconfirmed.`
-              : 'Team run cancelled; queued work stopped.',
+              : 'Group run cancelled; queued work stopped.',
         },
         nowMs,
       )

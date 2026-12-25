@@ -9,6 +9,7 @@ import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, errorText } from '../state/userText.ts'
+import { useKept } from '../state/keptText.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { displayName, matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
 import { AssistantMessage, CopyMessage, ReplyText, SaveNote, Timer, UserMessage } from './MessageList.tsx'
@@ -46,7 +47,7 @@ export function TeamDiscussionView({
   const [turns, setTurns] = useState<TeamDiscussionTurn[]>([])
   const [loaded, setLoaded] = useState(!window.ghostBot)
   const [beforeSeq, setBeforeSeq] = useState<number | null>(null)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useKept('draft:' + team.id, '')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [caret, setCaret] = useState(0)
@@ -56,7 +57,7 @@ export function TeamDiscussionView({
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   /** Messages typed while the group replies, sent in order once it is done. */
-  const [queued, setQueued] = useState<{ id: string; text: string }[]>([])
+  const [queued, setQueued] = useKept<{ id: string; text: string }[]>('queue:' + team.id, [])
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
@@ -269,11 +270,12 @@ export function TeamDiscussionView({
 
   // The next queued message goes once the group is done; a failed send puts it back in the box.
   useEffect(() => {
-    if (busy || !available || !queued.length) return
+    // Not before the history says whether the group is still replying.
+    if (busy || !loaded || !available || !queued.length) return
     const [next, ...rest] = queued
     setQueued(rest)
     void send(next.text)
-  }, [busy, available, queued])
+  }, [busy, loaded, available, queued])
 
   async function confirmDelegation() {
     const objective = delegateObjective.trim()
