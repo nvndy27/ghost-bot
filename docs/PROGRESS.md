@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: local chat search, backend foundation (#261)
+
+- Additive migration 18 builds local chat text projection and FTS5 when available, with bounded literal/prefix search and indexless fallback, Vietnamese diacritics/đ folding, deletion and visibility reconciliation. Archived personal and group records retain navigable IDs. No provider/model calls. The A2 handoff is wired to local IPC, sidebar results, read-only archived transcripts and active group discussion/reply anchors. The 50k migration fixture is not a substitute for running the packaged app.
+- Initial independent fixture upgrade from copied 0.2.57/17 with 50,000 historical messages retained all 50,000; 20 queries p50 1 ms/p95 5 ms, session deletion removed its hit. The follow-up reviewer/chaos fix updates visibility and fallback cancellation/SQL query plan; on that local candidate 9 focused + 9 adjacent tests pass, with rare indexless hit at 114 ms in the 50k in-memory fixture.
+- New private socket-only route rejects TCP, validates bounded query and cancels fallback on disconnect. Positive Unix-socket integration test cannot bind here (EPERM); TCP negative check passed. Exact-head CI, real app flow and screenshots remain required before merge; no UI acceptance claimed.
+
 ## 2026-12-26: A1 file conflict (#260)
 
 - Group follow-up: a migrated temporary SQLite fixture and two concurrent offline Codex test doubles wrote one file through the real run orchestrator. The wrong group could not Stop either; the chosen child was cancelled while the other stayed running. This is daemon-level coverage, not a visual group acceptance.

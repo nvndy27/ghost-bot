@@ -1,3 +1,7 @@
+## Local chat search (#261)
+
+- Sidebar and message highlighting follow handoff A2 on this branch. Real window acceptance, four screenshots and exact-head evidence are still pending. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. Exact-head real app/CI acceptance and migration upgrade from an installed package are not yet verified.
+
 ## File-conflict evidence (#260)
 
 - A1 warnings, View diff and Stop are wired on the branch; group reports name and stop only verified ordinary workers for the currently selected group run. Account/routing ambiguity suppresses attribution. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. Live UI/terminal, exact-head hosted CI and screenshots remain unverified.

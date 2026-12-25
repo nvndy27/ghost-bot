@@ -1,3 +1,4 @@
+import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
@@ -25,8 +26,7 @@ const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_
 
 export function TeamDiscussionView({
   team,
-  discussionId,
-  conflictBanner,
+  discussionId, searchHit, conflictBanner,
   bots,
   isMockMode,
   onOpenPrivateTask,
@@ -43,6 +43,7 @@ export function TeamDiscussionView({
   onSaveNote?: (botId: string, text: string) => Promise<void>
   team: TeamRecordDto
   /** Without one, the group's first discussion. The view is keyed by it. */
+  searchHit?: ChatSearchHitDto
   discussionId?: string | undefined
   bots: WorkspaceBot[]
   isMockMode: boolean
@@ -95,7 +96,7 @@ export function TeamDiscussionView({
   useEffect(() => {
     if (!bridge) return
     let active = true
-    void bridge.listTeamDiscussion({ teamId: team.id, discussionId }).then((result) => {
+    void bridge.listTeamDiscussion({ teamId: team.id, discussionId, ...(searchHit && (searchHit.discussionId??null)===(discussionId??null)?{beforeSeq:searchHit.seq+4}:{}) }).then((result) => {
       if (!active) return
       setTurns((previous) => {
         const known = new Set(result.turns.map((turn) => turn.id))
@@ -111,7 +112,7 @@ export function TeamDiscussionView({
       if (active) setError(errorText(err, 'Group discussion history unavailable'))
     }).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
-  }, [bridge, team.id])
+  }, [searchHit,bridge, team.id])
 
   const hasActiveTasks = privateTasks.some((t) => ACTIVE_TASK_STATUSES.has(t.status))
   const missingSummary = privateTasks.some(
@@ -203,7 +204,7 @@ export function TeamDiscussionView({
   const toEnd = () => {
     // Only the message list moves; scrollIntoView would also shift the window around it.
     const list = endRef.current?.closest('.gb-messages')
-    if (list) list.scrollTop = list.scrollHeight
+    if (!searchHit && list) list.scrollTop = list.scrollHeight
   }
   useEffect(() => {
     const list = endRef.current?.closest('.gb-messages')
@@ -418,8 +419,8 @@ export function TeamDiscussionView({
                     <small className="gb-muted">Task {taskStatusLabel(summary.status)}</small>
                   </div>
                   <div className="gb-card gb-team-summary">
-                    <strong>{summary.objective}</strong>
-                    {turn.replies.map((reply, idx) => <AssistantMessage key={`${reply.botId}-${idx}`} text={plainRunNote(reply.text)} />)}
+                    <strong data-search-message-id={turn.id} data-search-reply-index="">{summary.objective}</strong>
+                    {turn.replies.map((reply, idx) => <div key={`${reply.botId}-${idx}`} data-search-message-id={turn.id} data-search-reply-index={idx}><AssistantMessage text={plainRunNote(reply.text)} /></div>)}
                     {summary.blocker && <p className="gb-team-problem">Blocker: {summary.blocker}</p>}
                     {onOpenPrivateTask && linkedTask && (
                       <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
@@ -432,11 +433,11 @@ export function TeamDiscussionView({
             }
             return (
               <Fragment key={turn.id}>
-                <UserMessage text={mentionNames(turn.text, bots)} time={new Date(turn.createdAt).toLocaleString()} />
+                <div data-search-message-id={turn.id} data-search-reply-index=""><UserMessage text={mentionNames(turn.text, bots)} time={new Date(turn.createdAt).toLocaleString()} /></div>
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
                   const text = mentionNames(reply.text, bots)
-                  return <div className="gb-assistant-turn" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
+                  return <div className="gb-assistant-turn" data-search-message-id={turn.id} data-search-reply-index={idx} key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
                     <div className="gb-assistant-author">
                       {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
                       <span>{bot ? displayName(bot, bots) : 'Removed bot'}</span>

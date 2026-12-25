@@ -6,13 +6,17 @@ import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 const empty: FileConflictResult = { inUse: [], conflicts: [], unattributed: [], incomplete: false }
 type Read = { key: string; query: FileConflictQuery; data: FileConflictResult }
 /** No overlapping polls. A slow or late reply can neither replace the new chat nor control its run. */
-export function useFileConflicts(projectId: string | undefined, audience: ConflictAudience | null, enabled: boolean) {
+export function useFileConflicts(projectId: string | undefined, audience: ConflictAudience | null, enabled: boolean, navigationTicket: number) {
   const bot = audience?.kind === 'chat' ? audience.botId : undefined
   const session = audience?.kind === 'chat' ? audience.sessionId : undefined
   const teamId = audience?.kind === 'group' ? audience.teamId : undefined
   const teamRunId = audience?.kind === 'group' ? audience.teamRunId : undefined
   const kind = audience?.kind
   const key = JSON.stringify([projectId, kind, bot, session, teamId, teamRunId, enabled])
+  // Search selections retire the old diff even when bot/session stay identical.
+  // The monotonically increasing ticket prevents it returning on Escape without
+  // calling close(), which would steal focus back to the old View diff button.
+  const viewKey = JSON.stringify([key, navigationTicket])
   const [read, setRead] = useState<Read>()
   const [failedKey, setFailedKey] = useState<string>()
   const [refresh, setRefresh] = useState(0)
@@ -79,7 +83,7 @@ export function useFileConflicts(projectId: string | undefined, audience: Confli
     }
   }
   const first = (file: ConflictFile) => file.writers.find(w => w.sessionId === session) ?? file.writers[0]!
-  const open = (file: ConflictFile, writer = first(file)) => setView({ key, file, writer })
+  const open = (file: ConflictFile, writer = first(file)) => setView({ key:viewKey, file, writer })
   const close = useCallback(() => {
     const id = view?.file.id
     setView(undefined)
@@ -89,6 +93,6 @@ export function useFileConflicts(projectId: string | undefined, audience: Confli
     })
   }, [view])
   return { data, inspectionFailed: failedKey === key, retry: () => setRefresh(n => n + 1), cards: data.conflicts.filter(file => !dismissed.has(keepBothKey(file))), keep, stop, open, close,
-    session, action: action?.key === key ? action : undefined, diff: view?.key === key ? view : undefined }
+    session, action: action?.key === key ? action : undefined, diff: view?.key === viewKey ? view : undefined }
 }
 export type FileConflictsUI = ReturnType<typeof useFileConflicts>

@@ -38,6 +38,8 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 ### Overnight foundation (#259)
 
+- **In Progress** — Local chat search (#261), migration 18 backend projection/FTS, sidebar and anchored transcript implemented in the branch; exact-head real app acceptance pending.
+
 - **In Progress** — File-conflict evidence (#260): read-only conflict observations without locking; handoff A1 notification/Stop/diff connected on the branch; actual desktop acceptance pending.
 
 ## Later

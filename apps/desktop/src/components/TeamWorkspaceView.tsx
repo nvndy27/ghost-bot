@@ -1,3 +1,4 @@
+import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
 import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
 import { useKept } from '../state/keptText.ts'
@@ -19,6 +20,8 @@ import { MenuButton, MenuItem } from './Menu.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 
 export interface TeamWorkspaceViewProps {
+  searchHit?: ChatSearchHitDto
+  searchControls?: React.ReactNode
   conflictBanner?: ReactNode
   team: TeamRecordDto
   bots: WorkspaceBot[]
@@ -142,7 +145,7 @@ export function TeamWorkspaceView({
   conflictBanner,
   bots,
   runs,
-  activeRun,
+  activeRun, searchHit, searchControls,
   tasks,
   approvals,
   messages,
@@ -181,6 +184,11 @@ export function TeamWorkspaceView({
     void readDiscussions(team.id).then((found) => { if (live) setDiscussion(found[0]?.id ?? null) }, () => { if (live) setDiscussion(null) })
     return () => { live = false }
   }, [team.id, discussion])
+  useEffect(()=>{
+    if (!searchHit || searchHit.teamId!==team.id) return
+    setAdvanced(searchHit.kind==='group-run')
+    if (searchHit.kind==='group') setDiscussion(searchHit.discussionId)
+  },[team.id,searchHit])
   const newDiscussion = async () => {
     setAdvanced(false)
     // An unused discussion is as good as a new one, and may hold a draft.
@@ -223,7 +231,7 @@ export function TeamWorkspaceView({
 
   const lastMessageId = asString(messages.at(-1)?.id)
   useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    if (!searchHit && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [advanced, activeRunId, lastMessageId, approvals.length])
 
   const stepName = stepNames([...tasks].map((task) => asString(task.planKey)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
@@ -241,7 +249,7 @@ export function TeamWorkspaceView({
 
   return (
     <>
-      <ChatBar nav={nav} tools={<>
+      <ChatBar nav={nav} tools={searchControls ?? <>
         {window.ghostBot && <IconButton label="New discussion" onClick={() => void newDiscussion()}><SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
         {bell}
       </>}>
@@ -272,7 +280,7 @@ export function TeamWorkspaceView({
         Uncertain task outcome
       </button>}
       {!advanced && discussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !advanced ? (
-        <TeamDiscussionView
+        <TeamDiscussionView searchHit={searchHit?.kind==='group'?searchHit:undefined}
           key={`${team.id}:${discussion ?? ''}`}
           discussionId={discussion ?? undefined}
           team={team}
@@ -307,9 +315,9 @@ export function TeamWorkspaceView({
             const at = new Date(asString(msg.createdAt))
             const role = asString(msg.senderType, 'worker')
             const key = asString(msg.id, String(idx))
-            if (role === 'user') return <UserMessage key={key} text={asString(msg.content)} time={at.toLocaleString()} />
+            if (role === 'user') return <div key={key} data-search-message-id={key} data-search-reply-index=""><UserMessage text={asString(msg.content)} time={at.toLocaleString()} /></div>
             return (
-              <div key={key} className="gb-assistant-turn">
+              <div key={key} className="gb-assistant-turn" data-search-message-id={key} data-search-reply-index="">
                 <div className="gb-assistant-author">
                   {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
                   <span>{bot?.name ?? (asString(msg.authorBotId) || role.replaceAll('_', ' '))}</span>

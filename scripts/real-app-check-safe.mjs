@@ -129,7 +129,7 @@ async function step(action, expected, run) {
   let error
   let shot
   try { seen = String(await run() ?? expected); assert.deepEqual(errors, [], 'renderer errors') }
-  catch (cause) { error = cause instanceof Error ? cause.message.split('\n')[0] : String(cause) }
+  catch (cause) { error = cause instanceof Error ? cause.message.slice(0, 600) : String(cause).slice(0, 600) }
   // An actual screenshot is required for EVERY attempted step, even a failed one.
   // If the window is absent, report screenshot failure instead of inventing evidence.
   try { if (!page || page.isClosed()) throw Error('no open window'); shot = await screenshot(steps.length + 1) }
@@ -204,6 +204,7 @@ async function completedProse(container) {
   const prose = container.locator('.gb-assistant-turn .gb-assistant-prose:not([aria-live])').first()
   await prose.waitFor({state:'visible'})
   assert.ok((await prose.innerText()).trim(), 'completed visible assistant prose is empty')
+  await pollRead('rendered reply animation', () => container.locator('.gb-assistant-turn .gb-streaming-cursor').count(), count => count === 0)
 }
 
 try {
@@ -316,7 +317,7 @@ try {
   await step('View real Git diff', 'Real sandboxed diff shows removed and added fixture lines; no file changes', async () => {
     await button('Ghost Terminal').click()
     await page.locator('.wt-sidebar').getByText('QA Project', { exact: true }).first().click()
-    const inspector = page.getByTestId('chat-context-panel')
+    const inspector = page.getByTestId('team-context-panel')
     if (!await inspector.isVisible()) await button('Open panel').click()
     await inspector.getByRole('tablist', { name: 'Panel tabs' }).getByRole('tab', { name: 'Changes', exact: true }).click()
     await page.locator('[aria-label^="Show unstaged changes in qa.txt"]').click()
