@@ -10,6 +10,7 @@ import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { fileConflicts, workspaceKey, type DirtyCheckout } from './file-conflicts.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
 import { PullRequests, githubRepository } from './pull-requests.ts'
@@ -403,6 +404,41 @@ export class ProjectRegistry {
       this.requireGeneration(id, row.generation)
       return inventory
     }), caller)
+  }
+
+  /** Private, read-only. Never scan unenrolled folders or trust an arbitrary path from the caller. */
+  inspectFileConflicts(input: ProjectTarget, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const first = await this.target(input, signal)
+      const inventory = await projectWorktreeInventory(this.root(first), this.lookup, signal)
+      if (inventory.kind !== 'git' || inventory.worktreeId !== input.worktreeId) throw unavailable()
+      const enrolled = inventory.worktrees.filter(w => w.projectId && w.availability === 'available')
+        .sort((a,b) => Number(b.worktreeId === input.worktreeId) - Number(a.worktreeId === input.worktreeId))
+      const ledger = fileConflicts(this.db)
+      const watermark = ledger.watermark()
+      const trees: DirtyCheckout[] = []
+      const checked: Array<{ target: ProjectTarget; generation: string }> = []
+      let incomplete = Boolean(inventory.incomplete) || enrolled.length > 4
+      for (const tree of enrolled.slice(0, 4)) {
+        const target = { projectId: tree.projectId!, worktreeId: tree.worktreeId }
+        const row = await this.target(target, signal)
+        try {
+          const status = await inspectLocalGit(this.root(row), this.lookup, signal)
+          trees.push({ ...target, repositoryId: inventory.repositoryId, workspace: workspaceKey(row), dirty: status.files.map(file => file.path) })
+          checked.push({ target, generation: row.generation })
+        } catch {
+          // An unsupported layout, a busy checkout or an incomplete Git snapshot is NOT a clean file.
+          signal.throwIfAborted()
+          incomplete = true
+        }
+      }
+      for (const { target, generation } of checked) {
+        await this.target(target, signal)
+        this.requireGeneration(target.projectId, generation)
+      }
+      this.requireGeneration(first.id, first.generation)
+      return { ...ledger.inspect(trees, watermark), incomplete }
+    }, caller, 12_000)
   }
 
   /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */

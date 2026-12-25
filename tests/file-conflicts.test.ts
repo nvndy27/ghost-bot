@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import pathApi from 'node:path'
 import { test } from 'node:test'
 import { FileConflictLedger } from '../apps/daemon/src/projects/file-conflicts.ts'
 import { completedFileWrites } from '../packages/runtime-adapters/codex/file-writes.ts'
@@ -38,4 +39,34 @@ test('separate linked worktrees compare repository-relative names, never mix cop
   assert.deepEqual(unattributed, [{ projectId: main.projectId, worktreeId: 'main', path: 'only-main', kind: 'unattributed' }])
   ledger.record({ ...actor('a', main.workspace), runId: 'run-a2' }, ['only-main'])
   assert.equal(ledger.inspect([main]).conflicts.length, 0)
+})
+
+test('inspecting a clean snapshot cannot discard later writes that arrived during inspection', () => {
+  const ledger = new FileConflictLedger(); const main = tree('main', ['a'])
+  const watermark = ledger.watermark()
+  ledger.record(actor('a', main.workspace), ['a']); ledger.record(actor('b', main.workspace), ['a'])
+  ledger.inspect([{ ...main, dirty: [] }], watermark)
+  assert.equal(ledger.inspect([main]).conflicts.length, 1)
+})
+
+test('non-native Windows drive, parent traversal, alternate streams, private metadata, and ambiguous rename destinations are not evidence', () => {
+  const read = (name: string) => completedFileWrites(apply(name), 'C:\\project', pathApi.win32)
+  assert.deepEqual(read('c:\\PROJECT\\src\\App.ts'), ['src/App.ts'])
+  for (const name of ['D:\\project\\App.ts', '..\\outside.ts', 'C:relative', 'readme:stream', '.GIT/config', '\\\\server\\alias']) {
+    assert.deepEqual(read(name), [])
+  }
+  assert.deepEqual(completedFileWrites({ ...apply('old'), changes: [
+    { path: 'removed.ts', kind: { type: 'delete' } }, { path: 'old.ts', kind: { type: 'update', move_path: '../unknown' } },
+    { path: 'bad.ts', kind: {} }, null,
+  ] }, '/project'), ['removed.ts', 'old.ts'])
+})
+
+test('separate runs by one bot are not a collision; no stale data on restart or identity replacement', () => {
+  const ledger = new FileConflictLedger(); const main = tree('main', ['a.ts'])
+  ledger.record(actor('a', main.workspace), ['a.ts', '.env', '.GIT/config'])
+  ledger.record({ ...actor('a', main.workspace), runId: 'run-a2' }, ['a.ts'])
+  assert.equal(ledger.inspect([main]).conflicts.length, 0)
+  ledger.record(actor('b', main.workspace), ['a.ts'])
+  assert.equal(ledger.inspect([{ ...main, workspace: 'replacement' }]).conflicts.length, 0)
+  assert.equal(new FileConflictLedger().inspect([main]).conflicts.length, 0)
 })

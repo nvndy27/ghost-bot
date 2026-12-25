@@ -6,6 +6,8 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { readDirectoryIdentity } from '../projects/directory.ts'
+import { fileConflicts, workspaceKey } from '../projects/file-conflicts.ts'
 import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
@@ -1393,6 +1395,7 @@ export class RunOrchestrator {
         const steer = preflight.adapter.steer?.bind(preflight.adapter)
         if (steer) control.liveSteer = steer
         control.donePromise = this.executeCodexRun({
+          trackWrites: !team,
           runId: txResult.run.id,
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
@@ -2854,6 +2857,7 @@ export class RunOrchestrator {
   }
 
   private async executeCodexRun(params: {
+    trackWrites: boolean
     runId: string
     sessionId: string
     agentId: string
@@ -2891,6 +2895,10 @@ export class RunOrchestrator {
     const signal = control.abortController.signal
     const { adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } = preflight
 
+    // Only standalone chats participate. A missing/stale directory identity is not evidence.
+    const identity = params.trackWrites && permission !== 'read-only'
+      ? await readDirectoryIdentity(canonicalWorkspace, signal).catch(() => null) : null
+    const writer = identity && { botId: agentId, runId, sessionId, workspace: workspaceKey(identity) }
     let accumulatedText = ''
     let pendingChunks = 0
     let lastFlushAt = Date.now()
@@ -3181,6 +3189,9 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
+          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length) {
+            fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
+          }
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
             type: 'tool.completed',
@@ -3425,6 +3436,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      fileConflicts(this.dbHandle).finish(runId)
       if (this.runtimeRegistry && !this.stopping) {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }

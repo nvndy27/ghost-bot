@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -14,6 +14,8 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
+import { readDirectoryIdentity } from '../apps/daemon/src/projects/directory.ts'
+import { fileConflicts, workspaceKey } from '../apps/daemon/src/projects/file-conflicts.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
 import { isTerminalStatus } from '../apps/daemon/src/execution/state-machine.ts'
 import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
@@ -23,7 +25,7 @@ import { SettingsRepository } from '../apps/daemon/src/settings/repository.ts'
 
 function createFakeCodexClient(options?: {
   authType?: 'chatgpt' | 'apiKey' | null
-  scenario?: 'normal' | 'approval' | 'disconnect' | 'slow-cancel' | 'cancel-timeout'
+  scenario?: 'normal' | 'approval' | 'disconnect' | 'slow-cancel' | 'cancel-timeout' | 'file-write'
 }) {
   const scenario = options?.scenario ?? 'normal'
   const authType = options?.authType === undefined ? 'chatgpt' : options.authType
@@ -31,6 +33,8 @@ function createFakeCodexClient(options?: {
   const resumedThreads: string[] = []
   const cancelledRuns: string[] = []
   const resolvedApprovals: ApprovalDecision[] = []
+  const writeGates = new Map<string, () => void>()
+  const sessions = new Map<string, SessionConfig>()
   let threadCounter = 0
 
   const client: CodexMetadataClient = {
@@ -77,6 +81,7 @@ function createFakeCodexClient(options?: {
     async createSession(config: SessionConfig): Promise<Session> {
       createdSessions.push(config)
       threadCounter += 1
+      sessions.set('thr-live-' + threadCounter, config)
       return {
         id: `thr-live-${threadCounter}`,
         externalId: `thr-live-${threadCounter}`,
@@ -96,6 +101,16 @@ function createFakeCodexClient(options?: {
       const next = (ev: Omit<AgentEvent, 'runId' | 'seq' | 'timestamp'>): AgentEvent => {
         seq += 1
         return { ...ev, runId: request.runId, seq, timestamp: new Date().toISOString() } as AgentEvent
+      }
+
+      if (scenario === 'file-write') {
+        const session = sessions.get(request.session.externalId)!
+        await writeFile(join(session.workspace, 'overlap.txt'), session.agentId)
+        yield next({ type: 'tool.completed', tool: 'fileChange', callId: 'step',
+          summary: 'ok', writtenPaths: ['overlap.txt'] })
+        await new Promise<void>(resolve => writeGates.set(request.runId, resolve))
+        yield next({ type: cancelledRuns.includes(request.runId) ? 'run.cancelled' : 'run.completed' })
+        return
       }
 
       if (scenario === 'disconnect') {
@@ -147,13 +162,14 @@ function createFakeCodexClient(options?: {
     },
     async cancel(runId: string) {
       cancelledRuns.push(runId)
+      writeGates.get(runId)?.()
     },
     async resolveApproval(decision: ApprovalDecision) {
       resolvedApprovals.push(decision)
     },
   }
 
-  return { client, createdSessions, resumedThreads, cancelledRuns, resolvedApprovals }
+  return { client, createdSessions, resumedThreads, cancelledRuns, resolvedApprovals, writeGates }
 }
 
 async function waitTerminal(orchestrator: RunOrchestrator, runId: string) {
@@ -398,4 +414,40 @@ test('Phase 2B denies unexpected live approval requests, handles cancellation, a
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+
+test('two standalone fake Codex writers bind evidence to their actual runs; stopping one leaves the other running', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-writer-runs-'))
+  const work = join(dir, 'checkout')
+  await mkdir(work)
+  const db = await openGhostBotDatabase(join(dir, 'db'))
+  seedInitialBotsIfNeeded(db)
+  const fake = createFakeCodexClient({ scenario: 'file-write' })
+  const runtime = new RuntimeRegistry({ runtimeMode: 'codex', codexVersionOverride: '0.172.0', codexClientFactory: () => fake.client })
+  const runs = new RunOrchestrator(db, { runtimeRegistry: runtime, settingsRepo: new SettingsRepository(db) })
+  t.after(async () => {
+    for (const release of fake.writeGates.values()) release()
+    await runs.stop(); await runtime.stop(); db.close(); await rm(dir, { recursive: true, force: true })
+  })
+  db.sqlite.prepare("UPDATE agents SET runtime_id = 'codex', model_id = 'gpt-5-codex', permission_mode = 'ask-approval', workspace_path = ?").run(work)
+  const chats = new SessionRepository(db)
+  const [first, second] = await Promise.all(['chief', 'developer'].map(async bot => {
+    const session = chats.createSession({ agentId: bot, title: bot })
+    return (await runs.startRun({ sessionId: session.id, idempotencyKey: bot, text: 'fixture write' })).run.id
+  }))
+  for (let i = 0; i < 200 && fake.writeGates.size < 2; ++i) await new Promise(r => setTimeout(r, 10))
+  assert.equal(fake.writeGates.size, 2)
+  const ledger = fileConflicts(db)
+  const workspace = workspaceKey(await readDirectoryIdentity(work, new AbortController().signal))
+  const inspect = () => ledger.inspect([{ projectId: 'p', worktreeId: 'w', repositoryId: 'r', workspace, dirty: ['overlap.txt'] }])
+  const affected = inspect().conflicts[0]?.writers ?? []
+  assert.deepEqual(new Set(affected.map(w => w.runId)), new Set([first, second]))
+  const toStop = affected.find(w => w.botId === 'chief')!
+  runs.cancelRun(toStop.runId)
+  assert.equal((await waitTerminal(runs, first!)).status, 'cancelled')
+  assert.equal(runs.getRun(second!).status, 'running')
+  assert.equal(inspect().conflicts.length, 0)
+  assert.deepEqual(fake.cancelledRuns, [first])
+  assert.equal(db.sqlite.prepare("SELECT 1 FROM run_events WHERE payload_json LIKE '%overlap.txt%'").get(), undefined)
 })

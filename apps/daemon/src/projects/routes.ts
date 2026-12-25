@@ -94,6 +94,9 @@ export async function handleProjectRequest(
       case '/project-registry/git/cancel-write':
         registry.cancelGitWrite((await input(challenge)).id)
         break
+      case '/project-registry/git/file-conflicts':
+        respond(await registry.inspectFileConflicts(await input(GitWriteTarget), signal))
+        return true
       case '/project-registry/git/inspect':
         respond(await registry.inspect(await input(GitInspection), signal))
         return true
