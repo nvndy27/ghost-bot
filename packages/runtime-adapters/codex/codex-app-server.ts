@@ -65,6 +65,8 @@ interface ActiveRun {
   cancelled: boolean
   sawTextDelta: boolean
   needsParagraphBreak: boolean
+  /** Reconnects Codex reported for this turn (`error` with `willRetry: true`). */
+  reconnects?: number
 }
 
 interface PendingApproval {
@@ -883,8 +885,16 @@ export class CodexAppServerAdapter implements AgentRuntime {
         break
       }
       case 'error': {
+        const error = p.error && typeof p.error === 'object' ? p.error as Record<string, unknown> : {}
+        const msg = typeof error.message === 'string' && error.message ? error.message
+          : typeof p.message === 'string' && p.message ? p.message : 'Codex server error'
+        // Codex retries the stream itself; the turn goes on.
+        if (p.willRetry === true) {
+          active.reconnects = (active.reconnects ?? 0) + 1
+          this.pushEvent(active, { type: 'run.reconnecting', attempt: active.reconnects, maxAttempts: null, message: msg })
+          break
+        }
         this.revokePendingApprovalsForRun(active.runId)
-        const msg = typeof p.message === 'string' ? p.message : 'Codex server error'
         this.pushEvent(active, { type: 'run.failed', code: 'SERVER_ERROR', message: msg })
         active.done = true
         if (active.waiter) {

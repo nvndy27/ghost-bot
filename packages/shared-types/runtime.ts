@@ -32,6 +32,8 @@ export type EventPayload =
   | { type: 'usage.updated'; usage: UsageSnapshot }
   | { type: 'artifact.created'; artifactId: string; name: string }
   | { type: 'run.completed' | 'run.cancelled' }
+  /** The provider lost its connection and tries again itself; the run goes on. `maxAttempts` is null when it does not say. */
+  | { type: 'run.reconnecting'; attempt: number; maxAttempts: number | null; message: string }
   | { type: 'run.failed'; code: string; message: string };
 export type AgentEvent = EventPayload & { runId: string; seq: number; timestamp: string };
 export interface AgentRuntime {

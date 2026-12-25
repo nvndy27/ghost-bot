@@ -148,10 +148,10 @@ export function Timer({ since }: { since: string | undefined }) {
 }
 
 /** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-function RunProgress({ since, writing, tools, stopping, waitingFor, awaitingApproval }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean }) {
+export function RunProgress({ since, writing, tools, stopping, waitingFor, awaitingApproval, reconnecting }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean; reconnecting?: string }) {
   const step = tools?.filter(item => item.status === 'running').at(-1)
   return <p className="gb-run-progress">
-    <span role="status">{stopping ? 'Stopping…' : awaitingApproval ? 'Waiting for approval' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+    <span role="status">{stopping ? 'Stopping…' : awaitingApproval ? 'Waiting for approval' : reconnecting ? reconnecting : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
     <Timer since={since} />
   </p>
 }
@@ -407,7 +407,7 @@ export function MessageList({
                   : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
                 {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
                 <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
-                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} awaitingApproval={awaitingApproval} />}
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} awaitingApproval={awaitingApproval} reconnecting={msg.reconnecting} />}
                 {/* Under the last message the footer says it, with Retry. */}
                 {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">

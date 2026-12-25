@@ -1,4 +1,5 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
@@ -711,9 +712,13 @@ export function App({
             let nextText = fromStart && collectedEvents.some((evt) => evt.type === 'message.delta') ? '' : target.text
             let nextTools = target.tools ? [...target.tools] : []
             let nextApproval = target.approval
+            let nextReconnecting = target.reconnecting
 
             for (const evt of collectedEvents) {
-              if (evt.type === 'message.delta' && typeof evt.payload.delta === 'string') {
+              if (evt.type === 'message.delta' || evt.type === 'tool.started') nextReconnecting = undefined
+              if (evt.type === 'run.reconnecting') {
+                nextReconnecting = reconnectNotice(evt.payload)
+              } else if (evt.type === 'message.delta' && typeof evt.payload.delta === 'string') {
                 nextText += evt.payload.delta
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
@@ -780,6 +785,7 @@ export function App({
               text: nextText,
               tools: nextTools.length > 0 ? nextTools : undefined,
               approval: nextApproval,
+              reconnecting: nextReconnecting,
               streaming: !TERMINAL_RUN_STATUSES.has(latestRun.status),
             }
             return { ...prev, [sessionId]: updated }

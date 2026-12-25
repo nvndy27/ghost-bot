@@ -3082,6 +3082,13 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
           flushCodexBuffer(false)
+        } else if (ev.type === 'run.reconnecting') {
+          this.eventStore.appendEvent(runId, {
+            eventKey: `codex.evt:${ev.seq}`,
+            type: 'run.reconnecting',
+            payload: { attempt: ev.attempt, maxAttempts: ev.maxAttempts, message: redactSecrets(ev.message).slice(0, 300) },
+            timestamp: ev.timestamp,
+          })
         } else if (ev.type === 'tool.started') {
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
@@ -3725,6 +3732,13 @@ export class RunOrchestrator {
               timestamp: ev.timestamp,
             })
             flushBuffer(false)
+          } else if (ev.type === 'run.reconnecting') {
+            this.eventStore.appendEvent(runId, {
+              eventKey: `${runtimeId}.evt:${ev.seq}`,
+              type: 'run.reconnecting',
+              payload: { attempt: ev.attempt, maxAttempts: ev.maxAttempts, message: redactSecrets(ev.message).slice(0, 300) },
+              timestamp: ev.timestamp,
+            })
           } else if (ev.type === 'tool.started') {
             this.eventStore.appendEvent(runId, {
               eventKey: `${runtimeId}.evt:${ev.seq}`,

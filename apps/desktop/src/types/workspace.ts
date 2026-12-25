@@ -80,6 +80,8 @@ export type ChatMessage =
       endedAt?: string
       /** Why the reply failed. */
       error?: string
+      /** The provider is reconnecting; cleared by the next text or step. */
+      reconnecting?: string
     }
 
 export interface WorkspaceBot {
