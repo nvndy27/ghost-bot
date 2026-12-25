@@ -86,7 +86,7 @@ export function WorkspaceGitChanges({ botId }: { botId: string | null }) {
         setMessage('')
         setAccess(current)
         if (result.kind === 'status') setSummary(result)
-        else setDetail(result)
+        else if (result.kind !== 'review') setDetail(result) // this view never asks for a review
       }
     } catch (err) {
       if (sequence !== generation.current) return
