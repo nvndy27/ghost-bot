@@ -288,7 +288,7 @@ export function LeftSidebar({
               <span className="gb-bot-name">{bot.name}</span>
               {last && <time className="gb-bot-time" dateTime={last.at}>{shortTime(last.at)}</time>}
             </span>
-            <span className="gb-bot-status" data-waiting={waiting ? true : undefined}>{waiting ?? last?.text ?? (bot.description || providerHint)}</span>
+            <span className="gb-bot-status" data-waiting={waiting ? true : undefined}>{waiting ?? (last?.text || bot.description || providerHint)}</span>
           </span>}
           {isPinned && (
             <Pin
@@ -733,6 +733,7 @@ export function LeftSidebar({
                             <input
                               type="text"
                               className="gb-project-rename-input"
+                              maxLength={100}
                               value={renamingProject.draft}
                               autoFocus
                               onChange={(e) =>

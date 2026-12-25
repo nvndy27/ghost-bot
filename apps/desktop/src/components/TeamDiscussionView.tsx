@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ArrowUpRight } from 'lucide-react'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
@@ -227,13 +228,10 @@ export function TeamDiscussionView({
     const head = `${draft.slice(0, start)}${mentionNames(`@${memberId}`, bots)} `
     const next = head + tail.replace(/^ /, '')
     if (next.length > 4000) return
-    setDraft(next)
-    setCaret(head.length)
-    setDismissed(start)
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus()
-      textareaRef.current?.setSelectionRange(head.length, head.length)
-    })
+    // At once, not a frame later: letters typed in between would land on both sides of the cursor.
+    flushSync(() => { setDraft(next); setCaret(head.length); setDismissed(start) })
+    textareaRef.current?.focus()
+    textareaRef.current?.setSelectionRange(head.length, head.length)
   }
 
   async function send(raw = draft) {
