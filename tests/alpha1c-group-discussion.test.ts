@@ -148,6 +148,32 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
     assert.equal(cancelRes.cancelled, true)
     await assert.rejects(pending, /stopped/)
 
+    // Two discussions reply at once; each shows its own as running, and Stop ends only the one it is pressed in.
+    const releases: (() => void)[] = []
+    const heldRuntime: AgentRuntime = {
+      ...toolEmittingRuntime,
+      async *run(req: AgentRequest): AsyncIterable<AgentEvent> {
+        yield { runId: req.runId, seq: 1, timestamp: new Date().toISOString(), type: 'message.delta', text: 'partial' }
+        const ended = await new Promise<'run.completed' | 'run.cancelled'>((resolve) => { held.set(req.runId, resolve); releases.push(() => resolve('run.completed')) })
+        yield { runId: req.runId, seq: 2, timestamp: new Date().toISOString(), type: ended }
+      },
+      cancel: async (runId: string) => { held.get(runId)?.('run.cancelled') },
+    }
+    const held = new Map<string, (ended: 'run.completed' | 'run.cancelled') => void>()
+    const both = new TeamDiscussion(fx.db, fx.teams, fx.routing, { getOfflineDiscussionRuntime: () => heldRuntime, getGeneration: () => 1 } as unknown as RuntimeRegistry)
+    const second = '00000000-0000-4000-8000-0000000000d3'
+    const stopped = both.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000031', text: '@chief one' })
+    const kept = both.send({ teamId: fx.team.id, discussionId: second, operationId: '00000000-0000-4000-8000-000000000032', text: '@chief two' })
+    await assert.rejects(both.send({ teamId: fx.team.id, discussionId: second, operationId: '00000000-0000-4000-8000-000000000033', text: '@chief three' }), /Wait for the current/)
+    for (let i = 0; i < 50 && releases.length < 2; i++) await new Promise((r) => setTimeout(r, 10))
+    assert.deepEqual(both.list({ teamId: fx.team.id }).discussions.map((entry) => [entry.title, entry.running]).sort(), [['@chief one', true], ['@chief two', true]])
+    assert.equal(both.list({ teamId: fx.team.id, discussionId: second }).active?.text, '@chief two')
+    await both.cancel({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000031' })
+    await assert.rejects(stopped, /stopped/)
+    for (const release of releases) release()
+    assert.equal((await kept).replies[0]!.text, 'partial')
+    assert.deepEqual(both.list({ teamId: fx.team.id }).discussions.map((entry) => [entry.title, entry.running]), [['@chief two', false]])
+
     // DISC-01: Concurrent workers share totalCharBudget atomically
     const tinyBudgetTeam = fx.teams.createTeam({
       name: 'Tiny Budget Team',

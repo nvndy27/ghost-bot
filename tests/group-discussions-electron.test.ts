@@ -62,6 +62,40 @@ test('a group has several discussions: New discussion, the list under its name, 
     await page.reload()
     await page.getByText('Two topics').first().click()
     await log.getByText('Màu của nút').first().waitFor()
+
+    // Many discussions with long names: the menu stays in a small window and works by keyboard alone.
+    await page.evaluate(async () => {
+      const bridge = window.ghostBot!, team = (await bridge.listTeams()).teams.find((entry) => entry.name === 'Two topics')!
+      for (let i = 0; i < 25; i++) await bridge.sendTeamDiscussion({ teamId: team.id, discussionId: crypto.randomUUID(), operationId: crypto.randomUUID(), text: `Cuộc thảo luận thứ ${i} có tên rất dài để thử việc cắt chữ trong danh sách của nhóm` })
+    })
+    // A small screen opens the window maximised; leaving that restores the old size a moment later.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.unmaximize())
+    await page.waitForTimeout(500)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640))
+    await page.waitForFunction(() => innerWidth === 960)
+    await name.focus()
+    await page.keyboard.press('Enter')
+    await rows.nth(26).waitFor()
+    const menu = page.locator('[popover]:popover-open')
+    const at = (await menu.boundingBox())!
+    assert.ok(at.x >= 0 && at.y >= 0 && at.x + at.width <= 960 && at.y + at.height <= 640, JSON.stringify(at))
+    assert.ok(await menu.evaluate((box) => box.scrollWidth <= box.clientWidth), 'long names are cut')
+    await shot('many')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
+    await log.getByText('Cuộc thảo luận thứ 24').first().waitFor()
+    await name.focus()
+    await page.keyboard.press('Enter')
+    await menu.waitFor()
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /^Two topics/)
+
+    // Picking a discussion while Group run is on screen goes back to Discussion.
+    await page.getByRole('button', { name: 'Group run', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Group goal input' }).waitFor()
+    await add.click()
+    await box.waitFor()
     assert.deepEqual(errors, [])
   } finally {
     await app.close().catch(() => undefined)
