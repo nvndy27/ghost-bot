@@ -79,6 +79,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  handoffSource?: {botId:string;runtimeId:string}
   attachments?: IncomingAttachment[]
 }
 
@@ -800,6 +801,13 @@ export class RunOrchestrator {
       })
     }
 
+    if (input.handoffSource && (team || preBot.id !== input.handoffSource.botId ||
+      preBot.permission_mode !== 'read-only' || !['mock','mock-offline'].includes(preBot.runtime_id) ||
+      preBot.runtime_id !== input.handoffSource.runtimeId || preSession.runtime_id !== input.handoffSource.runtimeId ||
+      Boolean(input.attachments?.length) || !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(input.sessionId))) {
+      throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff requires the selected read-only source conversation.', {statusCode:409})
+    }
+
     if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan' && preBot.runtime_id !== 'antigravity-acp') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
@@ -1090,6 +1098,11 @@ export class RunOrchestrator {
         throw new DaemonError('SESSION_NOT_FOUND', `Session "${input.sessionId}" was not found`, {
           statusCode: 404,
         })
+      }
+      if (input.handoffSource && (session.agent_id !== input.handoffSource.botId ||
+        this.dbHandle.sqlite.prepare('SELECT runtime_id FROM sessions WHERE id=?').get(session.id)?.runtime_id !== input.handoffSource.runtimeId ||
+        !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(session.id))) {
+        throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff source conversation changed.', {statusCode:409})
       }
       if (session.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Cannot start a run in an archived session', {
@@ -1443,6 +1456,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           botName: txResult.botName,
           workspacePath: txResult.workspacePath,
+          handoffSummary:Boolean(input.handoffSource),
           control,
         }).finally(() => {
           this.activeControls.delete(txResult.run.id)
@@ -2257,11 +2271,14 @@ export class RunOrchestrator {
     prompt: string
     botName: string
     workspacePath: string
+    handoffSummary?: boolean
     control: ActiveRunControl
   }): Promise<void> {
     const { runId, sessionId, assistantMessageId, prompt, botName, workspacePath, control } = params
     const signal = control.abortController.signal
-    const plan = buildMockScenarioPlan(prompt, botName, workspacePath)
+    // Dedicated mock response: no provider, tools, approvals, or file access. It never claims completed work.
+    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
+      chunks:[JSON.stringify({goal:'',done:'',blocked:'Mock summary: review the source chat; completion not verified.'})]} : buildMockScenarioPlan(prompt, botName, workspacePath)
 
     let accumulatedText = ''
     let pendingChunks = 0
