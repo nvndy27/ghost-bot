@@ -18,6 +18,12 @@ const exec = promisify(execFile)
 const windows = process.platform === 'win32'
 const MAX_REPLY = 96 * 1024
 const MAX_CONTEXT = 32 * 1024
+/** agy starts slowly on a busy or first-run machine (Windows Defender scans it): its version and each ACP step get time. */
+const VERSION_MS = 15_000
+const ACP_STEP_MS = 45_000
+/** A failed connect that may pass on its own is tried again after these waits. */
+export const CONNECT_RETRY_MS = [5_000, 15_000, 45_000, 120_000]
+const MAX_SESSIONS = 32
 const personalTier = /^g1-(plus|pro|ultra)(?:-[a-z0-9]+)*-tier$/
 const tierLabels = { plus: 'Google AI Plus', pro: 'Google AI Pro', ultra: 'Google AI Ultra' } as const
 
@@ -62,6 +68,12 @@ function safeFailure(error: unknown): string {
 }
 
 class AntigravityGateError extends Error {}
+
+/** A slow start or an agy that quit: worth one more try. Sign-in, plan and policy refusals are not. */
+export function reopenable(error: unknown): boolean {
+  if (error instanceof JsonRpcClientError) return ['TIMEOUT', 'PROCESS_EXITED', 'PROCESS_ERROR', 'TRANSPORT_ERROR'].includes(error.code)
+  return Boolean(error && typeof error === 'object' && (error as { killed?: boolean }).killed) // `agy --version` timed out
+}
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
@@ -154,7 +166,7 @@ function isolatedEnv(root: string, command: string): NodeJS.ProcessEnv {
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 type StoredSession = { config: SessionConfig; history: Turn[] }
-type ActiveTurn = { id: string; agentId: string; abort: AbortController; done: Promise<void> }
+type ActiveTurn = { id: string; agentId: string; sessionId: string; abort: AbortController; done: Promise<void> }
 type AcpLease = { rpc: JsonRpcStdioClient; root: string; current: ReturnType<typeof inspectAntigravitySession>; stopProxy?: () => void }
 
 export class AntigravityAcpAdapter implements AgentRuntime {
@@ -164,6 +176,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   private readonly sessions = new Map<string, StoredSession>()
   private active?: ActiveTurn
   private probe?: Promise<AntigravityStatus>
+  private retryTimer?: ReturnType<typeof setTimeout>
+  private retries = 0
   private stopped = false
   private readonly command: string | null
   private readonly allow: boolean
@@ -174,6 +188,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   }
 
   getStatus(): AntigravityStatus { return this.status }
+  /** False once the session made room for newer ones. */
+  hasSession(externalId: string): boolean { return this.sessions.has(externalId) }
 
   async authorizeWorkspace(agentId: string, path: string): Promise<boolean> {
     if (!this.status.workspaceAuto || this.stopped) return false
@@ -208,6 +224,8 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   }
 
   private async connectOnce(): Promise<AntigravityStatus> {
+    clearTimeout(this.retryTimer)
+    this.retryTimer = undefined
     let lease: AcpLease | undefined
     try {
       lease = await this.open()
@@ -221,9 +239,18 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       if (!this.stopped) {
         this.status = { ready: true, workspaceAuto: Boolean(preview), detail: preview ? 'Personal subscription verified. Accept edits can be allowed per bot; extra AI credits disabled.' : 'Personal subscription verified. Text only; Accept edits is unavailable.',
           tier: lease.current.tier, models }
+        this.retries = 0
       }
     } catch (error) {
       this.status = { ...disconnected(), detail: safeFailure(error) }
+      // A start that was only slow is tried again by itself, waiting longer each time.
+      const wait = CONNECT_RETRY_MS[this.retries]
+      if (!this.stopped && wait !== undefined && reopenable(error)) {
+        this.retries += 1
+        this.status.detail = `Antigravity did not start in time. Trying again in ${wait / 1000} seconds.`
+        this.retryTimer = setTimeout(() => { this.retryTimer = undefined; void this.connect() }, wait)
+        this.retryTimer.unref?.()
+      }
     } finally {
       if (lease) await this.release(lease.rpc, lease.root, lease.stopProxy)
     }
@@ -238,7 +265,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false): Promise<AcpLease> {
     if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install the official Antigravity CLI (agy), then reconnect.')
     const { stdout } = await exec(this.command, ['--version'], {
-      timeout: 3000, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
+      timeout: VERSION_MS, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
     })
     if (!supportedAntigravityVersion(stdout)) throw new AntigravityGateError('Ghost Chat needs Antigravity CLI 1.5.23 or a later 1.x version. Update agy, then reconnect.')
     const root = await mkdtemp(join(tmpdir(), 'ghost-agy-chat-'))
@@ -277,7 +304,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         command: proxy?.command ?? this.command, cwd,
         env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command)), ...tokenStore },
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
-        defaultTimeoutMs: 14_000, shutdownGraceMs: 1000,
+        defaultTimeoutMs: ACP_STEP_MS, shutdownGraceMs: 1000,
         onServerRequest: ({ method }) => {
           if (method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } }
           throw new Error('Ghost Chat grants no ACP tools or filesystem callbacks.')
@@ -339,6 +366,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   async getUsage(): Promise<null> { return null }
   async disconnect(): Promise<void> {
     this.stopped = true
+    clearTimeout(this.retryTimer)
     for (const waiting of this.queued.values()) waiting.abort()
     const current = this.active
     current?.abort.abort()
@@ -370,7 +398,11 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       throw new Error('Select a thinking level supported by the connected Antigravity model.')
     }
     const id = randomUUID()
-    if (this.sessions.size >= 32) throw new Error('Antigravity session limit reached. Restart Ghost Bot before creating more conversations.')
+    // The oldest conversation that is not answering makes room; the daemon seeds it again from its history when used.
+    for (const old of this.sessions.keys()) {
+      if (this.sessions.size < MAX_SESSIONS) break
+      if (old !== this.active?.sessionId) this.sessions.delete(old)
+    }
     this.sessions.set(id, { config, history: (config.history ?? []).slice(-12) })
     return { id, externalId: id, runtimeId: this.id }
   }
@@ -397,7 +429,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     const abort = new AbortController()
     let settle = () => {}
     const done = new Promise<void>(resolve => { settle = resolve })
-    this.active = { id: request.runId, agentId: state.config.agentId, abort, done }
+    this.active = { id: request.runId, agentId: state.config.agentId, sessionId: request.session.externalId, abort, done }
     let lease: AcpLease | undefined
     let answer = ''
     let overflow = false
@@ -447,34 +479,47 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         workspace = await identifyAntigravityWorkspace(state.config.workspace).catch(() => undefined)
         readOnly = Boolean(workspace)
       }
-      lease = await this.open(abort.signal, text => {
-        if (Buffer.byteLength(answer) + Buffer.byteLength(text) > MAX_REPLY) {
-          overflow = true
-          abort.abort()
-        } else {
-          answer += text
-          written.push(text)
-          wake()
+      // Everything before session/prompt may be done again once: nothing was asked yet. The prompt itself is never sent twice.
+      const setUp = async (): Promise<AcpLease> => {
+        const opened = await this.open(abort.signal, text => {
+          if (Buffer.byteLength(answer) + Buffer.byteLength(text) > MAX_REPLY) {
+            overflow = true
+            abort.abort()
+          } else {
+            answer += text
+            written.push(text)
+            wake()
+          }
+        }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly)
+        try {
+          const wanted = this.status.models.find(model => matchesModel(state.config.modelId, model))
+          if (wanted && wanted.id !== opened.current.model.id) opened.current.model = await selectModel(opened, wanted.id, abort.signal)
+          if (!wanted || opened.current.tier !== this.status.tier) {
+            throw new AntigravityGateError('The active subscription or model changed. Reconnect before sending another prompt.')
+          }
+          const chosenEffort = state.config.effort ?? opened.current.model.defaultEffort
+          const levels = opened.current.model.efforts.length > 0
+          if (levels && !opened.current.model.efforts.includes(chosenEffort)) {
+            throw new AntigravityGateError('This thinking level is no longer offered. Reconnect and select an available level.')
+          }
+          const selection = await opened.rpc.request('session/set_config_option', {
+            sessionId: opened.current.id, ...(levels ? { configId: 'thought_level', value: chosenEffort } : { configId: 'model', value: opened.current.model.id }),
+          }, { signal: abort.signal })
+          if ((levels && selectedOption(selection, 'thought_level').currentValue !== chosenEffort) ||
+              selectedOption(selection, 'model').currentValue !== opened.current.model.id ||
+              selectedOption(selection, 'mode').currentValue !== (workspace && !readOnly ? 'accept-edits' : 'plan')) {
+            throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
+          }
+          return opened
+        } catch (error) {
+          await this.release(opened.rpc, opened.root, opened.stopProxy)
+          throw error
         }
-      }, () => { toolAttempt = true; abort.abort() }, workspace, readOnly)
-      const wanted = this.status.models.find(model => matchesModel(state.config.modelId, model))
-      if (wanted && wanted.id !== lease.current.model.id) lease.current.model = await selectModel(lease, wanted.id, abort.signal)
-      if (!wanted || lease.current.tier !== this.status.tier) {
-        throw new AntigravityGateError('The active subscription or model changed. Reconnect before sending another prompt.')
       }
-      const chosenEffort = state.config.effort ?? lease.current.model.defaultEffort
-      const levels = lease.current.model.efforts.length > 0
-      if (levels && !lease.current.model.efforts.includes(chosenEffort)) {
-        throw new AntigravityGateError('This thinking level is no longer offered. Reconnect and select an available level.')
-      }
-      const selection = await lease.rpc.request('session/set_config_option', {
-        sessionId: lease.current.id, ...(levels ? { configId: 'thought_level', value: chosenEffort } : { configId: 'model', value: lease.current.model.id }),
-      }, { signal: abort.signal })
-      if ((levels && selectedOption(selection, 'thought_level').currentValue !== chosenEffort) ||
-          selectedOption(selection, 'model').currentValue !== lease.current.model.id ||
-          selectedOption(selection, 'mode').currentValue !== (workspace && !readOnly ? 'accept-edits' : 'plan')) {
-        throw new AntigravityGateError('Antigravity did not confirm the model, thinking level and plan mode. No prompt was sent.')
-      }
+      lease = await setUp().catch(error => {
+        if (abort.signal.aborted || !reopenable(error)) throw error
+        return setUp()
+      })
       const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
       const history: Turn[] = []
       let bytes = Buffer.byteLength(reference ?? '') // Older turns make room for saved notes and documents.

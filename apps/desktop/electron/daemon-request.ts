@@ -12,6 +12,9 @@ export function steerRequest(params: unknown) {
   return { path: `/runs/${encodeURIComponent(id)}/steer`, options: { method: 'POST' as const, body: SteerRunBodySchema.parse({ text }), timeoutMs: RUN_REQUEST_MS } }
 }
 
+/** Connecting Antigravity opens agy twice and lists its models; each step may take 45 s on a slow first start. */
+export const ANTIGRAVITY_CONNECT_MS = 240_000
+
 export const DAEMON_TIMEOUT = 'Daemon request timed out'
 /** Starting, retrying and steering a run can wait on the provider's checks: well past the 5 s of other calls. */
 export const RUN_REQUEST_MS = 60_000

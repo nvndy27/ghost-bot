@@ -3562,7 +3562,9 @@ export class RunOrchestrator {
       const claudeBehind = runtimeId === 'claude-plan' && Boolean(previous && previous.runtime_id !== 'claude-plan')
 
       if (preflight.externalSessionId && sameOwnerRuntime && !claudeBehind) {
-        if (this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
+        // An adapter that made room for newer conversations no longer has this one: it is seeded again below.
+        const kept = (adapter as { hasSession?: (externalId: string) => boolean }).hasSession?.(preflight.externalSessionId) !== false
+        if (kept && this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
           if (typeof maybeResumable.resumeSession === 'function') {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,

@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
+import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
@@ -2075,11 +2075,11 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
-    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   const AccountRef = z.strictObject({ provider: AccountProviderSchema, id: AccountIdSchema })
   const accountHandler = <T>(channel: string, schema: z.ZodType<T>, run: (root: string, input: T, owner: BrowserWindow) => Promise<AccountsState>) =>
