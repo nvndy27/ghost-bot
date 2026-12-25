@@ -1,12 +1,8 @@
 import type { DatabaseHandle } from '../db/client.ts'
-import type { DirectoryIdentity } from './directory.ts'
 import { isSensitiveSegment } from '../workspace/containment.ts'
 
-// Workspace keys are descriptor identities, never mutable paths, names, remotes, or branch labels.
-export const workspaceKey = (id: DirectoryIdentity) =>
-  JSON.stringify([id.device, id.inode, id.mount, id.birth, id.mountEpoch])
 interface Actor { botId: string; runId: string; sessionId: string; workspace: string }
-export interface DirtyCheckout { projectId: string; worktreeId: string; repositoryId: string; workspace: string; dirty: string[] }
+export interface DirtyCheckout { projectId: string; worktreeId: string; repositoryId: string; workspace: string; dirty: string[]; omitted?: (path: string) => boolean }
 type Writer = Omit<Actor, 'workspace'> & { projectId: string; worktreeId: string }
 type Unattributed = { kind: 'unattributed'; projectId: string; worktreeId: string; path: string }
 const compare = (a: string, b: string) => a < b ? -1 : a === b ? 0 : 1
@@ -15,6 +11,24 @@ const compare = (a: string, b: string) => a < b ? -1 : a === b ? 0 : 1
 export class FileConflictLedger {
   private readonly active = new Map<string, { actor: Actor; writes: Map<string, number> }>()
   private version = 0
+  private scopeReader?: (path: string, signal: AbortSignal) => Promise<string | null>
+
+  /** Same daemon/database only; the registry owns validation. Replacing or closing it
+   * retires all evidence. This capability is not a route or an execution grant. */
+  bindScopeReader(read: NonNullable<FileConflictLedger['scopeReader']>) {
+    this.active.clear()
+    this.scopeReader = read
+    return () => {
+      if (this.scopeReader !== read) return
+      this.scopeReader = undefined
+      this.active.clear()
+    }
+  }
+
+  async resolveScope(path: string, signal: AbortSignal) {
+    try { return await this.scopeReader?.(path, signal) ?? null } catch { return null }
+  }
+
   watermark() { return this.version }
 
   record(actor: Actor, paths: readonly string[]) {
@@ -38,6 +52,7 @@ export class FileConflictLedger {
   inspect(trees: readonly DirtyCheckout[], watermark = this.watermark()) {
     const files = new Map<string, { repositoryId: string; path: string; writers: Writer[] }>()
     const unattributed: Unattributed[] = []
+    let incomplete = false
     for (const tree of trees) {
       const dirty = new Set(tree.dirty)
       const attributed = new Set<string>()
@@ -45,6 +60,7 @@ export class FileConflictLedger {
         if (actor.workspace !== tree.workspace) continue
         for (const [path, version] of writes) {
           if (version > watermark) continue
+          if (tree.omitted?.(path)) { incomplete = true; continue }
           if (!dirty.has(path)) { writes.delete(path); continue }
           attributed.add(path)
           const id = JSON.stringify([tree.repositoryId, path])
@@ -65,7 +81,7 @@ export class FileConflictLedger {
         writers: f.writers.sort((a, b) => compare(a.runId, b.runId)),
       }))
     unattributed.sort((a,b) => compare(a.worktreeId, b.worktreeId) || compare(a.path, b.path))
-    return { conflicts, unattributed }
+    return { conflicts, unattributed, incomplete }
   }
 }
 

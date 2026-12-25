@@ -70,3 +70,21 @@ test('separate runs by one bot are not a collision; no stale data on restart or 
   assert.equal(ledger.inspect([{ ...main, workspace: 'replacement' }]).conflicts.length, 0)
   assert.equal(new FileConflictLedger().inspect([main]).conflicts.length, 0)
 })
+
+test('a path omitted by safe inspection is unknown, not clean', () => {
+  const ledger = new FileConflictLedger(); const main = tree('main', ['nested/file'])
+  ledger.record(actor('a', main.workspace), ['nested/file']); ledger.record(actor('b', main.workspace), ['nested/file'])
+  const partial = ledger.inspect([{ ...main, dirty: [], omitted: (path: string) => path.startsWith('nested/') }])
+  assert.equal(partial.incomplete, true); assert.equal(partial.conflicts.length, 0)
+  assert.equal(ledger.inspect([main]).conflicts.length, 1)
+})
+
+test('scope resolver is daemon-local and advisory; stopping an old registry cannot retire its replacement', async () => {
+  const ledger = new FileConflictLedger(); const signal = new AbortController().signal
+  const old = ledger.bindScopeReader(async () => 'one')
+  const next = ledger.bindScopeReader(async () => 'two')
+  old(); assert.equal(await ledger.resolveScope('path', signal), 'two')
+  next(); assert.equal(await ledger.resolveScope('path', signal), null)
+  ledger.bindScopeReader(() => { throw new Error('busy') })
+  assert.equal(await ledger.resolveScope('path', signal), null)
+})

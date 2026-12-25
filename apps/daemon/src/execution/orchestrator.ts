@@ -6,8 +6,7 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { readDirectoryIdentity } from '../projects/directory.ts'
-import { fileConflicts, workspaceKey } from '../projects/file-conflicts.ts'
+import { fileConflicts } from '../projects/file-conflicts.ts'
 import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
@@ -2896,9 +2895,10 @@ export class RunOrchestrator {
     const { adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } = preflight
 
     // Only standalone chats participate. A missing/stale directory identity is not evidence.
-    const identity = params.trackWrites && permission !== 'read-only'
-      ? await readDirectoryIdentity(canonicalWorkspace, signal).catch(() => null) : null
-    const writer = identity && { botId: agentId, runId, sessionId, workspace: workspaceKey(identity) }
+    const ledger = fileConflicts(this.dbHandle)
+    const currentScope = () => ledger.resolveScope(canonicalWorkspace, signal)
+    const scope = params.trackWrites && permission !== 'read-only' ? await currentScope() : null
+    const writer = scope && { botId: agentId, runId, sessionId, workspace: scope }
     let accumulatedText = ''
     let pendingChunks = 0
     let lastFlushAt = Date.now()
@@ -3189,7 +3189,8 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
-          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length) {
+          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
+              await currentScope() === writer.workspace) {
             fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
           }
           this.eventStore.appendEvent(runId, {

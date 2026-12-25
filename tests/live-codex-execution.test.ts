@@ -14,8 +14,9 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
-import { readDirectoryIdentity } from '../apps/daemon/src/projects/directory.ts'
-import { fileConflicts, workspaceKey } from '../apps/daemon/src/projects/file-conflicts.ts'
+import { execFileSync } from 'node:child_process'
+import { ProjectRegistry } from '../apps/daemon/src/projects/registry.ts'
+import { fileConflicts } from '../apps/daemon/src/projects/file-conflicts.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
 import { isTerminalStatus } from '../apps/daemon/src/execution/state-machine.ts'
 import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
@@ -425,10 +426,14 @@ test('two standalone fake Codex writers bind evidence to their actual runs; stop
   seedInitialBotsIfNeeded(db)
   const fake = createFakeCodexClient({ scenario: 'file-write' })
   const runtime = new RuntimeRegistry({ runtimeMode: 'codex', codexVersionOverride: '0.172.0', codexClientFactory: () => fake.client })
+  const projects = new ProjectRegistry(db)
+  execFileSync('git', ['-C', work, 'init', '-qb', 'main'], { env: { PATH: process.env.PATH, HOME: dir,
+    GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
+  await projects.register(work)
   const runs = new RunOrchestrator(db, { runtimeRegistry: runtime, settingsRepo: new SettingsRepository(db) })
   t.after(async () => {
     for (const release of fake.writeGates.values()) release()
-    await runs.stop(); await runtime.stop(); db.close(); await rm(dir, { recursive: true, force: true })
+    await runs.stop(); projects.stop(); await runtime.stop(); db.close(); await rm(dir, { recursive: true, force: true })
   })
   db.sqlite.prepare("UPDATE agents SET runtime_id = 'codex', model_id = 'gpt-5-codex', permission_mode = 'ask-approval', workspace_path = ?").run(work)
   const chats = new SessionRepository(db)
@@ -439,7 +444,7 @@ test('two standalone fake Codex writers bind evidence to their actual runs; stop
   for (let i = 0; i < 200 && fake.writeGates.size < 2; ++i) await new Promise(r => setTimeout(r, 10))
   assert.equal(fake.writeGates.size, 2)
   const ledger = fileConflicts(db)
-  const workspace = workspaceKey(await readDirectoryIdentity(work, new AbortController().signal))
+  const workspace = await projects.writerScope(work, new AbortController().signal); assert.ok(workspace)
   const inspect = () => ledger.inspect([{ projectId: 'p', worktreeId: 'w', repositoryId: 'r', workspace, dirty: ['overlap.txt'] }])
   const affected = inspect().conflicts[0]?.writers ?? []
   assert.deepEqual(new Set(affected.map(w => w.runId)), new Set([first, second]))

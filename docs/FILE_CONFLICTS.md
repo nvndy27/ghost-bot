@@ -21,13 +21,17 @@ or renderer entry point, write grant, lock, model request or database migration.
 The Codex adapter accepts only a completed, successful structured file-change
 item carrying the matching thread and turn. No raw diff or absolute path is
 persisted. The daemon binds it to the standalone, writable run and captured
-directory identity. Group-private tasks, native shells and other providers
+directory, enrollment, repository and worktree identities, rechecked when a write
+is reported. Group-private tasks, native shells and other providers
 currently supply no named-writer evidence. Git inspection uses the existing
 isolated snapshot, sensitive-path exclusions and deadlines. Where the isolated
 Git runtime is unavailable the route fails closed rather than running host Git.
 
 The in-memory ledger is bounded (128 runs, 512 paths per run), retires finished
 runs and removes claims when a complete status inspection sees a path clean.
+Only paths allowed by the existing Git inspector and confirmed in a separate read-only, identity-bound snapshot can be reported.
+Disagreement between scans is uncertainty, not a clean file. Paths omitted from the sandbox snapshot (including descendants of omitted directories)
+are unknown, not clean: existing claims stay hidden without being discarded.
 Writing, reverting and rewriting between two inspections is not observable from
 Git status; names describe confirmed writes during active runs, not authorship
 of every current line. Separate tool and Git observations are not atomic.
