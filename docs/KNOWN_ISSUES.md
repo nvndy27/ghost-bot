@@ -1,6 +1,6 @@
 ## File-conflict evidence (#260)
 
-- Backend only: the UI warning, View diff and Stop picker are not enabled. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. Live UI/terminal, exact-head hosted CI and screenshots remain unverified.
+- A1 warnings, View diff and Stop are wired on the branch; group reports name and stop only verified ordinary workers for the currently selected group run. Account/routing ambiguity suppresses attribution. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. Live UI/terminal, exact-head hosted CI and screenshots remain unverified.
 
 ## Chat replies (#251)
 

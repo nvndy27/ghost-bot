@@ -7,6 +7,7 @@ import type {
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { fileConflicts } from '../projects/file-conflicts.ts'
+import { groupWriterIsCurrent } from '../projects/group-writer.ts'
 import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
@@ -1394,7 +1395,8 @@ export class RunOrchestrator {
         const steer = preflight.adapter.steer?.bind(preflight.adapter)
         if (steer) control.liveSteer = steer
         control.donePromise = this.executeCodexRun({
-          trackWrites: !team,
+          trackWrites: !team || Boolean(team.live && team.teamRunId),
+          ...(team ? { groupDispatch: team } : {}),
           runId: txResult.run.id,
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
@@ -2857,6 +2859,7 @@ export class RunOrchestrator {
 
   private async executeCodexRun(params: {
     trackWrites: boolean
+    groupDispatch?: OfflineTeamDispatch
     runId: string
     sessionId: string
     agentId: string
@@ -2894,11 +2897,20 @@ export class RunOrchestrator {
     const signal = control.abortController.signal
     const { adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } = preflight
 
-    // Only standalone chats participate. A missing/stale directory identity is not evidence.
+    // Standalone chats or authoritatively bound ordinary group workers only. Private tasks never qualify.
     const ledger = fileConflicts(this.dbHandle)
     const currentScope = () => ledger.resolveScope(canonicalWorkspace, signal)
     const scope = params.trackWrites && permission !== 'read-only' ? await currentScope() : null
-    const writer = scope && { botId: agentId, runId, sessionId, workspace: scope }
+    const dispatch = params.groupDispatch
+    const group = dispatch?.teamRunId ? { teamId: dispatch.teamId, teamRunId: dispatch.teamRunId, current: () => {
+      try {
+        if (signal.aborted || !dispatch.live || dispatch.runtimeId !== 'codex' || dispatch.accountId !== accountKey) return false
+        dispatch.revalidate()
+        return groupWriterIsCurrent(this.dbHandle.sqlite, { teamId:dispatch.teamId, teamRunId:dispatch.teamRunId!, botId:agentId,
+          runId,sessionId,accountId:dispatch.accountId,revision:dispatch.revision,identity:dispatch.identity })
+      } catch { return false }
+    } } : undefined
+    const writer = scope && (!dispatch || group) && { botId: agentId, runId, sessionId, workspace: scope, ...(group ? {group} : {}) }
     let accumulatedText = ''
     let pendingChunks = 0
     let lastFlushAt = Date.now()

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Internal: bounded read-only conflict evidence for concurrent confirmed writes; no new UI warning or stop control yet.
+- Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
 
 ## 0.2.57
 

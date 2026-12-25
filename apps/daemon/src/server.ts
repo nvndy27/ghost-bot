@@ -1313,7 +1313,10 @@ export class GhostBotDaemon {
         return
       }
       if (this.options.socketPath && this.projectRegistry &&
-          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson, id => {
+            const orchestrator=this.runOrchestrator
+            return Boolean(orchestrator && !orchestrator.cancelRun(id).alreadyTerminal)
+          })) return
       if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
         sendJson(res, 200, await discoverWorkspaceRuntimes())
         return

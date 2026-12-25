@@ -13,7 +13,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Overnight track (#259)
 
-- [#260](https://github.com/nvndy27/ghost-bot/issues/260): backend conflict evidence in progress, obtain approved warning/stop/diff design and verify complete user flow with two mock bots and scoped cancellation, review and real-app regression before merge.
+- [#260](https://github.com/nvndy27/ghost-bot/issues/260): handoff A1 warning/stop/diff implemented on the branch; verify complete user flow with two mock bots and scoped cancellation, review and real-app regression before merge.
 
 ## Later
 

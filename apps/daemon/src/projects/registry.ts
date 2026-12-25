@@ -3,13 +3,15 @@ import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
+import { groupProjectIsCurrent } from './group-writer.ts'
 import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
 import { inspectConflictStatus } from './conflict-status.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
@@ -462,6 +464,31 @@ export class ProjectRegistry {
       const result = ledger.inspect(trees, watermark)
       return { ...result, incomplete: incomplete || result.incomplete }
     }, caller, 12_000)
+  }
+
+  private assertGroupProject(projectId:string,group:{teamId:string;teamRunId:string}) {
+    if (!groupProjectIsCurrent(this.db.sqlite,projectId,group)) throw new DaemonError('GROUP_SCOPE_CHANGED','Group file activity is unavailable.',{statusCode:409})
+  }
+
+  async inspectConflictView(input: FileConflictQuery, signal:AbortSignal) {
+    const {projectId,worktreeId,audience}=input
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    const raw=await this.inspectFileConflicts({projectId,worktreeId},signal)
+    signal.throwIfAborted()
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    return publicConflictView(raw,audience)
+  }
+
+  async stopGroupFileWriter(input:GroupFileStop,cancel:(runId:string)=>boolean,signal:AbortSignal) {
+    this.assertGroupProject(input.projectId,input)
+    const snapshot=await this.inspectFileConflicts({projectId:input.projectId,worktreeId:input.worktreeId},signal)
+    signal.throwIfAborted()
+    this.assertGroupProject(input.projectId,input)
+    const file=snapshot.conflicts.find(f=>f.id===input.fileId)
+    if (!file || !fileConflicts(this.db).stopGroupWriter(file,input,input.runId,cancel)) {
+      throw new DaemonError('CONFLICT_CHANGED','This group conflict has changed.',{statusCode:409})
+    }
+    return {requested:true as const}
   }
 
   /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */

@@ -456,3 +456,46 @@ test('two standalone fake Codex writers bind evidence to their actual runs; stop
   assert.deepEqual(fake.cancelledRuns, [first])
   assert.equal(db.sqlite.prepare("SELECT 1 FROM run_events WHERE payload_json LIKE '%overlap.txt%'").get(), undefined)
 })
+
+test('ordinary group workers use dispatch links from the migrated database and cancel only a still-bound child', async t => {
+  const dir=await mkdtemp(join(tmpdir(),'ghost-group-writer-')), work=join(dir,'repo')
+  await mkdir(work)
+  const db=await openGhostBotDatabase(join(dir,'db')); seedInitialBotsIfNeeded(db)
+  const fake=createFakeCodexClient({scenario:'file-write'})
+  const runtime=new RuntimeRegistry({runtimeMode:'codex',codexVersionOverride:'0.172.0',codexClientFactory:()=>fake.client})
+  const projects=new ProjectRegistry(db), runs=new RunOrchestrator(db,{runtimeRegistry:runtime,settingsRepo:new SettingsRepository(db)})
+  t.after(async()=>{for(const release of fake.writeGates.values()) release(); await runs.stop();projects.stop();await runtime.stop();db.close();await rm(dir,{recursive:true,force:true})})
+  execFileSync('git',['-C',work,'init','-qb','main'],{env:{PATH:process.env.PATH,HOME:dir,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}})
+  await projects.register(work)
+  db.sqlite.prepare("UPDATE agents SET runtime_id='codex', model_id='gpt-5-codex', permission_mode='ask-approval', workspace_path=?").run(work)
+  db.sqlite.exec(`
+    INSERT INTO teams(id,name,owner_id,lead_bot_id,member_bot_ids_json) VALUES('a1-group','Group','local-user','chief','["chief","developer"]');
+    INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,goal_hash,status,bounds_json,created_at,updated_at)
+    VALUES('a1-parent','a1-group','local-user','chief','root','conv','ordinary','test','digest','running','{}','now','now');
+  `)
+  const group={teamId:'a1-group',teamRunId:'a1-parent'}, chats=new SessionRepository(db)
+  const accountId='chatgpt:plus:TestWS'
+  const [first,second]=await Promise.all(['chief','developer'].map(async botId=>{
+    const role={...group,live:true,botId,accountId,runtimeId:'codex',modelId:'gpt-5-codex',effort:'medium',revision:'rev',identity:'a1-'+botId}
+    const sessionId=chats.getOrCreateTeamSession({identity:role.identity,agentId:botId,runtimeId:role.runtimeId,accountId})
+    db.sqlite.prepare(`INSERT INTO team_tasks(id,team_id,team_run_id,owner_id,root_task_id,depth,assigned_bot_id,idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+      VALUES(?,'a1-group','a1-parent','local-user','root',1,?,?,'write','digest','running',1,1,10,1000,'now','now')`).run('task-'+botId,botId,botId)
+    return (await runs.startRun({sessionId,idempotencyKey:'team:task-'+botId+':attempt:1',text:'fixture write'},{
+      ...role,revalidate:()=>{},onCreateRun:runId=>{db.sqlite.prepare(`INSERT INTO team_execution_links(id,team_run_id,team_task_id,agent_id,session_id,daemon_run_id,runtime_id,account_id,attempt,role,created_at)
+        VALUES(?,'a1-parent',?,?,?,?,'codex',?,1,'worker','now')`).run('link-'+botId,'task-'+botId,botId,sessionId,runId,accountId)},
+    })).run.id
+  }))
+  for(let i=0;i<300&&fake.writeGates.size<2;i++) await new Promise(r=>setTimeout(r,10))
+  assert.equal(fake.writeGates.size,2)
+  const ledger=fileConflicts(db), workspace=await projects.writerScope(work,new AbortController().signal);assert.ok(workspace)
+  const inspect=()=>ledger.inspect([{projectId:'p',worktreeId:'w',repositoryId:'repo',workspace,dirty:['overlap.txt']}])
+  const file=inspect().conflicts[0];assert.ok(file)
+  assert.deepEqual(new Set(file.writers.map(w=>w.group?.teamRunId)),new Set(['a1-parent']))
+  const cancel=(id:string)=>!runs.cancelRun(id).alreadyTerminal
+  assert.equal(ledger.stopGroupWriter(file,{...group,teamId:'wrong'},first!,cancel),false)
+  assert.equal(ledger.stopGroupWriter(file,group,first!,cancel),true)
+  assert.equal((await waitTerminal(runs,first!)).status,'cancelled')
+  assert.equal(runs.getRun(second!).status,'running')
+  assert.deepEqual(fake.cancelledRuns,[first])
+  assert.equal(inspect().conflicts.length,0)
+})

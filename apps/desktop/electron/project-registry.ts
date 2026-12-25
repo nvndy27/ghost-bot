@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
-  GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult, PullRequestsRequest, PullRequestList, OpenPullRequest,
+  FileConflictQuery, FileConflictResult, GroupFileStop, GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult, PullRequestsRequest, PullRequestList, OpenPullRequest,
 } from '@ghost-bot/shared-types/project-registry'
 import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
@@ -93,6 +93,23 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     try { return await use(window) } finally { dialogActive = false }
   }
 
+  // No file path or executable is accepted. Check the window again after asynchronous inspection.
+  deps.handle('ghost:project:conflicts', async (event, raw) => {
+    const epoch = deps.epoch()
+    const guard = () => { if (!deps.authorized(event) || deps.epoch() !== epoch) throw new Error('Unauthorized or stale conflict request') }
+    guard()
+    const body = FileConflictQuery.parse(raw)
+    const result = await query('git/file-conflict-view', FileConflictResult, body, 13_000)
+    guard()
+    return result
+  })
+  register('git:stop-group-file-writer',GroupFileStop, async (body,guard) => {
+    guard()
+    if (!deps.window()?.isFocused()) throw new Error('An active application window is required to stop a writer')
+    const response=await query('git/stop-group-file-writer',z.strictObject({requested:z.literal(true)}),body,13_000)
+    guard()
+    return response
+  })
   register('list', empty, (body) => look('list', ProjectList, body))
   register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
     // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.

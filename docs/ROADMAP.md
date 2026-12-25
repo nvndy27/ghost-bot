@@ -38,7 +38,7 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 ### Overnight foundation (#259)
 
-- **In Progress** — File-conflict evidence (#260): read-only conflict observations without locking; notification/Stop/diff UX and actual desktop acceptance pending.
+- **In Progress** — File-conflict evidence (#260): read-only conflict observations without locking; handoff A1 notification/Stop/diff connected on the branch; actual desktop acceptance pending.
 
 ## Later
 
