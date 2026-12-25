@@ -87,7 +87,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     try { return await use(window) } finally { dialogActive = false }
   }
 
-  register('list', empty, (body) => query('list', ProjectList, body))
+  register('list', empty, (body) => look('list', ProjectList, body))
   register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
     // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.
     const from = near && (await look('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
