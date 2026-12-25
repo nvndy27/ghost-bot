@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Branch label after a switch (#273), 2026-12-26
+
+- Branch `fix/273-branch-label-refresh`: `tests/project-refresh.test.ts` adds a case for the 10 s worktree re-read (only while shown, one read at a time, a failed read skipped, only a change reported). Passes on Windows; lint and typecheck clean.
+- Not run: the app itself with `git switch` in an embedded terminal.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.
