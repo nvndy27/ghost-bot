@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, realpath, stat, writeFile, rename } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const { values } = parseArgs({
@@ -30,6 +30,7 @@ await mkdir(base, { recursive: true, mode: 0o700 })
 // Never prune/delete another run or write into the app's own profile.
 const folder = await mkdtemp(join(base, 'real-app-'))
 const profile = await mkdtemp(join(await realpath(tmpdir()), 'ghost-regression-'))
+const terminalTmp = await realpath(await mkdtemp(join(profile, 'native-fixture-')))
 const manifestPath = join(folder, 'run.json')
 const steps = []
 const name = 'Regression QA Bot'
@@ -80,19 +81,27 @@ const originals = [
   'Press Ghost Chat', 'Open Settings', 'Press Escape',
 ]
 const planned = [
-  ...originals.slice(0, 2), 'Register disposable project', 'Open native shell and print marker', 'Exit native shell', ...originals.slice(2, 4),
+  ...originals, 'Register disposable project',
   'Create a read-only mock bot', 'Send and receive chat', 'Create a mock group',
   'Send and receive group discussion', 'View real Git diff',
-  ...originals.slice(4), 'Close and reopen app; restore chat', 'Restore group discussion',
+  'Close and reopen app; restore chat', 'Restore group discussion',
+  'Open native shell and print marker', 'Exit native shell',
 ]
 async function save(status, error) {
+  const sectionStatus = actions => {
+    const actual = actions.map(action => steps.find(step => step.action === action)?.status ?? 'not-run')
+    return actual.includes('failed') ? 'failed' : actual.every(value => value === 'passed') ? 'passed' : actual.some(value => value === 'passed') ? 'incomplete' : 'not-run'
+  }
   const report = {
+    originalSmokeStatus: sectionStatus(originals),
+    normalMockRegressionStatus: sectionStatus(planned.slice(0, -2)),
+    nativeFixtureStatus: sectionStatus(planned.slice(-2)),
     startedAt, updatedAt: new Date().toISOString(), checkoutSha: sha, status,
     source: 'feat/268-real-app-check',
     sourceScriptBlob: '2d0bcbb0c46d3d3d7d7139d6b814d419ac3097ae',
     sourceLibraryBlob: '1ad2bc92ec90943fb889138942975e7626c084b7',
     chromiumSandbox: true, runtime: 'mock', profile: 'disposable Linux profile (same profile on restart)',
-    proof: { nativeFolderPicker: 'test-selected disposable folder only', terminal: 'native plain shell in disposable project; fixed marker and cwd asserted; no agent CLI; session-only test consent restricted to exact fixture' },
+    proof: { nativeFolderPicker: 'test-selected disposable folder only', terminal: 'separate actual built Electron workspace terminal fixture, reduced native plain shell; no production daily claim; fixed marker and cwd required; exact fixture-only session trust' },
     ...(error ? { error } : {}),
     steps: planned.map(action => steps.find(step => step.action === action) ?? { action, status: 'not-run' }),
   }
@@ -131,12 +140,12 @@ async function step(action, expected, run) {
   await save(error ? 'failed' : 'running', error)
   if (error) throw Error(error)
 }
-async function launch() {
+async function launch(nativeFixture = false) {
   // The original branch's --ghost-real-app-check creates a fresh profile per process.
   // Explicit verified Linux mock profile is retained across a real process restart.
   const require = createRequire(join(checkout, 'package.json'))
   const { _electron: electron } = require('playwright-core')
-  app = await electron.launch({ executablePath: executable, args: [main, '--disable-webgl', '--disable-webgl2'], cwd: desktop, chromiumSandbox: true, env, timeout: 90_000 })
+  app = await electron.launch({ executablePath: executable, args: [main, '--disable-webgl', '--disable-webgl2', ...(nativeFixture ? ['--ghost-v25-workspace-fixture'] : [])], cwd: desktop, chromiumSandbox: true, env: nativeFixture ? {...env, TMPDIR: terminalTmp} : env, timeout: 90_000 })
   page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
   page.on('pageerror', error => errors.push(String(error)))
@@ -191,7 +200,22 @@ try {
   await step('Press Ghost Terminal', 'Terminal shows its project list and Add project', async () => {
     await button('Ghost Terminal').click(); await button('Add project').first().waitFor()
   })
+  await step('Press Chat and terminal side by side', 'Chat and terminal show together', async () => {
+    await button('Chat and terminal side by side').click(); await page.locator('.wt-workspace').first().waitFor()
+    await page.getByRole('textbox', { name: /^Message / }).first().waitFor()
+    assert.equal(await button('Chat and terminal side by side').getAttribute('aria-pressed'), 'true')
+  })
+  await step('Press Ghost Chat', 'The message box is back', async () => {
+    await button('Ghost Chat').click(); await page.getByRole('textbox', { name: /^Message / }).first().waitFor()
+  })
+  await step('Open Settings', 'The Settings window opens', async () => {
+    await button('Open Settings').first().click(); await page.getByRole('dialog', { name: 'Settings' }).waitFor()
+  })
+  await step('Press Escape', 'Settings closes', async () => {
+    await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' })
+  })
   await step('Register disposable project', 'Real workspace lists the new disposable Git project', async () => {
+    await button('Ghost Terminal').click()
     // Only substitute the OS folder chooser selection. No renderer, IPC, Git or approval is mocked.
     await app.evaluate(({ dialog }, path) => {
       const original = dialog.showOpenDialog
@@ -206,59 +230,8 @@ try {
     const projects = await page.evaluate(() => window.ghostBot.listProjects())
     assert.equal(projects.projects.filter(p => p.path === project).length, 1)
   })
-  await step('Open native shell and print marker', 'Real human shell prints a unique fixed marker and actual fixture working directory', async () => {
-    // Same native consent path as terminal-context-menu-electron.test.ts, but
-    // never blanket-approve dialogs: only this exact disposable project's
-    // session-only shell trust; all unrelated dialogs retain their normal behavior.
-    await app.evaluate(({ dialog }, folder) => {
-      const original = dialog.showMessageBox
-      dialog.showMessageBox = async (...args) => {
-        const options = args.at(-1)
-        if (options?.title !== 'Trust Workspace for Human Shells') return original.apply(dialog, args)
-        dialog.showMessageBox = original
-        if (options.detail?.split('\n')[0] !== folder
-          || options.message !== 'Allow manual terminals to start in this folder?'
-          || options.buttons?.join('|') !== 'Cancel|Allow for This Session|Remember This Folder') {
-          throw Error('Unexpected human-shell consent target; not approved')
-        }
-        return { response: 1, checkboxChecked: false }
-      }
-    }, project)
-    // Never click Claude/Codex or any installed provider CLI.
-    await page.getByRole('button', { name: /^(Start embedded shell|Shell)$/ }).first().click()
-    const pane = page.locator('.wt-pane:not([hidden])').first()
-    await pane.locator('.wt-terminal .xterm-helper-textarea').waitFor({ state: 'attached' })
-    await page.waitForFunction(() => document.querySelector('.wt-pane:not([hidden]) .xterm-rows')?.textContent?.trim())
-    await pane.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
-    // The marker is split in the input, so shell echo alone cannot pass.
-    // pwd is also asserted, not inferred from the pane label.
-    await page.keyboard.insertText("pwd; printf '%s%s\\n' 'GHOST_QA_' 'TERMINAL_OK'")
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(folder => {
-      const lines = [...document.querySelectorAll('.wt-pane:not([hidden]) .xterm-rows > div')].map(row => row.textContent?.trim())
-      return lines.includes('GHOST_QA_TERMINAL_OK') && lines.includes(folder)
-    }, project)
-    return 'Native shell marker GHOST_QA_TERMINAL_OK and fixture cwd visible in xterm output'
-  })
-  await step('Exit native shell', 'Plain shell exits and is closed before restart', async () => {
-    const pane = page.locator('.wt-pane:not([hidden])').first()
-    await pane.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
-    await page.keyboard.insertText('exit')
-    await page.keyboard.press('Enter')
-    await pane.getByText('This terminal ended', { exact: true }).waitFor()
-    await pane.getByRole('button', { name: 'Close tab', exact: true }).waitFor()
-    await pane.getByRole('button', { name: 'Close tab', exact: true }).click()
-    await pane.waitFor({ state: 'detached' })
-  })
-  await step('Press Chat and terminal side by side', 'Chat and terminal show together', async () => {
-    await button('Chat and terminal side by side').click(); await page.locator('.wt-workspace').first().waitFor()
-    await page.getByRole('textbox', { name: /^Message / }).first().waitFor()
-    assert.equal(await button('Chat and terminal side by side').getAttribute('aria-pressed'), 'true')
-  })
-  await step('Press Ghost Chat', 'The message box is back', async () => {
-    await button('Ghost Chat').click(); await page.getByRole('textbox', { name: /^Message / }).first().waitFor()
-  })
   await step('Create a read-only mock bot', 'New bot is visible, using mock runtime and read-only permission', async () => {
+    await button('Ghost Chat').click()
     await button('New bot, group or project').click(); await page.getByRole('menuitem', { name: 'New bot', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'New bot', exact: true })
     await dialog.locator('input[name=bot-name]').fill(name)
@@ -328,14 +301,8 @@ try {
     assert.equal(git(project, 'status', '--short'), 'M qa.txt'.trim())
     return 'Real Git diff, original fixture remains changed only as seeded'
   })
-  await step('Open Settings', 'The Settings window opens', async () => {
-    await button('Ghost Chat').click()
-    await button('Open Settings').first().click(); await page.getByRole('dialog', { name: 'Settings' }).waitFor()
-  })
-  await step('Press Escape', 'Settings closes', async () => {
-    await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'hidden' })
-  })
   await step('Close and reopen app; restore chat', 'A new Electron process opens the same temporary profile and restores the original chat', async () => {
+    await button('Ghost Chat').click()
     const oldPid = await app.evaluate(() => process.pid)
     await app.close()
     app = undefined; page = undefined
@@ -356,6 +323,66 @@ try {
     const log = page.getByRole('log', { name: group + ' conversation' })
     await log.getByText(groupText, { exact: true }).first().waitFor()
     await log.locator('.gb-assistant-turn').first().waitFor()
+  })
+  await step('Open native shell and print marker', 'Real human shell prints a unique fixed marker and actual fixture working directory', async () => {
+    // Normal mock regression and same-profile restart completed above.
+    const mainPid = await app.evaluate(() => process.pid)
+    await app.close(); app = undefined; page = undefined
+    assert.notEqual(await launch(true), mainPid)
+    const fixtureRoot = await realpath(await app.evaluate(({ app }) => app.getPath('appData')))
+    assert.equal(dirname(fixtureRoot), terminalTmp, 'native fixture is outside dedicated temporary root')
+    assert.match(basename(fixtureRoot), /^ghost-v23-/)
+    const fixtureProject = await realpath(join(fixtureRoot, 'checkouts', 'checkout-a'))
+    assert.equal(fixtureProject, join(fixtureRoot, 'checkouts', 'checkout-a'))
+    const projects = await page.evaluate(() => window.ghostBot.listProjects())
+    assert.equal(projects.projects.filter(p => p.path === fixtureProject).length, 1)
+    await button('Ghost Terminal').click()
+    // Same native consent path as terminal-context-menu-electron.test.ts, but
+    // never blanket-approve dialogs: only this exact disposable project's
+    // session-only shell trust; all unrelated dialogs retain their normal behavior.
+    await app.evaluate(({ dialog }, folder) => {
+      const original = dialog.showMessageBox
+      dialog.showMessageBox = async (...args) => {
+        const options = args.at(-1)
+        if (options?.title !== 'Trust Workspace for Human Shells') return original.apply(dialog, args)
+        dialog.showMessageBox = original
+        if (options.detail?.split('\n')[0] !== folder
+          || options.message !== 'Allow manual terminals to start in this folder?'
+          || options.buttons?.join('|') !== 'Cancel|Allow for This Session|Remember This Folder') {
+          throw Error('Unexpected human-shell consent target; not approved')
+        }
+        return { response: 1, checkboxChecked: false }
+      }
+    }, fixtureProject)
+    // Never click Claude/Codex or any installed provider CLI.
+    await page.getByRole('button', { name: /^(Start embedded shell|Shell)$/ }).first().click()
+    const pane = page.locator('.wt-pane:not([hidden])').first()
+    await pane.locator('.wt-terminal .xterm-helper-textarea').waitFor({ state: 'attached' }).catch(async error => {
+      const why = await page.evaluate(() => document.querySelector('.wt-notice, [role=alert]')?.textContent?.trim().slice(0, 300) ?? null).catch(() => null)
+      throw Error(error.message.split('\n')[0] + (why ? '; actual UI: ' + why : ''))
+    })
+    await pane.getByRole('button', {name:'Maximize pane',exact:true}).click()
+    await page.waitForFunction(() => document.querySelector('.wt-pane:not([hidden]) .xterm-rows')?.textContent?.trim())
+    await pane.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+    // The marker is split in the input, so shell echo alone cannot pass.
+    // pwd is also asserted, not inferred from the pane label.
+    await page.keyboard.insertText("pwd; printf '%s%s\\n' 'GHOST_QA_' 'TERMINAL_OK'")
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(folder => {
+      const lines = [...document.querySelectorAll('.wt-pane:not([hidden]) .xterm-rows > div')].map(row => row.textContent?.trim())
+      return lines.includes('GHOST_QA_TERMINAL_OK') && lines.includes(folder)
+    }, fixtureProject)
+    return 'Native shell marker GHOST_QA_TERMINAL_OK and fixture cwd visible in xterm output'
+  })
+  await step('Exit native shell', 'Plain shell exits and is closed in the separate terminal fixture', async () => {
+    const pane = page.locator('.wt-pane:not([hidden])').first()
+    await pane.locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
+    await page.keyboard.insertText('exit')
+    await page.keyboard.press('Enter')
+    await pane.getByText('This terminal ended', { exact: true }).waitFor()
+    await pane.getByRole('button', { name: 'Close tab', exact: true }).waitFor()
+    await pane.getByRole('button', { name: 'Close tab', exact: true }).click()
+    await pane.waitFor({ state: 'detached' })
   })
   assert.equal(steps.length, planned.length)
   assert.ok(steps.every(s => s.status === 'passed' && s.shot && s.sha256))
