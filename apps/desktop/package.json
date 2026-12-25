@@ -22,6 +22,7 @@
     "package:rpm": "pnpm build && electron-builder --linux dir --config electron-builder.yml --publish never && node scripts/build-rpm.mjs",
     "package:windows": "pnpm build:portable && node scripts/build-windows-pty.mjs && electron-builder --win nsis --x64 --config electron-builder.windows.yml --publish never",
     "build:portable": "vite build && tsc -p tsconfig.electron.json && node scripts/bundle-daemon.mjs",
+    "package:windows:dir": "pnpm build:portable && node scripts/build-windows-pty.mjs && electron-builder --win dir --x64 --config electron-builder.windows.yml --publish never",
     "package:windows:portable": "pnpm build:portable && node scripts/build-windows-pty.mjs && electron-builder --win portable --x64 --config electron-builder.windows.yml --publish never"
   },
   "dependencies": {

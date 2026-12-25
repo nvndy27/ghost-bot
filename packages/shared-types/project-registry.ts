@@ -4,6 +4,8 @@ import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 export const ProjectId = z.uuid()
 export const WorktreeId = z.string().regex(/^[a-f0-9]{64}$/)
 export const ProjectKey = z.object({ projectId: ProjectId }).strict()
+export type RealAppCheckStep = { action: string; expected: string; seen?: string; status: 'passed' | 'failed' | 'not-run' | 'running'; shot?: string }
+export type RealAppCheckRun = { id: string; status: 'running' | 'passed' | 'failed' | 'build-error'; phase?: 'building' | 'checking'; startedAt?: string; steps: RealAppCheckStep[]; log?: string; error?: string }
 /** The registry's answer when a chosen folder is not the project's own one, moved or renamed. */
 export const DIFFERENT_FOLDER = 'That is not the folder this project had.'
 export const AGENT_CLIS = ['claude', 'codex', 'antigravity'] as const
@@ -195,6 +197,10 @@ export interface ProjectRegistryBridge {
   readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
   /** Shows the file in the system's file manager; false when it is not in the project. */
   revealProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<boolean>
+  /** The project's real-app checks, newest first (electron/real-app-check.ts). */
+  listRealAppChecks?(projectId: string): Promise<{ available: boolean; running: boolean; runs: RealAppCheckRun[] }>
+  runRealAppCheck?(projectId: string): Promise<{ started: boolean; reason?: string }>
+  readRealAppCheckShot?(input: { projectId: string; run: string; shot: string }): Promise<string | null>
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>

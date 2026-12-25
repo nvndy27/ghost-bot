@@ -12,11 +12,15 @@ import { pruneRuns, runName, runSteps } from './real-app-check-lib.mjs'
 
 const { values } = parseArgs({ options: { app: { type: 'string' }, build: { type: 'string' }, out: { type: 'string' } } })
 if (!values.app) { console.error('Give --app <path to the built app>'); process.exit(64) }
-const base = resolve(values.out ?? join(tmpdir(), 'ghost-real-app-checks'))
+const base = resolve(values.out ?? process.env.GHOST_CHECK_OUT ?? join(tmpdir(), 'ghost-real-app-checks'))
 const folder = join(base, runName())
 mkdirSync(folder, { recursive: true })
-const save = run => { writeFileSync(join(folder, 'run.json'), JSON.stringify({ startedAt: new Date().toISOString(), app: values.app, ...run }, null, 2)); pruneRuns(base) }
-const say = line => console.log(JSON.stringify(line))
+const startedAt = new Date().toISOString()
+const save = run => { writeFileSync(join(folder, 'run.json'), JSON.stringify({ startedAt, app: values.app, ...run }, null, 2)); pruneRuns(base) }
+const done = []
+// Each step is written as it finishes, so the app can show the run while it goes.
+const say = line => { console.log(JSON.stringify(line)); if (line.step) { const { step: _, ...result } = line; done.push(result); save({ status: 'running', phase: 'checking', steps: done }) } }
+save({ status: 'running', phase: values.build ? 'building' : 'checking', steps: [] })
 
 if (values.build) {
   const built = spawnSync(values.build, { shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
