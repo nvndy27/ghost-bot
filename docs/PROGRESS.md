@@ -2,6 +2,18 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: daily summary card (#262), implementation checkpoint
+
+- The first personal chat can show the previous local day. Activity is computed from stored data, with no model or schedule. Personal, group discussion and validated private task rows have distinct navigation paths. Continue on personal chats appends an unsent draft. Switching the local time zone invalidates the window on focus, even when the date text stays the same.
+- Added typed Electron IPC, preload bindings and a production Electron test with a mock profile. The test requests light/dark views at 1440×900 and 960×640, checks the active session and unsent draft, and reopens the app to verify dismissal. A test definition is not a screenshot or a completed gate. Installed app interaction, screenshot evidence and regression remain unverified.
+
+## 2026-12-26: daily summary, local backend only (#262)
+
+- Scope: local previous calendar day, recent runs, approved/recorded relative file changes and pending approvals/private tasks; dismiss by the local display day. No model or provider call. Bounded projection, deterministic pending-work priority, private linked-session classification, malformed old metadata handled fail closed; no database migration.
+- Added a daemon Main-socket-only read/dismiss route. No renderer bridge, card, navigation UI or new design: the design handoff is outstanding, so the feature is not complete.
+- Checked by the independent tester on the initial backend: 13 focused/neighboring tests, 7 timezone probes (including DST and international date line). The follow-up hardening and route are a newer head; CI/review must check that exact head.
+- Local positive Unix-socket test cannot start in the cloud (EPERM, including an approved retry). TCP negative test passes. Actual built-app interaction/screenshots and full regression have not been verified; do not merge until the required gates pass.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.

@@ -1,3 +1,8 @@
+import { DailySummaryCard } from './components/DailySummaryCard.tsx'
+import { useDailySummary } from './hooks/useDailySummary.ts'
+import { prepareDiscussionOpen } from './state/keptText.ts'
+import { continuationDraft } from './state/dailySummary.ts'
+import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
@@ -1537,7 +1542,7 @@ export function App({
     await loadTeamWorkspace(activeTeam.id, activeTeamRunId)
   }
 
-  const handleSelectBot = (id: string, recordHistory = true) => {
+  const handleSelectBot = (id: string, recordHistory = true, selectedSession?: string) => {
     clearTeamWorkspaceState()
     setActivePrivateTaskId(null)
     setActiveTeamId(null)
@@ -1547,7 +1552,7 @@ export function App({
     if (!bridge) return
     void (async () => {
       await bridge.setActiveBot(id)
-      const sessionId = activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
+      const sessionId = selectedSession ?? activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
       if (!sessionId) return
       const { lastReadAt } = await bridge.markSessionRead(sessionId)
       setSessionsByBot((prev) => ({
@@ -1920,20 +1925,20 @@ export function App({
     }
   }
 
-  const handleSelectSession = async (sessionId: string) => {
+  const handleSelectSession = async (sessionId: string, agentId = activeBot?.id) => {
     const bridge = window.ghostBot
-    if (!activeBot || !bridge) return
+    if (!agentId || !bridge) return false
     try {
-      await bridge.setActiveSession({ agentId: activeBot.id, sessionId })
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: sessionId }))
+      await bridge.setActiveSession({ agentId: agentId, sessionId })
+      setActiveSessionByBot((prev) => ({ ...prev, [agentId]: sessionId }))
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: (prev[activeBot.id] ?? []).map((s) =>
+        [agentId]: (prev[agentId] ?? []).map((s) =>
           s.id === sessionId ? { ...s, unread: false } : s,
         ),
       }))
       const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
-      const sess = (sessionsByBot[activeBot.id] ?? []).find((s) => s.id === sessionId)
+      const sess = (sessionsByBot[agentId] ?? []).find((s) => s.id === sessionId)
       let activeRun: RunRecord | null = null
       if (sess?.activeRunId) {
         activeRun = await bridge.getRun(sess.activeRunId)
@@ -1944,11 +1949,50 @@ export function App({
         [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
       }))
       if (activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status)) {
-        startPollingRun(activeBot.id, sessionId, activeRun)
+        startPollingRun(agentId, sessionId, activeRun)
       }
+      return true
     } catch (err) {
       setBannerError(errorText(err, 'Failed to switch conversation'))
+      return false
     }
+  }
+
+  const daily = useDailySummary(hasBridge && botsLoaded ? window.ghostBot : undefined)
+  const [summaryHost,setSummaryHost] = useState<{bot:string;session:string|null;day:string}|null>(null)
+  const summaryDay = daily.state.kind==='ready' ? daily.state.summary.displayDay : ''
+  useEffect(()=>{
+    if (summaryDay && activeBot && !activeTeamId && !activePrivateTaskId) {
+      setSummaryHost(prev=>prev?.day===summaryDay ? prev : {bot:activeBot.id,session:activeSessionId,day:summaryDay})
+    }
+  },[summaryDay,activeBot?.id,activeSessionId,activeTeamId,activePrivateTaskId])
+  const openSummaryTarget = async (row:DailySummaryRow, draftOnly:boolean) => {
+    const bridge=window.ghostBot
+    if (!bridge) return
+    const target=row.target
+    if (target.kind==='session') {
+      if (!bots.some(b=>b.id===target.agentId) || !await handleSelectSession(target.sessionId,target.agentId)) throw new Error('Chat unavailable')
+      if (activeBot?.id!==target.agentId || activePrivateTaskId || activeTeamId) handleSelectBot(target.agentId,true,target.sessionId)
+      if (draftOnly) {
+        const key=draftKeyFor(target.agentId,target.sessionId)
+        const text=continuationDraft(row)
+        setDrafts(prev=>({...prev,[key]:appendDraft(prev[key]??'',text)}))
+        setComposerFocus(v=>v+1)
+      }
+      return
+    }
+    if (target.kind==='discussion') {
+      if (!teams.some(t=>t.id===target.teamId)) throw new Error('Group unavailable')
+      prepareDiscussionOpen(target.teamId,target.discussionId)
+      handleSelectTeam(target.teamId)
+      return
+    }
+    const list=await bridge.listPrivateTaskChats({teamId:target.teamId})
+    const task=list.tasks.find(t=>t.teamRunId===target.teamRunId && t.taskId===target.taskId &&
+      t.teamId===target.teamId && t.sessionId===target.sessionId && t.assignedBotId===target.agentId)
+    if (!task) throw new Error('Task unavailable')
+    setPrivateTasks(prev=>[task,...prev.filter(t=>t.teamRunId!==task.teamRunId)])
+    clearTeamWorkspaceState();setActiveTeamId(null);setActivePrivateTaskId(task.teamRunId)
   }
 
   const handleRenameSession = async (sessionId: string, title: string) => {
@@ -3193,6 +3237,9 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
+              afterMessages={(daily.state.kind!=='ready' || (summaryHost?.day===summaryDay && summaryHost.bot===activeBot.id &&
+                (!summaryHost.session || summaryHost.session===activeSessionId))) && <DailySummaryCard key={summaryDay}
+                state={daily.state} onOpen={openSummaryTarget} onDismiss={daily.dismiss} onRetry={()=>void daily.refresh()}/>}
               messages={activeMessages}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}

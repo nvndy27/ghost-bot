@@ -4,6 +4,8 @@ import {
 } from '@ghost-bot/shared-types/workspace-discovery'
 export * from '@ghost-bot/shared-types/workspace-discovery'
 import { z } from 'zod'
+import type { DailySummary } from '@ghost-bot/shared-types/daily-summary'
+export * from '@ghost-bot/shared-types/daily-summary'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { AgentCli, type ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/workspace-browser'
@@ -52,6 +54,8 @@ export const IPC_CHANNELS = {
   WORKSPACE_BROWSER_SCREENSHOT: 'ghost:workspace:browser-screenshot',
   WORKSPACE_GIT_INSPECT: 'ghost:workspace:git-inspect',
   WORKSPACE_GIT_CANCEL: 'ghost:workspace:git-cancel',
+  DAILY_SUMMARY_GET: 'ghost:daily-summary:get',
+  DAILY_SUMMARY_DISMISS: 'ghost:daily-summary:dismiss',
   SETTINGS_GET: 'ghost:settings:get',
   SETTINGS_UPDATE: 'ghost:settings:update',
   SETTINGS_RESET: 'ghost:settings:reset',
@@ -2725,6 +2729,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   cancelWorkspaceOutput(input: WorkspaceOutputCancelInput): Promise<WorkspaceOutputCancelResponse>
   inspectWorkspaceGit(params: WorkspaceGitInspect): Promise<WorkspaceGitResponse>
   cancelWorkspaceGit(params: WorkspaceGitOperation): Promise<boolean>
+  getDailySummary(): Promise<{summary: DailySummary | null}>
+  dismissDailySummary(displayDay: string): Promise<{dismissed: boolean}>
   getSettings(): Promise<AppSettings>
   updateSettings(patch: AppSettingsPatch): Promise<AppSettings>
   resetSettings(): Promise<AppSettings>

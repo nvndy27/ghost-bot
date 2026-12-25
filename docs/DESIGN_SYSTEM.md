@@ -200,3 +200,9 @@ Clear next action in three seconds, one main button per area; hierarchy from siz
 ## Known gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Some selectors are still defined in more than one place in `tokens.css` and `workspace.css`. Merge them when you touch them.
+
+## Daily summary (A3)
+
+In the first personal chat, the daily card sits inside the message list. Its header dates yesterday’s local activity; Done and Not finished group the rows. Each row opens its specific chat. Continue on a personal unfinished row only prepares a draft. More than six actors initially show five and Show more. No activity means no card; close dismisses it for the local day. Loading explains that local history is being read; an error offers Retry.
+
+Use existing theme tokens, a 1px border, 10px corners, 12/16/16 padding, 40px done rows, 48px unfinished rows, 32px actions and a 2px accent focus ring. Tab follows visible order; Enter opens the chosen row, and Escape does not dismiss the card. The card neither schedules work nor calls a model. Production-build screenshots are pending verification.

@@ -313,6 +313,8 @@ export interface MessageListProps {
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
+  /** Independent local activity card; never stands in for a last-message recovery action. */
+  afterMessages?: ReactNode
   /** Stop was pressed and the reply has not ended yet. */
   stopping?: boolean
   /** The bot whose Antigravity reply has to end first. */
@@ -343,6 +345,7 @@ export function MessageList({
   onUsePrompt,
   onSaveNote,
   footer,
+  afterMessages,
   stopping = false,
   waitingFor,
   awaitingApproval,
@@ -377,7 +380,7 @@ export function MessageList({
       setAway(!follow.current)
     }}>
       {messages.length === 0 ? (
-        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
+        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}{afterMessages}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
           {beforeReply(messages).map((msg, index, shown) => {
@@ -428,6 +431,7 @@ export function MessageList({
             )
           })}
           {footer}
+          {afterMessages}
         </div>
       )}
       {away && messages.length > 0 && <button type="button" className="gb-jump-latest" onClick={toEnd}>Jump to latest</button>}

@@ -133,6 +133,7 @@ import { RuntimeRegistry } from './runtime/registry.ts'
 import { DaemonRoutineDispatcher } from './scheduler/execution-bridge.ts'
 import { SchedulerService } from './scheduler/service.ts'
 import { SessionRepository } from './sessions/repository.ts'
+import { dismissDailySummary, getDailySummary } from './sessions/daily-summary.ts'
 import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
@@ -1314,6 +1315,20 @@ export class GhostBotDaemon {
       }
       if (this.options.socketPath && this.projectRegistry &&
           await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+      // Local history is a Main-only surface, never exposed on the TCP test listener.
+      if (this.options.socketPath && this.dbHandle) {
+        if (req.method === 'GET' && url.pathname === '/daily-summary') {
+          if (url.search) throw new DaemonError('VALIDATION_ERROR', 'Unexpected summary query.', { statusCode: 400 })
+          sendJson(res, 200, { summary: getDailySummary(this.dbHandle) })
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/daily-summary/dismiss') {
+          const parsed = z.strictObject({ displayDay: z.iso.date() }).safeParse(await readJsonBody(req, 1024))
+          if (!parsed.success || url.search) throw new DaemonError('VALIDATION_ERROR', 'Invalid summary dismissal.', { statusCode: 400 })
+          sendJson(res, 200, { dismissed: dismissDailySummary(this.dbHandle, parsed.data.displayDay) })
+          return
+        }
+      }
       if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
         sendJson(res, 200, await discoverWorkspaceRuntimes())
         return
