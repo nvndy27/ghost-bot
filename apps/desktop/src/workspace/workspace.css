@@ -549,3 +549,21 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-host { display: contents; }
 .wt-git-host[hidden] { display: none; }
 .wt-git-note-count { color: var(--gb-accent); font-weight: 500; }
+
+/* Open files: their own pane beside the terminals, one 32px tab each */
+.wt-center[data-files] { flex-direction: row; }
+.wt-center[data-files] > .wt-center-surface + .wt-center-editor:not([hidden]) { border-left: 1px solid var(--gb-border); }
+.wt-file-tabs { display: flex; flex: none; height: 32px; overflow-x: auto; border-bottom: 1px solid var(--gb-border); background: var(--gb-sidebar); scrollbar-width: none; }
+.wt-file-tab { display: flex; flex: none; align-items: center; max-width: 220px; border-right: 1px solid var(--gb-border); color: var(--gb-muted); }
+.wt-file-tab[data-active] { background: var(--gb-canvas); color: var(--gb-text); font-weight: 600; }
+.wt-file-tab > button[role="tab"] { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 4px 0 10px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--gb-text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-file-tab-close { display: grid; place-items: center; width: 22px; height: 22px; margin-right: 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); }
+.wt-file-tab-close:hover { background: var(--gb-surface-hover); color: var(--gb-text); }
+.wt-file-tab-dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gb-text); }
+.wt-file-tab[data-unsaved] .wt-file-tab-close:not(:hover, :focus-visible) > .wt-file-tab-dot { display: block; }
+.wt-file-tab[data-unsaved] .wt-file-tab-close:not(:hover, :focus-visible) > svg { display: none; }
+.wt-file-cannot { display: grid; justify-items: start; gap: 8px; padding: 48px 32px; }
+.wt-file-cannot > p { margin: 0; color: var(--gb-muted); font-size: var(--gb-text-sm); }
+.wt-file-cannot > div { display: flex; gap: 8px; margin-top: 8px; }
+/* A terminal's caption is its tab: 32 high, × always there, middle-click closes */
+.wt-pane { grid-template-rows: 32px minmax(0, 1fr); }

@@ -46,6 +46,7 @@ const bridge: GhostBotBridge = {
   removeProject: (projectId) => ipcRenderer.invoke('ghost:project-registry:remove', { projectId }),
   listProjectFiles: (input) => ipcRenderer.invoke('ghost:project-registry:files:list', input),
   readProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:read', input),
+  revealProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:reveal', input),
   previewProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:preview', input),
   saveProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:save', input),
   listProjectWorktrees: (projectId) => ipcRenderer.invoke('ghost:project-registry:worktrees', { projectId }),

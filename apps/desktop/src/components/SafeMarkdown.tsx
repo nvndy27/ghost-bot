@@ -1,17 +1,25 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { linkedFile, previewKind } from '@ghost-bot/shared-types/file-preview'
 import { LinkedFile } from './LinkedFile.tsx'
 import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 import { MathText } from './MathText.tsx'
 import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
-import { openFileRef, parseFileRef, type FileRef } from '../state/fileRef.ts'
+import { fileExists, openFileRef, parseFileRef, type FileRef } from '../state/fileRef.ts'
 
 /** A file name the person can click to open it in the Files tab, at its line. */
-const FileButton = ({ fileRef, children }: { fileRef: FileRef; children: ReactNode }) => (
-  <button type="button" className="gb-md-file" title={`Open ${fileRef.path}${fileRef.line ? ` at line ${fileRef.line}` : ''} in Files`}
+/** A file name in a reply opens only when the file is really in the project; anything else stays text. */
+function FileButton({ fileRef, children }: { fileRef: FileRef; children: ReactNode }) {
+  const [real, setReal] = useState(false)
+  useEffect(() => {
+    let live = true
+    void fileExists(fileRef).then(value => { if (live) setReal(value) })
+    return () => { live = false }
+  }, [fileRef.path])
+  if (!real) return <>{children}</>
+  return <button type="button" className="gb-md-file" title={`Open ${fileRef.path}${fileRef.line ? ` at line ${fileRef.line}` : ''} in Files`}
     onClick={() => openFileRef(fileRef)}>{children}</button>
-)
+}
 
 function isSafeHttpUrl(raw: string): boolean {
   try {

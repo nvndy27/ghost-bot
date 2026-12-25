@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { isAbsolute, relative, resolve } from 'node:path'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
@@ -47,6 +49,8 @@ interface ProjectMainDependencies {
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
   preview?: (root: string, path: string) => Promise<FilePreview>
+  /** Shows a file in the system's file manager. */
+  reveal?: (path: string) => void
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
   confirmWorktreeRemoval?: (window: BrowserWindow, folder: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -248,6 +252,17 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const turn = previews.then(read)
     previews = turn.catch(() => {})
     return turn
+  })
+  // The folder comes from the registry; the window only names a path inside it.
+  register('files:reveal', ProjectFileInput, async ({ projectId, relativePath }, guard) => {
+    const project = await registered(projectId)
+    guard()
+    if (!project || !deps.reveal) return false
+    const full = resolve(project.path, relativePath)
+    const inside = relative(project.path, full)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || !existsSync(full)) return false
+    deps.reveal(full)
+    return true
   })
   register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
     const confirm = deps.confirmFileSave

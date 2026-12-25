@@ -65,19 +65,12 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
       list.getByRole('tab', { selected: true }).evaluate(tab => tab.getAttribute('aria-label') ?? (tab as HTMLElement).innerText)
     await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
-    // Files open as closable tabs beside Terminal; the browser lives in the right panel.
+    // Files open as closable tabs in their own pane beside the terminals; the browser lives in the right panel.
     await showFiles(page)
     await inspector.getByRole('button', { name: 'notes.txt', exact: true }).click()
-    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
+    await page.getByRole('region', { name: 'Files', exact: true }).waitFor()
     await openBrowserTab(page)
     await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
-    await workArea.getByRole('tab', { selected: true }).focus()
-    await page.keyboard.press('Home')
-    assert.equal(await selected(workArea), 'Terminal')
-    assert.equal(await focusedId(), 'wt-center-tab-Terminal')
-    await page.keyboard.press('ArrowRight')
-    assert.equal(await selected(workArea), 'notes.txt')
-    await page.keyboard.press('End')
     assert.equal(await selected(workArea), 'notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
     // Since 0.2.50 the tools are tabs of the right panel Terminal shares with the chat:
