@@ -51,6 +51,7 @@ const directoryLabel = {
 } as const
 const limitNote = `${maxPanes} terminals is the limit. Close one to open another.`
 const workspaceSelection = 'ghost-workspace-selection-v1'
+const fileSplitKey = 'ghost-workspace-file-split-v1'
 
 function getStored(key: string, fixture = true) {
   try { return (fixture ? sessionStorage : localStorage).getItem(key) } catch { return null }
@@ -167,7 +168,13 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const tabKey = view === 'Editor' ? 'file:' + files.active : view
   // Open files sit in their own pane beside the terminals; with no terminal they take the whole centre.
   const filesShown = Boolean(files.active)
+  const splitFiles = Boolean(tree) && filesShown
   const showing = visible && (Boolean(tree) || !filesShown)
+  const [fileShare, setFileShare] = useState(() => {
+    const saved = Number(getStored(fileSplitKey, Boolean(fixture)))
+    return Number.isFinite(saved) && saved >= 0.2 && saved <= 0.8 ? saved : 0.5
+  })
+  useEffect(() => { store(fileSplitKey, String(fileShare), Boolean(fixture)) }, [fileShare, fixture])
   const maximized = maximize && panes(tree).some(pane => pane.id === maximize) ? maximize : undefined
   const layout = geometry(maximized ? leaf(maximized) : tree, dimensions.width, dimensions.height)
   const focusedTerminal = sessions.find(item => item.id === focus && layout.leaves.has(item.id))
@@ -933,6 +940,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         <div className="wt-content-primary wt-center" data-files={filesShown || undefined}>
           <div className="wt-diff-host" ref={setDiffHost} />
           <section className="wt-center-surface" id="wt-center-panel-Terminal" aria-label="Terminals" hidden={!tree && filesShown}
+            style={splitFiles ? { flex: `${1 - fileShare} 1 0` } : undefined}
             data-notice={waiting.some(pane => stuck[pane.key]) || undefined}>
           {waiting.some(pane => stuck[pane.key]) && <p role="alert" className="wt-reopen-notice">
             Agent terminals not reopened: {waiting.filter(pane => stuck[pane.key]).length}{' '}
@@ -984,13 +992,36 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </div>}
           </div>
           </section>
-          <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" aria-label="Files" hidden={!filesShown}>
-            <div className="wt-file-tabs" role="tablist" aria-label="Open files">{files.open.map(path => {
+          {splitFiles && <div className="wt-inspector-resizer wt-file-resizer" role="separator" aria-orientation="vertical"
+            aria-label="Resize terminals and open files" tabIndex={0}
+            onDoubleClick={() => setFileShare(0.5)}
+            onPointerDown={event => {
+              event.preventDefault()
+              if (event.button !== 0) return
+              const box = event.currentTarget.parentElement?.getBoundingClientRect()
+              if (!box || box.width <= 0) return
+              const handle = event.currentTarget
+              const move = (next: globalThis.PointerEvent) => setFileShare(Math.min(0.8, Math.max(0.2, 1 - (next.clientX - box.left) / box.width)))
+              const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('lostpointercapture', stop) }
+              handle.setPointerCapture(event.pointerId)
+              handle.addEventListener('pointermove', move)
+              handle.addEventListener('lostpointercapture', stop)
+            }}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              setFileShare(share => Math.min(0.8, Math.max(0.2, Number((share + (event.key === 'ArrowLeft' ? 0.02 : -0.02)).toFixed(3)))))
+            }} />}
+          <section className="wt-center-surface wt-center-editor" id="wt-center-panel-Editor" aria-label="Files" hidden={!filesShown}
+            style={splitFiles ? { flex: `${fileShare} 1 0` } : undefined}>
+            <div className="wt-file-tabs" role="tablist" aria-label="Open files"
+              onKeyDown={event => files.active && moveTab(event, files.open, files.active, 'wt-file-tab-', openFile)}>{files.open.map(path => {
               const name = path.split('/').at(-1) ?? path
               const unsaved = drafts.has(JSON.stringify([projectId, path]))
               return <span key={path} className="wt-file-tab" data-active={path === files.active || undefined} data-unsaved={unsaved || undefined}
                 onAuxClick={event => { if (event.button === 1) { event.preventDefault(); closeFile(path) } }}>
-                <button type="button" role="tab" aria-selected={path === files.active} title={path} onClick={() => openFile(path)}><FileText size={14} aria-hidden="true" />{name}</button>
+                <button id={'wt-file-tab-' + path} type="button" role="tab" aria-selected={path === files.active} aria-controls="wt-center-panel-Editor"
+                  tabIndex={path === files.active ? 0 : -1} title={path} onClick={() => openFile(path)}><FileText size={14} aria-hidden="true" />{name}</button>
                 <button type="button" className="wt-file-tab-close" aria-label={(unsaved ? 'Unsaved. Close ' : 'Close ') + name} title={unsaved ? 'Unsaved changes' : 'Close ' + name}
                   onClick={() => closeFile(path)}><span className="wt-file-tab-dot" aria-hidden="true" /><X size={13} aria-hidden="true" /></button>
               </span>

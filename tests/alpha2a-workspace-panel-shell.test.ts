@@ -72,6 +72,10 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await openBrowserTab(page)
     await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
     assert.equal(await selected(workArea), 'notes.txt')
+    await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).focus()
+    await page.keyboard.press('Home')
+    assert.equal(await selected(workArea), 'notes.txt')
+    assert.equal(await focusedId(), 'wt-file-tab-notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
     // Since 0.2.50 the tools are tabs of the right panel Terminal shares with the chat:
     // Overview, Browser, Changes, Files and Sessions, moved through with the arrow keys.

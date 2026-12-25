@@ -25,7 +25,7 @@ export function terminalRegions(page: Page) {
     sidebar: page.getByRole('complementary', { name: 'Projects' }),
     explorer: inspector.getByRole('region', { name: 'Project file explorer' }),
     workArea: page.getByRole('tablist', { name: 'Open files' }),
-    editor: page.getByRole('tabpanel', { name: 'Editor', exact: true }),
+    editor: page.getByRole('region', { name: 'Files', exact: true }),
     inspector,
     inspectorTabs: inspector.getByRole('tablist', { name: 'Panel tabs' }),
   }
