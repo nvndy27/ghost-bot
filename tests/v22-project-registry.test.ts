@@ -828,7 +828,7 @@ test('working changes skip generated folders and history keeps a bounded metadat
     { kind: 'unavailable', reason: 'snapshot-budget' })
 })
 
-test('a shell click is admitted while background reads hold both read slots', async t => {
+test('a click is admitted while background reads hold both read slots', async t => {
   const f = await fixture(t)
   const { projectId } = await f.registry.register(f.path)
   const target = { projectId, worktreeId: null }
@@ -838,4 +838,11 @@ test('a shell click is admitted while background reads hold both read slots', as
   t.after(() => { for (const read of reads) active.delete(read) })
   assert.throws(() => f.registry.list(), /inspection is busy/)
   await f.registry.confirmConsent((await f.registry.beginConsent(target)).id, 'session')
+  // Stage, Commit and Push: this folder has no Git, so they fail for that reason and not for a full queue.
+  for (const action of [{ kind: 'stage-all' as const, revision: 'a'.repeat(64) }, { kind: 'push' as const }]) {
+    await assert.rejects(Promise.resolve().then(() => f.registry.prepareGitWrite({ ...target, action })),
+      (error: Error) => !/is busy/.test(error.message))
+  }
+  assert.equal((await f.registry.register(f.path)).duplicate, true)
+  assert.equal((await f.registry.beginSystemTerminal(projectId)).path, f.path)
 })

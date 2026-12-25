@@ -54,6 +54,16 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   const empty = z.strictObject({})
   const query = <T>(path: string, schema: z.ZodType<T>, body: unknown, timeoutMs = 6500) =>
     deps.query('/project-registry/' + path, schema, { method: 'POST', body, timeoutMs })
+  /** The daemon refuses a look while two background reads run; what a click needs waits for its turn. */
+  const look = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<T> => {
+    for (const wait of [150, 400, 900]) {
+      try { return await query(path, schema, body) } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('Project inspection is busy')) throw error
+      }
+      await new Promise(resolve => setTimeout(resolve, wait))
+    }
+    return query(path, schema, body)
+  }
   let dialogActive = false
   const register = <T>(
     suffix: string, schema: z.ZodType<T>,
@@ -80,7 +90,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   register('list', empty, (body) => query('list', ProjectList, body))
   register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
     // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.
-    const from = near && (await query('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
+    const from = near && (await look('list', ProjectList, {})).projects.find(item => item.projectId === near)?.path
     guard()
     const selection = await deps.choose(window, from, 'add')
     guard()
@@ -89,7 +99,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   // The folder comes from the registry or a native chooser; the window only ever names things.
   const registered = async (projectId: string) =>
-    (await query('list', ProjectList, {})).projects.find(item => item.projectId === projectId && item.availability === 'available')
+    (await look('list', ProjectList, {})).projects.find(item => item.projectId === projectId && item.availability === 'available')
   register('branches', ProjectKey, async ({ projectId }) => {
     const project = await registered(projectId)
     return project && deps.git ? await deps.git.listBranches(project.path).catch(() => []) : []
@@ -145,13 +155,13 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   }))
   // A worktree git already lists for a registered project: the window names it, git says where it is.
   register('open-worktree', ProjectKey.extend({ worktreeId: z.string().max(200) }), async ({ projectId, worktreeId }, guard) => {
-    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const inventory = await look('worktrees', WorktreeInventory, { projectId })
     const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
     guard()
     return entry ? await query('register-selected', RegistrationResult, { path: entry.path }) : null
   })
   register('repair', ProjectKey, (body, guard) => withDialog(async window => {
-    const registry = await query('list', ProjectList, {})
+    const registry = await look('list', ProjectList, {})
     const project = registry.projects.find(item => item.projectId === body.projectId)
     if (!project) return false
     guard()
@@ -263,7 +273,7 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     model: z.string().max(120).regex(/^[A-Za-z0-9._:[\]/-]*$/).optional(),
   }), async ({ projectId, worktreeId, agent, model }) => {
     if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') throw new Error('Writing with AI is off in offline preview.')
-    const inventory = await query('worktrees', WorktreeInventory, { projectId })
+    const inventory = await look('worktrees', WorktreeInventory, { projectId })
     const entry = inventory.kind === 'git' ? inventory.worktrees.find(item => item.worktreeId === worktreeId) : undefined
     if (!entry) throw new Error('That worktree is not registered.')
     // Loaded on use, so this module stays importable on its own (tests load it without the CLI helpers).

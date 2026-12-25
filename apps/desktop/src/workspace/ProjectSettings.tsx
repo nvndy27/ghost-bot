@@ -4,7 +4,7 @@ import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { onWindows, readTerminalPreferences, windowsShells, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
 
-import { projectsChanged, refreshProjects } from './projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, retryInspection } from './projectRegistryEvents.ts'
 
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
   untrusted: 'Shell blocked', session: 'Shell allowed this session', remembered: 'Shell allowed',
@@ -59,7 +59,7 @@ export function TrustedWorkspacesSettings() {
           ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Block shell</button>
           : <button disabled={busy || project.availability !== 'available'}
           onClick={() => void change(async () => {
-            const inventory = await bridge!.listProjectWorktrees(project.projectId)
+            const inventory = await retryInspection(() => bridge!.listProjectWorktrees(project.projectId), new AbortController().signal)
             if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')
             return bridge!.authorizeProjectShell({ projectId: project.projectId, worktreeId: inventory.worktreeId })
           })}>Allow shell</button>}
