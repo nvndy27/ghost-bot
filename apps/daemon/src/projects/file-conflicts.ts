@@ -1,4 +1,6 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import type { DatabaseHandle } from '../db/client.ts'
+import { DaemonError } from '../errors.ts'
 import { isSensitiveSegment } from '../workspace/containment.ts'
 
 type Group = { teamId: string; teamRunId: string }
@@ -27,7 +29,24 @@ export class FileConflictLedger {
   }
 
   async resolveScope(path: string, signal: AbortSignal) {
-    try { return await this.scopeReader?.(path, signal) ?? null } catch { return null }
+    const reader = this.scopeReader
+    if (!reader) return null
+    // Background Git inspections may temporarily occupy the registry's two slots.
+    // Retry only the typed contention error, not a denied, changed or unavailable
+    // identity; keep the same registry binding throughout, including cancellation.
+    const delays = [150, 400, 900]
+    while (!signal.aborted && this.scopeReader === reader) {
+      try {
+        const scope = await reader(path, signal)
+        return !signal.aborted && this.scopeReader === reader ? scope : null
+      } catch (error) {
+        const delay = delays.shift()
+        if (!(error instanceof DaemonError) || error.code !== 'PROJECT_BUSY' || delay === undefined ||
+            signal.aborted || this.scopeReader !== reader) return null
+        try { await wait(delay, undefined, { signal }) } catch { return null }
+      }
+    }
+    return null
   }
 
   watermark() { return this.version }

@@ -97,3 +97,41 @@ test('snapshot disagreement means incomplete even with no named writer; never re
   assert.equal(result.omitted('clean'), false)
   assert.equal(reconcileConflictPaths(new Set(['stable']), new Set(['stable']), new Set()).incomplete, false)
 })
+
+test('transient typed inspection contention retries writer identity, but abort, denial and replaced registry remain unknown', async () => {
+  const { DaemonError } = await import('../apps/daemon/src/errors.ts')
+  const ledger = new FileConflictLedger()
+  let attempts = 0
+  ledger.bindScopeReader(async () => {
+    if (++attempts <= 2) throw new DaemonError('PROJECT_BUSY', 'Project inspection is busy.', { statusCode: 429 })
+    return 'verified-scope'
+  })
+  assert.equal(await ledger.resolveScope('/registered', new AbortController().signal), 'verified-scope')
+  assert.equal(attempts, 3)
+
+  attempts = 0
+  ledger.bindScopeReader(async () => {
+    attempts++
+    throw new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Stale identity.', { statusCode: 403 })
+  })
+  assert.equal(await ledger.resolveScope('/registered', new AbortController().signal), null)
+  assert.equal(attempts, 1)
+
+  const aborted = new AbortController()
+  attempts = 0
+  ledger.bindScopeReader(async () => {
+    attempts++
+    aborted.abort()
+    throw new DaemonError('PROJECT_BUSY', 'Project inspection is busy.', { statusCode: 429 })
+  })
+  assert.equal(await ledger.resolveScope('/registered', aborted.signal), null)
+  assert.equal(attempts, 1)
+
+  let finishOld!: (scope: string) => void
+  ledger.bindScopeReader(() => new Promise<string>(resolve => { finishOld = resolve }))
+  const oldRead = ledger.resolveScope('/registered', new AbortController().signal)
+  ledger.bindScopeReader(async () => 'replacement')
+  finishOld('retired')
+  assert.equal(await oldRead, null)
+  assert.equal(await ledger.resolveScope('/registered', new AbortController().signal), 'replacement')
+})
