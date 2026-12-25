@@ -41,6 +41,17 @@ test('the model panel offers install, sign in and check again', async () => {
   assert.equal(claude?.install, undefined)
   assert.equal(claude?.onSignIn, signIn)
   assert.equal(providerSetup({ runtimeId: 'codex', statusText: 'Connected' }, signIn, check), undefined)
+  const unchecked = providerSetup({ runtimeId: 'codex', statusText: 'Not checked' }, signIn, check)
+  assert.equal(unchecked?.install, undefined, 'an installed Codex is never offered Install')
+  assert.ok(unchecked?.onVerify)
+})
+
+test('an installed Codex not yet checked here reads Not checked, not Unavailable', async () => {
+  const { codexNotChecked } = await import('../apps/desktop/src/state/providerCatalog.ts')
+  const snap = { status: 'unsupported', codexVersion: '0.180.0', authMethod: 'none' } as never
+  assert.equal(codexNotChecked(snap), true)
+  assert.equal(codexNotChecked({ status: 'unsupported', codexVersion: '0.180.0', authMethod: 'apiKey' } as never), false)
+  assert.equal(codexNotChecked({ status: 'unavailable', codexVersion: null, authMethod: 'none' } as never), false)
 })
 
 test('back and forward go through each chat that was opened', async () => {

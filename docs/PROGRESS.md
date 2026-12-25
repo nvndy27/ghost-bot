@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: Check Codex from the app (#255, branch fix/codex-verify-in-app)
+
+An installed build had no way to allow a Codex version on Windows (only `pnpm verify:codex` in the source folder), and the picker called that state "not installed". Added `RuntimeRegistry.verifyCodex()` behind `POST /runtime/verify-codex` (IPC `ghost:runtime:verify-codex`), the same five probes, recorded only when all pass and only with a ChatGPT sign-in; "Check Codex" in the model picker and Settings, state "Not checked". Checked: typecheck, eslint on changed files, `tests/codex-verified-versions.test.ts` (new: pass records, leaking sandbox and no sign-in do not) and `tests/minor-fixes.test.ts`, 14/14; 30 related non-window test files show the same 13 failures as `main`, none new. Not checked: a live run against a real Codex 0.180 and the real window.
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.

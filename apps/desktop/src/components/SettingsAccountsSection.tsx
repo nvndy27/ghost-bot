@@ -16,6 +16,7 @@ import { accounts as accountMarks, UsageShort, UsageWindows, useUsage } from '..
 import { SettingRow, StateDot } from './SettingsParts.tsx'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 import { AccountList, USUAL_LABEL } from './accounts/AccountList.tsx'
+import { CODEX_CHECK_NOTE, checkCodex, codexNotChecked } from '../state/providerCatalog.ts'
 
 
 export interface SettingsAccountsSectionProps {
@@ -58,6 +59,8 @@ export function SettingsAccountsSection({
 }: SettingsAccountsSectionProps) {
   const { usage, load: loadUsage } = useUsage(window.ghostBot)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [codexNote, setCodexNote] = useState('')
+  const [checkingCodex, setCheckingCodex] = useState(false)
   const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
   const [claudePlanStatus, setClaudePlanStatus] = useState<{ ready: boolean; tier: string | null } | null>(null)
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
@@ -124,19 +127,28 @@ export function SettingsAccountsSection({
   const usageOf = (agent: AgentUsage['agent']) => usage.find(item => item.agent === agent)
   const under = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
 
+  const notChecked = codexNotChecked(runtimeSnapshot)
   const chatgpt = runtimeSnapshot && (
     <ProviderRow key="chatgpt" testId="chatgpt-subscription-card" agent="codex"
       title={runtimeSnapshot.runtimeMode === 'mock' ? 'Local Mock Runtime' : 'ChatGPT'}
       subtitle={runtimeSnapshot.runtimeMode === 'mock' ? runtimeSnapshot.detail : under('Codex', runtimeSnapshot.planType && `${runtimeSnapshot.planType} plan`, inUse('codex'))}
       usage={usageOf('codex')}
       state={{ tone: authTone(runtimeSnapshot.status), label: runtimeSnapshot.status === 'available' ? 'Connected'
-        : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : runtimeSnapshot.status }}
+        : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : notChecked ? 'Not checked' : runtimeSnapshot.status }}
       expanded={expandedId === 'chatgpt'} onToggle={() => toggleExpanded('chatgpt')}>
               {runtimeSnapshot.runtimeMode !== 'mock' && runtimeSnapshot.status !== 'available' && runtimeSnapshot.status !== 'auth-required' && (
                 <div className="gb-muted gb-provider-note">
+                  {notChecked ? <>
+                    <p>{CODEX_CHECK_NOTE} Sign in below first.</p>
+                    <button type="button" className="gb-btn-outline" disabled={checkingCodex}
+                      onClick={() => { setCheckingCodex(true); setCodexNote(''); void checkCodex().then(note => { setCodexNote(note); setCheckingCodex(false); onRefresh() }) }}>
+                      {checkingCodex ? 'Checking Codex…' : 'Check Codex'}</button>
+                    {codexNote && <p role="status">{codexNote}</p>}
+                  </> : <>
                   <p>Codex is not ready. {runtimeSnapshot.detail}</p>
                   <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again. <CopyButton text="npm install -g @openai/codex" label="Copy install command" /></p>
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
+                  </>}
                 </div>
               )}
               {runtimeSnapshot.runtimeMode === 'codex' && accountList('codex')}

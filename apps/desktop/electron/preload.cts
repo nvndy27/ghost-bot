@@ -125,6 +125,7 @@ const bridge: GhostBotBridge = {
   getRunEvents: (params) => ipcRenderer.invoke('ghost:runs:events', params),
   resolveApproval: (input) => ipcRenderer.invoke('ghost:runs:resolve-approval', input),
   reconnectRuntime: () => ipcRenderer.invoke('ghost:runtime:reconnect', {}),
+  verifyCodex: () => ipcRenderer.invoke('ghost:runtime:verify-codex', {}),
   inspectSession: (sessionId) => ipcRenderer.invoke('ghost:sessions:inspect', { sessionId }),
   retryRun: (input) => ipcRenderer.invoke('ghost:runs:retry', input),
   listMemories: (input) => ipcRenderer.invoke('ghost:memory:list', input ?? {}),

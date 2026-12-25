@@ -76,6 +76,7 @@ export const IPC_CHANNELS = {
   RUNS_EVENTS: 'ghost:runs:events',
   RUNS_RESOLVE_APPROVAL: 'ghost:runs:resolve-approval',
   RUNTIME_RECONNECT: 'ghost:runtime:reconnect',
+  RUNTIME_VERIFY_CODEX: 'ghost:runtime:verify-codex',
   SESSIONS_INSPECT: 'ghost:sessions:inspect',
   RUNS_RETRY: 'ghost:runs:retry',
   MEMORY_LIST: 'ghost:memory:list',
@@ -580,6 +581,10 @@ export const RuntimeSnapshotSchema = z.object({
 })
 
 export type RuntimeSnapshot = z.infer<typeof RuntimeSnapshotSchema>
+
+/** What the in-app Codex check found: `failed` names the first probe that did not hold, or is null. */
+export const CodexVerifyResultSchema = z.object({ version: z.string(), failed: z.string().nullable(), snapshot: RuntimeSnapshotSchema })
+export type CodexVerifyResult = z.infer<typeof CodexVerifyResultSchema>
 
 export const RuntimeSnapshotParamsSchema = z
   .object({ refresh: z.boolean().optional() })
@@ -2745,6 +2750,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   getRunEvents(params: { runId: string; afterSeq?: number; limit?: number }): Promise<RunEventsResponse>
   resolveApproval(input: ResolveApprovalInput): Promise<ResolveApprovalResponse>
   reconnectRuntime(): Promise<RuntimeSnapshot>
+  /** Checks the installed Codex's sandbox and approvals here and allows that version if they hold. Uses a little ChatGPT plan quota. */
+  verifyCodex(): Promise<CodexVerifyResult>
   inspectSession(sessionId: string): Promise<SessionInspectionResponse>
   retryRun(input: RetryRunInput): Promise<StartRunResponse>
   listMemories(input?: Partial<ListMemoriesIpcInput>): Promise<ListMemoriesResponse>

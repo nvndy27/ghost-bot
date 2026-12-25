@@ -1,4 +1,5 @@
 import { formatModelDisplayName } from './modelDisplayName.ts'
+import { errorText } from './userText.ts'
 import type { ProviderSetup } from '../components/ModelPicker.tsx'
 import type {
   AntigravityStatusDto, ClaudePlanStatusDto,
@@ -149,7 +150,9 @@ function resolveProviderEntryRaw(
           ? `Connected${runtimeSnapshot?.planType ? ` (${runtimeSnapshot.planType})` : ''}`
           : runtimeSnapshot?.status === 'auth-required'
             ? 'Sign-in required'
-            : 'Unavailable',
+            : codexNotChecked(runtimeSnapshot)
+              ? 'Not checked'
+              : 'Unavailable',
         detail: runtimeSnapshot?.detail ?? 'Codex App Server status unknown',
         models: (runtimeSnapshot?.models ?? []).map((m) => ({
           ...m,
@@ -348,10 +351,33 @@ export function projectForFolder(projects: readonly { projectId: string; path: s
   return projects.filter(p => holds(p.path)).sort((a, b) => b.path.length - a.path.length)[0]?.projectId ?? null
 }
 
-/** What the model panel offers when the provider cannot answer yet: install it, sign in, or ask again. */
+/** Codex is installed, but this version has not passed the sandbox check on this computer. */
+export const codexNotChecked = (snapshot: RuntimeSnapshot | null | undefined) =>
+  snapshot?.status === 'unsupported' && Boolean(snapshot.codexVersion) && snapshot.authMethod === 'none'
+
+export const CODEX_CHECK_NOTE = 'This Codex version has not been checked on this computer yet. Check Codex runs five small commands in a temporary folder to confirm its sandbox and approvals, using a little of your ChatGPT plan.'
+
+/** Runs the Codex check in the daemon and says in one line what came of it. */
+export async function checkCodex(): Promise<string> {
+  const bridge = window.ghostBot
+  if (!bridge) return 'Ghost Bot is not connected.'
+  try {
+    const result = await bridge.verifyCodex()
+    return result.failed
+      ? `Codex ${result.version} did not pass "${result.failed}", so Ghost Bot keeps it off.`
+      : `Codex ${result.version} passed and can be used on this computer.`
+  } catch (err) {
+    return errorText(err, 'Codex could not be checked.')
+  }
+}
+
+/** What the model panel offers when the provider cannot answer yet: install it, sign in, check Codex, or ask again. */
 export function providerSetup(entry: { runtimeId: string; statusText: string }, onSignIn?: () => void, onCheck?: () => Promise<void> | void): ProviderSetup | undefined {
   const notInstalled = entry.runtimeId === 'codex' && entry.statusText === 'Unavailable'
   const signedOut = /sign.?in/i.test(entry.statusText)
+  if (entry.runtimeId === 'codex' && entry.statusText === 'Not checked') {
+    return { message: CODEX_CHECK_NOTE, onVerify: checkCodex, onSignIn, onCheck }
+  }
   if (!notInstalled && !signedOut) return undefined
   return {
     message: notInstalled ? 'Codex is not installed on this computer.' : `Sign in to ${entry.runtimeId === 'codex' ? 'Codex' : 'Claude Code'} to use these models.`,

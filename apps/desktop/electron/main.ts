@@ -237,6 +237,7 @@ import {
   SetMcpServerEnabledInputSchema,
   UpdateMcpServerIpcInputSchema,
   RuntimeSnapshotSchema,
+  CodexVerifyResultSchema,
   SearchKnowledgeDocsInputSchema,
   SearchKnowledgeDocsResponseSchema,
   SearchMemoriesIpcInputSchema,
@@ -1454,6 +1455,13 @@ function registerIpcHandlers(): void {
       method: 'POST',
       timeoutMs: 25_000,
     })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.RUNTIME_VERIFY_CODEX, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    // Five short Codex turns, one after another.
+    return queryDaemon('/runtime/verify-codex', CodexVerifyResultSchema, { method: 'POST', timeoutMs: 300_000 })
   })
 
   ipcMain.handle(IPC_CHANNELS.SESSIONS_INSPECT, async (event, params) => {
