@@ -96,7 +96,7 @@ Open **Ghost Terminal**, select the disposable checkout under **Register folder*
 
 Ghost Bot has no central account or backend. Chats, project settings and local context stay on the machine; an external provider receives the prompt and context required for the request. Provider login and billing belong to the selected official provider. A Ghost Bot build does not include a subscription or API credits.
 
-- **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts**. Existing Fedora account and discovery were checked; on Windows, Codex runs in Ghost Terminal but not in Ghost Chat.
+- **OpenAI Codex:** use the supported ChatGPT sign-in/runtime in **Settings → Accounts & usage**. Existing Fedora account and discovery were checked; on Windows, Codex runs in Ghost Terminal but not in Ghost Chat.
 - **Google Antigravity:** the local official `agy` ACP path has been checked for subscription metadata and model discovery. After one successful connection, Ghost Bot revalidates the officially signed-in CLI on later launches. This does not remember Workspace Auto folder permissions. Available effort and permission levels depend on what the runtime actually supports.
 - **Claude:** sign in once to Claude Code (`claude`) with your Claude Pro or Max plan. Then choose **Claude** in the Ghost Chat provider menu to chat in bubbles on that plan (text only, tools off), or press **Claude Code** in Ghost Terminal for the full CLI. Anthropic's terms for third-party apps are unclear; the risk is to your own account. **Claude API** in the same menu uses an API key instead. Ghost Bot is developed for Codex, Claude and Antigravity only; see the [provider matrix](docs/PROVIDER_MATRIX.md).
 
