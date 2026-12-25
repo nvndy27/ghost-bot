@@ -10,7 +10,7 @@ Updated 2026-12-24 against local `main` (0.2.49 test-3: test-2 plus the startup 
 | 2 | Codex 0.180 is reported as unsupported. Decide: verify 0.180 and add it, or keep refusing with a clear message. | Decision and test recorded. | Decision |
 | 3 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). | Merged into `main` with its test. | Approval |
 | 4 | Push `main` to `origin` and release 0.2.49. | `origin/main` equals local `main`; tag and installer published. | Approval to push and release |
-| 5 | Try 0.2.52 on Windows: Close idle with a command running, step output with the real CLIs, Split in a small window. | Results in [progress](PROGRESS.md). | Installed app, signed-in CLIs |
+| 5 | Try 0.2.53 on Windows: Close idle with a command running, step output with the real CLIs, Split in a small window. | Results in [progress](PROGRESS.md). | Installed app, signed-in CLIs |
 | 6 | Review the PR for [#219](https://github.com/nvndy27/ghost-bot/issues/219) (notes on diff lines) and try it with Unikey and a CRLF file. | Merged, or changes asked. | Review and merge |
 
 ## Later
