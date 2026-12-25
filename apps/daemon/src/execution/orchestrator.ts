@@ -25,6 +25,7 @@ import {
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
+import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
   ACTIVE_RUN_STATUSES,
   assertLegalTransition,
@@ -226,6 +227,8 @@ const UNIFIED_PROVIDER_RUNTIMES = new Set([
 const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp'])
 
 const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
+/** runId → the provider CLI it started, kept until the run ends so a crash can be cleaned up at the next start. */
+const RUN_PROCESSES_KEY = 'execution.runProcesses.v1'
 
 export class RunOrchestrator {
   readonly eventStore: RunEventStore
@@ -395,6 +398,70 @@ export class RunOrchestrator {
          ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
       )
       .run(QUARANTINE_SETTINGS_KEY, JSON.stringify(obj), new Date().toISOString())
+  }
+
+  private readRunProcesses(): Record<string, RunProcess & { sessionId: string }> {
+    const row = this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get(RUN_PROCESSES_KEY) as { value_json: string } | undefined
+    const parsed = row ? parseJsonObject(row.value_json) : {}
+    const out: Record<string, RunProcess & { sessionId: string }> = {}
+    for (const [runId, value] of Object.entries(parsed)) {
+      const v = value as Record<string, unknown> | null
+      if (v && typeof v.sessionId === 'string' && Number.isInteger(v.pid) && typeof v.startedAtMs === 'number') {
+        out[runId] = { sessionId: v.sessionId, pid: v.pid as number, startedAtMs: v.startedAtMs }
+      }
+    }
+    return out
+  }
+
+  private writeRunProcesses(records: Record<string, RunProcess & { sessionId: string }>): void {
+    this.dbHandle.sqlite
+      .prepare(`INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(RUN_PROCESSES_KEY, JSON.stringify(records), new Date().toISOString())
+  }
+
+  private recordRunProcess(runId: string, sessionId: string, pid: number): void {
+    const records = this.readRunProcesses()
+    records[runId] = { sessionId, pid, startedAtMs: Date.now() }
+    this.writeRunProcesses(records)
+  }
+
+  private forgetRunProcess(runId: string): void {
+    const records = this.readRunProcesses()
+    if (!(runId in records)) return
+    delete records[runId]
+    this.writeRunProcesses(records)
+  }
+
+  /**
+   * After a crash, a chat stays locked until the CLI its last run started is known to be gone. Each recorded process
+   * that no longer runs unlocks its chat; one that still runs (same pid and start time) is ended first. When the
+   * system cannot tell, the lock and its button stay.
+   */
+  async releaseStopsAfterRestart(): Promise<string[]> {
+    const records = this.readRunProcesses()
+    const results = await Promise.all(Object.entries(records).map(async ([runId, record]) =>
+      ({ runId, sessionId: record.sessionId, outcome: await settleRunProcess(record) })))
+    const unsure = new Set(results.filter(r => r.outcome === 'unsure').map(r => r.sessionId))
+    const released: string[] = []
+    for (const { runId, sessionId, outcome } of results) {
+      if (outcome === 'unsure') continue
+      delete records[runId]
+      if (!unsure.has(sessionId) && this.sessionsWithUnconfirmedStop.has(sessionId) && !this.activeRunForSession(sessionId)) {
+        this.clearQuarantineForSession(sessionId)
+        released.push(sessionId)
+      }
+    }
+    this.writeRunProcesses(records)
+    return released
+  }
+
+  private activeRunForSession(sessionId: string): boolean {
+    for (const runId of this.activeControls.keys()) {
+      const row = this.dbHandle.sqlite.prepare('SELECT session_id FROM runs WHERE id = ?').get(runId) as { session_id: string } | undefined
+      if (row?.session_id === sessionId) return true
+    }
+    return false
   }
 
   private addQuarantine(sessionId: string): void {
@@ -2141,6 +2208,8 @@ export class RunOrchestrator {
         timestamp: now,
       })
     })
+    // A stop that was not confirmed keeps the record: the next start checks that process.
+    if (!this.sessionsWithUnconfirmedStop.has(params.sessionId)) this.forgetRunProcess(params.runId)
     this.onRunTerminated?.(params.runId, `run_${params.terminalStatus}`)
   }
 
@@ -3017,6 +3086,7 @@ export class RunOrchestrator {
           steerable: true,
         runId,
         session: providerSession,
+        onProcess: (pid) => this.recordRunProcess(runId, sessionId, pid),
         text: effectivePrompt,
         ...(params.images ? { attachments: params.images } : {}),
         ...(serviceTier ? { serviceTier } : {}),
@@ -3703,6 +3773,7 @@ export class RunOrchestrator {
           steerable: true,
           runId,
           session: activeSession,
+          onProcess: (pid) => this.recordRunProcess(runId, sessionId, pid),
           text: prompt,
           ...(params.images ? { attachments: params.images } : {}),
           ...(serviceTier ? { serviceTier } : {}),

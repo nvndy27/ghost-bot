@@ -22,6 +22,8 @@ export interface AgentRequest {
   referenceContext?: string
   /** Trusted daemon-internal callback invoked immediately before transport dispatch. Never exposed to IPC. */
   prepareReferenceContext?: () => Promise<string | undefined>
+  /** Trusted daemon-internal callback: the pid of the provider CLI this run uses, so a crash can be cleaned up. Never exposed to IPC. */
+  onProcess?: (pid: number) => void
 }
 export interface ApprovalDecision { approvalId: string; runId: string; argsHash: string; decision: 'allow-once' | 'deny' }
 export type EventPayload =

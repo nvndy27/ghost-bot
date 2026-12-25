@@ -420,6 +420,7 @@ export class GhostBotDaemon {
         this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
+    void this.runOrchestrator.releaseStopsAfterRestart().catch(() => undefined)
     const memberRouting = new TeamMemberRoutingService(
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
     )

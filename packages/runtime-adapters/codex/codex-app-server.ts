@@ -585,6 +585,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
     }
 
     await this.requireVerifiedChatGptAccount()
+    if (this.client?.pid) request.onProcess?.(this.client.pid)
     const canonicalWorkspace = await this.canonicalizeWorkspace(config.workspace)
     const client = await this.ensureInitialized()
 

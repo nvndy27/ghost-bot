@@ -453,7 +453,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
           ? JSON.stringify({ ...(reference ? { referenceData: reference } : {}), conversationHistory: state.history.slice(-12), latestUserMessage: text })
           : text
         for await (const event of runAntigravityCli({ command: this.command!, home: this.home!, cwd: state.config.workspace || this.home!,
-          args: antigravityCliArgs(permission, state.config.modelId, effort, saved?.dir), prompt, signal: abort.signal })) {
+          args: antigravityCliArgs(permission, state.config.modelId, effort, saved?.dir), prompt, signal: abort.signal, onProcess: request.onProcess })) {
           if (event.type === 'message.delta') answer += event.text
           if (event.type === 'run.completed') {
             state.history = [...state.history, { role: 'user' as const, content: request.text }, { role: 'assistant' as const, content: answer }].slice(-12)
@@ -520,6 +520,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         if (abort.signal.aborted || !reopenable(error)) throw error
         return setUp()
       })
+      if (lease.rpc.pid) request.onProcess?.(lease.rpc.pid)
       const reference = request.prepareReferenceContext ? await request.prepareReferenceContext() : request.referenceContext
       const history: Turn[] = []
       let bytes = Buffer.byteLength(reference ?? '') // Older turns make room for saved notes and documents.

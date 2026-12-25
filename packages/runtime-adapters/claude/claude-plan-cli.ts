@@ -294,6 +294,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
     })
     stopOnAbort(child, abort.signal)
+    if (child.pid) request.onProcess?.(child.pid)
     const asks = Boolean(permission && MODES[permission]!.ask)
     const timer = setTimeout(() => abort.abort(), permission && permission !== 'read-only' ? 30 * 60_000 : 300_000)
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')

@@ -25,12 +25,13 @@ export async function saveImages(images: { mime: string; data: string }[]): Prom
 }
 
 export async function* runAntigravityCli(input: {
-  command: string; home: string; cwd: string; args: string[]; prompt: string; signal: AbortSignal
+  command: string; home: string; cwd: string; args: string[]; prompt: string; signal: AbortSignal; onProcess?: (pid: number) => void
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
     cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: ownGroup,
     env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ...activeAccountEnv('antigravity') },
   })
+  if (child.pid) input.onProcess?.(child.pid)
   stopOnAbort(child, input.signal)
   child.on('error', () => {})
   child.stdin.on('error', () => {})
