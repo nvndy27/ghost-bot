@@ -22,6 +22,7 @@
     "./cli-fixture": "./cli-fixture.ts",
     "./file-preview": "./file-preview.ts",
     "./tool-result": "./tool-result.ts",
+    "./daily-summary": "./daily-summary.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

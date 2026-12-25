@@ -53,6 +53,7 @@ import {
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
   CreateSessionInputSchema,
+  DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
   AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
@@ -1251,6 +1252,17 @@ function registerIpcHandlers(): void {
       method: 'POST',
       body: parsed,
     })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_GET, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/daily-summary', DailySummaryResponseSchema)
+  })
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_DISMISS, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const body = DailySummaryDismissSchema.parse(params)
+    return queryDaemon('/daily-summary/dismiss', DailySummaryDismissedSchema, { method: 'POST', body })
   })
 
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, async (event, params) => {
