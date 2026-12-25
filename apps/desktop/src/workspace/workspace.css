@@ -62,9 +62,6 @@
 .wt-close-dialog::backdrop { background: rgb(0 0 0 / 58%); }
 .wt-close-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-close-dialog button { border: 1px solid var(--gb-border); }
-.wt-menu { background: var(--gb-surface); border: 1px solid var(--gb-border);
-  border-radius: 7px; box-shadow: var(--gb-shadow-md);
-}
 .wt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
 .wt-panel dd { margin: 0; overflow-wrap: anywhere; }
 .wt-content { flex: 1; min-height: 0; position: relative; background: var(--gb-panel); }
@@ -99,8 +96,7 @@
 .wt-caption input { max-width: 100%; width: 150px; background: var(--gb-panel); border: 1px solid var(--gb-border); }
 .wt-terminal { min-height: 0; min-width: 0; overflow: hidden; padding: 0; }
 .wt-terminal .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--gb-border) transparent; }
-.wt-menu { z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ position: fixed; width: 178px; display: grid; gap: 2px; padding: 4px; }
-.wt-menu button { display: flex; align-items: center; gap: 5px; text-align: left; min-height: 28px; }
+.wt-menu { position: fixed; z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ width: 240px; }
 .wt-divider {
   position: absolute; background: var(--gb-border); border: 0; padding: 0; border-radius: 0 !important;
   touch-action: none; z-index: 2;

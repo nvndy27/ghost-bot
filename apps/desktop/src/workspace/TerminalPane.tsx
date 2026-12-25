@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
-import { GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
+import { ClipboardPaste, Columns2, Copy, Ellipsis, GripVertical, Maximize, Minimize, Pencil, RotateCw, Rows2, X, type LucideIcon } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
 import { pickCell } from './panelCell.ts'
 import { markTerminalUsed, registerTerminal } from './terminalLink.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
-import type { TerminalPreferences } from './terminalPreferences.ts'
+import { onWindows, type TerminalPreferences } from './terminalPreferences.ts'
 
 const dragType = 'application/x-ghost-terminal-pane'
 
@@ -60,7 +60,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
 
   function openMenu(x: number, y: number) {
     focus()
-    setMenu({ x: Math.max(4, Math.min(x, innerWidth - 190)), y: Math.max(4, Math.min(y, innerHeight - 185)) })
+    setMenu({ x: Math.max(4, Math.min(x, innerWidth - 248)), y: Math.max(4, Math.min(y, innerHeight - (relaunch ? 348 : 312))) })
   }
   // Right button belongs to this menu, not to xterm: xterm would focus its hidden input under the pointer (stealing the
   // focus from the menu, and a paste can follow) and report the click to the program, e.g. Claude Code. Native capture
@@ -103,6 +103,9 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     document.addEventListener('keydown', escape, true)
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true) }
   }, [menu, terminal])
+  const item = (Icon: LucideIcon, label: string, run: () => void, more: { keys?: string; disabled?: boolean; danger?: boolean; autoFocus?: boolean } = {}) =>
+    <button type="button" role="menuitem" className={`gb-list-row${more.danger ? ' danger' : ''}`} autoFocus={more.autoFocus} disabled={more.disabled} onClick={() => { setMenu(null); run() }}>
+      <Icon size={16} aria-hidden="true" /><span className="gb-grow">{label}</span>{more.keys && <small>{more.keys}</small>}</button>
   function rename(form: HTMLFormElement) {
     const title = String(new FormData(form).get('title') ?? '').trim()
     if (title && title !== name) void bridge.rename(session.id, title).catch(() => report('Could not rename terminal.'))
@@ -159,20 +162,22 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         openMenu(bounds.left + 12, bounds.top + 12)
       }
     }} />
-    {menu && rect && <div className="wt-menu" ref={menuBox} aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
+    {menu && rect && <div className="gb-menu wt-menu" role="menu" ref={menuBox} aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
       onBlur={event => {
         // Tabbing to another control closes it; focus returning to the terminal itself does not (see the effect above).
         const next = event.relatedTarget as Node | null
         if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
-      <button autoFocus onClick={() => { setMenu(null); setEditing(true) }}>Rename</button>
-      <button disabled={!terminal.current?.hasSelection()} onClick={() => { void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''); setMenu(null) }}>Copy</button>
-      <button onClick={() => { setMenu(null); void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }) }}>Paste</button>
-      {relaunch && <button disabled={!canSplit} onClick={() => { setMenu(null); relaunch.run() }}>{relaunch.label}</button>}
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}>Split Right</button>
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('down') }}>Split Down</button>
-      <button onClick={() => { setMenu(null); toggleMaximize() }}>{sizeLabel}</button>
-      <button disabled={pending} onClick={() => { setMenu(null); close() }}>Close terminal</button>
+      {item(Pencil, 'Rename', () => setEditing(true), { autoFocus: true })}
+      {item(Copy, 'Copy', () => void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''), { disabled: !terminal.current?.hasSelection(), keys: 'Ctrl Shift C' })}
+      {item(ClipboardPaste, 'Paste', () => void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }), { keys: onWindows ? 'Ctrl V' : 'Ctrl Shift V' })}
+      <hr />
+      {relaunch && item(RotateCw, relaunch.label, relaunch.run, { disabled: !canSplit })}
+      {item(Columns2, 'Split right', () => split('right'), { disabled: !canSplit })}
+      {item(Rows2, 'Split down', () => split('down'), { disabled: !canSplit })}
+      {item(maximized ? Minimize : Maximize, maximized ? 'Restore' : 'Maximize', toggleMaximize)}
+      <hr />
+      {item(X, 'Close terminal', close, { disabled: pending, danger: true })}
     </div>}
   </section>
 }
