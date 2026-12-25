@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.54
+
+- Update on Fedora installs the new RPM from the app, as the installed Windows app already did: it downloads it, checks it against the release, asks before restarting and asks for the administrator password. Install 0.2.54 by hand once; updates after it come from the app.
+- The downloaded installer is deleted at the next start, on Windows and Fedora.
+
 ## 0.2.53
 
 Fixes from testing 0.2.51. There is no 0.2.52 release: its number was used by test builds, and all of it is here.

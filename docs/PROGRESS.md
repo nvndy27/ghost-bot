@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: version 0.2.54 (branch chore/release-0.2.54)
+
+- 0.2.53 plus #233 (the RPM updates itself; the downloaded installer is deleted). The release attaches `latest-linux.yml` beside the RPM.
+
 ## 2026-12-25: the RPM updates itself (#233, branch feat/233-rpm-self-update)
 
 - Update on Fedora downloaded nothing: only the installed Windows app installed updates, everything else opened the release page. The release RPM now carries `resources/package-type` (`rpm`) and `resources/app-update.yml`, and `scripts/build-rpm.mjs` writes `latest-linux.yml` beside it, so `electron-updater` installs the RPM through `pkexec dnf`. CI uploads `latest-linux.yml` and checks both files in the installed RPM.
