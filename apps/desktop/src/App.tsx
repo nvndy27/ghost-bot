@@ -674,7 +674,7 @@ export function App({
       if (!runSeqCursorRef.current.has(activeKey)) return
       try {
         const collectedEvents: Awaited<ReturnType<typeof bridge.getRunEvents>>['events'] = []
-        const fromStart = !runSeqCursorRef.current.has(run.id)
+        const fromStart = !runSeqCursorRef.current.get(run.id)
         let afterSeq = runSeqCursorRef.current.get(run.id) ?? 0
         let hasMore = true
         let pages = 0

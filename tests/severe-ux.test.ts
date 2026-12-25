@@ -14,4 +14,6 @@ test('reloading a running conversation keeps the text already streamed', () => {
   assert.equal(keepStreamed([{ ...reply, text: 'Mình sẽ chạy lệnh' }], [reply])[0]!.text, 'Mình sẽ chạy lệnh')
   assert.equal(keepStreamed([{ ...reply, text: 'Mình sẽ chạy lệnh' }], [{ ...reply, streaming: false }])[0]!.text, 'Mình')
   assert.equal(keepStreamed(undefined, [reply])[0]!.text, 'Mình')
+  // Stored ahead of the screen: the words it has more of are still to be read as events, and would show twice.
+  assert.equal(keepStreamed([reply], [{ ...reply, text: 'Mình sẽ' }])[0]!.text, 'Mình')
 })

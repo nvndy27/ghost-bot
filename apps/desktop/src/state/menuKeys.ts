@@ -1,6 +1,7 @@
 import { menuStep } from './shortcuts.ts'
 
-const POPUP = '[role="menu"], [role="listbox"]'
+// A terminal pane's menu is a plain box of buttons.
+const POPUP = '[role="menu"], [role="listbox"], .wt-menu'
 
 /** The menu or list the focused button (or its filter box) opened, or else the one the focus is in. */
 function popupOf(active: HTMLElement): Element | null {
@@ -25,7 +26,7 @@ export function moveInMenu(event: KeyboardEvent): void {
   if (!active || (active.tagName === 'INPUT' && !event.key.startsWith('Arrow'))) return
   const popup = popupOf(active)
   if (!popup) return
-  const items = Array.from(popup.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"], [role="option"]'))
+  const items = Array.from(popup.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"], [role="option"], .wt-menu button'))
     .filter(item => !item.hasAttribute('disabled'))
   const at = items.indexOf(active)
   const chosen = at < 0 && event.key.startsWith('Arrow') ? items.findIndex(item => item.getAttribute('aria-selected') === 'true') : -1
