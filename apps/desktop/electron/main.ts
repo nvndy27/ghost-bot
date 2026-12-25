@@ -296,6 +296,10 @@ const cliFixtureRoot = cliFixtureRequested ? createCliFixtureRoot() : undefined
 const terminalFixtureRoot = (terminalFixtureEnabled() || workspaceFixtureRequested) ? createTerminalFixtureRoot() : undefined
 const fixtureRoot = cliFixtureRoot ?? terminalFixtureRoot
 const activityDemoRoot = activityDemoRequested ? createCliFixtureRoot() : undefined
+// A real-app check opens this build on an empty throwaway profile with mock runtimes: the person's chats,
+// settings and accounts are never read, and its own single-instance lock lets it run beside the installed app.
+const realAppCheckRoot = process.argv.includes('--ghost-real-app-check') && !fixtureRoot
+  ? mkdtempSync(join(realpathSync(tmpdir()), 'ghost-check-')) : undefined
 let terminalFixture: TerminalFixtureController | undefined
 const workspaceTerminalReviewRequested = process.argv.includes('--ghost-native-terminal-review')
 let workspaceTerminalRoot: string | undefined
@@ -355,7 +359,7 @@ const hostHome = (!windows && process.env.HOME?.trim()) || homedir()
 const hostXdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
 const hostCodexHome = process.env.CODEX_HOME?.trim()
 const hostCodexProfileDir = process.env.GHOST_BOT_CODEX_PROFILE_DIR?.trim()
-const hostRuntimeMode = process.env.GHOST_BOT_RUNTIME_MODE
+const hostRuntimeMode = realAppCheckRoot ? 'mock' : process.env.GHOST_BOT_RUNTIME_MODE
 const hostSecretStoreMode = process.env.GHOST_SECRET_STORE_MODE
 
 // Added accounts. Mock and fixture runs never see them.
@@ -3060,8 +3064,9 @@ if (workspaceTerminalReviewRequested) {
   workspaceTerminalRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-native-'))
   mkdirSync(join(workspaceTerminalRoot, 'state'), { mode: 0o700 })
 }
-const isolatedTerminalProfile = fixtureRoot ?? (nativeTerminalMode === 'review' ? workspaceTerminalRoot : undefined)
+const isolatedTerminalProfile = fixtureRoot ?? (nativeTerminalMode === 'review' ? workspaceTerminalRoot : undefined) ?? realAppCheckRoot
 if (isolatedTerminalProfile) {
+  mkdirSync(join(isolatedTerminalProfile, 'state'), { recursive: true, mode: 0o700 })
   process.env.GHOST_BOT_DATA_DIR = join(isolatedTerminalProfile, 'state')
   process.env.GHOST_BOT_RUNTIME_MODE = 'mock'
   app.setPath('appData', isolatedTerminalProfile)
