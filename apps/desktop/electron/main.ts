@@ -746,6 +746,10 @@ function registerIpcHandlers(): void {
         buttons: ['Cancel', verb], defaultId: 0, cancelId: 0, noLink: true,
       })
     },
+    confirmSharedRules: (window,preview)=>dialog.showMessageBox(window,{
+      type:'warning',message:'Write the previewed project rules?',detail:preview.root+'\n'+preview.files.map(f=>f.file+(f.before===f.after?' (unchanged)':' (update)')).join('\n')+'\nNo Git commit or provider call is made.',
+      buttons:['Cancel','Write'],defaultId:0,cancelId:0,noLink:true
+    }),
     confirmFileSave: (window, root, relativePath) => allowed()?.save ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question',
       title: 'Save workspace file?',

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, PullRequestsRequest, TrustMode } from '@ghost-bot/shared-types/project-registry'
+import { SharedRulesInput, SharedRulesToken, GitInspection, GitWriteRequest, GitWriteTarget, ProjectFileCommit, ProjectFileInput, ProjectFileListInput, ProjectFilePrepare, projectFileLimit, ProjectKey, ProjectRename, ProjectTarget, PullRequestsRequest, TrustMode } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
 import { directoryPath } from './directory.ts'
@@ -61,6 +61,14 @@ export async function handleProjectRequest(
       case '/project-registry/worktrees':
         respond(await registry.inventory((await input(ProjectKey)).projectId, signal))
         return true
+      case '/project-registry/rules/preview': {
+        const {projectId,rules}=await input(SharedRulesInput,256000)
+        respond(await registry.previewSharedRules(projectId,rules,signal));return true
+      }
+      case '/project-registry/rules/write':
+        respond(await registry.writeSharedRules((await input(SharedRulesToken)).id,signal));return true
+      case '/project-registry/rules/cancel':
+        registry.cancelSharedRules((await input(SharedRulesToken)).id);break
       case '/project-registry/files/list': {
         const { projectId, relativePath } = await input(ProjectFileListInput)
         respond(await registry.listFiles(projectId, relativePath, signal))

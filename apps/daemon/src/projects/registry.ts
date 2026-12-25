@@ -9,7 +9,8 @@ import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
-import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { planSharedRules, rulesFiles } from "./shared-rules.ts"
+import { listContainedDirectory, readContainedFileBytes, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
 import { PullRequests, githubRepository } from './pull-requests.ts'
@@ -57,6 +58,7 @@ export class ProjectRegistry {
   private readonly fileSaves = new Map<string, {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
   }>()
+  private readonly rulesTickets = new Map<string,{projectId:string;generation:string;expires:number;snapshots:Array<{content:string|null;revision:string|null;readOnly:boolean}>;files:ReturnType<typeof planSharedRules>}>()
   private readonly projectSaves = new Set<string>()
   private readonly gitWrites = new Map<string, Ticket & { action: GitWriteRequest['action']; revision: string }>()
   private readonly activeGitWrites = new Map<string, AbortController>()
@@ -81,6 +83,7 @@ export class ProjectRegistry {
     this.systemChallenges.clear()
     this.permits.clear()
     this.fileSaves.clear()
+    this.rulesTickets.clear()
     this.gitWrites.clear()
     for (const operation of this.active) operation.abort(stale())
   }
@@ -163,7 +166,7 @@ export class ProjectRegistry {
   private retire(projectId: string) {
     this.sessions.delete(projectId)
     this.activeGitWrites.get(projectId)?.abort(stale())
-    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.gitWrites]) {
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.rulesTickets, this.gitWrites]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -615,6 +618,67 @@ export class ProjectRegistry {
     }, caller, 5000, CLICK_SLOTS)
   }
 
+  private async rulesSnapshot(row:Row, signal:AbortSignal) {
+    return Promise.all(rulesFiles.map(async file=>{
+      try {
+        const doc=await readContainedFileBytes(row.path,...this.fileDevice(row),file,projectFileLimit,this.fileDescriptorCheck(row,signal))
+        const content=doc.bytes.toString('utf8')
+        if(!Buffer.from(content,'utf8').equals(doc.bytes) || content.includes('\0'))
+          throw new DaemonError('RULES_ENCODING','Rules require valid UTF-8 text.',{statusCode:415})
+        return {content,revision:doc.revision,readOnly:doc.readOnly}
+      } catch(error) {
+        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false}
+        throw error
+      }
+    }))
+  }
+  previewSharedRules(projectId:string,rules:string,caller?:AbortSignal) {
+    return this.bounded(async signal=>{
+      const row=await this.knownSystemDirectory(projectId,signal)
+      const snapshots=await this.rulesSnapshot(row,signal)
+      const files=planSharedRules(snapshots[0]!.content,snapshots[1]!.content,rules)
+      if(files.some(f=>Buffer.byteLength(f.after,'utf8')>projectFileLimit))throw new DaemonError('RULES_TOO_LARGE','Rules exceed the edit limit.',{statusCode:413})
+      const changes=files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
+      const canWrite=changes.length===0 || (changes.length===1 && changes.every(({i})=>snapshots[i]!.revision&&!snapshots[i]!.readOnly))
+      const now=this.now()
+      for(const [id,t] of this.rulesTickets)if(t.expires<=now)this.rulesTickets.delete(id)
+      if(this.rulesTickets.size>=ticketLimit)throw busy()
+      const id=randomUUID()
+      this.rulesTickets.set(id,{projectId,generation:row.generation,expires:now+90_000,snapshots,files})
+      return {id,root:row.path,files,canWrite}
+    },caller,5000,CLICK_SLOTS)
+  }
+  cancelSharedRules(id:string){this.rulesTickets.delete(id)}
+  writeSharedRules(id:string,caller?:AbortSignal){
+    const ticket=this.rulesTickets.get(id)
+    this.rulesTickets.delete(id)
+    if(!ticket||ticket.expires<=this.now())throw denied()
+    return this.bounded(async signal=>{
+      const row=await this.knownSystemDirectory(ticket.projectId,signal)
+      const current=()=>{signal.throwIfAborted();this.requireGeneration(row.id,ticket.generation);if(ticket.expires<=this.now())throw stale()}
+      const check=async()=>{current()
+        const fresh=await this.rulesSnapshot(row,signal)
+        if(fresh.some((f,i)=>f.revision!==ticket.snapshots[i]!.revision || f.content!==ticket.snapshots[i]!.content || f.readOnly!==ticket.snapshots[i]!.readOnly))
+          throw new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
+        current()
+      }
+      if(this.projectSaves.has(row.id))throw busy()
+      this.projectSaves.add(row.id)
+      try {
+        await check()
+        const changes=ticket.files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
+        if(!changes.length)return 'unchanged' as const
+        const {f,i}=changes[0]!,revision=ticket.snapshots[i]!.revision
+        if(changes.length!==1 || !revision || ticket.snapshots[i]!.readOnly)
+          throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Safe multi-file replacement or creation is unavailable. Nothing was written.',{statusCode:422})
+        await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
+          checkDescriptor:this.fileDescriptorCheck(row,signal),
+          commit:async(validate,operation)=>{await validate();await check();return operation()},
+        })
+        return 'saved' as const
+      } finally {this.projectSaves.delete(row.id)}
+    },caller,5000,CLICK_SLOTS)
+  }
   prepareFileSave(input: {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string
   }, caller?: AbortSignal) {

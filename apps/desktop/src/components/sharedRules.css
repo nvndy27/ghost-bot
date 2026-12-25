@@ -1,0 +1,7 @@
+.gb-shared-rules {display:flex;flex-direction:column;gap:12px}
+.gb-shared-rules label {display:flex;flex-direction:column;gap:4px}
+.gb-shared-rules textarea {height:128px;resize:vertical}
+.gb-shared-rules button {align-self:flex-start;min-height:32px}
+.gb-rules-diff {height:236px;overflow:auto;border:1px solid var(--gb-border);border-radius:8px;font-size:12px}
+.gb-shared-rules [role=alert] {color:var(--gb-danger)}
+.gb-shared-rules [role=tablist] {display:flex;gap:8px}

@@ -19,3 +19,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - [#4](https://github.com/nvndy27/ghost-bot/issues/4): live Teams, Scheduler, Computer Use and other gated features.
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
+
+## Shared rules (#270; branch candidate)
+
+Approved A5 preview reads only registered AGENTS.md and CLAUDE.md, preserves unmanaged UTF-8/BOM/line endings, and binds one-time confirmation to both revisions. Single existing-file update uses the existing contained-file save path when the other is unchanged or an explicit pointer. Multi-file replacement or missing-file creation is fail-closed: no guarded cross-file CAS/rollback primitive, so no false all-or-nothing guarantee; no auto-commit. Exact real-app acceptance/screenshots remain required.

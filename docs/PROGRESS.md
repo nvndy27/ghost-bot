@@ -265,3 +265,7 @@ KaTeX was added because LaTeX needs a real parser. Only its MathML output is use
 Closing a pane no longer waits for the process tree, and the Sessions tab keeps its last list while reading. `@xterm/addon-webgl` (same publisher and version line as the installed xterm) replaces the DOM renderer, which stuttered on a full coloured screen; context loss or no WebGL falls back to DOM. Checks that read HTML rows need the DOM renderer. `--disable-webgl` had no effect on the packaged Windows app (CI failed on it), so the Windows check refuses the `webgl2` context in the page instead. The Linux verify scripts still pass the flag and were not re-run. Lag was not measured.
 
 Model lists come from Claude Code's `initialize` answer and Antigravity's ACP session options. Neither sends a prompt.
+
+## Shared rules (#270; branch candidate)
+
+Approved A5 preview reads only registered AGENTS.md and CLAUDE.md, preserves unmanaged UTF-8/BOM/line endings, and binds one-time confirmation to both revisions. Single existing-file update uses the existing contained-file save path when the other is unchanged or an explicit pointer. Multi-file replacement or missing-file creation is fail-closed: no guarded cross-file CAS/rollback primitive, so no false all-or-nothing guarantee; no auto-commit. Exact real-app acceptance/screenshots remain required.

@@ -176,3 +176,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
 
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
+
+## Shared rules (#270; branch candidate)
+
+Approved A5 preview reads only registered AGENTS.md and CLAUDE.md, preserves unmanaged UTF-8/BOM/line endings, and binds one-time confirmation to both revisions. Single existing-file update uses the existing contained-file save path when the other is unchanged or an explicit pointer. Multi-file replacement or missing-file creation is fail-closed: no guarded cross-file CAS/rollback primitive, so no false all-or-nothing guarantee; no auto-commit. Exact real-app acceptance/screenshots remain required.

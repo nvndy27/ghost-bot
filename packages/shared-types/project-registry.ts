@@ -188,7 +188,15 @@ export const GitWriteResult = z.enum(['done', 'cancelled'])
 export type GitWriteState = z.infer<typeof GitWriteState>
 export type GitWriteTicket = z.infer<typeof GitWriteTicket>
 
+export const SharedRulesInput = ProjectKey.extend({rules:z.string().max(32000)})
+export const SharedRulesToken = z.strictObject({id:z.uuid()})
+export const SharedRulesPreview = z.strictObject({id:z.uuid(),root:z.string().max(4096),canWrite:z.boolean(),
+  files:z.array(z.strictObject({file:z.enum(['AGENTS.md','CLAUDE.md']),before:z.string().nullable(),after:z.string()})).length(2)})
+export type SharedRulesPreview = z.infer<typeof SharedRulesPreview>
+export const SharedRulesResult = z.enum(['saved','unchanged','cancelled'])
 export interface ProjectRegistryBridge {
+  previewSharedRules?(input:z.infer<typeof SharedRulesInput>):Promise<SharedRulesPreview>
+  writeSharedRules?(input:z.infer<typeof SharedRulesToken>):Promise<z.infer<typeof SharedRulesResult>>
   listProjectFiles?(input: z.infer<typeof ProjectFileListInput>): Promise<ProjectFileList>
   /** Reads a file a bot linked to, for showing it in the chat. */
   previewProjectFile?(input: { projectId: string; path: string }): Promise<FilePreview>

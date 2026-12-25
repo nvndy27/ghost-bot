@@ -102,7 +102,7 @@ Uses the bot chat's messages, replies, composer and bar. The name opens the grou
 - Files opens as two columns, Explorer and Editor / Preview, each scrolling by itself, with Explorer at 25% and collapsible. Closing the panel keeps the draft, the selected file and unsaved edits.
 
 ### Settings
-A 940 x 700 window (`SettingsModal.tsx`, `styles/settings.css`): a 200-wide menu with a search box on the left, one page on the right, no tabs inside a page. Pages, under three captions: App (General, Terminal, System), Accounts (Accounts & usage), Bots (Permissions, Memory & documents, MCP & skills, Routines).
+A 940 x 700 window (`SettingsModal.tsx`, `styles/settings.css`): a 200-wide menu with a search box on the left, one page on the right, no tabs inside a page. Pages, under three captions: App (General, Terminal, System), Accounts (Accounts & usage), Bots (Permissions, Memory & documents, Shared rules, MCP & skills, Routines).
 - Search finds a setting by its name or by other words for it (`settingsSearch.ts`); choosing one opens its page and puts the focus on it. A new setting gets a line there and the same name in `data-setting`. Escape clears the search first, then closes Settings.
 - A page is rows with a line under each, not cards (`SettingsParts.tsx`): what it is on the left, one control on the right. Rows are 49 high with their line, 41 in a list of plain switches (`tight`). A state that is good is green text with a dot, one that needs the person is yellow. A choice of two to five is a segmented group, on or off is a switch. Rare actions of a row are under More; Delete, Archive, Remove and Reset ask in the row itself, with the focus on Keep.
 - Every bot reads Response style and Default instructions; the text is saved when the box is left or Settings closes.
@@ -200,3 +200,6 @@ Clear next action in three seconds, one main button per area; hierarchy from siz
 ## Known gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Some selectors are still defined in more than one place in `tokens.css` and `workspace.css`. Merge them when you touch them.
+
+### Shared rules (A5 candidate)
+Settings page under Memory & documents: registered project picker, 128-high rules editor, 236-high separately scrollable diff, AGENTS.md/CLAUDE.md tabs, New for missing paths, Preview then Write. Existing-file writes use explicit confirmation; unsafe multi-file or create cases are blocked. Screenshots pending real app.
