@@ -170,15 +170,42 @@ async function launch(nativeFixture = false) {
   assert.ok(providers.some(p => p.status === 'mock'), 'mock provider not present')
   return facts.pid
 }
-async function chatRecord() {
+async function pollRead(label, read, accept) {
+  const deadline = Date.now() + 20_000
+  let last
+  do {
+    last = await read()
+    if (accept(last)) return last
+    if (Date.now() >= deadline) break
+    await new Promise(resolve => setTimeout(resolve, Math.min(100, deadline - Date.now())))
+  } while (Date.now() < deadline)
+  throw Error(label + ' not completed: ' + JSON.stringify(last))
+}
+async function chatState() {
   return page.evaluate(async ({ botId, sessionId, expected }) => {
-    const b = window.ghostBot
-    const history = await b.listMessages({ sessionId, limit: 100 })
-    if (history.session.agentId !== botId) return false
-    return history.messages.some(m => m.role === 'user' && m.text === expected)
-      && history.messages.some(m => m.role === 'assistant' && m.status === 'complete' && m.text.trim())
+    const history = await window.ghostBot.listMessages({ sessionId, limit: 100 })
+    return {
+      sameBot: history.session.agentId === botId,
+      user: history.messages.some(m => m.role === 'user' && m.text === expected),
+      assistants: history.messages.filter(m => m.role === 'assistant').map(m => ({ status: m.status, chars: m.text.trim().length })),
+    }
   }, { botId, sessionId, expected: chatText })
 }
+const okChat = state => state.sameBot && state.user && state.assistants.some(m => m.status === 'complete' && m.chars > 0)
+async function groupState() {
+  return page.evaluate(async ({ groupId, expected, botId }) => {
+    const { turns, active } = await window.ghostBot.listTeamDiscussion({ teamId: groupId })
+    return { busy: Boolean(active), matchingTurns: turns.filter(t => t.text === expected).map(t => t.replies.map(r => ({ expectedBot: r.botId === botId, failed: Boolean(r.failed), chars: r.text.trim().length }))) }
+  }, { groupId, expected: groupText, botId })
+}
+const okGroup = state => !state.busy && state.matchingTurns.some(replies => replies.some(r => r.expectedBot && !r.failed && r.chars > 0))
+async function completedProse(container) {
+  // A real visible assistant turn must contain text and no streaming aria-live.
+  const prose = container.locator('.gb-assistant-turn .gb-assistant-prose:not([aria-live])').first()
+  await prose.waitFor({state:'visible'})
+  assert.ok((await prose.innerText()).trim(), 'completed visible assistant prose is empty')
+}
+
 try {
   sha = git(checkout, 'rev-parse', 'HEAD')
   assert.match(sha, /^[0-9a-f]{40,64}$/)
@@ -249,15 +276,12 @@ try {
     await box.fill(chatText); await box.press('Enter')
     await page.getByText(chatText, { exact: true }).first().waitFor()
     await page.locator('.gb-assistant-turn').first().waitFor()
-    const info = await page.evaluate(id => window.ghostBot.listSessions({ agentId: id }), botId)
+    const info = await pollRead('active session', () => page.evaluate(id => window.ghostBot.listSessions({ agentId: id }), botId).then(r => ({activeSessionId:r.activeSessionId})), r => Boolean(r.activeSessionId))
     sessionId = info.activeSessionId
-    assert.ok(sessionId, 'missing active session')
-    await page.waitForFunction(async ({ botId, sessionId, expected }) => {
-      const history = await window.ghostBot.listMessages({ sessionId, limit: 100 })
-      return history.session.agentId === botId && history.messages.some(m => m.role === 'user' && m.text === expected)
-        && history.messages.some(m => m.role === 'assistant' && m.status === 'complete' && m.text.trim())
-    }, { botId, sessionId, expected: chatText })
-    assert.equal(await chatRecord(), true)
+    await pollRead('chat', chatState, okChat)
+    await button('Send message').waitFor()
+    await completedProse(page)
+    return 'Persisted completed assistant reply and visible non-streaming prose'
   })
   await step('Create a mock group', 'New group exists and includes the regression bot', async () => {
     await button('New bot, group or project').click(); await page.getByRole('menuitem', { name: 'New group', exact: true }).click()
@@ -284,8 +308,10 @@ try {
     await box.fill(groupText); await box.press('Enter')
     await log.getByText(groupText, { exact: true }).first().waitFor()
     await log.locator('.gb-assistant-turn').first().waitFor()
-    await button('Send').waitFor()
-    return 'Group discussion has a completed visible reply'
+    await pollRead('group discussion', groupState, okGroup)
+    await button('Send to group').waitFor()
+    await completedProse(log)
+    return 'Persisted nonfailed completed reply from expected mock bot and visible prose'
   })
   await step('View real Git diff', 'Real sandboxed diff shows removed and added fixture lines; no file changes', async () => {
     await button('Ghost Terminal').click()
@@ -313,7 +339,8 @@ try {
     await page.getByRole('textbox', { name: 'Message ' + name }).waitFor()
     await page.getByText(chatText, { exact: true }).first().waitFor()
     await page.locator('.gb-assistant-turn').first().waitFor()
-    assert.equal(await chatRecord(), true)
+    await pollRead('restored chat', chatState, okChat)
+    await completedProse(page)
     return 'New Electron process; persisted original user and completed assistant messages'
   })
   await step('Restore group discussion', 'The same group and earlier discussion survive the process restart', async () => {
@@ -323,6 +350,8 @@ try {
     const log = page.getByRole('log', { name: group + ' conversation' })
     await log.getByText(groupText, { exact: true }).first().waitFor()
     await log.locator('.gb-assistant-turn').first().waitFor()
+    await pollRead('restored group discussion', groupState, okGroup)
+    await completedProse(log)
   })
   await step('Open native shell and print marker', 'Real human shell prints a unique fixed marker and actual fixture working directory', async () => {
     // Normal mock regression and same-profile restart completed above.

@@ -75,9 +75,25 @@ jobs:
       - name: Build desktop and worker fixtures
         id: build
         run: pnpm build
+      - name: Actual Linux app regression (safe C2 mock harness)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 8
+        env:
+          GHOST_REGRESSION_OUT: ${{ runner.temp }}/ghost-real-app-regression
+        run: |
+          mkdir -p "$GHOST_REGRESSION_OUT"
+          xvfb-run -a -s '-screen 0 1600x1200x24' dbus-run-session -- timeout --kill-after=10s 5m node scripts/real-app-check-safe.mjs --checkout "$PWD" --out "$GHOST_REGRESSION_OUT"
+      - name: Publish actual regression step screenshots and manifest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ghost-bot-real-app-regression-${{ github.sha }}
+          path: ${{ runner.temp }}/ghost-real-app-regression
+          if-no-files-found: error
       # Browser/daemon integration fixtures are resource-intensive; serialize test files
       # on hosted runners. Keep every test and production RPC deadline unchanged.
       - name: Root offline tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           GHOST_BOT_REQUIRE_GIT_SANDBOX: '1'
           GHOST_BOT_REQUIRE_PDF_SANDBOX: '1'
@@ -134,21 +150,6 @@ jobs:
             ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-1440x900-light.png
             ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-960x640-light.png
             ${{ runner.temp }}/ghost-bot-shots/A1-manifest.json
-          if-no-files-found: error
-      - name: Actual Linux app regression (safe C2 mock harness)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 8
-        env:
-          GHOST_REGRESSION_OUT: ${{ runner.temp }}/ghost-real-app-regression
-        run: |
-          mkdir -p "$GHOST_REGRESSION_OUT"
-          xvfb-run -a -s '-screen 0 1600x1200x24' dbus-run-session -- timeout --kill-after=10s 5m node scripts/real-app-check-safe.mjs --checkout "$PWD" --out "$GHOST_REGRESSION_OUT"
-      - name: Publish actual regression step screenshots and manifest
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ghost-bot-real-app-regression-${{ github.sha }}
-          path: ${{ runner.temp }}/ghost-real-app-regression
           if-no-files-found: error
   windows-daemon:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
