@@ -334,7 +334,7 @@ export function carryChoices(
     effort: !efforts.length || efforts.includes(current.effort) ? current.effort
       : model?.defaultEffort ?? (efforts.includes('medium') ? 'medium' : efforts[0]!),
     // An unavailable provider reports no modes: keep the bot's own, as the form shows it.
-    permission: !allowed.length || allowed.includes(current.permission) ? current.permission : 'read-only',
+    permission: !barred.includes(current.permission) && (!allowed.length || allowed.includes(current.permission)) ? current.permission : 'read-only',
   }
 }
 

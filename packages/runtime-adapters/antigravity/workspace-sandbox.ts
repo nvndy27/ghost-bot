@@ -23,7 +23,7 @@ export async function identifyAntigravityWorkspace(path: string): Promise<Worksp
   }
   const info = await lstat(canonical)
   if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o022) !== 0) {
-    throw new Error('Workspace Auto requires a user-owned project folder not writable by other users.')
+    throw new Error('Accept edits requires a user-owned project folder not writable by other users.')
   }
   return { path: canonical, dev: info.dev, ino: info.ino }
 }
@@ -144,10 +144,10 @@ export function sandboxWorkspaceArgs(input: {
 }
 
 export async function startAntigravityKeyringProxy(root: string): Promise<{ command: string; socket: string; close: () => void }> {
-  if (!await workspaceSandboxAvailable()) throw new Error('Workspace Auto requires Bubblewrap and a filtered desktop keyring connection.')
+  if (!await workspaceSandboxAvailable()) throw new Error('Accept edits requires Bubblewrap and a filtered desktop keyring connection.')
   const bus = process.env.DBUS_SESSION_BUS_ADDRESS ?? ''
   // Only a local filesystem Unix socket is accepted, no remote or abstract bus endpoint.
-  if (!/^unix:path=\/[a-zA-Z0-9_./-]+(?:,guid=[0-9a-f]+)?$/.test(bus)) throw new Error('Workspace Auto requires a local Unix keyring bus.')
+  if (!/^unix:path=\/[a-zA-Z0-9_./-]+(?:,guid=[0-9a-f]+)?$/.test(bus)) throw new Error('Accept edits requires a local Unix keyring bus.')
   const socket = join(root, 'keyring.sock')
   const child: ChildProcess = spawn(PROXY, [bus, socket, '--filter', '--talk=org.freedesktop.secrets'], {
     stdio: 'ignore', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },

@@ -49,6 +49,8 @@ test('switching provider keeps each choice the new one still offers', () => {
   assert.equal(carryChoices(agy, { modelId: 'm', effort: 'e', permission: 'ask-approval' }).permission, 'read-only')
   assert.equal(carryChoices(agy, { modelId: 'm', effort: 'e', permission: 'workspace' }, undefined, ['workspace']).permission, 'read-only')
   assert.equal(carryChoices(entry([], []), { modelId: 'm', effort: 'e', permission: 'auto' }).permission, 'auto')
+  // Codex offers no Bypass, also while it is not connected and reports nothing.
+  assert.equal(carryChoices(entry([], []), { modelId: 'm', effort: 'e', permission: 'full-access' }, undefined, ['auto', 'full-access']).permission, 'read-only')
 })
 
 test('choosing another folder moves the bot to the project that holds it', () => {

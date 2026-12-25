@@ -290,7 +290,7 @@ export function SettingsAccountsSection({
                   <p className="gb-muted gb-provider-note">{route.detail}</p>
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
-                      ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
+                      ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read only is text-only. Accept edits needs permission for each bot’s folder; no shell, API fallback or extra AI credits.'
                       : 'Sign-in stays in Claude Code; Ghost Bot does not read your password or sign-in token. What you send in Ghost Chat is passed to Claude Code and saved on this computer.'}
                   </p>
                   {!terminalTestProfile && route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (

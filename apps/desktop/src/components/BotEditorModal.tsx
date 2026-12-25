@@ -550,7 +550,8 @@ export function BotEditorModal({
                   const kept = carryChoices(resolveProviderEntry(next, Boolean(isMockMode), runtimeSnapshot ?? null, providerCatalog),
                     { modelId, effort, permission },
                     next === 'antigravity-acp' ? antigravityModel?.id : next === 'claude-plan' ? 'sonnet' : undefined,
-                    mode === 'create' && next === 'antigravity-acp' ? ['workspace'] : [])
+                    // Codex never offers these two, also while it cannot say what it offers.
+                    next === 'codex' ? ['auto', 'full-access'] : mode === 'create' && next === 'antigravity-acp' ? ['workspace'] : [])
                   setModelId(kept.modelId)
                   setEffort(kept.effort)
                   setPermission(kept.permission)
@@ -715,7 +716,7 @@ export function BotEditorModal({
               >
                 {/* Same per-provider names and order as the chat menu; Bypass only shows for a bot that already has it. */}
                 {PERMISSION_ORDER.filter(value => value === 'full-access'
-                  ? permission === 'full-access'
+                  ? permission === 'full-access' || (initialBot?.permission === 'full-access' && allowedPermissions.includes(value))
                   : value === 'read-only' || value === shownPermission || allowedPermissions.includes(value)
                 ).map(value => (
                   <option key={value} value={value}>{permissionName(value, runtimeId)[0]}</option>
