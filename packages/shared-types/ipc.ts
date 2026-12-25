@@ -925,6 +925,14 @@ export const MemoryScopeInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace'), botId: BotIdSchema }).strict(),
 ])
 
+export const RememberCorrectionInputSchema = z.object({sessionId:SessionIdSchema, replyId:z.string().min(1).max(128)}).strict()
+export const RememberCorrectionDecisionSchema = z.discriminatedUnion('action', [
+  RememberCorrectionInputSchema.extend({action:z.literal('no')}),
+  RememberCorrectionInputSchema.extend({action:z.literal('undo')}),
+  RememberCorrectionInputSchema.extend({action:z.literal('yes'),content:z.string().max(160),scope:z.enum(['bot','workspace','user']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional()}),
+])
+export const RememberCorrectionResponseSchema = z.object({text:z.string().max(160),state:z.enum(['pending','saved']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional()}).nullable()
+
 export const MemoryRecordDtoSchema = z.object({
   id: MemoryIpcIdSchema,
   scopeKind: z.enum(['user', 'bot', 'workspace']),
@@ -2756,6 +2764,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   retryRun(input: RetryRunInput): Promise<StartRunResponse>
   listMemories(input?: Partial<ListMemoriesIpcInput>): Promise<ListMemoriesResponse>
   searchMemories(input: SearchMemoriesIpcInput): Promise<SearchMemoriesResponse>
+  getRememberCorrection(input:z.infer<typeof RememberCorrectionInputSchema>):Promise<z.infer<typeof RememberCorrectionResponseSchema>>
+  decideRememberCorrection(input:z.infer<typeof RememberCorrectionDecisionSchema>):Promise<{ok:boolean}>
   createMemory(input: CreateMemoryIpcInput): Promise<MemoryRecordDto>
   updateMemory(input: UpdateMemoryIpcInput): Promise<MemoryRecordDto>
   archiveMemory(id: string): Promise<MemoryRecordDto>

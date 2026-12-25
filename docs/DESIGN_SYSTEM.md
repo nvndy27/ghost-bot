@@ -200,3 +200,5 @@ Clear next action in three seconds, one main button per area; hierarchy from siz
 ## Known gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Some selectors are still defined in more than one place in `tokens.css` and `workspace.css`. Merge them when you touch them.
+
+- A6 candidate (#271): local repeated corrections, opt-in only; see [Remember corrections](REMEMBER_CORRECTIONS.md). Native mock desktop screenshots and acceptance pending.

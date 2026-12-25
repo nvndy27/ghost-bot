@@ -3194,6 +3194,7 @@ export function App({
               bot={activeBot}
               footer={recovery}
               messages={activeMessages}
+              rememberSessionId={activeSessionId ?? undefined}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}
               isMockMode={isMockMode}

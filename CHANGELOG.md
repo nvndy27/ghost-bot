@@ -547,3 +547,5 @@ Early preview for Fedora x86_64. The sections below cover everything since the p
 - Added opt-in Codex App Server, OpenClaw Gateway and Ollama discovery probes.
 - Added normalized model discovery, versioned runtime events and tested permission preflight.
 - Documented provider evidence, SQLite design, security boundaries and the Phase 0 handoff.
+
+- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.

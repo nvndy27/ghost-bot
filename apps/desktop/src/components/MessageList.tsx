@@ -10,6 +10,7 @@ import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
+import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
@@ -310,6 +311,7 @@ export interface MessageListProps {
   onResolveApproval: (approvalId: string, decision: 'approved' | 'denied') => void
   onUsePrompt: (text: string) => void
   /** Keeps a message as a note this bot can reuse. */
+  rememberSessionId?: string
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
@@ -342,6 +344,7 @@ export function MessageList({
   onResolveApproval,
   onUsePrompt,
   onSaveNote,
+  rememberSessionId,
   footer,
   stopping = false,
   waitingFor,
@@ -421,6 +424,10 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
+                {rememberSessionId && !msg.streaming && !msg.sending && !msg.error &&
+                  shown[index-1]?.role==='user' && shown[index-1].text.length<=160 &&
+                  /^(?:(?:please )?use .+ instead of .+|không dùng .+, hãy dùng .+)$/iu.test(shown[index-1].text.trim()) &&
+                  <RememberCorrection key={rememberSessionId+':'+msg.id} sessionId={rememberSessionId} replyId={msg.id} canUseProject={Boolean(bot.projectId)} />}
                 {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
                   <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>}

@@ -300,7 +300,7 @@ export class MemoryService {
     }
   }
 
-  async createMemory(rawInput: CreateMemoryIpcInput): Promise<MemoryRecordDto> {
+  async createMemory(rawInput: CreateMemoryIpcInput, expectedWorkspaceId?: string): Promise<MemoryRecordDto> {
     this.assertOpen()
     if (!this.settingsRepo.getSettings().memory.enabled) {
       throw new DaemonError('MEMORY_DISABLED', 'Memory storage is disabled in Settings.', {
@@ -347,6 +347,9 @@ export class MemoryService {
           'Bot workspace path is unavailable for workspace-scoped memory',
           { statusCode: 409 },
         )
+      }
+      if (expectedWorkspaceId !== undefined && expectedWorkspaceId !== resolved.workspaceId) {
+        throw new DaemonError('MEMORY_SCOPE_UNAVAILABLE', 'Bot workspace changed since preview', {statusCode:409})
       }
       scope = { kind: 'workspace', userId: LOCAL_USER_ID, workspaceId: resolved.workspaceId }
       auth = {

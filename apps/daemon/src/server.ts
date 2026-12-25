@@ -21,6 +21,7 @@ import {
   CreateComputerUseSessionInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateRoutineIpcInputSchema,
   CreateSessionInputSchema,
   CreateTeamIpcInputSchema,
@@ -128,6 +129,7 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
+import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
 import { DaemonRoutineDispatcher } from './scheduler/execution-bridge.ts'
@@ -2670,6 +2672,22 @@ export class GhostBotDaemon {
 
       if (this.memoryService) {
         const memoryService = this.memoryService
+        if (this.options.socketPath && this.dbHandle && req.method === 'POST' &&
+          (url.pathname === '/memory-correction/get' || url.pathname === '/memory-correction/decide')) {
+          const service = new RememberCorrectionService(this.dbHandle,memoryService)
+          const body = await readJsonBody(req)
+          if (url.pathname.endsWith('/get')) {
+            const result = RememberCorrectionInputSchema.safeParse(body)
+            if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction request',{statusCode:400})
+            sendJson(res,200,RememberCorrectionResponseSchema.parse(service.get(result.data)))
+          } else {
+            const result = RememberCorrectionDecisionSchema.safeParse(body)
+            if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction decision',{statusCode:400})
+            await service.decide(result.data)
+            sendJson(res,200,{ok:true})
+          }
+          return
+        }
 
         if (req.method === 'GET' && url.pathname === '/memories') {
           const botId = url.searchParams.get('botId') ?? undefined
