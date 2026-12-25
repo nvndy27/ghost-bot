@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.55
+
+A new layout for the whole app (#236). The left panel is where you are, the right panel is what is in it.
+
+- Left panel in Chat: Projects and Personal instead of three sections. A project holds its branch, bots and groups. Search has a filter (All, GitHub, Local), and + makes a bot, a group or a project.
+- Left panel in Terminal: **Running terminals** lists every open terminal with its name and state, those that wait for you first. The Terminal button has a dot while one works or waits.
+- The bar over a chat is the same for bots and groups. Press the name for the bot's chats, or to change group. The bell shows what waits for you, what runs, and who is signed out.
+- Right panel: a column of icons that stays when the panel is folded. In Split and Terminal it follows the terminal you use, and says what it asks.
+- New bot and New group are one wide window with the look on the left. Drag members to change who answers first. A member's permission can be changed there, and applies to that bot everywhere.
+- Settings has eight pages and a search box. One window adds a project from a folder, from GitHub, as a new one or as a worktree.
+- Message box: new + and / menus, model picker and permission menu.
+- Ghost Bot asks about Auto, Skip permissions and removing a project or worktree in its own window, with Cancel chosen first.
+- Fixed: changing Response style erased Default instructions, and the other way round.
+- Fixed: with both side panels wide, the right one left the window in Split.
+
 ## 0.2.54
 
 - Update on Fedora installs the new RPM from the app, as the installed Windows app already did: it downloads it, checks it against the release, asks before restarting and asks for the administrator password. Install 0.2.54 by hand once; updates after it come from the app.
