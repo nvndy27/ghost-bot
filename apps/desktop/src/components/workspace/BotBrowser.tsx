@@ -52,10 +52,12 @@ function Start({ bot }: { bot: WorkspaceBot }) {
     try {
       await window.ghostBot.createComputerUseSession({ botId: bot.id, explicitConsent: agreed, inheritedFromTeamOrRoutine: false,
         allowObservation: see, allowNavigation: open, allowInteraction: click, allowedOrigins: sites.split(',').map(site => site.trim()).filter(Boolean) })
-      await refreshBotBrowsers()
     } catch (reason) {
       setError(errorText(reason, 'The browser could not start.'))
-    } finally { setBusy(false) }
+    }
+    // Also after an error: a browser that did open must show its Stop.
+    await refreshBotBrowsers()
+    setBusy(false)
   }
   const row = (icon: ReactNode, label: string, hint: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <div className="gb-bot-allow">{icon}<span className="gb-grow">{label}{hint && <small>{hint}</small>}</span><Switch label={label} checked={on} disabled={disabled} onChange={change} /></div>

@@ -7,6 +7,7 @@
 - The bell shows who it is about: the bot's face or the provider's mark.
 - Icons, spacing and small texts in the menus, New bot, New group, Settings, the Browser tab and the panels now match the design.
 - A project's menu says how many archived chats and groups it has.
+- Fixed: on a slow computer a bot's browser gave "Daemon request timed out", and could stay open without a Stop button in sight.
 
 This version changes the database. After opening it, 0.2.55 and older no longer start with the same data.
 

@@ -528,6 +528,9 @@ async function stopDaemon(): Promise<void> {
   }
 }
 
+/** A bot's browser: starting its worker, its session and its first tab may take 15 s each. Giving up sooner leaves one open that the window does not know. */
+const BOT_BROWSER_MS = 60_000
+
 function queryDaemon<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -2802,6 +2805,7 @@ function registerIpcHandlers(): void {
     return queryDaemon('/computer-use/sessions', ComputerUseSessionDtoSchema, {
       method: 'POST',
       body: parsed,
+      timeoutMs: BOT_BROWSER_MS,
     })
   })
 
@@ -2836,7 +2840,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/observe`,
       ComputerUseObservationDtoSchema,
-      { method: 'POST', body: tabId ? { tabId } : {} },
+      { method: 'POST', body: tabId ? { tabId } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2882,7 +2886,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/actions`,
       ExecuteComputerUseActionResultDtoSchema,
-      { method: 'POST', body },
+      { method: 'POST', body, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2904,7 +2908,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/close`,
       ComputerUseSessionDtoSchema,
-      { method: 'POST', body: {} },
+      { method: 'POST', body: {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2915,7 +2919,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/emergency-stop`,
       z.object({ session: ComputerUseSessionDtoSchema, confirmed: z.boolean() }),
-      { method: 'POST', body: reason ? { reason } : {} },
+      { method: 'POST', body: reason ? { reason } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2936,7 +2940,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(parsed.sessionId)}/test-fixture`,
       z.object({ baseUrl: z.string().url() }),
-      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 } },
+      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 }, timeoutMs: BOT_BROWSER_MS },
     )
   })
 }
