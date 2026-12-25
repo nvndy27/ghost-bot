@@ -146,7 +146,7 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
   return JSON.stringify(payload)
 }
 
-export { TEAM_SESSION_SETTING_PREFIX } from '../db/session-visibility-v1.ts'
+export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
 type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string }
 type RunEventRow = { seq: number; type: string; payload_json: string }

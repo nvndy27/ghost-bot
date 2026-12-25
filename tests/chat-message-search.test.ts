@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
 import { searchChatMessages } from '../apps/daemon/src/sessions/chat-search.ts'
 
@@ -205,4 +208,65 @@ test('#261 fallback uses keyset rowid seeks, not per-page sorts, on sparse histo
     assert.match(plan, /SEARCH d USING INTEGER PRIMARY KEY \(rowid<\?\)/)
     assert.doesNotMatch(plan, /USE TEMP B-TREE FOR ORDER BY/)
   } finally { db.close() }
+})
+
+test('#261 snapshots and replacing a route scrub both affected sessions without recursive triggers', async () => {
+  const db = previous()
+  try {
+    db.exec("PRAGMA recursive_triggers=OFF; DELETE FROM settings WHERE key='teams.child-session:private'")
+    message(db,'left','leftword')
+    message(db,'right','rightword','private')
+    runMigrations(db)
+    const count = (word: string) => db.prepare("SELECT COUNT(*) n FROM chat_search_fts WHERE chat_search_fts MATCH ?").get(word)?.n
+    db.exec(`INSERT INTO settings VALUES ('teams.session-binding:k','"chat"','now');
+      INSERT OR REPLACE INTO settings VALUES ('teams.session-binding:k','"private"','later')`)
+    assert.equal(count('leftword'),1)
+    assert.equal(count('rightword'),0)
+    db.exec(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,started_at,created_at)
+      VALUES ('orphan','chat','bot','orphan','mock','mock','low','read-only','{"teamRouting":{"teamId":"local"}}','completed','now','now')`)
+    for (const snapshot of ['{"teamRouting":{}}','{"teamRouting":null}','{"teamRouting":"malformed"}','[]','{invalid']) {
+      db.prepare('UPDATE runs SET config_snapshot_json=? WHERE id=?').run(snapshot,'orphan')
+      assert.equal(count('leftword'),0)
+      assert.deepEqual(await search(db,'leftword'),[])
+    }
+    db.exec("UPDATE runs SET config_snapshot_json='{}' WHERE id='orphan'")
+    assert.equal(count('leftword'),1)
+    db.exec("DELETE FROM runs WHERE id='orphan'; DELETE FROM sessions WHERE id='chat'")
+    assert.equal(count('leftword'),0)
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM chat_search_visible WHERE session_id='chat'").get()?.n,0)
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM chat_search_docs WHERE chat_id='chat'").get()?.n,0)
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+  } finally { db.close() }
+})
+
+test('#261 indexless last page and early limit check for external WAL commits before returning', async () => {
+  for (const limit of [1, 20]) {
+    const dir = mkdtempSync(join(tmpdir(), 'ghost-search-wal-'))
+    const file = join(dir, 'fixture.sqlite')
+    let writer: DatabaseSync | undefined
+    const db = new class extends DatabaseSync {
+      override prepare(sql: string) {
+        const statement = super.prepare(sql)
+        if (sql.includes('ORDER BY d.id DESC LIMIT 128')) {
+          const iterate = statement.iterate.bind(statement)
+          Object.defineProperty(statement, 'iterate', { value: function* (...args: SQLInputValue[]) {
+            for (const row of iterate(...args)) {
+              // SQLite has yielded a stale row in the reader snapshot. Commit a real second writer.
+              writer!.exec("DELETE FROM messages WHERE id='target'")
+              yield row
+            }
+          } })
+        }
+        return statement
+      }
+    }(file)
+    try {
+      db.exec('PRAGMA journal_mode=WAL')
+      previous(db)
+      db.exec(MIGRATIONS.find((step) => step.version === 18)!.sql)
+      message(db,'target','racehit')
+      writer = new DatabaseSync(file)
+      assert.deepEqual(await searchChatMessages(db,{query:'racehit',limit}),[])
+    } finally { writer?.close(); db.close(); rmSync(dir, { recursive: true, force: true }) }
+  }
 })

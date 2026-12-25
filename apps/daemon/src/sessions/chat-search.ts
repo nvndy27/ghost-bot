@@ -90,6 +90,10 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
   // Do not return previously collected bodies after any write across an asynchronous yield.
   const revision = sqlite.prepare("SELECT total_changes() n, data_version v FROM pragma_data_version")
   const baseline = revision.get()!
+  const unchanged = () => {
+    const now = revision.get()!
+    return now.n === baseline.n && now.v === baseline.v
+  }
   let cursor = Number.MAX_SAFE_INTEGER
   for (;;) {
     let count = 0
@@ -100,13 +104,13 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
       const words = termsOf(row.body)
       if (terms.every((term) => words.some((word) => word.startsWith(term)))) {
         hits.push(result(row, terms))
-        if (hits.length === limit) return hits
+        if (hits.length === limit) break
       }
     }
-    if (count < 128) return hits
+    // The page iterator must have released its read snapshot before checking external changes.
+    if (hits.length === limit || count < 128) return unchanged() ? hits : []
     await setImmediate()
     signal?.throwIfAborted()
-    const now = revision.get()!
-    if (now.n !== baseline.n || now.v !== baseline.v) return []
+    if (!unchanged()) return []
   }
 }
