@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
-import { Check, ChevronDown, KeyRound, Zap } from 'lucide-react'
+import { Check, ChevronDown, Key, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
 import claude from '../workspace/runtime/claude.svg'
 import codex from '../workspace/runtime/codex.svg'
@@ -116,7 +116,7 @@ export function ModelPicker(props: {
           </button>)}
         </div>
         {onOpenAccounts && <button type="button" className="gb-list-row" onClick={() => { setOpen(false); onOpenAccounts() }}>
-          <KeyRound size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">Accounts</span></button>}
+          <Key size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">Accounts</span></button>}
       </div>}
       <div className="gb-model-col">
         {setup && <div className="gb-model-setup" role="status">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
-import { Loader2, SlidersHorizontal } from 'lucide-react'
+import { Loader2, Settings2 } from 'lucide-react'
 import { openFileRefEvent } from '../state/fileRef.ts'
 import type { SessionStats } from '../state/sessionStats.ts'
 import type { ChatMessage, ToolStep, WorkspaceBot } from '../types/workspace.ts'
@@ -107,7 +107,7 @@ export function RightPanel({
         {bot && <footer className="gb-panel-foot">
           <ContextRing stats={stats} />
           {onCompact && stats?.contextTokens ? <button type="button" className="gb-btn gb-btn-sm" onClick={onCompact}>Compact</button> : null}
-          {onEditBot && <IconButton className="gb-panel-configure" label="Configure bot" title="Configure" onClick={onEditBot}><SlidersHorizontal size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
+          {onEditBot && <IconButton className="gb-panel-configure" label="Configure bot" title="Configure" onClick={onEditBot}><Settings2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
         </footer>}
       </>}
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitFocus.path : undefined} />)}

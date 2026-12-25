@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../state/userText.ts'
 import type { FormEvent } from 'react'
-import { Archive, ArchiveRestore, History, Pencil, Play, Plus, Search } from 'lucide-react'
+import { AlarmClock, Archive, ArchiveRestore, Clock, History, Pencil, Play, Plus, Search, Users } from 'lucide-react'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
+import { BotAvatar } from './BotAvatar.tsx'
 import { ConfirmInline, RowMenu, Segments, StateDot, Switch } from './SettingsParts.tsx'
 import type {
   RoutineNotificationDto,
@@ -520,6 +521,10 @@ export function RoutinesSettingsSection({
 
   const isOpen = (r: RoutineRecordDto) => r.id === selectedId
   const targetOf = (r: RoutineRecordDto) => r.targetType === 'team' ? teams.find(team => team.id === r.teamId)?.name ?? 'Removed group' : bots.find(bot => bot.id === r.botId)?.name ?? 'Removed bot'
+  const markOf = (r: RoutineRecordDto) => {
+    const bot = bots.find(item => item.id === r.botId)
+    return r.targetType === 'team' ? <Users size={14} aria-hidden="true" /> : bot && <BotAvatar config={bot.avatar} size={14} />
+  }
   const messages = <>
     {errorMsg && <div role="alert" className="gb-settings-alert">{errorMsg}</div>}
     {statusMsg && <p role="status" className="gb-set-note">{statusMsg}</p>}
@@ -671,9 +676,9 @@ export function RoutinesSettingsSection({
       const archived = r.archivedAt !== null
       const isExpired = r.expiresAt !== null && now >= Date.parse(r.expiresAt)
       return <div key={r.id} className="gb-set-item">
-        <div className="gb-set-row">
+        <div className="gb-set-row gb-routine" data-off={!r.enabled || undefined}>
           {!archived && <Switch label={`Run ${r.name} on schedule`} checked={r.enabled} onChange={() => void handleToggleEnabled(r)} />}
-          <span className="gb-set-label"><span>{r.name}</span><small>{targetOf(r)} · {scheduleText(r.trigger)}{r.timezone !== localTimezone && ` (${r.timezone})`}</small></span>
+          <span className="gb-set-label"><span>{r.name}</span><small>{markOf(r)}<span>{targetOf(r)}</span><AlarmClock size={13} aria-hidden="true" />{scheduleText(r.trigger)}{r.timezone !== localTimezone && ` (${r.timezone})`}</small></span>
           {confirmArchiveId === r.id ? <ConfirmInline question="Archive this routine?" action="Archive" onConfirm={() => void handleArchive(r)} onCancel={() => setConfirmArchiveId(null)} /> : <>
             <small>{archived ? 'Archived' : isExpired ? 'Expired' : r.enabled ? `Next: ${localTime(r.nextRunAt)}` : 'Off'}</small>
             {!archived && <IconButton label={`Run ${r.name} now`} title="Run now" disabled={!r.enabled || submitting} onClick={() => void handleTriggerNow(r)}><Play size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
@@ -711,7 +716,7 @@ export function RoutinesSettingsSection({
         </div>}
       </div>
     })}
-    <p className="gb-set-note">Times use this computer's clock: {localTime(new Date(now).toISOString())}, {localTimezone}.</p>
+    <p className="gb-set-note gb-set-clock" title={`Times use this computer's clock: ${localTime(new Date(now).toISOString())}`}><Clock size={14} aria-hidden="true" />{localTimezone}</p>
 
     <details className="gb-set-details" data-setting="Notifications"><summary>Notifications{unreadCount > 0 && `, ${unreadCount} unread`}</summary>
       {notifications.length === 0 ? <p>No notifications.</p> : <>{notifications.slice(0, 10).map((n) => <div key={n.id} className="gb-set-row">
