@@ -79,7 +79,7 @@ test('terminals that need the person come first, then those at work, and stay in
 })
 
 test('a state is said in words, and without a known start it has no number', () => {
-  const said = (item: object, long = false) => renderToStaticMarkup(createElement(TerminalState, { terminal: item, long })).replace(/<[^>]+>/g, '')
+  const said = (item: object, long = false) => renderToStaticMarkup(createElement(TerminalState, { terminal: item, long })).split(/<[^>]*>/).join('')
   assert.equal(said(term('a', 'idle')), 'Idle')
   assert.equal(said(term('a', 'idle', { ended: Date.now() - 4 * 60_000 })), 'Idle 4m')
   assert.equal(said(term('a', 'working', { since: Date.now() - 130_000 }), true), 'Working for 2m 10s')
