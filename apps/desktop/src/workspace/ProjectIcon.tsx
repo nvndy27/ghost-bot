@@ -27,5 +27,5 @@ export function ProjectIcon({ projectId, name }: { projectId: string; name: stri
   }, [projectId])
   if (source.startsWith('data:image/')) return <img alt="" className="wt-project-icon" src={source} />
   const hue = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 7)
-  return <span className="wt-project-icon" aria-hidden="true" style={{ background: `hsl(${hue} 45% 38%)` }}>{name.slice(0, 1).toUpperCase()}</span>
+  return <span className="wt-project-icon" aria-hidden="true" style={{ background: `hsl(${hue} 45% 33%)` }}>{name.slice(0, 1).toUpperCase()}</span>
 }

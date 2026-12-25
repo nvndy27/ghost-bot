@@ -470,7 +470,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-globalbar-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .wt-globalbar .wt-statusbar { height: auto; padding: 0; border: 0; gap: 12px; font-size: inherit; }
-.wt-globalbar .wt-statusbar button { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
+.wt-globalbar .wt-statusbar button { min-height: 24px; min-width: 24px; padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
 .wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
 .wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
@@ -496,10 +496,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* The one right panel (the chat's) beside Split and Terminal: DesktopShell.tsx .wt-right-host. */
 .wt-stage > .wt-right-host { flex: none; display: flex; min-height: 0; border-top: 1px solid var(--gb-border); background: var(--gb-panel); }
+/* A panel dragged wide in Terminal still leaves the terminals room in Split, and never leaves the window. */
+.wt-right-host > .gb-workspace-slot { min-width: 0; max-width: 100%; }
+.wt-right-host > .gb-workspace-slot > .gb-right-panel { min-width: 0; flex-shrink: 1; }
+.wt-desktop[data-workspace-mode="split"]:not([data-tight]) .wt-stage > .wt-right-host { max-width: max(240px, calc(100% - var(--split-chat-share, 50%) - 280px)); }
 .wt-stage > .wt-right-host[hidden], .wt-stage > .wt-right-host:empty { display: none; }
 
-/* The right-panel button sits in the draggable title bar: without no-drag Windows takes the click as a drag or a maximise. */
-.wt-top-end > .wt-inspector-toggle { app-region: no-drag; }
 /* "Agent terminals not reopened" takes its own row, so it never covers the first pane's title. */
 .wt-reopen-notice { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--gb-border); }
 .wt-center-surface[data-notice] > .wt-viewport { top: 40px; }
