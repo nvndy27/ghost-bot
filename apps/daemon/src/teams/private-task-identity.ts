@@ -12,6 +12,7 @@ const taskMetaSchema = z.object({
   teamRunId: z.string().min(1),
   taskId: z.string().min(1),
   assignedBotId: z.string().min(1),
+  discussionId: z.uuid().optional(),
   objective: z.string(),
   sessionId: z.string().min(1),
   routing: TeamMemberRoutingTupleSchema,

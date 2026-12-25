@@ -63,7 +63,7 @@ export function TrustedWorkspacesSettings() {
       const lost = project.availability === 'changed' || project.availability === 'missing'
       return <div className="gb-set-row" key={project.projectId}>
         <ProjectIcon projectId={project.projectId} name={project.name} />
-        <span className="gb-set-label" title={project.path}><span>{project.name}</span><small>{project.path}</small></span>
+        <span className="gb-set-label" title={project.path}><span>{project.name}</span></span>
         {removing === project.projectId ? <ConfirmInline question="Remove from Ghost Bot? The folder stays." action="Remove" onCancel={() => setRemoving(null)}
           onConfirm={() => { setRemoving(null); void change(() => bridge!.removeProject(project.projectId), 'Could not remove this project. Close its embedded terminals and try again.') }} /> : <>
           {lost && bridge?.repairProject
@@ -108,7 +108,7 @@ export function TerminalSettings() {
     </div>
     {error && <p className="gb-settings-alert" role="alert">{error}</p>}
     <SettingsGroup title="Open terminals">
-      <SettingRow label="Font"><small>JetBrainsMono Nerd Font</small></SettingRow>
+      <SettingRow label="Font"><span className="gb-muted">JetBrainsMono Nerd Font</span></SettingRow>
       <SettingRow label="Font size"><span className="gb-set-stepper" role="group" aria-label="Font size">
         <IconButton label="Smaller" disabled={prefs.fontSize <= 10} onClick={() => save({ fontSize: prefs.fontSize - 1 })}><Minus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
         <output>{prefs.fontSize} px</output>

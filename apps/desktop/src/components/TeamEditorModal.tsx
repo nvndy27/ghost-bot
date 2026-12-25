@@ -5,7 +5,7 @@ import type { CreateTeamIpcInput, TeamAppearance, TeamMemberRoutingDto, TeamReco
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { ChevronDown, ChevronRight, Crown, Folder, GripVertical, Minus, Plus, Users, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crown, Folder, GripVertical, Minus, Plus, Users, X } from 'lucide-react'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import { formatModelDisplayName } from '../state/modelDisplayName.ts'
 import { resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
@@ -341,7 +341,7 @@ export function TeamEditorModal({
                 const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
                 if (step) { event.preventDefault(); moveMember(id, index + step) }
               }}><GripVertical {...icon} />{index + 1}</button>
-            {bot ? <BotAvatar config={bot.avatar} status="idle" size={24} /> : <span />}
+            {bot ? <BotAvatar config={bot.avatar} status="idle" size={28} /> : <span />}
             <span className="gb-editor-row-text"><span title={label}>{label}</span><small title={runs}>{runs}</small></span>
             {bot ? <PermissionMenu name={label} runtimeId={bot.runtimeId} value={bot.permission} disabled={savingPermission === id}
               modes={resolveProviderEntry(bot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog).allowedPermissions}
@@ -369,7 +369,7 @@ export function TeamEditorModal({
       </EditorRow>}
       <button type="button" className="gb-editor-row" aria-expanded={limitsOpen} onClick={() => setLimitsOpen(!limitsOpen)}>
         <Users {...icon} /><span className="gb-editor-row-text">Run limits</span>{!limitsOpen && <small>{maxConcurrentTasks} at once</small>}
-        {limitsOpen ? <ChevronDown {...icon} /> : <ChevronRight {...icon} />}</button>
+        {limitsOpen ? <ChevronUp {...icon} /> : <ChevronDown {...icon} />}</button>
       {limitsOpen && <div className="gb-editor-limits">
         <Limit label="Bots working at once" value={maxConcurrentTasks} min={1} max={6} onChange={(value) => { touch(); setMaxConcurrentTasks(value) }} />
         {/* A run needs the lead's plan and at least one step after it. */}

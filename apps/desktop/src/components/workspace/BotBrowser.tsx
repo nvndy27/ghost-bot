@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Camera, Eye, Globe, MousePointer2, Radio, Square } from 'lucide-react'
+import { ArrowRight, Camera, Eye, Monitor, MousePointer2, Radio, Square } from 'lucide-react'
 import type { WorkspaceBot } from '../../types/workspace.ts'
 import { isRunning, refreshBotBrowsers, setBrowserView, stopBotBrowser, useBotBrowsers, type BotBrowserSession } from '../../state/botBrowsers.ts'
 import { errorText } from '../../state/userText.ts'
 import { IconButton } from '../IconButton.tsx'
+import { BotAvatar } from '../BotAvatar.tsx'
 import { Switch } from '../SettingsParts.tsx'
 import { ACTIONS, ledgerText, pageAddress, pointOnPage, withoutRepeats, type ActionKind, type BotAction, type LedgerEntry, type Observation } from './botAction.ts'
 
@@ -26,7 +27,7 @@ export function BotBrowser({ bot, bots, visible }: { bot: WorkspaceBot; bots: re
 
 function StopButton({ busy, onStop }: { busy: boolean; onStop: () => void }) {
   return <button type="button" className="gb-bot-stop" title="Ends the session at once" disabled={busy} onClick={onStop}>
-    <Square size={12} fill="currentColor" aria-hidden="true" />{busy ? 'Stopping…' : 'Stop'}</button>
+    <Square size={13} aria-hidden="true" />{busy ? 'Stopping…' : 'Stop'}</button>
 }
 
 function Start({ bot }: { bot: WorkspaceBot }) {
@@ -51,10 +52,12 @@ function Start({ bot }: { bot: WorkspaceBot }) {
     try {
       await window.ghostBot.createComputerUseSession({ botId: bot.id, explicitConsent: agreed, inheritedFromTeamOrRoutine: false,
         allowObservation: see, allowNavigation: open, allowInteraction: click, allowedOrigins: sites.split(',').map(site => site.trim()).filter(Boolean) })
-      await refreshBotBrowsers()
     } catch (reason) {
       setError(errorText(reason, 'The browser could not start.'))
-    } finally { setBusy(false) }
+    }
+    // Also after an error: a browser that did open must show its Stop.
+    await refreshBotBrowsers()
+    setBusy(false)
   }
   const row = (icon: ReactNode, label: string, hint: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <div className="gb-bot-allow">{icon}<span className="gb-grow">{label}{hint && <small>{hint}</small>}</span><Switch label={label} checked={on} disabled={disabled} onChange={change} /></div>
@@ -65,7 +68,7 @@ function Start({ bot }: { bot: WorkspaceBot }) {
     <div>
       {/* Every action is bound to the picture the person saw, so without seeing the page nothing else can run. */}
       {row(<Eye size={16} aria-hidden="true" />, 'See the page', '', see, next => { setSee(next); if (!next) { setOpen(false); setClick(false) } })}
-      {row(<Globe size={16} aria-hidden="true" />, 'Open pages', 'Asks each time', open, setOpen, !see)}
+      {row(<ArrowRight size={16} aria-hidden="true" />, 'Open pages', 'Asks each time', open, setOpen, !see)}
       {row(<MousePointer2 size={16} aria-hidden="true" />, 'Click and type', 'Asks each time', click, setClick, !see)}
     </div>
     <label className="gb-bot-agree"><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>I agree to open a browser for {bot.name}, this session only.</span></label>
@@ -88,7 +91,7 @@ function PastSession({ session }: { session: BotBrowserSession }) {
 
 function Steps({ entries, site }: { entries: readonly LedgerEntry[]; site?: string }) {
   return <ol className="gb-bot-steps" aria-label="Steps">{withoutRepeats(entries).map(entry => <li key={entry.id}>
-    {entry.actionKind === 'observe_tab' ? <Camera size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
+    {entry.actionKind === 'observe_tab' ? <Eye size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
     <span className="gb-grow" title={ledgerText(entry)}>{ledgerText(entry, site)}</span><small>{time(entry.createdAt)}</small></li>)}</ol>
 }
 
@@ -216,10 +219,10 @@ function Live({ session, visible, stop }: { session: BotBrowserSession; visible:
 }
 
 /** Yours or the bot's, at the top of the Browser tab. */
-export function WhoseBrowser({ name, live }: { name: string; live: boolean }) {
+export function WhoseBrowser({ bot: { name, avatar }, live }: { bot: WorkspaceBot; live: boolean }) {
   const { view } = useBotBrowsers()
   return <div className="gb-seg gb-browser-whose" role="group" aria-label="Whose browser">
-    <button type="button" aria-pressed={view === 'yours'} onClick={() => setBrowserView('yours')}><Globe size={14} aria-hidden="true" />Yours</button>
-    <button type="button" aria-pressed={view === 'bot'} title={`${name}'s`} onClick={() => setBrowserView('bot')}><MousePointer2 size={14} aria-hidden="true" /><span>{name}'s</span>{live && <i role="img" aria-label="Open" />}</button>
+    <button type="button" aria-pressed={view === 'yours'} onClick={() => setBrowserView('yours')}><Monitor size={14} aria-hidden="true" />Yours</button>
+    <button type="button" aria-pressed={view === 'bot'} title={`${name}'s`} onClick={() => setBrowserView('bot')}><BotAvatar config={avatar} size={15} /><span>{name}'s</span>{live && <i role="img" aria-label="Open" />}</button>
   </div>
 }

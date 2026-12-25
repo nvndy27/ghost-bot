@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText } from '../../state/userText.ts'
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, Globe, Monitor, Plus, RotateCw, Smartphone, SquareTerminal, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, ArrowUpRight, Globe, Monitor, Plus, RefreshCw, Smartphone, SquareTerminal, X } from 'lucide-react'
 import type { WorkspaceBrowserState } from '@ghost-bot/shared-types/ipc'
 import { useBotBrowsers } from '../../state/botBrowsers.ts'
 import type { WorkspaceBot } from '../../types/workspace.ts'
@@ -50,7 +50,7 @@ export function WorkspaceBrowserTab({ visible, isMockMode, bots = [] }: Workspac
   const bot = bots.find(item => item.id === botId) ?? bots.find(item => running.some(session => session.botId === item.id)) ?? bots[0]
   const forBot = window.ghostBot?.createComputerUseSession ? bot : undefined
   return <div className="gb-browser-tab" data-testid="workspace-browser-tab">
-    {forBot && <WhoseBrowser name={forBot.name} live={running.length > 0} />}
+    {forBot && <WhoseBrowser bot={forBot} live={running.length > 0} />}
     {forBot && view === 'bot' ? <>
       {bots.length > 1 && <select className="gb-input gb-browser-member" aria-label="Bot" value={forBot.id} onChange={event => setBotId(event.target.value)}>
         {bots.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
@@ -205,7 +205,7 @@ function YourBrowser({ visible, isMockMode }: { visible: boolean; isMockMode: bo
           onClick={() => activeTab && void runCommand({ kind: 'forward', tabId: activeTab.id })}><ArrowRight size={16} aria-hidden="true" /></IconButton>
         <IconButton label={activeTab?.loading ? 'Stop loading' : 'Reload page'} title={activeTab?.loading ? 'Stop' : 'Reload'} disabled={!activeTab} data-testid="browser-reload-btn"
           onClick={() => activeTab && void runCommand({ kind: activeTab.loading ? 'stop' : 'reload', tabId: activeTab.id })}>
-          {activeTab?.loading ? <X size={16} aria-hidden="true" /> : <RotateCw size={16} aria-hidden="true" />}</IconButton>
+          {activeTab?.loading ? <X size={16} aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}</IconButton>
         <input type="text" ref={addressRef} inputMode="search" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={2048} className="gb-input"
           aria-label="Search or enter a URL" data-testid="browser-url-input" value={urlInput} onChange={(e) => setUrlInput(e.target.value)} placeholder="Search Google or enter a URL" />
       </form>
@@ -279,7 +279,7 @@ function YourBrowser({ visible, isMockMode }: { visible: boolean; isMockMode: bo
           onClick={() => setShowConsole((prev) => !prev)}><SquareTerminal size={16} aria-hidden="true" />{(activeTab?.console.length ?? 0) > 0 && <span>{activeTab?.console.length}</span>}</IconButton>
         <IconButton label="Open current page in system browser" title="Open public page in your system browser (separate session)" className="gb-browser-system" data-testid="browser-open-system-btn"
           disabled={!activeTab?.url || activeTab.loading || Boolean(activeTab.error) || /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(activeTab.url)}
-          onClick={() => activeTab && void runCommand({ kind: 'open-system', tabId: activeTab.id })}><ExternalLink size={16} aria-hidden="true" /></IconButton>
+          onClick={() => activeTab && void runCommand({ kind: 'open-system', tabId: activeTab.id })}><ArrowUpRight size={16} aria-hidden="true" /></IconButton>
       </footer>
     </div>
   )

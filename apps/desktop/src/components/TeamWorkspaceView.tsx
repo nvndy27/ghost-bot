@@ -1,10 +1,12 @@
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
 import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
 import { useKept } from '../state/keptText.ts'
+import { mentionNames } from '../state/mentions.ts'
+import { shortDate } from '../state/userText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Pencil, ShieldCheck } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { PrivateTaskChatRecord, TeamDiscussionPage, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
@@ -12,7 +14,7 @@ import { BotAvatar } from './BotAvatar.tsx'
 import { PinnedApprovals } from './PinnedApprovals.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { ChatBar, ProjectCrumb, type ChatNav } from './HeaderTools.tsx'
-import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { MenuButton, MenuItem } from './Menu.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 
@@ -116,6 +118,24 @@ function isRunActive(status: string): boolean {
   )
 }
 
+const readDiscussions = async (teamId: string) => (await window.ghostBot!.listTeamDiscussion({ teamId })).discussions
+
+/** The group's discussions in the menu under its name, the last used first. */
+function DiscussionRows({ teamId, current, bots, onPick }: { teamId: string; current: string | null; bots: WorkspaceBot[]; onPick: (id: string | null) => void }) {
+  const [rows, setRows] = useState<TeamDiscussionPage['discussions']>([])
+  useEffect(() => {
+    let live = true
+    if (window.ghostBot) void readDiscussions(teamId).then((found) => { if (live) setRows(found) }, () => {})
+    return () => { live = false }
+  }, [teamId])
+  return rows.length > 0 && <><div role="group" aria-label="Discussions" className="gb-discussion-rows">
+    {rows.map((row) => <button key={row.id ?? 'first'} type="button" role="menuitemradio" aria-checked={row.id === current} aria-selected={row.id === current} className="gb-list-row"
+      title={mentionNames(row.title, bots)} onClick={() => onPick(row.id)}>
+      <span className="gb-grow">{mentionNames(row.title, bots)}</span>
+      {row.running ? <i className="pp-spin" role="img" title="Running" aria-label="Running" /> : <small>{shortDate(row.updatedAt)}</small>}</button>)}
+  </div><hr /></>
+}
+
 export function TeamWorkspaceView({
   team,
   bots,
@@ -151,6 +171,20 @@ export function TeamWorkspaceView({
 }: TeamWorkspaceViewProps) {
   const [goalInput, setGoalInput] = useKept('goal:' + team.id, '')
   const [advanced, setAdvanced] = useState(false)
+  /** The discussion on screen: null is the group's first, undefined until the last used one is known. */
+  const [discussion, setDiscussion] = useKept<string | null | undefined>('discussion:' + team.id, undefined)
+  useEffect(() => {
+    if (discussion !== undefined || !window.ghostBot) return
+    let live = true
+    void readDiscussions(team.id).then((found) => { if (live) setDiscussion(found[0]?.id ?? null) }, () => { if (live) setDiscussion(null) })
+    return () => { live = false }
+  }, [team.id, discussion])
+  const newDiscussion = async () => {
+    setAdvanced(false)
+    // An unused discussion is as good as a new one, and may hold a draft.
+    const found = await readDiscussions(team.id).catch(() => [])
+    if (found.some((row) => row.id === discussion)) setDiscussion(crypto.randomUUID())
+  }
   const textareaRef = useComposerTextareaHeight(goalInput)
   const listRef = useRef<HTMLDivElement>(null)
   const [resolvingIds, setResolvingIds] = useState<Record<string, boolean>>({})
@@ -205,20 +239,24 @@ export function TeamWorkspaceView({
 
   return (
     <>
-      <ChatBar nav={nav} tools={bell}>
-        <MenuButton label={`${team.name}: switch bot or group`} title="Switch bot or group" className="gb-chat-switch" width={260} icon={<>
+      <ChatBar nav={nav} tools={<>
+        {window.ghostBot && <IconButton label="New discussion" onClick={() => void newDiscussion()}><SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
+        {bell}
+      </>}>
+        <MenuButton label={`${team.name}: switch bot or group`} title="Switch discussion, bot or group" className="gb-chat-switch" width={300} icon={<>
           <ProjectCrumb project={project} />
           <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={20} />
           <strong className="gb-chat-header-title">{team.name}</strong>
           <ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </>}>{(close) => <>
+          <DiscussionRows teamId={team.id} current={discussion ?? null} bots={bots} onPick={(id) => { close(); setAdvanced(false); setDiscussion(id) }} />
           {teams.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === team.id} aria-selected={item.id === team.id} className="gb-list-row"
             onClick={() => { close(); if (item.id !== team.id) onSelectTeam(item.id) }}>
             <TeamAvatar appearance={item.appearance} memberIds={item.memberBotIds} bots={bots} size={20} /><span className="gb-grow">{item.name}</span></button>)}
           {bots.filter((bot) => (bot.projectId ?? null) === (team.projectId ?? null)).map((bot) => <button key={bot.id} type="button" role="menuitemradio" aria-checked={false} className="gb-list-row"
             onClick={() => { close(); onSelectBot(bot.id) }}><BotAvatar config={bot.avatar} status="idle" size={20} /><span className="gb-grow">{bot.name}</span></button>)}
           <hr />
-          <MenuItem icon={Pencil} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
+          <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
         </>}</MenuButton>
         <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
           <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
@@ -231,9 +269,10 @@ export function TeamWorkspaceView({
         className="gb-btn-outline gb-team-attention" onClick={() => setAdvanced(true)}>
         Uncertain task outcome
       </button>}
-      {!advanced ? (
+      {!advanced && discussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !advanced ? (
         <TeamDiscussionView
-          key={team.id}
+          key={`${team.id}:${discussion ?? ''}`}
+          discussionId={discussion ?? undefined}
           team={team}
           bots={bots}
           isMockMode={isMockMode}

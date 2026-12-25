@@ -8,8 +8,9 @@ import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
+import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, questionLine } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, paneTitles, settledOutput, watchBusy } from './terminalLink.ts'
+import { busyTerminals, commandRunning, paneTitles, runningAgent, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
@@ -21,6 +22,8 @@ function initialMode(): Mode {
   } catch { /* initial default */ }
   return window.terminalFixture ? 'terminal' : 'chat'
 }
+
+const AGENT_RUNTIMES = { claude: 'claude-plan', codex: 'codex', antigravity: 'antigravity-acp' } as const
 
 /** Below this window width Split shows chat and terminal without the right panel. */
 const SPLIT_ROOM = 1280
@@ -52,11 +55,13 @@ export function DesktopShell() {
           const question = busy.has(s.id) ? null : paneQuestion(s.id)
           const name = s.title || `Terminal (${s.profile})`
           const title = titles.get(s.id)
+          const agent = readAgentPanes().find(item => item.terminal === s.id)?.agent ?? runningAgent(s.id)
           return {
             id: s.id,
             label: title || name,
             detail: question ? questionLine(question) : title && title !== name ? name : 'Running a command',
             state: s.state,
+            ...(agent ? { runtimeId: AGENT_RUNTIMES[agent] } : {}),
             activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
           }
         }),

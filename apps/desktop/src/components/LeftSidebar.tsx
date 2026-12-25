@@ -8,7 +8,7 @@ import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { isGitHubProject, ProjectIcon } from '../workspace/ProjectIcon.tsx'
 import { UpdateNotice } from '../workspace/UpdateNotice.tsx'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
-import { Archive, Bot, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Ellipsis, FolderPlus, GitBranch, ListFilter, Pencil, Pin, PinOff, Plus, Search, Settings, SquarePen, Trash2, TriangleAlert, Users, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, Ellipsis, Folder, FolderPlus, GitBranch, ListFilter, MessageCircle, Pin, PinOff, Plus, Search, Settings, Settings2, SquarePen, Trash2, TriangleAlert, Users, X } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
@@ -108,6 +108,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const [deletingBot, setDeletingBot] = useState<{ bot: WorkspaceBot; chats: number | null } | null>(null)
   const [deleting, setDeleting] = useState<ArchivedDelete | null>(null)
   // The chosen bot, such as a new one, is never left inside a closed project.
+  const currentProjectId = teams.find((team) => team.id === props.activeTeamId)?.projectId ?? bots.find((bot) => bot.id === props.activeBotId)?.projectId
   const activeProjectId = bots.find((bot) => bot.id === props.activeBotId)?.projectId
   useEffect(() => {
     if (activeProjectId) setFolded((prev) => ({ ...prev, [activeProjectId]: false }))
@@ -133,8 +134,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const moves = (id: string, index: number, list: { id: string }[], pinned: ReadonlySet<string>, move: LeftSidebarProps['onMoveBot'], close: () => void) => {
     const can = (at: number) => !q && move && list[at] && pinned.has(list[at].id) === pinned.has(id)
     return <>
-      {can(index - 1) && <MenuItem icon={ChevronUp} label="Move up" onSelect={() => { close(); move!(id, 'up') }} />}
-      {can(index + 1) && <MenuItem icon={ChevronDown} label="Move down" onSelect={() => { close(); move!(id, 'down') }} />}
+      {can(index - 1) && <MenuItem icon={ArrowUp} label="Move up" onSelect={() => { close(); move!(id, 'up') }} />}
+      {can(index + 1) && <MenuItem icon={ArrowDown} label="Move down" onSelect={() => { close(); move!(id, 'down') }} />}
     </>
   }
 
@@ -175,7 +176,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         </span>
       </button>
       <MenuButton label={`More actions for ${team.name}`} title="More" width={240} className="gb-icon-btn gb-side-more" icon={<Ellipsis {...icon} />}>{close => <>
-        {props.onEditTeam && <MenuItem icon={Pencil} label="Edit group" onSelect={() => { close(); props.onEditTeam!(team.id) }} />}
+        {props.onEditTeam && <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); props.onEditTeam!(team.id) }} />}
         {props.onTogglePinTeam && <MenuItem icon={pinned ? PinOff : Pin} label={pinned ? 'Unpin group' : 'Pin group'} onSelect={() => { close(); props.onTogglePinTeam!(team.id) }} />}
         {moves(team.id, index, list, pinnedTeams, props.onMoveTeam, close)}
         {props.onArchiveTeam && <><hr /><MenuItem icon={Archive} label="Archive group" onSelect={() => { close(); void props.onArchiveTeam!(team.id) }} /></>}
@@ -191,8 +192,12 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const personalTeams = shownTeams.filter((team) => inProject(team, null))
   const shownProjects = projects.filter((project) => inSource(project.projectId, source) && (!q || foldSearch(project.name).includes(q)
     || shownBots.some((bot) => bot.projectId === project.projectId) || shownTeams.some((team) => team.projectId === project.projectId)))
+  const countArchived = async (projectId: string) => {
+    const [chats, groups] = await Promise.all([props.archive!.chats(bots.filter((bot) => inProject(bot, projectId)).map((bot) => bot.id)), props.archive!.groups()])
+    return chats.length + groups.filter((team) => inProject(team, projectId)).length
+  }
   const create = (projectId: string | null, close: () => void) => <>
-    <MenuItem icon={Bot} label="New bot" onSelect={() => { close(); props.onCreateBot(projectId) }} />
+    <MenuItem icon={MessageCircle} label="New bot" onSelect={() => { close(); props.onCreateBot(projectId) }} />
     <MenuItem icon={Users} label="New group" onSelect={() => { close(); props.onCreateTeam(projectId) }} />
   </>
 
@@ -203,7 +208,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         <ProjectFilter projectIds={projects.map((project) => project.projectId)} value={source} onChange={setSource} />
         <MenuButton label="New bot, group or project" width={200} icon={<Plus {...icon} />}>{close => <>
           {create(activeProjectId ?? null, close)}
-          {props.onAddProject && <MenuItem icon={FolderPlus} label="Add project" onSelect={() => { close(); props.onAddProject!() }} />}
+          {props.onAddProject && <MenuItem icon={Folder} label="Add project" onSelect={() => { close(); props.onAddProject!() }} />}
         </>}</MenuButton>
       </div>
 
@@ -229,13 +234,13 @@ export function LeftSidebar(props: LeftSidebarProps) {
                 </button>
                 <span className="gb-side-tools">
                   <IconButton label={`New chat in ${project.name}`} onClick={() => { const bot = props.chatBotOf?.(id); if (bot) props.onNewChat?.(bot.id); else props.onCreateBot(id) }}><SquarePen {...icon} /></IconButton>
-                  <ProjectMenu project={project} props={props} create={(close) => create(id, close)} archived={(close) => archived(id, close)}
+                  <ProjectMenu project={project} props={props} create={(close) => create(id, close)} archived={(close) => archived(id, close)} countArchived={() => countArchived(id)}
                     rename={() => setRenaming({ id, draft: project.name })} />
                 </span>
                 <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-side-chevron" data-open={open || undefined} aria-hidden="true" />
               </div>}
               {open && <div className="gb-side-children" role="group" aria-label={`${project.name} conversations`}>
-                <ProjectWorktrees projectId={id} />
+                <ProjectWorktrees projectId={id} current={id === currentProjectId} />
                 {projectBots.length > 0 && <div className="gb-side-sub">Bots</div>}
                 {projectBots.map(botRow)}
                 {projectTeams.length > 0 && <div className="gb-side-sub">Groups</div>}
@@ -301,7 +306,7 @@ function BotMenu({ bot, pinned, props, moves, onDelete }: { bot: WorkspaceBot; p
     {props.onNewChat && <MenuItem icon={SquarePen} label="New chat" onSelect={() => { close(); props.onNewChat!(bot.id) }} />}
     {props.onShowArchivedChats && <MenuItem icon={Archive} label="Archived chats" note={archived} onSelect={() => { close(); props.onShowArchivedChats!(bot.id) }} />}
     <hr />
-    {props.onEditBot && <MenuItem icon={Pencil} label="Edit bot" onSelect={() => { close(); props.onEditBot!(bot.id) }} />}
+    {props.onEditBot && <MenuItem icon={Settings2} label="Edit bot" onSelect={() => { close(); props.onEditBot!(bot.id) }} />}
     {props.onDuplicateBot && <MenuItem icon={Copy} label="Duplicate" onSelect={() => { close(); void props.onDuplicateBot!(bot.id) }} />}
     {props.onTogglePinBot && <MenuItem icon={pinned ? PinOff : Pin} label={pinned ? 'Unpin bot' : 'Pin bot'} onSelect={() => { close(); props.onTogglePinBot!(bot.id) }} />}
     {moves(close)}
@@ -309,24 +314,25 @@ function BotMenu({ bot, pinned, props, moves, onDelete }: { bot: WorkspaceBot; p
   </>}</MenuButton>
 }
 
-function ProjectMenu({ project, props, create, archived, rename }: {
-  project: ProjectEntry; props: LeftSidebarProps; create: (close: () => void) => ReactNode; archived: (close: () => void) => ReactNode; rename: () => void
+function ProjectMenu({ project, props, create, archived, countArchived, rename }: {
+  project: ProjectEntry; props: LeftSidebarProps; create: (close: () => void) => ReactNode; archived: (close: () => void) => ReactNode; countArchived: () => Promise<number>; rename: () => void
 }) {
   const [showArchive, setShowArchive] = useState(false)
+  const [count, setCount] = useState<number>()
   const bot = props.chatBotOf?.(project.projectId)
   return <MenuButton label={`Project options for ${project.name}`} title="More: new bot or group, archived, rename, remove" kind={showArchive ? 'dialog' : 'menu'} width={showArchive ? 340 : 240}
-    icon={<Ellipsis {...icon} />} onOpen={() => setShowArchive(false)}>{close => showArchive ? archived(close) : <>
+    icon={<Ellipsis {...icon} />} onOpen={() => { setShowArchive(false); setCount(undefined); if (props.archive) void countArchived().then(setCount, () => {}) }}>{close => showArchive ? archived(close) : <>
     {bot && props.onNewChat && <MenuItem icon={SquarePen} label="New chat" note={bot.name} onSelect={() => { close(); props.onNewChat!(bot.id) }} />}
     {create(close)}
     <hr />
-    {props.archive && <MenuItem icon={Archive} label="Archived" onSelect={() => setShowArchive(true)} />}
-    {props.onRenameProject && <MenuItem icon={Pencil} label="Rename project" onSelect={() => { close(); rename() }} />}
+    {props.archive && <MenuItem icon={Archive} label="Archived" note={count} onSelect={() => setShowArchive(true)} />}
+    {props.onRenameProject && <MenuItem icon={Settings2} label="Rename project" onSelect={() => { close(); rename() }} />}
     {props.onRemoveProject && <><hr /><MenuItem icon={Trash2} label="Remove project" danger onSelect={() => { close(); void props.onRemoveProject!(project.projectId) }} /></>}
   </>}</MenuButton>
 }
 
 /** The project's branch, and its other Git worktrees when opened, read from the same registry as Terminal. Pressing one opens it beside the chat. */
-function ProjectWorktrees({ projectId }: { projectId: string }) {
+function ProjectWorktrees({ projectId, current }: { projectId: string; current: boolean }) {
   const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([])
   useEffect(() => {
     let active = true
@@ -350,7 +356,7 @@ function ProjectWorktrees({ projectId }: { projectId: string }) {
   const labelOf = (entry: WorktreeEntry) => entry.branch ?? (entry.detached ? 'Detached HEAD' : entry.path.split(/[\\/]/).pop() ?? entry.path)
   const primary = worktrees.find(entry => entry.kind === 'primary') ?? worktrees[0]!
   return <div role="group" aria-label="Worktrees">
-    <button type="button" className="gb-list-row gb-side-branch" aria-expanded={open} onClick={toggle} title={`${labelOf(primary)}\n${open ? 'Hide worktrees' : 'Show worktrees'}`}>
+    <button type="button" className="gb-list-row gb-side-branch" data-current={current || undefined} aria-expanded={open} onClick={toggle} title={`${labelOf(primary)}\n${open ? 'Hide worktrees' : 'Show worktrees'}`}>
       <GitBranch size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">{labelOf(primary)}</span>
       <span>{worktrees.length}</span><ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} data-open={open || undefined} aria-hidden="true" />
     </button>

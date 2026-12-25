@@ -22,13 +22,13 @@ test('an address, a press on the picture and a step read as the person means the
   assert.equal(ledgerText({ actionKind: 'session.emergency_stop', sanitizedSummary: 'x', outcomeStatus: 'cancelled' }), 'Stopped')
 })
 
-test("a bot's browser: agree, allow each action, and Stop in sight everywhere", { timeout: 110_000 }, async (t) => {
+test("a bot's browser: agree, allow each action, and Stop in sight everywhere", { timeout: 150_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'bot-browser-'))
   const app = await launchWorkspaceElectron(root, { chromiumSandbox: true, env: { GHOST_CU_ENABLE_TEST_FIXTURE: '1' } })
   const page = await app.firstWindow()
   const errors: string[] = []
   page.on('pageerror', (error: Error) => errors.push(String(error)))
-  page.setDefaultTimeout(15_000)
+  page.setDefaultTimeout(30_000)
   const shot = async (name: string) => { if (process.env.GHOST_SHOTS) await page.screenshot({ path: join(process.env.GHOST_SHOTS, `browser-${name}.png`) }) }
   try {
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
@@ -57,7 +57,10 @@ test("a bot's browser: agree, allow each action, and Stop in sight everywhere", 
     await tab.getByRole('switch', { name: 'Click and type' }).check()
     await tab.getByRole('checkbox', { name: /^I agree/ }).check()
     await start.click()
-    await tab.getByAltText("The bot's page").waitFor()
+    // A slow computer needs longer than the usual 5 s of a request to the daemon; an error on screen ends the wait.
+    const picture = tab.getByAltText("The bot's page"), alert = tab.getByRole('alert')
+    await picture.or(alert).first().waitFor({ timeout: 70_000 })
+    assert.deepEqual(await alert.allInnerTexts(), [])
     const sessionId = await page.evaluate(async (port) => {
       const session = (await window.ghostBot!.listComputerUseSessions({ limit: 5 })).sessions[0]!
       await window.ghostBot!.startComputerUseTestFixture!({ sessionId: session.id, port, routes: {

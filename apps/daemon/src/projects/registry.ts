@@ -12,7 +12,8 @@ import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, 
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
-import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
+import { PullRequests, githubRepository } from './pull-requests.ts'
+import { inspectProjectStatus, originAddress, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
 
 const rowSchema = directoryIdentity.extend({
   id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
@@ -64,10 +65,12 @@ export class ProjectRegistry {
   private readonly active = new Set<AbortController>()
   private readonly db: DatabaseHandle
   private readonly now: () => number
+  private readonly pulls: PullRequests
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now()) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
     this.db = db
+    this.pulls = pulls
     this.now = now
   }
 
@@ -391,6 +394,19 @@ export class ProjectRegistry {
       this.requireGeneration(id, row.generation)
       return inventory
     }, caller)
+  }
+
+  /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */
+  async pullRequests(id: string, refresh: boolean, caller?: AbortSignal) {
+    const address = await this.bounded(async signal => {
+      const row = this.byId(id)
+      const found = await originAddress(this.root(row), this.lookup, signal).catch(() => { signal.throwIfAborted(); return null })
+      this.requireGeneration(id, row.generation)
+      return found
+    }, caller)
+    const repository = address && githubRepository(address)
+    // Outside the inspection slots: a slow network must not hold up the changed files.
+    return repository ? await this.pulls.open(repository, refresh) : null
   }
 
   private inspectionKey(input: z.infer<typeof GitInspection>) {

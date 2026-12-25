@@ -3,7 +3,7 @@ import { errorText } from '../state/userText.ts'
 import { AVATAR_COLOR_PALETTE } from '@ghost-bot/avatar/presets'
 import type { PresetAvatarConfig } from '@ghost-bot/avatar/presets'
 import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
-import { Ghost, Image as Picture, Users } from 'lucide-react'
+import { Diamond, Image as Picture, Users } from 'lucide-react'
 import { FacePicker } from './EditorParts.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 
@@ -75,7 +75,7 @@ export function TeamAvatarEditor({ appearance, onChange, onBusyChange }: {
   return <>
     <div className="gb-seg" role="group" aria-label="Group look">
       <button type="button" aria-pressed={appearance.mode === 'auto'} onClick={() => { setSource(null); setError(null); onChange({ mode: 'auto' }) }}><Users {...icon} />Members</button>
-      <button type="button" aria-pressed={appearance.mode === 'bot'} onClick={() => { if (appearance.mode !== 'bot') pick({}) }}><Ghost {...icon} />Shape</button>
+      <button type="button" aria-pressed={appearance.mode === 'bot'} onClick={() => { if (appearance.mode !== 'bot') pick({}) }}><Diamond {...icon} />Shape</button>
       <button type="button" aria-pressed={appearance.mode === 'upload'} disabled={busy || !window.ghostBot} title="Choose an image" onClick={() => void chooseImage()}><Picture {...icon} />Image</button>
     </div>
     {appearance.mode === 'auto' && <p className="gb-editor-hint gb-editor-look-note">Follows who is in the group</p>}

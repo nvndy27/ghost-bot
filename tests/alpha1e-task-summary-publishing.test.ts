@@ -125,6 +125,15 @@ test('Alpha.1E summary: durable idempotent summary, truthful status, secret reda
     assert.ok(uncertainTurn)
     assert.ok(uncertainTurn.replies[0]!.text.includes('uncertain'))
     assert.equal(uncertainTurn.replies[0]!.text.includes('tok_secret_xyz_123456'), false)
+
+    // The summary goes to the discussion the task was given in.
+    const discussionId = '00000000-0000-4000-8000-0000000000d2'
+    const elsewhere = await fx.privateTasks.delegate({ teamId: fx.team.id, discussionId, assignedBotId: 'chief', objective: 'Second discussion', operationId: '00000000-0000-4000-8000-000000000203' })
+    assert.equal(elsewhere.discussionId, discussionId)
+    const summaries = () => fx.discussion.list({ teamId: fx.team.id, discussionId }).turns.map((t) => t.taskSummary?.teamRunId)
+    for (let i = 0; i < 60 && !summaries().length; i++) await new Promise((r) => setTimeout(r, 30))
+    assert.deepEqual(summaries(), [elsewhere.teamRunId])
+    assert.ok(!fx.discussion.list({ teamId: fx.team.id }).turns.some((t) => t.taskSummary?.teamRunId === elsewhere.teamRunId))
   } finally {
     fx.db.close()
     await rm(fx.dataDir, { recursive: true, force: true })

@@ -1,6 +1,6 @@
 import { showRunningBrowser, useBotBrowsers } from '../state/botBrowsers.ts'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Eye, FolderOpen, GitBranch, Globe, History, PanelRightClose, PanelRightOpen, SquareTerminal } from 'lucide-react'
+import { Eye, Folder, GitBranch, Globe, History, PanelRightClose, PanelRightOpen, SquareTerminal } from 'lucide-react'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { pickCell, type PanelMode, type PanelTerminal } from '../workspace/panelCell.ts'
 import { moveTab, requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
@@ -17,7 +17,7 @@ const SECTIONS = [
 /** Drawn by Terminal, so only where it runs. */
 export const TERMINAL_SECTIONS = [
   { id: 'git', label: 'Changes', Icon: GitBranch, tab: 'Changes' },
-  { id: 'files', label: 'Files', Icon: FolderOpen, tab: 'Files' },
+  { id: 'files', label: 'Files', Icon: Folder, tab: 'Files' },
   { id: 'sessions', label: 'Sessions', Icon: History, tab: 'Sessions' },
 ] as const
 

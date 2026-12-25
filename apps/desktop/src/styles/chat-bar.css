@@ -44,10 +44,11 @@ button.gb-chat-switch:is(:hover, [aria-expanded='true']) { background: var(--gb-
 .gb-bell-dot { position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
 .gb-menu--float[role='dialog']:has(> .gb-inbox) { padding: var(--gb-space-2); }
 .gb-inbox { display: flex; flex-direction: column; gap: var(--gb-space-2); }
-.gb-inbox-head { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-2xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.gb-inbox-head { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; }
 .gb-inbox-head > span { flex: 1; }
 .gb-inbox-row { min-height: 48px; }
 .gb-inbox-row > .gb-grow > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-inbox-row small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-inbox-row small[data-needs], .gb-inbox-needs { color: var(--gb-warning); }
+.gb-inbox-running { color: var(--gb-success); }
 .gb-inbox-provider:hover { background: none; }

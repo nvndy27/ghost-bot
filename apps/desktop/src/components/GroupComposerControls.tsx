@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
-import { AtSign, ListTodo, Repeat2, Search, Users } from 'lucide-react'
+import { AtSign, Crown, ListTodo, Repeat2, Search, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { matchMembers } from '../state/mentions.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { MenuButton } from './Menu.tsx'
 
-export function GroupComposerControls({ memberIds, bots, rounds, disabled, delegationOpen, onMention, onRounds, onDelegate }: {
+export function GroupComposerControls({ memberIds, leadId, bots, rounds, disabled, delegationOpen, onMention, onRounds, onDelegate }: {
   memberIds: string[]
+  leadId?: string
   bots: WorkspaceBot[]
   rounds: 1 | 2
   disabled: boolean
@@ -18,7 +19,7 @@ export function GroupComposerControls({ memberIds, bots, rounds, disabled, deleg
 }) {
   return <div className="gb-composer-selectors gb-group-composer-controls">
     <MenuButton label="Insert member mention" kind="dialog" width={260} disabled={disabled} icon={<AtSign size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}>
-      {(close) => <MemberList memberIds={memberIds} bots={bots} onPick={(id) => { close(); onMention(id) }} />}
+      {(close) => <MemberList memberIds={memberIds} leadId={leadId} bots={bots} onPick={(id) => { close(); onMention(id) }} />}
     </MenuButton>
     <MenuButton label={`Reply rounds, ${rounds} selected`} title="Reply rounds" kind="dialog" width={260} className="gb-icon-btn gb-rounds-control" disabled={disabled}
       icon={<><Repeat2 size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /><span aria-hidden="true">{rounds}</span></>}>
@@ -34,7 +35,7 @@ export function GroupComposerControls({ memberIds, bots, rounds, disabled, deleg
   </div>
 }
 
-function MemberList({ memberIds, bots, onPick }: { memberIds: string[]; bots: WorkspaceBot[]; onPick: (id: string) => void }) {
+function MemberList({ memberIds, leadId, bots, onPick }: { memberIds: string[]; leadId?: string; bots: WorkspaceBot[]; onPick: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const filter = query.trim().replace(/^@/, '').toLowerCase()
@@ -57,8 +58,9 @@ function MemberList({ memberIds, bots, onPick }: { memberIds: string[]; bots: Wo
         }} /></label>
     <div ref={list} role="listbox" aria-label="Members" className="gb-mention-members">
       {choices.map((member) => <button type="button" role="option" aria-selected={false} key={member.id} className="gb-list-row" title={`@${member.id}`} onClick={() => onPick(member.id)}>
-        {member.bot ? <BotAvatar config={member.bot.avatar} status="idle" size={24} /> : <Users size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-        <span className="gb-grow">{member.name}</span></button>)}
+        {member.bot ? <BotAvatar config={member.bot.avatar} status="idle" size={22} /> : <Users size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+        <span className="gb-grow">{member.name}</span>
+        {member.id === leadId && <span role="img" aria-label="Lead" title="Lead" className="gb-muted"><Crown size={13} aria-hidden="true" /></span>}</button>)}
       {choices.length === 0 && <p className="gb-muted" role="status">No member matches.</p>}
     </div>
   </>

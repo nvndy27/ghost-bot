@@ -9,8 +9,8 @@ import type {
   TeamRecordDto,
 } from '@ghost-bot/shared-types/ipc'
 import {
-  Activity, CalendarClock, Cpu, Database, Download, Globe, KeyRound, Monitor, Moon, Plug, RefreshCw, RotateCcw, Search, ShieldCheck,
-  SlidersHorizontal, SquareTerminal, Sun, X, type LucideIcon,
+  Activity, AlarmClock, ArrowUp, Brain, Cpu, Globe, History, Key, Monitor, Moon, Plug, RefreshCw, Search, Settings2, ShieldCheck,
+  SquareTerminal, Sun, X, type LucideIcon,
 } from 'lucide-react'
 import { searchSettings, type SettingsPageId } from '../state/settingsSearch.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -48,16 +48,16 @@ export type LegacySectionId =
 
 const PAGES: { group: string; pages: { id: SettingsPageId; label: string; Icon: LucideIcon }[] }[] = [
   { group: 'App', pages: [
-    { id: 'general', label: 'General', Icon: SlidersHorizontal },
+    { id: 'general', label: 'General', Icon: Settings2 },
     { id: 'terminal', label: 'Terminal', Icon: SquareTerminal },
     { id: 'system', label: 'System', Icon: Cpu },
   ] },
-  { group: 'Accounts', pages: [{ id: 'accounts', label: 'Accounts & usage', Icon: KeyRound }] },
+  { group: 'Accounts', pages: [{ id: 'accounts', label: 'Accounts & usage', Icon: Key }] },
   { group: 'Bots', pages: [
     { id: 'permissions', label: 'Permissions', Icon: ShieldCheck },
-    { id: 'memory', label: 'Memory & documents', Icon: Database },
+    { id: 'memory', label: 'Memory & documents', Icon: Brain },
     { id: 'mcp', label: 'MCP & skills', Icon: Plug },
-    { id: 'routines', label: 'Routines', Icon: CalendarClock },
+    { id: 'routines', label: 'Routines', Icon: AlarmClock },
   ] },
 ]
 const labelOf = (id: SettingsPageId) => PAGES.flatMap(group => group.pages).find(page => page.id === id)!.label
@@ -204,7 +204,7 @@ export function SettingsModal({
           </div> : PAGES.map(({ group, pages }) => <div key={group} role="group" aria-label={group}>
             <p aria-hidden="true">{group}</p>
             {pages.map(({ id, label, Icon }) => <button key={id} type="button" className="gb-list-row gb-list-row--sm" aria-current={page === id ? 'page' : undefined}
-              onClick={() => go(id)}><Icon size={15} aria-hidden="true" /><span className="gb-grow">{label}</span></button>)}
+              onClick={() => go(id)}><Icon size={16} aria-hidden="true" /><span className="gb-grow">{label}</span></button>)}
           </div>)}
         </nav>
 
@@ -242,7 +242,7 @@ export function SettingsModal({
             {page === 'terminal' && <TerminalSettings />}
 
             {page === 'system' && <>
-              {hasUpdate && <SettingRow icon={<Download size={16} aria-hidden="true" />} label="Update available"><UpdateNotice /></SettingRow>}
+              {hasUpdate && <SettingRow icon={<ArrowUp size={16} aria-hidden="true" />} label="Update available"><UpdateNotice /></SettingRow>}
               <SettingRow icon={<Activity size={16} aria-hidden="true" />} label="Background service">
                 <StateDot tone={daemonHealth?.ok ? 'ok' : 'muted'}>{daemonHealth?.ok ? 'Healthy' : 'Browser preview'}</StateDot></SettingRow>
               <details className="gb-set-details"><summary>Diagnostics</summary>
@@ -250,13 +250,13 @@ export function SettingsModal({
               <SettingRow icon={<Globe size={16} aria-hidden="true" />} label="Browser for bots" hint="Open it from Browser in the right panel.">
                 {support.state && <StateDot tone={support.state === 'Available' ? 'ok' : 'muted'}>{support.state}</StateDot>}</SettingRow>
               <BotBrowserSupport support={support} open={initialSection === 'computer-use'} />
-              <SettingRow icon={<RotateCcw size={16} aria-hidden="true" />} label="Reset settings" hint="Only General and Permissions. Asks once more first.">
+              <SettingRow icon={<History size={16} aria-hidden="true" />} label="Reset settings" hint="Only General and Permissions. Asks once more first.">
                 {confirmReset ? <ConfirmInline question="Reset to defaults?" action="Reset" onCancel={() => setConfirmReset(false)}
                   onConfirm={() => {
                     setConfirmReset(false)
                     void onResetSettings().catch((err: unknown) => setErrorMsg(errorText(err, 'Failed to reset settings')))
                   }} />
-                  : <button type="button" className="gb-btn" onClick={() => setConfirmReset(true)}>Reset</button>}
+                  : <button type="button" className="gb-btn" onClick={() => setConfirmReset(true)}><History size={14} aria-hidden="true" />Reset</button>}
               </SettingRow>
             </>}
 
@@ -266,7 +266,7 @@ export function SettingsModal({
             {page === 'permissions' && <>
               <PermissionSettings />
               <SettingsGroup title="New bots">
-                <SettingRow label="Permission mode" hint="Full access is chosen per bot, in the chat.">
+                <SettingRow label="Permission mode" hint="Full access is chosen per bot.">
                   <Segments label="Permission mode" value={settings.permissions.defaultPermissionMode} onChange={defaultPermissionMode => runUpdate({ permissions: { defaultPermissionMode } })}
                     options={PERMISSION_ORDER.filter(mode => mode !== 'full-access').map(mode => [mode, permissionName(mode)[0]] as const)} /></SettingRow>
               </SettingsGroup>

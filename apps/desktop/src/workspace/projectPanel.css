@@ -25,6 +25,7 @@
 .pp-title > strong, .pp-folder > span { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .pp-worktree[data-current] .pp-title > strong { font-weight: 600; }
 .pp-title > svg, .pp-folder > svg { flex: none; }
+.pp-worktree[data-current] .pp-title > svg { color: var(--gb-success); }
 .pp-folder { padding-left: 24px; gap: var(--gb-space-1); color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .pp-kinds { display: flex; flex-wrap: wrap; gap: 0 var(--gb-space-3); margin: 0 var(--gb-space-3) var(--gb-space-2); padding: 2px var(--gb-space-1); border-radius: 6px; background: var(--gb-canvas); }
 .pp-kind { display: flex; align-items: center; gap: var(--gb-space-1); }

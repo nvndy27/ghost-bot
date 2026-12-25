@@ -25,6 +25,7 @@ const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_
 
 export function TeamDiscussionView({
   team,
+  discussionId,
   bots,
   isMockMode,
   onOpenPrivateTask,
@@ -39,15 +40,18 @@ export function TeamDiscussionView({
   /** Saves a reply to the memory of the bot that wrote it. */
   onSaveNote?: (botId: string, text: string) => Promise<void>
   team: TeamRecordDto
+  /** Without one, the group's first discussion. The view is keyed by it. */
+  discussionId?: string | undefined
   bots: WorkspaceBot[]
   isMockMode: boolean
   onOpenPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTasksChanged?: () => void
 }) {
+  const place = team.id + (discussionId ? `:${discussionId}` : '')
   const [turns, setTurns] = useState<TeamDiscussionTurn[]>([])
   const [loaded, setLoaded] = useState(!window.ghostBot)
   const [beforeSeq, setBeforeSeq] = useState<number | null>(null)
-  const [draft, setDraft] = useKept('draft:' + team.id, '')
+  const [draft, setDraft] = useKept(`draft:${place}`, '')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [caret, setCaret] = useState(0)
@@ -57,7 +61,7 @@ export function TeamDiscussionView({
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   /** Messages typed while the group replies, sent in order once it is done. */
-  const [queued, setQueued] = useKept<{ id: string; text: string }[]>('queue:' + team.id, [])
+  const [queued, setQueued] = useKept<{ id: string; text: string }[]>(`queue:${place}`, [])
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
@@ -89,7 +93,7 @@ export function TeamDiscussionView({
   useEffect(() => {
     if (!bridge) return
     let active = true
-    void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
+    void bridge.listTeamDiscussion({ teamId: team.id, discussionId }).then((result) => {
       if (!active) return
       setTurns((previous) => {
         const known = new Set(result.turns.map((turn) => turn.id))
@@ -110,6 +114,7 @@ export function TeamDiscussionView({
   const hasActiveTasks = privateTasks.some((t) => ACTIVE_TASK_STATUSES.has(t.status))
   const missingSummary = privateTasks.some(
     (t) =>
+      t.discussionId === discussionId &&
       !ACTIVE_TASK_STATUSES.has(t.status) &&
       !turns.some((turn) => turn.taskSummary?.teamRunId === t.teamRunId),
   )
@@ -121,7 +126,7 @@ export function TeamDiscussionView({
     const loadTasks = async () => {
       try {
         const res = await bridge.listPrivateTaskChats({ teamId: team.id })
-        const disc = await bridge.listTeamDiscussion({ teamId: team.id })
+        const disc = await bridge.listTeamDiscussion({ teamId: team.id, discussionId })
         const waiting = await Promise.all(res.tasks.filter((task) => task.status === 'awaiting_approval').map(async (task) =>
           (await bridge.listTeamRunApprovals(task.teamRunId)).approvals.map((approval) => ({ workerBotId: task.assignedBotId, ...approval, title: `${asText(approval.title) || 'Action approval'} · ${task.objective}` }))))
         if (!cancelled) {
@@ -171,7 +176,7 @@ export function TeamDiscussionView({
     if (!bridge || !pending) return
     let current = true
     const timer = window.setInterval(() => {
-      void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
+      void bridge.listTeamDiscussion({ teamId: team.id, discussionId }).then((result) => {
         if (!current) return
         if (result.active) { setWriting(result.active.writing ?? []); return }
         if (sendingRef.current) return
@@ -253,7 +258,7 @@ export function TeamDiscussionView({
     setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds, startedAt: new Date().toISOString() })
     setError(null)
     try {
-      const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
+      const turn = await bridge.sendTeamDiscussion({ teamId: team.id, discussionId, rounds, ...request })
       settled.current = { id: turn.id, writing: writingRef.current }
       setTurns((previous) => previous.some((entry) => entry.id === turn.id) ? previous : [...previous, turn])
       requestRef.current = null
@@ -290,6 +295,7 @@ export function TeamDiscussionView({
     try {
       const created = await bridge.delegateTeamTask({
         teamId: team.id,
+        discussionId,
         assignedBotId: delegateBotId,
         objective,
         operationId: op.operationId,
@@ -322,7 +328,7 @@ export function TeamDiscussionView({
     setLoadingEarlier(true)
     setError(null)
     try {
-      const result = await bridge.listTeamDiscussion({ teamId: team.id, beforeSeq })
+      const result = await bridge.listTeamDiscussion({ teamId: team.id, discussionId, beforeSeq })
       setTurns((previous) => [...result.turns, ...previous])
       setBeforeSeq(result.nextBeforeSeq)
     } catch (err) {
@@ -587,7 +593,7 @@ export function TeamDiscussionView({
               }
             }} />
           <div className="gb-composer-footer">
-            <GroupComposerControls memberIds={team.memberBotIds} bots={bots} rounds={rounds}
+            <GroupComposerControls leadId={team.leadBotId} memberIds={team.memberBotIds} bots={bots} rounds={rounds}
               disabled={!available} delegationOpen={delegateOpen} onRounds={setRounds}
               onDelegate={() => setDelegateOpen(!delegateOpen)}
               onMention={(memberId) => {

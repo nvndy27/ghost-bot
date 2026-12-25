@@ -19,6 +19,8 @@ export interface BackgroundTerminalSummary {
   state: 'live' | 'exited' | 'disconnected'
   /** What it does now; an idle one is no activity. */
   activity?: 'needs you' | 'running' | 'idle'
+  /** The provider whose agent runs in it. */
+  runtimeId?: string
 }
 
 export interface BackgroundActivityItem {
@@ -32,6 +34,9 @@ export interface BackgroundActivityItem {
   sessionId?: string
   teamRunId?: string
   terminalId?: string
+  /** Whose face or provider mark the row shows: a task's bot, a terminal's provider. */
+  assignedBotId?: string
+  runtimeId?: string
 }
 
 const ACTIVE_TASK_STATUSES = new Set([
@@ -253,6 +258,7 @@ export function collectBackgroundActivity(
       status: task.status === 'awaiting_approval' ? 'awaiting_approval' : 'running',
       isCurrentView,
       teamRunId: task.teamRunId,
+      assignedBotId: task.assignedBotId,
     })
   }
 
@@ -279,6 +285,7 @@ export function collectBackgroundActivity(
       status: term.activity === 'needs you' ? 'awaiting_approval' : 'running',
       isCurrentView: false,
       terminalId: term.id,
+      ...(term.runtimeId ? { runtimeId: term.runtimeId } : {}),
     })
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
-import { ClipboardPaste, Columns2, Copy, Ellipsis, GripVertical, Maximize, Minimize, Pencil, RotateCw, Rows2, X, type LucideIcon } from 'lucide-react'
+import { ClipboardPaste, Columns2, Copy, Ellipsis, GripVertical, Maximize, Minimize, SquarePen, RotateCw, Rows2, X, type LucideIcon } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
 import { pickCell } from './panelCell.ts'
@@ -168,7 +168,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         const next = event.relatedTarget as Node | null
         if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
-      {item(Pencil, 'Rename', () => setEditing(true), { autoFocus: true })}
+      {item(SquarePen, 'Rename', () => setEditing(true), { autoFocus: true })}
       {item(Copy, 'Copy', () => void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''), { disabled: !terminal.current?.hasSelection(), keys: 'Ctrl Shift C' })}
       {item(ClipboardPaste, 'Paste', () => void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }), { keys: onWindows ? 'Ctrl V' : 'Ctrl Shift V' })}
       <hr />
