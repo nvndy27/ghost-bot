@@ -4,8 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { MIGRATIONS, runMigrations } from '../apps/daemon/src/db/migrations.ts'
 import { searchChatMessages } from '../apps/daemon/src/sessions/chat-search.ts'
 
-function previous() {
-  const db = new DatabaseSync(':memory:')
+function previous(db = new DatabaseSync(':memory:')) {
   db.exec('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT, applied_at TEXT)')
   for (const m of MIGRATIONS.filter((m) => m.version <= 17)) {
     db.exec(m.sql)
@@ -99,5 +98,111 @@ test('#261 fallback can cancel between pages and rebuild from canonical text whe
     assert.equal(runMigrations(db), 0)
     assert.ok(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='chat_search_fts_add'").get())
     assert.equal((await search(db, 'viet 499'))[0]?.messageId, 'm499')
+  } finally { db.close() }
+})
+
+function runFixture(db: DatabaseSync) {
+  db.exec(`INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,goal_hash,status,bounds_json,created_at,updated_at)
+    VALUES ('r','local','local-user','bot','t','c','visible','goal','h','completed','{}','now','now');
+    INSERT INTO team_tasks(id,team_id,team_run_id,owner_id,root_task_id,depth,assigned_bot_id,idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+    VALUES ('t','local','r','local-user','t',0,'bot','task','prompt','h','completed',1,1,20,100,'now','now');
+    INSERT INTO team_messages(id,team_id,team_run_id,owner_id,author_bot_id,originating_task_id,seq,content,created_at)
+    VALUES ('runmsg','local','r','local-user','bot','t',1,'groupnotice','now');`)
+}
+test('#261 visibility transitions scrub indexed text and restore current sources, not stale copies', async () => {
+  const db = previous()
+  try {
+    runFixture(db)
+    message(db, 'm', 'oldneedle')
+    db.exec("INSERT INTO team_discussion_turns(id,team_id,operation_id,prompt,replies_json,created_at) VALUES ('g','other','g','groupquestion','[]','now')")
+    runMigrations(db)
+    const indexed = (word: string) => db.prepare('SELECT COUNT(*) n FROM chat_search_fts WHERE chat_search_fts MATCH ?').get(word)?.n
+    const docs = (id: string) => db.prepare('SELECT body FROM chat_search_docs WHERE message_id=?').all(id).map(x => x.body)
+    db.exec("INSERT INTO settings VALUES ('teams.child-session:chat','null','now')")
+    assert.deepEqual(docs('m'), [])
+    assert.equal(indexed('oldneedle'), 0)
+    db.exec(`UPDATE messages SET content_json='{"text":"newneedle"}' WHERE id='m'; DELETE FROM settings WHERE key='teams.child-session:chat'`)
+    assert.deepEqual(docs('m'), ['newneedle'])
+    assert.equal(indexed('newneedle'), 1)
+    db.exec(`INSERT INTO settings VALUES ('teams.session-binding:hash','  "chat"','now')`)
+    assert.deepEqual(docs('m'), [])
+    db.exec("DELETE FROM settings WHERE key='teams.session-binding:hash'; UPDATE sessions SET title='team:r:bot' WHERE id='chat'")
+    assert.equal(indexed('newneedle'), 0)
+    db.exec("UPDATE sessions SET title='restored' WHERE id='chat'")
+    assert.equal(indexed('newneedle'), 1)
+    // Direct and indirect run links both hide a chat, even if its child-session setting is missing.
+    db.exec(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,started_at,created_at)
+      VALUES ('dr','chat','bot','dr','mock','mock','low','read-only','{}','completed','now','now');
+      INSERT INTO team_execution_links(id,team_run_id,team_task_id,agent_id,session_id,daemon_run_id,runtime_id,account_id,attempt,role,created_at)
+      VALUES ('link','r','t','bot','private','dr','mock','local',1,'worker','now')`)
+    assert.equal(indexed('newneedle'), 0)
+    db.exec("UPDATE runs SET session_id='private' WHERE id='dr'")
+    assert.equal(indexed('newneedle'), 1)
+    db.exec("UPDATE team_execution_links SET session_id='chat' WHERE id='link'")
+    assert.equal(indexed('newneedle'), 0)
+    db.exec("DELETE FROM team_execution_links WHERE id='link'")
+    assert.equal(indexed('newneedle'), 1)
+    db.exec("UPDATE agents SET archived_at='now' WHERE id='bot'")
+    assert.deepEqual(docs('m'), [])
+    db.exec("UPDATE agents SET archived_at=NULL WHERE id='bot'")
+    assert.deepEqual(docs('m'), ['newneedle'])
+    db.exec("UPDATE teams SET owner_id='local-user' WHERE id='other'")
+    assert.equal(indexed('groupquestion'), 1)
+    db.exec("UPDATE teams SET owner_id='other' WHERE id='other'")
+    assert.equal(indexed('groupquestion'), 0)
+    db.exec(`INSERT INTO settings VALUES ('teams.private-task-meta:r','{"sessionId":"chat"}','now')`)
+    assert.equal(indexed('newneedle'), 0)
+    db.exec("DELETE FROM settings WHERE key='teams.private-task-meta:r'")
+    assert.equal(indexed('newneedle'), 1)
+    const [hit] = await search(db, 'groupnotice')
+    assert.equal(hit?.kind, 'group-run')
+    assert.equal(hit?.teamRunId, 'r')
+    db.exec("UPDATE team_runs SET idempotency_key='private-task:op' WHERE id='r'")
+    assert.equal(indexed('groupnotice'), 0)
+    db.exec("UPDATE team_messages SET content='latestnotice' WHERE id='runmsg'; UPDATE team_runs SET idempotency_key='visible' WHERE id='r'")
+    assert.equal(indexed('latestnotice'), 1)
+    db.exec("UPDATE team_tasks SET plan_key='delegated_task' WHERE id='t'")
+    assert.equal(indexed('latestnotice'), 0)
+    db.exec("UPDATE team_tasks SET plan_key=NULL WHERE id='t'")
+    assert.equal(indexed('latestnotice'), 1)
+    db.exec("UPDATE team_messages SET visibility='direct' WHERE id='runmsg'")
+    assert.equal(indexed('latestnotice'), 0)
+  } finally { db.close() }
+})
+
+test('#261 no fallback hit survives a reclassification, edit or deletion while yielding', async () => {
+  for (const mutation of ["INSERT INTO settings VALUES('teams.child-session:chat','null','now')",
+    "UPDATE messages SET content_json='{}' WHERE id='target'", "DELETE FROM messages WHERE id='target'"]) {
+    const db = previous()
+    try {
+      db.exec(MIGRATIONS.find((m) => m.version === 18)!.sql)
+      for (let i=0; i<150; i++) message(db, 'pad'+i, 'irrelevant')
+      message(db,'target','racehit')
+      const pending = search(db, 'racehit') // first page read; scanning for more hits now yields
+      db.exec(mutation)
+      assert.deepEqual(await pending, [])
+    } finally { db.close() }
+  }
+})
+
+test('#261 fallback uses keyset rowid seeks, not per-page sorts, on sparse history', async (t) => {
+  let query = ''
+  const db = previous(new class extends DatabaseSync {
+    override prepare(sql: string) {
+      if (sql.includes('ORDER BY d.id DESC LIMIT 128')) query = sql
+      return super.prepare(sql)
+    }
+  }(':memory:'))
+  try {
+    db.exec(MIGRATIONS.find((step) => step.version === 18)!.sql)
+    db.exec(`WITH RECURSIVE n(v) AS (VALUES(1) UNION ALL SELECT v+1 FROM n WHERE v<50000)
+      INSERT INTO messages(id,session_id,role,content_json,created_at)
+      SELECT 'm'||v,'chat','user',json_object('text',CASE v WHEN 44445 THEN 'rareword' ELSE 'other' END),'now' FROM n`)
+    const start = performance.now()
+    assert.equal((await searchChatMessages(db, { query: 'rareword', limit: 1 }))[0]?.messageId, 'm44445')
+    t.diagnostic(`fallback: rare hit 5,556 rows deep in ${Math.round(performance.now()-start)}ms on 50k in-memory rows`)
+    const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all(Number.MAX_SAFE_INTEGER).map(row => String(row.detail)).join('\n')
+    assert.match(plan, /SEARCH d USING INTEGER PRIMARY KEY \(rowid<\?\)/)
+    assert.doesNotMatch(plan, /USE TEMP B-TREE FOR ORDER BY/)
   } finally { db.close() }
 })

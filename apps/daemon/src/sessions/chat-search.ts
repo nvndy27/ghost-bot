@@ -1,6 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { personalSearchScope } from '../db/chat-search-migration.ts'
 import { redactSecrets } from '../errors.ts'
 
 export interface ChatSearchInput {
@@ -11,11 +10,12 @@ export interface ChatSearchInput {
 }
 
 export interface ChatSearchHit {
-  kind: 'group' | 'personal'
+  kind: 'group' | 'personal' | 'group-run'
   /** A turn id for a group, or the stable message id for a personal chat. */
   messageId: string
   agentId: string | null
   sessionId: string | null
+  teamRunId: string | null
   teamId: string | null
   discussionId: string | null
   replyIndex: number | null
@@ -54,9 +54,10 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
   const fts = !!sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='chat_search_fts_add'").get()
   // Recheck canonical visibility at read time too: a result can be moved or become private after indexing.
   const args: SQLInputValue[] = []
-  const source = fts ? 'chat_search_fts CROSS JOIN chat_search_docs d ON d.id=chat_search_fts.rowid' : 'chat_search_docs d'
-  const conditions = [`((d.kind='personal' AND a.id IS NOT NULL AND a.archived_at IS NULL AND ${personalSearchScope})
-    OR (d.kind='group' AND g.owner_id='local-user'))`]
+  const source = fts ? 'chat_search_fts CROSS JOIN chat_search_docs d ON d.id=chat_search_fts.rowid' : 'chat_search_docs d NOT INDEXED'
+  const conditions = [`((d.kind='personal' AND a.id IS NOT NULL AND a.archived_at IS NULL AND EXISTS(SELECT 1 FROM chat_search_allowed WHERE id=s.id))
+    OR (d.kind='group' AND g.owner_id='local-user')
+    OR (d.kind='run' AND EXISTS(SELECT 1 FROM chat_search_run WHERE message_id=d.message_id)))`]
   if (fts) {
     conditions.push('chat_search_fts MATCH ?')
     // Only Unicode letter/number tokens pass here. SQLite never interprets user-supplied FTS operators.
@@ -66,15 +67,16 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
     conditions.push('(CASE WHEN d.kind=\'personal\' THEN a.project_id ELSE g.project_id END) IS ?')
     args.push(input.projectId)
   }
-  const sql = `SELECT ${fts ? '' : 'd.id cursor,'} d.kind, d.message_id messageId, s.id sessionId, a.id agentId,
-      g.id teamId, t.discussion_id discussionId, NULLIF(d.reply_index,-1) replyIndex,
-      COALESCE(m.seq_order,t.seq) seq, COALESCE(s.archived_at,g.archived_at) IS NOT NULL archived, d.body
+  const sql = `SELECT ${fts ? '' : 'd.id cursor,'} CASE d.kind WHEN 'run' THEN 'group-run' ELSE d.kind END kind, d.message_id messageId, s.id sessionId, a.id agentId,
+      g.id teamId, tm.team_run_id teamRunId, t.discussion_id discussionId, NULLIF(d.reply_index,-1) replyIndex,
+      COALESCE(m.seq_order,t.seq,tm.seq) seq, COALESCE(s.archived_at,g.archived_at) IS NOT NULL archived, d.body
     FROM ${source}
     LEFT JOIN messages m ON d.kind='personal' AND m.id=d.message_id
     LEFT JOIN sessions s ON s.id=m.session_id AND s.id=d.chat_id
     LEFT JOIN agents a ON a.id=s.agent_id
     LEFT JOIN team_discussion_turns t ON d.kind='group' AND t.id=d.message_id
-    LEFT JOIN teams g ON g.id=t.team_id AND g.id=d.chat_id
+    LEFT JOIN team_messages tm ON d.kind='run' AND tm.id=d.message_id
+    LEFT JOIN teams g ON g.id=COALESCE(t.team_id,tm.team_id) AND g.id=d.chat_id
     WHERE ${conditions.join(' AND ')}`
   if (fts) {
     const rows = sqlite.prepare(sql + ' ORDER BY chat_search_fts.rowid DESC LIMIT ?').all(...args, limit) as unknown as Row[]
@@ -84,6 +86,10 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
   const page = sqlite.prepare(sql +
     ' AND d.id < ? ORDER BY d.id DESC LIMIT 128')
   const hits: ChatSearchHit[] = []
+  // total_changes sees this handle's writes; data_version sees other connections' commits.
+  // Do not return previously collected bodies after any write across an asynchronous yield.
+  const revision = sqlite.prepare("SELECT total_changes() n, data_version v FROM pragma_data_version")
+  const baseline = revision.get()!
   let cursor = Number.MAX_SAFE_INTEGER
   for (;;) {
     let count = 0
@@ -100,5 +106,7 @@ export async function searchChatMessages(sqlite: DatabaseSync, input: ChatSearch
     if (count < 128) return hits
     await setImmediate()
     signal?.throwIfAborted()
+    const now = revision.get()!
+    if (now.n !== baseline.n || now.v !== baseline.v) return []
   }
 }

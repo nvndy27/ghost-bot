@@ -1,22 +1,19 @@
+import { searchVisibilitySchema, searchVisibilityTriggers } from './chat-search-visibility.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
 // Index only fields displayed by a conversation, never the serialized provider metadata.
 // Views are shared by the initial backfill and every subsequent source mutation.
-export const personalSearchScope = `NOT EXISTS
-  (SELECT 1 FROM settings WHERE key='teams.child-session:' || s.id)
-  AND NOT EXISTS (SELECT 1 FROM team_execution_links WHERE session_id=s.id)`
-
 const messageText = "CASE WHEN json_valid(m.content_json) THEN CASE WHEN json_type(m.content_json,'$.text')='text' THEN json_extract(m.content_json,'$.text') END END"
 // The renderer omits attached terminal context from a chat bubble. Do not index that payload.
 const marker = "char(10)||char(10)||'[Ghost Terminal · '"
 const visibleMessage = `CASE WHEN instr(${messageText},${marker})>0 THEN substr(${messageText},1,instr(${messageText},${marker})-1) ELSE ${messageText} END`
 const cleanReplies = "CASE WHEN json_valid(t.replies_json) THEN CASE WHEN json_type(t.replies_json)='array' THEN t.replies_json END END"
 const views = `
-  CREATE INDEX idx_chat_search_team_execution ON team_execution_links(session_id);
+  ${searchVisibilitySchema}
   CREATE VIEW chat_search_personal AS
     SELECT 'personal' kind, m.id message_id, m.session_id chat_id, -1 reply_index, ${visibleMessage} body
-    FROM messages m JOIN sessions s ON s.id=m.session_id
-    WHERE m.role IN ('user','assistant') AND ${personalSearchScope};
+    FROM messages m JOIN chat_search_visible v ON v.session_id=m.session_id
+    WHERE m.role IN ('user','assistant');
   CREATE VIEW chat_search_group AS
     SELECT 'group' kind, t.id message_id, t.team_id chat_id, -1 reply_index, t.prompt body
     FROM team_discussion_turns t JOIN teams g ON g.id=t.team_id WHERE g.owner_id='local-user'
@@ -24,10 +21,18 @@ const views = `
     SELECT 'group', t.id, t.team_id, r.key,
       CASE WHEN r.type='object' THEN CASE WHEN json_type(r.value,'$.text')='text' THEN json_extract(r.value,'$.text') END END
     FROM team_discussion_turns t JOIN teams g ON g.id=t.team_id, json_each(${cleanReplies}) r
-    WHERE g.owner_id='local-user';`
+    WHERE g.owner_id='local-user';
+  CREATE VIEW chat_search_run AS
+    SELECT 'run' kind, m.id message_id,m.team_id chat_id,-1 reply_index,m.content body
+    FROM team_messages m
+    JOIN teams g ON g.id=m.team_id AND g.owner_id=m.owner_id
+    JOIN team_runs r ON r.id=m.team_run_id AND r.team_id=g.id AND r.owner_id=g.owner_id
+    JOIN team_tasks k ON k.id=m.originating_task_id AND k.team_run_id=r.id AND k.team_id=r.team_id AND k.owner_id=r.owner_id
+    WHERE g.owner_id='local-user' AND r.idempotency_key NOT GLOB 'private-task:*' AND COALESCE(k.plan_key,'')<>'delegated_task' AND m.visibility IN ('team','user_and_cos');`
 
-function syncSource(table: string, kind: 'personal' | 'group') {
-  const fields = kind === 'personal' ? 'id,session_id,role,content_json' : 'id,team_id,prompt,replies_json'
+function syncSource(table: string, kind: 'personal' | 'group' | 'run') {
+  const fields = kind === 'personal' ? 'id,session_id,role,content_json' : kind === 'group' ? 'id,team_id,prompt,replies_json'
+    : 'id,team_id,team_run_id,owner_id,originating_task_id,visibility,content'
   const copy = `INSERT INTO chat_search_docs(kind,message_id,chat_id,reply_index,body)
     SELECT kind,message_id,chat_id,reply_index,body FROM chat_search_${kind}
     WHERE message_id=NEW.id AND body IS NOT NULL AND body<>'';`
@@ -39,6 +44,26 @@ function syncSource(table: string, kind: 'personal' | 'group') {
       SELECT kind,message_id,chat_id,reply_index,body FROM chat_search_${kind} WHERE body IS NOT NULL AND body<>'';`
 }
 
+// A source changing owner/run is a visibility change even when the message text was untouched.
+function refresh(kind: 'group' | 'run', which: string) {
+  return `DELETE FROM chat_search_docs WHERE kind='${kind}' AND ${which};
+    INSERT INTO chat_search_docs(kind,message_id,chat_id,reply_index,body)
+      SELECT * FROM chat_search_${kind} WHERE ${which} AND body IS NOT NULL AND body<>'';`
+}
+const inRun = (ref: string) => `message_id IN (SELECT id FROM team_messages WHERE team_run_id=${ref}.id)`
+const ofTask = 'message_id IN (SELECT id FROM team_messages WHERE originating_task_id=NEW.id)'
+const groupVisibility = `
+  CREATE TRIGGER chat_group_owner AFTER UPDATE OF owner_id ON teams WHEN OLD.owner_id IS NOT NEW.owner_id
+    BEGIN ${refresh('group','chat_id=NEW.id')} ${refresh('run','chat_id=NEW.id')} END;
+  CREATE TRIGGER chat_run_added AFTER INSERT ON team_runs BEGIN ${refresh('run',inRun('NEW'))} END;
+  CREATE TRIGGER chat_run_removed AFTER DELETE ON team_runs BEGIN ${refresh('run',inRun('OLD'))} END;
+  CREATE TRIGGER chat_run_visibility AFTER UPDATE OF team_id,owner_id,idempotency_key ON team_runs
+    WHEN OLD.team_id IS NOT NEW.team_id OR OLD.owner_id IS NOT NEW.owner_id OR OLD.idempotency_key IS NOT NEW.idempotency_key
+    BEGIN ${refresh('run',inRun('NEW'))} END;
+  CREATE TRIGGER chat_task_visibility AFTER UPDATE OF owner_id,team_id,team_run_id,plan_key ON team_tasks
+    WHEN OLD.owner_id IS NOT NEW.owner_id OR OLD.team_id IS NOT NEW.team_id OR OLD.team_run_id IS NOT NEW.team_run_id OR OLD.plan_key IS NOT NEW.plan_key
+    BEGIN ${refresh('run',ofTask)} END;`
+
 export const chatSearchSchema = `
   CREATE TABLE chat_search_docs (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, message_id TEXT NOT NULL,
@@ -48,6 +73,9 @@ export const chatSearchSchema = `
   ${views}
   ${syncSource('messages','personal')}
   ${syncSource('team_discussion_turns','group')}
+  ${syncSource('team_messages','run')}
+  ${searchVisibilityTriggers}
+  ${groupVisibility}
 `
 
 const d = (col: string) => `replace(replace(${col},'đ','d'),'Đ','D')`
