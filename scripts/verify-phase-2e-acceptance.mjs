@@ -121,24 +121,26 @@ try {
     void appMetricsBefore
 
     // 2. Create and edit bot
-    await page.getByRole('button', { name: 'Create bot' }).click()
+    await page.getByRole('button', { name: 'New bot, group or project' }).click()
+    await page.getByRole('menuitem', { name: 'New bot' }).click()
     await page.getByPlaceholder('e.g. Security Auditor').fill('Daily Use Bot')
-    await page.getByRole('button', { name: 'Create bot' }).last().click()
-    await page.waitForSelector('header >> text=Daily Use Bot')
+    await page.getByRole('button', { name: 'Create bot' }).click()
+    await page.waitForSelector('.gb-chat-bar >> text=Daily Use Bot')
 
-    await page.getByRole('button', { name: 'Edit bot' }).click()
+    await page.locator('.gb-side-row', { hasText: 'Daily Use Bot' }).hover()
+    await page.getByRole('button', { name: 'More actions for Daily Use Bot' }).click()
+    await page.getByRole('menuitem', { name: 'Edit bot' }).click()
     await page.getByPlaceholder('e.g. Security Auditor').fill('Chief of Staff 2E')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await page.waitForSelector('header >> text=Chief of Staff 2E')
+    await page.waitForSelector('.gb-chat-bar >> text=Chief of Staff 2E')
 
     // 3-4. Check composer selectors & permission mode
-    await page.getByLabel('Model').isVisible()
-    await page.getByLabel('Reasoning effort').isVisible()
-    const permSelect = page.getByLabel('Permission mode')
-    await permSelect.selectOption('read-only')
+    await page.getByRole('button', { name: 'Model and effort' }).waitFor()
+    await page.getByRole('button', { name: /^Permission mode/ }).click()
+    await page.getByRole('menuitemradio', { name: /^Read Only/ }).click()
 
     // 5. Create conversation
-    await page.getByRole('button', { name: 'New conversation' }).click()
+    await page.getByRole('button', { name: 'New chat with Chief of Staff 2E' }).click()
     await page.waitForTimeout(200)
 
     // 6-7. Submit deterministic message & measure streaming
@@ -185,9 +187,9 @@ try {
     const bots = await page.evaluate(() => window.ghostBot.listBots())
     const editedBot = bots.bots.find((b) => b.name === 'Chief of Staff 2E') ?? bots.bots[0]
     if (bots.bots.length > 1) {
-      await page.locator('[role="option"]').first().click()
+      await page.locator('.gb-side-row').first().click()
       await page.waitForTimeout(150)
-      await page.locator('[role="option"]', { hasText: 'Chief of Staff 2E' }).click()
+      await page.locator('.gb-side-row', { hasText: 'Chief of Staff 2E' }).click()
       await page.waitForTimeout(150)
     }
 
@@ -212,13 +214,14 @@ try {
     assert.equal(reconnected.status, 'mock')
 
     // 14-15. Open Settings -> Usage & Accounts, switch theme to Light
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('button', { name: 'Usage' }).click()
+    await page.getByRole('button', { name: 'Open Settings' }).click()
+    await page.getByRole('button', { name: 'Accounts & usage' }).click()
     await page.waitForSelector('text=Mock mode active')
     await page.screenshot({ path: join(outDir, '03-settings-usage-and-providers.png') })
 
-    await page.getByRole('button', { name: 'Appearance' }).click()
-    await page.getByLabel('Theme').selectOption('light')
+    await page.getByRole('button', { name: 'General' }).click()
+    await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' })
+      .click()
     await page.getByRole('button', { name: 'Close settings' }).click()
     await page.screenshot({ path: join(outDir, '04-daily-use-light-theme.png') })
 
@@ -242,7 +245,7 @@ try {
   const app2 = await launchDesktop()
   try {
     const page2 = await app2.firstWindow()
-    await page2.waitForSelector('header >> text=Chief of Staff 2E')
+    await page2.waitForSelector('.gb-chat-bar >> text=Chief of Staff 2E')
     metrics.warmStartupMs = Math.round(performance.now() - warmStart)
     await page2.waitForSelector('text=Phase 2E daily use streaming check')
   } finally {
