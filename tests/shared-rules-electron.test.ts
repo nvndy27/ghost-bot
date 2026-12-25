@@ -109,7 +109,7 @@ test('A5 actual app: exact scoped preview, explicit confirmation, stale refusal 
         })
         assert.ok(dim.width<=940&&dim.height<=700&&dim.width<=view.width&&dim.height<=view.height)
         if(view.width===1440)assert.ok(Math.abs(dim.width-940)<=1&&Math.abs(dim.height-700)<=1)
-        assert.ok(Math.abs(dim.editor-128)<=1&&Math.abs(dim.diff-236)<=1);assert.equal(dim.overflow,'auto')
+        assert.ok(Math.abs(dim.editor-128)<=1&&Math.abs(dim.diff-236)<=1,JSON.stringify(dim));assert.equal(dim.overflow,'auto')
       })
       await files.getByRole('tab',{name:'AGENTS.md'}).focus();await page.keyboard.press('ArrowRight')
       await panel.getByText('Already matches.').waitFor()
