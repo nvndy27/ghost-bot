@@ -19,12 +19,14 @@ async function gitFor(bridge:GhostBotBridge,botId:string):Promise<Git> {
 const unavailableGit:Git={branch:'Unknown',files:[],available:false}
 const blank:Handoff={goal:'',done:'',blocked:''}
 export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,generate}:{bridge:GhostBotBridge;source:WorkspaceBot;sessionId:string;bots:WorkspaceBot[];
-  onHandOff:(recipient:string,text:string,revalidateGit:()=>Promise<boolean>)=>Promise<void>;onClose:()=>void;generate?:(signal:AbortSignal)=>Promise<Handoff>}) {
+  onHandOff:(recipient:string,text:string,revalidateGit:()=>Promise<boolean>)=>Promise<boolean>;onClose:()=>void;generate?:(signal:AbortSignal)=>Promise<Handoff>}) {
   const ref=useRef<HTMLDivElement>(null),dirty=useRef(new Set<keyof Handoff>()),generation=useRef(0)
   const changed=useRef(false)
   const abort=useRef<AbortController|null>(null),busyRef=useRef(false)
   const [form,setForm]=useState(blank),[git,setGit]=useState<Git>({branch:'Unknown',files:[],available:false})
   const [files,setFiles]=useState<string[]>([]),[recipient,setRecipient]=useState(''),[target,setTarget]=useState<Git>(unavailableGit)
+  const [transferBlocked,setTransferBlocked]=useState(false)
+  const [targetReady,setTargetReady]=useState(false),[sourceEmpty,setSourceEmpty]=useState(false)
   const [loading,setLoading]=useState(true),[generating,setGenerating]=useState(false),[generated,setGenerated]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(false)
   const edit=(key:keyof Handoff,value:string)=>{dirty.current.add(key);changed.current=true;setForm(f=>({...f,[key]:value}))}
   useTopLayer(ref)
@@ -34,7 +36,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     let live=true
     void Promise.allSettled([bridge.listMessages({sessionId,limit:200,searchVisibleOnly:true}),gitFor(bridge,source.id)] as const).then(([history,changes])=>{
       if(!live)return
-      if(history.status==='fulfilled'&&history.value.session.id===sessionId&&history.value.session.agentId===source.id)setForm(f=>mergeHandoff(f,fallbackHandoff(history.value.messages),dirty.current))
+      if(history.status==='fulfilled'&&history.value.session.id===sessionId&&history.value.session.agentId===source.id&&!history.value.session.archivedAt){setSourceEmpty(!history.value.messages.length);setForm(f=>mergeHandoff(f,fallbackHandoff(history.value.messages),dirty.current))}
       else setError('Could not read chat history. Fill the fields yourself.')
       if(changes.status==='fulfilled'){setGit(changes.value);setFiles(changes.value.files)}
       setLoading(false)
@@ -42,8 +44,8 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     return()=>{live=false;abort.current?.abort()}
   },[bridge,source.id,sessionId])
   useEffect(()=>{
-    let live=true;setTarget(unavailableGit)
-    if(recipient)void gitFor(bridge,recipient).then(g=>{if(live)setTarget(g)}).catch(()=>{})
+    let live=true;setTarget(unavailableGit);setTargetReady(false)
+    if(recipient)void gitFor(bridge,recipient).then(g=>{if(live)setTarget(g)}).catch(()=>{}).finally(()=>{if(live)setTargetReady(true)})
     return()=>{live=false}
   },[bridge,recipient])
   const askBot=async()=>{
@@ -56,18 +58,19 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     finally {if(!controller.signal.aborted){setGenerating(false);abort.current=null}}
   }
   const submit=async()=>{
-    if(busyRef.current||loading||generating||!form.goal.trim()||!recipient)return
+    if(busyRef.current||loading||generating||!form.goal.trim()||!recipient||!targetReady||transferBlocked)return
     busyRef.current=true;setBusy(true);setError('')
     try {
       // Re-read Git under native authorization. Do not transfer stale or invented filenames.
       const [fresh,recipientGit]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>null)])
       if(!fresh||!sameHandoffWorkspace(git,fresh,files)) throw new Error('Git changed; reopen handoff')
       if(!sameHandoffWorkspace(target,recipientGit??unavailableGit))throw new Error('Recipient changed')
-      await onHandOff(recipient,handoffText(form,files,fresh.branch,recipientGit?.branch??'Unknown'),async()=>{
+      const transferred=await onHandOff(recipient,handoffText(form,files,fresh.branch,recipientGit?.branch??'Unknown'),async()=>{
         const [latestSource,latestTarget]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>unavailableGit)])
         return sameHandoffWorkspace(fresh,latestSource,files)&&sameHandoffWorkspace(recipientGit??unavailableGit,latestTarget)
       })
-      onClose()
+      if(transferred)onClose()
+      else {setTransferBlocked(true);setError('Nothing was transferred because source or recipient changed. An empty recipient conversation was created. Your edited fields are still here; copy them before closing.') }
     }catch{setError('Could not hand off. Git or recipient may have changed. Reopen and try again.')}
     finally{busyRef.current=false;setBusy(false)}
   }
@@ -76,6 +79,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
       <header className="gb-modal-head"><strong>Hand off · {source.name}</strong><button className="gb-btn-outline" onClick={close} disabled={busy}>Close</button></header>
       <div className="gb-handoff-body">
         {loading&&<span role="status">Reading local chat and Git…</span>}
+        {sourceEmpty&&!loading&&<small className="gb-muted">This chat has no messages yet. Write the goal yourself.</small>}
         <p className="gb-muted">Local draft. Mock summary uses no live provider. Nothing is sent to the recipient.</p>
         <button type="button" className="gb-btn-outline" disabled={!generate||loading||generating||generated||busy} onClick={()=>void askBot()}>Mock summary · {source.name}</button>
         {generating&&<p role="status">Writing handoff…</p>}
@@ -85,13 +89,13 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
         {!git.available&&<small className="gb-muted">Git list unavailable or incomplete.</small>}
         {!git.files.length&&!loading&&<small className="gb-muted">No verified changed files.</small>}
         {git.files.map(f=><label className="gb-handoff-file" key={f}><input type="checkbox" checked={files.includes(f)} disabled={busy} onChange={e=>{changed.current=true;setFiles(old=>e.target.checked?[...old,f]:old.filter(p=>p!==f))}}/>{redactHandoff(f)}</label>)}
-        <label>Recipient<select value={recipient} disabled={busy} onChange={e=>{changed.current=true;setRecipient(e.target.value)}}><option value="">Choose a bot</option>{bots.filter(b=>b.id!==source.id).map(b=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
+        <label>Recipient<select value={recipient} disabled={busy} onChange={e=>{changed.current=true;setTargetReady(false);setRecipient(e.target.value)}}><option value="">Choose a bot</option>{bots.filter(b=>b.id!==source.id).map(b=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
         {recipient&&<small>Worktree: {redactHandoff(git.branch)} → {redactHandoff(target.branch)}</small>}
         {error&&<p role="alert">{error}</p>}
         {confirm&&<div role="alert"><p>Discard the handoff draft? Any in-progress mock summary will be stopped.</p><button onClick={()=>setConfirm(false)}>Keep editing</button><button onClick={()=>{generation.current++;abort.current?.abort();onClose()}}>Discard</button></div>}
       </div>
       <footer><button className="gb-btn-outline" disabled={busy} onClick={close}>Cancel</button>
-        <button type="button" className="gb-btn-accent" disabled={busy||loading||generating||!form.goal.trim()||!recipient} onClick={()=>void submit()}>{busy?'Opening chat…':'Hand off'}</button></footer>
+        <button type="button" className="gb-btn-accent" disabled={busy||loading||generating||!form.goal.trim()||!recipient||!targetReady||transferBlocked} onClick={()=>void submit()}>{busy?'Opening chat…':'Hand off'}</button></footer>
     </div>
   </div>
 }

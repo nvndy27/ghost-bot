@@ -97,8 +97,12 @@ test('native handoff generation only accepts visible mock read-only source and n
   for(const id of ['handoff-visible','handoff-private'])db.sqlite.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline','Source',?,?)").run(id,now,now)
   db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run('teams.child-session:handoff-private','null',now)
   const orch=new RunOrchestrator(db)
-  const input={sessionId:'handoff-visible',idempotencyKey:'source-summary',text:'Prepare a handoff',handoffSource:{botId:'developer',runtimeId:'mock-offline'}}
+  const input={sessionId:'handoff-visible',idempotencyKey:'source-summary',text:'Prepare a handoff approval mcp-tool:unsafe/tool',handoffSource:{botId:'developer',runtimeId:'mock-offline'}}
   await assert.rejects(()=>orch.startRun({...input,sessionId:'handoff-private'}))
+  const stale=new RunOrchestrator(db,{onBeforeTransactionInStartRun:()=>{db.sqlite.prepare("UPDATE agents SET permission_mode='workspace' WHERE id='developer'").run()}})
+  await assert.rejects(()=>stale.startRun(input),{code:'EXECUTION_CONFIG_CHANGED'})
+  assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n,0)
+  db.sqlite.prepare("UPDATE agents SET permission_mode='read-only' WHERE id='developer'").run()
   const started=await orch.startRun(input);const deadline=Date.now()+4000
   while(orch.getRun(started.run.id).status!=='completed'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25))
   assert.equal(orch.getRun(started.run.id).status,'completed')
@@ -116,7 +120,25 @@ test('native handoff generation only accepts visible mock read-only source and n
 test('authority changed while inactive recipient is created never transfers draft or opens chat',async()=>{
  const {acceptHandoffDraft}=await import('../apps/desktop/src/state/handoff.ts')
  let stored=false,opened=false,invalidated=false
- await acceptHandoffDraft({current:()=>true,validateSource:async()=>true,recipientId:'recipient',create:async()=>({id:'target',agentId:'recipient'}),
+ const transferred=await acceptHandoffDraft({current:()=>true,validateSource:async()=>true,recipientId:'recipient',create:async()=>({id:'target',agentId:'recipient'}),
   validateBeforeStore:async()=>false,onInvalidated:()=>{invalidated=true},store:()=>{stored=true},open:async()=>{opened=true}})
- assert.equal(invalidated,true);assert.equal(stored,false);assert.equal(opened,false)
+ assert.equal(transferred,false);assert.equal(invalidated,true);assert.equal(stored,false);assert.equal(opened,false)
+})
+
+test('handoff backlinks retain only bounded exact source and target identifiers, not draft text',async()=>{
+ const {readHandoffLinks,addHandoffLink}=await import('../apps/desktop/src/state/handoff.ts')
+ const link={sourceBotId:'src',sourceSessionId:'source',targetBotId:'dst',targetSessionId:'target'}
+ const links=addHandoffLink([],link)
+ assert.deepEqual(readHandoffLinks([...links,{...link,targetSessionId:'other',text:'secret'}]),[link,{...link,targetSessionId:'other'}])
+ assert.deepEqual(addHandoffLink(links,link),links)
+ assert.deepEqual(readHandoffLinks([{...link,targetBotId:'src'},{...link,targetSessionId:''},{...link,sourceSessionId:44}]),[])
+})
+
+test('native TCP test listener cannot request handoff-only execution',async()=>{
+ const {mkdtemp,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {GhostBotDaemon}=await import('../apps/daemon/src/server.ts')
+ const dir=await mkdtemp(join(tmpdir(),'handoff-http-'));const token='test-handoff-daemon-token';const d=new GhostBotDaemon({authToken:token,port:0,dataDir:dir,runtimeMode:'mock'})
+ try{
+  const {address}=await d.start();const response=await fetch(`${address}/runs`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({sessionId:'missing',idempotencyKey:'handoff-http',text:'mock',handoffSource:{botId:'developer',runtimeId:'mock-offline'}})})
+  assert.equal(response.status,403)
+ }finally{await d.stop();await rm(dir,{recursive:true,force:true})}
 })

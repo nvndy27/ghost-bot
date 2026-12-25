@@ -8,3 +8,5 @@
 .gb-handoff select,.gb-handoff button{min-height:32px}
 .gb-handoff .gb-handoff-file{min-height:32px;display:flex;align-items:center;overflow-wrap:anywhere}
 .gb-handoff :focus-visible{outline:2px solid var(--gb-accent);outline-offset:2px}
+
+.gb-handoff-link { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; color:var(--gb-muted); }

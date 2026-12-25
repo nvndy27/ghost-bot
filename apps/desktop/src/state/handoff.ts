@@ -52,7 +52,23 @@ export async function acceptHandoffDraft<T extends {id:string;agentId:string}>(o
   if(!ops.current()||!await ops.validateSource()||!ops.current())throw new Error('Chat unavailable')
   const created=await ops.create()
   if(created.agentId!==ops.recipientId)throw new Error('Recipient mismatch')
-  if(ops.validateBeforeStore&&!await ops.validateBeforeStore(created).catch(()=>false)){ops.onInvalidated?.(created);return}
+  if(ops.validateBeforeStore&&!await ops.validateBeforeStore(created).catch(()=>false)){ops.onInvalidated?.(created);return false}
   ops.store(created)
   if(ops.current())await ops.open(created)
+  return true
+}
+
+export type HandoffLink={sourceBotId:string;sourceSessionId:string;targetBotId:string;targetSessionId:string}
+export function readHandoffLinks(value:unknown):HandoffLink[] {
+  if(!Array.isArray(value))return []
+  const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256&&!/\p{Cc}|\p{Cf}/u.test(v)
+  return value.slice(-200).flatMap(entry=>{
+    if(!entry||typeof entry!=='object')return []
+    const {sourceBotId,sourceSessionId,targetBotId,targetSessionId}=entry
+    return id(sourceBotId)&&id(sourceSessionId)&&id(targetBotId)&&id(targetSessionId)&&sourceBotId!==targetBotId&&sourceSessionId!==targetSessionId
+      ? [{sourceBotId,sourceSessionId,targetBotId,targetSessionId}]:[]
+  })
+}
+export function addHandoffLink(links:readonly HandoffLink[],link:HandoffLink) {
+  return readHandoffLinks([...links.filter(existing=>existing.targetSessionId!==link.targetSessionId),link])
 }

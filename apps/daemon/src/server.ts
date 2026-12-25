@@ -2627,6 +2627,7 @@ export class GhostBotDaemon {
               { statusCode: 400 },
             )
           }
+          if(parsed.data.handoffSource&&!this.options.socketPath)throw new DaemonError('HANDOFF_LOCAL_ONLY','Handoff summaries require the desktop connection.',{statusCode:403})
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
           return
         }
