@@ -1,5 +1,6 @@
 // Local history only. In particular, do not instantiate a runtime, query the live
 // worktree (which cannot tell us what changed yesterday), or publish task summaries.
+import { createHash } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 import type { DatabaseHandle } from '../db/client.ts'
 import { redactSecrets } from '../errors.ts'
@@ -10,6 +11,7 @@ import { readPrivateTaskExecution, readPrivateTaskMeta } from '../teams/private-
 export type SummaryTarget =
   | { kind: 'session'; agentId: string; sessionId: string }
   | { kind: 'discussion'; teamId: string; discussionId: string | null }
+  | { kind: 'groupRun'; teamId: string; teamRunId: string; agentId: string }
   | { kind: 'privateTask'; teamId: string; teamRunId: string; taskId: string; sessionId: string; agentId: string }
 
 export interface DailySummaryRow {
@@ -221,6 +223,60 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
   truncated ||= privateEntries.length > CANDIDATE_LIMIT
   privateEntries.sort(orderEntries)
   entries.push(...privateEntries.slice(0,CANDIDATE_LIMIT))
+
+  // Ordinary group worker history is independently bounded and validated. A
+  // routed child does not become a personal chat just because its title looks
+  // ordinary. Match the authoritative worker dispatch, team and exact binding.
+  const ordinary = db.sqlite.prepare(`SELECT parent.id teamRunId,g.id teamId,a.id agentId,a.name,
+      substr(t.prompt,1,1000) title,r.id runId,r.status,${privateActivity} AS at,${workspace} AS workspace,${approvals} AS approvals,
+      x.runtime_id runtimeId,x.account_id accountId,r.model_id modelId,r.effort,
+      json_extract(r.config_snapshot_json,'$.teamRouting.revision') revision,child.value_json identity
+    FROM team_execution_links x
+    JOIN team_tasks t ON t.id=x.team_task_id AND t.team_run_id=x.team_run_id AND t.attempt=x.attempt AND t.assigned_bot_id=x.agent_id
+    JOIN team_runs parent ON parent.id=x.team_run_id AND parent.team_id=t.team_id AND parent.owner_id=t.owner_id
+    JOIN teams g ON g.id=parent.team_id AND g.owner_id=parent.owner_id AND g.archived_at IS NULL
+    JOIN agents a ON a.id=x.agent_id AND a.archived_at IS NULL
+    JOIN sessions s ON s.id=x.session_id AND s.agent_id=x.agent_id AND s.runtime_id=x.runtime_id AND s.account_id=x.account_id AND s.archived_at IS NULL
+    JOIN runs r ON r.id=x.daemon_run_id AND r.session_id=s.id AND r.agent_id=a.id AND r.runtime_id=x.runtime_id
+      AND r.idempotency_key='team:'||t.id||':attempt:'||x.attempt
+    JOIN settings child ON child.key='teams.child-session:'||s.id AND length(CAST(child.value_json AS BLOB))<=128
+    WHERE x.role='worker' AND g.owner_id=?4 AND parent.idempotency_key NOT LIKE 'private-task:%' AND t.plan_key<>'delegated_task'
+      AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(g.member_bot_ids_json) THEN CASE WHEN json_type(g.member_bot_ids_json)='array' THEN g.member_bot_ids_json ELSE '[]' END ELSE '[]' END) WHERE type='text' AND value=a.id)
+      AND NOT EXISTS(SELECT 1 FROM settings WHERE key='teams.private-task-meta:'||parent.id)
+      AND NOT EXISTS(SELECT 1 FROM team_execution_links y WHERE y.daemon_run_id=r.id AND y.rowid<>x.rowid)
+      AND NOT EXISTS(SELECT 1 FROM scheduler_execution_links z WHERE z.session_id=s.id OR z.daemon_run_id=r.id)
+      AND NOT EXISTS(SELECT 1 FROM scheduler_tasks z WHERE z.daemon_run_id=r.id)
+      AND NOT EXISTS(SELECT 1 FROM scheduler_approval_links z WHERE z.daemon_run_id=r.id)
+      AND CASE WHEN length(CAST(r.config_snapshot_json AS BLOB))<=262144 AND json_valid(r.config_snapshot_json) THEN
+        json_extract(r.config_snapshot_json,'$.teamRouting.teamId')=g.id AND
+        json_extract(r.config_snapshot_json,'$.teamRouting.teamRunId')=parent.id AND
+        json_extract(r.config_snapshot_json,'$.teamRouting.botId')=a.id AND
+        json_extract(r.config_snapshot_json,'$.teamRouting.accountId')=x.account_id AND
+        json_type(r.config_snapshot_json,'$.teamRouting.revision')='text'
+      ELSE 0 END
+      AND ${privateActivity} IS NOT NULL
+    ORDER BY (approvals>0) DESC,(r.status IN ${activeRun}) DESC,at DESC,r.id LIMIT ${validationBudget+1}`)
+    .iterate({'1':start,'2':end,'3':now.toISOString(),'4':LOCAL_USER_ID})
+  const binding = db.sqlite.prepare('SELECT 1 FROM settings WHERE key=? AND value_json=?')
+  const groupEntries: typeof entries = []
+  let groupScanned=0
+  for(const row of ordinary) {
+    if(++groupScanned>validationBudget){truncated=true;break}
+    // Match the actual coordinator's immutable identity tuple (not a display title).
+    const {teamId,teamRunId,agentId,runtimeId,accountId,modelId,effort,revision}=row
+    if(![teamId,teamRunId,agentId,runtimeId,accountId,modelId,effort,revision].every(v=>typeof v==='string'&&v.length>0&&v.length<=4096))continue
+    const identity=createHash('sha256').update(JSON.stringify([teamId,teamRunId,agentId,{runtimeId,accountId,modelId,effort},revision])).digest('hex')
+    if(row.identity!==JSON.stringify(identity))continue
+    const session=db.sqlite.prepare('SELECT session_id FROM runs WHERE id=?').get(row.runId)?.session_id
+    if(typeof session!=='string'||!binding.get('teams.session-binding:'+identity,JSON.stringify(session)))continue
+    groupEntries.push({time:String(row.at),files:{id:String(row.runId),workspace:row.workspace},row:{
+      target:{kind:'groupRun',teamId:String(teamId),teamRunId:String(teamRunId),agentId:String(agentId)},
+      actor:displayText(String(row.name)),title:displayText(String(row.title)),status:String(row.status),files:[],pendingApprovals:Number(row.approvals),
+    }})
+  }
+  truncated ||= groupEntries.length>CANDIDATE_LIMIT
+  groupEntries.sort(orderEntries)
+  entries.push(...groupEntries.slice(0,CANDIDATE_LIMIT))
 
   // Discussion prompts belong only to their original group/thread. Replies
   // themselves can contain private text; read only the participating bot IDs.

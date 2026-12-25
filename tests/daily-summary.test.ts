@@ -239,3 +239,51 @@ test('crossing the date line twice cannot resurrect a dismissed local day; old s
     db.close(); await rm(dir,{recursive:true,force:true})
   }
 })
+
+test('ordinary group worker history uses an exact validated group-run target, not a personal/private session', async()=>{
+  const {createHash}=await import('node:crypto')
+  const dir=await mkdtemp(join(tmpdir(),'daily-ordinary-group-'))
+  const db=await openGhostBotDatabase(dir)
+  try{
+    seedInitialBotsIfNeeded(db)
+    const now=new Date(2026,6,18,8),{start,end}=localSummaryWindow(now),sql=db.sqlite
+    sql.prepare("INSERT INTO teams(id,name,member_bot_ids_json) VALUES ('ordinary','Group fixture','[\"developer\"]')").run()
+    const routing={runtimeId:'mock-offline',accountId:'local',modelId:'mock',effort:'low'}
+    const revision='fixture-revision',identity=createHash('sha256').update(JSON.stringify(['ordinary','ordinary-run','developer',routing,revision])).digest('hex')
+    sql.prepare(`INSERT INTO team_runs(id,team_id,owner_id,lead_bot_id,root_task_id,conversation_id,idempotency_key,goal,goal_hash,status,bounds_json,created_at,updated_at)
+      VALUES ('ordinary-run','ordinary','local-user','chief','ordinary-task','chat','ordinary-op','Review group code','hash','running','{}',?,?)`).run(start,start)
+    sql.prepare(`INSERT INTO team_tasks(id,team_id,team_run_id,plan_key,owner_id,root_task_id,depth,assigned_bot_id,idempotency_key,prompt,prompt_hash,status,attempt,max_attempts,token_budget,duration_budget_ms,created_at,updated_at)
+      VALUES ('ordinary-task','ordinary','ordinary-run','review','local-user','ordinary-task',1,'developer','task-op','Review settings','hash','running',1,1,20,200,?,?)`).run(start,start)
+    sql.prepare(`INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at)
+      VALUES ('ordinary-session','developer','local','mock-offline','Group worker conversation',?,?)`).run(start,start)
+    const settings=sql.prepare('INSERT INTO settings VALUES (?,?,?)')
+    settings.run('teams.child-session:ordinary-session',JSON.stringify(identity),start)
+    settings.run('teams.session-binding:'+identity,JSON.stringify('ordinary-session'),start)
+    const config={workspacePath:'/work/repo',teamRouting:{teamId:'ordinary',teamRunId:'ordinary-run',botId:'developer',accountId:'local',revision}}
+    sql.prepare(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,created_at,started_at)
+      VALUES ('ordinary-daemon','ordinary-session','developer','team:ordinary-task:attempt:1','mock-offline','mock','low','read-only',?,'awaiting_approval',?,?)`).run(JSON.stringify(config),start,start)
+    sql.prepare(`INSERT INTO team_execution_links(id,team_run_id,team_task_id,agent_id,session_id,daemon_run_id,runtime_id,account_id,attempt,role,created_at)
+      VALUES ('ordinary-link','ordinary-run','ordinary-task','developer','ordinary-session','ordinary-daemon','mock-offline','local',1,'worker',?)`).run(start)
+    sql.prepare("INSERT INTO run_events VALUES ('group-file','ordinary-daemon',1,'file-1','file.changed',?,?)").run(JSON.stringify({path:'/work/repo/src/group.ts'}),start)
+    sql.prepare(`INSERT INTO approvals(id,run_id,session_id,agent_id,runtime_generation,account_id,action_type,action_summary,args_json,args_hash,permission_mode,status,created_at,expires_at)
+      VALUES ('group-approval','ordinary-daemon','ordinary-session','developer',1,'local','tool','Review','{}','hash','ask-approval','pending',?,?)`).run(start,new Date(Date.parse(end)+86400000).toISOString())
+    const row=getDailySummary(db,now)!.rows[0]!
+    assert.deepEqual(row.target,{kind:'groupRun',teamId:'ordinary',teamRunId:'ordinary-run',agentId:'developer'})
+    assert.deepEqual(row.files,['src/group.ts']);assert.equal(row.pendingApprovals,1);assert.equal(row.status,'awaiting_approval')
+    const rejected=()=>assert.equal(getDailySummary(db,now),null)
+    sql.prepare("UPDATE team_tasks SET plan_key='delegated_task' WHERE id='ordinary-task'").run();rejected()
+    sql.prepare("UPDATE team_tasks SET plan_key='review' WHERE id='ordinary-task'").run()
+    sql.prepare("UPDATE team_execution_links SET account_id='foreign' WHERE id='ordinary-link'").run();rejected()
+    sql.prepare("UPDATE team_execution_links SET account_id='local' WHERE id='ordinary-link'").run()
+    sql.prepare("UPDATE settings SET value_json='\"wrong\"' WHERE key='teams.child-session:ordinary-session'").run();rejected()
+    sql.prepare("UPDATE settings SET value_json=? WHERE key='teams.child-session:ordinary-session'").run(JSON.stringify(identity))
+    sql.prepare("UPDATE teams SET owner_id='foreign' WHERE id='ordinary'").run();rejected()
+    sql.prepare("UPDATE teams SET owner_id='local-user' WHERE id='ordinary'").run()
+    settings.run('teams.private-task-meta:ordinary-run','{}',start);rejected()
+    sql.prepare("DELETE FROM settings WHERE key='teams.private-task-meta:ordinary-run'").run()
+    sql.prepare("UPDATE teams SET member_bot_ids_json='[]' WHERE id='ordinary'").run();rejected()
+    sql.prepare("UPDATE teams SET member_bot_ids_json=? WHERE id='ordinary'").run(JSON.stringify({bad:'developer'}));rejected()
+    sql.prepare("UPDATE teams SET member_bot_ids_json=? WHERE id='ordinary'").run(JSON.stringify(['developer']))
+    sql.prepare("UPDATE runs SET config_snapshot_json='{bad' WHERE id='ordinary-daemon'").run();rejected()
+  }finally{db.close();await rm(dir,{recursive:true,force:true})}
+})

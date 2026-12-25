@@ -22,6 +22,8 @@ export interface TeamWorkspaceViewProps {
   team: TeamRecordDto
   bots: WorkspaceBot[]
   runs: Array<Record<string, unknown>>
+  /** Explicit initial view for a validated daily-summary Group run target. */
+  openAdvanced?: boolean
   activeRun: Record<string, unknown> | null
   tasks: Array<Record<string, unknown>>
   approvals: Array<Record<string, unknown>>
@@ -141,6 +143,7 @@ export function TeamWorkspaceView({
   bots,
   runs,
   activeRun,
+  openAdvanced=false,
   tasks,
   approvals,
   messages,
@@ -170,7 +173,7 @@ export function TeamWorkspaceView({
   onTasksChanged,
 }: TeamWorkspaceViewProps) {
   const [goalInput, setGoalInput] = useKept('goal:' + team.id, '')
-  const [advanced, setAdvanced] = useState(false)
+  const [advanced, setAdvanced] = useState(openAdvanced)
   /** The discussion on screen: null is the group's first, undefined until the last used one is known. */
   const [discussion, setDiscussion] = useKept<string | null | undefined>('discussion:' + team.id, undefined)
   useEffect(() => {

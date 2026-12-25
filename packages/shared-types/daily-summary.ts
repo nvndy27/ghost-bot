@@ -5,6 +5,7 @@ const date = z.iso.date()
 const target = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('session'),agentId:id,sessionId:id}).strict(),
   z.object({kind:z.literal('discussion'),teamId:id,discussionId:id.nullable()}).strict(),
+  z.object({kind:z.literal('groupRun'),teamId:id,teamRunId:id,agentId:id}).strict(),
   z.object({kind:z.literal('privateTask'),teamId:id,teamRunId:id,taskId:id,sessionId:id,agentId:id}).strict(),
 ])
 const row = z.object({target,actor:z.string().max(200),title:z.string().max(200),status:z.string().max(64),

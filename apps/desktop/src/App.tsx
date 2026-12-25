@@ -370,6 +370,7 @@ export function App({
   })
   const [teamRuns, setTeamRuns] = useState<Array<Record<string, unknown>>>([])
   const [activeTeamRunId, setActiveTeamRunId] = useState<string | null>(null)
+  const [summaryGroupRunTeam,setSummaryGroupRunTeam]=useState<string|null>(null)
   const [activeTeamRun, setActiveTeamRun] = useState<Record<string, unknown> | null>(null)
   const [teamTasks, setTeamTasks] = useState<Array<Record<string, unknown>>>([])
   const [teamApprovals, setTeamApprovals] = useState<Array<Record<string, unknown>>>([])
@@ -1170,7 +1171,7 @@ export function App({
     setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
   }
 
-  const loadTeamWorkspace = async (teamId: string, preferredRunId?: string | null) => {
+  const loadTeamWorkspace = async (teamId: string, preferredRunId?: string | null, strictPreferredRun=false) => {
     const bridge = window.ghostBot
     if (!bridge) return
     const reqSeq = ++teamRequestSeqRef.current
@@ -1178,6 +1179,14 @@ export function App({
       const runsRes = await bridge.listTeamRuns(teamId)
       if (reqSeq !== teamRequestSeqRef.current) return
       const runs = runsRes.runs
+      if(strictPreferredRun&&preferredRunId&&!runs.some(r=>r.id===preferredRunId)){
+        const exact=await bridge.getTeamRun(preferredRunId)
+        if(reqSeq!==teamRequestSeqRef.current)return
+        if(exact.id!==preferredRunId||exact.teamId!==teamId)throw new Error('Group run unavailable')
+        // The normal list is bounded to recent runs. Retain this exact older
+        // target in the selector instead of silently opening the latest one.
+        runs.push(exact)
+      }
       setTeamRuns(runs)
       const chosenRunId =
         (preferredRunId && runs.some((r) => r.id === preferredRunId) ? preferredRunId : null) ??
@@ -1266,12 +1275,13 @@ export function App({
 
   const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
-  const handleSelectTeam = (teamId: string, recordHistory = true) => {
+  const handleSelectTeam = (teamId: string, recordHistory = true, summaryRunId?:string) => {
+    setSummaryGroupRunTeam(summaryRunId?teamId:null)
     setActivePrivateTaskId(null)
     clearTeamWorkspaceState()
     setActiveTeamId(teamId)
     if (recordHistory) pushNavHistory('team', teamId)
-    void loadTeamWorkspace(teamId)
+    void loadTeamWorkspace(teamId,summaryRunId,Boolean(summaryRunId))
   }
 
   const handleAddProject = async () => {
@@ -1970,6 +1980,14 @@ export function App({
     const bridge=window.ghostBot
     if (!bridge) return
     const target=row.target
+    const origin={bot:activeBotIdRef.current,session:activeSessionIdRef.current,team:activeTeamIdRef.current,task:activePrivateTaskIdRef.current}
+    const stillHere=()=>origin.bot===activeBotIdRef.current&&origin.session===activeSessionIdRef.current&&origin.team===activeTeamIdRef.current&&origin.task===activePrivateTaskIdRef.current
+    if (target.kind==='groupRun') {
+      const {summary}=await bridge.getDailySummary()
+      if (!summary?.rows.some(r=>r.target.kind==='groupRun'&&r.target.teamId===target.teamId&&r.target.teamRunId===target.teamRunId&&r.target.agentId===target.agentId)||!stillHere())throw new Error('Group run unavailable')
+      handleSelectTeam(target.teamId,true,target.teamRunId)
+      return
+    }
     if (target.kind==='session') {
       if (!bots.some(b=>b.id===target.agentId) || !await handleSelectSession(target.sessionId,target.agentId)) throw new Error('Chat unavailable')
       if (activeBot?.id!==target.agentId || activePrivateTaskId || activeTeamId) handleSelectBot(target.agentId,true,target.sessionId)
@@ -1990,7 +2008,7 @@ export function App({
     const list=await bridge.listPrivateTaskChats({teamId:target.teamId})
     const task=list.tasks.find(t=>t.teamRunId===target.teamRunId && t.taskId===target.taskId &&
       t.teamId===target.teamId && t.sessionId===target.sessionId && t.assignedBotId===target.agentId)
-    if (!task) throw new Error('Task unavailable')
+    if (!task||!stillHere()) throw new Error('Task unavailable')
     setPrivateTasks(prev=>[task,...prev.filter(t=>t.teamRunId!==task.teamRunId)])
     clearTeamWorkspaceState();setActiveTeamId(null);setActivePrivateTaskId(task.teamRunId)
   }
@@ -3056,6 +3074,7 @@ export function App({
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
                 key={activeTeam.id}
                 team={activeTeam}
+                openAdvanced={summaryGroupRunTeam===activeTeam.id}
                 bots={bots}
                 runs={teamRuns}
                 activeRun={activeTeamRun}
@@ -3079,7 +3098,7 @@ export function App({
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
                 } : undefined}
-                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
+                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId, true)}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
