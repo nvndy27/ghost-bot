@@ -20,7 +20,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { encodeDaemonBody, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
-import { pickUpdate, RELEASES_API, type AvailableUpdate } from './update-check.js'
+import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -853,14 +853,14 @@ function registerIpcHandlers(): void {
     EmptyParamsSchema.parse(params)
     const update = availableUpdate
     if (!update) return
-    // Only the installed Windows app can replace itself; the portable file and Linux download by hand.
-    if (process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_DIR) return void await shell.openExternal(update.url)
+    // The installed Windows app and the Fedora RPM replace themselves; anything else opens the release page.
+    if (update.url === update.page || !canSelfUpdate(process.platform, process.resourcesPath, process.env)) return void await shell.openExternal(update.page)
     try {
       const { autoUpdater } = (await import('electron-updater')).default
       autoUpdater.autoDownload = false
       autoUpdater.autoInstallOnAppQuit = false
       if (downloadedUpdate !== update.version) {
-        // latest.yml sits beside the installer and carries the checksum the download is checked against.
+        // latest.yml (latest-linux.yml for the RPM) sits beside the installer and carries the checksum the download is checked against.
         autoUpdater.setFeedURL({ provider: 'generic', url: new URL('.', update.url).href })
         await autoUpdater.checkForUpdates()
         await autoUpdater.downloadUpdate()
@@ -875,7 +875,7 @@ function registerIpcHandlers(): void {
       return 'ready' as const
     } catch (error) {
       console.error('Automatic update failed:', error instanceof Error ? error.message : error)
-      await shell.openExternal(update.url)
+      await shell.openExternal(update.page)
     }
   })
 
@@ -3077,6 +3077,10 @@ app.whenReady().then(async () => {
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []), { role: 'editMenu' },
   ]))
   if (!ownsDesktopProfile) return
+  // The downloaded installer is not kept: installed, or declined and fetched again on the next update.
+  // On Windows the installer may still be closing; what it holds is removed at the next start.
+  const pendingUpdate = app.isPackaged ? updaterPendingDir(process.platform, process.resourcesPath, process.env, homedir()) : null
+  if (pendingUpdate) void rm(pendingUpdate, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {

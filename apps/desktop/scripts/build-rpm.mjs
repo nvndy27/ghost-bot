@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
@@ -24,6 +25,8 @@ const release = dailyReview ? '0.2' : artifactDirectory === 'v02-development' ? 
 const { version } = JSON.parse(await readFile(join(desktopDir, 'package.json'), 'utf8'))
 const rpmFile = `ghost-bot-v02-dev-${version}-${release}.x86_64.rpm`
 const outRpmPath = join(desktopDir, 'release', artifactDirectory, rpmFile)
+// Only the release RPM updates itself; review and fixture builds stay as installed.
+const selfUpdating = artifactDirectory === 'v02-development'
 
 const topdir = await mkdtemp(join(tmpdir(), 'ghost-bot-rpmbuild-'))
 try {
@@ -44,6 +47,17 @@ try {
   // Packaged resources become root-owned. The local build umask must not restrict traversal.
   for (const directory of [stagedApp, join(stagedApp, 'resources'), join(stagedApp, 'resources', 'native-pty')]) {
     await chmod(directory, 0o755)
+  }
+  if (selfUpdating) {
+    // electron-updater installs an RPM update through dnf when this file says rpm; app-update.yml names its download folder.
+    // The app points it at the release it found, so the URL here is only a default.
+    await writeFile(join(stagedApp, 'resources', 'package-type'), 'rpm', { mode: 0o644 })
+    await writeFile(join(stagedApp, 'resources', 'app-update.yml'), [
+      'provider: generic',
+      'url: https://github.com/nvndy27/ghost-bot/releases/latest/download',
+      'updaterCacheDirName: ghost-bot-v02-dev-updater',
+      '',
+    ].join('\n'), { mode: 0o644 })
   }
   await cp(
     iconPath,
@@ -125,6 +139,24 @@ try {
   const builtRpm = join(topdir, 'RPMS', 'x86_64', rpmFile)
   await cp(builtRpm, outRpmPath)
   process.stdout.write(`Built native RPM: ${outRpmPath}\n`)
+  if (selfUpdating) {
+    // Attach to the release beside the RPM: the app checks its download against this sha512.
+    const sha512 = createHash('sha512').update(await readFile(outRpmPath)).digest('base64')
+    const { size } = await stat(outRpmPath)
+    const feed = join(desktopDir, 'release', artifactDirectory, 'latest-linux.yml')
+    await writeFile(feed, [
+      `version: ${version}`,
+      'files:',
+      `  - url: ${rpmFile}`,
+      `    sha512: ${sha512}`,
+      `    size: ${size}`,
+      `path: ${rpmFile}`,
+      `sha512: ${sha512}`,
+      `releaseDate: '${new Date().toISOString()}'`,
+      '',
+    ].join('\n'), 'utf8')
+    process.stdout.write(`Wrote update feed: ${feed}\n`)
+  }
 } finally {
   await rm(topdir, { recursive: true, force: true })
 }

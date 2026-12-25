@@ -1,3 +1,9 @@
+## RPM self-update (#233)
+
+- Fedora asks for the administrator password (polkit) on each update: the app is installed in `/opt`. Cancelling it leaves the downloaded update; clicking Update again asks again.
+- Releases up to 0.2.53 open the release page: the first release with this change is installed by hand once. A release without `latest-linux.yml` also falls back to the page.
+- The UI waits while dnf runs.
+
 ## Diff notes (#219)
 
 - Notes live in memory only: closing or reloading the app loses them. Closing asks first.
