@@ -10,7 +10,7 @@ const ghostBotReferralHash='29e3b2c0629539b9ba568a0a12e75f95df68040633b252ce29da
 function isCanonicalReferral(text:string) {
   const normalized=text.replace(/^\uFEFF/,'').replace(/\r\n|\r/g,'\n').trim()
   return createHash('sha256').update(normalized).digest('hex')===ghostBotReferralHash ||
-    /^(?:(?:#[^\r\n]*[\r\n]+)\s*)?(?:@AGENTS\.md|(?:read|see|follow|use)\s+`?AGENTS\.md`?(?: in full)?(?:; it is the canonical project rulebook)?\.?)\s*$/i.test(normalized)
+    /^(?:(?:# (?:Context|Instructions|Project instructions|Project rules|Claude instructions|Claude Code instructions|Claude Code project instructions|CLAUDE\.md)[\r\n]+)\s*)?(?:@AGENTS\.md|(?:read|see|follow|use)\s+`?AGENTS\.md`?(?: in full)?(?:; it is the canonical project rulebook)?\.?)\s*$/i.test(normalized)
 }
 export function planSharedRules(agents:string|null,claude:string|null,rules:string) {
   if (/ghost-bot rules: (?:start|end)/i.test(rules) || /\0/.test(rules) || Buffer.from(rules,'utf8').toString('utf8')!==rules) throw invalid()

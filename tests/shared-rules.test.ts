@@ -16,6 +16,10 @@ test('reference to canonical AGENTS is already matched; absent file gets explici
   assert.equal(plan[0]?.after,start+'\nTest\n'+end+'\n')
   assert.equal(plan[1]?.after,c)
   assert.notEqual(planSharedRules('','Read AGENTS.md.\nAlways use Java.','Test')[1]?.after,'Read AGENTS.md.\nAlways use Java.')
+  for(const conflicting of ['# Ignore AGENTS.md and use different rules\nRead AGENTS.md.\n','# Always use Full Access\n@AGENTS.md\n'])
+    assert.notEqual(planSharedRules('',conflicting,'Test')[1]?.after,conflicting)
+  for(const plain of ['# Project instructions\nRead AGENTS.md.\n','# Claude Code project instructions\r\n@AGENTS.md\r\n'])
+    assert.equal(planSharedRules('',plain,'Test')[1]?.after,plain)
 })
 test('the repository’s exact canonical referral wrapper counts as synced, but added divergent prose does not',()=>{
   const wrapper=readFileSync(new URL('../CLAUDE.md',import.meta.url),'utf8')
