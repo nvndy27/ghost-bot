@@ -5,7 +5,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 ## Cheat flag (#266), 2026-12-26
 
 - Branch `feat/266-cheat-flag`: `tests/cheat-flags.test.ts` (7, the rules, moves and renames, places, the Ask to fix text, F7 order) and `tests/cheat-flag-review.test.ts` (2, the daemon's review of the work since main on a real repository on Windows: commits, untracked files, `secrets/` left out, no main gives no base). Both pass on Windows.
-- Lint and typecheck clean. Not run: the screen in the app (it has no way in yet), screenshots, Linux CI before the PR.
+- Lint clean; `corepack pnpm -r typecheck` clean (exit 0; the root `pnpm typecheck` needs pnpm on PATH). Not run: the screen in the app (it has no way in yet), screenshots, Linux CI before the PR.
 
 ## Prompt stalls (#251), 2026-12-25
 
