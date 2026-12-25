@@ -423,10 +423,10 @@ try {
 async function exerciseWorkspace(first, createButton, primary) {
   let context = await menu(first)
   await screenshot('07-context-menu')
-  const second = await addTerminal(button('Split Right', context), 2)
+  const second = await addTerminal(context.getByRole('menuitem', { name: 'Split right' }), 2)
   await screenshot('08-split-right')
   context = await menu(first)
-  const third = await addTerminal(button('Split Down', context), 3)
+  const third = await addTerminal(context.getByRole('menuitem', { name: 'Split down' }), 3)
   for (const expected of [third, second, first, third]) {
     await pane(expected).locator('.wt-terminal').click({ position: { x: 21, y: 24 } })
     await page.waitForFunction(id => document.activeElement?.closest('.wt-pane')?.dataset.session === id, expected)

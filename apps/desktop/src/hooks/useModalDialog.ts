@@ -29,6 +29,9 @@ export function useModalDialog(
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // An open menu or question inside this dialog takes the keys first.
+      const inner = container?.querySelector(':popover-open')
+      if (inner && (e.key === 'Escape' || inner.matches('.gb-modal-backdrop'))) return
       if (e.key === 'Escape') {
         // A field inside that handles Escape itself (a rename, a list) keeps the dialog open.
         if (e.defaultPrevented) return

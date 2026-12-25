@@ -489,13 +489,30 @@ export const AppSettingsSchema = z.object({
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
 
+// Not `.partial()`: that keeps each default, so a patch of one field would reset the others.
+const GeneralSettingsPatchSchema = z.object({
+  launchBehavior: GeneralSettingsSchema.shape.launchBehavior.unwrap().optional(),
+  diagnosticsOptIn: GeneralSettingsSchema.shape.diagnosticsOptIn.unwrap().optional(),
+})
+const PersonalizationSettingsPatchSchema = z.object({
+  defaultInstructions: PersonalizationSettingsSchema.shape.defaultInstructions.unwrap().optional(),
+  responseStyle: PersonalizationSettingsSchema.shape.responseStyle.unwrap().optional(),
+})
+const PermissionsSettingsPatchSchema = z.object({
+  defaultPermissionMode: PermissionsSettingsSchema.shape.defaultPermissionMode.unwrap().optional(),
+})
+const PrivacySettingsPatchSchema = z.object({
+  redactLogs: PrivacySettingsSchema.shape.redactLogs.unwrap().optional(),
+  retentionDays: PrivacySettingsSchema.shape.retentionDays.unwrap().optional(),
+})
+
 export const AppSettingsPatchSchema = z
   .object({
-    general: GeneralSettingsSchema.partial().optional(),
+    general: GeneralSettingsPatchSchema.optional(),
     appearance: AppearanceSettingsPatchSchema.optional(),
-    personalization: PersonalizationSettingsSchema.partial().optional(),
-    permissions: PermissionsSettingsSchema.partial().optional(),
-    privacy: PrivacySettingsSchema.partial().optional(),
+    personalization: PersonalizationSettingsPatchSchema.optional(),
+    permissions: PermissionsSettingsPatchSchema.optional(),
+    privacy: PrivacySettingsPatchSchema.optional(),
     memory: MemorySettingsPatchSchema.optional(),
     knowledge: KnowledgeSettingsPatchSchema.optional(),
     mcp: McpSettingsPatchSchema.optional(),

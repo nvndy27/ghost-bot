@@ -1,100 +1,81 @@
-/* Ghost Terminal's left panel: project, then worktree, then one row of terminal counts by kind and state. */
-.wt-sidebar { position: relative; }
-.pp-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gb-space-2); padding-bottom: var(--gb-space-3); }
-.pp-top > * { flex: 1 1 96px; }
-.pp-register { display: flex; align-items: center; justify-content: center; gap: var(--gb-space-1); box-sizing: border-box; height: var(--gb-icon-btn-size); padding: 0 var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: 8px; font: inherit; font-size: var(--gb-text-xs); font-weight: 600; white-space: nowrap; cursor: pointer; list-style: none; }
-.pp-hidden > summary::-webkit-details-marker { display: none; }
-.pp-register { background: none; color: var(--gb-text); }
-.pp-register:hover:not(:disabled) { background: var(--gb-surface-hover); }
-.pp-search, .pp-hidden input { box-sizing: border-box; width: 100%; height: var(--gb-icon-btn-size); margin: 0 0 var(--gb-space-2); padding: 0 var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-panel); color: var(--gb-text); font: inherit; font-size: var(--gb-text-xs); }
-.pp-source { display: flex; gap: var(--gb-space-1); margin-bottom: var(--gb-space-2); }
-.pp-source button { flex: 1; min-width: 0; height: 28px; border: 0; border-radius: var(--gb-radius-sm); background: none; color: var(--gb-muted); font: inherit; font-size: var(--gb-text-xs); white-space: nowrap; cursor: pointer; }
-.pp-source button[aria-pressed='true'] { background: var(--gb-surface-active); color: var(--gb-text); font-weight: 600; }
+/* Terminal's left panel: projects, their worktrees with terminal counts, then every running terminal. Shared parts: styles/left-panel.css. */
+.pp-list { overflow: hidden auto; padding: 0 var(--gb-space-2) var(--gb-space-3); }
+.pp-list > p, .pp-hidden > p, .pp-plain { margin: 0; padding: var(--gb-space-2) var(--gb-space-3); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.pp-plain { display: flex; align-items: center; gap: var(--gb-space-2); }
+.pp-project { display: flex; flex-direction: column; gap: var(--gb-space-2); }
+.pp-project + .pp-project { margin-top: var(--gb-space-3); }
+.pp-line { position: relative; display: flex; }
+.wt-sidebar .pp-project-row { flex: 1; min-width: 0; min-height: 28px; padding: 0 var(--gb-space-2); border-radius: 8px; }
+.pp-project-row > .wt-project-icon { border-radius: 6px; font-size: var(--gb-text-2xs); }
+.pp-project-row > strong { font-weight: 600; }
+.pp-project-row > small { font-size: var(--gb-text-2xs); }
+.pp-project-row > .gb-side-chevron { margin: 0; }
+.pp-waiting { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--gb-warning); font-size: var(--gb-text-2xs); font-weight: 600; }
+.pp-line > .gb-menu-anchor { position: absolute; top: -2px; right: 24px; opacity: 0; pointer-events: none; }
+.pp-worktree .pp-line > .gb-menu-anchor { top: 4px; right: 4px; }
+.pp-line:is(:hover, :focus-within) > .gb-menu-anchor, .pp-line > .gb-menu-anchor:has([aria-expanded='true']) { opacity: 1; pointer-events: auto; }
+.pp-line:is(:hover, :focus-within) > .pp-project-row > small { visibility: hidden; }
+.pp-line:is(:hover, :focus-within):has(.gb-menu-anchor) > .pp-branch { padding-right: 36px; }
 
-.pp-list { overflow-x: hidden; }
-.pp-list > p { margin: var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.pp-project { padding-bottom: var(--gb-space-4); }
-.pp-line { display: flex; align-items: center; gap: var(--gb-space-1); }
-.pp-list :is(.pp-project-row, .pp-branch, .pp-hidden summary, .pp-hidden li button) { display: flex; align-items: center; gap: var(--gb-space-2); box-sizing: border-box; min-width: 0; min-height: var(--gb-icon-btn-size); margin: 0; padding: var(--gb-space-1) var(--gb-space-2); border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.pp-line > :first-child { flex: 1; }
-.pp-list :is(.pp-project-row, .pp-branch, .pp-hidden summary, .pp-hidden li button):hover:not(:disabled) { background: var(--gb-surface-hover); }
+.pp-worktree { display: flex; flex-direction: column; border-radius: 8px; }
+.pp-worktree:hover { background: var(--gb-surface-hover); }
+.pp-worktree[data-current] { background: var(--gb-surface); }
+.wt-sidebar .pp-branch { display: flex; flex: 1; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 0; padding: var(--gb-space-2) var(--gb-space-3); border: 0; border-radius: 8px; background: none; color: inherit; font-size: var(--gb-text-sm); text-align: left; }
+.pp-title, .pp-folder { display: flex; align-items: center; gap: var(--gb-space-2); min-width: 0; }
+.pp-title > strong, .pp-folder > span { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.pp-worktree[data-current] .pp-title > strong { font-weight: 600; }
+.pp-title > svg, .pp-folder > svg { flex: none; }
+.pp-folder { padding-left: 24px; gap: var(--gb-space-1); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.pp-kinds { display: flex; flex-wrap: wrap; gap: 0 var(--gb-space-3); margin: 0 var(--gb-space-3) var(--gb-space-2); padding: 2px var(--gb-space-1); border-radius: 6px; background: var(--gb-canvas); }
+.pp-kind { display: flex; align-items: center; gap: var(--gb-space-1); }
 .pp-slot { display: flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; }
 .pp-slot > :is(img, svg) { width: 16px; height: 16px; margin: 0; }
-.pp-slot > .wt-project-icon { width: 16px; height: 16px; margin: 0; font-size: var(--gb-text-2xs); }
-.pp-slot > svg.pp-done { width: 14px; height: 14px; color: var(--gb-success); }
-.pp-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pp-text :is(strong, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
-.pp-project-row .pp-text strong { font-size: var(--gb-text-md); font-weight: 700; }
-.pp-branch .pp-text strong { font-size: var(--gb-text-sm); font-weight: 600; }
-.pp-list .pp-text small { color: var(--gb-muted); font-size: var(--gb-text-2xs); }
-.pp-waiting { flex: none; padding: 0 var(--gb-space-2); border-radius: var(--gb-radius-pill); border: 1px solid var(--gb-warning); color: var(--gb-warning); font-size: var(--gb-text-2xs); font-weight: 600; line-height: 18px; }
-.pp-list .pp-more { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--gb-radius-sm); background: none; color: var(--gb-muted); cursor: pointer; }
-.pp-list .pp-more:hover, .pp-list .pp-more[aria-expanded='true']:not(.pp-toggle) { background: var(--gb-surface-active); color: var(--gb-text); }
-.pp-menu { position: relative; display: inline-flex; }
-.pp-actions { top: calc(100% + 4px); min-width: 188px; box-shadow: var(--gb-shadow-md); animation: pp-menu-in var(--gb-duration-fast) var(--gb-ease); }
-.pp-actions button { height: 32px; font: inherit; font-size: var(--gb-text-xs); cursor: pointer; transition-property: background-color, color; transition-duration: var(--gb-duration-fast); }
-.pp-actions button svg { flex: none; color: var(--gb-muted); }
-.pp-actions button:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: -2px; }
-.pp-actions button[data-danger], .pp-actions button[data-danger] svg { color: var(--gb-danger); }
-.pp-actions button[data-danger]:hover:not(:disabled) { background: color-mix(in srgb, var(--gb-danger) 12%, transparent); }
-.pp-actions button:disabled { opacity: 0.5; cursor: default; }
-@keyframes pp-menu-in { from { opacity: 0; transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .pp-actions { animation: none; } }
-.pp-worktree { margin-top: var(--gb-space-1); }
-.pp-worktree[data-current] > .pp-line > .pp-branch { background: var(--gb-accent-soft); box-shadow: inset 2px 0 0 var(--gb-accent); }
-.pp-hidden ul { list-style: none; margin: 0; padding: 0; }
-.pp-dot { width: 8px; height: 8px; border-radius: var(--gb-radius-pill); background: var(--gb-warning); }
+.wt-sidebar .pp-count { display: flex; align-items: center; gap: var(--gb-space-1); height: 24px; padding: 0 var(--gb-space-1); border: 0; border-radius: var(--gb-radius-sm); background: none; color: var(--gb-text); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.wt-sidebar .pp-count:hover { background: var(--gb-surface-hover); }
+.pp-count[data-state='Waiting for you'] { color: var(--gb-warning); font-weight: 600; }
+.pp-done { color: var(--gb-success); }
+.pp-ended { color: var(--gb-danger); }
+.pp-idle { color: var(--gb-muted); }
+.pp-waits { color: var(--gb-warning); }
 .pp-spin { box-sizing: border-box; width: 12px; height: 12px; border: 2px solid var(--gb-border); border-top-color: var(--gb-accent); border-radius: var(--gb-radius-pill); animation: pp-spin 1s linear infinite; }
 @keyframes pp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pp-spin { animation: none; } }
-.pp-list .pp-hidden > summary { width: auto; list-style: none; margin-top: var(--gb-space-1); color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.pp-hidden > summary svg { transition: transform var(--gb-duration-fast) var(--gb-ease); }
-.pp-hidden[open] > summary svg { transform: rotate(90deg); }
-.pp-list .pp-hidden li button { width: 100%; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.pp-list .pp-hidden li button:is(:hover, :focus-visible) { color: var(--gb-text); }
-.pp-hidden em { flex: none; visibility: hidden; font-style: normal; font-weight: 600; color: var(--gb-accent); }
-.pp-hidden li button:is(:hover, :focus-visible) em { visibility: visible; }
-.pp-hidden p { margin: var(--gb-space-1) var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.wt-sidebar :is(.pp-top, .pp-list, .pp-source, .pp-resize) :focus-visible, .pp-search:focus-visible, .pp-resize:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: -2px; }
+
+.pp-hidden > summary { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 28px; padding: 0 var(--gb-space-2) 0 var(--gb-space-3); border-radius: 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); list-style: none; cursor: pointer; }
+.pp-hidden > summary::-webkit-details-marker { display: none; }
+.pp-hidden > summary:hover { background: var(--gb-surface-hover); }
+.pp-hidden > summary > .gb-grow { flex: 1; }
+.pp-hidden > summary > svg:last-child { transition: transform var(--gb-duration-fast) var(--gb-ease); }
+.pp-hidden[open] > summary > svg:last-child { transform: rotate(90deg); }
+.pp-hidden input { box-sizing: border-box; width: 100%; height: 32px; margin: var(--gb-space-1) 0; padding: 0 var(--gb-space-2); border: 0; border-radius: 8px; background: var(--gb-surface); color: var(--gb-text); font: inherit; }
+.pp-hidden ul { margin: 0; padding: 0; list-style: none; }
+.wt-sidebar .pp-hidden li > button { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-height: 36px; padding: var(--gb-space-1) var(--gb-space-2) var(--gb-space-1) 36px; border: 0; border-radius: 8px; background: none; color: var(--gb-text); text-align: left; }
+.wt-sidebar .pp-hidden li > button:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.pp-hidden .pp-text { flex: 1; min-width: 0; }
+.pp-hidden .pp-text > * { display: block; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.pp-hidden small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.pp-hidden em { flex: none; color: var(--gb-accent); font-size: var(--gb-text-xs); font-style: normal; visibility: hidden; }
+.pp-hidden li > button:is(:hover, :focus-visible) em { visibility: visible; }
+
+.pp-running { display: flex; flex: none; flex-direction: column; gap: 2px; max-height: 45%; padding: var(--gb-space-2); border-top: 1px solid var(--gb-border); }
+.wt-sidebar .pp-running > .gb-side-label { flex: none; gap: var(--gb-space-1); padding: 0 var(--gb-space-2); border: 0; border-radius: 8px; background: none; text-align: left; }
+.pp-running > .gb-side-label > svg { transition: transform var(--gb-duration-fast) var(--gb-ease); }
+.pp-running > .gb-side-label > svg:not([data-open]) { transform: rotate(-90deg); }
+.pp-running-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.wt-sidebar .pp-run { flex: none; border-radius: 8px; }
+.pp-run > .gb-grow > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-run > .gb-grow > small { color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 400; }
+.pp-run-state { display: inline-flex; align-items: center; gap: var(--gb-space-1); flex: none; color: var(--gb-muted); font-size: var(--gb-text-2xs); font-weight: 400; }
+.pp-run-state[data-state='Waiting for you'] { color: var(--gb-warning); }
+
+.wt-sidebar :focus-visible, .pp-resize:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: -2px; }
+.wt-sidebar .gb-find > input:focus-visible { outline: none; }
 .pp-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; }
 .pp-resize:hover { background: var(--gb-accent-soft); }
-.pp-list { container-type: inline-size; }
-@container (max-width: 260px) { .pp-waiting span { display: none; } }
-.wt-workspace[data-sidebar-collapsed="true"] .pp-list .pp-project-row { position: relative; justify-content: center; padding: var(--gb-space-1) 0; width: 100%; }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .pp-list .pp-project-row > .pp-slot { display: flex; }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .pp-list .pp-project-row > .pp-text { display: none; }
-.wt-workspace[data-sidebar-collapsed="true"] .pp-project { padding-bottom: var(--gb-space-1); }
-.wt-workspace[data-sidebar-collapsed="true"] .pp-waiting { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 2px; border: 0; background: var(--gb-warning); color: var(--gb-canvas); line-height: 14px; }
-.pp-toggle svg { transition: transform var(--gb-duration-fast) var(--gb-ease); }
-.pp-toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
-.pp-kinds { display: flex; flex-wrap: wrap; gap: var(--gb-space-1) var(--gb-space-3); padding: var(--gb-space-1) var(--gb-space-2) 0 calc(var(--gb-space-5) + var(--gb-space-2)); }
-.pp-kind { display: flex; align-items: center; gap: var(--gb-space-1); }
-.pp-list .pp-count { display: flex; align-items: center; gap: var(--gb-space-1); height: 28px; margin: 0; padding: 0 var(--gb-space-1); border: 0; border-radius: var(--gb-radius-sm); background: none; color: var(--gb-text); font: inherit; font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
-.pp-list .pp-count:hover { background: var(--gb-surface-hover); }
-.pp-list .pp-count[aria-current] { background: var(--gb-surface-active); }
-.pp-count[data-state='Waiting for you'] { color: var(--gb-warning); font-weight: 600; }
-.pp-count > svg.pp-done { width: 14px; height: 14px; color: var(--gb-success); }
-.pp-count > svg.pp-ended { width: 14px; height: 14px; color: var(--gb-danger); }
-.pp-count > svg.pp-idle { width: 12px; height: 12px; color: var(--gb-muted); }
-/* A worktree is a card: state dot, branch with its kind, folder name, then its terminals in a recessed row. */
-.pp-list .pp-worktree { margin: var(--gb-space-2) 0 0 var(--gb-space-2); padding: var(--gb-space-1); border: 1px solid var(--gb-border); border-radius: 12px; background: var(--gb-surface-hover); }
-.pp-list .pp-worktree[data-current] { border-color: var(--gb-accent-line); }
-.pp-list .pp-worktree[data-current] > .pp-line > .pp-branch { background: none; box-shadow: none; }
-.pp-branch .pp-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.pp-title { display: flex; align-items: center; gap: var(--gb-space-2); min-width: 0; }
-.pp-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pp-branch .pp-text small { color: var(--gb-muted); font-size: var(--gb-text-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pp-tag { flex: none; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-sm); background: var(--gb-surface); color: var(--gb-muted); font-size: var(--gb-text-2xs); font-style: normal; font-weight: 600; line-height: 16px; }
-.pp-state { display: block; width: 8px; height: 8px; margin: auto; border-radius: 50%; background: var(--gb-muted); opacity: .5; }
-.pp-state[data-live] { background: var(--gb-success); opacity: 1; }
-.pp-worktree > .pp-kinds { margin: var(--gb-space-1) var(--gb-space-1) var(--gb-space-1); padding: 2px var(--gb-space-2); border-radius: var(--gb-radius-sm); background: var(--gb-canvas); }
-.pp-worktree > .pp-kinds:empty { display: none; }
 
-/* Worktrees past the first cards: the same card, slimmer, so the list reads as one family. */
-.pp-list .pp-hidden { margin: var(--gb-space-2) 0 0 var(--gb-space-2); }
-.pp-list .pp-hidden > summary { margin-top: 0; padding-inline: var(--gb-space-2); }
-.pp-hidden ul { display: grid; gap: var(--gb-space-1); margin-top: var(--gb-space-1); }
-.pp-list .pp-hidden li button { padding: 5px var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: 10px; background: color-mix(in srgb, var(--gb-surface-hover) 55%, transparent); color: var(--gb-text); }
-.pp-list .pp-hidden li button:is(:hover, :focus-visible) { background: var(--gb-surface-hover); border-color: var(--gb-accent-line); }
-.pp-hidden li .pp-text { display: flex; flex-direction: column; gap: 1px; }
-.pp-hidden li .pp-text strong { font-size: var(--gb-text-xs); font-weight: 600; }
+/* The narrow rail: project icons, Add project and Settings. */
+.wt-workspace[data-sidebar-collapsed='true'] .pp-list { padding-inline: var(--gb-space-1); }
+.wt-workspace[data-sidebar-collapsed='true'] .pp-project-row { position: relative; justify-content: center; padding: 0; }
+.wt-workspace[data-sidebar-collapsed='true'] .pp-project-row > .pp-text { display: none; }
+.wt-workspace[data-sidebar-collapsed='true'] .pp-waiting { position: absolute; top: 0; right: 0; }
+.wt-workspace[data-sidebar-collapsed='true'] .pp-waiting > svg { display: none; }

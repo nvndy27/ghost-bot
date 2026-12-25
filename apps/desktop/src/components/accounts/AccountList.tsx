@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { LogIn, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ICON_SIZE, IconButton } from '../IconButton.tsx'
 import { errorText } from '../../state/userText.ts'
 import type { AccountIdentitiesDto, AccountProviderDto, AccountsStateDto } from '@ghost-bot/shared-types/ipc'
 
@@ -32,12 +34,12 @@ export function AccountList({ provider, state, identities, onState, onError }: {
 
   return (
     <fieldset className="gb-account-list" disabled={busy === 'saving'} data-testid={`${provider}-accounts`}>
-      <legend className="gb-section-caption">Account in use</legend>
+      <legend className="gb-visually-hidden">Account in use</legend>
       {[{ id: null, label: USUAL_LABEL }, ...added].map(account => {
         const identity = identities[account.id ?? 'usual']
         const detail = identity?.replace(`${account.label} · `, '')
         return (
-          <div className="gb-provider-actions" key={account.id ?? 'usual'}>
+          <div className="gb-account" key={account.id ?? 'usual'}>
             {renaming && renaming.id === account.id ? (
               <form className="gb-provider-actions" onSubmit={event => {
                 event.preventDefault()
@@ -61,12 +63,12 @@ export function AccountList({ provider, state, identities, onState, onError }: {
                 </label>
                 {account.id !== null && (
                   <>
-                    <button type="button" className="gb-btn gb-btn-sm" disabled={busy !== null}
-                      onClick={() => run('signing-in', () => bridge.signIn(provider, account.id!))}>Sign in again</button>
-                    <button type="button" className="gb-btn gb-btn-sm" disabled={busy !== null}
-                      onClick={() => setRenaming({ id: account.id!, label: account.label })}>Rename</button>
-                    <button type="button" className="gb-btn gb-btn-sm" disabled={busy !== null}
-                      onClick={() => run('saving', () => bridge.remove(provider, account.id!))}>Remove</button>
+                    <IconButton label={`Sign in again ${account.label}`} title="Sign in again" disabled={busy !== null}
+                      onClick={() => run('signing-in', () => bridge.signIn(provider, account.id!))}><LogIn size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                    <IconButton label={`Rename ${account.label}`} title="Rename" disabled={busy !== null}
+                      onClick={() => setRenaming({ id: account.id!, label: account.label })}><Pencil size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                    <IconButton label={`Remove ${account.label}`} title="Remove" disabled={busy !== null}
+                      onClick={() => run('saving', () => bridge.remove(provider, account.id!))}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
                   </>
                 )}
               </>
@@ -82,10 +84,11 @@ export function AccountList({ provider, state, identities, onState, onError }: {
           </>
         ) : (
           <button type="button" className="gb-btn gb-btn-sm" disabled={busy !== null || added.length >= MAX_ADDED}
-            onClick={() => run('signing-in', () => bridge.add(provider))}>Add account</button>
+            onClick={() => run('signing-in', () => bridge.add(provider))}><Plus size={16} aria-hidden="true" />Add account</button>
         )}
-        <small className="gb-muted">{added.length + 1} of {MAX_ADDED + 1} · Switching stops replies in progress. Open terminals keep their account.</small>
+        <small className="gb-muted">{added.length + 1} of {MAX_ADDED + 1}</small>
       </div>
+      <p className="gb-set-note">Switching stops replies in progress. Open terminals keep their account.</p>
     </fieldset>
   )
 }

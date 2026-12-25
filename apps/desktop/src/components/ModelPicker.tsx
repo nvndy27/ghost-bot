@@ -1,13 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
-import { Check, ChevronDown, Zap } from 'lucide-react'
+import { Check, ChevronDown, KeyRound, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
-import type { ComposerMenuOption } from './ComposerMenuSelect.tsx'
 import claude from '../workspace/runtime/claude.svg'
 import codex from '../workspace/runtime/codex.svg'
 import antigravity from '../workspace/runtime/antigravity.svg'
 
-// The gauge is narrow: the longest common labels get their short form there; titles keep the full word.
+export interface ComposerMenuOption {
+  value: string
+  label: string
+  detail?: string
+  badge?: string
+  dotState?: 'ready' | 'pending' | 'off'
+  disabled?: boolean
+}
+
+// With more than five levels the longest labels get their short form; titles keep the full word.
 const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label
 
 const ICONS: Record<string, string> = { 'claude-plan': claude, codex, 'antigravity-acp': antigravity }
@@ -99,22 +107,18 @@ export function ModelPicker(props: {
     </button>
     {open && <div ref={panel} popover="manual" className="gb-model-popover" role="dialog" aria-label="Model and effort">
       {provider.onChange && <div className="gb-model-col gb-model-col--providers">
-        <div className="gb-model-head"><span>Provider</span>
-          {onOpenAccounts && <button type="button" onClick={() => { setOpen(false); onOpenAccounts() }}>Accounts</button>}</div>
         <div role="listbox" aria-label="Provider">
-          {provider.options.map(option => {
-            const selected = option.value === provider.value
-            return <button key={option.value} type="button" role="option" aria-selected={selected} disabled={option.disabled}
-              className={`gb-model-provider${selected ? ' selected' : ''}`} onClick={() => provider.onChange?.(option.value)}>
-              <ProviderMark runtimeId={option.value} />
-              <span className="gb-model-provider-text"><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
-              {option.badge && <span className={`gb-model-badge gb-model-badge--${option.dotState ?? 'off'}`}>{option.badge}</span>}
-            </button>
-          })}
+          {provider.options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === provider.value} disabled={option.disabled}
+            className="gb-list-row gb-model-provider" onClick={() => provider.onChange?.(option.value)}>
+            <span className="gb-model-tile"><ProviderMark runtimeId={option.value} /></span>
+            <span className="gb-grow"><span>{option.label}</span>{option.detail && <small>{option.detail}</small>}</span>
+            {option.badge && <small>{option.badge}</small>}
+          </button>)}
         </div>
+        {onOpenAccounts && <button type="button" className="gb-list-row" onClick={() => { setOpen(false); onOpenAccounts() }}>
+          <KeyRound size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">Accounts</span></button>}
       </div>}
       <div className="gb-model-col">
-        <div className="gb-model-head"><span>{provider.label} models</span></div>
         {setup && <div className="gb-model-setup" role="status">
           <p>{setup.message}</p>
           {setup.install && <code>{setup.install}</code>}
@@ -130,21 +134,15 @@ export function ModelPicker(props: {
         {model.options.length === 0
           ? !setup && <p className="gb-model-empty">{model.emptyMessage}</p>
           : <div role="listbox" aria-label="Model" className="gb-model-list">
-            {model.options.map(option => {
-              const selected = option.value === model.value
-              return <button key={option.value} type="button" role="option" aria-selected={selected}
-                className={`gb-model-option${selected ? ' selected' : ''}`} disabled={!model.onChange}
-                onClick={() => model.onChange?.(option.value)}>
-                <span>{option.label}</span>
-                {option.badge && <span className="gb-model-badge gb-model-badge--ready">{option.badge}</span>}
-                <Check size={13} strokeWidth={2.2} className="gb-model-check" aria-hidden="true" />
-              </button>
-            })}
+            {model.options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === model.value}
+              className="gb-list-row" disabled={!model.onChange} onClick={() => model.onChange?.(option.value)}>
+              <span className="gb-grow">{option.label}</span>{option.badge && <small>{option.badge}</small>}
+              {option.value === model.value && <Check size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+            </button>)}
           </div>}
         {effort.options.length > 0 && effort.onChange && <>
-          <div className="gb-model-head gb-model-head--effort"><span>Effort</span><small>{effort.options.length} {effort.options.length === 1 ? 'level' : 'levels'}</small></div>
-          <div className="gb-effort-gauge" role="radiogroup" aria-label="Reasoning effort"
-            style={{ gridTemplateColumns: `repeat(${effort.options.length}, minmax(0, 1fr))` }}
+          <small className="gb-model-caption">Effort</small>
+          <div className="gb-seg gb-effort" role="radiogroup" aria-label="Reasoning effort"
             onKeyDown={event => {
               const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
               if (!step) return
@@ -152,22 +150,20 @@ export function ModelPicker(props: {
               const index = effort.options.findIndex(option => option.value === effort.value)
               const next = effort.options[Math.min(effort.options.length - 1, Math.max(0, index + step))]
               if (next) effort.onChange?.(next.value)
-              window.requestAnimationFrame(() => wrap.current?.querySelector<HTMLButtonElement>('.gb-effort-step[aria-checked="true"]')?.focus())
+              window.requestAnimationFrame(() => wrap.current?.querySelector<HTMLButtonElement>('.gb-effort [aria-checked="true"]')?.focus())
             }}>
             {effort.options.map(option => {
               const checked = option.value === effort.value
               return <button key={option.value} type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1}
-                className="gb-effort-step" onClick={() => effort.onChange?.(option.value)}
+                onClick={() => effort.onChange?.(option.value)}
                 title={option.value === effort.defaultValue ? `${option.label} (provider default)` : option.label}>
-                {shortEffort(option.label)}{option.value === effort.defaultValue && <i className="gb-effort-default" aria-hidden="true" />}
+                {effort.options.length > 5 ? shortEffort(option.label) : option.label}
               </button>
             })}
           </div>
-          {effort.defaultValue && <p className="gb-model-note">
-            Default for {model.label}: {effort.options.find(option => option.value === effort.defaultValue)?.label ?? effort.defaultValue}.</p>}
         </>}
         {fast && <label className="gb-model-toggle">
-          <span><strong>Fast</strong><small>Faster tier where the plan allows it</small></span>
+          <span>Fast<small>Where the plan allows it</small></span>
           <input type="checkbox" role="switch" checked={fast.on} onChange={fast.onToggle} />
         </label>}
       </div>

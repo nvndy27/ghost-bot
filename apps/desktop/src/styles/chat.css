@@ -104,21 +104,13 @@
 .gb-terminal-result pre { max-width: 100%; max-height: 220px; overflow: auto; white-space: pre-wrap; }
 
 /* The message box: settings are quiet text until pointed at; Send is the one filled button. */
-.gb-composer .gb-composer-menu-trigger, .gb-composer .gb-composer-terminal { height: 30px; padding: 0 var(--gb-space-2); border-color: transparent; border-radius: var(--gb-radius-sm); background: none; font-size: var(--gb-text-xs); font-weight: 500; }
-.gb-composer .gb-composer-menu-trigger:is(:hover:not(:disabled), .open), .gb-composer .gb-composer-terminal:hover { background: var(--gb-surface-hover); }
+.gb-composer .gb-composer-terminal { height: 30px; padding: 0 var(--gb-space-2); border-color: transparent; border-radius: var(--gb-radius-sm); background: none; font-size: var(--gb-text-xs); font-weight: 500; }
+.gb-composer .gb-composer-terminal:hover { background: var(--gb-surface-hover); }
 .gb-composer .gb-composer-terminal[aria-pressed='true'] { background: var(--gb-accent-soft); color: var(--gb-success); }
-.gb-composer .gb-composer-plus-wrap .gb-icon-btn { width: 30px; height: 30px; }
 .gb-composer .gb-composer-inline-controls { gap: var(--gb-space-1); }
 .gb-composer .gb-composer-inline-controls > :last-child { margin-left: var(--gb-space-1); }
-/* Works without asking: said in colour as well as in words. */
-.gb-composer-inline-controls:is([data-permission='auto'], [data-permission='full-access']) .gb-composer-menu-trigger { color: var(--gb-warning); }
 .gb-jump-latest { font-size: var(--gb-text-xs); box-shadow: var(--gb-shadow-md); }
 
-/* Reading settings in the composer's menu */
-.gb-view-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--gb-space-3); padding: var(--gb-space-1) var(--gb-space-2); font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.gb-view-choice div { display: flex; gap: 2px; }
-.gb-view-choice div button { width: auto; min-height: 28px; padding: 0 var(--gb-space-2); }
-.gb-view-choice button[aria-checked='true'] { background: var(--gb-surface-active); color: var(--gb-text); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .gb-message-actions, .gb-terminal-toggle svg:last-child { transition: none; } }
 
 /* A file the bot linked to, shown under its text. */
@@ -157,7 +149,4 @@
 .gb-question-options > button { display: block; height: auto; min-height: 36px; padding: var(--gb-space-2) var(--gb-space-3); text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .gb-question-options span { color: var(--gb-muted); }
 .gb-question-card > footer > small { flex: 1; min-width: 0; color: var(--gb-muted); }
-.gb-terminals .gb-question-card { margin: var(--gb-space-1) 0 var(--gb-space-2); }
-.gb-terminals .gb-question-card > :not(.gb-terminal-toggle) { margin-inline: var(--gb-space-3); }
-.gb-terminals .gb-question-card > p { margin-block: 0 var(--gb-space-3); }
 @container gb-center (max-width: 640px) { .gb-questions { margin-inline: 11px; } }

@@ -3,7 +3,9 @@
 .wt-desktop [hidden] { display: none !important; }
 .wt-stage { display: flex; flex-direction: row; min-width: 0; min-height: 0; position: relative; }
 .wt-stage > * { flex: 1; }
+.wt-nav-count { display: inline-flex; align-items: center; gap: 4px; }
 .wt-nav-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-success); pointer-events: none; }
+.wt-nav-dot[data-needs] { background: var(--gb-warning); }
 .wt-chat { min-height: 0; min-width: 0; }
 .wt-chat .gb-shell { width: 100%; height: 100%; }
 .wt-top, .wt-workspace { color: var(--gb-text); font-size: 13px; line-height: 1.4; }
@@ -21,7 +23,7 @@
 .wt-top-start { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wt-top > .wt-top-end { margin-left: 0; justify-content: flex-end; }
 .wt-top-end > .wt-top-tools { flex: 1 1 auto; justify-content: flex-end; margin: 0 4px 0 12px; }
-.wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree, .wt-sidebar footer button {
+.wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree {
   display: flex; align-items: center; gap: 7px;
 }
 .wt-brand { font-weight: 600; white-space: nowrap; padding-left: 6px; font-size: 13px; letter-spacing: -0.015em; }
@@ -32,18 +34,13 @@
 .wt-pixel { width: 23px; height: 23px; flex: none; }
 .wt-top-end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wt-window { flex: none; gap: 2px; app-region: no-drag; }
-.wt-update { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; flex: none; white-space: nowrap; font-size: 12px; color: var(--gb-warning); border-color: currentColor; background: transparent; app-region: no-drag; }
 .wt-icon { width: 29px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; flex: none; }
 .wt-close-window:hover:not(:disabled) { background: var(--gb-danger) !important; color: var(--gb-on-accent); }
 .wt-workspace { min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--gb-canvas); }
 .wt-sidebar {
-  display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 7px 8px 0;
-  border-right: 1px solid var(--gb-border); background: var(--gb-sidebar);
+  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  border-right: 1px solid var(--gb-border); background: var(--gb-panel); container: gb-side / inline-size;
 }
-.wt-sidebar header, .wt-sidebar footer { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding-inline: 4px; }
-.wt-sidebar footer { border-top: 1px solid var(--gb-border); min-height: 39px; padding: 0; }
-.wt-sidebar small { color: var(--gb-muted); font-size: 11px; }
-.wt-search { height: 30px; margin: 3px 2px 9px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--gb-border); background: var(--gb-panel); }
 .wt-projects { flex: 1; overflow: auto; }
 .wt-projects > p { padding: 0 6px; color: var(--gb-muted); }
 .wt-project-line { display: flex; align-items: center; gap: 2px; }
@@ -61,21 +58,16 @@
 .wt-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .wt-workbar { display: flex; align-items: center; min-width: 0; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--gb-border); flex: none; }
 .wt-workbar { height: 34px; }
-.wt-workspace-tab { display: flex; align-items: center; flex: none; }
 .wt-close-dialog { padding: 18px; max-width: calc(100% - 30px); color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; }
 .wt-close-dialog::backdrop { background: rgb(0 0 0 / 58%); }
 .wt-close-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 .wt-close-dialog button { border: 1px solid var(--gb-border); }
-.wt-menu { background: var(--gb-surface); border: 1px solid var(--gb-border);
-  border-radius: 7px; box-shadow: var(--gb-shadow-md);
-}
-.gb-terminal-setting select { background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 4px; padding: 4px; }
 .wt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
 .wt-panel dd { margin: 0; overflow-wrap: anywhere; }
 .wt-content { flex: 1; min-height: 0; position: relative; background: var(--gb-panel); }
 .wt-panel { padding: 16px; height: 100%; overflow: auto; }
 .wt-panel h2, .wt-empty h2 { font-size: 15px; font-weight: 600; margin: 0; }
-.wt-panel button, .wt-empty button, .gb-trusted-row button { border: 1px solid var(--gb-border); margin-right: 6px; }
+.wt-panel button, .wt-empty button { border: 1px solid var(--gb-border); margin-right: 6px; }
 .wt-viewport { position: absolute; inset: 0; overflow: auto; }
 .wt-empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; }
 .wt-empty svg { color: var(--gb-muted); margin-bottom: 7px; }
@@ -104,8 +96,7 @@
 .wt-caption input { max-width: 100%; width: 150px; background: var(--gb-panel); border: 1px solid var(--gb-border); }
 .wt-terminal { min-height: 0; min-width: 0; overflow: hidden; padding: 0; }
 .wt-terminal .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--gb-border) transparent; }
-.wt-menu { z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ position: fixed; width: 178px; display: grid; gap: 2px; padding: 4px; }
-.wt-menu button { display: flex; align-items: center; gap: 5px; text-align: left; min-height: 28px; }
+.wt-menu { position: fixed; z-index: 1100; /* above xterm's hidden input, which it parks at z-index 1000 under the pointer */ width: 240px; }
 .wt-divider {
   position: absolute; background: var(--gb-border); border: 0; padding: 0; border-radius: 0 !important;
   touch-action: none; z-index: 2;
@@ -113,11 +104,6 @@
 .wt-divider[data-axis="horizontal"] { cursor: col-resize; }
 .wt-divider[data-axis="vertical"] { cursor: row-resize; }
 .wt-divider:hover:not(:disabled), .wt-divider:focus-visible { background: var(--gb-accent) !important; }
-.gb-trusted-workspaces small { display: block; overflow-wrap: anywhere; color: var(--gb-muted); }
-.gb-trusted-row, .gb-terminal-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--gb-border); }
-.gb-trusted-row > div { min-width: 0; }
-.gb-trusted-row button { flex: none; }
-.gb-trusted-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 1040px) {
   .wt-workspace { grid-template-columns: 200px minmax(0, 1fr); }
 }
@@ -126,13 +112,11 @@
 .wt-projects-toggle { app-region: no-drag; }
 .wt-compact-fixture { color: var(--gb-muted); white-space: nowrap; font-size: 11px; }
 .wt-workspace[data-sidebar-collapsed="true"] { grid-template-columns: 45px minmax(0, 1fr); }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar { padding-inline: 4px; }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header, footer, .wt-mascot, .wt-project-row, .wt-worktree) {
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.gb-side-top, .gb-side-foot, .wt-mascot, .wt-project-row, .wt-worktree) {
   justify-content: center;
   padding-inline: 0;
 }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header strong, .wt-search, .wt-projects > p, .wt-project-note,
-  .wt-project-row > span, .wt-project-row > svg:first-child, .wt-worktree > span, footer span, footer small, .wt-mascot span) {
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-projects > p, .wt-project-note, .wt-mascot span) {
   display: none;
 }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-project-row, .wt-worktree) { min-height: 31px; }
@@ -145,9 +129,6 @@
 .wt-git-panel { display: grid; gap: 12px; min-width: 0; }
 .wt-git-toolbar, .wt-git-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wt-git-toolbar { justify-content: space-between; }
-.wt-git-modes { display: flex; gap: 4px; }
-.wt-git-modes button { cursor: pointer; border: 1px solid var(--gb-border); border-radius: 6px; padding: 5px 9px; }
-.wt-git-modes button[aria-pressed="true"] { background: var(--gb-surface); font-weight: 600; }
 .wt-git-summary span, .wt-git-commit-copy small, .wt-git-note { color: var(--gb-muted); }
 .wt-git-history, .wt-git-detail ul { list-style: none; padding: 0; margin: 0; }
 .wt-git-history button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; text-align: left; border-bottom: 1px solid var(--gb-border); cursor: pointer; }
@@ -157,7 +138,6 @@
 .wt-git-detail h3, .wt-git-detail h4 { margin: 4px 0; overflow-wrap: anywhere; }
 .wt-git-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wt-git-sha { overflow-wrap: anywhere; }
-.wt-new-dialog [role='alert'] { color: var(--gb-danger); }
 .wt-git-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-left: 3px solid var(--gb-success); }
 .wt-git-result[data-failed] { border-left-color: var(--gb-danger); color: var(--gb-danger); }
 .wt-git-detail li { display: flex; gap: 8px; overflow-wrap: anywhere; }
@@ -280,8 +260,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-inspector-tabs { flex-wrap: wrap; justify-content: flex-start; gap: 0; font-size: 11px; padding: 0 6px; }
 .wt-inspector-tabs button { padding: 0 6px; }
 .wt-inspector-body { flex: 1; height: auto; min-height: 0; padding: 12px; overflow: auto; }
-.wt-inspector-body :is(.wt-git-toolbar, .wt-git-modes) { gap: 4px; }
-.wt-inspector-body .wt-git-modes button { margin-right: 0; padding: 4px 6px; font-size: 11px; }
 .wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .wt-agent-clis { margin-bottom: 8px; }
 .wt-agent-clis svg { margin: 0; }
@@ -291,43 +269,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Keep long paths out of intrinsic grid sizing, not just visually clipped. */
 .wt-inspector-body { overflow-x: hidden; }
-.wt-git-panel, .wt-git-write, .wt-git-commit-form { grid-template-columns: minmax(0, 1fr); }
-.wt-git-panel > *, .wt-git-write > *, .wt-git-commit-form label { min-width: 0; }
+.wt-git-panel, .wt-git-write { grid-template-columns: minmax(0, 1fr); }
+.wt-git-panel > *, .wt-git-write > * { min-width: 0; }
 .wt-git-branch > svg { flex: none; }
 .wt-git-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-summary > * { min-width: 0; overflow-wrap: anywhere; }
 .wt-git-write p { margin: 0; overflow-wrap: anywhere; }
-.wt-git-files-group, .wt-git-commit-form {
-  border: 1px solid var(--gb-border); border-radius: 7px; background: var(--gb-surface);
-}
-.wt-git-files-group h3 {
-  display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 6px 8px;
-  font-size: 11px; font-weight: 650;
-}
-.wt-git-files-group h3 > span { font-variant-numeric: tabular-nums; }
 .wt-git-write .wt-git-quiet { color: var(--gb-muted); padding: 3px 8px 7px; font-size: 11px; }
-.wt-git-action-files {
-  list-style: none; margin: 0; padding: 0;
-}
-.wt-git-action-files li {
-  display: grid; align-items: center; gap: 6px;
-  padding: 5px 7px; border-top: 1px solid var(--gb-border);
-}
-.wt-git-action-files li > svg { color: var(--gb-muted); }
-.wt-git-file-name, .wt-panel .wt-git-file-name { display: grid; min-width: 0; gap: 1px; flex: 1; padding: 0; margin: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.wt-git-action-files li:has([aria-pressed="true"]) { background: var(--gb-surface-hover); border-radius: 6px; }
-.wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-git-file-name strong { font-size: 11px; font-weight: 600; }
-.wt-git-file-name small { font-size: 10px; color: var(--gb-muted); }
-.wt-inspector-body .wt-git-file-action { margin: 0; padding-inline: 5px; min-height: 26px; font-size: 11px; white-space: nowrap; }
-.wt-git-commit-form { display: grid; gap: 7px; padding: 8px; }
-.wt-git-commit-form label { display: grid; gap: 4px; font-size: 11px; }
-.wt-git-commit-form input { box-sizing: border-box; min-width: 0; width: 100%; padding: 6px;
-  color: var(--gb-text); background: var(--gb-sidebar); border: 1px solid var(--gb-border); border-radius: 5px; font: inherit;
-}
-.wt-git-commit-form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.wt-inspector-body .wt-git-commit-form button { margin: 0; }
-.wt-git-commit-form .wt-git-quiet { padding: 0; }
 
 /* "Back to chat" shown only when Terminal was opened from a chat. */
 .wt-top .wt-back-to-chat {
@@ -348,12 +296,8 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * { border-top-left-radius: 0; }
 .wt-chat .gb-workspace-slot, .wt-chat .gb-right-panel { border-top: 1px solid var(--gb-border); }
 .wt-chat .gb-center { background: var(--gb-canvas); }
-.wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }
 
 /* Redesign wave 2: compact rows, icon stage buttons, no repeated panel headings. */
-.wt-inspector-body .wt-git-file-action { width: 26px; padding: 0; justify-content: center; }
-.wt-changed { color: var(--gb-warning); }
-:is(.wt-workspace, .gb-terminal-section) .wt-inline-file-row { min-height: 26px; }
 .wt-project-row { min-height: 30px; }
 
 /* Redesign wave 3: file diff over the centre area, status bar. */
@@ -375,12 +319,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-diff-tools { display: flex; align-items: center; gap: 4px; flex: none; }
 .wt-diff-tools .wt-action { margin: 0; min-height: 24px; font-size: var(--gb-text-xs); }
 .wt-diff-tools .wt-action[aria-pressed="true"] { background: var(--gb-surface-active); }
-.wt-git-files-group, .wt-git-commit-form, .wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
-.wt-inspector-body .wt-git-commit-form, .wt-inspector-body .wt-git-files-group { padding-inline: 0; }
-.wt-git-modes button { border-color: transparent; }
+.wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
 
 /* Redesign wave 5: full-height change list, one-line history, whole mascot status. */
-.wt-git-action-files { max-height: none; overflow: visible; }
 .wt-git-commit-copy strong { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 .wt-git-history button { padding-block: 5px; }
 .wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
@@ -393,15 +334,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-launch-menu summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
 .wt-launch-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; padding: 4px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); }
 .wt-launch-menu .wt-agent-clis { display: grid; gap: 2px; width: 170px; }
-.wt-git-action-files li { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
-.wt-git-mark { font-size: var(--gb-text-2xs); font-weight: 600; color: var(--gb-warning); }
-.wt-git-mark[data-change="added"] { color: var(--gb-success); }
-.wt-git-mark[data-change="deleted"] { color: var(--gb-danger); }
-.wt-git-files-group h3 .wt-git-stage-all { margin-left: auto; min-height: 22px; font-size: var(--gb-text-2xs); }
 
 /* Redesign wave 7: tabs beside the workspace, two-line history. */
 .wt-project-bar .wt-project-actions { margin-left: auto; }
-.wt-git-files-group h3 > span { margin-left: 6px; color: var(--gb-muted); }
 .wt-git-commit-copy strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Redesign wave 7b: agent menu rows, editor gutter, folded bot access. */
@@ -422,10 +357,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Commit box sits at the bottom of the Git panel, so a short change list does not leave it hanging in empty space. */
 .wt-inspector-body > .wt-git-panel { display: flex; flex-direction: column; min-height: 100%; }
 .wt-git-write { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
-.wt-git-write .wt-git-commit-form { order: 9; margin-top: auto; }
-.wt-git-write .wt-git-commit-form { border-top: 1px solid var(--gb-border); padding-top: 10px; }
-.wt-git-action-files li:has([aria-pressed="true"]) { box-shadow: inset 2px 0 0 var(--gb-accent); }
-.wt-git-action-files li:has([aria-pressed="true"]) :is(strong, small) { color: var(--gb-text); }
 
 /* One header row: center tabs, then the controls that belong to the current tab. */
 .wt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -435,26 +366,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-center-tabs button { white-space: nowrap; }
 .wt-center-tabs button.wt-center-tab-close, .wt-diff-tab button.wt-center-tab-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--gb-muted); }
 .wt-project-spacer { flex: 1; }
-.wt-workspace-menu > div { width: 232px; padding: 6px; border-radius: 12px; box-shadow: var(--gb-shadow-md); }
-.wt-workspace-menu-title { margin: 2px 8px 6px; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.wt-workspace-menu .wt-workspace-tab { position: relative; border-radius: 8px; }
-.wt-workspace-menu .wt-workspace-tab:hover { background: var(--gb-surface-hover); }
-.wt-workspace-menu .wt-workspace-tab:has([aria-pressed="true"]) { background: var(--gb-accent-soft); }
-.wt-workspace-menu > div .wt-action { display: flex; flex: 1; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 8px; background: none; }
-.wt-workspace-menu .wt-workspace-tab .wt-action span { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close) .wt-action { padding-right: 34px; }
-.wt-workspace-menu .wt-workspace-tab-close { position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); opacity: 0; }
-.wt-workspace-menu .wt-workspace-tab:hover .wt-workspace-tab-close, .wt-workspace-menu .wt-workspace-tab-close:focus-visible { opacity: 1; }
-.wt-workspace-menu .wt-workspace-tab-close:hover { color: var(--gb-danger); background: var(--gb-surface-hover); }
-.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close):hover .wt-workspace-check { opacity: 0; }
-.wt-workspace-menu > div > .wt-workspace-add { margin-top: 6px; border-top: 1px solid var(--gb-border); border-radius: 0; padding-top: 4px; min-height: 36px; color: var(--gb-muted); }
-.wt-workspace-menu > div > .wt-workspace-add:hover:not(:disabled) { color: var(--gb-text); }
-.wt-workspace-menu [aria-pressed="true"] { color: var(--gb-accent); }
 .wt-permission { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .wt-permission-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* The file tree now lives in the right panel. */
-:is(.wt-workspace, .gb-terminal-section) .wt-explorer-host .wt-inline-file-row { border: 0; margin: 0; }
-.wt-explorer-host .wt-inline-file-explorer { margin: 0; padding: 0; border: 0; }
 /* Status bar: a little taller, to carry account usage. */
 .wt-statusbar { height: 32px; font-size: var(--gb-text-xs); }
 .wt-usage-root { position: relative; min-width: 0; }
@@ -464,27 +378,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-bar, .wt-globalbar .wt-usage .wt-bar { display: block; width: 36px; height: 4px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
 .wt-bar i { display: block; height: 100%; background: var(--gb-accent); }
 .wt-bar[data-full] i { background: var(--gb-danger); }
-.wt-usage-panel { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; width: 300px; max-height: 60vh; overflow: auto; padding: 4px 12px 10px; color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; box-shadow: 0 8px 28px color-mix(in srgb, black 35%, transparent); font-size: 12px; }
-.wt-usage-head { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-.wt-usage-head small { margin-left: auto; color: var(--gb-muted); }
-.wt-globalbar .wt-usage-head button { padding: 3px; border-radius: 5px; color: var(--gb-muted); cursor: pointer; }
-.wt-globalbar .wt-usage-head button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
-.wt-usage-provider { padding: 8px 0 2px; border-top: 1px solid var(--gb-border); }
-.wt-usage-name { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
-.wt-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-bottom: 8px; }
-.wt-usage-panel .wt-usage-row .wt-bar { grid-column: 1 / -1; width: 100%; }
-.wt-usage-row small { grid-column: 1 / -1; color: var(--gb-muted); }
-.wt-usage-row small:empty { display: none; }
-
-.wt-sessions { list-style: none; margin: 0 -6px; padding: 0; }
-.wt-sessions button { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px 6px; text-align: left; color: var(--gb-text); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
-.wt-sessions button:hover:not(:disabled) { background: var(--gb-surface-hover); }
-.wt-sessions span { min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
-.wt-sessions small { display: block; margin-top: 2px; font-size: 11px; color: var(--gb-muted); }
-
-.wt-scopes { display: flex; gap: 2px; margin: 0 -10px 8px; }
-.wt-scopes button { padding: 4px 10px; font-size: 12px; color: var(--gb-muted); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
-.wt-scopes button[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-inspector-body h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
 .wt-inspector-body h3:first-child { margin-top: 0; }
 
@@ -495,14 +388,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   .wt-trust-text { display: none !important; }
   .wt-globalbar .wt-usage .wt-bar { display: none; }
 }
-.wt-sessions em { margin-left: auto; flex: none; font-style: normal; font-size: 11px; color: var(--gb-muted); }
-.wt-sessions em[data-open] { color: var(--gb-accent); }
-:root[data-theme="light"] :is(.wt-usage-root, .wt-sessions) img[data-agent="codex"] { filter: brightness(.22); }
 :root[data-theme="light"] .wt-bar { background: color-mix(in srgb, var(--gb-muted) 35%, var(--gb-surface)) !important; }
-.wt-sessions b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.wt-sessions em { padding: 1px 7px; border: 1px solid transparent; border-radius: 5px; }
-.wt-sessions em:not([data-open]) { border-color: var(--gb-border); }
-.wt-sessions button:hover:not(:disabled) em:not([data-open]) { color: var(--gb-text); border-color: var(--gb-muted); }
 
 /* One icon column for every row under a project. */
 .wt-worktree > svg, .wt-worktree > .wt-agent-mark { flex: none; width: 16px; height: 16px; }
@@ -510,8 +396,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* The Browser draws its own bars, so it takes the whole panel and lines up with the 12px the other tabs use. */
 .wt-inspector-body > .gb-browser-tab { height: calc(100% + 24px); margin: -12px; }
 .wt-inspector-body > .gb-browser-tab > :is(.gb-browser-tabs-bar, .gb-browser-toolbar) { padding-inline: 12px; }
-.wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
-.wt-sessions b { font-weight: 600; }
 
 /* Terminals are one line each; the dot says whether it is still running. */
 .wt-dot { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gb-muted); }
@@ -522,15 +406,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Worktree cards under a project: name, folder, then what is running there. */
 .wt-badge { margin-left: 6px; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--gb-muted); }
-.wt-new-dialog { width: min(420px, 90vw); }
-.wt-new-dialog header, .wt-new-tabs { display: flex; align-items: center; gap: 4px; }
-.wt-new-dialog header h2 { flex: 1; margin: 0; }
-.wt-new-tabs { margin: 10px 0; }
-.wt-new-tabs button { padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); cursor: pointer; }
-.wt-new-tabs button[aria-pressed="true"] { background: var(--gb-surface-active); color: var(--gb-text); }
-.wt-new-dialog label { display: grid; gap: 4px; margin-bottom: 10px; }
-.wt-new-dialog :is(input, select) { padding: 7px 9px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-panel); color: var(--gb-text); font: inherit; }
-.wt-new-dialog .wt-new-submit { display: block; margin-left: auto; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--gb-accent); color: var(--gb-on-accent); cursor: pointer; }
 .wt-worktree-remove { position: absolute; top: 4px; right: 4px; }
 .wt-spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--gb-warning); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: wt-spin .8s linear infinite; }
 @keyframes wt-spin { to { transform: rotate(360deg); } }
@@ -543,25 +418,21 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-line:is(:hover, :focus-within) .wt-project-remove { opacity: 1; }
 .wt-card > .wt-worktree > :is(.wt-dot, .wt-spin) { margin: 5px 0 0; }
 /* The shared dialog lays its buttons out in a row; this form reads top to bottom. */
-.wt-close-dialog.wt-new-dialog form { display: block; }
-.wt-new-dialog form p { margin: 0 0 12px; color: var(--gb-muted); font-size: 12px; }
 
 /* One tight group: new terminal, then the agents. */
 .wt-project-actions { gap: 2px; }
 .wt-project-actions > .wt-action[aria-label] { width: 28px; padding: 0; justify-content: center; border-color: transparent; background: none; }
 .wt-project-actions > .wt-action[aria-label]:hover:not(:disabled) { background: var(--gb-surface-active); }
-.wt-usage-page { display: grid; gap: 12px; max-width: 520px; }
 
 /* The toolbar sits in the window title bar. Only its controls stop the window drag. */
 .wt-top-tools { flex: 1; min-width: 0; display: flex; margin: 0 8px; }
 .wt-top-tools[hidden] { display: none; }
 .wt-top-tools .wt-project-bar.wt-workbar { flex: 1; min-width: 0; min-height: 0; height: 30px; padding: 0; border: 0; background: none; }
-.wt-top-tools :is(button, select, summary, input, .wt-center-tabs, .wt-workspace-menu) { app-region: no-drag; }
+.wt-top-tools :is(button, select, summary, input, .wt-center-tabs) { app-region: no-drag; }
 /* A lone "Terminal" tab says nothing; it appears once there is a file to switch to. */
 .wt-center-tabs > .wt-center-tab:only-child { display: none; }
 
 .wt-project-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; object-fit: cover; font-size: 10px; font-weight: 700; color: var(--gb-text-on-tile, white); }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-project-row > .wt-project-icon { display: grid; }
 /* FitAddon subtracts this padding, so the last row never touches the pane border. */
 .wt-terminal .xterm { padding: 5px 10px 8px; }
 /* xterm paints this layer black; under the padding it showed as a frame. */
@@ -575,39 +446,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-empty .wt-agent-mark { width: 15px; height: 15px; }
 @media (max-width: 900px) { .wt-empty .gb-state-actions, .wt-empty .wt-agent-clis { flex-wrap: wrap; } }
 /* Chat details panel cards. */
-.gb-context-panel .gb-context-card p { margin: 4px 0 0; font-size: var(--gb-text-xs); }
 .gb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: var(--gb-text-xs); }
 .gb-card-head button { font-size: var(--gb-text-2xs); padding: 1px 8px; }
-.gb-context-meter { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--gb-surface-hover); }
-.gb-context-meter i { display: block; height: 100%; background: var(--gb-accent); }
-.gb-context-meter[data-full] i { background: var(--gb-warning); }
-.gb-activity, .gb-changed-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
-.gb-changed-files { margin-bottom: 8px; }
-.gb-changed-files button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--gb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gb-activity li { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.gb-activity svg { flex: none; color: var(--gb-success); }
-.gb-activity-tool { flex: none; font-weight: 600; }
-.gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
 /* Plan usage and saved references in the Chat panel. */
-.gb-saved { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
-.gb-saved button { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 4px; text-align: left; color: var(--gb-text); background: none; border: 0; border-radius: 6px; cursor: pointer; font-size: var(--gb-text-xs); }
-.gb-saved button:hover:not(:disabled) { background: var(--gb-surface-hover); }
-.gb-saved svg { width: 14px; height: 14px; color: var(--gb-muted); }
-.gb-saved strong { order: 3; margin-left: auto; font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
-.gb-saved span { order: 2; color: var(--gb-text); }
-.gb-terminals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
-.gb-terminals li > :is(div, button) { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-.gb-terminals li > button { cursor: pointer; }
-.gb-terminals li > button:hover small { text-decoration: underline; }
-.gb-terminals li + li { border-top: 1px solid var(--gb-border); }
-.gb-terminals i { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
-.gb-terminals li[data-state='working'] i { border: 2px solid var(--gb-warning); border-right-color: transparent; animation: wt-spin .8s linear infinite; }
-.gb-terminals li[data-state='needs you'] i { border: 0; background: var(--gb-warning); }
-.gb-terminals li > :is(div, button) > strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gb-text-sm); font-weight: 500; }
-.gb-terminals li > :is(div, button) > :is(span, small) { flex: none; white-space: nowrap; color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.gb-terminals li > :is(div, button) > small { margin-left: auto; font-size: var(--gb-text-2xs); }
-.gb-terminals li[data-state='needs you'] > button > small { color: var(--gb-warning); }
-@media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
 
 /* Title-bar buttons share one box, so icons of different kinds sit on one line. */
 .wt-top-tools .wt-workbar :is(summary.wt-action, button.wt-action[aria-label], .wt-inspector-toggle) {
@@ -629,15 +470,10 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 }
 .wt-globalbar-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .wt-globalbar .wt-statusbar { height: auto; padding: 0; border: 0; gap: 12px; font-size: inherit; }
-.wt-globalbar .wt-statusbar button { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
+.wt-globalbar .wt-statusbar button { min-height: 24px; min-width: 24px; padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
 .wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
 .wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
-.wt-globalbar .wt-usage-panel { left: auto; right: 0; box-shadow: var(--gb-shadow-md); background: var(--gb-panel); }
-.wt-globalbar-terms { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px; color: inherit; font-size: inherit; }
-.wt-globalbar-terms:hover:not(:disabled), .wt-globalbar-terms[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
-.wt-globalbar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-muted); opacity: .55; }
-.wt-globalbar-dot[data-live] { background: var(--gb-success); opacity: 1; }
 
 /* Split: chat and terminals side by side. Each keeps its own state; the duplicated side panels step aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }
@@ -657,14 +493,15 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-split-handle:hover::after, .wt-split-handle:focus-visible::after { background: var(--gb-accent); }
 .wt-split-handle:focus-visible { outline: none; }
 /* Compact Details: a tighter panel edge. */
-:is(.wt-chat, .wt-right-host) .gb-right-panel.gb-context-panel { padding: 10px 12px; }
 
 /* The one right panel (the chat's) beside Split and Terminal: DesktopShell.tsx .wt-right-host. */
 .wt-stage > .wt-right-host { flex: none; display: flex; min-height: 0; border-top: 1px solid var(--gb-border); background: var(--gb-panel); }
+/* A panel dragged wide in Terminal still leaves the terminals room in Split, and never leaves the window. */
+.wt-right-host > .gb-workspace-slot { min-width: 0; max-width: 100%; }
+.wt-right-host > .gb-workspace-slot > .gb-right-panel { min-width: 0; flex-shrink: 1; }
+.wt-desktop[data-workspace-mode="split"]:not([data-tight]) .wt-stage > .wt-right-host { max-width: max(240px, calc(100% - var(--split-chat-share, 50%) - 280px)); }
 .wt-stage > .wt-right-host[hidden], .wt-stage > .wt-right-host:empty { display: none; }
 
-/* The right-panel button sits in the draggable title bar: without no-drag Windows takes the click as a drag or a maximise. */
-.wt-top-end > .wt-inspector-toggle { app-region: no-drag; }
 /* "Agent terminals not reopened" takes its own row, so it never covers the first pane's title. */
 .wt-reopen-notice { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--gb-border); }
 .wt-center-surface[data-notice] > .wt-viewport { top: 40px; }
@@ -672,7 +509,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* An agent that is not installed keeps its place, faint; pressing it says how to install it. */
 .wt-agent-missing { opacity: 0.45; }
 .wt-agent-missing:hover, .wt-agent-missing:focus-visible { opacity: 0.7; }
-.wt-workspace-rename { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; font-size: 12.5px; }
+.wt-workspace-row { display: flex; align-items: center; border-radius: 8px; }
+.wt-workspace-row:has([aria-checked='true']) { background: var(--gb-surface-active); }
+.wt-workspace-rename { width: 100%; height: 36px; padding: 0 var(--gb-space-2); font: inherit; }
 /* Diff notes (DiffNotes.tsx). A diff line is about 18px high, under the 28px target, so the whole number gutter is the hit area. */
 .gb-diff-notes { display: contents; }
 .wt-diff-host .gb-diff--notes { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

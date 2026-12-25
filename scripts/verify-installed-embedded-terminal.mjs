@@ -163,13 +163,13 @@ async function verify() {
 
     await selectShell('fish')
     await pane(0).getByRole('button', { name: 'Terminal actions' }).click()
-    const second = await create(page.getByRole('button', { name: 'Split Right' }), 1)
+    const second = await create(page.getByRole('menuitem', { name: 'Split right' }), 1)
     await profile(second, 'fish')
     await profile(first, 'bash')
     await cwd(1, second, primary)
     await command(1, second, "printf 'ERASE:%s\\n' fish", 'ERASE:fish', './')
     await pane(1).getByRole('button', { name: 'Terminal actions' }).click()
-    const third = await create(page.getByRole('button', { name: 'Split Down' }), 2)
+    const third = await create(page.getByRole('menuitem', { name: 'Split down' }), 2)
     await cwd(2, third, primary)
     for (const [axis, key, coord] of [['horizontal', 'ArrowRight', 'x'], ['vertical', 'ArrowDown', 'y']]) {
       const divider = page.locator(`.wt-divider[data-axis=${axis}]`).first()

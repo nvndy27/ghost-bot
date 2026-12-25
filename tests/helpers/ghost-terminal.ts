@@ -17,8 +17,8 @@ export async function registerTerminalProject(app: ElectronApplication, page: Pa
   await page.getByRole('heading', { name: basename(folder), exact: true }).waitFor()
 }
 
-// Since 0.2.50 Terminal has no inspector of its own: Git, Files, Sessions and Browser are tabs of the
-// right panel it shares with the chat, and Terminal draws the Git, Files or Sessions body inside it.
+// Since 0.2.50 Terminal has no inspector of its own: Changes, Files, Sessions and Browser are tabs of the
+// right panel it shares with the chat, and Terminal draws the Changes, Files or Sessions body inside it.
 export function terminalRegions(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   return {
@@ -27,14 +27,14 @@ export function terminalRegions(page: Page) {
     workArea: page.getByRole('tablist', { name: 'Work area' }),
     editor: page.getByRole('tabpanel', { name: 'Editor', exact: true }),
     inspector,
-    inspectorTabs: inspector.getByRole('tablist', { name: 'Inspector sections' }),
+    inspectorTabs: inspector.getByRole('tablist', { name: 'Panel tabs' }),
   }
 }
 
 /** Opens the shared right panel if it is closed, then one of its tabs. */
-export async function showPanelTab(page: Page, name: 'Details' | 'Browser' | 'Git' | 'Files' | 'Sessions') {
+export async function showPanelTab(page: Page, name: 'Overview' | 'Browser' | 'Changes' | 'Files' | 'Sessions') {
   const { inspector, inspectorTabs } = terminalRegions(page)
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel', exact: true }).click()
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel', exact: true }).click()
   await inspectorTabs.getByRole('tab', { name, exact: true }).click()
 }
 

@@ -50,7 +50,7 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
     : sessions?.filter(item => inFolder(item.cwd, workspacePath))
   return (
     <>
-      <div className="wt-scopes" role="group" aria-label="Session scope">
+      <div className="gb-seg wt-scopes" role="group" aria-label="Session scope">
         {scopes.map(item => <button key={item} type="button" title={scopeHint[item]} aria-pressed={item === scope} onClick={() => setScope(item)}>{item}</button>)}
       </div>
       {failed ? <p role="status">Could not read agent sessions.</p>
@@ -58,11 +58,11 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
         : !shown.length ? <p>No Claude Code or Codex sessions here yet.</p>
         : <ul className="wt-sessions" aria-label="Past agent sessions">
           {shown.map(session => <li key={session.agent + session.id}>
-            <button type="button" disabled={disabled && !open.has(session.id)} title={`${open.has(session.id) ? 'Show its terminal' : 'Resume in a new terminal'}\n${session.cwd}`}
+            <button type="button" disabled={disabled && !open.has(session.id)} title={`${open.has(session.id) ? 'Show its terminal' : 'Resume in a new terminal'}\n${session.cwd}\n${new Date(session.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}
               onClick={() => { const terminal = open.get(session.id); if (terminal) show(terminal); else resume(session) }}>
               <img alt={session.agent === 'claude' ? 'Claude Code' : 'Codex'} src={session.agent === 'claude' ? claude : codex} data-agent={session.agent} width={16} height={16} />
-              <span><b>{session.title}</b>{session.summary && <i>{session.summary}</i>}<small>{scope === 'All' && `${folderName(session.cwd)} · `}{new Date(session.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</small></span>
-              <em data-open={open.has(session.id) || undefined}>{open.has(session.id) ? 'Open' : 'Resume'}</em>
+              <span><b>{session.title}</b><small>{scope !== 'Workspace' && folderName(session.cwd)}{scope !== 'Workspace' && session.summary && ' · '}{session.summary}</small></span>
+              {open.has(session.id) ? <em data-open>Open</em> : <em>{new Date(session.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}</em>}
             </button>
           </li>)}
         </ul>}

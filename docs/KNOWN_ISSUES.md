@@ -19,6 +19,7 @@
 ## Local Electron E2E failures on a shared desktop
 
 - `pnpm test` on a GNOME Wayland desktop can report a changing set of Electron `TimeoutError` failures. These are not start-up timeouts: native consent requires a focused window (`An active application window is required for workspace authorization`), and parallel test windows or the desktop take that focus. The guard is intentional. Run the Electron files with `--test-concurrency=1` on a private X11 display, as CI does with `xvfb-run`.
+- `terminal-context-menu-electron.test.ts` presses the mouse through XTEST, which a Wayland compositor refuses. On Fedora run it on `Xwayland :77 -geometry 1600x1000` inside a headless Weston. After a build with `tsc -p tsconfig.electron.json` alone the fixture preload does not load; use `pnpm --filter @ghost-bot/desktop build:portable`.
 
 ## Windows x64 (#96)
 
@@ -159,6 +160,10 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#91:** YouTube homepage and Google search navigation are verified. Video playback and site sign-in are not part of the checked scope; Chromium and the browser isolation policy remain unchanged.
 
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
+
+- **#236 groups:** "New discussion", drawn in the UI handoff, is left out: a group has one continuous discussion and the daemon has no second one to open.
+- **#236 right panel:** pull requests drawn in the UI handoff are left out: Ghost Bot has no source for them. In Split and Terminal, Changes and Files show the project selected in Terminal; the chat's own project is shown there only when it is the selected one. A terminal in another worktree of the bot's project is listed among the panel's panes only while it is the one in use. Find a file reads at most 600 folders or 10,000 files, and says so when it stops.
+- **#236 Settings:** an MCP row does not say how many tools the server has, because they are known only while it is connected; More > Show what it offers lists them. A routine's one-time run and end date are still typed as ISO UTC.
 
 ## Design system gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older `tokens.css` rules; only hex colours are enforced.

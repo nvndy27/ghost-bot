@@ -51,7 +51,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     page.on('pageerror', (err) => consoleErrors.push(err.message))
 
     // 1. Sidebar Bot Identity UI contract: avatar + bot name + provider label only (no model/effort)
-    const botOptions = page.getByRole('listbox', { name: 'Personal bots' }).getByRole('option')
+    const botOptions = page.getByRole('region', { name: 'Personal' }).locator('.gb-side-row')
     await botOptions.first().waitFor()
     assert.ok(await botOptions.count() >= 2, 'Expected at least 2 seeded bots in sidebar')
     const firstBotText = (await botOptions.first().innerText()).trim()
@@ -62,7 +62,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     const { workArea, inspector, inspectorTabs } = terminalRegions(page)
     const focusedId = () => page.evaluate(() => document.activeElement?.id)
     const selected = async (list: typeof workArea) =>
-      list.getByRole('tab', { selected: true }).innerText()
+      list.getByRole('tab', { selected: true }).evaluate(tab => tab.getAttribute('aria-label') ?? (tab as HTMLElement).innerText)
     await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
     // Files open as closable tabs beside Terminal; the browser lives in the right panel.
@@ -81,9 +81,9 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await selected(workArea), 'notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
     // Since 0.2.50 the tools are tabs of the right panel Terminal shares with the chat:
-    // Details, Browser, Git, Files and Sessions, moved through with the arrow keys.
-    await inspectorTabs.getByRole('tab', { name: 'Git', exact: true }).click()
-    assert.equal(await selected(inspectorTabs), 'Git')
+    // Overview, Browser, Changes, Files and Sessions, moved through with the arrow keys.
+    await inspectorTabs.getByRole('tab', { name: 'Changes', exact: true }).click()
+    assert.equal(await selected(inspectorTabs), 'Changes')
     await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
     await inspectorTabs.getByRole('tab', { selected: true }).focus()
     await page.keyboard.press('ArrowRight')
@@ -92,7 +92,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     await page.keyboard.press('End')
     assert.equal(await selected(inspectorTabs), 'Sessions')
     await page.keyboard.press('Home')
-    assert.equal(await selected(inspectorTabs), 'Details')
+    assert.equal(await selected(inspectorTabs), 'Overview')
     await page.keyboard.press('ArrowLeft')
     assert.equal(await selected(inspectorTabs), 'Sessions')
     await page.keyboard.press('Home')
@@ -131,22 +131,19 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await inspectorWidth(), 240)
 
     // 5. Collapse and restore
-    const toggle = page.getByRole('button', { name: 'Toggle right panel', exact: true })
-    await toggle.click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     await inspector.waitFor({ state: 'hidden' })
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    await toggle.click()
+    await page.getByRole('button', { name: 'Open panel', exact: true }).click()
     await inspector.waitFor()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
     assert.equal(await requestedWidth(), '240px')
 
     // 6. Themes apply to Ghost Terminal from Settings
     for (const theme of ['dark', 'light', 'system'] as const) {
-      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Settings' }).click()
+      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Open Settings' }).click()
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       // The project sidebar opens Terminal settings; Theme lives under General.
-      await settings.getByRole('button', { name: 'General' }).or(settings.getByRole('tab', { name: 'General' })).click()
-      await settings.getByLabel('Theme').selectOption(theme)
+      await settings.getByRole('button', { name: 'General' }).click()
+      await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme, exact: false }).click()
       await page.waitForFunction((expected) => {
         const current = document.documentElement.dataset.theme
         return expected === 'system' ? current === 'dark' || current === 'light' : current === expected

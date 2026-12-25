@@ -125,7 +125,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
     // Navigate to local fixture A
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForFunction(() => {
       const tab = document.querySelector('[data-testid="browser-tab-0"]')
       return Boolean(tab?.textContent?.includes('Fixture Home'))
@@ -151,7 +151,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
     // Navigate to /page2, then Back and Forward
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/page2`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForFunction(() =>
       Boolean(document.querySelector('[data-testid="browser-tab-0"]')?.textContent?.includes('Fixture Page 2')),
     )
@@ -186,11 +186,11 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
     // Unsafe scheme & cross-origin redirect blocked
     await page.getByTestId('browser-url-input').fill('file:///etc/passwd')
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForSelector('[data-testid="browser-error-banner"]')
 
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/redirect-other`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.getByTestId('browser-error-banner').getByText(/redirect|navigation|could not be loaded/i).waitFor()
     assert.equal(blockedOriginRequests, 0)
 

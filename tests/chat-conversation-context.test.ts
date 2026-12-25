@@ -23,17 +23,14 @@ test('Ghost Chat Context explains the selected folder and access without unrelat
     await page.reload()
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
     const inspector = page.getByTestId('chat-context-panel')
-    if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
-    await inspector.getByRole('tab', { name: 'Details' }).click()
+    if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
+    await inspector.getByRole('tab', { name: 'Overview' }).click()
     assert.equal(await inspector.getByRole('tab', { name: 'Context' }).count(), 0)
     const context = inspector
-    await context.getByRole('region', { name: 'Chat scope' }).locator('summary').click()
-    await context.getByRole('region', { name: 'Chat scope' }).getByText(checkout, { exact: true }).waitFor()
-    await context.getByText('Ask before changes', { exact: true }).waitFor()
-    await context.getByRole('region', { name: 'Context window' }).waitFor()
-    await context.getByText('Saved references are unavailable in offline preview.', { exact: true }).waitFor()
-    assert.equal(await context.getByRole('button', { name: 'Manage memory' }).count(), 0)
-    await context.getByRole('region', { name: 'In progress' }).getByText('Nothing running').first().waitFor()
+    await context.getByRole('button', { name: 'Open in Ghost Terminal' }).getByText('context-example-checkout', { exact: true }).waitFor()
+    await context.getByRole('img', { name: /^Context window:/ }).waitFor()
+    // In progress is there only while something runs.
+    assert.equal(await context.getByRole('region', { name: 'In progress' }).count(), 0)
     for (const staleLabel of ['Account usage', 'Connected tools', 'Routines', 'Tasks & Delegation']) {
       assert.equal(await context.getByText(staleLabel, { exact: true }).count(), 0)
     }
@@ -67,20 +64,21 @@ test('the arrow keys move through the menu of a bot row, a group row and a proje
     const sidebar = page.locator('.gb-left-sidebar')
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute('role') + ' ' + document.activeElement?.textContent)
     for (const [button, first, second] of [
-      [sidebar.getByRole('button', { name: /^More actions for (?!Launch)/ }).last(), 'Edit bot', 'Duplicate'],
+      [sidebar.getByRole('button', { name: /^More actions for (?!Launch)/ }).last(), 'New chat', 'Archived chats'],
       [sidebar.getByRole('button', { name: 'More actions for Launch' }), 'Edit group', 'Pin group'],
     ] as const) {
       await button.hover({ force: true }); await button.click({ force: true })
       await page.keyboard.press('ArrowDown')
       assert.equal(await focused(), 'menuitem ' + first)
       await page.keyboard.press('ArrowDown')
-      assert.equal(await focused(), 'menuitem ' + second)
+      assert.ok((await focused()).startsWith('menuitem ' + second)) // a count may follow
       await page.keyboard.press('Escape')
       assert.equal(await sidebar.getByRole('menu').count(), 0)
       assert.equal(await button.evaluate(element => element === document.activeElement), true)
     }
     const project = sidebar.getByRole('button', { name: 'Project options for shop' })
-    await project.click({ force: true })
+    await sidebar.locator('.gb-side-project', { hasText: 'shop' }).hover()
+    await project.click()
     await page.keyboard.press('ArrowDown')
     assert.match(await focused(), /^menuitem /)
   } finally {

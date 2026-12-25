@@ -25,7 +25,7 @@ import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
-import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.js'
+import { CONFIRM_URL, MODE_QUESTIONS, questionBackground, questionHtml, removeProjectQuestion, removeWorktreeQuestion, type CommandMode, type Question } from './mode-confirm.js'
 import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
@@ -597,6 +597,29 @@ const permissionsFile = () => join(app.getPath('userData'), 'permissions.json')
 const allowed = () => readPermissions(permissionsFile())
 const preApproved = (response: number) => Promise.resolve({ response, checkboxChecked: false })
 
+/** Asks in a window of Main's own: the page that asked for the action can never answer. */
+async function askInOwnWindow(parent: BrowserWindow, question: Question) {
+  // Only picks the colours; any other answer from the page means dark.
+  const light = await parent.webContents.executeJavaScript('document.documentElement.dataset.theme').catch(() => '') === 'light'
+  const [width, height] = question.size
+  const box = new BrowserWindow({
+    parent, modal: true, show: false, frame: false, width, height, useContentSize: true,
+    resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    backgroundColor: questionBackground(light),
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  return new Promise<boolean>(resolve => {
+    let accepted = false
+    box.on('closed', () => resolve(accepted))
+    box.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    box.webContents.on('will-navigate', (event, url) => { event.preventDefault(); accepted = url === CONFIRM_URL; box.close() })
+    box.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') box.close() })
+    box.once('ready-to-show', () => box.show())
+    void box.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(questionHtml(question, light))).catch(() => box.destroy())
+  })
+}
+const asked = async (parent: BrowserWindow, question: Question) => ({ response: await askInOwnWindow(parent, question) ? 1 : 0, checkboxChecked: false })
+
 function registerIpcHandlers(): void {
   ipcMain.handle('ghost:workspace:agent-usage', event => {
     if (!isAuthorizedSender(event) || quitting) throw new Error('Usage request unauthorized')
@@ -671,24 +694,14 @@ function registerIpcHandlers(): void {
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
       buttons: ['Cancel', 'Create worktree'], defaultId: 1, cancelId: 0, noLink: true,
     }),
-    confirmWorktreeRemoval: (window, folder) => dialog.showMessageBox(window, {
-      type: 'warning', title: 'Remove worktree?', message: 'Delete this worktree folder?',
-      detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
-      buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
-    }),
+    confirmWorktreeRemoval: (window, folder) => asked(window, removeWorktreeQuestion(folder)),
     confirmOtherFolder: (window, before, after) => dialog.showMessageBox(window, {
       type: 'warning', title: 'Use a different folder?', message: 'This is not the folder the project had. Use it anyway?',
       detail: `Before: ${before}\nChosen: ${after}\n\nChoose it only if it is the same project, for example a copy on another disk or a new clone. The project's terminals, Git, files and bots will use this folder.`,
       buttons: ['Cancel', 'Use this folder'], defaultId: 0, cancelId: 0, noLink: true,
     }),
     removal: {
-      confirm: (window, path) => dialog.showMessageBox(window, {
-        type: 'warning',
-        title: 'Remove project from Ghost?',
-        message: 'Remove this project from Ghost?',
-        detail: path + '\nEmbedded terminals for this project will close and terminal trust will be removed. Files, Git worktrees, chat history, and external terminal windows will not be deleted.',
-        buttons: ['Cancel', 'Remove project'], defaultId: 0, cancelId: 0, noLink: true,
-      }),
+      confirm: (window, path) => asked(window, removeProjectQuestion(path)),
       stopSessions: (projectId, remove) => terminalFixture
         ? terminalFixture.withProjectClosed(projectId, remove)
         : remove(),
@@ -897,32 +910,12 @@ function registerIpcHandlers(): void {
     return queryDaemon('/bots', BotsListResponseSchema)
   })
 
-  async function askCommandMode(parent: BrowserWindow, mode: CommandMode) {
-    // Only picks the colours; any other answer from the page means dark.
-    const light = await parent.webContents.executeJavaScript('document.documentElement.dataset.theme').catch(() => '') === 'light'
-    const box = new BrowserWindow({
-      parent, modal: true, show: false, frame: false, width: 460, height: 340, useContentSize: true,
-      resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      backgroundColor: light ? '#eef0f3' : '#232327',
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    })
-    return new Promise<boolean>(resolve => {
-      let accepted = false
-      box.on('closed', () => resolve(accepted))
-      box.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      box.webContents.on('will-navigate', (event, url) => { event.preventDefault(); accepted = url === CONFIRM_URL; box.close() })
-      box.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') box.close() })
-      box.once('ready-to-show', () => box.show())
-      void box.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(modeConfirmHtml(mode, light))).catch(() => box.destroy())
-    })
-  }
-
   // Auto is asked once and remembered; Skip permissions is asked every time it is turned on.
   async function confirmCommandMode(event: Electron.IpcMainInvokeEvent, mode: CommandMode) {
     if (mode === 'auto' && allowed()?.auto) return
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before choosing this permission mode.')
-    if (!await askCommandMode(win, mode) || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
+    if (!await askInOwnWindow(win, MODE_QUESTIONS[mode]) || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
     const current = allowed()
     if (mode === 'auto' && current) writePermissions(permissionsFile(), { ...current, auto: true })
   }

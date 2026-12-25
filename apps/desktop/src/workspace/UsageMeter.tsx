@@ -6,7 +6,7 @@ import claude from './runtime/claude.svg'
 import codex from './runtime/codex.svg'
 import antigravity from './runtime/antigravity.svg'
 
-const accounts = { claude: { name: 'Claude', icon: claude }, antigravity: { name: 'Antigravity', icon: antigravity }, codex: { name: 'ChatGPT', icon: codex } }
+export const accounts = { claude: { name: 'Claude', icon: claude }, antigravity: { name: 'Google AI', icon: antigravity }, codex: { name: 'ChatGPT', icon: codex } }
 
 /** "resets in 2h 14m" for a timestamp; a CLI's own wording is kept without its time zone. */
 export function formatReset(resets: string | null, now = Date.now()): string {
@@ -23,11 +23,12 @@ function Bar({ used, label }: { used: number; label: string }) {
     data-full={used >= 80 || undefined}><i style={{ width: `${Math.min(100, Math.max(0, used))}%` }} /></span>
 }
 
-function useUsage(bridge: GhostBotBridge) {
+export function useUsage(bridge: GhostBotBridge | undefined) {
   const [usage, setUsage] = useState<AgentUsage[]>([])
   const [loading, setLoading] = useState(false)
   const [updated, setUpdated] = useState('')
   const load = useCallback(async () => {
+    if (!bridge) return
     setLoading(true)
     const [clis, chatgpt] = await Promise.all([
       bridge.getAgentUsage?.().catch(() => []) ?? [],
@@ -47,35 +48,20 @@ function useUsage(bridge: GhostBotBridge) {
   return { usage, loading, updated, load }
 }
 
-function Accounts({ usage }: { usage: AgentUsage[] }) {
-  return <>{usage.map(item => <div key={item.agent} className="wt-usage-provider">
-    <div className="wt-usage-name"><img src={accounts[item.agent].icon} alt="" data-agent={item.agent} width={15} height={15} /><strong>{accounts[item.agent].name}</strong></div>
-    {item.windows.map(window => <div key={window.label} className="wt-usage-row">
-      <div>{window.label}</div>
-      <div>{Math.round(window.usedPercent)}% used</div>
-      <Bar used={window.usedPercent} label={`${accounts[item.agent].name} ${window.label}`} />
-      <small>{formatReset(window.resets)}</small>
-    </div>)}
+export const tightest = (usage: AgentUsage) => usage.windows.reduce((a, b) => b.usedPercent > a.usedPercent ? b : a)
+
+/** Every limit of one account: what it is and when it resets, how much is used, a bar. */
+export function UsageWindows({ usage }: { usage: AgentUsage }) {
+  return <>{usage.windows.map(window => <div key={window.label} className="gb-usage-window">
+    <small><span>{[window.label, formatReset(window.resets)].filter(Boolean).join(' · ')}</span>{Math.round(window.usedPercent)}%</small>
+    <Bar used={window.usedPercent} label={`${accounts[usage.agent].name} ${window.label}`} />
   </div>)}</>
 }
 
-/** The same numbers as the status bar, on the Settings page. */
-export function UsagePage({ bridge }: { bridge: GhostBotBridge }) {
-  const { usage, loading, updated, load } = useUsage(bridge)
-  return <div className="gb-settings-pane">
-    <div className="gb-settings-pane-head">
-      <div>
-        <h2 className="gb-settings-heading">Usage</h2>
-        <p className="gb-settings-subheading">Plan limits reported by each official tool.</p>
-      </div>
-      <button type="button" className="wt-action" disabled={loading} onClick={() => void load()}><RefreshCw size={13} aria-hidden="true" /> Refresh</button>
-    </div>
-    <div className="wt-usage-page">
-      <Accounts usage={usage} />
-      {!usage.length && <p>{loading ? 'Checking…' : 'No signed-in tool reports a limit yet. Sign in to Claude Code, Codex or Antigravity.'}</p>}
-      {updated && <small>Updated {updated}</small>}
-    </div>
-  </div>
+/** One line for a closed row: the limit that is nearest its end. */
+export function UsageShort({ usage }: { usage: AgentUsage }) {
+  const window = tightest(usage)
+  return <span className="gb-usage-window"><small>{Math.round(window.usedPercent)}% · {window.label}</small><Bar used={window.usedPercent} label={`${accounts[usage.agent].name} ${window.label}`} /></span>
 }
 
 /** Quota of each connected account, as its own official tool reports it: a chip per account, details on demand. */
@@ -96,21 +82,24 @@ export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
   return <div className="wt-usage-root" ref={root}>
     <button type="button" className="wt-usage" aria-expanded={open} aria-haspopup="dialog" aria-label="Account usage" onClick={() => setOpen(value => !value)}>
       {usage.map(item => {
-        const tightest = item.windows.reduce((a, b) => b.usedPercent > a.usedPercent ? b : a)
+        const near = tightest(item)
         const { name, icon } = accounts[item.agent]
-        return <span key={item.agent} className="wt-usage-chip" title={`${name}: ${Math.round(tightest.usedPercent)}% of ${tightest.label} used`}>
+        return <span key={item.agent} className="wt-usage-chip" title={`${name}: ${Math.round(near.usedPercent)}% of ${near.label} used`}>
           <img src={icon} alt={name} data-agent={item.agent} width={13} height={13} />
-          <Bar used={tightest.usedPercent} label={`${name} ${tightest.label}`} />
-          {Math.round(tightest.usedPercent)}% {tightest.label}
+          <Bar used={near.usedPercent} label={`${name} ${near.label}`} />
+          {Math.round(near.usedPercent)}% {near.label}
         </span>
       })}
     </button>
     {open && <div className="wt-usage-panel" role="dialog" aria-label="Usage">
       <div className="wt-usage-head">
-        <strong>Usage</strong><small>{loading ? 'Refreshing…' : `Updated ${updated}`}</small>
-        <button type="button" aria-label="Refresh usage" title="Refresh usage" disabled={loading} onClick={() => void load()}><RefreshCw size={13} aria-hidden="true" /></button>
+        <strong>Usage</strong><small>{loading ? 'Refreshing…' : updated}</small>
+        <button type="button" className="gb-icon-btn" aria-label="Refresh usage" title="Refresh usage" disabled={loading} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /></button>
       </div>
-      <Accounts usage={usage} />
+      {usage.map(item => <section key={item.agent} className="wt-usage-provider" aria-label={accounts[item.agent].name}>
+        <span className="gb-usage-mark"><img src={accounts[item.agent].icon} alt="" data-agent={item.agent} width={16} height={16} /></span>
+        <div><strong>{accounts[item.agent].name}</strong><UsageWindows usage={item} /></div>
+      </section>)}
     </div>}
   </div>
 }

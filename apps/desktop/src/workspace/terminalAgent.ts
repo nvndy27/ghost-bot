@@ -27,6 +27,10 @@ export function paneQuestion(id: string): PaneQuestion | null {
 export const answerIn = (question: PaneQuestion): 'chat' | 'terminal' =>
   question.kind === 'question' && question.choice ? 'chat' : 'terminal'
 
+/** The question in one line, for the bell and the panel. */
+export const questionLine = (question: PaneQuestion) => question.kind === 'password' ? 'It wants a password or a code'
+  : question.choice?.parts.filter(part => !part.code).at(-1)?.text.trim() || question.text.trimEnd().split('\n').at(-1)!.trim() || 'Needs you'
+
 /** The project's agent panes that wait for the person. A shell counts only while an agent's question is on its screen. */
 export const waitingPanes = (projectId: string) => projectTerminals(projectId).flatMap(pane => {
   const question = paneQuestion(pane.id)

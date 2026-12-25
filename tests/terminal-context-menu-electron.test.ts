@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
 
-// Right-clicking a terminal opens "Terminal context menu" (Rename, Split Right, Split Down, ...).
+// Right-clicking a terminal opens "Terminal context menu" (Rename, Split right, Split down, ...).
 // It used to close itself as soon as anything else took the keyboard focus (xterm's hidden input, the window),
 // so the entries could not be used. Runs the offline workspace fixture, needs DISPLAY (see x11run.sh).
 const desktop = join(process.cwd(), 'apps', 'desktop')
@@ -29,6 +29,14 @@ async function withTerminal(t: TestContext, run: (page: Page, app: ElectronAppli
   try {
     const page = await app.firstWindow()
     page.setDefaultTimeout(10_000)
+    // --disable-webgl leaves WebGL 2 on where there is a GPU, and the tests read the text from the DOM rows.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return kind === 'webgl2' ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest)
+      } as typeof real
+    })
+    await page.reload()
     await page.getByRole('button', { name: 'Ghost Terminal' }).first().click()
     // Approve the "Trust Workspace for Human Shells" dialog (second button: Allow for This Session).
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
@@ -84,7 +92,7 @@ test('the terminal context menu stays open when xterm takes the keyboard focus, 
     await page.locator('.wt-pane:not([hidden]) .xterm-helper-textarea').first().evaluate(input => (input as HTMLElement).focus())
     await page.waitForTimeout(300)
     assert.equal(await menu(page).isVisible(), true, 'the menu closed when something else took the focus')
-    await menu(page).getByRole('button', { name: 'Split Right' }).click()
+    await menu(page).getByRole('menuitem', { name: 'Split right' }).click()
     await page.waitForFunction(() => document.querySelectorAll('.wt-pane:not([hidden])').length === 2)
     assert.equal(await menu(page).count(), 0, 'choosing an entry closes the menu')
   })
@@ -95,7 +103,7 @@ test('the menu stays open for a slow right click and is not covered by the termi
     await openMenu(page, 500)
     await page.waitForTimeout(500)
     assert.equal(await menu(page).isVisible(), true)
-    const box = (await menu(page).getByRole('button', { name: 'Rename' }).boundingBox())!
+    const box = (await menu(page).getByRole('menuitem', { name: 'Rename' }).boundingBox())!
     const topElement = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.wt-menu') !== null, { x: box.x + 10, y: box.y + box.height / 2 })
     assert.equal(topElement, true, 'something sits on top of the first menu entry')
   })

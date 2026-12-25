@@ -1,21 +1,18 @@
-import { SendStatus } from './SendStatus.tsx'
 import { errorText } from '../state/userText.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  AppSettings,
-  AppSettingsPatch,
-  MemoryRecordDto,
-} from '@ghost-bot/shared-types/ipc'
-import type { WorkspaceBot } from '../types/workspace.ts'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import type { MemoryRecordDto } from '@ghost-bot/shared-types/ipc'
+import { ICON_SIZE, IconButton } from './IconButton.tsx'
+import type { Owner } from './MemoryPage.tsx'
+import { ConfirmInline } from './SettingsParts.tsx'
 
 type MemoryCategory = MemoryRecordDto['category']
-type MemoryScopeFilter = 'bot' | 'user' | 'workspace'
 
 const MEMORY_CATEGORIES: readonly { value: MemoryCategory; label: string }[] = [
   { value: 'fact', label: 'Fact' },
   { value: 'preference', label: 'Preference' },
-  { value: 'instruction_note', label: 'Instruction Note' },
-  { value: 'project_context', label: 'Project Context' },
+  { value: 'instruction_note', label: 'Instruction note' },
+  { value: 'project_context', label: 'Project context' },
   { value: 'glossary', label: 'Glossary' },
   { value: 'other', label: 'Other' },
 ]
@@ -28,31 +25,13 @@ function parseTagInput(raw: string): string[] {
     .slice(0, 16)
 }
 
-export interface MemorySettingsSectionProps {
-  settings: AppSettings
-  bots: WorkspaceBot[]
-  activeBotId?: string | null
-  onUpdateSettings: (patch: AppSettingsPatch) => Promise<void>
-}
-
-export function MemorySettingsSection({
-  settings,
-  bots,
-  activeBotId,
-  onUpdateSettings,
-}: MemorySettingsSectionProps) {
-  const defaultBotId =
-    activeBotId && bots.some((b) => b.id === activeBotId)
-      ? activeBotId
-      : (bots[0]?.id ?? '')
-
-  const [selectedBotId, setSelectedBotId] = useState<string>(defaultBotId)
-  const [scopeFilter, setScopeFilter] = useState<MemoryScopeFilter>(
-    defaultBotId ? 'bot' : 'user',
-  )
+/** The notes of one owner. `picker` goes first in the toolbar. */
+export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boolean; owner: Owner; picker: ReactNode }) {
+  const { kind: scopeFilter, botId: selectedBotId } = owner
+  const [adding, setAdding] = useState(false)
+  const [searching, setSearching] = useState(false)
   const [includeArchived, setIncludeArchived] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [isComposing, setIsComposing] = useState(false)
 
   const [records, setRecords] = useState<MemoryRecordDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -70,17 +49,6 @@ export function MemorySettingsSection({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [viewingId, setViewingId] = useState<string | null>(null)
   const loadSeqRef = useRef(0)
-
-  useEffect(() => {
-    if (!selectedBotId && defaultBotId) {
-      setSelectedBotId(defaultBotId)
-    }
-  }, [defaultBotId, selectedBotId])
-
-  useEffect(() => {
-    setEditingId(null)
-    setConfirmDeleteId(null)
-  }, [scopeFilter, selectedBotId])
 
   const loadMemories = useCallback(async () => {
     const bridge = window.ghostBot
@@ -155,6 +123,7 @@ export function MemorySettingsSection({
       })
       setNewContent('')
       setNewTags('')
+      setAdding(false)
       await loadMemories()
     } catch (err) {
       setError(errorText(err, 'Failed to create memory'))
@@ -228,364 +197,45 @@ export function MemorySettingsSection({
     }
   }
 
-  return (
-    <div>
-      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Memory</h2>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Enable memory storage</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Save notes your bots can reuse. Stored on this computer.
+  const categories = MEMORY_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)
+  return <section className="gb-set-group" aria-label="Notes">
+    <div className="gb-set-toolbar">{picker}
+      <IconButton label="Search notes" pressed={searching} onClick={() => { setSearching(!searching); setSearchQuery('') }}><Search size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+      <IconButton label="Show archived" pressed={includeArchived} onClick={() => setIncludeArchived(!includeArchived)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+      <button type="button" className="gb-btn" disabled={!enabled} title={enabled ? undefined : 'Turn on Store on this computer first'} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} aria-hidden="true" />Add note</button></div>
+    {searching && <input type="text" className="gb-input" autoFocus aria-label="Search notes" placeholder="Search notes" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />}
+    {adding && <form className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleCreate() }}>
+      <textarea className="gb-input" aria-label="New note" rows={3} autoFocus placeholder="What should bots remember? No passwords or keys." value={newContent} disabled={!enabled || creating} onChange={(e) => setNewContent(e.target.value)} />
+      <div><select className="gb-select" aria-label="Category" value={newCategory} onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}>{categories}</select>
+        <input type="text" className="gb-input" aria-label="Tags" placeholder="Tags, separated by commas" value={newTags} onChange={(e) => setNewTags(e.target.value)} />
+        <button type="button" className="gb-btn" onClick={() => setAdding(false)}>Cancel</button>
+        <button type="submit" className="gb-btn gb-btn-primary" disabled={!enabled || creating || !newContent.trim()}>{creating ? 'Saving…' : 'Save note'}</button></div>
+    </form>}
+    {error && <div role="alert" className="gb-settings-alert">{error}</div>}
+    {loading && records.length === 0 ? <p className="gb-set-note" role="status">Loading notes…</p>
+      : records.length === 0 ? !error && <p className="gb-set-note">{searchQuery.trim() ? 'No note matches.' : 'No notes yet.'}</p>
+      : records.map((rec) => editingId === rec.id
+        ? <form key={rec.id} className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleSaveEdit(rec.id) }}>
+          <textarea className="gb-input" aria-label="Edit note" rows={3} autoFocus value={editContent} onChange={(e) => setEditContent(e.target.value)} />
+          <div><select className="gb-select" aria-label="Edit category" value={editCategory} onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}>{categories}</select>
+            <input type="text" className="gb-input" aria-label="Edit tags" value={editTags} onChange={(e) => setEditTags(e.target.value)} />
+            <button type="button" className="gb-btn" onClick={() => setEditingId(null)}>Cancel</button>
+            <button type="submit" className="gb-btn gb-btn-primary" disabled={!editContent.trim()}>Save</button></div>
+        </form>
+        : <div key={rec.id} className="gb-set-item">
+          <div className="gb-set-row">
+            <button type="button" className="gb-set-open" aria-expanded={viewingId === rec.id} onClick={() => setViewingId(viewingId === rec.id ? null : rec.id)}>
+              {viewingId === rec.id ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}<span>{rec.content}</span></button>
+            {confirmDeleteId === rec.id ? <ConfirmInline question="Delete for good?" action="Delete" onConfirm={() => void handleDelete(rec.id)} onCancel={() => setConfirmDeleteId(null)} /> : <>
+              <small>{rec.status === 'archived' ? 'Archived' : MEMORY_CATEGORIES.find(c => c.value === rec.category)?.label}</small>
+              {rec.status === 'archived'
+                ? <IconButton label="Restore note" title="Restore" onClick={() => void handleRestore(rec.id)}><ArchiveRestore size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                : <><IconButton label="Edit note" title="Edit" onClick={() => startEditing(rec)}><Pencil size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                  <IconButton label="Archive note" title="Archive" onClick={() => void handleArchive(rec.id)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
+              <IconButton label="Delete note" title="Delete" onClick={() => setConfirmDeleteId(rec.id)}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
           </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Enable memory storage"
-          checked={settings.memory.enabled}
-          onChange={(e) => void onUpdateSettings({ memory: { enabled: e.target.checked } })}
-        />
-      </div>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Automatic retrieval for new runs</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Add relevant notes to new replies.
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Automatic retrieval for new runs"
-          checked={settings.memory.automaticRetrieval}
-          disabled={!settings.memory.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ memory: { automaticRetrieval: e.target.checked } })
-          }
-        />
-      </div>
-      <SendStatus what="notes" switches={[
-        ['Enable memory storage', settings.memory.enabled],
-        ['Automatic retrieval for new runs', settings.memory.automaticRetrieval],
-        ['Send memory to external providers', settings.memory.externalProviderConsent],
-      ]} />
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Include user-wide memory</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Let every bot read notes meant for all bots.
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Include user-wide memory"
-          checked={settings.memory.includeUserWide}
-          disabled={!settings.memory.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ memory: { includeUserWide: e.target.checked } })
-          }
-        />
-      </div>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Send memory to external providers</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Off keeps notes on this computer.
-            <details>
-              <summary>Learn more</summary>
-              Once a note is sent to a provider, deleting it here cannot remove it there. Start a new chat so an earlier one is not reused.
-            </details>
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Send memory to external providers"
-          checked={settings.memory.externalProviderConsent}
-          disabled={!settings.memory.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ memory: { externalProviderConsent: e.target.checked } })
-          }
-        />
-      </div>
-
-      <div
-        style={{
-          marginTop: '14px',
-          paddingTop: '14px',
-          borderTop: '1px solid var(--gb-border)',
-          display: 'grid',
-          gap: '10px',
-        }}
-      >
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select
-            className="gb-select"
-            aria-label="Memory scope"
-            value={scopeFilter}
-            onChange={(e) => setScopeFilter(e.target.value as MemoryScopeFilter)}
-          >
-            <option value="bot">Bot scope</option>
-            <option value="workspace">Workspace scope</option>
-            <option value="user">User-wide scope</option>
-          </select>
-
-          {(scopeFilter === 'bot' || scopeFilter === 'workspace') && (
-            <select
-              className="gb-select"
-              aria-label="Memory bot"
-              value={selectedBotId}
-              onChange={(e) => setSelectedBotId(e.target.value)}
-            >
-              {bots.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <input
-            type="text"
-            className="gb-input"
-            aria-label="Search memories"
-            placeholder="Search memories..."
-            value={searchQuery}
-            onCompositionStart={() => setIsComposing(true)}
-            onCompositionEnd={() => setIsComposing(false)}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !isComposing) {
-                void loadMemories()
-              }
-            }}
-            style={{ flex: 1, minWidth: '160px' }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="gb-btn"
-              onClick={() => setSearchQuery('')}
-            >
-              Clear
-            </button>
-          )}
-          <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
-            <input
-              type="checkbox"
-              checked={includeArchived}
-              onChange={(e) => setIncludeArchived(e.target.checked)}
-            />
-            Archived
-          </label>
-        </div>
-
-        <div
-          style={{
-            border: '1px solid var(--gb-border)',
-            borderRadius: '8px',
-            padding: '10px',
-            display: 'grid',
-            gap: '8px',
-          }}
-        >
-          <textarea
-            className="gb-input"
-            aria-label="New memory content"
-            rows={2}
-            placeholder="Add an explicit memory note (no credentials or secrets)..."
-            value={newContent}
-            disabled={!settings.memory.enabled || creating}
-            onChange={(e) => setNewContent(e.target.value)}
-          />
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <select
-              className="gb-select"
-              aria-label="Memory category"
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}
-            >
-              {MEMORY_CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              className="gb-input"
-              aria-label="Memory tags"
-              placeholder="Tags (comma-separated)"
-              value={newTags}
-              onChange={(e) => setNewTags(e.target.value)}
-              style={{ flex: 1, minWidth: '140px' }}
-            />
-            <button
-              type="button"
-              className="gb-btn gb-btn-primary"
-              disabled={!settings.memory.enabled || creating || !newContent.trim()}
-              onClick={() => void handleCreate()}
-            >
-              {creating ? 'Saving...' : 'Save memory'}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div role="alert" style={{ color: 'var(--gb-danger)', fontSize: '12px' }}>
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="gb-muted" style={{ fontSize: '13px' }}>
-            Loading memories...
-          </div>
-        ) : error && records.length === 0 ? null : records.length === 0 ? (
-          <div className="gb-muted" style={{ fontSize: '13px' }}>
-            No memories found for this scope.
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gap: '8px' }}>
-            {records.map((rec) => (
-              <div
-                key={rec.id}
-                style={{
-                  border: '1px solid var(--gb-border)',
-                  borderRadius: '8px',
-                  padding: '10px',
-                  display: 'grid',
-                  gap: '6px',
-                }}
-              >
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span className="gb-badge">{rec.scopeKind}</span>
-                  <span className="gb-badge">{rec.category}</span>
-                  {rec.status === 'archived' && <span className="gb-badge">archived</span>}
-                  {rec.tags.map((tag) => (
-                    <span key={tag} className="gb-badge">
-                      #{tag}
-                    </span>
-                  ))}
-                  <span className="gb-muted" style={{ fontSize: '11px', marginLeft: 'auto' }}>
-                    {new Date(rec.updatedAt).toLocaleString()}
-                  </span>
-                </div>
-
-                {editingId === rec.id ? (
-                  <div style={{ display: 'grid', gap: '6px' }}>
-                    <textarea
-                      className="gb-input"
-                      aria-label="Edit memory content"
-                      rows={2}
-                      value={editContent}
-                      onChange={(e) => setEditContent(e.target.value)}
-                    />
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      <select
-                        className="gb-select"
-                        aria-label="Edit memory category"
-                        value={editCategory}
-                        onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
-                      >
-                        {MEMORY_CATEGORIES.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        className="gb-input"
-                        aria-label="Edit memory tags"
-                        value={editTags}
-                        onChange={(e) => setEditTags(e.target.value)}
-                        style={{ flex: 1 }}
-                      />
-                      <button
-                        type="button"
-                        className="gb-btn gb-btn-primary"
-                        onClick={() => void handleSaveEdit(rec.id)}
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        onClick={() => setEditingId(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className={`gb-memory-content${viewingId === rec.id ? ' open' : ''}`}>{rec.content}</div>
-                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                      {(rec.content.length > 240 || rec.content.split('\n').length > 3) && (
-                        <button type="button" className="gb-btn" aria-expanded={viewingId === rec.id}
-                          onClick={() => setViewingId(viewingId === rec.id ? null : rec.id)}>
-                          {viewingId === rec.id ? 'Hide' : 'View'}
-                        </button>
-                      )}
-                      {rec.status === 'archived' && (
-                        <button type="button" className="gb-btn" onClick={() => void handleRestore(rec.id)}>
-                          Restore
-                        </button>
-                      )}
-                      {rec.status === 'active' && (
-                        <>
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            onClick={() => startEditing(rec)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            onClick={() => void handleArchive(rec.id)}
-                          >
-                            Archive
-                          </button>
-                        </>
-                      )}
-                      {confirmDeleteId === rec.id ? (
-                        <>
-                          <button
-                            type="button"
-                            className="gb-btn gb-btn-danger"
-                            onClick={() => void handleDelete(rec.id)}
-                          >
-                            Confirm delete
-                          </button>
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            onClick={() => setConfirmDeleteId(null)}
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="gb-btn"
-                          onClick={() => setConfirmDeleteId(rec.id)}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
+          {viewingId === rec.id && <div className="gb-set-more-text"><p>{rec.content}</p>
+            <small>{[...rec.tags.map(tag => `#${tag}`), `Changed ${new Date(rec.updatedAt).toLocaleString()}`].join(' · ')}</small></div>}
+        </div>)}
+  </section>
 }

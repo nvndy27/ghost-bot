@@ -56,9 +56,9 @@ async function withRepo(fn: (ctx: { app: ElectronApplication; page: Page; folder
 }
 
 async function openGit(page: Page) {
-  await page.getByRole('button', { name: 'Ghost Terminal' }).click()
+  await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
   await page.locator('.wt-sidebar').getByText('shop', { exact: true }).first().click()
-  await page.locator('.gb-right-panel').locator('[aria-label="Git"], [title="Git"]').first().click()
+  await page.locator('.gb-right-panel').locator('[role=tab][aria-label="Changes"]').first().click()
 }
 
 test('notes on two files survive a tab switch and staging, then join the draft by keyboard alone without a run', async () => {
@@ -78,7 +78,7 @@ test('notes on two files survive a tab switch and staging, then join the draft b
     await page.keyboard.type('Read the rate from settings.'); await page.keyboard.press('Control+Enter')
 
     await page.locator('.gb-right-panel').locator('[aria-label="Files"], [title="Files"]').first().click()
-    await page.locator('.gb-right-panel').locator('[aria-label="Git"], [title="Git"]').first().click()
+    await page.locator('.gb-right-panel').locator('[role=tab][aria-label="Changes"]').first().click()
     await page.locator('[aria-label="Stage query.sql"]').click()
     await page.locator('[aria-label^="Show staged changes in query.sql"]').click()
     await page.getByText('Keep this comment.').waitFor()
@@ -136,11 +136,11 @@ test('a task chat shows no Git, so notes cannot go there; they are still there b
     // A task chat has no workspace panel at all.
     await page.getByRole('button', { name: 'Ghost Chat' }).click()
     await page.locator('[data-sidebar-private-task]').first().click()
-    await page.getByRole('button', { name: 'Ghost Terminal' }).click()
+    await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
     await page.getByText('Workspace access is unavailable in Private Task Chats.').waitFor()
     assert.equal(await page.locator('.wt-notes-bar').count(), 0)
     await page.getByRole('button', { name: 'Ghost Chat' }).click()
-    await page.locator('.gb-sidebar-section').getByText('Notes Bot', { exact: true }).first().click()
+    await page.locator('.gb-left-sidebar').getByText('Notes Bot', { exact: true }).first().click()
     await openGit(page)
     assert.equal(await page.locator('.wt-notes-bar [role=status]').first().textContent(), '1 note in 1 file')
     assert.equal(await page.locator('.wt-notes-bar .wt-action-primary').first().isEnabled(), true)

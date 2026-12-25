@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { KeyRound, List, Plus, Power, ShieldOff, SquareTerminal, Trash2, Unplug } from 'lucide-react'
+import { ConfirmInline, RowMenu, SettingRow, SettingsGroup, StateDot } from './SettingsParts.tsx'
 import { errorText } from '../state/userText.ts'
 import type {
   AppSettings,
@@ -39,6 +41,8 @@ export function McpSettingsSection({
 
   const [servers, setServers] = useState<McpServerDto[]>([])
   const [loading, setLoading] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [reviewId, setReviewId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -109,7 +113,7 @@ export function McpSettingsSection({
     setNotice(null)
     try {
       await onUpdateSettings({ mcp: { enabled } })
-      setNotice(enabled ? 'MCP tools enabled' : 'MCP tools disabled')
+      setNotice(enabled ? 'MCP servers are on.' : 'MCP servers are off.')
     } catch (err) {
       setError(errorText(err, 'Failed to update MCP setting'))
     }
@@ -122,7 +126,7 @@ export function McpSettingsSection({
     const trimmedExec = executablePath.trim()
     const trimmedCwd = cwd.trim()
     if (!trimmedName || !trimmedExec || !trimmedCwd) {
-      setError('Display name, executable path, and working directory are required.')
+      setError('Name, program and folder are required.')
       return
     }
     let scope: McpScopeInput
@@ -130,13 +134,13 @@ export function McpSettingsSection({
       scope = { kind: 'user' }
     } else if (scopeKind === 'bot') {
       if (!botId) {
-        setError('Select a bot for bot-scoped MCP server.')
+        setError('Choose the bot this server is for.')
         return
       }
       scope = { kind: 'bot', botId }
     } else {
       if (!workspacePath.trim()) {
-        setError('Workspace path is required for workspace-scoped MCP server.')
+        setError('Enter the project folder this server is for.')
         return
       }
       scope = { kind: 'workspace', workspacePath: workspacePath.trim() }
@@ -171,7 +175,8 @@ export function McpSettingsSection({
       setArgsText('')
       setCwd('')
       setEnvAllowlistText('')
-      setNotice(`Registered "${created.displayName}" (untrusted until approved).`)
+      setAdding(false)
+      setNotice(`Added "${created.displayName}". Review it before bots can use it.`)
       await loadServers()
     } catch (err) {
       setError(errorText(err, 'Failed to register MCP server'))
@@ -241,7 +246,7 @@ export function McpSettingsSection({
     const rawVal = secretValue
     setSecretValue('')
     if (!envVar || !refId || !rawVal) {
-      setError('Environment variable, reference ID, and secret value are required.')
+      setError('Variable, ID and value are required.')
       return
     }
     setBusyId(`secret-${secretServerId}`)
@@ -256,10 +261,10 @@ export function McpSettingsSection({
       setSecretEnvVar('')
       setSecretRefId('')
       setSecretLabel('')
-      setNotice(`Saved secret reference "${refId}" in OS keyring. Re-approve trust if configuration changed.`)
+      setNotice(`Saved "${refId}" in the system password store. Review the server again if it asks for trust.`)
       await Promise.all([loadServers(), loadServerSecrets(secretServerId)])
     } catch (err) {
-      setError(errorText(err, 'Failed to store secret in OS keyring'))
+      setError(errorText(err, 'Failed to save in the system password store'))
     } finally {
       setBusyId(null)
     }
@@ -272,7 +277,7 @@ export function McpSettingsSection({
     try {
       await requireBridge().deleteMcpServerSecret({ serverId, refId })
       setConfirmDeleteRefId(null)
-      setNotice(`Deleted secret reference "${refId}" from OS keyring and server config.`)
+      setNotice(`Deleted "${refId}" from the system password store and the server.`)
       await Promise.all([loadServers(), loadServerSecrets(serverId)])
     } catch (err) {
       setError(errorText(err, 'Failed to delete secret reference'))
@@ -281,180 +286,116 @@ export function McpSettingsSection({
     }
   }
 
-  return (
-    <div data-testid="mcp-settings-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', marginBottom: '12px' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h3 style={{ margin: 0, fontSize: '14px' }}>MCP servers</h3>
-          <p className="gb-muted" style={{ margin: '4px 0 0', fontSize: '12.5px' }}>
-            Extra tools for bots in Ask mode. They run on this computer with your permissions.
-          </p>
-        </div>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500, flexShrink: 0, whiteSpace: 'nowrap', cursor: 'pointer', paddingTop: '2px' }}>
-          <input
-            type="checkbox"
-            data-testid="mcp-enabled-toggle"
-            checked={settings.mcp.enabled}
-            onChange={(e) => void handleToggleMcp(e.target.checked)}
-          />
-          Enable MCP
-        </label>
-      </div>
+  const act = (srv: McpServerDto, action: () => Promise<void>, done?: string) => void runServerAction(srv.id, action, done)
+  const forget = (srv: McpServerDto) => { if (selectedCaps?.serverId === srv.id) setSelectedCaps(null) }
+  const ownerOf = (srv: McpServerDto) => srv.scope.kind === 'user' ? 'All bots'
+    : srv.scope.kind === 'bot' ? bots.find(bot => bot.id === (srv.scope as { botId?: string }).botId)?.name ?? 'One bot' : 'One project'
+  const stateOf = (srv: McpServerDto): ['ok' | 'warn' | 'muted', string] => srv.trustState !== 'trusted' ? ['warn', 'Needs trust']
+    : !srv.enabled ? ['muted', 'Off'] : srv.connectionState === 'ready' ? ['ok', 'Connected'] : srv.lastError ? ['warn', 'Failed'] : ['muted', 'Not connected']
 
-      {error && (
-        <div
-          role="alert"
-          data-testid="mcp-error-banner"
-          style={{
-            padding: '8px 10px',
-            marginBottom: '10px',
-            borderRadius: '6px',
-            border: '1px solid var(--gb-danger)',
-            fontSize: '12.5px',
-          }}
-        >
-          {error}
-        </div>
-      )}
+  return <div data-testid="mcp-settings-section"><SettingsGroup title="MCP servers"
+    action={<button type="button" className="gb-btn" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} aria-hidden="true" />Add server</button>}>
+    <SettingRow label="Use MCP servers" hint="For bots in Ask mode. They run on this computer with your permissions.">
+      <input type="checkbox" role="switch" data-testid="mcp-enabled-toggle" aria-label="Use MCP servers" checked={settings.mcp.enabled} onChange={(e) => void handleToggleMcp(e.target.checked)} /></SettingRow>
+    {error && <div role="alert" data-testid="mcp-error-banner" className="gb-settings-alert">{error}</div>}
+    {secretStatus && !secretStatus.available && <p data-testid="mcp-keyring-status" className="gb-set-note gb-set-warn">
+      {secretStatus.locked ? 'The system password store is locked' : 'The system password store is not available'}, so secrets cannot be saved.{secretStatus.reason ? ` ${secretStatus.reason}` : ''}</p>}
+    {notice && <p role="status" data-testid="mcp-notice-banner" className="gb-set-note">{notice}</p>}
 
-      {secretStatus && !secretStatus.available && (
-        <div
-          data-testid="mcp-keyring-status"
-          style={{
-            padding: '8px 10px',
-            marginBottom: '10px',
-            borderRadius: '6px',
-            border: '1px solid var(--gb-border)',
-            fontSize: '12.5px',
-          }}
-        >
-          <strong>System password store:</strong>{' '}
-          {secretStatus.available
-            ? `Available (${secretStatus.backend})`
-            : secretStatus.locked
-              ? `Locked (${secretStatus.backend})`
-              : 'Not available'}
-          {secretStatus.reason ? ` — ${secretStatus.reason}` : ' — Secret values stay in OS Secret Service and are never persisted in SQLite or displayed in UI.'}
-        </div>
-      )}
-
-      {notice && (
-        <div
-          data-testid="mcp-notice-banner"
-          style={{
-            padding: '8px 10px',
-            marginBottom: '10px',
-            borderRadius: '6px',
-            border: '1px solid var(--gb-border)',
-            fontSize: '12.5px',
-          }}
-        >
-          {notice}
-        </div>
-      )}
-
-      <details className="gb-settings-fold">
-        <summary>Add MCP server</summary>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-          <label style={{ fontSize: '12px' }}>
-            Scope
+    {adding && <form className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleRegister() }}>
+        <div className="gb-set-cols">
+          <label>
+            For
             <select
               className="gb-input"
               data-testid="mcp-scope-select"
               value={scopeKind}
               onChange={(e) => setScopeKind(e.target.value as 'user' | 'bot' | 'workspace')}
-              style={{ width: '100%', marginTop: '4px' }}
             >
-              <option value="bot">Bot-scoped</option>
-              <option value="workspace">Workspace-scoped</option>
-              <option value="user">User-wide</option>
+              <option value="bot">One bot</option>
+              <option value="workspace">One project</option>
+              <option value="user">All bots</option>
             </select>
           </label>
           {scopeKind === 'bot' && (
-            <label style={{ fontSize: '12px' }}>
+            <label>
               Bot
               <select
                 className="gb-input"
                 data-testid="mcp-bot-select"
                 value={botId}
                 onChange={(e) => setBotId(e.target.value)}
-                style={{ width: '100%', marginTop: '4px' }}
               >
                 {bots.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.name} ({b.permission})
+                    {b.name}
                   </option>
                 ))}
               </select>
             </label>
           )}
           {scopeKind === 'workspace' && (
-            <label style={{ fontSize: '12px' }}>
-              Workspace path
+            <label>
+              Project folder
               <input
                 className="gb-input"
                 data-testid="mcp-workspace-input"
                 value={workspacePath}
                 onChange={(e) => setWorkspacePath(e.target.value)}
                 placeholder="/path/to/workspace"
-                style={{ width: '100%', marginTop: '4px' }}
               />
             </label>
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-          <label style={{ fontSize: '12px' }}>
-            Display name
+        <div className="gb-set-cols">
+          <label>
+            Name
             <input
               className="gb-input"
               data-testid="mcp-name-input"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Local Workspace Tools"
-              style={{ width: '100%', marginTop: '4px' }}
             />
           </label>
-          <label style={{ fontSize: '12px' }}>
-            Executable path
+          <label>
+            Program
             <input
               className="gb-input"
               data-testid="mcp-exec-input"
               value={executablePath}
               onChange={(e) => setExecutablePath(e.target.value)}
               placeholder="/usr/bin/node"
-              style={{ width: '100%', marginTop: '4px' }}
             />
           </label>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-          <label style={{ fontSize: '12px' }}>
-            Working directory (cwd)
+        <div className="gb-set-cols">
+          <label>
+            Folder it runs in
             <input
               className="gb-input"
               data-testid="mcp-cwd-input"
               value={cwd}
               onChange={(e) => setCwd(e.target.value)}
               placeholder="/path/to/server"
-              style={{ width: '100%', marginTop: '4px' }}
             />
           </label>
-          <label style={{ fontSize: '12px' }}>
-            Env allowlist (comma-separated)
+          <label>
+            Variables it may read, separated by commas
             <input
               className="gb-input"
               data-testid="mcp-env-input"
               value={envAllowlistText}
               onChange={(e) => setEnvAllowlistText(e.target.value)}
               placeholder="NODE_ENV"
-              style={{ width: '100%', marginTop: '4px' }}
             />
           </label>
         </div>
 
-        <label style={{ display: 'block', fontSize: '12px', marginBottom: '8px' }}>
-          Arguments (one per line)
+        <label>
+          Arguments, one per line
           <textarea
             className="gb-input"
             data-testid="mcp-args-input"
@@ -462,346 +403,87 @@ export function McpSettingsSection({
             value={argsText}
             onChange={(e) => setArgsText(e.target.value)}
             placeholder="/path/to/server.mjs"
-            style={{ width: '100%', marginTop: '4px', fontFamily: 'monospace', fontSize: '12px' }}
           />
         </label>
 
-        <button
-          type="button"
-          className="gb-btn gb-btn-primary"
-          data-testid="mcp-register-btn"
-          disabled={busyId === 'register'}
-          onClick={() => void handleRegister()}
-        >
-          {busyId === 'register' ? 'Registering…' : 'Register Server'}
-        </button>
-      </details>
+        <div><button type="button" className="gb-btn" onClick={() => setAdding(false)}>Cancel</button>
+          <button type="submit" className="gb-btn gb-btn-primary" data-testid="mcp-register-btn" disabled={busyId === 'register'}>{busyId === 'register' ? 'Adding…' : 'Add server'}</button></div>
+    </form>}
 
-      <div style={{ fontWeight: 600, fontSize: '13.5px', marginBottom: '8px' }}>
-        Configured Servers ({servers.length}) {loading ? '· Loading…' : ''}
-      </div>
-
-      {servers.length === 0 ? (
-        <p className="gb-muted" style={{ fontSize: '13px' }}>
-          No MCP servers registered yet.
-        </p>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {servers.map((srv) => (
-            <div
-              key={srv.id}
-              data-testid={`mcp-server-${srv.id}`}
-              style={{
-                border: '1px solid var(--gb-border)',
-                borderRadius: '8px',
-                padding: '10px 12px',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <div>
-                  <strong style={{ fontSize: '13.5px' }}>{srv.displayName}</strong>{' '}
-                  <span className="gb-badge">{srv.scope.kind}</span>{' '}
-                  <span className="gb-badge" data-testid={`mcp-trust-${srv.id}`}>
-                    {srv.trustState}
-                  </span>{' '}
-                  <span className="gb-badge">{srv.enabled ? 'enabled' : 'disabled'}</span>{' '}
-                  <span className="gb-badge" data-testid={`mcp-conn-${srv.id}`}>
-                    {srv.connectionState ?? 'disconnected'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {srv.trustState !== 'trusted' ? (
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`mcp-approve-trust-${srv.id}`}
-                      disabled={busyId === srv.id}
-                      onClick={() =>
-                        void runServerAction(
-                          srv.id,
-                          async () => {
-                            await requireBridge().approveMcpTrust(srv.id)
-                          },
-                          `Trusted "${srv.displayName}".`,
-                        )
-                      }
-                    >
-                      Approve Trust
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`mcp-revoke-trust-${srv.id}`}
-                      disabled={busyId === srv.id}
-                      onClick={() =>
-                        void runServerAction(
-                          srv.id,
-                          async () => {
-                            await requireBridge().revokeMcpTrust(srv.id)
-                            if (selectedCaps?.serverId === srv.id) setSelectedCaps(null)
-                          },
-                          `Revoked trust for "${srv.displayName}".`,
-                        )
-                      }
-                    >
-                      Revoke Trust
-                    </button>
-                  )}
-
-                  {srv.trustState === 'trusted' && (
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`mcp-toggle-enabled-${srv.id}`}
-                      disabled={busyId === srv.id}
-                      onClick={() =>
-                        void runServerAction(srv.id, async () => {
-                          await requireBridge().setMcpServerEnabled({
-                            id: srv.id,
-                            enabled: !srv.enabled,
-                          })
-                        })
-                      }
-                    >
-                      {srv.enabled ? 'Disable' : 'Enable'}
-                    </button>
-                  )}
-
-                  {srv.enabled && srv.trustState === 'trusted' && srv.connectionState !== 'ready' && (
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`mcp-connect-${srv.id}`}
-                      disabled={busyId === srv.id || !settings.mcp.enabled}
-                      onClick={() =>
-                        void runServerAction(
-                          srv.id,
-                          async () => {
-                            await requireBridge().connectMcpServer(srv.id)
-                            const caps = await requireBridge().getMcpCapabilities(srv.id)
-                            setSelectedCaps(caps)
-                          },
-                          `Connected to "${srv.displayName}".`,
-                        )
-                      }
-                    >
-                      Connect
-                    </button>
-                  )}
-
-                  {srv.connectionState === 'ready' && (
-                    <>
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`mcp-caps-${srv.id}`}
-                        disabled={busyId === srv.id}
-                        onClick={() => void handleInspectCapabilities(srv.id)}
-                      >
-                        Capabilities
-                      </button>
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`mcp-disconnect-${srv.id}`}
-                        disabled={busyId === srv.id}
-                        onClick={() =>
-                          void runServerAction(srv.id, async () => {
-                            await requireBridge().disconnectMcpServer(srv.id)
-                            if (selectedCaps?.serverId === srv.id) setSelectedCaps(null)
-                          })
-                        }
-                      >
-                        Disconnect
-                      </button>
-                    </>
-                  )}
-
-                  {confirmDeleteId === srv.id ? <span className="gb-mcp-delete" role="group" aria-label={`Delete ${srv.displayName}?`}>
-                    <span>Delete this server and its saved secrets?</span>
-                    <button
-                      type="button"
-                      className="gb-btn gb-btn-danger"
-                      data-testid={`mcp-confirm-delete-${srv.id}`}
-                      disabled={busyId === srv.id}
-                      onClick={() => {
-                        setConfirmDeleteId(null)
-                        void runServerAction(
-                          srv.id,
-                          async () => {
-                            await requireBridge().deleteMcpServer(srv.id)
-                            if (selectedCaps?.serverId === srv.id) setSelectedCaps(null)
-                          },
-                          `Deleted "${srv.displayName}".`,
-                        )
-                      }}
-                    >
-                      Delete server
-                    </button>
-                    {/* Last, where Delete was: a double click lands on Keep. */}
-                    <button type="button" className="gb-btn" autoFocus onClick={() => setConfirmDeleteId(null)}>Keep</button>
-                  </span> : <button
-                    type="button"
-                    className="gb-btn"
-                    data-testid={`mcp-delete-${srv.id}`}
-                    disabled={busyId === srv.id}
-                    onClick={() => setConfirmDeleteId(srv.id)}
-                  >
-                    Delete
-                  </button>}
-                </div>
-              </div>
-
-              <div className="gb-muted" style={{ fontSize: '12px', marginTop: '4px', fontFamily: 'monospace' }}>
-                {srv.transport.executablePath} {srv.transport.args.join(' ')} (cwd: {srv.transport.cwd})
-              </div>
-              {srv.trustedBinaryDigest && (
-                <div className="gb-muted" style={{ fontSize: '11.5px', marginTop: '2px', fontFamily: 'monospace' }}>
-                  Pinned digest: {srv.trustedBinaryDigest.slice(0, 16)}…
-                </div>
-              )}
-              {srv.lastError && (
-                <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
-                  Error: {srv.lastError}
-                </div>
-              )}
-              <div style={{ marginTop: '6px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className="gb-btn"
-                  data-testid={`mcp-manage-secrets-${srv.id}`}
-                  disabled={busyId === srv.id}
-                  onClick={() =>
-                    secretServerId === srv.id
-                      ? (setSecretServerId(null), setSecretValue(''))
-                      : void loadServerSecrets(srv.id)
-                  }
-                >
-                  {secretServerId === srv.id ? 'Hide Credentials' : `Credentials (${srv.transport.secretRefs.length})`}
-                </button>
-              </div>
-            </div>
-          ))}
+    {servers.length === 0 && <p className="gb-set-note">{loading ? 'Loading servers…' : 'No servers yet.'}</p>}
+    {servers.map((srv) => {
+      const [tone, state] = stateOf(srv)
+      const busy = busyId === srv.id
+      const trusted = srv.trustState === 'trusted'
+      const ready = srv.connectionState === 'ready'
+      const secretsOpen = secretServerId === srv.id
+      return <div key={srv.id} data-testid={`mcp-server-${srv.id}`} className="gb-set-item">
+        <div className="gb-set-row">
+          <span className="gb-set-label"><span>{srv.displayName}</span><small>{ownerOf(srv)}</small></span>
+          {confirmDeleteId === srv.id ? <ConfirmInline question="Delete this server and its saved secrets?" action="Delete server" onCancel={() => setConfirmDeleteId(null)}
+            onConfirm={() => { setConfirmDeleteId(null); act(srv, async () => { await requireBridge().deleteMcpServer(srv.id); forget(srv); if (secretsOpen) setSecretServerId(null) }, `Deleted "${srv.displayName}".`) }} /> : <>
+            <span data-testid={`mcp-conn-${srv.id}`}><StateDot tone={tone}>{state}</StateDot></span>
+            {!trusted && <button type="button" className="gb-btn" data-testid={`mcp-review-${srv.id}`} aria-expanded={reviewId === srv.id} onClick={() => setReviewId(reviewId === srv.id ? null : srv.id)}>Review</button>}
+            {trusted && srv.enabled && !ready && <button type="button" className="gb-btn" data-testid={`mcp-connect-${srv.id}`} disabled={busy || !settings.mcp.enabled}
+              onClick={() => act(srv, async () => { await requireBridge().connectMcpServer(srv.id); setSelectedCaps(await requireBridge().getMcpCapabilities(srv.id)) }, `Connected to "${srv.displayName}".`)}>Connect</button>}
+            <button type="button" className="gb-btn" data-testid={`mcp-manage-secrets-${srv.id}`} aria-expanded={secretsOpen} disabled={busy}
+              onClick={() => { setSecretValue(''); if (secretsOpen) setSecretServerId(null); else void loadServerSecrets(srv.id) }}><KeyRound size={14} aria-hidden="true" />Secrets{srv.transport.secretRefs.length > 0 && ` ${srv.transport.secretRefs.length}`}</button>
+            <RowMenu label={`More for ${srv.displayName}`} actions={[
+              ready && { icon: List, label: 'Show what it offers', disabled: busy, onSelect: () => void handleInspectCapabilities(srv.id) },
+              ready && { icon: Unplug, label: 'Disconnect', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().disconnectMcpServer(srv.id); forget(srv) }) },
+              trusted && { icon: SquareTerminal, label: reviewId === srv.id ? 'Hide command' : 'Show command', onSelect: () => setReviewId(reviewId === srv.id ? null : srv.id) },
+              trusted && { icon: Power, label: srv.enabled ? 'Turn off' : 'Turn on', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().setMcpServerEnabled({ id: srv.id, enabled: !srv.enabled }) }) },
+              trusted && { icon: ShieldOff, label: 'Stop trusting', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().revokeMcpTrust(srv.id); forget(srv) }, `"${srv.displayName}" is no longer trusted.`) },
+              { icon: Trash2, label: 'Delete', danger: true, disabled: busy, onSelect: () => setConfirmDeleteId(srv.id) },
+            ]} /></>}
         </div>
-      )}
+        {srv.lastError && <p className="gb-set-note gb-set-bad">{srv.lastError}</p>}
+        {reviewId === srv.id && <div className="gb-set-more-text"><p className="gb-set-mono">{srv.transport.executablePath} {srv.transport.args.join(' ')}</p>
+          <small>Runs in {srv.transport.cwd}{srv.transport.envAllowlist.length > 0 && `, may read ${srv.transport.envAllowlist.join(', ')}`}{srv.trustedBinaryDigest && `, trusted program ${srv.trustedBinaryDigest.slice(0, 16)}…`}</small>
+          {!trusted && <div className="gb-set-actions"><button type="button" className="gb-btn gb-btn-primary" data-testid={`mcp-approve-trust-${srv.id}`} disabled={busy}
+            onClick={() => act(srv, async () => { await requireBridge().approveMcpTrust(srv.id); setReviewId(null) }, `Trusted "${srv.displayName}".`)}>Trust this program</button></div>}</div>}
 
-      {secretServerId && (
-        <div
-          data-testid="mcp-credentials-panel"
-          style={{
-            marginTop: '14px',
-            border: '1px solid var(--gb-border)',
-            borderRadius: '8px',
-            padding: '12px',
-          }}
-        >
-          <div style={{ fontWeight: 600, fontSize: '13.5px', marginBottom: '6px' }}>
-            Credential References ({secretServerId})
-          </div>
-          {secretRefs.length === 0 ? (
-            <p className="gb-muted" style={{ fontSize: '12.5px', margin: '0 0 8px' }}>
-              No credential references configured for this server.
-            </p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
-              {secretRefs.map((ref) => (
-                <div
-                  key={ref.refId}
-                  data-testid={`mcp-secret-ref-${ref.refId}`}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--gb-border)',
-                    fontSize: '12px',
-                  }}
-                >
-                  <div>
-                    <strong>{ref.envVar}</strong> · <code>{ref.refId}</code>
-                    {ref.label ? ` (${ref.label})` : ''}{' '}
-                    <span className="gb-badge">
-                      {ref.hasStoredSecret ? 'stored in keyring' : 'missing in keyring'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`mcp-secret-replace-${ref.refId}`}
-                      onClick={() => {
-                        setSecretEnvVar(ref.envVar)
-                        setSecretRefId(ref.refId)
-                        setSecretLabel(ref.label ?? '')
-                        setSecretValue('')
-                      }}
-                    >
-                      Replace
-                    </button>
-                    {confirmDeleteRefId === ref.refId ? (
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`mcp-secret-confirm-delete-${ref.refId}`}
-                        disabled={busyId === `secret-del-${ref.refId}`}
-                        onClick={() => void handleDeleteSecretRef(secretServerId, ref.refId)}
-                      >
-                        Confirm Delete
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`mcp-secret-delete-${ref.refId}`}
-                        onClick={() => setConfirmDeleteRefId(ref.refId)}
-                      >
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-            <label style={{ fontSize: '12px' }}>
-              Env Var
+        {secretsOpen && <form data-testid="mcp-credentials-panel" className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleSaveSecretRef() }}>
+          {secretRefs.map((ref) => <div key={ref.refId} data-testid={`mcp-secret-ref-${ref.refId}`} className="gb-set-row">
+            <span className="gb-set-label"><span>{ref.envVar}</span><small>{ref.refId}{ref.label ? ` · ${ref.label}` : ''}</small></span>
+            {confirmDeleteRefId === ref.refId ? <ConfirmInline question="Delete this secret?" action="Delete" onConfirm={() => void handleDeleteSecretRef(srv.id, ref.refId)} onCancel={() => setConfirmDeleteRefId(null)} /> : <>
+              <StateDot tone={ref.hasStoredSecret ? 'ok' : 'warn'}>{ref.hasStoredSecret ? 'Saved' : 'Missing'}</StateDot>
+              <button type="button" className="gb-btn" data-testid={`mcp-secret-replace-${ref.refId}`} onClick={() => { setSecretEnvVar(ref.envVar); setSecretRefId(ref.refId); setSecretLabel(ref.label ?? ''); setSecretValue('') }}>Replace</button>
+              <button type="button" className="gb-btn" data-testid={`mcp-secret-delete-${ref.refId}`} disabled={busyId === `secret-del-${ref.refId}`} onClick={() => setConfirmDeleteRefId(ref.refId)}>Delete</button></>}
+          </div>)}
+          <div className="gb-set-cols">
+            <label>
+              Variable
               <input
                 className="gb-input"
                 data-testid="mcp-secret-env-input"
                 value={secretEnvVar}
                 onChange={(e) => setSecretEnvVar(e.target.value)}
                 placeholder="GITHUB_TOKEN"
-                style={{ width: '100%', marginTop: '4px' }}
               />
             </label>
-            <label style={{ fontSize: '12px' }}>
-              Reference ID
+            <label>
+              ID
               <input
                 className="gb-input"
                 data-testid="mcp-secret-refid-input"
                 value={secretRefId}
                 onChange={(e) => setSecretRefId(e.target.value)}
                 placeholder="github-token-1"
-                style={{ width: '100%', marginTop: '4px' }}
               />
             </label>
-            <label style={{ fontSize: '12px' }}>
-              Label (optional)
+            <label>
+              Label, optional
               <input
                 className="gb-input"
                 data-testid="mcp-secret-label-input"
                 value={secretLabel}
                 onChange={(e) => setSecretLabel(e.target.value)}
                 placeholder="GitHub PAT"
-                style={{ width: '100%', marginTop: '4px' }}
               />
             </label>
-            <label style={{ fontSize: '12px' }}>
-              Secret Value (never displayed)
+            <label>
+              Value, never shown again
               <input
                 type="password"
                 autoComplete="off"
@@ -809,107 +491,28 @@ export function McpSettingsSection({
                 data-testid="mcp-secret-value-input"
                 value={secretValue}
                 onChange={(e) => setSecretValue(e.target.value)}
-                placeholder="Enter secret value"
-                style={{ width: '100%', marginTop: '4px' }}
+                placeholder=""
               />
             </label>
           </div>
-          <button
-            type="button"
-            className="gb-btn gb-btn-primary"
-            data-testid="mcp-secret-save-btn"
-            disabled={busyId === `secret-${secretServerId}` || secretStatus?.available === false}
-            onClick={() => void handleSaveSecretRef()}
-          >
-            {busyId === `secret-${secretServerId}` ? 'Saving…' : 'Save Credential to Keyring'}
-          </button>
-        </div>
-      )}
+          <div className="gb-set-actions"><button type="submit" className="gb-btn gb-btn-primary" data-testid="mcp-secret-save-btn" disabled={busyId === `secret-${srv.id}` || secretStatus?.available === false}>
+            {busyId === `secret-${srv.id}` ? 'Saving…' : 'Save secret'}</button></div>
+        </form>}
 
-      {selectedCaps && (
-        <div
-          data-testid="mcp-capabilities-panel"
-          style={{
-            marginTop: '14px',
-            border: '1px solid var(--gb-border)',
-            borderRadius: '8px',
-            padding: '12px',
-          }}
-        >
-          <div style={{ fontWeight: 600, fontSize: '13.5px', marginBottom: '6px' }}>
-            Discovered Capabilities ({selectedCaps.serverId})
-          </div>
-          <div style={{ fontSize: '12.5px', marginBottom: '6px' }}>
-            <strong>Tools ({selectedCaps.tools.length}):</strong>{' '}
-            {selectedCaps.tools.map((t) => `${t.name} [${t.definitionHash.slice(0, 8)}]`).join(', ') || 'None'}
-          </div>
-          <div style={{ fontSize: '12.5px', marginBottom: '6px' }}>
-            <strong>Resources ({selectedCaps.resources.length}):</strong>{' '}
-            {selectedCaps.resources.map((r) => (
-              <button
-                key={r.capabilityKey}
-                type="button"
-                className="gb-btn"
-                style={{ marginLeft: '6px', fontSize: '11.5px', padding: '2px 6px' }}
-                onClick={() =>
-                  void requireBridge()
-                    .readMcpResource({ serverId: selectedCaps.serverId, uri: r.uri })
-                    .then((res) =>
-                      setPreviewText(
-                        res.contents.map((c) => c.text ?? `[binary ${c.mimeType ?? ''}]`).join('\n'),
-                      ),
-                    )
-                    .catch((err) => setError(errorText(err, 'Failed to read resource')))
-                }
-              >
-                Read {r.name}
-              </button>
-            ))}
-            {selectedCaps.resources.length === 0 && 'None'}
-          </div>
-          <div style={{ fontSize: '12.5px' }}>
-            <strong>Prompts ({selectedCaps.prompts.length}):</strong>{' '}
-            {selectedCaps.prompts.map((p) => (
-              <button
-                key={p.capabilityKey}
-                type="button"
-                className="gb-btn"
-                style={{ marginLeft: '6px', fontSize: '11.5px', padding: '2px 6px' }}
-                onClick={() =>
-                  void requireBridge()
-                    .getMcpPrompt({ serverId: selectedCaps.serverId, name: p.name })
-                    .then((res) =>
-                      setPreviewText(
-                        res.messages.map((m) => `${m.role}: ${m.content.text ?? ''}`).join('\n'),
-                      ),
-                    )
-                    .catch((err) => setError(errorText(err, 'Failed to get prompt')))
-                }
-              >
-                Preview {p.name}
-              </button>
-            ))}
-            {selectedCaps.prompts.length === 0 && 'None'}
-          </div>
-          {previewText !== null && (
-            <pre
-              data-testid="mcp-capability-preview"
-              style={{
-                marginTop: '8px',
-                padding: '8px',
-                borderRadius: '6px',
-                border: '1px solid var(--gb-border)',
-                fontSize: '12px',
-                whiteSpace: 'pre-wrap',
-                maxHeight: '160px',
-                overflow: 'auto',
-              }}
-            >
-              {previewText}
-            </pre>
-          )}
-        </div>
-      )}
-    </div>
-  )
+        {selectedCaps?.serverId === srv.id && <div data-testid="mcp-capabilities-panel" className="gb-set-more-text">
+          <p>{selectedCaps.tools.length} tools{selectedCaps.tools.length > 0 && ': '}{selectedCaps.tools.map((t, i) => <span key={t.name} title={t.definitionHash}>{i > 0 && ', '}{t.name}</span>)}</p>
+          {selectedCaps.resources.length > 0 && <div className="gb-set-actions"><small>Resources</small>{selectedCaps.resources.map((r) => <button key={r.capabilityKey} type="button" className="gb-btn"
+            onClick={() => void requireBridge().readMcpResource({ serverId: srv.id, uri: r.uri })
+              .then((res) => setPreviewText(res.contents.map((c) => c.text ?? `[binary ${c.mimeType ?? ''}]`).join('\n')))
+              .catch((err) => setError(errorText(err, 'Failed to read resource')))}>{r.name}</button>)}</div>}
+          {selectedCaps.prompts.length > 0 && <div className="gb-set-actions"><small>Prompts</small>{selectedCaps.prompts.map((p) => <button key={p.capabilityKey} type="button" className="gb-btn"
+            onClick={() => void requireBridge().getMcpPrompt({ serverId: srv.id, name: p.name })
+              .then((res) => setPreviewText(res.messages.map((m) => `${m.role}: ${m.content.text ?? ''}`).join('\n')))
+              .catch((err) => setError(errorText(err, 'Failed to get prompt')))}>{p.name}</button>)}</div>}
+          {previewText !== null && <pre data-testid="mcp-capability-preview" className="gb-knowledge-view">{previewText}</pre>}
+        </div>}
+      </div>
+    })}
+    <p className="gb-set-note">Secrets stay in the system password store.</p>
+  </SettingsGroup></div>
 }

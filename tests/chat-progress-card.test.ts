@@ -16,25 +16,27 @@ const { renderToStaticMarkup } = desktop('react-dom/server')
 const bot = { id: 'b', name: 'Bot', runtimeId: 'claude-plan', workspacePath: '~', permission: 'read-only', avatarStatus: 'idle',
   avatar: { shape: 'circle', color: '#777777', eyes: 'dots' } }
 const step = (id: number, status = 'running') => ({ id: String(id), label: `Step ${id}`, status })
-const card = (props: object): string => /<section class="gb-progress".*?<\/section>/s.exec(renderToStaticMarkup(createElement(RightPanel,
-  { width: 340, bot, isMockMode: true, activeTasks: [], onSelectPrivateTask: () => {}, ...props })))![0]
-const line = (html: string) => /gb-fold-line">(.*?)<\/summary>/s.exec(html)![1]!.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, '')
+const panel = (props: object): string => renderToStaticMarkup(createElement(RightPanel,
+  { width: 340, bot, isMockMode: true, activeTasks: [], onSelectPrivateTask: () => {}, ...props }))
+const card = (props: object) => /<section class="gb-panel-rows" aria-label="In progress".*?<\/section>/s.exec(panel(props))?.[0]
 
-test('In progress stays when nothing runs, closed by default', () => {
-  const html = card({ activeTasks: [step(1, 'done')] })
-  assert.equal(line(html), 'Nothing running')
-  assert.doesNotMatch(html, /<details[^>]* open/)
+test('In progress is there only while something runs', () => {
+  assert.equal(card({ activeTasks: [step(1, 'done')] }), undefined)
 })
 
-test('the closed line has the latest task and how many more; the list has every task', () => {
-  const html = card({ activeTasks: [step(1), step(2), step(3)] })
-  assert.equal(line(html), 'Step 3+2')
-  assert.match(html, /In progress<\/strong><span class="gb-muted">3</)
-  assert.equal(html.match(/gb-task-card-label/g)?.length, 3)
+test('every running task has its row, with how many', () => {
+  const html = card({ activeTasks: [step(1), step(2), step(3)] })!
+  assert.match(html, /In progress<span>3</)
+  assert.equal(html.match(/>Step \d</g)?.length, 3)
 })
 
-test('a delegated task keeps its label and Open task chat in sight while closed', () => {
-  const html = card({ activeTasks: [step(1)], delegatedTasks: [{ teamRunId: 't', assignedBotId: 'b', status: 'running', objective: 'Check login' }] })
-  assert.equal(line(html), 'Delegated to this bot: Check login+1')
-  assert.match(html, /<\/details><button[^>]*gb-progress-action[^>]*>Open task chat/)
+test('a delegated task opens its task chat', () => {
+  const html = card({ activeTasks: [step(1)], delegatedTasks: [{ teamRunId: 't', assignedBotId: 'b', status: 'running', objective: 'Check login' }] })!
+  assert.match(html, /<button[^>]*aria-label="Open task chat: Check login"/)
+})
+
+test('collapsed, only the column of tabs is left', () => {
+  const html = panel({ collapsed: true })
+  assert.doesNotMatch(html, /chat-context-panel/)
+  for (const name of ['Overview', 'Browser', 'Open panel']) assert.match(html, new RegExp(`aria-label="${name}"`))
 })

@@ -1,9 +1,10 @@
 import { highlightCodeLines, languageOf } from '../components/workspace/syntaxHighlight.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw, Save } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw, Save, Search } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
+import { findFiles, indexFiles, type FileIndex } from './fileSearch.ts'
 import { retryInspection } from './projectRegistryEvents.ts'
 import './project-files-layout.css'
 
@@ -24,6 +25,7 @@ type TreeProps = {
   list: NonNullable<GhostBotBridge['listProjectFiles']>
   projectId: string
   path: string
+  depth?: number
   revision: number
   selectedFile?: string
   drafts: Record<string, Draft>
@@ -33,7 +35,7 @@ type TreeProps = {
   changed: ReadonlySet<string>
 }
 
-function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProps) {
+function DirectoryEntries({ list, projectId, path, depth = 0, revision, ...rows }: TreeProps) {
   const [listing, setListing] = useState<Load<Listing>>()
   const [attempt, setAttempt] = useState(0)
   const key = JSON.stringify([projectId, path, revision, attempt])
@@ -59,23 +61,47 @@ function DirectoryEntries({ list, projectId, path, revision, ...rows }: TreeProp
         const isDirectory = entry.kind === 'directory'
         const open = isDirectory && rows.expanded.has(id)
         return <li key={entry.relativePath}>
-          <button className="wt-inline-file-row" type="button" title={entry.relativePath}
+          <button className="wt-inline-file-row" type="button" title={entry.relativePath} style={{ paddingLeft: 8 + depth * 16 }}
             aria-expanded={isDirectory ? open : undefined}
             aria-current={!isDirectory && entry.relativePath === rows.selectedFile ? 'true' : undefined}
             onClick={event => isDirectory ? rows.toggle(entry.relativePath) : rows.openFile(entry.relativePath, event.detail === 0)}>
             {isDirectory ? <>
-              {open ? <ChevronDown size={11} aria-hidden="true" /> : <ChevronRight size={11} aria-hidden="true" />}
-              {open ? <FolderOpen size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
-            </> : <FileText size={14} aria-hidden="true" />}
+              {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+              {open ? <FolderOpen size={15} aria-hidden="true" /> : <Folder size={15} aria-hidden="true" />}
+            </> : <><i className="gb-chevron-space" /><FileText size={15} aria-hidden="true" /></>}
             <span>{entry.name}</span>{rows.drafts[id] ? <small>Unsaved</small>
               : (isDirectory ? [...rows.changed].some(p => p.startsWith(entry.relativePath + '/')) : rows.changed.has(entry.relativePath))
-                && <small className="wt-changed" title="Changed, not committed" aria-label="Changed">●</small>}
+                && <i className="wt-file-changed" role="img" title="Changed, not committed" aria-label="Changed" />}
           </button>
-          {open && <DirectoryEntries list={list} projectId={projectId} path={entry.relativePath} revision={revision} {...rows} />}
+          {open && <DirectoryEntries list={list} projectId={projectId} path={entry.relativePath} depth={depth + 1} revision={revision} {...rows} />}
         </li>
       })}
     </ul> : <p className="wt-inline-file-note">No visible files in this folder.</p>}
     {current.value?.truncated && <p className="wt-inline-file-note" role="status">Only the first supported entries are shown.</p>}
+  </>
+}
+
+/** The files whose name or path has the text. The project is read once, when something is first looked for. */
+function FoundFiles({ list, projectId, query, openFile, changed, selectedFile }: Pick<TreeProps, 'list' | 'projectId' | 'openFile' | 'changed' | 'selectedFile'> & { query: string }) {
+  const [index, setIndex] = useState<FileIndex | 'failed'>()
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void indexFiles(path => retryInspection(() => list({ projectId, relativePath: path }), signal), signal)
+      .then(value => { if (!signal.aborted) setIndex(value) }).catch(() => { if (!signal.aborted) setIndex('failed') })
+    return () => controller.abort()
+  }, [list, projectId])
+  if (!index) return <p className="wt-inline-file-note" role="status">Looking through the project…</p>
+  if (index === 'failed') return <p className="wt-inline-file-note" role="status">Could not read the project’s files.</p>
+  const found = findFiles(index.paths, query)
+  return <>
+    {found.length ? <ul className="wt-folder-entries" aria-label="Found files">{found.map(path => <li key={path}>
+      <button className="wt-inline-file-row" type="button" title={path} aria-current={path === selectedFile ? 'true' : undefined} onClick={event => openFile(path, event.detail === 0)}>
+        <FileText size={15} aria-hidden="true" /><span>{entryName(path)}{path.includes('/') && <small>{path.slice(0, path.lastIndexOf('/'))}</small>}</span>
+        {changed.has(path) && <i className="wt-file-changed" role="img" title="Changed, not committed" aria-label="Changed" />}</button></li>)}</ul>
+      : <p className="wt-inline-file-note" role="status">No file has “{query.trim()}” in its name.</p>}
+    {found.length === 100 && <p className="wt-inline-file-note">Showing the first 100. Type more to narrow it down.</p>}
+    {index.cut && <p className="wt-inline-file-note" role="status">This project is too large to search whole, so some files are missing here. Open the folder in the list instead.</p>}
   </>
 }
 
@@ -103,6 +129,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [document, setDocument] = useState<Load<Document>>()
   const [listRevision, setListRevision] = useState(0)
+  const [query, setQuery] = useState('')
   const [fileRevision, setFileRevision] = useState(0)
   const [feedback, setFeedback] = useState<{ key: string; message: string }>()
   const [savingFile, setSavingFile] = useState<string>()
@@ -235,15 +262,17 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   const explorer = visible && explorerVisible && explorerHost && project && createPortal(
     <section className="wt-inline-file-explorer" aria-label="Project file explorer">
       <div className="wt-inline-file-header">
-        <h2>Project Files</h2>
+        <label className="wt-file-search"><Search size={15} aria-hidden="true" /><input type="text" aria-label="Find a file" placeholder="Find a file" value={query} disabled={!canRead}
+          onChange={event => setQuery(event.currentTarget.value)} onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') } }} /></label>
         <button className="wt-icon" type="button" aria-label="Reload files" title="Reload files" disabled={!canRead}
-          onClick={() => setListRevision(value => value + 1)}><RefreshCw size={13} aria-hidden="true" /></button>
+          onClick={() => setListRevision(value => value + 1)}><RefreshCw size={16} aria-hidden="true" /></button>
       </div>
       {project.availability !== 'available' ? <div className="wt-inline-file-note">
         <p>This folder cannot be verified.</p>
         {reconnect && <button className="wt-action" type="button" disabled={busy} onClick={reconnect}>Reconnect project for files</button>}
       </div> : canRead && bridge.listProjectFiles
-        ? <DirectoryEntries key={project.projectId} list={bridge.listProjectFiles} projectId={project.projectId} path=""
+        ? query.trim() ? <FoundFiles key={project.projectId + listRevision} list={bridge.listProjectFiles} projectId={project.projectId} query={query} openFile={openFile} changed={changed} selectedFile={file} />
+        : <DirectoryEntries key={project.projectId} list={bridge.listProjectFiles} projectId={project.projectId} path=""
           revision={listRevision} selectedFile={file} drafts={drafts} expanded={expanded} toggle={toggleDirectory} openFile={openFile} changed={changed} />
         : <p className="wt-inline-file-note">Project file browsing is unavailable in this build.</p>}
     </section>, explorerHost,

@@ -49,33 +49,31 @@ test('a bot switched to Claude shows the setup step, then sends with the Claude 
       await page.reload()
       await page.getByRole('textbox', { name: 'Message Label Bot' }).waitFor()
       const panel = page.getByTestId('chat-context-panel')
-      if (!await panel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
+      if (!await panel.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
       return panel
     }
     const model = page.getByRole('button', { name: 'Model and effort', exact: true })
 
     let panel = await answer({ credentialConfigured: false, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Add API key' }).waitFor()
-    await panel.getByText('Claude API · Add API key', { exact: true }).waitFor()
     assert.equal(await panel.getByText(/gpt-old/).count(), 0)
 
     // The user's own Claude plan is a chat provider of its own; nothing in this menu opens a terminal any more.
     // Since 0.2.50 provider, model and effort share one picker.
     await model.click()
     const providers = page.getByRole('dialog', { name: 'Model and effort' }).getByRole('listbox', { name: 'Provider' })
-    await providers.getByRole('option', { name: /Anthropic API key/ }).waitFor()
-    await providers.getByRole('option', { name: /Your Claude plan, via Claude Code/ }).waitFor()
+    await providers.getByRole('option', { name: /API key, billed separately/ }).waitFor()
+    await providers.getByRole('option', { name: /^Claude ?Claude Code/ }).waitFor()
     assert.equal(await providers.getByRole('option', { name: /^Claude Code/ }).count(), 0)
     await page.keyboard.press('Escape')
 
     panel = await answer({ credentialConfigured: true, executionAuthorized: false, models: [] })
     await model.filter({ hasText: 'Authorize API use' }).waitFor()
-    await panel.getByText('Claude API · Authorize API use', { exact: true }).waitFor()
 
     panel = await answer({ available: true, credentialConfigured: true, executionAuthorized: true,
       models: [{ id: 'claude-test-1', label: 'Claude Test 1' }],
       policyCompatibility: { ...status.policyCompatibility, readOnlyAllowed: true } })
-    await panel.getByText(/^Claude API · .*Test 1$/).waitFor()
+    await model.filter({ hasText: 'Test 1' }).waitFor()
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('ghost:runs:start')
       ipcMain.handle('ghost:runs:start', () => {

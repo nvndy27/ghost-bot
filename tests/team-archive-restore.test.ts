@@ -71,11 +71,11 @@ test('an archived row offers Restore and a Delete that only opens the question',
   const vite = await createServer({ root: fileURLToPath(new URL('../apps/desktop', import.meta.url)), configFile: false, logLevel: 'error',
     appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: 'automatic' } })
   try {
-    const { ArchivedGroupRow } = await vite.ssrLoadModule('/src/components/ArchivedGroupsMenu.tsx')
+    const { ArchivedRow } = await vite.ssrLoadModule('/src/components/ArchivedPanel.tsx')
     const { createElement } = desktop('react')
     const { renderToStaticMarkup } = desktop('react-dom/server')
-    const row = renderToStaticMarkup(createElement(ArchivedGroupRow, { team: { id: 't1', name: 'Launch' }, busy: false, onRestore() {}, onDelete() {} }))
-    assert.match(row, />Restore</)
+    const row = renderToStaticMarkup(createElement(ArchivedRow, { name: 'Launch', note: 'Dev', mark: null, busy: false, onRestore() {}, onDelete() {} }))
+    assert.match(row, /aria-label="Restore Launch"/)
     assert.match(row, /aria-label="Delete Launch"/)
     assert.doesNotMatch(row, /Delete forever/)
   } finally {
