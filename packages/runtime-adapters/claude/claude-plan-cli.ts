@@ -61,6 +61,14 @@ export function inspectClaudeModels(value: unknown): ClaudeModel[] {
 }
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
+/** Claude Code retrying the API itself (`system/api_retry`); null for any other message. */
+export function claudeApiRetry(msg: Record<string, unknown>): Extract<EventPayload, { type: 'run.reconnecting' }> | null {
+  if (msg.type !== 'system' || msg.subtype !== 'api_retry') return null
+  return { type: 'run.reconnecting', attempt: typeof msg.attempt === 'number' ? msg.attempt : 1,
+    maxAttempts: typeof msg.max_retries === 'number' ? msg.max_retries : null,
+    message: typeof msg.error_status === 'number' ? `Claude answered ${msg.error_status}` : 'Connection problem' }
+}
+
 export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
   return { ...hostCliEnv(command, home), ...activeAccountEnv('claude'), DISABLE_AUTOUPDATER: '1' }
 }
@@ -345,6 +353,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
           }
           if (!abort.signal.aborted) send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id,
             response: allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not allow this.' } } })
+          continue
+        }
+        // The CLI retries on its own; the chat says so and Ghost Bot does not retry on top of it.
+        const retrying = claudeApiRetry(msg)
+        if (retrying) {
+          yield emit(retrying)
           continue
         }
         // Whole messages carry what the panel shows: the tools Claude ran and how full its context is.

@@ -3,7 +3,7 @@ import { access, chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth, inspectClaudeModels, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
+import { ClaudePlanCliAdapter, claudeApiRetry, claudePrintArgs, inspectClaudeAuth, inspectClaudeModels, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
 test('Only a Claude.ai plan login counts', () => {
@@ -163,4 +163,18 @@ test('tools exist only inside a project and only for the chosen mode', () => {
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'ask-approval'), '--permission-prompts'), 'host')
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'auto'), '--permission-mode'), 'auto')
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'full-access'), '--permission-mode'), 'bypassPermissions')
+})
+
+test('Claude Code retrying the API is a reconnect, not silence', () => {
+  assert.deepEqual(claudeApiRetry({ type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, error_status: 529, retry_delay_ms: 2000 }),
+    { type: 'run.reconnecting', attempt: 2, maxAttempts: 10, message: 'Claude answered 529' })
+  assert.deepEqual(claudeApiRetry({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, error_status: null }),
+    { type: 'run.reconnecting', attempt: 1, maxAttempts: 10, message: 'Connection problem' })
+  assert.equal(claudeApiRetry({ type: 'system', subtype: 'init' }), null)
+})
+
+test('Each API retry reaches the chat, then the reply', async () => {
+  const retry = (attempt: number) => ({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, error_status: 529 })
+  const { runs } = await turn([init(), retry(1), retry(2), retry(3), retry(4), retry(5), text('Hello'), { type: 'result', subtype: 'success', result: 'Hello' }])
+  assert.deepEqual(runs[0].map(e => e.type), [...Array(5).fill('run.reconnecting'), 'message.delta', 'run.completed'])
 })
