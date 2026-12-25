@@ -1,5 +1,5 @@
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
-import { reconnectNotice } from './state/reconnectNotice.ts'
+import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
@@ -682,6 +682,14 @@ export function App({
       runPollTimersRef.current.set(run.id, timer)
     }
 
+    let failures = 0
+    const markSilent = (silent: boolean) => setMessagesBySession((prev) => {
+      const list = prev[sessionId]
+      if (!list?.some((m) => m.role === 'assistant' && m.streaming && (silent ? m.reconnecting !== DAEMON_SILENT : m.reconnecting === DAEMON_SILENT))) return prev
+      return { ...prev, [sessionId]: list.map((m) => m.role === 'assistant' && m.streaming
+        ? { ...m, reconnecting: silent ? DAEMON_SILENT : m.reconnecting === DAEMON_SILENT ? undefined : m.reconnecting } : m) }
+    })
+
     const pollOnce = async () => {
       if (!runSeqCursorRef.current.has(activeKey)) return
       try {
@@ -701,6 +709,10 @@ export function App({
         }
         const latestRun = await bridge.getRun(run.id)
         if (!runSeqCursorRef.current.has(activeKey)) return
+        if (failures > 0) {
+          failures = 0
+          markSilent(false)
+        }
 
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
@@ -831,7 +843,8 @@ export function App({
             saveSessionStats(all)
             return all
           })
-          await refreshSessionMessages(sessionId, latestRun)
+          // The reply is over: what follows only refreshes the view and must never turn it into a failure.
+          await refreshSessionMessages(sessionId, latestRun).catch(() => undefined)
           const isCurrentlyViewed =
             !activeTeamIdRef.current &&
             !activePrivateTaskIdRef.current &&
@@ -841,11 +854,11 @@ export function App({
             await bridge.markSessionRead(sessionId).catch(() => undefined)
           }
           const [sessRes, insp] = await Promise.all([
-            listBotConversations(bridge, botId),
-            bridge.inspectSession(sessionId),
+            listBotConversations(bridge, botId).catch(() => null),
+            bridge.inspectSession(sessionId).catch(() => null),
           ])
-          setSessionsByBot((prev) => ({ ...prev, [botId]: sessRes.sessions }))
-          setInspectionBySession((prev) => ({ ...prev, [sessionId]: insp }))
+          if (sessRes) setSessionsByBot((prev) => ({ ...prev, [botId]: sessRes.sessions }))
+          if (insp) setInspectionBySession((prev) => ({ ...prev, [sessionId]: insp }))
           if (latestRun.runtimeId === 'codex') {
             void handleRefreshRuntime().catch(() => undefined)
           }
@@ -891,12 +904,11 @@ export function App({
         } else {
           scheduleNext(120)
         }
-      } catch (err) {
-        stopPollingRun(run.id)
-        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: { ...run, status: 'failed' } }))
-        setMessagesBySession((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? []).map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m)) }))
-        setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, statusLabel: 'Error', avatarStatus: 'idle' } : b)))
-        setBannerError(errorText(err, 'Failed to poll run events'))
+      } catch {
+        // Only the daemon says a run failed; until then a read that did not work is tried again.
+        failures += 1
+        if (failures === 2) markSilent(true)
+        scheduleNext(pollRetryDelay(failures))
       }
     }
 

@@ -64,14 +64,55 @@ function rowToEvent(row: RawEventRow): PersistedRunEvent {
   }
 }
 
+/** Reply text that arrives within this time is stored as one event: one commit instead of one per piece. */
+export const DELTA_BATCH_MS = 75
+const DELTA_BATCH_BYTES = 16_384
+
+interface PendingDelta { eventKey: string; text: string; timestamp?: string; timer: ReturnType<typeof setTimeout> }
+
 export class RunEventStore {
   private readonly dbHandle: DatabaseHandle
+  private readonly pendingDeltas = new Map<string, PendingDelta>()
 
   constructor(dbHandle: DatabaseHandle) {
     this.dbHandle = dbHandle
   }
 
+  /** A piece of reply text. Written with the pieces after it, at most DELTA_BATCH_MS later, and before any other event. */
+  appendDelta(runId: string, eventKey: string, text: string, timestamp?: string): void {
+    const pending = this.pendingDeltas.get(runId)
+    if (pending) {
+      pending.text += text
+      if (pending.text.length >= DELTA_BATCH_BYTES) this.flushDeltas(runId)
+      return
+    }
+    const timer = setTimeout(() => {
+      try {
+        this.flushDeltas(runId)
+      } catch (err) {
+        // A closed database at shutdown: the run is reconciled from its messages at the next start.
+        console.error('[ghost-bot] could not write reply text', err instanceof Error ? err.message : err)
+      }
+    }, DELTA_BATCH_MS)
+    timer.unref?.()
+    this.pendingDeltas.set(runId, { eventKey, text, ...(timestamp ? { timestamp } : {}), timer })
+  }
+
+  flushDeltas(runId: string): void {
+    const pending = this.pendingDeltas.get(runId)
+    if (!pending) return
+    this.pendingDeltas.delete(runId)
+    clearTimeout(pending.timer)
+    this.appendEvent(runId, { eventKey: pending.eventKey, type: 'message.delta', payload: { delta: pending.text },
+      ...(pending.timestamp ? { timestamp: pending.timestamp } : {}) })
+  }
+
+  flushAllDeltas(): void {
+    for (const runId of [...this.pendingDeltas.keys()]) this.flushDeltas(runId)
+  }
+
   appendEvent(runId: string, input: AppendRunEventInput): AppendRunEventResult {
+    this.flushDeltas(runId)
     const redacted = redactStructuredValue(input.payload) as Record<string, unknown>
     const payloadJson = JSON.stringify(redacted)
     if (Buffer.byteLength(payloadJson, 'utf8') > MAX_EVENT_PAYLOAD_BYTES) {

@@ -3075,12 +3075,7 @@ export class RunOrchestrator {
         if (ev.type === 'message.delta') {
           accumulatedText += ev.text
           pendingChunks += 1
-          this.eventStore.appendEvent(runId, {
-            eventKey: `codex.evt:${ev.seq}`,
-            type: 'message.delta',
-            payload: { delta: ev.text },
-            timestamp: ev.timestamp,
-          })
+          this.eventStore.appendDelta(runId, `codex.evt:${ev.seq}`, ev.text, ev.timestamp)
           flushCodexBuffer(false)
         } else if (ev.type === 'run.reconnecting') {
           this.eventStore.appendEvent(runId, {
@@ -3727,12 +3722,7 @@ export class RunOrchestrator {
           if (ev.type === 'message.delta') {
             accumulatedText += ev.text
             pendingChunks += 1
-            this.eventStore.appendEvent(runId, {
-              eventKey: `${runtimeId}.evt:${ev.seq}`,
-              type: 'message.delta',
-              payload: { delta: ev.text },
-              timestamp: ev.timestamp,
-            })
+            this.eventStore.appendDelta(runId, `${runtimeId}.evt:${ev.seq}`, ev.text, ev.timestamp)
             flushBuffer(false)
           } else if (ev.type === 'run.reconnecting') {
             this.eventStore.appendEvent(runId, {
@@ -3943,5 +3933,6 @@ export class RunOrchestrator {
         new Promise((resolve) => setTimeout(resolve, 2000)),
       ])
     }
+    this.eventStore.flushAllDeltas()
   }
 }

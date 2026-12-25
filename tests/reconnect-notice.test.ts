@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test, { after } from 'node:test'
-import { reconnectNotice } from '../apps/desktop/src/state/reconnectNotice.ts'
+import { pollRetryDelay, reconnectNotice } from '../apps/desktop/src/state/reconnectNotice.ts'
 
 const desktop = createRequire(new URL('../apps/desktop/package.json', import.meta.url))
 const { createServer } = await import(new URL(`file:///${desktop.resolve('vite').replaceAll('\\', '/').replace(/^\//, '')}`).href)
@@ -30,4 +30,8 @@ test('a message on its way to the daemon says Sending…', () => {
   const html = renderToStaticMarkup(createElement(RunProgress, { since: undefined, writing: false, tools: undefined, stopping: false,
     waitingFor: undefined, sending: true }))
   assert.match(html, /role="status">Sending…</)
+})
+
+test('reading a running reply after an error is tried again, waiting longer up to 5 s', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 10].map(pollRetryDelay), [500, 1000, 2000, 4000, 5000, 5000])
 })
