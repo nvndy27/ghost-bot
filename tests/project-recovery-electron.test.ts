@@ -48,7 +48,7 @@ async function withProject(fn: (ctx: { app: ElectronApplication; page: Page; che
 }
 
 // The same state also renders in the Changes tab, so scope to the Terminal panel.
-const stateHeading = (page: Page, name: string) => page.getByRole('tabpanel', { name: 'Terminal' }).getByRole('heading', { name, exact: true })
+const stateHeading = (page: Page, name: string) => page.getByRole('region', { name: 'Terminals' }).getByRole('heading', { name, exact: true })
 const refresh = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('ghost-workspace-projects-changed')))
 
 // Native dialogs are answered by the test: the folder chooser returns `folder` (or is cancelled), and
@@ -140,7 +140,7 @@ test('a deleted folder reports "Folder not found" and offers to reconnect or reg
     assert.equal((await projectFacts(page)).availability, 'missing')
     await page.getByRole('button', { name: 'Add project', exact: true }).first().waitFor()
     // A folder that moved can be reconnected where it is now (0.2.51).
-    await page.getByRole('tabpanel', { name: 'Terminal' }).getByRole('button', { name: 'Reconnect this folder', exact: true }).waitFor()
+    await page.getByRole('region', { name: 'Terminals' }).getByRole('button', { name: 'Reconnect this folder', exact: true }).waitFor()
     assert.deepEqual(await filesAndGit(page, before.projectId, before.worktreeId!), blocked)
   })
 })

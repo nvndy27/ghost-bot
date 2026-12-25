@@ -151,7 +151,7 @@ export function TerminalPane({ bridge, session, rect, dock, active, maximized, d
       setDrop(null)
       if (from) { event.preventDefault(); move(from, zoneFor(event)) }
     }}>
-    <div className="wt-caption">
+    <div className="wt-caption" onAuxClick={event => { if (event.button === 1 && !pending) { event.preventDefault(); close() } }}>
       <span className="wt-grip" aria-hidden="true" draggable onDragStart={event => {
         event.dataTransfer.setData(dragType, session.id)
         event.dataTransfer.effectAllowed = 'move'

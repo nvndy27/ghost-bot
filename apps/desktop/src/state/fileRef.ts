@@ -32,3 +32,22 @@ export const openFileRefEvent = 'ghost-open-file-ref'
 export function openFileRef(ref: FileRef): void {
   window.dispatchEvent(new CustomEvent<FileRef>(openFileRefEvent, { detail: ref }))
 }
+
+/** Whether a named file is in the open project; set by the workspace, which knows the project. Unknown means no. */
+let check: (ref: FileRef) => boolean | Promise<boolean> = () => false
+const listeners = new Set<() => void>()
+export function setFileCheck(next: (ref: FileRef) => boolean | Promise<boolean>): void {
+  check = next
+  for (const listener of listeners) listener()
+}
+export function onFileCheckChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+/** The answer, or a promise while the folder is read. */
+export function fileExists(ref: FileRef): boolean | Promise<boolean> {
+  try {
+    const answer = check(ref)
+    return typeof answer === 'boolean' ? answer : answer.catch(() => false)
+  } catch { return false }
+}

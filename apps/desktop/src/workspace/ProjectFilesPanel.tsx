@@ -1,7 +1,7 @@
 import { highlightCodeLines, languageOf } from '../components/workspace/syntaxHighlight.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, RefreshCw, Save, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileQuestion, FileText, Folder, FolderOpen, RefreshCw, Save, Search } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { findFiles, indexFiles, type FileIndex } from './fileSearch.ts'
@@ -11,7 +11,7 @@ import './project-files-layout.css'
 type Listing = Awaited<ReturnType<NonNullable<GhostBotBridge['listProjectFiles']>>>
 type Document = Awaited<ReturnType<NonNullable<GhostBotBridge['readProjectFile']>>>
 type Draft = { original: Document; text: string }
-type Load<T> = { key: string; value?: T; error?: boolean }
+type Load<T> = { key: string; value?: T; error?: boolean; binary?: boolean }
 
 function entryName(path: string) { return path.split('/').at(-1) ?? path }
 function editorText(content: string) { return content.replace(/\r\n?/g, '\n') }
@@ -107,7 +107,7 @@ function FoundFiles({ list, projectId, query, openFile, changed, selectedFile }:
 
 const NO_CHANGES: ReadonlySet<string> = new Set()
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, line, onOpenFile, onDrafts, changed = NO_CHANGES }: {
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, line, onOpenFile, onCloseFile, onDrafts, changed = NO_CHANGES }: {
   changed?: ReadonlySet<string>
   bridge: GhostBotBridge
   project?: ProjectEntry
@@ -121,6 +121,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   /** Put the caret on this line once the file is shown; a new `seq` asks again. */
   line?: { line: number; seq: number }
   onOpenFile: (path: string) => void
+  onCloseFile?: (path: string) => void
   onDrafts: (keys: ReadonlySet<string>) => void
 }) {
   const projectId = project?.projectId
@@ -153,7 +154,7 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
     const { signal } = controller
     void retryInspection(() => read({ projectId, relativePath: file }), signal)
       .then(value => { if (!signal.aborted) setDocument({ key: readKey, value }) })
-      .catch(() => { if (!signal.aborted) setDocument({ key: readKey, error: true }) })
+      .catch((error: unknown) => { if (!signal.aborted) setDocument({ key: readKey, error: true, binary: /binary/i.test(String(error)) }) })
     return () => controller.abort()
   }, [bridge, canRead, editorVisible, file, projectId, readKey, visible])
 
@@ -312,9 +313,16 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
             <button className="wt-action wt-action-primary" type="button" onClick={() => setDiscardFile(undefined)}>Keep editing</button>
             <button className="wt-action" type="button" onClick={discard}>Discard draft</button>
           </div>}
-          {!original ? <p className="wt-project-files-note" role="status">{currentFile?.error
-            ? 'This file could not be opened. It may be unsupported, too large, or no longer available.'
-            : 'Loading file…'}</p>
+          {!original ? currentFile?.error ? <div className="wt-file-cannot" role="status">
+              <FileQuestion size={16} aria-hidden="true" />
+              <strong>{currentFile.binary ? `${file.split('/').at(-1)} is not a text file` : `${file.split('/').at(-1)} could not be opened`}</strong>
+              <p>{currentFile.binary ? 'Ghost Bot can only show text here. Open it in the app you use for this kind of file.' : 'It may be too large, or no longer there.'}</p>
+              <div>
+                {bridge.revealProjectFile && project && <button type="button" className="gb-btn gb-btn-primary" onClick={() => void bridge.revealProjectFile!({ projectId: project.projectId, relativePath: file })
+                  .then(shown => { if (!shown) setFeedback({ key: fileKey, message: 'That file is no longer in the project.' }) }, () => setFeedback({ key: fileKey, message: 'The folder could not be shown.' }))}>Show in folder</button>}
+                {onCloseFile && <button type="button" className="gb-btn" onClick={() => onCloseFile(file)}>Close tab</button>}
+              </div>
+            </div> : <p className="wt-project-files-note" role="status">Loading file…</p>
             : <div className="wt-file-body">
             {!wrap && <pre className="wt-file-gutter" aria-hidden="true" ref={gutter}>{Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n')}</pre>}
             <div className="wt-file-stack">

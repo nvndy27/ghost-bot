@@ -685,6 +685,7 @@ function registerIpcHandlers(): void {
     },
     git: gitCreate,
     preview: readFilePreview,
+    reveal: path => shell.showItemInFolder(path),
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })

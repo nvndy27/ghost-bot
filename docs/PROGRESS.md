@@ -24,6 +24,12 @@ An installed build had no way to allow a Codex version on Windows (only `pnpm ve
 - Checked on Windows 11: typecheck, lint, `tests/panel-rows.test.ts` (3, two new) and `tests/design-system.test.ts`. Dev build on a throwaway profile with a repo of four worktrees: the left panel and the open picker match the handoff.
 - Not checked: terminal lines, their states and × (embedded terminals need the packaged app, which shares its profile and lock with the installed one); the Electron window tests.
 
+## 2026-12-25: tabs in the panes (#252, branch feat/252-tabs)
+
+- Handoff 2, part 2. The title bar no longer holds Terminal and file tabs. Files open in their own pane beside the terminals, one 32px tab each (× always, unsaved dot, middle-click). A terminal's 32px caption is its tab (× always, middle-click, asks while running). A file that is not text shows "is not a text file" with Show in folder (new `files:reveal`, path checked inside the registered folder) and Close tab. File names in chat replies are links only when the project lists the file.
+- Checked: desktop and Electron typecheck, eslint on the changed files, `tests/design-system.test.ts`. The Electron tests that used the old tab row were pointed at the new names but not run (they open windows).
+- Not done from the handoff: several tabs inside one terminal pane, dragging a file tab to split or move, and resizing the file pane (it takes half the centre).
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.
