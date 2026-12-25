@@ -385,25 +385,34 @@ export class ProjectRegistry {
     this.rotate(this.byId(id), 'revoked')
   }
 
+  /** For reads that give no authority: when the project's trust changed meanwhile, as when a permission is granted, read again. */
+  private async reread<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+    for (let tries = 0; ; tries += 1) {
+      try { return await read() } catch (error) {
+        if (signal.aborted || this.stopped || code(error) !== 'PROJECT_STALE' || tries >= 3) throw error
+      }
+    }
+  }
+
   inventory(id: string, caller?: AbortSignal) {
-    return this.bounded(async (signal) => {
+    return this.bounded((signal) => this.reread(signal, async () => {
       const row = this.byId(id)
       const inventory = await projectWorktreeInventory(this.root(row), this.lookup, signal)
       this.requireGeneration(id, row.generation)
       if (inventory.kind === 'git' && (await this.worktree(row, signal)) !== inventory.worktreeId) throw stale()
       this.requireGeneration(id, row.generation)
       return inventory
-    }, caller)
+    }), caller)
   }
 
   /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */
   async pullRequests(id: string, refresh: boolean, caller?: AbortSignal) {
-    const address = await this.bounded(async signal => {
+    const address = await this.bounded(signal => this.reread(signal, async () => {
       const row = this.byId(id)
       const found = await originAddress(this.root(row), this.lookup, signal).catch(() => { signal.throwIfAborted(); return null })
       this.requireGeneration(id, row.generation)
       return found
-    }, caller)
+    }), caller)
     const repository = address && githubRepository(address)
     // Outside the inspection slots: a slow network must not hold up the changed files.
     return repository ? await this.pulls.open(repository, refresh) : null
@@ -421,19 +430,21 @@ export class ProjectRegistry {
     return this.bounded(async (deadline) => {
       this.inspections.set(key, controller)
       try {
-        const row = await this.target(input, deadline)
-        let result
-        try {
-          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
-        } catch (error) {
-          deadline.throwIfAborted()
-          result = code(error) === 'GIT_INSPECTION_BUDGET'
-            ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
-            : { kind: 'unavailable' as const }
-        }
-        await this.target(input, deadline)
-        this.requireGeneration(row.id, row.generation)
-        return result
+        return await this.reread(deadline, async () => {
+          const row = await this.target(input, deadline)
+          let result
+          try {
+            result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
+          } catch (error) {
+            deadline.throwIfAborted()
+            result = code(error) === 'GIT_INSPECTION_BUDGET'
+              ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
+              : { kind: 'unavailable' as const }
+          }
+          await this.target(input, deadline)
+          this.requireGeneration(row.id, row.generation)
+          return result
+        })
       } finally { this.inspections.delete(key) }
     }, signal)
   }
