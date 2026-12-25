@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.57
 
+- Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.
+- Terminal: tabs are in the panes. Open files sit beside the terminals, split by a divider you can drag. A file that is not text says so, with Show in folder.
+- Right panel: Overview lists the project's terminals, and Chat shows the one that is running.
+- Codex: an installed app can now check and allow a new Codex version itself (Check Codex in the model picker and Settings). An unchecked version reads Not checked, not "not installed".
 - Chat (#251): every message ends with a reply or with why it failed and Retry. Sending shows your message and "Sending…" at once; Codex plan checks and a slow `codex --version` no longer hold it up or cut Claude and Antigravity.
 - When Claude Code or Codex retries its connection, the reply says "Connection problem, trying again (2 of 10)" until text arrives.
 - Antigravity: a slow or failed start is opened again once (never after the prompt is sent) and reconnects by itself with longer waits; when agy quits, what it printed is the reason.
