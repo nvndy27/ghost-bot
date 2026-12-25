@@ -58,6 +58,25 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
       assert.ok(scope.authorized&&scope.workspaceId&&scope.authGeneration)
     }
     await authorize('developer',work);await authorize('researcher',linked);await authorize('chief',work)
+    // The bot Git route deliberately refuses .git pointer files. Enroll both actual checkouts
+    // through the existing folder chooser; no shell trust or additional run permission is granted.
+    const register=async(path:string)=>{
+      await app!.evaluate(({dialog},path)=>{
+        const original=dialog.showOpenDialog
+        dialog.showOpenDialog=async(...args:Parameters<typeof dialog.showOpenDialog>)=>{
+          dialog.showOpenDialog=original
+          if(args[1]?.title!=='Register a Project Directory')throw Error('Unexpected project chooser')
+          return {canceled:false,filePaths:[path]}
+        }
+      },path)
+      const project=await page.evaluate(()=>window.ghostBot!.addProject());assert.ok(project?.projectId);return project.projectId
+    }
+    await register(work);const linkedProject=await register(linked)
+    const inventory=await poll(()=>page.evaluate(async id=>{
+      try{return await window.ghostBot!.listProjectWorktrees(id)}catch(error){if(error instanceof Error&&error.message.includes('Project inspection is busy. Try again shortly.'))return null;throw error}
+    },linkedProject),value=>value?.kind==='git')
+    assert.ok(inventory?.kind==='git')
+    assert.ok(inventory.worktrees.some(tree=>tree.projectId===linkedProject&&tree.path===linked&&tree.worktreeId===inventory.worktreeId&&tree.branch==='handoff-target'&&tree.availability==='available'))
     async function openSource(sessionId:string,botId='developer',name='Developer'){
       await page.evaluate(async ({botId,sessionId})=>{await window.ghostBot!.setActiveSession({agentId:botId,sessionId});await window.ghostBot!.setActiveBot(botId)},{botId,sessionId})
       await page.reload();await page.getByRole('textbox',{name:'Message '+name}).waitFor()
@@ -66,7 +85,11 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     const dialog=page.getByRole('dialog',{name:'Hand off'})
     const open=async()=>{await page.getByRole('button',{name:'Chat actions'}).click();await page.getByRole('menuitem',{name:'Hand off'}).click();await dialog.waitFor();await dialog.getByText('Reading local chat and Git…').waitFor({state:'hidden'})}
     const discard=async()=>{await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await dialog.getByRole('button',{name:'Discard',exact:true}).click();await dialog.waitFor({state:'detached'})}
-    const choose=async()=>{await dialog.getByRole('combobox',{name:'Recipient'}).selectOption('researcher');await dialog.getByText('Worktree: main → handoff-target',{exact:true}).waitFor()}
+    const choose=async()=>{
+      await dialog.getByRole('combobox',{name:'Recipient'}).selectOption('researcher')
+      try{await dialog.getByText('Worktree: main → handoff-target',{exact:true}).waitFor()}
+      catch(error){const observed=await dialog.locator('small').filter({hasText:/^Worktree:/}).allTextContents();const scope=await page.evaluate(async()=>{const c=await window.ghostBot!.resolveWorkspaceContext({botId:'researcher'});return {authorized:c.authorized,ownerId:c.ownerId,canonicalRoot:c.canonicalRoot,workspaceId:c.workspaceId}});throw Error('Expected exact registered worktree label; observed '+JSON.stringify({observed,scope}),{cause:error})}
+    }
     const main=handoffViewports[0]
     await openSource('handoff-empty');await handoffViewport(app,page,main);await open()
     await handoffShot(page,'A4','HandoffEmpty',main,async()=>{await dialog.getByText('This chat has no messages yet. Write the goal yourself.').waitFor();assert.equal(await dialog.getByRole('textbox',{name:'Goal'}).inputValue(),'');assert.equal(await dialog.getByRole('button',{name:'Hand off',exact:true}).isDisabled(),true)})
@@ -97,7 +120,8 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     assert.equal(await dialog.getByRole('textbox',{name:'Goal'}).inputValue(),'Manual exact goal');await discard()
     assert.equal(await page.evaluate(async()=> (await window.ghostBot!.listSessions({agentId:'researcher'})).total),before.target)
     await page.evaluate(async path=>{await window.ghostBot!.updateBot({id:'researcher',patch:{workspacePath:path}})},linked)
-    await authorize('researcher',linked)
+    assert.equal(await page.evaluate(()=>window.ghostBot!.authorizeWorkspaceRead('researcher')),true)
+    assert.ok((await page.evaluate(()=>window.ghostBot!.resolveWorkspaceContext({botId:'researcher'}))).authorized)
     await open();await dialog.getByRole('textbox',{name:'Goal'}).fill('Sửa lỗi đăng nhập');await dialog.getByRole('checkbox',{name:'excluded.txt'}).uncheck();await choose()
     await dialog.getByRole('button',{name:'Hand off',exact:true}).click();await dialog.waitFor({state:'detached'})
     const target=await poll(()=>page.evaluate(async()=>{const x=await window.ghostBot!.listSessions({agentId:'researcher'});return {total:x.total,id:x.activeSessionId}}),v=>v.total===before.target+1&&Boolean(v.id))
