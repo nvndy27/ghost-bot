@@ -150,3 +150,31 @@ test('uncertain inactive create response is distinguished from a pre-create refu
  catch(err){assert.ok(typeof HandoffCreateUncertain==='function'&&err instanceof HandoffCreateUncertain)}
  await assert.rejects(()=>acceptHandoffDraft({...callbacks,validateSource:async()=>false,create:async()=>{throw Error('must not create')}}),/Chat unavailable/)
 })
+
+test('linked-worktree branch fallback requires exact already registered canonical root and unchanged grant',async()=>{
+ const {gitFor}=await import('../apps/desktop/src/state/handoffGit.ts')
+ const context={authorized:true,workspaceId:'ws',authGeneration:'grant-1',canonicalRoot:'/fixture/linked',ownerKind:'bot',ownerId:'recipient'}
+ const project={projectId:'linked-p',path:'/fixture/linked',availability:'available'}
+ const worktree={projectId:'linked-p',path:'/fixture/linked',availability:'available',kind:'linked',branch:'topic',worktreeId:'tree-id'}
+ let reads=0,projectCalls=0
+ const bridge={resolveWorkspaceContext:async()=>{reads++;return context},inspectWorkspaceGit:async(scope:object)=>({...scope,result:{kind:'unavailable',reason:'Git worktrees and redirected metadata are unavailable.'}}),
+  listProjects:async()=>({projects:[project]}),listProjectWorktrees:async(id:string)=>{projectCalls++;assert.equal(id,'linked-p');return {kind:'git',repositoryId:'repo-id',worktreeId:'tree-id',worktrees:[worktree]}}}
+ const exact=await gitFor(bridge as never,'recipient');assert.equal(exact.branch,'topic');assert.deepEqual(exact.files,[]);assert.equal(exact.available,false);assert.match(exact.identity??'',/linked-p.*tree-id/);assert.equal(reads,2)
+ const wrong=await gitFor({...bridge,listProjects:async()=>({projects:[{...project,path:'/fixture/wrong'}]})} as never,'recipient');assert.equal(wrong.branch,'Unknown');assert.equal(projectCalls,1)
+ const wrongTree=await gitFor({...bridge,listProjectWorktrees:async()=>({kind:'git',worktreeId:'other',worktrees:[worktree]})} as never,'recipient');assert.equal(wrongTree.branch,'Unknown')
+ let count=0;const revoked=await gitFor({...bridge,resolveWorkspaceContext:async()=>++count===1?context:{...context,authGeneration:'grant-2'}} as never,'recipient');assert.equal(revoked.branch,'Unknown')
+ const other=await gitFor({...bridge,inspectWorkspaceGit:async(scope:object)=>({...scope,result:{kind:'unavailable',reason:'Repository changed during inspection.'}})} as never,'recipient');assert.equal(other.branch,'Unknown')
+})
+
+
+test('handoff Git retries only known native contention with refreshed grant and operation ID',async()=>{
+ const {gitFor}=await import('../apps/desktop/src/state/handoffGit.ts')
+ const context={authorized:true,workspaceId:'ws',authGeneration:'grant-1',canonicalRoot:'/fixture/main',ownerKind:'bot',ownerId:'bot'}
+ const operations:string[]=[];let contexts=0
+ const bridge={resolveWorkspaceContext:async()=>{contexts++;return context},inspectWorkspaceGit:async(scope:{operationId:string})=>{
+   operations.push(scope.operationId);if(operations.length===1)throw Error("Error invoking remote method: Another Git inspection is active. Try again shortly.")
+   return {...scope,result:{kind:'status',branch:'main',staged:[],unstaged:[],untracked:[],truncated:false}}
+ }}
+ assert.equal((await gitFor(bridge as never,'bot')).branch,'main');assert.equal(contexts,2);assert.equal(new Set(operations).size,2)
+ let denied=0;await assert.rejects(()=>gitFor({...bridge,inspectWorkspaceGit:async()=>{denied++;throw Error('Workspace authorization changed')}} as never,'bot'),/authorization changed/);assert.equal(denied,1)
+})

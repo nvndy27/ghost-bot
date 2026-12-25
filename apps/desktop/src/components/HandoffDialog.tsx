@@ -3,20 +3,10 @@ import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { useTopLayer } from './AskDialog.tsx'
-import { HandoffCreateUncertain, fallbackHandoff, handoffText, mergeHandoff, redactHandoff, verifiedFiles,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
+import { HandoffCreateUncertain, fallbackHandoff, handoffText, mergeHandoff, redactHandoff,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
+import { gitFor,unavailableGit,type Git } from '../state/handoffGit.ts'
 import './handoff.css'
 
-type Git = {branch:string;files:string[];available:boolean;identity?:string}
-async function gitFor(bridge:GhostBotBridge,botId:string):Promise<Git> {
-  const context=await bridge.resolveWorkspaceContext({botId})
-  if(!context.authorized||!context.workspaceId||!context.authGeneration) return {branch:'Unknown',files:[],available:false}
-  const scope={botId,workspaceId:context.workspaceId,authGeneration:context.authGeneration,operationId:crypto.randomUUID()}
-  const response=await bridge.inspectWorkspaceGit({...scope,kind:'status'})
-  const {result}=response
-  if(response.botId!==scope.botId||response.workspaceId!==scope.workspaceId||response.authGeneration!==scope.authGeneration||response.operationId!==scope.operationId||result.kind!=='status') return {branch:'Unknown',files:[],available:false}
-  return {branch:result.branch ?? 'Detached HEAD',files:verifiedFiles([...result.staged,...result.unstaged,...result.untracked]),available:!result.truncated,identity:scope.workspaceId+':'+scope.authGeneration}
-}
-const unavailableGit:Git={branch:'Unknown',files:[],available:false}
 const blank:Handoff={goal:'',done:'',blocked:''}
 export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,generate}:{bridge:GhostBotBridge;source:WorkspaceBot;sessionId:string;bots:WorkspaceBot[];
   onHandOff:(recipient:string,text:string,revalidateGit:()=>Promise<boolean>)=>Promise<boolean>;onClose:()=>void;generate?:(signal:AbortSignal)=>Promise<Handoff>}) {
@@ -34,20 +24,20 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
   const close=()=>{if(busyRef.current)return;if(changed.current||generating||generated)setConfirm(true);else{abort.current?.abort();onClose()}}
   useModalDialog(true,ref,close)
   useEffect(()=>{
-    let live=true
-    void Promise.allSettled([bridge.listMessages({sessionId,limit:200,searchVisibleOnly:true}),gitFor(bridge,source.id)] as const).then(([history,changes])=>{
+    let live=true;const scope=new AbortController()
+    void Promise.allSettled([bridge.listMessages({sessionId,limit:200,searchVisibleOnly:true}),gitFor(bridge,source.id,scope.signal)] as const).then(([history,changes])=>{
       if(!live)return
       if(history.status==='fulfilled'&&history.value.session.id===sessionId&&history.value.session.agentId===source.id&&!history.value.session.archivedAt){setSourceEmpty(!history.value.messages.length);setForm(f=>mergeHandoff(f,fallbackHandoff(history.value.messages),dirty.current))}
       else setError('Could not read chat history. Fill the fields yourself.')
       if(changes.status==='fulfilled'){setGit(changes.value);setFiles(changes.value.files)}
       setLoading(false)
     })
-    return()=>{live=false;abort.current?.abort()}
+    return()=>{live=false;scope.abort();abort.current?.abort()}
   },[bridge,source.id,sessionId])
   useEffect(()=>{
-    let live=true;setTarget(unavailableGit);setTargetReady(false)
-    if(recipient)void gitFor(bridge,recipient).then(g=>{if(live)setTarget(g)}).catch(()=>{}).finally(()=>{if(live)setTargetReady(true)})
-    return()=>{live=false}
+    let live=true;const scope=new AbortController();setTarget(unavailableGit);setTargetReady(false)
+    if(recipient)void gitFor(bridge,recipient,scope.signal).then(g=>{if(live)setTarget(g)}).catch(()=>{}).finally(()=>{if(live)setTargetReady(true)})
+    return()=>{live=false;scope.abort()}
   },[bridge,recipient])
   const askBot=async()=>{
     if(!generate||abort.current||generated)return
@@ -63,11 +53,13 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     busyRef.current=true;setBusy(true);setError('')
     try {
       // Re-read Git under native authorization. Do not transfer stale or invented filenames.
-      const [fresh,recipientGit]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>null)])
+      const fresh=await gitFor(bridge,source.id).catch(()=>unavailableGit)
+      const recipientGit=await gitFor(bridge,recipient).catch(()=>null)
       if(!fresh||!sameHandoffWorkspace(git,fresh,files)) throw new Error('Git changed; reopen handoff')
       if(!sameHandoffWorkspace(target,recipientGit??unavailableGit))throw new Error('Recipient changed')
       const transferred=await onHandOff(recipient,handoffText(form,files,fresh.branch,recipientGit?.branch??'Unknown'),async()=>{
-        const [latestSource,latestTarget]=await Promise.all([gitFor(bridge,source.id).catch(()=>unavailableGit),gitFor(bridge,recipient).catch(()=>unavailableGit)])
+        const latestSource=await gitFor(bridge,source.id).catch(()=>unavailableGit)
+        const latestTarget=await gitFor(bridge,recipient).catch(()=>unavailableGit)
         return sameHandoffWorkspace(fresh,latestSource,files)&&sameHandoffWorkspace(recipientGit??unavailableGit,latestTarget)
       })
       if(transferred)onClose()
