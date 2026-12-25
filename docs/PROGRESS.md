@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
+
+- The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.
+- Checked: a new test in `tests/v22-project-registry.test.ts` that failed before the change.
+
 ## 2026-12-25: discussions, pull requests and the drawings compared, version 0.2.56 (#238, branch feat/238-discussions)
 
 - 0.2.55 was merged (PR #237) and released before this.
