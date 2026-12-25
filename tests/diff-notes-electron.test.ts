@@ -140,7 +140,7 @@ test('a task chat shows no Git, so notes cannot go there; they are still there b
     await page.getByText('Workspace access is unavailable in Private Task Chats.').waitFor()
     assert.equal(await page.locator('.wt-notes-bar').count(), 0)
     await page.getByRole('button', { name: 'Ghost Chat' }).click()
-    await page.locator('.gb-sidebar-section').getByText('Notes Bot', { exact: true }).first().click()
+    await page.locator('.gb-left-sidebar').getByText('Notes Bot', { exact: true }).first().click()
     await openGit(page)
     assert.equal(await page.locator('.wt-notes-bar [role=status]').first().textContent(), '1 note in 1 file')
     assert.equal(await page.locator('.wt-notes-bar .wt-action-primary').first().isEnabled(), true)

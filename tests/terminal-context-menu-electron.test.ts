@@ -29,6 +29,14 @@ async function withTerminal(t: TestContext, run: (page: Page, app: ElectronAppli
   try {
     const page = await app.firstWindow()
     page.setDefaultTimeout(10_000)
+    // --disable-webgl leaves WebGL 2 on where there is a GPU, and the tests read the text from the DOM rows.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        return kind === 'webgl2' ? null : (real as (...args: unknown[]) => unknown).call(this, kind, ...rest)
+      } as typeof real
+    })
+    await page.reload()
     await page.getByRole('button', { name: 'Ghost Terminal' }).first().click()
     // Approve the "Trust Workspace for Human Shells" dialog (second button: Allow for This Session).
     await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
