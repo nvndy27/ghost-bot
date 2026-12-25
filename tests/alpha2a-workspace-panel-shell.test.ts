@@ -142,8 +142,8 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
       await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Open Settings' }).click()
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       // The project sidebar opens Terminal settings; Theme lives under General.
-      await settings.getByRole('button', { name: 'General' }).or(settings.getByRole('tab', { name: 'General' })).click()
-      await settings.getByLabel('Theme').selectOption(theme)
+      await settings.getByRole('button', { name: 'General' }).click()
+      await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme, exact: false }).click()
       await page.waitForFunction((expected) => {
         const current = document.documentElement.dataset.theme
         return expected === 'system' ? current === 'dark' || current === 'light' : current === expected

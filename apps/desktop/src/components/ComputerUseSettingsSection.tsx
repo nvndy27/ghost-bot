@@ -147,23 +147,8 @@ export function ComputerUseSettingsSection({
 
   return (
     <div data-testid="computer-use-settings-section" style={{ display: 'grid', gap: 14 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>
-            Computer Use <span className="gb-badge">Isolated Browser</span>
-          </h2>
-          <div className="gb-muted" style={{ fontSize: 12 }}>
-            Daemon-owned Bubblewrap + sandboxed Chromium. Consent is per-session and never inherited by Teams or Routines.
-          </div>
-        </div>
-        <button
-          type="button"
-          className="gb-btn-outline"
-          onClick={() => onOpenLiveViewer(sessions.find((s) => s.state === 'active')?.id)}
-        >
-          Open Live Viewer
-        </button>
-      </div>
+      <div className="gb-set-actions"><button type="button" className="gb-btn" onClick={() => onOpenLiveViewer(sessions.find((s) => s.state === 'active')?.id)}>Open live view</button>
+        <small className="gb-muted">You agree again for each session. Groups and routines never inherit it.</small></div>
 
       {errorMsg && (
         <div
@@ -223,13 +208,13 @@ export function ComputerUseSettingsSection({
             <span>Target Bot</span>
             <select
               aria-label="Target Bot"
-              className="gb-search-input"
+              className="gb-input"
               value={botId}
               onChange={(e) => setBotId(e.target.value)}
             >
               {bots.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name} ({b.permission})
+                  {b.name}
                 </option>
               ))}
             </select>
@@ -239,7 +224,7 @@ export function ComputerUseSettingsSection({
             <input
               type="text"
               aria-label="Allowed Origins"
-              className="gb-search-input"
+              className="gb-input"
               value={allowedOriginsText}
               onChange={(e) => setAllowedOriginsText(e.target.value)}
               placeholder="http://127.0.0.1"
@@ -286,7 +271,7 @@ export function ComputerUseSettingsSection({
         </label>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" className="gb-btn-accent" disabled={submitting || !botId}>
+          <button type="submit" className="gb-btn gb-btn-primary" disabled={submitting || !botId}>
             {submitting ? 'Starting...' : 'Start Isolated Session'}
           </button>
         </div>
@@ -318,7 +303,7 @@ export function ComputerUseSettingsSection({
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
-                  className="gb-btn-outline"
+                  className="gb-btn"
                   style={{ fontSize: 11, padding: '3px 8px' }}
                   onClick={() => onOpenLiveViewer(s.id)}
                 >
@@ -328,7 +313,7 @@ export function ComputerUseSettingsSection({
                   <>
                     <button
                       type="button"
-                      className="gb-btn-outline"
+                      className="gb-btn"
                       style={{ fontSize: 11, padding: '3px 8px' }}
                       onClick={() => void handleCloseSession(s.id)}
                       disabled={submitting}
@@ -337,7 +322,7 @@ export function ComputerUseSettingsSection({
                     </button>
                     <button
                       type="button"
-                      className="gb-btn-outline"
+                      className="gb-btn"
                       style={{ fontSize: 11, padding: '3px 8px' }}
                       onClick={() => void handleEmergencyStop(s.id)}
                       disabled={submitting}

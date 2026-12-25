@@ -7,6 +7,7 @@ import './styles/left-panel.css'
 import './styles/chat-bar.css'
 import './styles/chat.css'
 import './styles/right-panel.css'
+import './styles/settings.css'
 import { applyChatView } from './state/chatView.ts'
 
 const root = createRoot(document.getElementById('root')!)

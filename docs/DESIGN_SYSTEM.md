@@ -86,11 +86,17 @@ Uses the bot chat's messages, replies and composer. The header is the bot chat's
 - Files opens as two columns, Explorer and Editor / Preview, each scrolling by itself, with Explorer at 25% and collapsible. Closing the panel keeps the draft, the selected file and unsaved edits.
 
 ### Settings
-A modal with navigation on the left (General, Accounts, Data & Context, Terminal, Tools, Permissions, Usage, System) and cards of setting rows on the right.
+A 940 x 700 window (`SettingsModal.tsx`, `styles/settings.css`): a 200-wide menu with a search box on the left, one page on the right, no tabs inside a page. Pages, under three captions: App (General, Terminal, System), Accounts (Accounts & usage), Bots (Permissions, Memory & documents, MCP & skills, Routines).
+- Search finds a setting by its name or by other words for it (`settingsSearch.ts`); choosing one opens its page and puts the focus on it. A new setting gets a line there and the same name in `data-setting`. Escape clears the search first, then closes Settings.
+- A page is rows with a line under each, not cards (`SettingsParts.tsx`): what it is on the left, one control on the right. A choice of two to five is a segmented group, on or off is a switch. Rare actions of a row are under More; Delete, Archive, Remove and Reset ask in the row itself, with the focus on Keep.
+- Every bot reads Response style and Default instructions; the text is saved when the box is left or Settings closes.
+- Accounts & usage: one row per provider with the limit nearest its end; open, it has every limit, the accounts, and CLI setup. The usage popover in the status bar shows the same limits.
+- Permissions: what Ghost Bot does without asking, the mode of new bots (full access is chosen per bot), and terminal access by project. A folder that moved has Reconnect folder in place of its switch.
+- Memory & documents: one table of switches, with a column for notes and one for documents, then the list of one owner (all bots, one bot, or a bot's project). If a list fails to load the old one is cleared, never shown under the new owner.
+- An MCP server or skill that is not trusted says Needs trust. Review shows the command before Trust this program.
+- Routines: Run now reports that the run was queued (or is already waiting), never that it ran. Restore brings an archived routine back off. Times are in this computer's clock.
+- Only settings the app acts on are shown: Diagnostics logging, Redact extra diagnostic details and Local audit retention were stored but never used, so they are hidden.
 - Copy buttons say Copied for two seconds (`CopyButton.tsx`). Esc while renaming an account cancels the rename, not Settings. A sign-in the person cancels shows no error. Errors everywhere go through `errorText()` (`userText.ts`): no "Error invoking remote method", no error class, no raw codes.
-- Only settings the app acts on are shown: Diagnostics logging, Redact extra diagnostic details and Local audit retention were stored but never used, so they are hidden (Data & Context is Memory and Knowledge). Response style and Default instructions say they apply to every bot, and Default instructions saves when the box is left, so the caret stays where you type.
-- Memory and Knowledge rows have View (a long note opens past three lines; a document shows its stored text) and Restore on archived ones. If a scope fails to load the old list is cleared, never shown under the new scope.
-- Routines: Run now reports that the run was queued (or is already waiting), never that it ran. Archived routines have Restore, which brings them back off. The list shows this computer's clock and time zone, and Next is in local time.
 
 ### New bot and new group
 A 640-wide modal with fixed head and foot. Look and name come first, then "Start from" chips. Bot: role, how it works, Runs on, Model, Effort, Permission. Group: members in reply order with Lead and move buttons. A new group takes its members' project when they share one; with no project chosen while every member is in one, the Project field offers "Use <project>". Rare settings are folded, with their current value on the right. A number out of its range says "From 1 to 6." under its field and goes to the nearest end on leaving it. "Change linked project" in the chat's + menu opens the bot's form with Folder and project open and its Project list focused.
@@ -140,13 +146,14 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Row | `.gb-list-row` | 36 high for bots, groups and menu items; `--sm` is 32 for projects, files and pull requests. `aria-current` or `aria-selected` marks the chosen one. |
 | Menu surface | `.gb-menu` | 4px under its button, 8px above when it opens upwards. Left edges line up, or right edges when it would leave the window. |
 | Group mark | `.gb-group-tile` | The square behind members' faces, the people icon or the chosen picture. |
-| Switch | `<input type="checkbox" role="switch">` | 34 × 20 with a 14px knob. |
+| Switch | `input[type=checkbox][role=switch]` | Native checkbox elsewhere uses `accent-color: var(--gb-accent)`. |
 | Icon button | `IconButton.tsx`, `.gb-icon-btn` | `--md`, `--outline`, `.active`. Needs an `aria-label`. |
 | Text input and select | `.gb-input`, `.gb-select` | 32px high, 8px radius. Error: red border plus `role="alert"` message below. Windows draws a select's open list from Electron's native theme, so the app sets it to its own theme (System follows Windows). |
-| Switch | `input[type=checkbox]` inside `.gb-setting-row` | Native checkbox elsewhere uses `accent-color: var(--gb-accent)`. |
-| Setting row | `.gb-setting-row`, `.gb-row-title`, `.gb-row-desc` | Title 13px, description 12px muted, control on the right. |
+| Switch | `input[type=checkbox][role=switch]` | Native checkbox elsewhere uses `accent-color: var(--gb-accent)`. |
+| Setting row | `SettingsParts.tsx`, `.gb-set-row` | At least 48px high, one line under it, control on the right; a small muted line only when the name is not enough. |
 | Card | `.gb-card` | Flat, 1px border. Used for tool progress and approvals. |
-| Badge and status pill | `.gb-badge`, `.gb-status-pill` | `.gb-status-ok`, `.gb-status-warn`, `.gb-status-muted`. Always with a text label. |
+| Badge | `.gb-badge` | Always with a text label. |
+| Status dot | `StateDot`, `.gb-set-state` | Green, yellow or grey dot, always with a word. |
 | Modal | `.gb-modal`, `.gb-modal-backdrop`, `.gb-modal-head` | Focus trap and Escape via `useModalDialog`. |
 | Popover menu | `.gb-popover-menu` (`--left`, `--up`), `.gb-popover-sep` | Closes on Escape and outside click. |
 | Conversation | `styles/chat.css` | One left edge for everything a bot says (`--gb-chat-indent`); the person's bubble is the only tinted surface. `--gb-chat-text` and `--gb-chat-column` follow the reading settings in the composer menu. Cards that wait for the person get the accent edge and their main button first. Actions sit under a message in a row that keeps its height. |
@@ -154,7 +161,6 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Avatar | `BotAvatar.tsx` | Idle, thinking, working, approval, sleeping, completed, error. |
 | Workspace state | `WorkspaceState.tsx`, `.gb-state` | Kinds: `no-project`, `loading`, `error`, `denied`, `empty`. One icon, a title, a short reason and at most one primary action (`workspaceStates.ts` picks the content). `compact` for sidebars and inspectors. Errors and denied use `role="alert"`, the rest `role="status"`. |
 | Diff text | `DiffText.tsx`, `.gb-diff` | Unified diff with tinted add, remove and hunk lines. The +/- marks stay visible so colour is not the only cue; plain commands are never tinted. Long lines scroll sideways. Line numbers come from CSS so copying leaves them out. With notes (`.gb-diff--notes`) it is a `div` per line instead of a `pre`, so a note card or editor can follow any line. |
-| Section caption | `.gb-section-caption`, `.gb-section-label` | Small uppercase heading; keep on one line. |
 
 ## Avatar system
 Original SVG shape library: Ghost, Chief, Developer, Researcher, Creative, Assistant, Automation, Observer, Writer, Security, Analyst, Personal. Two eyes are shared identity; choose shape, palette, eye style, tilt, animation. Store JSON config; use SVG and CSS rather than generated PNG per combination. States: idle blink, thinking sway, working bounce, approval pulse, sleeping narrow eyes, completed happy, error stable warning; never use animation as sole status. Custom PNG/WebP/SVG uploads must be validated and SVG sanitized/re-encoded. Use 24–40px avatars in sidebar and 80–128px in editor. Keep own identity, do not copy Grok original assets. Production component (`apps/desktop/src/components/BotAvatar.tsx`) supports accessible labels, `prefers-reduced-motion`, and manual reduced-motion toggle.

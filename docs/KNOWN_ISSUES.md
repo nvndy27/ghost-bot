@@ -161,6 +161,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
 
 - **#236 right panel:** pull requests drawn in the UI handoff are left out: Ghost Bot has no source for them. In Split and Terminal, Changes and Files show the project selected in Terminal; the chat's own project is shown there only when it is the selected one. A terminal in another worktree of the bot's project is listed among the panel's panes only while it is the one in use. Find a file reads at most 600 folders or 10,000 files, and says so when it stops.
+- **#236 Settings:** an MCP row does not say how many tools the server has, because they are known only while it is connected; More > Show what it offers lists them. A routine's one-time run and end date are still typed as ISO UTC.
 
 ## Design system gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older `tokens.css` rules; only hex colours are enforced.
