@@ -3,7 +3,7 @@ import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { useTopLayer } from './AskDialog.tsx'
-import { fallbackHandoff, handoffText, mergeHandoff, redactHandoff, verifiedFiles,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
+import { HandoffCreateUncertain, fallbackHandoff, handoffText, mergeHandoff, redactHandoff, verifiedFiles,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
 import './handoff.css'
 
 type Git = {branch:string;files:string[];available:boolean;identity?:string}
@@ -25,6 +25,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
   const abort=useRef<AbortController|null>(null),busyRef=useRef(false)
   const [form,setForm]=useState(blank),[git,setGit]=useState<Git>({branch:'Unknown',files:[],available:false})
   const [files,setFiles]=useState<string[]>([]),[recipient,setRecipient]=useState(''),[target,setTarget]=useState<Git>(unavailableGit)
+  const transferBlockedRef=useRef(false)
   const [transferBlocked,setTransferBlocked]=useState(false)
   const [targetReady,setTargetReady]=useState(false),[sourceEmpty,setSourceEmpty]=useState(false)
   const [loading,setLoading]=useState(true),[generating,setGenerating]=useState(false),[generated,setGenerated]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirm,setConfirm]=useState(false)
@@ -58,7 +59,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
     finally {if(!controller.signal.aborted){setGenerating(false);abort.current=null}}
   }
   const submit=async()=>{
-    if(busyRef.current||loading||generating||!form.goal.trim()||!recipient||!targetReady||transferBlocked)return
+    if(busyRef.current||loading||generating||!form.goal.trim()||!recipient||!targetReady||transferBlockedRef.current)return
     busyRef.current=true;setBusy(true);setError('')
     try {
       // Re-read Git under native authorization. Do not transfer stale or invented filenames.
@@ -70,8 +71,11 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
         return sameHandoffWorkspace(fresh,latestSource,files)&&sameHandoffWorkspace(recipientGit??unavailableGit,latestTarget)
       })
       if(transferred)onClose()
-      else {setTransferBlocked(true);setError('Nothing was transferred because source or recipient changed. An empty recipient conversation was created. Your edited fields are still here; copy them before closing.') }
-    }catch{setError('Could not hand off. Git or recipient may have changed. Reopen and try again.')}
+      else {transferBlockedRef.current=true;setTransferBlocked(true);setError('Nothing was transferred because source or recipient changed. An empty recipient conversation was created. Your edited fields are still here; copy them before closing.') }
+    }catch(err){
+      if(err instanceof HandoffCreateUncertain){transferBlockedRef.current=true;setTransferBlocked(true);setError('Could not confirm recipient creation. No draft was transferred. Check the recipient’s conversations before trying again; your edited fields are still here to copy.')}
+      else setError('Could not hand off. Git or recipient may have changed. Reopen and try again.')
+    }
     finally{busyRef.current=false;setBusy(false)}
   }
   return <div className="gb-modal-backdrop gb-handoff-backdrop" popover="manual">

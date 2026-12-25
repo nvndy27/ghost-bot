@@ -47,11 +47,16 @@ export function sameHandoffWorkspace(expected:GitHandoffSnapshot,actual:GitHando
   return expected.branch===actual.branch && expected.identity===actual.identity && selected.every(path=>actual.files.includes(path))
 }
 
+export class HandoffCreateUncertain extends Error {
+  constructor(){super('Recipient creation outcome unknown');this.name='HandoffCreateUncertain'}
+}
+
 /** Validate before an inactive create, always store its draft, and navigate only if its originating intent survived. */
 export async function acceptHandoffDraft<T extends {id:string;agentId:string}>(ops:{current:()=>boolean;validateSource:()=>Promise<boolean>;create:()=>Promise<T>;recipientId:string;validateBeforeStore?:(session:T)=>Promise<boolean>;onInvalidated?:(session:T)=>void;store:(session:T)=>void;open:(session:T)=>Promise<void>}) {
   if(!ops.current()||!await ops.validateSource()||!ops.current())throw new Error('Chat unavailable')
-  const created=await ops.create()
-  if(created.agentId!==ops.recipientId)throw new Error('Recipient mismatch')
+  let created:T
+  try{created=await ops.create()}catch{throw new HandoffCreateUncertain()}
+  if(created.agentId!==ops.recipientId)throw new HandoffCreateUncertain()
   if(ops.validateBeforeStore&&!await ops.validateBeforeStore(created).catch(()=>false)){ops.onInvalidated?.(created);return false}
   ops.store(created)
   if(ops.current())await ops.open(created)

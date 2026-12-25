@@ -142,3 +142,11 @@ test('native TCP test listener cannot request handoff-only execution',async()=>{
   assert.equal(response.status,403)
  }finally{await d.stop();await rm(dir,{recursive:true,force:true})}
 })
+
+test('uncertain inactive create response is distinguished from a pre-create refusal',async()=>{
+ const {acceptHandoffDraft,HandoffCreateUncertain}=await import('../apps/desktop/src/state/handoff.ts')
+ const callbacks={current:()=>true,validateSource:async()=>true,recipientId:'recipient',store:()=>{throw Error('must not store')},open:async()=>{throw Error('must not open')}}
+ try{await acceptHandoffDraft({...callbacks,create:async()=>{throw Error('connection lost after possible commit')}});assert.fail('expected uncertain create')}
+ catch(err){assert.ok(typeof HandoffCreateUncertain==='function'&&err instanceof HandoffCreateUncertain)}
+ await assert.rejects(()=>acceptHandoffDraft({...callbacks,validateSource:async()=>false,create:async()=>{throw Error('must not create')}}),/Chat unavailable/)
+})
