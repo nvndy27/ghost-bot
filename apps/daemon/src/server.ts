@@ -426,7 +426,7 @@ export class GhostBotDaemon {
     this.teamMemberRouting = memberRouting
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
-      getRuntimeGeneration: () => this.runtimeRegistry.getGeneration(),
+      getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
       dbHandle,
       botRepo: this.botRepo,
       sessionRepo: this.sessionRepo,

@@ -237,7 +237,9 @@ export class TeamDiscussion {
     // Bounded character output cap across all member replies in this turn (not exact provider token accounting).
     const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, team.bounds.maxTokens ? team.bounds.maxTokens * 4 : MAX_TURN_TOTAL_CHARS))
 
-    const generation = this.runtime.getGeneration()
+    // Codex reconnecting never cuts the other members' replies; a Codex member checks its own generation.
+    const generation = this.runtime.getGenerationFor('shared')
+    const codexGeneration = this.runtime.getGenerationFor('codex')
     const controller = new AbortController()
     const state: ActiveDiscussionState = {
       teamId: team.id,
@@ -296,7 +298,8 @@ export class TeamDiscussion {
       ): Promise<TeamDiscussionTurn['replies'][number]> => {
         assertNotAborted()
         const started = Date.now()
-        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+        if (generation !== this.runtime.getGenerationFor('shared') || (mock && !this.runtime.getOfflineDiscussionRuntime()) ||
+          (target.choice.effective.runtimeId === 'codex' && codexGeneration !== this.runtime.getGenerationFor('codex'))) {
           throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed during discussion', { statusCode: 409 })
         }
         const { supported, effective } = target.choice
@@ -435,7 +438,7 @@ export class TeamDiscussion {
       return this.db.transaction(() => {
         assertNotAborted()
         for (const { key, choice } of resolved) if (choice.supported) this.routing.revalidate(key, choice)
-        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+        if (generation !== this.runtime.getGenerationFor('shared') || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
           throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed before saving discussion', { statusCode: 409 })
         }
         const id = randomUUID()

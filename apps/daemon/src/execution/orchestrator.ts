@@ -3457,7 +3457,7 @@ export class RunOrchestrator {
         return
       }
 
-      if (this.runtimeRegistry && this.runtimeRegistry.getGeneration() !== generation) {
+      if (this.runtimeRegistry && this.runtimeRegistry.getGenerationFor(runtimeId) !== generation) {
         throw new DaemonError(
           'RUNTIME_GENERATION_CHANGED',
           `Runtime "${runtimeId}" generation changed before session setup; please retry.`,
@@ -3713,7 +3713,7 @@ export class RunOrchestrator {
         })) {
           if (
             this.runtimeRegistry &&
-            this.runtimeRegistry.getGeneration() !== generation
+            this.runtimeRegistry.getGenerationFor(runtimeId) !== generation
           ) {
             throw new DaemonError(
               'RUNTIME_GENERATION_CHANGED',

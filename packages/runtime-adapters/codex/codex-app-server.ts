@@ -400,6 +400,11 @@ export class CodexAppServerAdapter implements AgentRuntime {
     }
   }
 
+  /** True while a turn runs; the registry never closes this client under it. */
+  hasActiveRuns(): boolean {
+    return this.activeRunsByThread.size > 0
+  }
+
   async close(): Promise<void> {
     this.revokeAllPendingApprovals()
     if (this.client) {

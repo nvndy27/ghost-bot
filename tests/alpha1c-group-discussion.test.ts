@@ -107,7 +107,7 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
 
     const fakeRegistry = {
       getOfflineDiscussionRuntime: () => toolEmittingRuntime,
-      getGeneration: () => 1,
+      getGeneration: () => 1, getGenerationFor: () => 1,
     } as unknown as RuntimeRegistry
     const guardedDiscussion = new TeamDiscussion(fx.db, fx.teams, fx.routing, fakeRegistry)
 
@@ -138,7 +138,7 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
     }
     const slowRegistry = {
       getOfflineDiscussionRuntime: () => slowRuntime,
-      getGeneration: () => 1,
+      getGeneration: () => 1, getGenerationFor: () => 1,
     } as unknown as RuntimeRegistry
     const cancellable = new TeamDiscussion(fx.db, fx.teams, fx.routing, slowRegistry)
     const opId = '00000000-0000-4000-8000-000000000003'
@@ -160,7 +160,7 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
       cancel: async (runId: string) => { held.get(runId)?.('run.cancelled') },
     }
     const held = new Map<string, (ended: 'run.completed' | 'run.cancelled') => void>()
-    const both = new TeamDiscussion(fx.db, fx.teams, fx.routing, { getOfflineDiscussionRuntime: () => heldRuntime, getGeneration: () => 1 } as unknown as RuntimeRegistry)
+    const both = new TeamDiscussion(fx.db, fx.teams, fx.routing, { getOfflineDiscussionRuntime: () => heldRuntime, getGeneration: () => 1, getGenerationFor: () => 1 } as unknown as RuntimeRegistry)
     const second = '00000000-0000-4000-8000-0000000000d3'
     const stopped = both.send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000031', text: '@chief one' })
     const kept = both.send({ teamId: fx.team.id, discussionId: second, operationId: '00000000-0000-4000-8000-000000000032', text: '@chief two' })
@@ -192,7 +192,7 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
       fx.db,
       fx.teams,
       fx.routing,
-      { getOfflineDiscussionRuntime: () => burstRuntime, getGeneration: () => 1 } as unknown as RuntimeRegistry,
+      { getOfflineDiscussionRuntime: () => burstRuntime, getGeneration: () => 1, getGenerationFor: () => 1 } as unknown as RuntimeRegistry,
     )
     const burstTurn = await burstDiscussion.send({
       teamId: tinyBudgetTeam.id,
@@ -229,7 +229,7 @@ test('Alpha.1C rejects tool events and supports cancellation cleanly', async () 
       fx.db,
       fx.teams,
       fx.routing,
-      { getOfflineDiscussionRuntime: () => raceRuntime, getGeneration: () => 1 } as unknown as RuntimeRegistry,
+      { getOfflineDiscussionRuntime: () => raceRuntime, getGeneration: () => 1, getGenerationFor: () => 1 } as unknown as RuntimeRegistry,
     )
     const raceOp = '00000000-0000-4000-8000-000000000005'
     const racePromise = raceDiscussion.send({ teamId: fx.team.id, operationId: raceOp, text: '@all race' })
@@ -267,7 +267,7 @@ test('one failing member costs only its reply; a deleted bot leaves its groups',
         },
         cancel: async () => {},
       }),
-      getGeneration: () => 1,
+      getGeneration: () => 1, getGenerationFor: () => 1,
     } as unknown as RuntimeRegistry)
 
     const turn = await flaky(['developer']).send({ teamId: fx.team.id, operationId: '00000000-0000-4000-8000-000000000009', text: 'hi' })
@@ -295,7 +295,7 @@ test('a real group answers in text only and a member that reaches for a tool los
     const registry = {
       getOfflineDiscussionRuntime: () => null,
       getRuntimeMode: () => 'codex',
-      getGeneration: () => 1,
+      getGeneration: () => 1, getGenerationFor: () => 1,
     } as unknown as RuntimeRegistry
     const models = [{ id: 'sonnet', label: 'Sonnet', efforts: ['medium'] }]
     const routing = new TeamMemberRoutingService(fx.db, new BotRepository(fx.db), async () =>
