@@ -1,0 +1,161 @@
+import {createHash,randomUUID} from 'node:crypto'
+import type {DatabaseHandle} from '../db/client.ts'
+import {LINKED_SESSION} from '../sessions/repository.ts'
+
+export const MOCK_LIMIT_CODE='MOCK_QUOTA_EXHAUSTED'
+const prefix='reset-resume.intent:'
+const ledger='reset-resume.consumed:'
+const iso=(value:number)=>new Date(value).toISOString()
+export type ResetStatus={state:'hidden'|'locked'|'off'|'armed'|'cancelled'|'consumed'|'error';resetAt:string|null;reason:string;runId?:string}
+type Identity={sessionId:string;agentId:string;runtimeId:string;accountId:string;runId:string;fingerprint:string;resetAt:string}
+type Intent=Identity&{state:'armed'|'cancelled'|'consumed'|'error';epoch:string;armedAt:number;reason:string;dispatchedRunId?:string}
+const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const parse=(json:unknown):Record<string,unknown>|null=>{
+  if(typeof json!=='string'||json.length>16000)return null
+  try{const value:unknown=JSON.parse(json);return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null}catch{return null}
+}
+const mock=(runtime:unknown)=>runtime==='mock-offline'||runtime==='mock'
+function timestamp(value:unknown):value is string {
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value))return false
+  const ms=Date.parse(value);return Number.isFinite(ms)&&iso(ms)===value
+}
+/** Derive solely from native DB identities and typed mock provider event, never a chat/error message. */
+export function resetIdentity(db:DatabaseHandle,sessionId:string):Identity|null {
+  const row=db.sqlite.prepare(`SELECT sessions.id,sessions.agent_id,sessions.account_id,sessions.runtime_id AS sessionRuntime,
+    sessions.updated_at AS sessionRevision,a.runtime_id,a.model_id,a.effort,a.permission_mode,a.updated_at,a.workspace_path,a.instructions,
+    r.id AS runId,r.runtime_id AS runRuntime,r.model_id AS runModel,r.effort AS runEffort,r.permission_mode AS runPermission,r.config_snapshot_json AS runConfig,r.status,r.error_json,
+    (SELECT MAX(seq_order) FROM messages WHERE session_id=sessions.id) AS lastMessage
+    FROM sessions JOIN agents a ON a.id=sessions.agent_id JOIN runs r ON r.id=(SELECT id FROM runs WHERE session_id=sessions.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+    WHERE sessions.id=? AND sessions.archived_at IS NULL AND a.archived_at IS NULL AND NOT ${LINKED_SESSION}
+    AND NOT EXISTS(SELECT 1 FROM approvals WHERE session_id=sessions.id AND status IN ('pending','resolving'))
+    AND NOT EXISTS(SELECT 1 FROM run_events WHERE run_id=r.id AND (type LIKE 'tool.%' OR type LIKE 'approval.%' OR type='file.changed'))`).get(sessionId)
+  if(!row||!mock(row.runtime_id)||row.runtime_id!==row.sessionRuntime||row.runtime_id!==row.runRuntime||row.account_id!=='local'||row.runModel!==row.model_id||row.runEffort!==row.effort||row.runPermission!==row.permission_mode||
+    !['read-only','ask-approval','workspace'].includes(String(row.permission_mode))||row.status!=='failed'||parse(row.error_json)?.code!==MOCK_LIMIT_CODE)return null
+  const runConfig=parse(row.runConfig)
+  if(!runConfig||runConfig.workspacePath!==row.workspace_path||runConfig.instructions!==row.instructions||runConfig.botRevision!==row.updated_at||runConfig.accountKey!=null)return null
+  const event=parse(db.sqlite.prepare("SELECT payload_json FROM run_events WHERE run_id=? AND event_key='mock.limit.exhausted' AND type='usage.updated'").get(row.runId)?.payload_json)
+  if(!event||event.source!=='mock-provider'||event.exhausted!==true||!timestamp(event.resetAt))return null
+  const resetAt=event.resetAt
+  return {sessionId,agentId:String(row.agent_id),runtimeId:String(row.runtime_id),accountId:String(row.account_id),
+    runId:String(row.runId),resetAt,fingerprint:digest([row.id,row.agent_id,row.account_id,row.sessionRuntime,row.sessionRevision,row.runtime_id,row.model_id,row.effort,row.permission_mode,row.updated_at,row.workspace_path,row.runId,row.lastMessage,resetAt])}
+}
+function ledgerKey(i:Identity){return ledger+digest([i.sessionId,i.runtimeId,i.accountId,i.resetAt])}
+/** Both preflight and insertion transaction must see the durable consumed lease still authorized. */
+export function resetResumeAuthorized(db:DatabaseHandle,sessionId:string,fingerprint:string,lease:string):boolean {
+  const current=resetIdentity(db,sessionId)
+  if(!current||current.fingerprint!==fingerprint||ledgerKey(current)!==lease)return false
+  const intent=parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+sessionId)?.value_json)
+  const reserved=parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(lease)?.value_json)
+  return intent?.state==='consumed'&&intent.fingerprint===fingerprint&&reserved?.identity===fingerprint&&reserved.epoch===intent.epoch
+}
+export class ResetResumeService {
+  private readonly epoch=randomUUID()
+  private busy=false
+  private stopped=false
+  private lastNow:number
+  private readonly db:DatabaseHandle
+  private readonly mockMode:boolean
+  private readonly dispatch:(identity:Identity,lease:string)=>Promise<string|void>
+  private readonly now:()=>number
+  constructor(db:DatabaseHandle,mockMode:boolean,dispatch:(identity:Identity,lease:string)=>Promise<string|void>,now=Date.now){
+    this.db=db;this.mockMode=mockMode;this.dispatch=dispatch;this.now=now
+    this.lastNow=now()
+    // A restarted process may not know whether the previous app was open. Require explicit rearm.
+    if(mockMode)this.cancelAll('App restarted; arm again.')
+  }
+  private read(id:string):Intent|null {
+    const value=parse(this.db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+id)?.value_json)
+    return value&&value.sessionId===id&&typeof value.epoch==='string'&&typeof value.fingerprint==='string'&&timestamp(value.resetAt)&&
+      ['armed','cancelled','consumed','error'].includes(String(value.state))?value as unknown as Intent:null
+  }
+  private write(intent:Intent){
+    this.db.sqlite.prepare('INSERT OR REPLACE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(prefix+intent.sessionId,JSON.stringify(intent),iso(this.now()))
+  }
+  private cancelAll(reason:string){
+    const rows=this.db.sqlite.prepare("SELECT key FROM settings WHERE key LIKE 'reset-resume.intent:%'").all()
+    for(const row of rows)this.cancel(String(row.key).slice(prefix.length),reason)
+  }
+  status(id:string):ResetStatus {
+    const personal=this.db.sqlite.prepare(`SELECT sessions.id FROM sessions JOIN agents ON agents.id=sessions.agent_id WHERE sessions.id=?
+       AND sessions.archived_at IS NULL AND agents.archived_at IS NULL AND NOT ${LINKED_SESSION}`).get(id)
+    if(!personal)return {state:'hidden',resetAt:null,reason:'Conversation unavailable.'}
+    let stored=this.read(id)
+    if(stored?.state==='consumed'&&!stored.dispatchedRunId){
+      const inserted=this.db.sqlite.prepare('SELECT id FROM runs WHERE session_id=? AND idempotency_key=?').get(id,ledgerKey(stored))
+      if(inserted){stored={...stored,reason:'Continuation sent once.',dispatchedRunId:String(inserted.id)};if(this.mockMode)this.write(stored)}
+    }
+    const latest=this.db.sqlite.prepare('SELECT id,status,error_json FROM runs WHERE session_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1').get(id)
+    if(!this.mockMode){
+      const code=latest?.status==='failed'?parse(latest.error_json)?.code:null
+      return {state:['CLAUDE_RATE_LIMITED','GEMINI_RATE_LIMITED','CODEX_RATE_LIMITED','ANTIGRAVITY_RATE_LIMITED'].includes(String(code))?'locked':'hidden',resetAt:null,reason:'Live automatic continuation is locked by provider policy.'}
+    }
+    const current=resetIdentity(this.db,id)
+    if(stored&&stored.state!=='armed'&&!current&&latest?.id!==stored.runId&&latest?.id!==stored.dispatchedRunId)
+      return {state:'hidden',resetAt:null,reason:'Newer chat activity.'}
+    if(stored&&(stored.state==='armed'||!current||current.runId===stored.runId)){
+      if(stored.state==='armed'&&(!current||current.fingerprint!==stored.fingerprint||stored.epoch!==this.epoch)){
+        this.cancel(id,'Chat or configuration changed.')
+        return this.status(id)
+      }
+      return {state:stored.state,resetAt:stored.resetAt,reason:stored.reason,...(stored.dispatchedRunId?{runId:stored.dispatchedRunId}:{})}
+    }
+    if(!current)return {state:'hidden',resetAt:null,reason:'No verified mock reset.'}
+    if(Date.parse(current.resetAt)<=this.now())return {state:'off',resetAt:null,reason:'Reset time passed. Send manually.'}
+    return {state:'off',resetAt:current.resetAt,reason:'Mock only. App and computer must remain open.'}
+  }
+  arm(id:string):ResetStatus{
+    if(!this.mockMode)return {state:'locked',resetAt:null,reason:'Live automatic continuation is locked by provider policy.'}
+    if(this.stopped||this.busy)return this.status(id)
+    return this.db.transaction(()=>{
+      const current=resetIdentity(this.db,id),prior=this.read(id)
+      if(!current||Date.parse(current.resetAt)<=this.now())return this.status(id)
+      if(this.db.sqlite.prepare('SELECT 1 FROM settings WHERE key=?').get(ledgerKey(current)))return {state:'consumed',resetAt:current.resetAt,reason:'This reset was already used.'}
+      if(prior?.state==='armed')return this.status(id)
+      this.write({...current,epoch:this.epoch,armedAt:this.now(),state:'armed',reason:'Waiting once. Keep app and computer open.'})
+      return this.status(id)
+    })
+  }
+  cancel(id:string,reason='Cancelled. Send manually.'):ResetStatus {
+    const previous=this.read(id)
+    if(this.mockMode&&previous?.state==='consumed'&&!previous.dispatchedRunId){
+      const inserted=this.db.sqlite.prepare('SELECT id FROM runs WHERE session_id=? AND idempotency_key=?').get(id,ledgerKey(previous))
+      if(inserted)this.write({...previous,reason:'Continuation sent once.',dispatchedRunId:String(inserted.id)})
+      else this.write({...previous,state:'cancelled',reason})
+    }else if(this.mockMode&&previous?.state==='armed')this.write({...previous,state:'cancelled',reason})
+    return this.status(id)
+  }
+  private finish(intent:Intent,state:'error'|'consumed',reason:string,runId?:string){
+    this.db.transaction(()=>{const previous=this.read(intent.sessionId);if(previous?.state==='consumed'&&previous.epoch===intent.epoch&&previous.fingerprint===intent.fingerprint)this.write({...previous,state,reason,...(runId?{dispatchedRunId:runId}:{})})})
+  }
+  async tick(){
+    if(!this.mockMode||this.stopped||this.busy)return
+    this.busy=true
+    try{
+      const now=this.now()
+      if(now<this.lastNow){this.cancelAll('Clock moved backward. Arm again.');return}
+      this.lastNow=now
+      const rows=this.db.sqlite.prepare("SELECT key FROM settings WHERE key LIKE 'reset-resume.intent:%'").all()
+      for(const row of rows){
+        if(this.stopped)break
+        const id=String(row.key).slice(prefix.length)
+        const consumed=this.db.transaction(()=>{
+          const intent=this.read(id)
+          if(!intent||intent.state!=='armed')return null
+          const current=resetIdentity(this.db,id)
+          if(intent.epoch!==this.epoch||!current||current.fingerprint!==intent.fingerprint){this.write({...intent,state:'cancelled',reason:'Chat or configuration changed.'});return null}
+          if(now<Date.parse(intent.resetAt))return null
+          const lease=ledgerKey(intent)
+          const reserved=this.db.sqlite.prepare('INSERT OR IGNORE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(lease,JSON.stringify({epoch:this.epoch,identity:intent.fingerprint}),iso(now))
+          this.write({...intent,state:'consumed',reason:'One reset used. No automatic retry.'})
+          return reserved.changes===1?{intent,lease}:null
+        })
+        if(!consumed)continue
+        try{
+          const run=await this.dispatch(consumed.intent,consumed.lease)
+          if(run)this.finish(consumed.intent,'consumed','Continuation sent once.',run)
+        }catch{this.finish(consumed.intent,'error','Continuation not confirmed. Send manually; no automatic retry.')}
+      }
+    }finally{this.busy=false}
+  }
+  stop(){this.stopped=true;if(this.mockMode)this.cancelAll('App stopped; arm again.')}
+}

@@ -1,3 +1,4 @@
+import { ResetResumeCard } from './components/ResetResumeCard.tsx'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
@@ -280,6 +281,8 @@ export function App({
   const [activeSessionByBot, setActiveSessionByBot] = useState<Record<string, string | null>>({})
   const [messagesBySession, setMessagesBySession] = useState<Record<string, ChatMessage[]>>({})
   const [activeRunBySession, setActiveRunBySession] = useState<Record<string, RunRecord | null>>({})
+  const resetLatestRunRef=useRef(activeRunBySession)
+  resetLatestRunRef.current=activeRunBySession
   /** Conversations (or `pending:<bot>` before one exists) whose message is on its way to the daemon. */
   const [sendingKeys, setSendingKeys] = useState<ReadonlySet<string>>(() => new Set())
   const sendingKeysRef = useRef<ReadonlySet<string>>(sendingKeys)
@@ -415,7 +418,10 @@ export function App({
     window.addEventListener(attachFilesEvent, attach)
     return () => window.removeEventListener(attachFilesEvent, attach)
   }, [])
-  const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
+  const setDraft = (text: string) => {
+    if(text!==draft&&activeSessionId)void window.ghostBot?.resetResume?.({sessionId:activeSessionId,action:'cancel'}).catch(()=>{})
+    setDrafts((previous) => ({ ...previous, [draftKey]: text }))
+  }
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
   }, [activeBotId, activeSessionId])
@@ -1563,6 +1569,7 @@ export function App({
 
   const updateActiveBotInline = (patch: Partial<WorkspaceBot>) => {
     if (!activeBot) return
+    if(activeSessionId&&('runtimeId' in patch||'modelId' in patch||'permission' in patch||'effort' in patch))void window.ghostBot?.resetResume?.({sessionId:activeSessionId,action:'cancel'}).catch(()=>{})
     const targetId = activeBot.id
     const bridge = window.ghostBot
     // Main asks before these; until it agrees, the old mode stays on screen and saved.
@@ -3207,6 +3214,15 @@ export function App({
             {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
+            {hasBridge&&window.ghostBot?.resetResume&&activeSessionId&&<ResetResumeCard key={activeSessionId} bridge={window.ghostBot} sessionId={activeSessionId} dirty={Boolean(draft.trim())}
+              onRun={id=>{const bridge=window.ghostBot;if(!bridge)return;void bridge.getRun(id).then(run=>{
+                if(run.sessionId!==activeSessionId||run.agentId!==activeBot.id||activeSessionIdRef.current!==activeSessionId)return
+                const newer=(current:RunRecord|null|undefined)=>Boolean(current&&current.id!==run.id&&current.createdAt>=run.createdAt)
+                if(newer(resetLatestRunRef.current[activeSessionId]))return
+                setActiveRunBySession(prev=>newer(prev[activeSessionId])?prev:({...prev,[activeSessionId]:run}))
+                void refreshSessionMessages(activeSessionId,run)
+                startPollingRun(activeBot.id,activeSessionId,run)
+              }).catch(()=>{})}}/>}
             <ChatComposer
               bot={activeBot}
               draft={draft}

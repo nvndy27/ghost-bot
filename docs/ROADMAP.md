@@ -42,3 +42,5 @@ First slice complete; #68 is closed. The statements below record its scope and l
 - **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
 
 The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/ROADMAP.md).
+
+- **In Progress** — Continue when limit resets (#277): mock-only durable single-use intent candidate, live policy locked; native UI acceptance and independent security/CI pending.

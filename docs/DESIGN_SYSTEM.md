@@ -200,3 +200,6 @@ Clear next action in three seconds, one main button per area; hierarchy from siz
 ## Known gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older CSS rules and are not enforced yet.
 - Some selectors are still defined in more than one place in `tokens.css` and `workspace.css`. Merge them when you touch them.
+
+## Continue when limit resets (B3)
+The compact 56px card is directly above the chat composer. Its 34×20 switch defaults off and is scoped to the current chat; the countdown is tabular, 16px, only when an exact mock-provider reset is known. Warning/error border and text accompany icons. Live provider policy locks the switch and explains why. Cancel or typing cancels the pending continuation; Esc does not. Keep the app and computer open. Accessibility announcements only at the threshold intervals. Screenshots pending native environment.

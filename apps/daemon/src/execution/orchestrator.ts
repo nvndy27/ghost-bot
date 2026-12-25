@@ -24,6 +24,7 @@ import {
   type CombinedExecutionContext,
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
+import { resetResumeAuthorized } from './reset-resume.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
 import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
@@ -77,6 +78,8 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  /** Native mock continuation only; never accepted from external IPC. */
+  resetResumeFingerprint?: string
   attachments?: IncomingAttachment[]
 }
 
@@ -710,6 +713,9 @@ export class RunOrchestrator {
     }
 
     this.assertTeamSession(input.sessionId, team)
+    if(input.resetResumeFingerprint&&(team||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))){
+      throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
+    }
     if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
@@ -1079,6 +1085,9 @@ export class RunOrchestrator {
 
     const txResult = this.dbHandle.transaction(() => {
       this.assertTeamSession(input.sessionId, team)
+      if(input.resetResumeFingerprint&&(this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))) {
+        throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
+      }
       team?.revalidate()
       const session = this.dbHandle.sqlite
         .prepare('SELECT id, agent_id, archived_at FROM sessions WHERE id = ?')
@@ -1260,6 +1269,7 @@ export class RunOrchestrator {
       const baseOrder = Number(maxOrderRow?.max_order ?? 0)
 
       const configSnapshot = {
+        botRevision:this.dbHandle.sqlite.prepare("SELECT updated_at FROM agents WHERE id=?").get(bot.id)?.updated_at,
         botId: bot.id,
         botName: bot.name,
         runtimeId: bot.runtime_id,
@@ -2426,6 +2436,10 @@ export class RunOrchestrator {
       }
 
       if (plan.failAfterChunks) {
+        if(plan.kind==='limit-reset'&&this.runtimeRegistry?.getRuntimeMode()==='mock') {
+          this.eventStore.appendEvent(runId,{eventKey:'mock.limit.exhausted',type:'usage.updated',
+            payload:{source:'mock-provider',exhausted:true,resetAt:new Date(Date.now()+30_000).toISOString()}})
+        }
         maybeFlush(true)
         this.finalizeRun({
           runId,

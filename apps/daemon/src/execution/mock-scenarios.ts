@@ -1,5 +1,6 @@
 export type MockScenarioKind =
   | 'default'
+  | 'limit-reset'
   | 'approval'
   | 'mcp-tool'
   | 'fail'
@@ -65,6 +66,7 @@ function parseMockMcpToolTrigger(prompt: string): MockMcpToolSpec | null {
 
 export function detectMockScenario(prompt: string): MockScenarioKind {
   const lower = prompt.toLowerCase()
+  if (lower.trim() === 'mock-limit-reset') return 'limit-reset'
   if (lower.includes('mcp-tool:')) return 'mcp-tool'
   if (lower.includes('early-cancel')) return 'early-cancel'
   if (lower.includes('slow-cancel')) return 'slow-cancel'
@@ -84,6 +86,10 @@ export function buildMockScenarioPlan(
   const preview = prompt.trim().slice(0, 80)
 
   switch (kind) {
+    case 'limit-reset':
+      return {kind,initialPauseMs:10,chunkDelayMs:10,chunks:[],
+        failAfterChunks:{code:'MOCK_QUOTA_EXHAUSTED',message:'Mock provider usage limit reached.'}}
+
     case 'early-cancel':
       return {
         kind,

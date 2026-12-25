@@ -176,3 +176,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
 
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
+
+- B3 #277: live providers are locked pending independent verified unattended policy/capability; no API fallback. Unknown or invalid reset hides the switch; no inferred reset or 15-minute retry. Mock fixture only. No automatic historical prompt/side-effect replay. Actual app screenshot and full acceptance pending.

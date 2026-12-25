@@ -133,6 +133,8 @@ import { RuntimeRegistry } from './runtime/registry.ts'
 import { DaemonRoutineDispatcher } from './scheduler/execution-bridge.ts'
 import { SchedulerService } from './scheduler/service.ts'
 import { SessionRepository } from './sessions/repository.ts'
+import { ResetResumeService } from './execution/reset-resume.ts'
+import { ResetResumeInputSchema } from '@ghost-bot/shared-types/ipc'
 import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
@@ -272,6 +274,8 @@ export class GhostBotDaemon {
   private workspaceFilesService: WorkspaceFilesService | null = null
   private providerSecretStore: SecretStore | null = null
   private runOrchestrator: RunOrchestrator | null = null
+  private resetResume:ResetResumeService|null=null
+  private resetTimer:ReturnType<typeof setInterval>|null=null
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly antigravity: AntigravityAcpAdapter
@@ -420,6 +424,14 @@ export class GhostBotDaemon {
         this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
+    if(this.options.socketPath){
+      this.resetResume=new ResetResumeService(dbHandle,this.runtimeMode==='mock',async(identity,lease)=>{
+        if(this.runtimeMode!=='mock'||!this.runOrchestrator)throw new Error('Mock only')
+        const result=await this.runOrchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,
+          text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})
+        return result.run.id
+      })
+    }
     void this.runOrchestrator.releaseStopsAfterRestart().catch(() => undefined)
     const memberRouting = new TeamMemberRoutingService(
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
@@ -555,6 +567,11 @@ export class GhostBotDaemon {
       })
       // A Windows named pipe has no file mode. Its random name and the token protect it.
       if (process.platform !== 'win32') await chmod(this.options.socketPath, 0o600)
+      // Never keep a failed-to-bind daemon alive or run while the private socket is unavailable.
+      if(this.runtimeMode==='mock'&&this.resetResume){
+        this.resetTimer=setInterval(()=>{void this.resetResume?.tick().catch(()=>{})},1000)
+        this.resetTimer.unref()
+      }
       return { address: this.options.socketPath }
     }
 
@@ -1177,6 +1194,8 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    if(this.resetTimer)clearInterval(this.resetTimer)
+    this.resetTimer=null;this.resetResume?.stop();this.resetResume=null
     await this.activityDemo?.stop()
     this.activityDemo = null
     await this.cliFixture?.stop()
@@ -2395,6 +2414,14 @@ export class GhostBotDaemon {
 
       const sessionRepo = this.sessionRepo
       const orchestrator = this.runOrchestrator
+      if(this.options.socketPath&&this.resetResume&&req.method==='POST'&&url.pathname==='/reset-resume'){
+        const checked=ResetResumeInputSchema.safeParse(await readJsonBody(req,4096))
+        if(!checked.success)throw new DaemonError('VALIDATION_ERROR','Invalid reset intent request.',{statusCode:400})
+        const input=checked.data
+        const result=input.action==='status'?this.resetResume.status(input.sessionId):
+          input.action==='arm'?this.resetResume.arm(input.sessionId):this.resetResume.cancel(input.sessionId)
+        res.setHeader('Cache-Control','no-store');sendJson(res,200,result);return
+      }
       if (sessionRepo && orchestrator) {
         if (req.method === 'GET' && url.pathname === '/sessions') {
           const agentIdCheck = BotIdSchema.safeParse(url.searchParams.get('agentId') ?? '')
@@ -2532,6 +2559,7 @@ export class GhostBotDaemon {
           if (!parsed.success) {
             throw new DaemonError('VALIDATION_ERROR', 'Invalid retry payload', { statusCode: 400 })
           }
+          this.resetResume?.cancel(orchestrator.getRun(parsed.data.runId).sessionId,'Manual retry requested.')
           sendJson(res, 201, await orchestrator.retryRun(parsed.data))
           return
         }
@@ -2583,6 +2611,7 @@ export class GhostBotDaemon {
               { statusCode: 400 },
             )
           }
+          this.resetResume?.cancel(parsed.data.sessionId,'New message sent.')
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
           return
         }
