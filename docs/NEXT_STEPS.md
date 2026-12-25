@@ -24,4 +24,4 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
 
-- #269 A4: exercise the actual Hand off dialog and cancellation, exact-source model guard, different providers/worktrees, screenshot in both themes at both widths; finish independent review and all CI gates before merge.
+- #269 A4: verify exact-head actual Hand off fixture (cancel, scoped worktrees, offline distinct-provider draft, no target run, reload/backlink, seven A4 screenshots and all prior gates); keep live source summary disabled until native no-tools policy proven. Finish independent review and all CI gates before merge.

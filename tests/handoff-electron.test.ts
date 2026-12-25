@@ -30,11 +30,13 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     const db=await openGhostBotDatabase(profile)
     try{
       seedInitialBotsIfNeeded(db);const now=new Date().toISOString()
-      for(const [id,path] of [['developer',work],['researcher',linked]])db.sqlite.prepare("UPDATE agents SET runtime_id='mock-offline',permission_mode='read-only',workspace_path=? WHERE id=?").run(path,id!)
+      for(const [id,path,runtime,model] of [['developer',work,'mock-offline','codex-mock'],['chief',work,'codex','gpt-5-codex'],['researcher',linked,'claude-plan','claude-sonnet-4-5']])db.sqlite.prepare("UPDATE agents SET runtime_id=?,model_id=?,permission_mode='read-only',workspace_path=? WHERE id=?").run(runtime!,model!,path!,id!)
       for(const [id,title] of [['handoff-src','Handoff Source'],['handoff-empty','Handoff Empty'],['handoff-other','Handoff Other']])db.sqlite.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline',?,?,?)").run(id!,title!,now,now)
+      db.sqlite.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES ('handoff-codex-source','chief','local','codex','Offline Codex Source',?,?)").run(now,now)
       const msg=db.sqlite.prepare('INSERT INTO messages(id,session_id,role,content_json,created_at,seq_order) VALUES (?,?,?,?,?,?)')
       msg.run('handoff-goal','handoff-src','user',JSON.stringify({text:'Sửa lỗi đăng nhập, password=synthetic-test-password'}),now,1)
       msg.run('handoff-claim','handoff-src','assistant',JSON.stringify({text:'Claimed invented-file.ts without evidence'}),now,2)
+      msg.run('handoff-cross-goal','handoff-codex-source','user',JSON.stringify({text:'Offline cross-provider goal'}),now,1)
       msg.run('handoff-unrelated','handoff-other','user',JSON.stringify({text:'unrelated-private-marker'}),now,1)
     }finally{db.close()}
     app=await launchWorkspaceElectron(profile,{chromiumSandbox:true})
@@ -55,11 +57,11 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
       const scope=await page.evaluate(id=>window.ghostBot!.resolveWorkspaceContext({botId:id}),id)
       assert.ok(scope.authorized&&scope.workspaceId&&scope.authGeneration)
     }
-    await authorize('developer',work);await authorize('researcher',linked)
-    async function openSource(sessionId:string){
-      await page.evaluate(async sessionId=>{await window.ghostBot!.setActiveSession({agentId:'developer',sessionId});await window.ghostBot!.setActiveBot('developer')},sessionId)
-      await page.reload();await page.getByRole('textbox',{name:'Message Developer'}).waitFor()
-      await poll(()=>page.evaluate(async()=>({bot:(await window.ghostBot!.listBots()).activeBotId,session:(await window.ghostBot!.listSessions({agentId:'developer'})).activeSessionId})),v=>v.bot==='developer'&&v.session===sessionId)
+    await authorize('developer',work);await authorize('researcher',linked);await authorize('chief',work)
+    async function openSource(sessionId:string,botId='developer',name='Developer'){
+      await page.evaluate(async ({botId,sessionId})=>{await window.ghostBot!.setActiveSession({agentId:botId,sessionId});await window.ghostBot!.setActiveBot(botId)},{botId,sessionId})
+      await page.reload();await page.getByRole('textbox',{name:'Message '+name}).waitFor()
+      await poll(()=>page.evaluate(async botId=>({bot:(await window.ghostBot!.listBots()).activeBotId,session:(await window.ghostBot!.listSessions({agentId:botId})).activeSessionId}),botId),v=>v.bot===botId&&v.session===sessionId)
     }
     const dialog=page.getByRole('dialog',{name:'Hand off'})
     const open=async()=>{await page.getByRole('button',{name:'Chat actions'}).click();await page.getByRole('menuitem',{name:'Hand off'}).click();await dialog.waitFor();await dialog.getByText('Reading local chat and Git…').waitFor({state:'hidden'})}
@@ -101,8 +103,17 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     assert.deepEqual(await page.evaluate(async id=>(await window.ghostBot!.listMessages({sessionId:id})).messages,target.id),[])
     await page.reload();await composer.waitFor();assert.equal(await composer.inputValue(),text)
     await openSource('handoff-src');const backlink=page.getByRole('button',{name:'Open handoff with Researcher'});await backlink.waitFor();await backlink.click();await composer.waitFor();assert.equal(await composer.inputValue(),text)
+    // Two distinct saved provider identities; neither executes. The source cannot request a live summary.
+    await openSource('handoff-codex-source','chief','Chief of Staff');await open()
+    assert.equal(await dialog.getByRole('textbox',{name:'Goal'}).inputValue(),'Offline cross-provider goal')
+    assert.equal(await dialog.getByRole('button',{name:'Mock summary · Chief of Staff'}).isDisabled(),true)
+    await choose();await dialog.getByRole('button',{name:'Hand off',exact:true}).click();await dialog.waitFor({state:'detached'})
+    const cross=await poll(()=>page.evaluate(async()=>{const b=window.ghostBot!,list=await b.listSessions({agentId:'researcher'});return {total:list.total,id:list.activeSessionId}}),v=>v.total===before.target+2&&Boolean(v.id)&&v.id!==target.id)
+    assert.ok(cross.id);await composer.waitFor();assert.match(await composer.inputValue(),/Offline cross-provider goal/)
+    const runtimeFacts=await page.evaluate(async id=>{const b=window.ghostBot!,source=await b.listMessages({sessionId:'handoff-codex-source',searchVisibleOnly:true}),target=await b.listMessages({sessionId:id,searchVisibleOnly:true});return {source:source.session.runtimeId,target:target.session.runtimeId,messages:target.messages}},cross.id)
+    assert.deepEqual(runtimeFacts,{source:'codex',target:'claude-plan',messages:[]})
     const verify=await openGhostBotDatabase(profile)
-    try{assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id=?').get(target.id)?.n,0);assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id=?').get('handoff-src')?.n,1);assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM approvals').get()?.n,0)}finally{verify.close()}
+    try{assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id=?').get(target.id)?.n,0);assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id=?').get('handoff-src')?.n,1);assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM approvals').get()?.n,0);assert.equal(verify.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id IN (?,?)').get('handoff-codex-source',cross.id)?.n,0)}finally{verify.close()}
     assert.equal(git(work,'status','--porcelain=v1'),initialGit);assert.equal(await readFile(join(work,'changed.txt'),'utf8'),'changed\n');assert.equal(await readFile(join(work,'excluded.txt'),'utf8'),'excluded\n')
   }finally{await app?.close();await rm(root,{recursive:true,force:true})}
 })
