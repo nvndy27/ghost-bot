@@ -71,21 +71,18 @@ async function withLink(fn: (ctx: Ctx) => Promise<void>) {
 async function openTerminalFromChat(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
-  await inspector.getByRole('tab', { name: 'Details' }).click() // the Working folder value opens Ghost Terminal for every bot with a folder
-  // Since 0.2.50 the Working folder sits in the project card, which starts folded.
-  const scope = inspector.getByRole('region', { name: 'Chat scope' }).locator('details').first()
-  if (!await scope.evaluate(node => (node as HTMLDetailsElement).open)) await scope.locator('summary').click()
+  await inspector.getByRole('tab', { name: 'Overview' }).click() // the folder row opens Ghost Terminal for every bot with a folder
   await page.getByRole('button', { name: 'Open in Ghost Terminal' }).first().click()
   await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor() // the Terminal header is showing
 }
 
 // The daemon rate-limits project listings ("inspection is busy"); the app retries, so does the test.
-// The conversation the chat UI shows as open (Details tab, "Conversation" row).
+// The conversation the chat UI shows as open (the Overview's title).
 async function shownConversation(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
   if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
-  await inspector.getByRole('tab', { name: 'Details' }).click()
-  return (await inspector.locator('dt').filter({ hasText: /^Conversation$/ }).locator('xpath=following-sibling::dd').first().textContent())?.trim()
+  await inspector.getByRole('tab', { name: 'Overview' }).click()
+  return (await inspector.getByRole('heading', { level: 1 }).textContent())?.trim()
 }
 
 const selectedProject = (page: Page) => page.evaluate(async () => {

@@ -12,6 +12,7 @@ export function registerTerminal(id: string, pane: Pane): () => void {
   return () => { if (panes.get(id) === pane) panes.delete(id) }
 }
 export function markTerminalUsed(id: string): void { lastUsed = id }
+export const usedTerminal = (): string | null => panes.has(lastUsed) ? lastUsed : null
 /** The pane a chat means: by name within the bot's project, else the one used last there. */
 export function findTerminal(label: string, projectId?: string): { id: string; pane: Pane } | undefined {
   const project = projectId ?? panes.get(lastUsed)?.projectId

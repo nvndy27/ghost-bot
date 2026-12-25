@@ -72,7 +72,6 @@ import {
   EMPTY_PROVIDER_CATALOG,
   fetchLiveProviderCatalog,
   matchProviderModel,
-  providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
 } from './state/providerCatalog.ts'
@@ -244,7 +243,11 @@ export function App({
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   // Inside the desktop shell the title bar holds the only right-panel button.
   const shellPanelButton = panelHost !== undefined
-  const collapseRight = shellPanelButton ? undefined : () => updateAppearance({ rightCollapsed: true })
+  // Folded, the bot and group panels leave their icon column; a private task's has nothing to show there.
+  const rightPanelFrame = () => ({
+    mode: panelHost ? chatVisible ? 'split' as const : 'terminal' as const : 'chat' as const,
+    collapsed: prefs.rightCollapsed, onToggle: () => toggleRight.current(),
+  })
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
   const [liveViewerOpen, setLiveViewerOpen] = useState(false)
   const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
@@ -2975,9 +2978,9 @@ export function App({
             ) : null}
           </main>
 
-          {!prefs.rightCollapsed && dock(
+          {!(prefs.rightCollapsed && activePrivateTaskId) && dock(
             <div className="gb-workspace-slot">
-              <div
+              {!prefs.rightCollapsed && <div
                 className="gb-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
@@ -2985,10 +2988,10 @@ export function App({
                 tabIndex={0}
                 onMouseDown={startResize('right')}
                 onKeyDown={handleResizeKeyDown('right')}
-              />
+              />}
               {activePrivateTaskId ? (
                 <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-                  {collapseRight && <IconButton label="Collapse context panel" onClick={collapseRight}>
+                  {!shellPanelButton && <IconButton label="Collapse context panel" onClick={() => toggleRight.current()}>
                     <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </IconButton>}
                   <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
@@ -2996,6 +2999,7 @@ export function App({
               ) : activeTeam ? (
                 <TeamRightPanel
                   key={activeTeam.id}
+                  {...rightPanelFrame()}
                   width={prefs.rightWidth}
                   team={activeTeam}
                   bots={bots}
@@ -3009,7 +3013,6 @@ export function App({
                   aggregateUsage={teamAggregateUsage}
                   onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                   onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
-                  onCollapse={collapseRight}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
                   onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
@@ -3256,9 +3259,9 @@ export function App({
         )}
             </main>
 
-            {!prefs.rightCollapsed && dock(
+            {dock(
               <div className="gb-workspace-slot">
-                <div
+                {!prefs.rightCollapsed && <div
                   className="gb-resize-handle"
                   role="separator"
                   aria-orientation="vertical"
@@ -3266,14 +3269,13 @@ export function App({
                   tabIndex={0}
                   onMouseDown={startResize('right')}
                   onKeyDown={handleResizeKeyDown('right')}
-                />
+                />}
                 <RightPanel
+                  {...rightPanelFrame()}
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
                   width={prefs.rightWidth}
                   visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}
                   bot={activeBot}
-                  modelLabel={activeBot && providerModelLabel(
-                    resolveProviderEntry(activeBot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog), activeBot.modelId)}
                   activeTasks={latestTools}
                   showBrowser={showBrowser}
                   onBrowserShown={browserShown}
@@ -3284,23 +3286,13 @@ export function App({
                   stats={activeSessionId ? sessionStats[activeSessionId] : undefined}
                   onCompact={() => void handleCompactSession()}
                   conversationTitle={activeBot && sessionsByBot[activeBot.id]?.find((session) => session.id === activeSessionId)?.title}
-                  onOpenMemorySettings={() => {
-                    setSettingsInitialSection('memory')
-                    setSettingsOpen(true)
-                  }}
-                  onOpenKnowledgeSettings={() => {
-                    setSettingsInitialSection('knowledge')
-                    setSettingsOpen(true)
-                  }}
                   onSelectPrivateTask={(task) => {
                     clearTeamWorkspaceState()
                     setActiveTeamId(null)
                     setActivePrivateTaskId(task.teamRunId)
                   }}
-                  onReviewDiff={(approval) => setDiffApproval(approval)}
                   onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
                   onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-                  onCollapse={collapseRight}
                 />
               </div>
             )}

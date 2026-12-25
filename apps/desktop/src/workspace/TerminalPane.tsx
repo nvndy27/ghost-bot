@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 
 import { GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
+import { pickCell } from './panelCell.ts'
 import { markTerminalUsed, registerTerminal } from './terminalLink.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import type { TerminalPreferences } from './terminalPreferences.ts'
@@ -110,7 +111,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   }
 
   return <section className="wt-pane" hidden={!rect} style={rect && rectStyle(rect)} data-session={session.id}
-    data-focused={active} data-drop={drop ?? undefined} aria-label={name} onFocusCapture={focus}
+    data-focused={active} data-drop={drop ?? undefined} aria-label={name} onFocusCapture={() => { focus(); pickCell(session.id) }}
     onDragOver={event => {
       if (event.dataTransfer.types.includes(dragType)) {
         event.preventDefault()

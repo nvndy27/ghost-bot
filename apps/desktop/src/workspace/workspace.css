@@ -145,9 +145,6 @@
 .wt-git-panel { display: grid; gap: 12px; min-width: 0; }
 .wt-git-toolbar, .wt-git-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wt-git-toolbar { justify-content: space-between; }
-.wt-git-modes { display: flex; gap: 4px; }
-.wt-git-modes button { cursor: pointer; border: 1px solid var(--gb-border); border-radius: 6px; padding: 5px 9px; }
-.wt-git-modes button[aria-pressed="true"] { background: var(--gb-surface); font-weight: 600; }
 .wt-git-summary span, .wt-git-commit-copy small, .wt-git-note { color: var(--gb-muted); }
 .wt-git-history, .wt-git-detail ul { list-style: none; padding: 0; margin: 0; }
 .wt-git-history button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; text-align: left; border-bottom: 1px solid var(--gb-border); cursor: pointer; }
@@ -280,8 +277,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-inspector-tabs { flex-wrap: wrap; justify-content: flex-start; gap: 0; font-size: 11px; padding: 0 6px; }
 .wt-inspector-tabs button { padding: 0 6px; }
 .wt-inspector-body { flex: 1; height: auto; min-height: 0; padding: 12px; overflow: auto; }
-.wt-inspector-body :is(.wt-git-toolbar, .wt-git-modes) { gap: 4px; }
-.wt-inspector-body .wt-git-modes button { margin-right: 0; padding: 4px 6px; font-size: 11px; }
 .wt-agent-clis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .wt-agent-clis { margin-bottom: 8px; }
 .wt-agent-clis svg { margin: 0; }
@@ -291,43 +286,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Keep long paths out of intrinsic grid sizing, not just visually clipped. */
 .wt-inspector-body { overflow-x: hidden; }
-.wt-git-panel, .wt-git-write, .wt-git-commit-form { grid-template-columns: minmax(0, 1fr); }
-.wt-git-panel > *, .wt-git-write > *, .wt-git-commit-form label { min-width: 0; }
+.wt-git-panel, .wt-git-write { grid-template-columns: minmax(0, 1fr); }
+.wt-git-panel > *, .wt-git-write > * { min-width: 0; }
 .wt-git-branch > svg { flex: none; }
 .wt-git-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-git-summary > * { min-width: 0; overflow-wrap: anywhere; }
 .wt-git-write p { margin: 0; overflow-wrap: anywhere; }
-.wt-git-files-group, .wt-git-commit-form {
-  border: 1px solid var(--gb-border); border-radius: 7px; background: var(--gb-surface);
-}
-.wt-git-files-group h3 {
-  display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 6px 8px;
-  font-size: 11px; font-weight: 650;
-}
-.wt-git-files-group h3 > span { font-variant-numeric: tabular-nums; }
 .wt-git-write .wt-git-quiet { color: var(--gb-muted); padding: 3px 8px 7px; font-size: 11px; }
-.wt-git-action-files {
-  list-style: none; margin: 0; padding: 0;
-}
-.wt-git-action-files li {
-  display: grid; align-items: center; gap: 6px;
-  padding: 5px 7px; border-top: 1px solid var(--gb-border);
-}
-.wt-git-action-files li > svg { color: var(--gb-muted); }
-.wt-git-file-name, .wt-panel .wt-git-file-name { display: grid; min-width: 0; gap: 1px; flex: 1; padding: 0; margin: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.wt-git-action-files li:has([aria-pressed="true"]) { background: var(--gb-surface-hover); border-radius: 6px; }
-.wt-git-file-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-git-file-name strong { font-size: 11px; font-weight: 600; }
-.wt-git-file-name small { font-size: 10px; color: var(--gb-muted); }
-.wt-inspector-body .wt-git-file-action { margin: 0; padding-inline: 5px; min-height: 26px; font-size: 11px; white-space: nowrap; }
-.wt-git-commit-form { display: grid; gap: 7px; padding: 8px; }
-.wt-git-commit-form label { display: grid; gap: 4px; font-size: 11px; }
-.wt-git-commit-form input { box-sizing: border-box; min-width: 0; width: 100%; padding: 6px;
-  color: var(--gb-text); background: var(--gb-sidebar); border: 1px solid var(--gb-border); border-radius: 5px; font: inherit;
-}
-.wt-git-commit-form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.wt-inspector-body .wt-git-commit-form button { margin: 0; }
-.wt-git-commit-form .wt-git-quiet { padding: 0; }
 
 /* "Back to chat" shown only when Terminal was opened from a chat. */
 .wt-top .wt-back-to-chat {
@@ -351,9 +316,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }
 
 /* Redesign wave 2: compact rows, icon stage buttons, no repeated panel headings. */
-.wt-inspector-body .wt-git-file-action { width: 26px; padding: 0; justify-content: center; }
-.wt-changed { color: var(--gb-warning); }
-:is(.wt-workspace, .gb-terminal-section) .wt-inline-file-row { min-height: 26px; }
 .wt-project-row { min-height: 30px; }
 
 /* Redesign wave 3: file diff over the centre area, status bar. */
@@ -375,12 +337,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-diff-tools { display: flex; align-items: center; gap: 4px; flex: none; }
 .wt-diff-tools .wt-action { margin: 0; min-height: 24px; font-size: var(--gb-text-xs); }
 .wt-diff-tools .wt-action[aria-pressed="true"] { background: var(--gb-surface-active); }
-.wt-git-files-group, .wt-git-commit-form, .wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
-.wt-inspector-body .wt-git-commit-form, .wt-inspector-body .wt-git-files-group { padding-inline: 0; }
-.wt-git-modes button { border-color: transparent; }
+.wt-git-history li button { border-width: 0; border-radius: 0; background: none; }
 
 /* Redesign wave 5: full-height change list, one-line history, whole mascot status. */
-.wt-git-action-files { max-height: none; overflow: visible; }
 .wt-git-commit-copy strong { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 .wt-git-history button { padding-block: 5px; }
 .wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
@@ -393,15 +352,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-launch-menu summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
 .wt-launch-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; padding: 4px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); }
 .wt-launch-menu .wt-agent-clis { display: grid; gap: 2px; width: 170px; }
-.wt-git-action-files li { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
-.wt-git-mark { font-size: var(--gb-text-2xs); font-weight: 600; color: var(--gb-warning); }
-.wt-git-mark[data-change="added"] { color: var(--gb-success); }
-.wt-git-mark[data-change="deleted"] { color: var(--gb-danger); }
-.wt-git-files-group h3 .wt-git-stage-all { margin-left: auto; min-height: 22px; font-size: var(--gb-text-2xs); }
 
 /* Redesign wave 7: tabs beside the workspace, two-line history. */
 .wt-project-bar .wt-project-actions { margin-left: auto; }
-.wt-git-files-group h3 > span { margin-left: 6px; color: var(--gb-muted); }
 .wt-git-commit-copy strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Redesign wave 7b: agent menu rows, editor gutter, folded bot access. */
@@ -422,10 +375,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Commit box sits at the bottom of the Git panel, so a short change list does not leave it hanging in empty space. */
 .wt-inspector-body > .wt-git-panel { display: flex; flex-direction: column; min-height: 100%; }
 .wt-git-write { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
-.wt-git-write .wt-git-commit-form { order: 9; margin-top: auto; }
-.wt-git-write .wt-git-commit-form { border-top: 1px solid var(--gb-border); padding-top: 10px; }
-.wt-git-action-files li:has([aria-pressed="true"]) { box-shadow: inset 2px 0 0 var(--gb-accent); }
-.wt-git-action-files li:has([aria-pressed="true"]) :is(strong, small) { color: var(--gb-text); }
 
 /* One header row: center tabs, then the controls that belong to the current tab. */
 .wt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -453,8 +402,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-permission { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .wt-permission-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* The file tree now lives in the right panel. */
-:is(.wt-workspace, .gb-terminal-section) .wt-explorer-host .wt-inline-file-row { border: 0; margin: 0; }
-.wt-explorer-host .wt-inline-file-explorer { margin: 0; padding: 0; border: 0; }
 /* Status bar: a little taller, to carry account usage. */
 .wt-statusbar { height: 32px; font-size: var(--gb-text-xs); }
 .wt-usage-root { position: relative; min-width: 0; }
@@ -475,16 +422,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-usage-panel .wt-usage-row .wt-bar { grid-column: 1 / -1; width: 100%; }
 .wt-usage-row small { grid-column: 1 / -1; color: var(--gb-muted); }
 .wt-usage-row small:empty { display: none; }
-
-.wt-sessions { list-style: none; margin: 0 -6px; padding: 0; }
-.wt-sessions button { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px 6px; text-align: left; color: var(--gb-text); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
-.wt-sessions button:hover:not(:disabled) { background: var(--gb-surface-hover); }
-.wt-sessions span { min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
-.wt-sessions small { display: block; margin-top: 2px; font-size: 11px; color: var(--gb-muted); }
-
-.wt-scopes { display: flex; gap: 2px; margin: 0 -10px 8px; }
-.wt-scopes button { padding: 4px 10px; font-size: 12px; color: var(--gb-muted); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
-.wt-scopes button[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-inspector-body h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
 .wt-inspector-body h3:first-child { margin-top: 0; }
 
@@ -495,14 +432,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
   .wt-trust-text { display: none !important; }
   .wt-globalbar .wt-usage .wt-bar { display: none; }
 }
-.wt-sessions em { margin-left: auto; flex: none; font-style: normal; font-size: 11px; color: var(--gb-muted); }
-.wt-sessions em[data-open] { color: var(--gb-accent); }
-:root[data-theme="light"] :is(.wt-usage-root, .wt-sessions) img[data-agent="codex"] { filter: brightness(.22); }
 :root[data-theme="light"] .wt-bar { background: color-mix(in srgb, var(--gb-muted) 35%, var(--gb-surface)) !important; }
-.wt-sessions b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.wt-sessions em { padding: 1px 7px; border: 1px solid transparent; border-radius: 5px; }
-.wt-sessions em:not([data-open]) { border-color: var(--gb-border); }
-.wt-sessions button:hover:not(:disabled) em:not([data-open]) { color: var(--gb-text); border-color: var(--gb-muted); }
 
 /* One icon column for every row under a project. */
 .wt-worktree > svg, .wt-worktree > .wt-agent-mark { flex: none; width: 16px; height: 16px; }
@@ -510,8 +440,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* The Browser draws its own bars, so it takes the whole panel and lines up with the 12px the other tabs use. */
 .wt-inspector-body > .gb-browser-tab { height: calc(100% + 24px); margin: -12px; }
 .wt-inspector-body > .gb-browser-tab > :is(.gb-browser-tabs-bar, .gb-browser-toolbar) { padding-inline: 12px; }
-.wt-sessions i { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--gb-muted); }
-.wt-sessions b { font-weight: 600; }
 
 /* Terminals are one line each; the dot says whether it is still running. */
 .wt-dot { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--gb-muted); }
@@ -575,39 +503,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-empty .wt-agent-mark { width: 15px; height: 15px; }
 @media (max-width: 900px) { .wt-empty .gb-state-actions, .wt-empty .wt-agent-clis { flex-wrap: wrap; } }
 /* Chat details panel cards. */
-.gb-context-panel .gb-context-card p { margin: 4px 0 0; font-size: var(--gb-text-xs); }
 .gb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: var(--gb-text-xs); }
 .gb-card-head button { font-size: var(--gb-text-2xs); padding: 1px 8px; }
-.gb-context-meter { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--gb-surface-hover); }
-.gb-context-meter i { display: block; height: 100%; background: var(--gb-accent); }
-.gb-context-meter[data-full] i { background: var(--gb-warning); }
-.gb-activity, .gb-changed-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-xs); }
-.gb-changed-files { margin-bottom: 8px; }
-.gb-changed-files button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--gb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gb-activity li { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.gb-activity svg { flex: none; color: var(--gb-success); }
-.gb-activity-tool { flex: none; font-weight: 600; }
-.gb-activity code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gb-muted); }
 /* Plan usage and saved references in the Chat panel. */
-.gb-saved { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
-.gb-saved button { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 4px; text-align: left; color: var(--gb-text); background: none; border: 0; border-radius: 6px; cursor: pointer; font-size: var(--gb-text-xs); }
-.gb-saved button:hover:not(:disabled) { background: var(--gb-surface-hover); }
-.gb-saved svg { width: 14px; height: 14px; color: var(--gb-muted); }
-.gb-saved strong { order: 3; margin-left: auto; font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
-.gb-saved span { order: 2; color: var(--gb-text); }
-.gb-terminals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
-.gb-terminals li > :is(div, button) { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-.gb-terminals li > button { cursor: pointer; }
-.gb-terminals li > button:hover small { text-decoration: underline; }
-.gb-terminals li + li { border-top: 1px solid var(--gb-border); }
-.gb-terminals i { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--gb-muted); box-sizing: border-box; }
-.gb-terminals li[data-state='working'] i { border: 2px solid var(--gb-warning); border-right-color: transparent; animation: wt-spin .8s linear infinite; }
-.gb-terminals li[data-state='needs you'] i { border: 0; background: var(--gb-warning); }
-.gb-terminals li > :is(div, button) > strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gb-text-sm); font-weight: 500; }
-.gb-terminals li > :is(div, button) > :is(span, small) { flex: none; white-space: nowrap; color: var(--gb-muted); font-size: var(--gb-text-xs); }
-.gb-terminals li > :is(div, button) > small { margin-left: auto; font-size: var(--gb-text-2xs); }
-.gb-terminals li[data-state='needs you'] > button > small { color: var(--gb-warning); }
-@media (prefers-reduced-motion: reduce) { .gb-terminals i { animation: none !important; } }
 
 /* Title-bar buttons share one box, so icons of different kinds sit on one line. */
 .wt-top-tools .wt-workbar :is(summary.wt-action, button.wt-action[aria-label], .wt-inspector-toggle) {
@@ -657,7 +555,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-split-handle:hover::after, .wt-split-handle:focus-visible::after { background: var(--gb-accent); }
 .wt-split-handle:focus-visible { outline: none; }
 /* Compact Details: a tighter panel edge. */
-:is(.wt-chat, .wt-right-host) .gb-right-panel.gb-context-panel { padding: 10px 12px; }
 
 /* The one right panel (the chat's) beside Split and Terminal: DesktopShell.tsx .wt-right-host. */
 .wt-stage > .wt-right-host { flex: none; display: flex; min-height: 0; border-top: 1px solid var(--gb-border); background: var(--gb-panel); }

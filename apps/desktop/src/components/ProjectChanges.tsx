@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { FileDiff } from 'lucide-react'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
 /** The files with uncommitted changes in the bot's project, so they stay in view while chatting. */
-export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: string; refresh: number; onOpen?: (path: string) => void }) {
+export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: string; refresh: number; onOpen?: ((path?: string) => void) | undefined }) {
   const [files, setFiles] = useState<{ projectId: string; paths: string[] }>()
   useEffect(() => {
     const bridge = window.ghostBot
@@ -18,7 +19,8 @@ export function ProjectChanges({ projectId, refresh, onOpen }: { projectId: stri
   }, [projectId, refresh])
   if (files?.projectId !== projectId || !files.paths.length) return null
   return <ul className="gb-changed-files" aria-label="Changed files">
-    {files.paths.slice(0, 8).map(path => <li key={path}><button type="button" disabled={!onOpen} onClick={() => onOpen?.(path)} title={`${path}\nShow its changes in Git`}>{path}</button></li>)}
-    {files.paths.length > 8 && <li className="gb-muted">+{files.paths.length - 8} more</li>}
+    {files.paths.slice(0, 8).map(path => <li key={path}><button type="button" disabled={!onOpen} onClick={() => onOpen?.(path)} className="gb-list-row gb-list-row--sm" title={`${path}\nShow its changes`}>
+      <FileDiff size={15} aria-hidden="true" /><span className="gb-grow">{path}</span></button></li>)}
+    {files.paths.length > 8 && <li><button type="button" className="gb-list-row gb-list-row--sm" disabled={!onOpen} onClick={() => onOpen?.()}><span className="gb-grow">+{files.paths.length - 8} more</span></button></li>}
   </ul>
 }

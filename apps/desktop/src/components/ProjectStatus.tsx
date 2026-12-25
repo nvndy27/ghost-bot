@@ -3,7 +3,7 @@ import { GitBranch } from 'lucide-react'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
 /** Branch and uncommitted-file count of the bot's project; renders nothing for a non-Git folder. */
-export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen?: () => void }) {
+export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen?: (() => void) | undefined }) {
   const [status, setStatus] = useState<{ projectId: string; branch: string; changed: number }>()
   useEffect(() => {
     const bridge = window.ghostBot
@@ -19,7 +19,6 @@ export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen
     return () => controller.abort()
   }, [projectId])
   if (status?.projectId !== projectId) return null
-  return <p className="gb-project-status"><GitBranch size={12} aria-hidden="true" /> {status.branch}
-    {status.changed && onOpen ? <button type="button" onClick={onOpen} title="Review in Git">{status.changed} changed</button>
-      : <span>{status.changed ? `${status.changed} changed` : 'clean'}</span>}</p>
+  return <button type="button" className="gb-list-row gb-list-row--sm" title={`Branch ${status.branch}\nReview its changes`} disabled={!onOpen} onClick={onOpen}>
+    <GitBranch size={15} aria-hidden="true" /><span className="gb-grow">{status.branch}</span><small>{status.changed ? `${status.changed} changed` : 'clean'}</small></button>
 }
