@@ -69,13 +69,12 @@
 .wt-menu { background: var(--gb-surface); border: 1px solid var(--gb-border);
   border-radius: 7px; box-shadow: var(--gb-shadow-md);
 }
-.gb-terminal-setting select { background: var(--gb-panel); border: 1px solid var(--gb-border); border-radius: 4px; padding: 4px; }
 .wt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; }
 .wt-panel dd { margin: 0; overflow-wrap: anywhere; }
 .wt-content { flex: 1; min-height: 0; position: relative; background: var(--gb-panel); }
 .wt-panel { padding: 16px; height: 100%; overflow: auto; }
 .wt-panel h2, .wt-empty h2 { font-size: 15px; font-weight: 600; margin: 0; }
-.wt-panel button, .wt-empty button, .gb-trusted-row button { border: 1px solid var(--gb-border); margin-right: 6px; }
+.wt-panel button, .wt-empty button { border: 1px solid var(--gb-border); margin-right: 6px; }
 .wt-viewport { position: absolute; inset: 0; overflow: auto; }
 .wt-empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; }
 .wt-empty svg { color: var(--gb-muted); margin-bottom: 7px; }
@@ -113,11 +112,6 @@
 .wt-divider[data-axis="horizontal"] { cursor: col-resize; }
 .wt-divider[data-axis="vertical"] { cursor: row-resize; }
 .wt-divider:hover:not(:disabled), .wt-divider:focus-visible { background: var(--gb-accent) !important; }
-.gb-trusted-workspaces small { display: block; overflow-wrap: anywhere; color: var(--gb-muted); }
-.gb-trusted-row, .gb-terminal-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--gb-border); }
-.gb-trusted-row > div { min-width: 0; }
-.gb-trusted-row button { flex: none; }
-.gb-trusted-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 1040px) {
   .wt-workspace { grid-template-columns: 200px minmax(0, 1fr); }
 }
@@ -411,17 +405,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-bar, .wt-globalbar .wt-usage .wt-bar { display: block; width: 36px; height: 4px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
 .wt-bar i { display: block; height: 100%; background: var(--gb-accent); }
 .wt-bar[data-full] i { background: var(--gb-danger); }
-.wt-usage-panel { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; width: 300px; max-height: 60vh; overflow: auto; padding: 4px 12px 10px; color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; box-shadow: 0 8px 28px color-mix(in srgb, black 35%, transparent); font-size: 12px; }
-.wt-usage-head { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-.wt-usage-head small { margin-left: auto; color: var(--gb-muted); }
-.wt-globalbar .wt-usage-head button { padding: 3px; border-radius: 5px; color: var(--gb-muted); cursor: pointer; }
-.wt-globalbar .wt-usage-head button:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
-.wt-usage-provider { padding: 8px 0 2px; border-top: 1px solid var(--gb-border); }
-.wt-usage-name { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
-.wt-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-bottom: 8px; }
-.wt-usage-panel .wt-usage-row .wt-bar { grid-column: 1 / -1; width: 100%; }
-.wt-usage-row small { grid-column: 1 / -1; color: var(--gb-muted); }
-.wt-usage-row small:empty { display: none; }
 .wt-inspector-body h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
 .wt-inspector-body h3:first-child { margin-top: 0; }
 
@@ -478,7 +461,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-actions { gap: 2px; }
 .wt-project-actions > .wt-action[aria-label] { width: 28px; padding: 0; justify-content: center; border-color: transparent; background: none; }
 .wt-project-actions > .wt-action[aria-label]:hover:not(:disabled) { background: var(--gb-surface-active); }
-.wt-usage-page { display: grid; gap: 12px; max-width: 520px; }
 
 /* The toolbar sits in the window title bar. Only its controls stop the window drag. */
 .wt-top-tools { flex: 1; min-width: 0; display: flex; margin: 0 8px; }
@@ -531,7 +513,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
 .wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
-.wt-globalbar .wt-usage-panel { left: auto; right: 0; box-shadow: var(--gb-shadow-md); background: var(--gb-panel); }
 .wt-globalbar-terms { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px; color: inherit; font-size: inherit; }
 .wt-globalbar-terms:hover:not(:disabled), .wt-globalbar-terms[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
 .wt-globalbar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-muted); opacity: .55; }

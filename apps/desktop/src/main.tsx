@@ -5,6 +5,7 @@ import './styles/tokens.css'
 import './styles/ui.css'
 import './styles/chat.css'
 import './styles/right-panel.css'
+import './styles/settings.css'
 import { applyChatView } from './state/chatView.ts'
 
 const root = createRoot(document.getElementById('root')!)

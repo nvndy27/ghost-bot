@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { Bot, GitCommitHorizontal, Save, Sparkles, SquareTerminal } from 'lucide-react'
+import { SettingRow, SettingsGroup, Switch } from '../components/SettingsParts.tsx'
 import type { DesktopPermissions } from '@ghost-bot/shared-types/ipc'
 
 const rows: [keyof DesktopPermissions, string][] = [
   ['terminal', 'Start terminals in folders you added'],
-  ['agent', 'Open Claude Code, Codex or Antigravity in a terminal here'],
+  ['agent', 'Open Claude Code, Codex or Antigravity'],
   ['save', 'Save files from the editor'],
   ['commit', 'Git stage and commit'],
   ['auto', 'Turn on Auto for a bot'],
 ]
+const icons = { terminal: SquareTerminal, agent: Bot, save: Save, commit: GitCommitHorizontal, auto: Sparkles }
 // Auto is remembered from its own warning, so the first-launch question never offers it.
 const suggested: DesktopPermissions = { terminal: true, agent: false, save: true, commit: false, auto: false }
 const none: DesktopPermissions = { terminal: false, agent: false, save: false, commit: false, auto: false }
@@ -56,9 +59,13 @@ export function PermissionSettings() {
     void bridge?.getPermissions?.().then(result => setValue(result.value ?? none)).catch(() => {})
   }, [bridge])
   if (!value) return null
-  return <section>
-    <h2>Allowed without asking</h2>
-    <Choices value={value} change={next => void bridge!.setPermissions!(next)
-      .then(saved => { if (saved) setValue(next) }).catch(() => {})} />
-  </section>
+  const change = (next: DesktopPermissions) => void bridge!.setPermissions!(next).then(saved => { if (saved) setValue(next) }).catch(() => {})
+  return <SettingsGroup title="Do without asking">
+    {rows.map(([key, label]) => {
+      const Icon = icons[key]
+      return <SettingRow key={key} icon={<Icon size={16} aria-hidden="true" />} label={label}>
+        <Switch label={label} checked={value[key]} onChange={on => change({ ...value, [key]: on })} /></SettingRow>
+    })}
+    <p className="gb-set-note">Git push and Skip permissions always ask.</p>
+  </SettingsGroup>
 }

@@ -1375,12 +1375,6 @@ select option {
   overflow: hidden;
 }
 
-.gb-settings-modal {
-  max-width: 940px;
-  width: min(940px, 94vw);
-  height: min(700px, 90dvh);
-}
-
 .gb-modal-head {
   display: flex;
   align-items: center;
@@ -1395,408 +1389,8 @@ select option {
   letter-spacing: -0.01em;
 }
 
-.gb-settings-body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
 
-.gb-settings-nav {
-  width: 184px;
-  flex-shrink: 0;
-  padding: 12px 10px;
-  border-right: 1px solid var(--gb-border);
-  background: color-mix(in srgb, var(--gb-sidebar) 55%, transparent);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.gb-settings-nav button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  width: 100%;
-  padding: 7px 11px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: var(--gb-muted);
-}
-
-.gb-settings-nav button:hover:not(:disabled) {
-  color: var(--gb-text);
-  background: var(--gb-surface-hover);
-  border-color: transparent;
-}
-
-.gb-settings-nav button.active {
-  background: var(--gb-surface);
-  color: var(--gb-text);
-  font-weight: 500;
-}
-
-.gb-settings-content {
-  flex: 1;
-  min-width: 0;
-  padding: 20px 26px 26px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-/* Keep settings usable beside the responsive Ghost Chat composer. */
-@media (max-width: 700px) {
-  .gb-settings-modal {
-    width: min(96vw, 780px);
-    height: min(700px, 90dvh);
-  }
-
-  .gb-settings-body {
-    flex-direction: column;
-  }
-
-  .gb-settings-nav {
-    width: auto;
-    padding: 6px 10px;
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-right: 0;
-    border-bottom: 1px solid var(--gb-border);
-  }
-
-  .gb-settings-nav button {
-    width: auto;
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 7px 9px;
-  }
-
-  .gb-settings-content {
-    padding: 14px 16px 18px;
-  }
-}
-
-.gb-settings-help > summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--gb-muted);
-  padding-block: 4px;
-}
-
-.gb-settings-help[open] > summary {
-  color: var(--gb-text);
-  margin-bottom: 8px;
-}
-
-.gb-settings-content h2 {
-  font-size: 15.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.gb-settings-content h3 {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.gb-settings-pane {
-  display: grid;
-  gap: 15px;
-}
-
-.gb-settings-pane-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.gb-settings-heading {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.gb-settings-subheading {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  color: var(--gb-muted);
-}
-
-.gb-settings-subtabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--gb-surface);
-  border: 1px solid var(--gb-border);
-  width: fit-content;
-}
-
-.gb-settings-subtab {
-  border: none;
-  background: transparent;
-  color: var(--gb-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 4.5px 12px;
-  border-radius: 6px;
-}
-
-.gb-settings-subtab:hover:not(:disabled) {
-  color: var(--gb-text);
-  background: transparent;
-  border-color: transparent;
-}
-
-.gb-settings-subtab.active {
-  background: var(--gb-panel);
-  color: var(--gb-text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-.gb-settings-stack {
-  display: grid;
-  gap: 13px;
-}
-
-.gb-settings-divider {
-  height: 1px;
-  background: var(--gb-border);
-  margin: 4px 0;
-}
-
-.gb-settings-alert {
-  padding: 9px 12px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--gb-danger) 55%, var(--gb-border));
-  background: color-mix(in srgb, var(--gb-danger) 10%, transparent);
-  color: var(--gb-text);
-  font-size: 12.5px;
-}
-
-.gb-settings-card {
-  padding: 13px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--gb-border);
-  background: color-mix(in srgb, var(--gb-surface) 44%, transparent);
-}
-
-.gb-settings-group-box {
-  border: 1px solid var(--gb-border);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--gb-surface) 38%, transparent);
-  overflow: hidden;
-}
-
-.gb-code-hint {
-  font-size: 11.5px;
-  padding: 7px 10px;
-  background: var(--gb-panel);
-  border: 1px solid var(--gb-border);
-  border-radius: 8px;
-  overflow-x: auto;
-}
-
-.gb-hero-quota-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px 16px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--gb-border) 70%, transparent);
-}
-
-.gb-hero-quota-item {
-  display: grid;
-  gap: 4px;
-}
-
-.gb-hero-quota-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.gb-hero-quota-item .gb-bar {
-  margin: 0;
-  height: 6px;
-  background: var(--gb-panel);
-}
-
-.gb-section-caption {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--gb-muted);
-  margin: 2px 0 7px;
-}
-
-.gb-provider-list {
-  border: 1px solid var(--gb-border);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--gb-surface) 38%, transparent);
-  overflow: hidden;
-}
-
-.gb-provider-acc + .gb-provider-acc {
-  border-top: 1px solid color-mix(in srgb, var(--gb-border) 72%, transparent);
-}
-
-.gb-provider-acc-trigger {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-}
-
-.gb-provider-acc-trigger:hover:not(:disabled) {
-  background: var(--gb-surface-hover);
-  border-color: transparent;
-}
-
-.gb-provider-acc-info {
-  min-width: 0;
-  flex: 1;
-}
-
-.gb-provider-acc-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--gb-text);
-}
-
-.gb-provider-acc-sub {
-  font-size: 11.5px;
-  color: var(--gb-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gb-provider-acc-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  color: var(--gb-muted);
-}
-
-.gb-provider-acc-body {
-  padding: 2px 14px 13px;
-  display: grid;
-  gap: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--gb-border) 50%, transparent);
-  background: color-mix(in srgb, var(--gb-panel) 62%, transparent);
-}
-
-.gb-provider-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-}
-
-.gb-provider-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.gb-account-list {
-  display: grid;
-  gap: 8px;
-  margin: 6px 0;
-  padding: 0;
-  border: 0;
-}
-
-.gb-account-choice {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.gb-account-detail {
-  display: block;
-}
-
-.gb-status-pill {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--gb-border);
-  white-space: nowrap;
-}
-
-.gb-status-ok {
-  color: var(--gb-success);
-  border-color: color-mix(in srgb, var(--gb-success) 38%, var(--gb-border));
-  background: color-mix(in srgb, var(--gb-success) 10%, transparent);
-}
-
-.gb-status-warn {
-  color: var(--gb-warning);
-  border-color: color-mix(in srgb, var(--gb-warning) 40%, transparent);
-  background: color-mix(in srgb, var(--gb-warning) 10%, transparent);
-}
-
-.gb-status-muted {
-  color: var(--gb-muted);
-}
-
-.gb-setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 11px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--gb-border) 68%, transparent);
-}
-
-.gb-setting-row-padded {
-  padding: 12px 14px;
-}
-
-.gb-settings-group-box > .gb-setting-row:last-child {
-  border-bottom: none;
-}
-
-.gb-setting-row > div:first-child {
-  flex: 1;
-  min-width: 0;
-}
-
-.gb-row-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--gb-text);
-}
-
-.gb-row-desc {
-  font-size: 12px;
-  color: var(--gb-muted);
-  margin-top: 2px;
-  line-height: 1.38;
-}
-
-input[type='checkbox'][role='switch'],
-.gb-setting-row input[type='checkbox'] {
+input[type='checkbox'][role='switch'] {
   appearance: none;
   -webkit-appearance: none;
   flex-shrink: 0;
@@ -1811,8 +1405,7 @@ input[type='checkbox'][role='switch'],
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 
-input[type='checkbox'][role='switch']::after,
-.gb-setting-row input[type='checkbox']::after {
+input[type='checkbox'][role='switch']::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -1825,87 +1418,13 @@ input[type='checkbox'][role='switch']::after,
   transition: transform 0.16s ease;
 }
 
-input[type='checkbox'][role='switch']:checked,
-.gb-setting-row input[type='checkbox']:checked {
+input[type='checkbox'][role='switch']:checked {
   background: var(--gb-accent-fill);
   border-color: var(--gb-accent);
 }
 
-input[type='checkbox'][role='switch']:checked::after,
-.gb-setting-row input[type='checkbox']:checked::after {
+input[type='checkbox'][role='switch']:checked::after {
   transform: translateX(14px);
-}
-
-.gb-settings-content input[type='checkbox'] {
-  flex-shrink: 0;
-}
-
-.gb-settings-content .gb-btn:not(.gb-btn-primary):not(.gb-btn-accent),
-.gb-settings-content .gb-btn-outline {
-  background: var(--gb-panel);
-  border-color: color-mix(in srgb, var(--gb-text) 14%, var(--gb-border));
-}
-
-.gb-settings-content button:not([class]) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid color-mix(in srgb, var(--gb-text) 12%, var(--gb-border));
-  background: var(--gb-panel);
-  color: var(--gb-text);
-  border-radius: 8px;
-  padding: 5px 11px;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.gb-settings-content button:not([class]):hover:not(:disabled) {
-  background: var(--gb-surface-hover);
-  border-color: color-mix(in srgb, var(--gb-text) 24%, var(--gb-border));
-}
-
-.gb-settings-content input:not([type='checkbox']):not([type='radio']):not([class]),
-.gb-settings-content select:not([class]),
-.gb-settings-content .gb-search-input,
-.gb-settings-content .gb-terminal-setting select {
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--gb-border);
-  background: var(--gb-surface);
-  color: var(--gb-text);
-  padding: 0 10px;
-  font-size: 12.5px;
-  outline: none;
-}
-
-.gb-settings-content textarea:not([class]) {
-  width: 100%;
-  border-radius: 8px;
-  border: 1px solid var(--gb-border);
-  background: var(--gb-surface);
-  color: var(--gb-text);
-  padding: 8px 10px;
-  font-size: 12.5px;
-  outline: none;
-  resize: vertical;
-}
-
-.gb-settings-content input:not([type='checkbox']):not([type='radio']):not([class]):focus,
-.gb-settings-content select:not([class]):focus,
-.gb-settings-content textarea:not([class]):focus,
-.gb-settings-content .gb-search-input:focus {
-  border-color: var(--gb-accent);
-}
-
-.gb-settings-content .gb-trusted-row button {
-  background: var(--gb-panel);
-  border: 1px solid color-mix(in srgb, var(--gb-text) 12%, var(--gb-border));
-  border-radius: 8px;
-  padding: 5px 11px;
-  font-size: 12.5px;
-  font-weight: 500;
-  margin-right: 0;
 }
 
 .gb-badge {
@@ -2652,9 +2171,6 @@ button.gb-conv-select { cursor: pointer; }
   font-size: 12.5px;
 }
 
-
-
-
 .gb-popover-menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -3364,7 +2880,6 @@ button.gb-conv-select { cursor: pointer; }
   .gb-state[data-kind='loading'] .gb-state-icon svg { animation: none; }
 }
 
-
 /* Diff text */
 .gb-diff {
   margin: 0;
@@ -3407,7 +2922,7 @@ select.gb-select:not([multiple]) {
   cursor: not-allowed;
 }
 
-:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *) {
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not([role='switch']) {
   appearance: none;
   -webkit-appearance: none;
   flex-shrink: 0;
@@ -3423,7 +2938,7 @@ select.gb-select:not([multiple]) {
   cursor: pointer;
 }
 
-:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *)::after {
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not([role='switch'])::after {
   content: '';
   width: 8px;
   height: 4px;
@@ -3433,16 +2948,16 @@ select.gb-select:not([multiple]) {
   transition: transform var(--gb-duration, 0.12s) var(--gb-ease, ease);
 }
 
-:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):checked {
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not([role='switch']):checked {
   background: var(--gb-accent-fill);
   border-color: var(--gb-accent-fill);
 }
 
-:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):checked::after {
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not([role='switch']):checked::after {
   transform: translateY(-1px) rotate(-45deg) scale(1);
 }
 
-:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not(.gb-setting-row *):disabled {
+:is(.gb-modal, .gb-settings-content) input[type='checkbox']:not([role='switch']):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -3457,7 +2972,6 @@ select.gb-select:not([multiple]) {
 .gb-composer:has(textarea:focus-visible) {
   border-color: var(--gb-accent);
 }
-
 
 /* Workspace tab controls (moved from the unloaded workspace-shell.css) */
 .gb-workspace-icon-btn {
@@ -3541,7 +3055,6 @@ select.gb-select:not([multiple]) {
 
 /* Redesign wave 7. */
 .gb-chevron-space { display: inline-block; width: 13px; flex: none; }
-.gb-settings-subtabs[hidden] { display: none; }
 
 /* One look for every select, matching the custom menu buttons. */
 :root select:not([multiple]):not([size]) {
@@ -3553,10 +3066,6 @@ select.gb-select:not([multiple]) {
   background-size: 11px 11px;
   background-repeat: no-repeat;
 }
-.gb-settings-content .gb-trusted-row .gb-trusted-actions { flex: none; flex-wrap: nowrap; }
-.gb-settings-content .gb-trusted-row small { overflow-wrap: anywhere; }
-.gb-settings-content .gb-trusted-row button.gb-remove { color: var(--gb-danger); }
-.gb-terminal-font { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; color: var(--gb-muted); }
 
 .gb-md-run { display: flex; align-items: center; gap: 8px; margin: -0.2em 0 0.55em; font-size: 12px; color: var(--gb-muted); }
 .gb-md-run button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font: inherit; color: var(--gb-muted); background: transparent; border: 1px solid var(--gb-border); border-radius: 6px; cursor: pointer; }
@@ -3570,15 +3079,6 @@ select.gb-select:not([multiple]) {
 .gb-composer-terminal { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--gb-border); border-radius: 8px; background: none; color: var(--gb-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .gb-composer-terminal[aria-pressed="true"] { color: var(--gb-success); border-color: var(--gb-success); }
 
-/* Settings: a readable column, roomier navigation, folded forms. */
-.gb-settings-modal .gb-settings-nav { width: 200px; gap: 2px; padding: 14px 12px; }
-.gb-settings-modal .gb-settings-nav button { min-height: 34px; border-radius: 8px; }
-.gb-settings-modal .gb-settings-nav button.active { background: var(--gb-accent-soft); color: var(--gb-accent); }
-.gb-settings-modal .gb-settings-content { padding: 24px 32px 32px; }
-.gb-settings-modal .gb-settings-content > * { max-width: 640px; margin-inline: auto; }
-.gb-settings-fold { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--gb-border); border-radius: 10px; }
-.gb-settings-fold summary { cursor: pointer; font-size: var(--gb-text-xs); font-weight: 600; }
-.gb-settings-fold[open] summary { margin-bottom: 10px; }
 
 /* Chat reading: a wider column, and headings, names and code that stand apart. */
 .gb-composer.gb-composer, .gb-composer-shell.gb-composer-shell, .gb-composer--floating.gb-composer--floating { max-width: var(--gb-chat-column); }
@@ -3642,9 +3142,6 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 /* A fact that opens its place in Ghost Terminal: reads as text, underlines on hover (no extra Open terminal button). */
 
 /* A long memory note shows three lines until View (MemorySettingsSection.tsx). */
-.gb-memory-content { font-size: 13px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.gb-memory-content.open { display: block; }
-.gb-knowledge-view { margin: 0; max-height: 320px; overflow: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--gb-border); background: var(--gb-surface-hover); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 
 /* A step names what it touched and opens to show what it returned (MessageList ToolRow). */
 .gb-tool-label { flex: none; }
@@ -3688,4 +3185,3 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-popover-menu button.danger { color: var(--gb-danger); }
 .gb-popover-menu button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--gb-danger) 12%, transparent); }
 .gb-archived-groups-error { color: var(--gb-danger); max-width: none; }
-.gb-mcp-delete { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12px; }

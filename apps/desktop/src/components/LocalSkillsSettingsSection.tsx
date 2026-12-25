@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { MenuItem, RowMenu, SettingsGroup, StateDot, Switch } from './SettingsParts.tsx'
 import { errorText } from '../state/userText.ts'
 import type { LocalSkillDto } from '@ghost-bot/shared-types/ipc'
 
@@ -13,6 +15,7 @@ function requireBridge() {
 export function LocalSkillsSettingsSection() {
   const [skills, setSkills] = useState<LocalSkillDto[]>([])
   const [rootInput, setRootInput] = useState('')
+  const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -35,7 +38,7 @@ export function LocalSkillsSettingsSection() {
   const handleDiscover = async () => {
     const trimmed = rootInput.trim()
     if (!trimmed) {
-      setError('Enter an authorized skill root directory path.')
+      setError('Enter the folder that holds the skills.')
       return
     }
     setBusy(true)
@@ -43,7 +46,8 @@ export function LocalSkillsSettingsSection() {
     setNotice(null)
     try {
       const res = await requireBridge().discoverLocalSkills({ roots: [trimmed] })
-      setNotice(`Discovered ${res.skills.length} skill(s) from ${trimmed}.`)
+      setNotice(`Found ${res.skills.length} ${res.skills.length === 1 ? 'skill' : 'skills'} in ${trimmed}.`)
+      setAdding(false)
       await loadSkills()
     } catch (err) {
       setError(errorText(err, 'Failed to discover local skills'))
@@ -52,161 +56,37 @@ export function LocalSkillsSettingsSection() {
     }
   }
 
-  return (
-    <div data-testid="local-skills-section" style={{ marginTop: '20px' }}>
-      <h3 style={{ margin: '0 0 4px', fontSize: '15px' }}>Local Skills Registry</h3>
-      <p className="gb-muted" style={{ margin: '0 0 10px', fontSize: '12.5px' }}>
-        Read-only discovery of local <code>SKILL.md</code> manifests. Skills are untrusted data, pinned by SHA-256 content fingerprint, and never grant terminal, MCP, credential, or network permissions.
-      </p>
-
-      {error && (
-        <div
-          role="alert"
-          data-testid="skills-error-banner"
-          style={{
-            padding: '8px 10px',
-            marginBottom: '8px',
-            borderRadius: '6px',
-            border: '1px solid var(--gb-danger)',
-            fontSize: '12.5px',
-          }}
-        >
-          {error}
+  const run = (action: Promise<unknown>, failed: string) => {
+    setError(null)
+    void action.then(() => loadSkills()).catch((err: unknown) => setError(errorText(err, failed)))
+  }
+  return <div data-testid="local-skills-section"><SettingsGroup title="Skills"
+    action={<button type="button" className="gb-btn" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} aria-hidden="true" />Add folder</button>}>
+    {error && <div role="alert" data-testid="skills-error-banner" className="gb-settings-alert">{error}</div>}
+    {notice && <p role="status" data-testid="skills-notice-banner" className="gb-set-note">{notice}</p>}
+    {adding && <form className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleDiscover() }}><div>
+      <input className="gb-input" data-testid="skills-root-input" aria-label="Skills folder" autoFocus value={rootInput} onChange={(e) => setRootInput(e.target.value)} placeholder="/path/to/skills" />
+      <button type="submit" className="gb-btn gb-btn-primary" data-testid="skills-discover-btn" disabled={busy}>Find skills</button></div></form>}
+    {skills.map((skill) => {
+      const changedSinceTrust = skill.trustedFingerprint !== null && skill.trustedFingerprint !== skill.contentFingerprint
+      const trusted = skill.trustState === 'trusted'
+      return <div key={skill.id} data-testid={`skill-card-${skill.name}`} className="gb-set-item">
+        <div className="gb-set-row">
+          <span className="gb-set-label" title={`${skill.sourcePath}\nsha256:${skill.contentFingerprint}`}><span>{skill.name}</span><small>{skill.description || skill.sourcePath}</small></span>
+          {!trusted && <><StateDot tone="warn">{skill.trustState === 'invalid' ? 'Not valid' : 'Needs trust'}</StateDot>
+            <button type="button" className="gb-btn" data-testid={`skill-trust-${skill.name}`} disabled={busy || skill.trustState === 'invalid'}
+              onClick={() => run(requireBridge().approveLocalSkillTrust(skill.id), 'Trust failed')}>Trust</button></>}
+          {trusted && <span data-testid={`skill-toggle-${skill.name}`}><Switch label={`Use ${skill.name}`} checked={skill.enabled} disabled={busy}
+            onChange={enabled => run(requireBridge().setLocalSkillEnabled({ skillId: skill.id, enabled }), 'Toggle failed')} /></span>}
+          {trusted && <RowMenu label={`More for ${skill.name}`}><MenuItem danger disabled={busy} onClick={() => run(requireBridge().revokeLocalSkillTrust(skill.id), 'Revoke failed')}>
+            <span data-testid={`skill-revoke-${skill.name}`}>Stop trusting</span></MenuItem></RowMenu>}
         </div>
-      )}
-      {notice && (
-        <div
-          data-testid="skills-notice-banner"
-          style={{
-            padding: '8px 10px',
-            marginBottom: '8px',
-            borderRadius: '6px',
-            border: '1px solid var(--gb-border)',
-            fontSize: '12.5px',
-          }}
-        >
-          {notice}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-        <input
-          className="gb-input"
-          data-testid="skills-root-input"
-          value={rootInput}
-          onChange={(e) => setRootInput(e.target.value)}
-          placeholder="/path/to/authorized/skills"
-          style={{ flex: 1 }}
-        />
-        <button
-          type="button"
-          className="gb-btn gb-btn-primary"
-          data-testid="skills-discover-btn"
-          disabled={busy}
-          onClick={() => void handleDiscover()}
-        >
-          Discover Skills
-        </button>
+        {!trusted && <p className="gb-set-note gb-set-mono">{skill.sourcePath} · sha256:{skill.contentFingerprint.slice(0, 16)}…</p>}
+        {changedSinceTrust && <p className="gb-set-note gb-set-warn">Its files changed after you trusted it, so it is off until you trust it again.</p>}
+        {skill.validationError && <p className="gb-set-note gb-set-bad">{skill.validationError}</p>}
       </div>
-
-      {skills.length === 0 ? (
-        <p className="gb-muted" style={{ fontSize: '12.5px' }}>
-          No local skills discovered yet.
-        </p>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {skills.map((skill) => {
-            const changedSinceTrust =
-              skill.trustedFingerprint !== null &&
-              skill.trustedFingerprint !== skill.contentFingerprint
-            return (
-              <div
-                key={skill.id}
-                data-testid={`skill-card-${skill.name}`}
-                style={{
-                  border: '1px solid var(--gb-border)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  fontSize: '12.5px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <div>
-                    <strong>{skill.name}</strong>{' '}
-                    <span className="gb-badge">{skill.trustState}</span>{' '}
-                    <span className="gb-badge">{skill.enabled ? 'enabled' : 'disabled'}</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    {skill.trustState !== 'trusted' ? (
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`skill-trust-${skill.name}`}
-                        disabled={busy || skill.trustState === 'invalid'}
-                        onClick={() =>
-                          void requireBridge()
-                            .approveLocalSkillTrust(skill.id)
-                            .then(() => loadSkills())
-                            .catch((err) => setError(errorText(err, 'Trust failed')))
-                        }
-                      >
-                        Trust
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="gb-btn"
-                        data-testid={`skill-revoke-${skill.name}`}
-                        disabled={busy}
-                        onClick={() =>
-                          void requireBridge()
-                            .revokeLocalSkillTrust(skill.id)
-                            .then(() => loadSkills())
-                            .catch((err) => setError(errorText(err, 'Revoke failed')))
-                        }
-                      >
-                        Revoke
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="gb-btn"
-                      data-testid={`skill-toggle-${skill.name}`}
-                      disabled={busy || skill.trustState !== 'trusted'}
-                      onClick={() =>
-                        void requireBridge()
-                          .setLocalSkillEnabled({ skillId: skill.id, enabled: !skill.enabled })
-                          .then(() => loadSkills())
-                          .catch((err) => setError(errorText(err, 'Toggle failed')))
-                      }
-                    >
-                      {skill.enabled ? 'Disable' : 'Enable'}
-                    </button>
-                  </div>
-                </div>
-                {skill.description && (
-                  <div className="gb-muted" style={{ marginTop: '4px' }}>
-                    {skill.description}
-                  </div>
-                )}
-                <div className="gb-muted" style={{ fontSize: '11.5px', marginTop: '4px', fontFamily: 'monospace' }}>
-                  {skill.sourcePath} · sha256:{skill.contentFingerprint.slice(0, 16)}…
-                </div>
-                {changedSinceTrust && (
-                  <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
-                    Warning: Skill content changed since last trust approval; trust revoked.
-                  </div>
-                )}
-                {skill.validationError && (
-                  <div style={{ color: 'var(--gb-danger)', fontSize: '12px', marginTop: '4px' }}>
-                    Validation error: {skill.validationError}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
+    })}
+    {skills.length === 0 && <p className="gb-set-note">No skills yet. Add a folder that holds SKILL.md files.</p>}
+    <p className="gb-set-note">Read only. A skill never grants terminal, MCP, credential or network access.</p>
+  </SettingsGroup></div>
 }

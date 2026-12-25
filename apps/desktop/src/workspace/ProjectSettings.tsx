@@ -1,9 +1,13 @@
 import { ShellPreference } from '@ghost-bot/shared-types/terminal-fixture'
 import { useEffect, useState } from 'react'
+import { Minus, Plus, Trash2 } from 'lucide-react'
+import { ICON_SIZE, IconButton } from '../components/IconButton.tsx'
+import { ConfirmInline, Segments, SettingRow, SettingsGroup, Switch } from '../components/SettingsParts.tsx'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import { onWindows, readTerminalPreferences, windowsShells, writeTerminalPreferences, type TerminalPreferences } from './terminalPreferences.ts'
 
+import { ProjectIcon } from './ProjectIcon.tsx'
 import { projectsChanged, refreshProjects, retryInspection } from './projectRegistryEvents.ts'
 
 export const trustLabel: Record<ProjectEntry['trust'], string> = {
@@ -16,6 +20,7 @@ export function TrustedWorkspacesSettings() {
   const [projects, setProjects] = useState<ProjectEntry[]>([])
   const [state, setState] = useState('Loading workspaces…')
   const [busy, setBusy] = useState(false)
+  const [removing, setRemoving] = useState<string | null>(null)
   const bridge = window.ghostBot
 
   useEffect(() => {
@@ -45,29 +50,35 @@ export function TrustedWorkspacesSettings() {
     finally { setBusy(false) }
   }
 
-  return <section className="gb-trusted-workspaces">
-    <h2>Project folders</h2>
-    <p>An allowed folder can open terminals with your account's access. Blocking stops new ones; open terminals stay.</p>
+  const allow = async (project: ProjectEntry) => {
+    const inventory = await retryInspection(() => bridge!.listProjectWorktrees(project.projectId), new AbortController().signal)
+    if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')
+    return bridge!.authorizeProjectShell({ projectId: project.projectId, worktreeId: inventory.worktreeId })
+  }
+  return <SettingsGroup title="Terminal access by project">
     {!bridge && <WorkspaceState kind="error" compact title="Workspace registry unavailable." description="Settings cannot read registered folders until the desktop bridge connects." />}
-    {bridge && state && <p role="status">{state}</p>}
-    {projects.map(project => <div className="gb-trusted-row" key={project.projectId}>
-      <div><strong>{project.name}</strong><small>{project.path}</small><small>{project.availability === 'changed' ? 'Directory identity changed' : trustLabel[project.trust]} · {project.availability}</small></div>
-      <div className="gb-trusted-actions">
-      {(project.availability === 'changed' || project.availability === 'missing') && bridge?.repairProject
-        ? <button disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
-        : ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
-          ? <button disabled={busy} onClick={() => void change(() => bridge!.revokeProjectShell(project.projectId))}>Block shell</button>
-          : <button disabled={busy || project.availability !== 'available'}
-          onClick={() => void change(async () => {
-            const inventory = await retryInspection(() => bridge!.listProjectWorktrees(project.projectId), new AbortController().signal)
-            if (inventory.kind === 'unsupported') throw new Error('Worktree unavailable')
-            return bridge!.authorizeProjectShell({ projectId: project.projectId, worktreeId: inventory.worktreeId })
-          })}>Allow shell</button>}
-      {bridge && <button className="gb-remove" disabled={busy}
-        onClick={() => void change(() => bridge.removeProject(project.projectId), 'Could not remove this project. Close its embedded terminals and try again.')}>Remove project</button>}
+    {bridge && state && <p className="gb-set-note" role="status">{state}</p>}
+    {projects.map(project => {
+      const allowed = ['session', 'remembered'].includes(project.trust) && project.availability === 'available'
+      const lost = project.availability === 'changed' || project.availability === 'missing'
+      return <div className="gb-set-row" key={project.projectId}>
+        <ProjectIcon projectId={project.projectId} name={project.name} />
+        <span className="gb-set-label" title={project.path}><span>{project.name}</span><small>{project.path}</small></span>
+        {removing === project.projectId ? <ConfirmInline question="Remove from Ghost Bot? The folder stays." action="Remove" onCancel={() => setRemoving(null)}
+          onConfirm={() => { setRemoving(null); void change(() => bridge!.removeProject(project.projectId), 'Could not remove this project. Close its embedded terminals and try again.') }} /> : <>
+          {lost && bridge?.repairProject
+            ? <button type="button" className="gb-btn gb-set-warn" disabled={busy} onClick={() => void change(() => bridge.repairProject!(project.projectId))}>Reconnect folder</button>
+            : <>
+              {(project.trust === 'session' || !['untrusted', 'remembered', 'revoked'].includes(project.trust) || project.availability !== 'available') && <small>
+                {project.availability !== 'available' ? project.availability : project.trust === 'session' ? 'This session' : trustLabel[project.trust]}</small>}
+              <Switch label={`Shell for ${project.name}`} checked={allowed} disabled={busy || project.availability !== 'available'}
+                onChange={on => void change(() => on ? allow(project) : bridge!.revokeProjectShell(project.projectId))} /></>}
+          {bridge && <IconButton label={`Remove project ${project.name}`} title="Remove project" disabled={busy} onClick={() => setRemoving(project.projectId)}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
+        </>}
       </div>
-    </div>)}
-  </section>
+    })}
+    <p className="gb-set-note">An allowed folder can open terminals with your account's access. Turning it off stops new ones; open terminals stay.</p>
+  </SettingsGroup>
 }
 
 export function TerminalSettings() {
@@ -89,24 +100,25 @@ export function TerminalSettings() {
     finally { setSavingShell(false) }
   }
 
-  return <section className="gb-trusted-workspaces">
-    <h2>Terminal</h2>
-    <p>Appearance changes apply to open terminals. Default shell changes apply to new terminals.</p>
-    <label className="gb-terminal-setting">Default shell <select value={prefs.shell} disabled={savingShell}
-      onChange={event => void selectShell(ShellPreference.parse(event.currentTarget.value))}>
-      <option value="system">System default</option>{onWindows
-        ? windowsShells.map(([id, label]) => <option key={id} value={id}>{label}</option>)
-        : <><option value="bash">Bash</option><option value="fish">Fish</option></>}
-    </select></label>
-    <label className="gb-terminal-setting">Font size <select value={prefs.fontSize}
-      onChange={event => save({ fontSize: Number(event.currentTarget.value) })}>
-      {Array.from({ length: 15 }, (_, index) => index + 10).map(size => <option key={size} value={size}>{size} px</option>)}
-    </select></label>
-    <label className="gb-terminal-setting">Cursor <select value={prefs.cursorStyle} onChange={event => {
-      const value = event.currentTarget.value
-      if (value === 'bar' || value === 'underline' || value === 'block') save({ cursorStyle: value })
-    }}><option value="block">Block</option><option value="bar">Bar</option><option value="underline">Underline</option></select></label>
-    <div className="gb-terminal-font"><span>Font</span><span>JetBrainsMono Nerd Font</span></div>
-    {error && <p role="alert">{error}</p>}
-  </section>
+  const shells = onWindows ? windowsShells : [['bash', 'Bash'], ['fish', 'Fish']] as const
+  return <>
+    <div className="gb-set-terminal" role="img" aria-label="Terminal preview" style={{ fontSize: prefs.fontSize }}>
+      <div><b>~/ghost-bot</b> git status --short</div><div><i> M apps/desktop/package.json</i></div>
+      <div><b>~/ghost-bot</b> <span data-cursor={prefs.cursorStyle} /></div>
+    </div>
+    {error && <p className="gb-settings-alert" role="alert">{error}</p>}
+    <SettingsGroup title="Open terminals">
+      <SettingRow label="Font"><small>JetBrainsMono Nerd Font</small></SettingRow>
+      <SettingRow label="Font size"><span className="gb-set-stepper" role="group" aria-label="Font size">
+        <IconButton label="Smaller" disabled={prefs.fontSize <= 10} onClick={() => save({ fontSize: prefs.fontSize - 1 })}><Minus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+        <output>{prefs.fontSize} px</output>
+        <IconButton label="Larger" disabled={prefs.fontSize >= 24} onClick={() => save({ fontSize: prefs.fontSize + 1 })}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></span></SettingRow>
+      <SettingRow label="Cursor"><Segments label="Cursor" value={prefs.cursorStyle} onChange={cursorStyle => save({ cursorStyle })}
+        options={(['block', 'bar', 'underline'] as const).map(style => [style, style[0]!.toUpperCase() + style.slice(1), <span key="i" aria-hidden="true" className="gb-set-cursor" data-cursor={style} />] as const)} /></SettingRow>
+    </SettingsGroup>
+    <SettingsGroup title="New terminals">
+      <SettingRow label="Default shell"><Segments label="Default shell" value={prefs.shell} disabled={savingShell} onChange={shell => void selectShell(ShellPreference.parse(shell))}
+        options={[['system', 'System'], ...shells] as readonly (readonly [TerminalPreferences['shell'], string])[]} /></SettingRow>
+    </SettingsGroup>
+  </>
 }
