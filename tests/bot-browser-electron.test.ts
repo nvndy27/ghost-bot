@@ -120,6 +120,9 @@ test("a bot's browser: agree, allow each action, and Stop in sight everywhere", 
     await page.getByRole('textbox', { name: /^Message Developer/ }).waitFor()
     await seen('another bot')
     await tab.getByTitle('Ends the session at once').waitFor()
+    // A small screen opens the window maximised; leaving that restores the old size a moment later.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.unmaximize())
+    await page.waitForTimeout(500)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640))
     await page.waitForFunction(() => innerWidth === 960)
     await seen('960x640')

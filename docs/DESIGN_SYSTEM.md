@@ -27,7 +27,7 @@ Dark theme pictures at 1440×900 are in `design/current/`. Sizes are in pixels a
 | Left panels | `chat.png`, `terminal.png` | `LeftSidebar.tsx`, `ProjectPanel.tsx`, `left-panel.css` |
 | Bot chat | `chat.png`, `chat-light.png`, `chat-running.png` | `HeaderTools.tsx`, `ChatHeader.tsx`, `ConversationMenu.tsx`, `chat-bar.css`, `MessageList.tsx`, `ChatComposer.tsx`, `RightPanel.tsx`, `chat.css` |
 | Group chat | `group.png` | `TeamDiscussionView.tsx`, `TeamWorkspaceView.tsx`, `TeamRightPanel.tsx` |
-| Terminal | `terminal.png` (no project yet) | `Workspace.tsx`, `ProjectPanel.tsx`, `ProjectGitPanel.tsx`, `workspace.css`, `projectPanel.css` |
+| Terminal | `terminal.png` | `Workspace.tsx`, `ProjectPanel.tsx`, `ProjectGitPanel.tsx`, `workspace.css`, `projectPanel.css` |
 | Settings | `settings.png` | `SettingsModal.tsx` |
 | New bot, new group, Add project | `new-bot.png`, `new-group.png` | `EditorParts.tsx`, `BotEditorModal.tsx`, `TeamEditorModal.tsx`, `NewDialog.tsx`, `editors.css` |
 

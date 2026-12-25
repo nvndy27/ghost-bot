@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: the new layout, version 0.2.55 (#236, branch feat/236-ui-handoff)
+
+- Every screen of the UI handoff is built except the parts it leaves as they are, "New discussion" and pull requests (see [known issues](KNOWN_ISSUES.md)). [The design](DESIGN_SYSTEM.md) and its pictures describe the result.
+- Removed from the right panel: the preview of the last artifact (the approval card in the chat opens the diff or command), Bot activity, saved memory (Settings), the model line (message box). The viewer window for a bot's browser is now the Browser tab.
+- Fixed on the way: a settings change of one field reset the other fields of its group (`packages/shared-types/ipc.ts`); a wide right panel left the window in Split; the bell and the panel worded a terminal's question differently; white letters on some project icons were under 4.5:1.
+- Security: Auto, Skip permissions, removing a project and removing a worktree are asked in a window of the main process with no script. `liveModelDrivenEnabled` is still false; a bot's browser still needs the tick for each session and a press for each action, and Stop is in the status bar in every mode. The daemon was not changed.
+- Checked on Fedora 45 (offline runtime, private displays): lint, typecheck, build; 410 tests without a window; the Electron tests in three groups, and the five that need a real pointer on Xwayland; `scripts/verify-phase-2e-acceptance.mjs`. In the app at 1440x900 and 960x640, with the side panels at 180/240, 240/340 and 380/800, dark and light, in Chat, Split and Terminal: nothing outside the window, every button has a name and is at least 24px, text at 4.5:1. Tab alone reaches everything in Chat with a visible focus; nothing moves with reduced motion.
+- Not checked: real Claude, Codex and Antigravity accounts, a real MCP connection, the installed Windows app beyond what CI does, a screen reader. `scripts/verify-cu5-computer-use-desktop.mjs` and other old scripts that no command uses still look for the old labels.
+
 ## 2026-12-25: version 0.2.54 (branch chore/release-0.2.54)
 
 - 0.2.53 plus #233 (the RPM updates itself; the downloaded installer is deleted). The release attaches `latest-linux.yml` beside the RPM.
