@@ -38,10 +38,25 @@ export function localSummaryWindow(now: Date) {
   return { day: isoLocal(previous), displayDay: isoLocal(today), start: previous.toISOString(), end: today.toISOString() }
 }
 
+function dismissedDays(db: DatabaseHandle): string[] {
+  const value = db.sqlite.prepare('SELECT value_json FROM settings WHERE key=? AND length(CAST(value_json AS BLOB))<=2048').get(dismissalKey)?.value_json
+  if (typeof value !== 'string') return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    // Read the original single-day format too. Date-line travel can revisit
+    // either local day without a restart, so remembering only one is insufficient.
+    return (Array.isArray(parsed) ? parsed : [parsed]).filter((day): day is string =>
+      typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)).slice(-32)
+  } catch { return [] }
+}
+
 export function dismissDailySummary(db: DatabaseHandle, displayDay: string, now = new Date()): boolean {
   if (displayDay !== isoLocal(now)) return false // The app may have stayed open over midnight.
-  db.sqlite.prepare('INSERT OR REPLACE INTO settings(key,value_json,updated_at) VALUES (?,?,?)')
-    .run(dismissalKey, JSON.stringify(displayDay), now.toISOString())
+  db.transaction(()=>{
+    const days = dismissedDays(db).filter(day=>day!==displayDay)
+    db.sqlite.prepare('INSERT OR REPLACE INTO settings(key,value_json,updated_at) VALUES (?,?,?)')
+      .run(dismissalKey, JSON.stringify([...days,displayDay].slice(-32)), now.toISOString())
+  })
   return true
 }
 
@@ -102,8 +117,13 @@ function runFiles(db: DatabaseHandle, runId: string, root: unknown, start: strin
 
 export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: string; displayDay: string; rows: DailySummaryRow[]; truncated: boolean} | null {
   const { day, displayDay, start, end } = localSummaryWindow(now)
-  if (db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(dismissalKey)?.value_json === JSON.stringify(displayDay)) return null
+  if (dismissedDays(db).includes(displayDay)) return null
   const entries: { time: string; row: DailySummaryRow; files?: {id: string; workspace: unknown} }[] = []
+  const priority = (r: DailySummaryRow) => r.pendingApprovals || r.status==='awaiting_approval' ? 2 :
+    ['pending','queued','starting','running','cancelling'].includes(r.status) ? 1 : 0
+  const orderEntries = (a: typeof entries[number], b: typeof entries[number]) =>priority(b.row)-priority(a.row) || b.time.localeCompare(a.time)
+    || JSON.stringify(a.row.target).localeCompare(JSON.stringify(b.row.target))
+  const privateEntries: typeof entries = []
   const limit = CANDIDATE_LIMIT + 1
   // First select small scalar candidates, then inspect JSON/targets. Existing
   // schema has no global timestamp index: SQLite may scan historical time keys,
@@ -172,9 +192,14 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
       AND (t.created_at>=?1 AND t.created_at<?2 OR t.updated_at>=?1 AND t.updated_at<?2 OR
         EXISTS (SELECT 1 FROM team_execution_links x JOIN runs r ON r.id=x.daemon_run_id
           WHERE x.team_task_id=t.id AND x.team_run_id=tr.id AND ${privateActivity} IS NOT NULL))
-    ORDER BY (t.status='awaiting_approval') DESC,(t.status IN ('pending','queued','running','cancelling')) DESC,t.updated_at DESC,t.id
-    LIMIT ${validationBudget+1}`).iterate({'1':start,'2':end,'3':LOCAL_USER_ID})
-  let scanned = 0, valid = 0
+    ORDER BY (t.status='awaiting_approval' OR EXISTS (
+      SELECT 1 FROM team_execution_links x JOIN runs r ON r.id=x.daemon_run_id AND r.agent_id=x.agent_id AND r.session_id=x.session_id
+      WHERE x.team_task_id=t.id AND x.team_run_id=tr.id AND x.attempt=t.attempt AND x.role='worker'
+        AND (r.status='awaiting_approval' OR EXISTS (SELECT 1 FROM approvals p WHERE p.run_id=r.id AND p.session_id=r.session_id
+          AND p.agent_id=r.agent_id AND p.status='pending' AND p.resolved_at IS NULL AND p.expires_at>?4))
+    )) DESC,(t.status IN ('pending','queued','running','cancelling')) DESC,t.updated_at DESC,t.id
+    LIMIT ${validationBudget+1}`).iterate({'1':start,'2':end,'3':LOCAL_USER_ID,'4':now.toISOString()})
+  let scanned = 0
   for (const task of tasks) {
     if (++scanned > validationBudget) { truncated = true; break }
     const meta = readPrivateTaskMeta(db,String(task.id))
@@ -184,13 +209,18 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
     const time = [String(task.created_at),String(task.updated_at),...(r?.at ? [String(r.at)] : [])]
       .filter(ts=>ts>=start && ts<end).sort().at(-1)
     if (!time) continue
-    if (++valid > CANDIDATE_LIMIT) { truncated = true; break }
     const target: SummaryTarget = {kind:'privateTask',teamId:meta.teamId,teamRunId:meta.teamRunId,taskId:meta.taskId,sessionId:meta.sessionId,agentId:meta.assignedBotId}
-    entries.push({time,files:link && r?.at ? {id:link.daemon_run_id,workspace:r.workspace} : undefined,row:{
+    privateEntries.push({time,files:link && r?.at ? {id:link.daemon_run_id,workspace:r.workspace} : undefined,row:{
       target,actor:displayText(String(task.name)),title:displayText(meta.objective),files:[],pendingApprovals:Number(r?.approvals ?? 0),
       status:link?.status==='awaiting_approval' && task.status==='running' ? link.status : String(task.status),
     }})
   }
+
+  // A possible approval above is only a scan-order hint. Rank/count it only
+  // after the exact worker binding was independently validated, then cap.
+  truncated ||= privateEntries.length > CANDIDATE_LIMIT
+  privateEntries.sort(orderEntries)
+  entries.push(...privateEntries.slice(0,CANDIDATE_LIMIT))
 
   // Discussion prompts belong only to their original group/thread. Replies
   // themselves can contain private text; read only the participating bot IDs.
@@ -209,10 +239,7 @@ export function getDailySummary(db: DatabaseHandle, now = new Date()): {day: str
     target:{kind:'discussion',teamId:String(turn.team_id),discussionId:turn.discussion_id === null ? null : String(turn.discussion_id)},
     actor:displayText(String(turn.actors ?? turn.name)),title:displayText(String(turn.prompt)),status:'discussion',files:[],pendingApprovals:0,
   }})
-  const priority = (r: DailySummaryRow) => r.pendingApprovals || r.status==='awaiting_approval' ? 2 :
-    ['pending','queued','starting','running','cancelling'].includes(r.status) ? 1 : 0
-  entries.sort((a,b)=>priority(b.row)-priority(a.row) || b.time.localeCompare(a.time)
-    || JSON.stringify(a.row.target).localeCompare(JSON.stringify(b.row.target)))
+  entries.sort(orderEntries)
   truncated ||= entries.length > ROW_LIMIT
   const rows = entries.slice(0,ROW_LIMIT).map(entry=>{
     if (entry.files) {

@@ -188,5 +188,54 @@ test('a validated unfinished private task opens only its private chat; corrupted
     setting.run('teams.child-session:private',JSON.stringify(privateTaskSessionIdentity(meta)),start)
     sql.prepare("UPDATE teams SET archived_at=? WHERE id='alpha'").run(start)
     assert.equal(getDailySummary(db,now),null)
+    sql.prepare("UPDATE teams SET archived_at=NULL WHERE id='alpha'").run()
+    // Task UI status lags a daemon run waiting for approval. Its earlier real
+    // approval must outrank more than the private source budget of newer work.
+    sql.prepare("UPDATE team_tasks SET status='running'").run()
+    sql.prepare("UPDATE runs SET config_snapshot_json=? WHERE id='corrupted'").run(JSON.stringify({teamRouting:{
+      teamId:'alpha',teamRunId:'run-1',botId:'developer',accountId:'local',revision:'revision-1'}}))
+    sql.prepare(`INSERT INTO approvals(id,run_id,session_id,agent_id,runtime_generation,account_id,action_type,action_summary,args_json,
+      args_hash,permission_mode,status,created_at,expires_at) VALUES ('review','corrupted','private','developer',1,'local','tool',
+      'Review','{}','hash','ask-approval','pending',?,?)`).run(start,new Date(now.valueOf()+60000).toISOString())
+    for (let i=0;i<145;i++) {
+      const m={...meta,taskId:'broken-task-'+i,teamRunId:'broken-run-'+i,sessionId:'valid-session-'+i}
+      sql.prepare(`INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at)
+        VALUES (?,'developer','local','mock-offline','Private',?,?)`).run(m.sessionId,start,start)
+      setting.run('teams.child-session:'+m.sessionId,JSON.stringify(privateTaskSessionIdentity(m)),start)
+      setting.run('teams.private-task-meta:'+m.teamRunId,JSON.stringify(m),start)
+    }
+    const crowded=getDailySummary(db,now)!
+    assert.equal(crowded.truncated,true)
+    assert.deepEqual(crowded.rows[0].target,rows[0].target)
+    assert.equal(crowded.rows[0].pendingApprovals,1)
+
   } finally { db.close(); await rm(dir,{recursive:true,force:true}) }
+})
+
+test('crossing the date line twice cannot resurrect a dismissed local day; old single-day settings still work', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-daily-zone-'))
+  const db = await openGhostBotDatabase(dir), saved = process.env.TZ
+  try {
+    seedInitialBotsIfNeeded(db)
+    const sql = db.sqlite
+    const now = new Date('2026-01-01T16:00:00Z'), yesterday = '2026-01-01T08:00:00.000Z'
+    sql.prepare("INSERT INTO teams(id,name) VALUES ('travel','Group')").run()
+    sql.prepare(`INSERT INTO team_discussion_turns(id,team_id,operation_id,prompt,replies_json,created_at)
+      VALUES ('t','travel','op','Review','[]',?)`).run(yesterday)
+    process.env.TZ='Pacific/Kiritimati'
+    const east = getDailySummary(db,now)!
+    assert.equal(east.displayDay,'2026-01-02')
+    sql.prepare("INSERT INTO settings VALUES ('daily-summary.dismissed-day',?,?)").run(JSON.stringify(east.displayDay),now.toISOString())
+    assert.equal(getDailySummary(db,now),null)
+    process.env.TZ='Pacific/Honolulu'
+    const west = getDailySummary(db,now)!
+    assert.equal(west.displayDay,'2026-01-01')
+    assert.equal(dismissDailySummary(db,west.displayDay,now),true)
+    assert.equal(getDailySummary(db,now),null)
+    process.env.TZ='Pacific/Kiritimati'
+    assert.equal(getDailySummary(db,now),null)
+  } finally {
+    if (saved===undefined) delete process.env.TZ; else process.env.TZ=saved
+    db.close(); await rm(dir,{recursive:true,force:true})
+  }
 })
