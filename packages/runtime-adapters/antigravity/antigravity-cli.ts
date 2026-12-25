@@ -30,13 +30,16 @@ export async function* runAntigravityCli(input: {
   onActivity?: () => void
 }): AsyncIterable<EventPayload> {
   const child = spawn(input.command, input.args, {
-    cwd: input.cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: ownGroup,
+    cwd: input.cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
     env: { ...hostCliEnv(input.command, input.home), DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ...activeAccountEnv('antigravity') },
   })
   if (child.pid) input.onProcess?.(child.pid)
   stopOnAbort(child, input.signal)
   child.on('error', () => {})
   child.stdin.on('error', () => {})
+  // The last of what agy writes to stderr says why it quit; kept short, the daemon redacts it.
+  let said = ''
+  child.stderr.on('data', (chunk: Buffer) => { said = (said + chunk.toString('utf8')).slice(-600) })
   const exited = new Promise<void>(resolve => child.on('close', () => resolve()))
   child.stdin.end(JSON.stringify({ event: 'user', message: { role: 'user', content: input.prompt } }) + '\n')
   let finished = false
@@ -86,7 +89,9 @@ export async function* runAntigravityCli(input: {
     child.stdout.resume()
     await exited
     if (!finished) yield input.signal.aborted ? { type: 'run.cancelled' }
-      : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: 'Antigravity stopped before finishing. Sign in by running agy once in a terminal.' }
+      : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: said.trim()
+        ? `Antigravity stopped before finishing. It said: ${said.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300)} Retry to ask again.`
+        : 'Antigravity stopped before finishing. Sign in by running agy once in a terminal.' }
   } finally {
     stopCli(child)
   }

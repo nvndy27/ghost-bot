@@ -375,7 +375,7 @@ export class TeamDiscussion {
           state.activeRuns.delete(runId)
         }
         if (!completed || !text.trim()) {
-          throw new DaemonError('TEAM_DISCUSSION_INCOMPLETE', 'Offline discussion did not complete', { statusCode: 502 })
+          throw new DaemonError('TEAM_DISCUSSION_INCOMPLETE', completed ? 'Finished without writing a reply.' : 'The reply was cut off before it finished.', { statusCode: 502 })
         }
         return {
           botId: target.key.botId,

@@ -230,6 +230,8 @@ const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
 /** runId → the provider CLI it started, kept until the run ends so a crash can be cleaned up at the next start. */
 const RUN_PROCESSES_KEY = 'execution.runProcesses.v1'
 const STOPPED_ITSELF = 'The bot stopped before finishing its reply. Retry to ask again.'
+const CUT_OFF = 'The reply was cut off before it finished. Retry to ask again.'
+const EMPTY_REPLY = { code: 'EMPTY_REPLY', message: 'The bot finished without writing a reply. Retry to ask again.', retryable: true }
 
 export class RunOrchestrator {
   readonly eventStore: RunEventStore
@@ -455,6 +457,13 @@ export class RunOrchestrator {
     }
     this.writeRunProcesses(records)
     return released
+  }
+
+  private isEmptyReply(runId: string, text: string): boolean {
+    if (text.trim()) return false
+    return !this.dbHandle.sqlite
+      .prepare(`SELECT 1 FROM run_events WHERE run_id = ? AND type IN ('tool.started', 'approval.requested', 'file.changed') LIMIT 1`)
+      .get(runId)
   }
 
   private stopWasAsked(runId: string): boolean {
@@ -3300,16 +3309,19 @@ export class RunOrchestrator {
           sawTerminal = true
           this.clearQuarantineForSession(sessionId)
           flushCodexBuffer(true)
+          // "Done" with no text and no step would show an empty "No reply.": say why and offer Retry instead.
+          const empty = this.isEmptyReply(runId, accumulatedText)
           this.finalizeRun({
             runId,
             sessionId,
             assistantMessageId,
-            terminalStatus: 'completed',
-            messageStatus: 'complete',
+            terminalStatus: empty ? 'failed' : 'completed',
+            messageStatus: empty ? 'failed' : 'complete',
             accumulatedText,
-            eventKey: 'run.completed',
-            eventType: 'run.completed',
-            eventPayload: { assistantMessageId, isMock: false },
+            ...(empty ? { error: EMPTY_REPLY } : {}),
+            eventKey: empty ? 'run.failed' : 'run.completed',
+            eventType: empty ? 'run.failed' : 'run.completed',
+            eventPayload: empty ? { code: EMPTY_REPLY.code, message: EMPTY_REPLY.message } : { assistantMessageId, isMock: false },
           })
           break
         } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
@@ -3384,7 +3396,7 @@ export class RunOrchestrator {
           accumulatedText,
           error: {
             code: 'RUNTIME_DISCONNECTED',
-            message: 'Codex runtime stream ended before reporting a terminal event.',
+            message: CUT_OFF,
             retryable: true,
           },
           eventKey: 'run.failed:stream_eof',
@@ -3891,16 +3903,19 @@ export class RunOrchestrator {
             sawTerminal = true
             this.clearQuarantineForSession(sessionId)
             flushBuffer(true)
+            // "Done" with no text and no step would show an empty "No reply.": say why and offer Retry instead.
+            const empty = this.isEmptyReply(runId, accumulatedText)
             this.finalizeRun({
               runId,
               sessionId,
               assistantMessageId,
-              terminalStatus: 'completed',
-              messageStatus: 'complete',
+              terminalStatus: empty ? 'failed' : 'completed',
+              messageStatus: empty ? 'failed' : 'complete',
               accumulatedText,
-              eventKey: 'run.completed',
-              eventType: 'run.completed',
-              eventPayload: { assistantMessageId, isMock: false },
+              ...(empty ? { error: EMPTY_REPLY } : {}),
+              eventKey: empty ? 'run.failed' : 'run.completed',
+              eventType: empty ? 'run.failed' : 'run.completed',
+              eventPayload: empty ? { code: EMPTY_REPLY.code, message: EMPTY_REPLY.message } : { assistantMessageId, isMock: false },
             })
             break
           } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
@@ -3982,7 +3997,7 @@ export class RunOrchestrator {
           accumulatedText,
           error: {
             code: 'RUNTIME_DISCONNECTED',
-            message: `Runtime "${runtimeId}" stream ended before reporting a terminal event.`,
+            message: CUT_OFF,
             retryable: true,
           },
           eventKey: 'run.failed:stream_eof',

@@ -445,7 +445,13 @@ export function TeamDiscussionView({
                     {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
                     <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
                       ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
-                    {text.trim() && <div className="gb-message-actions">
+                    {reply.failed ? <div className="gb-message-actions">
+                      {/* Asks only this bot again, with the same message. */}
+                      <button type="button" className="gb-btn-outline" disabled={busy || !available || !bot}
+                        onClick={() => void send(`@${reply.botId} ${team.memberBotIds.reduce((t, id) => t.split(`@${id}`).join(''), turn.text).trim()}`)}>
+                        Retry
+                      </button>
+                    </div> : text.trim() && <div className="gb-message-actions">
                       <CopyMessage text={text.trim()} />
                       {onSaveNote && <SaveNote text={text.trim()} onSave={(note) => onSaveNote(reply.botId, note)} />}
                     </div>}

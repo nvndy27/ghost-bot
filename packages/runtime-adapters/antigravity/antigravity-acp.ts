@@ -58,10 +58,14 @@ const disconnected = (): AntigravityStatus => ({
   ready: false, workspaceAuto: false, detail: 'Connect the personal Google account in Settings → Accounts.', tier: null, models: [],
 })
 
-function safeFailure(error: unknown): string {
+/** `said`: the last lines agy wrote to stderr, which name why it quit. */
+export function safeFailure(error: unknown, said = ''): string {
   if (error instanceof JsonRpcClientError) {
     if (error.rpcCode === -32000) return 'Sign in with a personal Google account using agy, then reconnect.'
     if (error.code === 'TIMEOUT') return 'Antigravity timed out. No request was retried.'
+    if (['PROCESS_EXITED', 'PROCESS_ERROR', 'TRANSPORT_ERROR'].includes(error.code)) {
+      return `Antigravity quit before finishing the reply.${said ? ` It said: ${said.slice(-300)}` : ''} Retry to ask again.`
+    }
     return 'Antigravity rejected the request. Check the subscription and remaining quota in the official CLI.'
   }
   return error instanceof AntigravityGateError ? error.message : 'Antigravity could not start. Check the official CLI installation.'
@@ -174,6 +178,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
   private status = disconnected()
   private readonly workspaceGrants = new Map<string, WorkspaceIdentity>()
   private readonly sessions = new Map<string, StoredSession>()
+  private stderrTail: string[] = []
   private active?: ActiveTurn
   private probe?: Promise<AntigravityStatus>
   private retryTimer?: ReturnType<typeof setTimeout>
@@ -300,11 +305,13 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         profile: scratch, policy, proxySocket: proxy.socket, executable: this.command, cliArgs, masks: mount?.masks,
       }) : cliArgs
       let sessionId = ''
+      this.stderrTail = []
       rpc = new JsonRpcStdioClient({
         command: proxy?.command ?? this.command, cwd,
         env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command)), ...tokenStore },
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
         defaultTimeoutMs: ACP_STEP_MS, shutdownGraceMs: 1000,
+        onStderrLine: line => { if (line.trim()) this.stderrTail = [...this.stderrTail, line.trim()].slice(-3) },
         onServerRequest: ({ method }) => {
           if (method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } }
           throw new Error('Ghost Chat grants no ACP tools or filesystem callbacks.')
@@ -565,7 +572,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         : overflow ? { type: 'run.failed', code: 'ANTIGRAVITY_REPLY_LIMIT', message: 'Antigravity reply exceeded the size limit.' }
         : silence?.fired() ? { type: 'run.failed', code: 'ANTIGRAVITY_SILENT', message: silentFor('Antigravity', silenceMs.antigravityReading) }
         : abort.signal.aborted ? { type: 'run.cancelled' }
-        : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: safeFailure(error) }
+        : { type: 'run.failed', code: 'ANTIGRAVITY_TURN_FAILED', message: safeFailure(error, this.stderrTail.join(' ')) }
     } finally {
       silence?.clear()
       try {
