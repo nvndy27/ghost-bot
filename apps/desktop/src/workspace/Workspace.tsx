@@ -27,6 +27,7 @@ import { projectListState, terminalSurfaceState, type WorkspaceActionId } from '
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import { pickCell, projectNames } from './panelCell.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent } from './terminalLink.ts'
 import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
@@ -85,6 +86,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('Changes')
   // While the chat shows, its right panel can host the inspector body (workspaceEvents.ts).
   const [embedSlot, setEmbedSlot] = useState<HTMLElement | null>(null)
+  // The chat's right panel shows one running terminal itself; it is the same pane, moved there while the chat shows.
+  const [dock, setDock] = useState<{ slot: HTMLElement; id: string }>()
+  /** A shell asked for from the chat in a project not selected yet: it starts once that project is read. */
+  const [pendingCreate, setPendingCreate] = useState<string>()
   /** A changed file the chat panel asked Git to open. */
   const [focusPath, setFocusPath] = useState<string>()
   const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
@@ -206,6 +211,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         setRegistryError(false)
         setMessage(message => message === 'Project registry unavailable.' ? '' : message)
         setProjects(result.projects)
+        for (const item of result.projects) projectNames.set(item.projectId, item.name)
         setProjectId(id => result.projects.some(item => item.projectId === id)
           ? id : result.selectedProjectId ?? result.projects[0]?.projectId ?? null)
       } catch {
@@ -433,6 +439,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
+      // From the chat, the new shell opens in its right panel.
+      if (!visible) pickCell(session.id)
       const next = splitId()
       const ids = Array.from({ length: maxPanes }, splitId)
       // Ended terminals can fill this layout; the new one then opens in another.
@@ -872,6 +880,12 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (request.slot && !visible && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
       return
     }
+    if (request.kind === 'dock') { setDock(request.slot && request.id ? { slot: request.slot, id: request.id } : undefined); return }
+    if (request.kind === 'create') {
+      if (request.projectId && request.projectId !== projectId) { setPendingCreate(request.projectId); select(request.projectId) }
+      else create()
+      return
+    }
     if (request.kind === 'terminal') {
       const session = sessions.find(item => item.id === request.id)
       if (session) reveal(session)
@@ -882,6 +896,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     else if (bridge.openWorktree) openWorktree(request.owner, request.worktreeId)
     else select(request.owner)
   }
+  useEffect(() => {
+    if (!pendingCreate || target?.projectId !== pendingCreate) return
+    setPendingCreate(undefined)
+    create()
+  }, [pendingCreate, target?.projectId])
   useEffect(() => {
     const listen = (event: Event) => answer.current((event as CustomEvent<WorkspaceRequest>).detail)
     window.addEventListener(workspaceRequest, listen)
@@ -966,7 +985,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
               </div>
             })}
             <Suspense fallback={<span className="wt-render-loading" role="status">Loading terminals…</span>}>{sessions.map(session => <TerminalPane key={session.id} bridge={terminal} session={session}
-              rect={showing ? layout.leaves.get(session.id) : undefined} relaunch={agentOfTitle(session.title, agentClis) && { label: `Relaunch ${AGENT_CLI_LABELS[agentOfTitle(session.title, agentClis)!]}`, run: () => create(session.id, 'right', agentOfTitle(session.title, agentClis)) }} active={focus === session.id} maximized={maximized === session.id}
+              rect={showing ? layout.leaves.get(session.id) : undefined} dock={!visible && dock?.id === session.id ? dock.slot : undefined} relaunch={agentOfTitle(session.title, agentClis) && { label: `Relaunch ${AGENT_CLI_LABELS[agentOfTitle(session.title, agentClis)!]}`, run: () => create(session.id, 'right', agentOfTitle(session.title, agentClis)) }} active={focus === session.id} maximized={maximized === session.id}
               prefs={prefs} dark={dark} pending={busy} canSplit={canSplit} focus={() => setFocus(session.id)}
               split={edge => create(session.id, edge)} close={() => closePane(session.id)}
               toggleMaximize={() => { setFocus(session.id); setMaximize(value => value === session.id ? undefined : session.id) }}

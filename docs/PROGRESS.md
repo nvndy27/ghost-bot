@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-25: terminals in the right panel (#252, branch feat/252-terminal-panel)
+
+- Handoff 2, parts 4 and 1. Overview lists every terminal of every project (Needs you, Working, Idle with their times; six at most, "Show N more"), or New terminal when there are none. In Chat a picked terminal is the running pane itself, moved into the panel (480 wide, kept apart from 340) and typed into; × gives it back. Split shows the shown terminal's folder, branch, "No uncommitted changes" and the other terminals, and picking one moves the centre. A pane says when it is starting, could not start or ended.
+- Checked on Windows 11: typecheck, lint, `tests/panel-cells.test.ts` (6, two new) and `tests/design-system.test.ts`. The dev build was opened on a throwaway profile: Overview shows Terminals and New terminal.
+- Not checked: typing in a terminal moved into the panel, in the real app. Embedded terminals need the packaged app, and the packaged app shares its profile and lock with the installed one, so it was not run beside it. The Electron window tests were not run.
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.

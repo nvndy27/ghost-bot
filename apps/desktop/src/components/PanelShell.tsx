@@ -45,15 +45,20 @@ export function TerminalMark({ agent }: { agent: PanelTerminal['agent'] }) {
 }
 
 /** The chat first, then its terminals: the shown one has its name, the others only their mark. */
-function Cells({ chat, terminals, terminal, onPick, iconsOnly = false }: {
-  chat: { name: string; mark: ReactNode }; terminals: PanelTerminal[]; terminal: PanelTerminal | undefined; onPick?: () => void; iconsOnly?: boolean
+function Cells({ chat, terminals, terminal, mode, onPick, iconsOnly = false }: {
+  chat: { name: string; mark: ReactNode }; terminals: PanelTerminal[]; terminal: PanelTerminal | undefined; mode: PanelMode; onPick?: () => void; iconsOnly?: boolean
 }) {
   const cell = (id: string | null, name: string, mark: ReactNode, state?: PanelTerminal['state']) => {
     const on = id === (terminal?.id ?? null)
     const said = state === 'needs you' ? 'Needs you' : state === 'working' ? 'Working' : state && 'Idle'
     return <button key={id ?? 'chat'} type="button" className="gb-panel-cell" data-named={(on && !iconsOnly) || undefined}
       aria-current={on ? 'true' : undefined} aria-label={said ? `${name}, ${said.toLowerCase()}` : name} title={said ? `${name} · ${said}` : name}
-      onClick={() => { pickCell(id); onPick?.() }}>
+      onClick={() => {
+        pickCell(id)
+        // In Split the centre goes to that terminal too.
+        if (id && mode === 'split') requestWorkspace({ kind: 'terminal', id })
+        onPick?.()
+      }}>
       {mark}{on && !iconsOnly && <span>{name}</span>}
       {state && state !== 'idle' && <i data-state={state} aria-hidden="true" />}
     </button>
@@ -80,7 +85,7 @@ export function PanelShell({ label, testId, width, collapsed, onToggle, mode, se
   children: ReactNode
 }) {
   const tabs = [...SECTIONS, ...(window.ghostBot?.listWorkspaceRuntimes ? TERMINAL_SECTIONS : [])]
-  const cells = { chat, terminals, terminal }
+  const cells = { chat, terminals, terminal, mode }
   const browsing = useBotBrowsers().running.length > 0
   const onSelect = (next: ContextPanelSection) => { if (next === 'browser') showRunningBrowser(); select(next) }
   const said = (id: ContextPanelSection, name: string) => id === 'browser' && browsing ? 'Browser, a bot\'s browser is open' : name
