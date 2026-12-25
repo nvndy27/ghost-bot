@@ -73,6 +73,7 @@ export const IPC_CHANNELS = {
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
   SIDEBAR_UPDATE_ORGANIZATION: 'ghost:sidebar:update-organization',
   MESSAGES_LIST: 'ghost:messages:list',
+  CHAT_SEARCH: 'ghost:chat:search',
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
   RUNS_CANCEL: 'ghost:runs:cancel',
@@ -736,10 +737,31 @@ export const PersistedMessageSchema = z.object({
 
 export type PersistedMessage = z.infer<typeof PersistedMessageSchema>
 
+export const ChatSearchRequestSchema = z.strictObject({
+  query: z.string().trim().min(2).max(256), projectId: z.uuid().nullable().optional(),
+  limit: z.number().int().min(1).max(40).optional(), includeTitles: z.boolean().optional(),
+})
+const SearchKey = z.string().min(1).max(512)
+export const ChatSearchHitSchema = z.object({
+  kind: z.enum(['personal','group','group-run']), messageId: SearchKey, agentId: SearchKey.nullable(),
+  sessionId: SearchKey.nullable(), teamId: SearchKey.nullable(), teamRunId: SearchKey.nullable(),
+  discussionId: SearchKey.nullable(), replyIndex: z.number().int().nonnegative().nullable(), seq: z.number().int().nonnegative(),
+  archived: z.boolean(), excerpt: z.string().max(220), title: z.string().max(200), createdAt: z.string().max(100),
+})
+export const ChatSearchTitleSchema = z.object({
+  kind:z.enum(['personal','group']), title:z.string().max(200), agentId:SearchKey.nullable(), sessionId:SearchKey.nullable(),
+  teamId:SearchKey.nullable(), archived:z.boolean(), updatedAt:z.string().max(100),
+})
+export const ChatSearchResponseSchema = z.object({results:z.array(ChatSearchHitSchema).max(40), titles:z.array(ChatSearchTitleSchema).max(40).optional()})
+export type ChatSearchHitDto = z.infer<typeof ChatSearchHitSchema>
+export type ChatSearchTitleDto = z.infer<typeof ChatSearchTitleSchema>
+
 export const ListMessagesParamsSchema = z
   .object({
     sessionId: SessionIdSchema,
     limit: z.number().int().min(1).max(500).optional(),
+    aroundMessageId: SearchKey.optional(),
+    searchVisibleOnly:z.boolean().optional(),
     offset: z.number().int().min(0).optional(),
   })
   .strict()
@@ -1775,10 +1797,12 @@ export const ListTeamMessagesIpcInputSchema = z
     teamId: TeamIpcIdSchema,
     teamRunId: TeamIpcIdSchema.optional(),
     viewerBotId: BotIdSchema.optional(),
+    searchAnchorMessageId:SearchKey.optional(),
     afterSeq: z.number().int().min(0).optional(),
     limit: z.number().int().min(1).max(200).optional(),
   })
   .strict()
+  .refine(v=>v.searchAnchorMessageId===undefined||(v.teamRunId!==undefined&&v.viewerBotId===undefined&&v.afterSeq===undefined),{message:"Search anchor requires an exact group run."})
 
 export const TeamRecordDtoSchema = z.object({
   appearance: TeamAppearanceSchema.optional(),
@@ -2747,7 +2771,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>
   updateSidebarOrganization(input: UpdateSidebarOrganizationInput): Promise<SidebarOrganization>
-  listMessages(params: { sessionId: string; limit?: number; offset?: number }): Promise<MessagesListResponse>
+  searchChatMessages(input: z.infer<typeof ChatSearchRequestSchema>): Promise<z.infer<typeof ChatSearchResponseSchema>>
+  listMessages(params: { sessionId: string; limit?: number; offset?: number; aroundMessageId?:string; searchVisibleOnly?:boolean }): Promise<MessagesListResponse>
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
   cancelRun(runId: string): Promise<CancelRunResponse>

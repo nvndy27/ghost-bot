@@ -1,6 +1,14 @@
+## Local chat search (#261)
+
+- Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.
+
+## File-conflict evidence (#260)
+
+- A1 warnings, View diff and Stop are wired on the branch; group reports name and stop only verified ordinary workers for the currently selected group run. Account/routing ambiguity suppresses attribution. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. A1+A2 Linux/Windows CI and mock app flows passed on the prior accepted checkpoint; the A3 integrated head needs fresh cumulative tests.
+
 ## Daily summary backend (#262)
 
-- The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Actual installed/build UI and screenshots are unverified.
+- The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
 
 ## Chat replies (#251)
 

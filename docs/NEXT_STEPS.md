@@ -13,7 +13,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Overnight track (#259)
 
-- [#262](https://github.com/nvndy27/ghost-bot/issues/262): Verify the daily summary card on the exact final candidate using its real Electron mock-profile test, check the four light/dark and width captures, test group/private navigation, and complete independent regression before merge.
+- [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
 
 ## Later
 

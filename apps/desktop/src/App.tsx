@@ -1,3 +1,5 @@
+import { GroupRunIntent,resolveGroupRunSelection,type GroupRunIntentToken } from './state/groupRunSelection.ts'
+import { NavigationIntent } from './state/navigationIntent.ts'
 import { DailySummaryCard } from './components/DailySummaryCard.tsx'
 import { useDailySummary } from './hooks/useDailySummary.ts'
 import { prepareDiscussionOpen } from './state/keptText.ts'
@@ -55,9 +57,14 @@ import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
+import { SearchControls, useChatSearch, useSearchHighlight } from './components/ChatSearch.tsx'
+import { isMessageHit } from './state/chatSearch.ts'
+import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
 import { setBrowserView } from './state/botBrowsers.ts'
+import { useFileConflicts } from './hooks/useFileConflicts.ts'
+import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
 import { LeftSidebar } from './components/LeftSidebar.tsx'
 import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
@@ -267,13 +274,21 @@ export function App({
     }
   })
   const settingsWrites = useRef(Promise.resolve())
-  const freshStartRef = useRef<string | null>(null)
+  const freshStartRef = useRef<{bot:string;ticket:number}|null>(null)
   const [bots, setBots] = useState<WorkspaceBot[]>(() => (hasBridge ? [] : INITIAL_MOCK_BOTS))
   const [activeBotId, setActiveBotId] = useState<string | null>(() =>
     hasBridge ? null : 'chief',
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const navigationIntent = useRef(new NavigationIntent()).current
+  const chatSearch = useChatSearch(searchQuery, () => { navigationIntent.begin(); setSearchQuery('') }, () => navigationIntent.begin())
+  const beginNavigation = () => { chatSearch.unselect(); return navigationIntent.begin() }
+  const picked = chatSearch.selected
+  const hit = picked && isMessageHit(picked.row) ? picked.row : undefined
+  const [searchWindow,setSearchWindow] = useState<{ticket:number;messages?:ChatMessage[];archive?:HistoryRow[]}>()
+  const windowForPick = searchWindow?.ticket===picked?.ticket ? searchWindow : undefined
+  useSearchHighlight(windowForPick ? hit : undefined,chatSearch.text,picked?.ticket)
   const [navHistory, setNavHistory] = useState<NavHistory>(() => ({
     items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
     index: hasBridge ? -1 : 0,
@@ -370,7 +385,7 @@ export function App({
   })
   const [teamRuns, setTeamRuns] = useState<Array<Record<string, unknown>>>([])
   const [activeTeamRunId, setActiveTeamRunId] = useState<string | null>(null)
-  const [summaryGroupRunTeam,setSummaryGroupRunTeam]=useState<string|null>(null)
+  const [summaryTeamOpen,setSummaryTeamOpen]=useState<{teamId:string;ticket:number;advanced:boolean}|null>(null)
   const [activeTeamRun, setActiveTeamRun] = useState<Record<string, unknown> | null>(null)
   const [teamTasks, setTeamTasks] = useState<Array<Record<string, unknown>>>([])
   const [teamApprovals, setTeamApprovals] = useState<Array<Record<string, unknown>>>([])
@@ -393,6 +408,8 @@ export function App({
     teamOrder: [],
   })
   const teamRequestSeqRef = useRef(0)
+  const teamRunIntent=useRef(new GroupRunIntent()).current
+  const renderedTeamIntent=teamRunIntent.capture()
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
   // The list was read before the latest replies: what is running now comes from the runs this window follows.
@@ -525,6 +542,7 @@ export function App({
     const bridge = window.ghostBot
     if (!bridge) return
 
+    const bootTicket=navigationIntent.capture()
     const legacy = loadUiPreferences()
     void Promise.all([
       bridge.getDaemonHealth(),
@@ -552,8 +570,13 @@ export function App({
           loadedSettings.general.launchBehavior === 'restore'
             ? (botsRes.activeBotId ?? botsRes.bots[0]?.id ?? null)
             : (botsRes.bots[0]?.id ?? null)
-        freshStartRef.current = loadedSettings.general.launchBehavior === 'new-session' ? initialBotId : null
-        setActiveBotId(initialBotId)
+        if (navigationIntent.current(bootTicket)) {
+          freshStartRef.current = loadedSettings.general.launchBehavior === 'new-session' && initialBotId ? {bot:initialBotId,ticket:bootTicket} : null
+          setActiveBotId(initialBotId)
+        } else {
+          // Late boot settings must not arm a fresh chat for a later selection.
+          setActiveBotId(prev=>prev??initialBotId)
+        }
         if (initialBotId) {
           setNavHistory((prev) =>
             prev.items.length === 0
@@ -928,13 +951,24 @@ export function App({
 
     let cancelled = false
     const syncSessions = async () => {
+      const ticket=navigationIntent.capture()
+      const current=()=>!cancelled&&navigationIntent.current(ticket)
+      await navigationIntent.settled()
+      if (!current()) return
+      const createEmpty=async()=>{
+        let created:Awaited<ReturnType<typeof bridge.createSession>>|undefined
+        const written=await navigationIntent.write(ticket,async()=>{
+          if(current())created=await bridge.createSession({agentId:activeBotId,title:'New conversation',reuseEmpty:true})
+        })
+        return written&&current()?created:undefined
+      }
       try {
         let listRes = await listBotConversations(bridge, activeBotId)
-        if (cancelled) return
+        if (!current()) return
 
         if (listRes.sessions.length === 0) {
-          const created = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
-          if (cancelled) return
+          const created = await createEmpty()
+          if (!created || !current()) return
           listRes = {
             sessions: [created],
             activeSessionId: created.id,
@@ -943,13 +977,16 @@ export function App({
         }
 
         let chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
-        if (freshStartRef.current === activeBotId) {
+        const fresh=freshStartRef.current
+        if (fresh && fresh.ticket!==ticket) freshStartRef.current=null
+        if (fresh?.bot===activeBotId && fresh.ticket===ticket) {
           freshStartRef.current = null
-          const unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
-          if (cancelled) return
+          const unused = await createEmpty()
+          if (!unused || !current()) return
           listRes = { ...listRes, sessions: [unused, ...listRes.sessions.filter((s) => s.id !== unused.id)] }
           chosenSessionId = unused.id
         }
+        if (!current()) return
         setSessionsByBot((prev) => ({ ...prev, [activeBotId]: listRes.sessions }))
         setActiveSessionByBot((prev) => ({ ...prev, [activeBotId]: chosenSessionId }))
 
@@ -958,7 +995,7 @@ export function App({
           let activeRun: RunRecord | null = null
           if (chosenSession?.activeRunId) {
             activeRun = await bridge.getRun(chosenSession.activeRunId)
-            if (cancelled) return
+            if (!current()) return
             setActiveRunBySession((prev) => ({ ...prev, [chosenSessionId]: activeRun }))
           }
 
@@ -966,7 +1003,7 @@ export function App({
             bridge.listMessages({ sessionId: chosenSessionId, limit: 200 }),
             bridge.inspectSession(chosenSessionId),
           ])
-          if (cancelled) return
+          if (!current()) return
           setMessagesBySession((prev) => ({
             ...prev,
             [chosenSessionId]: keepStreamed(prev[chosenSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
@@ -978,9 +1015,7 @@ export function App({
           }
         }
       } catch (err) {
-        if (!cancelled) {
-          setBannerError(errorText(err, 'Failed to load sessions'))
-        }
+        if (current()) setBannerError(errorText(err, 'Failed to load sessions'))
       }
     }
 
@@ -1171,54 +1206,47 @@ export function App({
     setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
   }
 
-  const loadTeamWorkspace = async (teamId: string, preferredRunId?: string | null, strictPreferredRun=false) => {
-    const bridge = window.ghostBot
+  const loadTeamWorkspace = async (teamId:string, preferredRunId:string|null= null, explicit=false, expected:GroupRunIntentToken|null=renderedTeamIntent) => {
+    const bridge=window.ghostBot
     if (!bridge) return
-    const reqSeq = ++teamRequestSeqRef.current
+    const selection=explicit ? teamRunIntent.select(teamId,preferredRunId) : expected
+    if (!teamRunIntent.current(selection) || !teamRunIntent.matches(selection,teamId,preferredRunId)) return
+    const reqSeq=++teamRequestSeqRef.current
+    const current=()=>teamRunIntent.current(selection)&&reqSeq===teamRequestSeqRef.current
+    if(explicit){
+      // Never keep another run's actionable data on screen during an exact selection.
+      setActiveTeamRunId(preferredRunId)
+      setActiveTeamRun(null);setTeamTasks([]);setTeamApprovals([]);setTeamMessages([])
+      setTeamDiagnostics(null);setTeamAggregateUsage(null);setTeamRunError(null)
+    }
     try {
-      const runsRes = await bridge.listTeamRuns(teamId)
-      if (reqSeq !== teamRequestSeqRef.current) return
-      const runs = runsRes.runs
-      if(strictPreferredRun&&preferredRunId&&!runs.some(r=>r.id===preferredRunId)){
-        const exact=await bridge.getTeamRun(preferredRunId)
-        if(reqSeq!==teamRequestSeqRef.current)return
-        if(exact.id!==preferredRunId||exact.teamId!==teamId)throw new Error('Group run unavailable')
-        // The normal list is bounded to recent runs. Retain this exact older
-        // target in the selector instead of silently opening the latest one.
-        runs.push(exact)
-      }
-      setTeamRuns(runs)
-      const chosenRunId =
-        (preferredRunId && runs.some((r) => r.id === preferredRunId) ? preferredRunId : null) ??
-        (typeof runs[0]?.id === 'string' ? runs[0].id : null)
-      setActiveTeamRunId(chosenRunId)
-      if (!chosenRunId) {
-        setActiveTeamRun(null)
-        setTeamTasks([])
-        setTeamApprovals([])
-        setTeamMessages([])
-        setTeamDiagnostics(null)
-        setTeamAggregateUsage(null)
+      const runsRes=await bridge.listTeamRuns(teamId)
+      if(!current())return
+      const {runs,chosenRunId}=await resolveGroupRunSelection(teamId,runsRes.runs,preferredRunId,id=>bridge.getTeamRun(id))
+      if(!current())return
+      if(!chosenRunId){
+        if(!teamRunIntent.resolve(selection,null))return
+        setTeamRuns(runs);setActiveTeamRunId(null);setActiveTeamRun(null)
+        setTeamTasks([]);setTeamApprovals([]);setTeamMessages([]);setTeamDiagnostics(null);setTeamAggregateUsage(null)
         return
       }
-      const [runObj, tasksRes, approvalsRes, messagesRes, diagObj, usageObj] = await Promise.all([
+      const [runObj,tasksRes,approvalsRes,messagesRes,diagObj,usageObj]=await Promise.all([
         bridge.getTeamRun(chosenRunId),
         bridge.listTeamRunTasks(chosenRunId),
         bridge.listTeamRunApprovals(chosenRunId),
-        bridge.listTeamMessages({ teamId, teamRunId: chosenRunId, limit: 100 }),
-        bridge.getTeamDiagnostics(chosenRunId).catch(() => null),
-        bridge.getTeamAggregateUsage(chosenRunId).catch(() => null),
+        bridge.listTeamMessages({teamId,teamRunId:chosenRunId,limit:100}),
+        bridge.getTeamDiagnostics(chosenRunId).catch(()=>null),
+        bridge.getTeamAggregateUsage(chosenRunId).catch(()=>null),
       ])
-      if (reqSeq !== teamRequestSeqRef.current) return
-      setActiveTeamRun(runObj)
-      setTeamTasks(tasksRes.tasks)
-      setTeamApprovals(approvalsRes.approvals)
-      setTeamMessages(messagesRes.messages)
-      setTeamDiagnostics(diagObj)
-      setTeamAggregateUsage(usageObj)
-    } catch (err) {
-      if (reqSeq !== teamRequestSeqRef.current) return
-      setTeamRunError(errorText(err, 'Failed to load team workspace'))
+      if(!current())return
+      if(runObj.id!==chosenRunId||runObj.teamId!==teamId)throw Error('Group run unavailable')
+      if(!teamRunIntent.resolve(selection,chosenRunId))return
+      // Commit coherent run, tasks, approvals and selector together after exact identity validation.
+      setTeamRuns(runs);setActiveTeamRunId(chosenRunId);setActiveTeamRun(runObj)
+      setTeamTasks(tasksRes.tasks);setTeamApprovals(approvalsRes.approvals);setTeamMessages(messagesRes.messages)
+      setTeamDiagnostics(diagObj);setTeamAggregateUsage(usageObj);setTeamRunError(null)
+    }catch(err){
+      if(current())setTeamRunError(errorText(err,'Failed to load team workspace'))
     }
   }
 
@@ -1233,7 +1261,7 @@ export function App({
       status === 'cancelling'
     if (!isActive) return
     const timer = window.setTimeout(() => {
-      void loadTeamWorkspace(activeTeamId, activeTeamRunId)
+      void loadTeamWorkspace(activeTeamId, activeTeamRunId,false,renderedTeamIntent)
     }, 800)
     return () => window.clearTimeout(timer)
   }, [activeTeamId, activeTeamRunId, activeTeamRun])
@@ -1249,6 +1277,7 @@ export function App({
   }, [hasUnfinishedTask])
 
   const clearTeamWorkspaceState = () => {
+    teamRunIntent.clear()
     teamRequestSeqRef.current += 1
     setTeamRuns([])
     setActiveTeamRunId(null)
@@ -1275,13 +1304,17 @@ export function App({
 
   const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
-  const handleSelectTeam = (teamId: string, recordHistory = true, summaryRunId?:string) => {
-    setSummaryGroupRunTeam(summaryRunId?teamId:null)
+  const handleSelectTeam = (teamId: string, recordHistory = true, fromSearch = false, intent?: number, summaryTarget?:{runId?:string;discussionId?:string|null}) => {
+    const ticket = intent ?? beginNavigation()
+    if (!navigationIntent.current(ticket)) return
+    if(!fromSearch)chatSearch.unselect()
+    if (summaryTarget && "discussionId" in summaryTarget) prepareDiscussionOpen(teamId,summaryTarget.discussionId??null)
+    setSummaryTeamOpen(summaryTarget?{teamId,ticket,advanced:Boolean(summaryTarget.runId)}:null)
     setActivePrivateTaskId(null)
     clearTeamWorkspaceState()
     setActiveTeamId(teamId)
     if (recordHistory) pushNavHistory('team', teamId)
-    void loadTeamWorkspace(teamId,summaryRunId,Boolean(summaryRunId))
+    void loadTeamWorkspace(teamId,summaryTarget?.runId??null,true)
   }
 
   const handleAddProject = async () => {
@@ -1373,22 +1406,24 @@ export function App({
 
   /** Back from Ghost Terminal: reopen the same bot/team and conversation, or stay in the ordinary chat if it is gone. */
   const restoreChatContext = async ({ origin }: ChatRestoreRequest) => {
+    const intent = beginNavigation()
     if (origin.kind === 'team') {
-      if (teams.some((team) => team.id === origin.id) && activeTeamId !== origin.id) handleSelectTeam(origin.id)
+      if (teams.some((team) => team.id === origin.id) && activeTeamId !== origin.id) handleSelectTeam(origin.id,true,false,intent)
       return
     }
     if (!bots.some((bot) => bot.id === origin.id)) return
-    if (activeTeamId || activeBotId !== origin.id) handleSelectBot(origin.id)
+    if (activeTeamId || activeBotId !== origin.id) handleSelectBot(origin.id,true,undefined,intent)
     const bridge = window.ghostBot
     if (!bridge) return
     try {
       const list = await listBotConversations(bridge, origin.id)
+      if (!navigationIntent.current(intent)) return
       const sessionId = list.sessions.some((session) => session.id === origin.sessionId)
         ? origin.sessionId
         : (list.activeSessionId ?? list.sessions[0]?.id ?? null)
       setSessionsByBot((prev) => ({ ...prev, [origin.id]: list.sessions }))
       if (!sessionId || sessionId === activeSessionByBot[origin.id]) return
-      await bridge.setActiveSession({ agentId: origin.id, sessionId })
+      if (!await navigationIntent.write(intent, () => bridge.setActiveSession({ agentId: origin.id, sessionId }))) return
       setActiveSessionByBot((prev) => ({ ...prev, [origin.id]: sessionId }))
       const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
       setMessagesBySession((prev) => ({
@@ -1439,10 +1474,10 @@ export function App({
   const handleEditTeam = async (input: UpdateTeamIpcInput) => {
     const bridge = window.ghostBot
     if (bridge) {
+      const selection=renderedTeamIntent
       const updated = await bridge.updateTeam(input)
       await refreshTeams()
-      setActiveTeamId(updated.id)
-      void loadTeamWorkspace(updated.id, activeTeamRunId)
+      if (teamRunIntent.current(selection) && selection.teamId===updated.id) void loadTeamWorkspace(updated.id,selection.runId,false,selection)
       return
     }
     setTeams((prev) =>
@@ -1470,7 +1505,8 @@ export function App({
       const archivedRecord = await bridge.archiveTeam(teamId)
       setArchivedTeam({ id: archivedRecord.id, name: archivedRecord.name })
       await refreshTeams()
-      if (activeTeamId === teamId) {
+      if (teamRunIntent.capture()?.teamId===teamId) {
+        clearTeamWorkspaceState()
         setActiveTeamId(null)
       }
       return
@@ -1498,6 +1534,7 @@ export function App({
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam || startingTeamRun) return false
+    const selection=renderedTeamIntent
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
@@ -1514,9 +1551,11 @@ export function App({
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
-      setTeamPlanPreview(null)
-      setTeamPlanDraft(null)
-      await loadTeamWorkspace(activeTeam.id, runId)
+      if (teamRunIntent.current(selection)) {
+        setTeamPlanPreview(null)
+        setTeamPlanDraft(null)
+        await loadTeamWorkspace(activeTeam.id, runId,true)
+      }
       return true
     } catch (err) {
       setTeamRunError(errorText(err, 'Failed to start the group run'))
@@ -1529,11 +1568,13 @@ export function App({
   const handleCancelTeamRun = async (teamRunId: string) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam || cancellingTeamRun) return
+    const selection=renderedTeamIntent
+    if (!teamRunIntent.matches(selection,activeTeam.id,teamRunId)) return
     setCancellingTeamRun(true)
     setTeamRunError(null)
     try {
       await bridge.cancelTeamRun(teamRunId)
-      await loadTeamWorkspace(activeTeam.id, teamRunId)
+      await loadTeamWorkspace(activeTeam.id, teamRunId,false,selection)
     } catch (err) {
       setTeamRunError(errorText(err, 'Failed to stop the group run'))
     } finally {
@@ -1548,11 +1589,16 @@ export function App({
   ) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
+    const selection=renderedTeamIntent
+    const selectedRunId=activeTeamRunId
+    if(!teamRunIntent.matches(selection,activeTeam.id,selectedRunId))return
     await bridge.resolveApproval({ runId, approvalId, decision })
-    await loadTeamWorkspace(activeTeam.id, activeTeamRunId)
+    await loadTeamWorkspace(activeTeam.id, selectedRunId,false,selection)
   }
 
-  const handleSelectBot = (id: string, recordHistory = true, selectedSession?: string) => {
+  const handleSelectBot = (id: string, recordHistory = true, pickedSession?: string, intent?: number) => {
+    const ticket = intent ?? beginNavigation()
+    if (!navigationIntent.current(ticket)) return
     clearTeamWorkspaceState()
     setActivePrivateTaskId(null)
     setActiveTeamId(null)
@@ -1561,10 +1607,16 @@ export function App({
     const bridge = window.ghostBot
     if (!bridge) return
     void (async () => {
-      await bridge.setActiveBot(id)
-      const sessionId = selectedSession ?? activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
-      if (!sessionId) return
+      const knownSession=pickedSession ?? activeSessionByBot[id]
+      if (!await navigationIntent.write(ticket, async()=>{
+        await bridge.setActiveBot(id)
+        if (intent===undefined && knownSession && navigationIntent.current(ticket)) await bridge.setActiveSession({agentId:id,sessionId:knownSession})
+      })) return
+      if (intent===undefined && knownSession) setActiveSessionByBot(prev=>({...prev,[id]:knownSession}))
+      const sessionId = knownSession ?? (await bridge.listSessions({ agentId: id })).activeSessionId
+      if (!sessionId || !navigationIntent.current(ticket)) return
       const { lastReadAt } = await bridge.markSessionRead(sessionId)
+      if (!navigationIntent.current(ticket)) return
       setSessionsByBot((prev) => ({
         ...prev,
         [id]: (prev[id] ?? []).map((session) =>
@@ -1572,7 +1624,7 @@ export function App({
         ),
       }))
     })().catch((err: unknown) => {
-      setBannerError(errorText(err, 'Failed to open bot conversation'))
+      if (navigationIntent.current(ticket)) setBannerError(errorText(err, 'Failed to open bot conversation'))
     })
   }
 
@@ -1834,6 +1886,7 @@ export function App({
   }
 
   const handleNewChat = async () => {
+    const ticket=beginNavigation()
     const bridge = window.ghostBot
     if (!activeBot) return
     if (!bridge) {
@@ -1842,13 +1895,17 @@ export function App({
     }
     try {
       // The daemon gives back the conversation without messages, if there is one, so this may already be in the list.
-      const created = await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })
+      let created: Awaited<ReturnType<typeof bridge.createSession>> | undefined
+      const accepted=await navigationIntent.write(ticket, async()=>{created=await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })})
+      if (!created) return
+      const session=created
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== created.id)],
+        [activeBot.id]: [session, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== session.id)],
       }))
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
-      setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
+      if (!accepted) return
+      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: session.id }))
+      setMessagesBySession((prev) => ({ ...prev, [session.id]: prev[session.id] ?? [] }))
       setComposerFocus((value) => value + 1)
     } catch (err) {
       setBannerError(errorText(err, 'Failed to create conversation'))
@@ -1935,11 +1992,18 @@ export function App({
     }
   }
 
-  const handleSelectSession = async (sessionId: string, agentId = activeBot?.id) => {
+  const handleSelectSession = async (sessionId: string, agentId = activeBot?.id, intent?:number, summaryVisibleOnly=false) => {
+    const ticket = intent ?? beginNavigation()
     const bridge = window.ghostBot
     if (!agentId || !bridge) return false
     try {
-      await bridge.setActiveSession({ agentId: agentId, sessionId })
+      const msgRes = await bridge.listMessages({ sessionId, limit: 200, ...(summaryVisibleOnly?{searchVisibleOnly:true}:{}) })
+      if (!navigationIntent.current(ticket)) return false
+      if (msgRes.session.id!==sessionId || msgRes.session.agentId!==agentId || msgRes.session.archivedAt) throw Error('Chat unavailable')
+      const activeRun = msgRes.session.activeRunId ? await bridge.getRun(msgRes.session.activeRunId) : null
+      if (!navigationIntent.current(ticket)) return false
+      if (!await navigationIntent.write(ticket, () => bridge.setActiveSession({agentId,sessionId}))) return false
+      setActiveRunBySession(prev=>({...prev,[sessionId]:activeRun}))
       setActiveSessionByBot((prev) => ({ ...prev, [agentId]: sessionId }))
       setSessionsByBot((prev) => ({
         ...prev,
@@ -1947,13 +2011,6 @@ export function App({
           s.id === sessionId ? { ...s, unread: false } : s,
         ),
       }))
-      const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
-      const sess = (sessionsByBot[agentId] ?? []).find((s) => s.id === sessionId)
-      let activeRun: RunRecord | null = null
-      if (sess?.activeRunId) {
-        activeRun = await bridge.getRun(sess.activeRunId)
-        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: activeRun }))
-      }
       setMessagesBySession((prev) => ({
         ...prev,
         [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
@@ -1963,10 +2020,64 @@ export function App({
       }
       return true
     } catch (err) {
-      setBannerError(errorText(err, 'Failed to switch conversation'))
+      if (navigationIntent.current(ticket)) setBannerError(errorText(err, 'Failed to switch conversation'))
       return false
     }
   }
+
+  // Load the persisted target, not the last page or a workspace inferred from its title.
+  // A newer query/selection invalidates all pending reads before they can change the view.
+  useEffect(() => {
+    const bridge=window.ghostBot
+    if (!bridge || !picked) return
+    let current=true
+    const row=picked.row, ticket=picked.ticket, intent=picked.intent
+    const isCurrent = () => current && navigationIntent.current(intent)
+    void (async () => {
+      if (row.kind==='personal' && row.sessionId && row.agentId) {
+        const page=await bridge.listMessages({sessionId:row.sessionId,limit:80,searchVisibleOnly:true,...(isMessageHit(row)?{aroundMessageId:row.messageId}:{})})
+        if (!isCurrent()) return
+        if (page.session.agentId!==row.agentId || page.session.id!==row.sessionId) throw Error('Unavailable')
+        if (page.session.archivedAt) {
+          setSearchWindow({ticket,archive:page.messages.map(m=>({id:m.id,reply:null,user:m.role==='user',text:m.text,time:m.createdAt}))})
+        } else {
+          const sessionId=row.sessionId, agentId=row.agentId
+          const activeRun=page.session.activeRunId ? await bridge.getRun(page.session.activeRunId) : null
+          if(!isCurrent())return
+          // Serialize search-originated session changes so a slow prior IPC cannot win.
+          if (!isCurrent() || !await navigationIntent.write(intent, () => bridge.setActiveSession({agentId,sessionId}))) return
+          if (!isCurrent()) return
+          handleSelectBot(agentId,true,sessionId,intent)
+          setActiveSessionByBot(prev=>({...prev,[agentId]:sessionId}))
+          setActiveRunBySession(prev=>({...prev,[sessionId]:activeRun}))
+          setSearchWindow({ticket,messages:page.messages.map(m=>persistedToChatMessage(m,activeRun))})
+          void refreshSessionMessages(sessionId,activeRun).catch(()=>{})
+          if(activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status))startPollingRun(agentId,sessionId,activeRun)
+        }
+        return
+      }
+      if (!row.teamId) throw Error('Unavailable')
+      const teamId=row.teamId
+      if(row.archived || row.kind==='group-run') {
+        let archive: HistoryRow[]
+        if(isMessageHit(row) && row.kind==='group-run' && row.teamRunId) {
+          const page=await bridge.listTeamMessages({teamId,teamRunId:row.teamRunId,searchAnchorMessageId:row.messageId,limit:64})
+          archive=page.messages.map(m=>({id:String(m.id),reply:null,user:m.senderType==='user',text:String(m.content??''),time:String(m.createdAt)}))
+        } else {
+          const page=await bridge.listTeamDiscussion({teamId,...(isMessageHit(row)?{discussionId:row.discussionId??undefined,beforeSeq:row.seq+4}:{})})
+          archive=page.turns.flatMap(t=>[{id:t.id,reply:null as number|null,user:true,text:t.text,time:t.createdAt},
+            ...t.replies.map((r,i)=>({id:t.id,reply:i,user:false,text:r.text,time:t.createdAt}))])
+        }
+        if(isMessageHit(row) && !archive.some(r=>r.id===row.messageId && r.reply===row.replyIndex)) throw Error('Unavailable')
+        if(isCurrent())setSearchWindow({ticket,archive})
+        return
+      }
+      if (!isCurrent()) return
+      handleSelectTeam(teamId,true,true,intent)
+      setSearchWindow({ticket})
+    })().catch(()=>{if(isCurrent())chatSearch.setOpenError('This chat is no longer available.')})
+    return ()=>{current=false}
+  },[picked])
 
   const daily = useDailySummary(hasBridge && botsLoaded ? window.ghostBot : undefined)
   const [summaryHost,setSummaryHost] = useState<{bot:string;session:string|null;day:string}|null>(null)
@@ -1980,17 +2091,20 @@ export function App({
     const bridge=window.ghostBot
     if (!bridge) return
     const target=row.target
-    const origin={bot:activeBotIdRef.current,session:activeSessionIdRef.current,team:activeTeamIdRef.current,task:activePrivateTaskIdRef.current}
-    const stillHere=()=>origin.bot===activeBotIdRef.current&&origin.session===activeSessionIdRef.current&&origin.team===activeTeamIdRef.current&&origin.task===activePrivateTaskIdRef.current
+    const intent=beginNavigation()
     if (target.kind==='groupRun') {
       const {summary}=await bridge.getDailySummary()
-      if (!summary?.rows.some(r=>r.target.kind==='groupRun'&&r.target.teamId===target.teamId&&r.target.teamRunId===target.teamRunId&&r.target.agentId===target.agentId)||!stillHere())throw new Error('Group run unavailable')
-      handleSelectTeam(target.teamId,true,target.teamRunId)
+      if (!navigationIntent.current(intent)) return
+      if (!summary?.rows.some(r=>r.target.kind==='groupRun'&&r.target.teamId===target.teamId&&r.target.teamRunId===target.teamRunId&&r.target.agentId===target.agentId))throw new Error('Group run unavailable')
+      handleSelectTeam(target.teamId,true,false,intent,{runId:target.teamRunId})
       return
     }
     if (target.kind==='session') {
-      if (!bots.some(b=>b.id===target.agentId) || !await handleSelectSession(target.sessionId,target.agentId)) throw new Error('Chat unavailable')
-      if (activeBot?.id!==target.agentId || activePrivateTaskId || activeTeamId) handleSelectBot(target.agentId,true,target.sessionId)
+      if (!bots.some(b=>b.id===target.agentId)) throw new Error('Chat unavailable')
+      const opened=await handleSelectSession(target.sessionId,target.agentId,intent,true)
+      if (!navigationIntent.current(intent)) return
+      if (!opened) throw new Error('Chat unavailable')
+      if (activeBot?.id!==target.agentId || activePrivateTaskId || activeTeamId) handleSelectBot(target.agentId,true,target.sessionId,intent)
       if (draftOnly) {
         const key=draftKeyFor(target.agentId,target.sessionId)
         const text=continuationDraft(row)
@@ -2001,14 +2115,14 @@ export function App({
     }
     if (target.kind==='discussion') {
       if (!teams.some(t=>t.id===target.teamId)) throw new Error('Group unavailable')
-      prepareDiscussionOpen(target.teamId,target.discussionId)
-      handleSelectTeam(target.teamId)
+      handleSelectTeam(target.teamId,true,false,intent,{discussionId:target.discussionId})
       return
     }
     const list=await bridge.listPrivateTaskChats({teamId:target.teamId})
+    if (!navigationIntent.current(intent)) return
     const task=list.tasks.find(t=>t.teamRunId===target.teamRunId && t.taskId===target.taskId &&
       t.teamId===target.teamId && t.sessionId===target.sessionId && t.assignedBotId===target.agentId)
-    if (!task||!stillHere()) throw new Error('Task unavailable')
+    if (!task) throw new Error('Task unavailable')
     setPrivateTasks(prev=>[task,...prev.filter(t=>t.teamRunId!==task.teamRunId)])
     clearTeamWorkspaceState();setActiveTeamId(null);setActivePrivateTaskId(task.teamRunId)
   }
@@ -2163,8 +2277,9 @@ export function App({
       await handleNewChat()
       return
     }
-    freshStartRef.current = botId
-    handleSelectBot(botId)
+    const ticket=beginNavigation()
+    freshStartRef.current = {bot:botId,ticket}
+    handleSelectBot(botId,true,undefined,ticket)
     setComposerFocus((value) => value + 1)
   }
 
@@ -2727,6 +2842,13 @@ export function App({
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
+  const conflictProject = activeTeam ? activeTeam.projectId : activeBot?.projectId ??
+    projects.find(p => p.path === activeBot?.workspacePath)?.projectId
+  const conflictState = useFileConflicts(conflictProject ?? undefined, activeTeam ? (activeTeamRunId ? { kind: 'group', teamId:activeTeam.id, teamRunId:activeTeamRunId } : null) :
+    activeBot && activeSessionId ? { kind: 'chat', botId: activeBot.id, sessionId: activeSessionId } : null,
+    hasBridge && chatVisible && !activePrivateTaskId && !windowForPick?.archive && (activeTeam ? Boolean(activeTeamRun &&
+      ['running','queued','awaiting_approval','cancelling'].includes(String(activeTeamRun.status))) : activeSessionIsStreaming), chatSearch.navigationTicket)
+  const filesInUse = <FilesInUse state={conflictState} bots={bots}/>
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
 
@@ -2740,7 +2862,8 @@ export function App({
       if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
-        const box = Array.from(document.querySelectorAll<HTMLInputElement>('[data-sidebar-search]')).find((input) => input.offsetParent)
+        const selector=chatVisible ? '.gb-left-sidebar [data-sidebar-search]' : '[data-sidebar-search][aria-label="Search projects and terminals"]'
+        const box = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).find((input) => input.offsetParent)
         box?.focus()
         if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
       }
@@ -2776,18 +2899,21 @@ export function App({
   const goToVisit = async (index: number) => {
     const target = navHistory.items[index]
     if (!target) return
+    const intent = beginNavigation()
     setNavHistory((prev) => ({ ...prev, index }))
-    if (target.kind === 'team') { handleSelectTeam(target.id, false); return }
+    if (target.kind === 'team') { handleSelectTeam(target.id, false, false, intent); return }
     navigatingRef.current = target
     // A visit that never comes on screen (the chat was removed elsewhere) must not stop new visits being kept.
     window.setTimeout(() => { if (navigatingRef.current === target) navigatingRef.current = null }, 3000)
     const bridge = window.ghostBot
     if (target.sessionId && bridge) {
-      if (!activeTeamId && activeBot?.id === target.id) { await handleSelectSession(target.sessionId); return }
+      if (!activeTeamId && activeBot?.id === target.id) { await handleSelectSession(target.sessionId,target.id,intent); return }
       // The bot opens on the chat the daemon has as active, so that is set first.
-      await bridge.setActiveSession({ agentId: target.id, sessionId: target.sessionId }).catch(() => {})
+      const selectedSession = target.sessionId
+      await navigationIntent.write(intent, () => bridge.setActiveSession({ agentId: target.id, sessionId: selectedSession })).catch(() => false)
+      if (!navigationIntent.current(intent)) return
     }
-    handleSelectBot(target.id, false)
+    handleSelectBot(target.id, false, target.sessionId ?? undefined, intent)
   }
   const handleGoBack = () => { if (canGoBack) void goToVisit(navHistory.index - 1) }
   const handleGoForward = () => { if (canGoForward) void goToVisit(navHistory.index + 1) }
@@ -2852,6 +2978,7 @@ export function App({
       return
     }
     if (item.kind === 'task' && item.teamRunId) {
+      beginNavigation()
       clearTeamWorkspaceState()
       setActiveTeamId(null)
       setActivePrivateTaskId(item.teamRunId)
@@ -2992,11 +3119,13 @@ export function App({
             unreadCountByBot={unreadCountByBot}
             teamsLoading={hasBridge && !teamsLoaded}
             teamsError={teamsError}
+            chatSearch={chatSearch}
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(value) => { if (value.trim() !== searchQuery.trim()) navigationIntent.begin();setSearchQuery(value) }}
             onSelectBot={handleSelectBot}
             onSelectTeam={handleSelectTeam}
             onSelectPrivateTask={(task) => {
+              beginNavigation()
               clearTeamWorkspaceState()
               setActiveTeamId(null)
               setActivePrivateTaskId(task.teamRunId)
@@ -3047,7 +3176,7 @@ export function App({
         </>
       )}
 
-      {activePrivateTask || activeTeam ? (
+      {windowForPick?.archive && picked ? <ArchivedSearchTranscript archived={picked.row.archived} title={picked.row.title} rows={windowForPick.archive} nav={{...chatNav,canGoBack:true,onGoBack:beginNavigation}} tools={<SearchControls state={chatSearch}/>}/> : activePrivateTask || activeTeam ? (
         <>
           <main className="gb-center">
             {archivedTeamBar}
@@ -3070,11 +3199,15 @@ export function App({
                 onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
-            ) : activeTeam ? (
+            ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
-                key={activeTeam.id}
+                searchHit={hit?.teamId===activeTeam.id ? hit : undefined}
+                searchControls={picked && <SearchControls state={chatSearch}/>}
+                onLeaveSearch={beginNavigation}
+                key={summaryTeamOpen?.teamId===activeTeam.id?activeTeam.id+":"+summaryTeamOpen.ticket:activeTeam.id}
+                conflictBanner={<FileConflictCard state={conflictState} bots={bots}/>}
                 team={activeTeam}
-                openAdvanced={summaryGroupRunTeam===activeTeam.id}
+                openAdvanced={summaryTeamOpen?.teamId===activeTeam.id&&summaryTeamOpen.advanced}
                 bots={bots}
                 runs={teamRuns}
                 activeRun={activeTeamRun}
@@ -3098,14 +3231,15 @@ export function App({
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
                 } : undefined}
-                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId, true)}
+                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId,true)}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}
-                onApprovalAnswered={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
+                onApprovalAnswered={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId,false,renderedTeamIntent)}
                 onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                 onOpenPrivateTask={(task) => {
+                  beginNavigation()
                   clearTeamWorkspaceState()
                   setActiveTeamId(null)
                   setPrivateTasks((prev) => [task, ...prev.filter((t) => t.teamRunId !== task.teamRunId)])
@@ -3138,6 +3272,7 @@ export function App({
                 <TeamRightPanel
                   key={activeTeam.id}
                   {...rightPanelFrame()}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
                   width={rightWidth}
                   team={activeTeam}
                   bots={bots}
@@ -3150,7 +3285,8 @@ export function App({
                   diagnostics={teamDiagnostics}
                   aggregateUsage={teamAggregateUsage}
                   onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
-                  onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
+                  onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId,false,renderedTeamIntent)}
+                  filesInUse={filesInUse}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
                   onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
@@ -3161,7 +3297,7 @@ export function App({
       ) : (
         <>
           <main className="gb-center">
-            <ChatHeader
+            <ChatHeader searchControls={picked && <SearchControls state={chatSearch}/>}
               bot={activeBot}
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
               nav={chatNav}
@@ -3240,7 +3376,7 @@ export function App({
 
         {!botsLoaded ? (
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
-        ) : activeBot ? (
+        ) : activeBot && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeBot ? (
           <>
             <ChatProject.Provider value={activeBot.projectId ?? undefined}><TerminalChat.Provider value={hasBridge && activeSessionId ? {
               sessionId: activeSessionId,
@@ -3256,10 +3392,11 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
-              afterMessages={(daily.state.kind!=='ready' || (summaryHost?.day===summaryDay && summaryHost.bot===activeBot.id &&
+              searchFocused={Boolean(hit)}
+              messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
+              afterMessages={!chatSearch.active && (daily.state.kind!=='ready' || (summaryHost?.day===summaryDay && summaryHost.bot===activeBot.id &&
                 (!summaryHost.session || summaryHost.session===activeSessionId))) && <DailySummaryCard key={summaryDay}
                 state={daily.state} onOpen={openSummaryTarget} onDismiss={daily.dismiss} onRetry={()=>void daily.refresh()}/>}
-              messages={activeMessages}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}
               isMockMode={isMockMode}
@@ -3273,6 +3410,7 @@ export function App({
             {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
+            <FileConflictCard state={conflictState} bots={bots}/>
             <ChatComposer
               bot={activeBot}
               draft={draft}
@@ -3387,6 +3525,8 @@ export function App({
                 />}
                 <RightPanel
                   {...rightPanelFrame()}
+                  filesInUse={filesInUse}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
                   width={rightWidth}
                   visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}
@@ -3402,6 +3542,7 @@ export function App({
                   onCompact={() => void handleCompactSession()}
                   conversationTitle={activeBot && sessionsByBot[activeBot.id]?.find((session) => session.id === activeSessionId)?.title}
                   onSelectPrivateTask={(task) => {
+                    beginNavigation()
                     clearTeamWorkspaceState()
                     setActiveTeamId(null)
                     setActivePrivateTaskId(task.teamRunId)

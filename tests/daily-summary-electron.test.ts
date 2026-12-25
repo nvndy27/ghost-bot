@@ -51,6 +51,13 @@ test('A3: real local history, four appearances, draft-only navigation and dismis
         const box=await card.boundingBox();assert.ok(box && box.width>0 && box.y+box.height<=view.height)
       })
     }
+    // A2 search must not reveal or compete with the daily card, including when no hit is selected.
+    const input=page.getByRole('textbox',{name:'Search bots, groups and projects',exact:true})
+    await input.fill('Polish settings')
+    await page.getByRole('region',{name:'Chat search results'}).waitFor()
+    await card.waitFor({state:'detached'})
+    await input.focus();await page.keyboard.press('Escape')
+    await card.waitFor()
     const action=card.getByRole('button',{name:'Continue Polish settings'})
     await action.focus()
     await page.keyboard.press('Escape')
@@ -128,6 +135,14 @@ test('A3 actual app: older ordinary Group run and private task navigate to exact
     await page.getByRole('log',{name:'Summary group group run'}).waitFor()
     const runSelect=page.getByRole('combobox',{name:'Select group run'})
     await page.waitForFunction(()=>document.querySelector<HTMLSelectElement>('select[aria-label="Select group run"]')?.value==='summary-old-run')
+    assert.equal(await runSelect.inputValue(),'summary-old-run')
+    // Prove a real refresh completed: update only fixture goal text, not its old
+    // timestamp, and require that exact older run's refreshed selector label.
+    const update=await openGhostBotDatabase(root)
+    try{update.sqlite.prepare("UPDATE team_runs SET goal=? WHERE id=?").run('Old group work refreshed','summary-old-run')}finally{update.close()}
+    const refresh=page.getByRole('button',{name:'Refresh group activity'})
+    await refresh.click()
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll<HTMLOptionElement>('select[aria-label="Select group run"] option')).some(o=>o.value==='summary-old-run'&&o.textContent?.includes('Old group work refreshed')))
     assert.equal(await runSelect.inputValue(),'summary-old-run')
     await page.locator('.gb-side-row[data-bot-id="'+host+'"] .gb-bot-item').click()
     await card.getByRole('button',{name:/Inspect private fixture/}).click()

@@ -38,7 +38,11 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 ### Overnight foundation (#259)
 
-- **In Progress** — Daily summary (#262): previous-day projection, dismiss-by-day, personal chat card and row navigation implemented on the feature branch. Exact-head independent review, production build and real-app acceptance pending.
+- **Verified** — Local chat search (#261), migration 18 backend projection/FTS, sidebar and anchored transcript accepted in main. Cumulative A3 regression remains pending.
+
+- **Verified** — File-conflict evidence (#260): read-only conflict observations without locking; A1 notification/Stop/diff accepted in main. Cumulative A3 regression remains pending.
+
+- **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
 
 ## Later
 

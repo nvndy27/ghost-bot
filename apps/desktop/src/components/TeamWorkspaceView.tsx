@@ -1,3 +1,4 @@
+import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
 import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
 import { useKept } from '../state/keptText.ts'
@@ -19,6 +20,10 @@ import { MenuButton, MenuItem } from './Menu.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 
 export interface TeamWorkspaceViewProps {
+  searchHit?: ChatSearchHitDto
+  searchControls?: React.ReactNode
+  onLeaveSearch?: () => void
+  conflictBanner?: ReactNode
   team: TeamRecordDto
   bots: WorkspaceBot[]
   runs: Array<Record<string, unknown>>
@@ -140,9 +145,10 @@ function DiscussionRows({ teamId, current, bots, onPick }: { teamId: string; cur
 
 export function TeamWorkspaceView({
   team,
+  conflictBanner,
   bots,
   runs,
-  activeRun,
+  activeRun, searchHit, searchControls, onLeaveSearch,
   openAdvanced=false,
   tasks,
   approvals,
@@ -182,7 +188,13 @@ export function TeamWorkspaceView({
     void readDiscussions(team.id).then((found) => { if (live) setDiscussion(found[0]?.id ?? null) }, () => { if (live) setDiscussion(null) })
     return () => { live = false }
   }, [team.id, discussion])
+  useEffect(()=>{
+    if (!searchHit || searchHit.teamId!==team.id) return
+    setAdvanced(searchHit.kind==='group-run')
+    if (searchHit.kind==='group') setDiscussion(searchHit.discussionId)
+  },[team.id,searchHit])
   const newDiscussion = async () => {
+    onLeaveSearch?.()
     setAdvanced(false)
     // An unused discussion is as good as a new one, and may hold a draft.
     const found = await readDiscussions(team.id).catch(() => [])
@@ -224,7 +236,7 @@ export function TeamWorkspaceView({
 
   const lastMessageId = asString(messages.at(-1)?.id)
   useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    if (!searchHit && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [advanced, activeRunId, lastMessageId, approvals.length])
 
   const stepName = stepNames([...tasks].map((task) => asString(task.planKey)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
@@ -242,7 +254,7 @@ export function TeamWorkspaceView({
 
   return (
     <>
-      <ChatBar nav={nav} tools={<>
+      <ChatBar nav={nav} tools={searchControls ?? <>
         {window.ghostBot && <IconButton label="New discussion" onClick={() => void newDiscussion()}><SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
         {bell}
       </>}>
@@ -252,7 +264,7 @@ export function TeamWorkspaceView({
           <strong className="gb-chat-header-title">{team.name}</strong>
           <ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </>}>{(close) => <>
-          <DiscussionRows teamId={team.id} current={discussion ?? null} bots={bots} onPick={(id) => { close(); setAdvanced(false); setDiscussion(id) }} />
+          <DiscussionRows teamId={team.id} current={discussion ?? null} bots={bots} onPick={(id) => { close(); onLeaveSearch?.(); setAdvanced(false); setDiscussion(id) }} />
           {teams.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === team.id} aria-selected={item.id === team.id} className="gb-list-row"
             onClick={() => { close(); if (item.id !== team.id) onSelectTeam(item.id) }}>
             <TeamAvatar appearance={item.appearance} memberIds={item.memberBotIds} bots={bots} size={20} /><span className="gb-grow">{item.name}</span></button>)}
@@ -262,18 +274,18 @@ export function TeamWorkspaceView({
           <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
         </>}</MenuButton>
         <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
-          <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
-          <button type="button" aria-pressed={advanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => setAdvanced(true)}>
+          <button type="button" aria-pressed={!advanced} onClick={() => {onLeaveSearch?.();setAdvanced(false)}}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
+          <button type="button" aria-pressed={advanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
             {runIsActive ? <i className="pp-spin" aria-hidden="true" /> : <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}Group run</button>
         </div>
       </ChatBar>
 
       {!advanced && hasUncertain && <button type="button"
-        className="gb-btn-outline gb-team-attention" onClick={() => setAdvanced(true)}>
+        className="gb-btn-outline gb-team-attention" onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
         Uncertain task outcome
       </button>}
       {!advanced && discussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !advanced ? (
-        <TeamDiscussionView
+        <TeamDiscussionView searchHit={searchHit?.kind==='group' && searchHit.teamId===team.id?searchHit:undefined}
           key={`${team.id}:${discussion ?? ''}`}
           discussionId={discussion ?? undefined}
           team={team}
@@ -281,6 +293,7 @@ export function TeamWorkspaceView({
           isMockMode={isMockMode}
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
+          conflictBanner={conflictBanner}
           onSaveNote={onSaveNote}
           runApprovals={approvals}
           onApprovalAnswered={onApprovalAnswered}
@@ -292,7 +305,7 @@ export function TeamWorkspaceView({
           text={`Give the group a goal. ${leadBot?.name ?? 'The lead'} splits it into steps and hands them to the members.${isMockMode ? '' : ' Each bot works with its own permission and uses your plan limits.'}`} /> :
         <div className="gb-messages-inner">
           {runs.length > 1 && (
-            <select className="gb-team-run-select" aria-label="Select group run" value={activeRunId} onChange={(e) => onSelectRun(e.target.value)}>
+            <select className="gb-team-run-select" aria-label="Select group run" value={activeRunId} onChange={(e) => {onLeaveSearch?.();onSelectRun(e.target.value)}}>
               {runs.map((run) => {
                 const id = asString(run.id)
                 return <option key={id} value={id}>{asString(run.goal, id).slice(0, 60)} ({taskStatusLabel(asString(run.status, 'unknown'))})</option>
@@ -307,9 +320,9 @@ export function TeamWorkspaceView({
             const at = new Date(asString(msg.createdAt))
             const role = asString(msg.senderType, 'worker')
             const key = asString(msg.id, String(idx))
-            if (role === 'user') return <UserMessage key={key} text={asString(msg.content)} time={at.toLocaleString()} />
+            if (role === 'user') return <div key={key} data-search-message-id={key} data-search-reply-index=""><UserMessage text={asString(msg.content)} time={at.toLocaleString()} /></div>
             return (
-              <div key={key} className="gb-assistant-turn">
+              <div key={key} className="gb-assistant-turn" data-search-message-id={key} data-search-reply-index="">
                 <div className="gb-assistant-author">
                   {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
                   <span>{bot?.name ?? (asString(msg.authorBotId) || role.replaceAll('_', ' '))}</span>
@@ -398,6 +411,7 @@ export function TeamWorkspaceView({
         </div>}
       </div>
 
+      {conflictBanner}
       <div className="gb-composer-wrap">
         {approvalCards}
         <form className="gb-composer gb-composer--floating" onSubmit={(event) => { event.preventDefault(); void handleSubmitGoal() }}>
