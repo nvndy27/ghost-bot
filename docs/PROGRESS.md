@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: file-conflict evidence, backend only (#260)
+
+- Read-only, bounded project conflict calculation: successful structured Codex write events scoped to the registered Git identity, dirty paths and worktree; incomplete observation remains unknown, never a clean result. No inference of ownership from an idle/active terminal or unstructured text. No lock, stop or automatic write actions added.
+- Initial implementation was independently reviewed; follow-up scope/identity and incomplete-snapshot regression added. The worker's final local focused suite and metadata replacement fixture passed; see [file conflict details](FILE_CONFLICTS.md).
+- Cloud Git containment and Unix socket startup failed on this platform (existing baseline sandbox failure/EPERM). Exact-head hosted test, separate review, built app user flow and screenshots still required; no claim of two visible chat warnings or Stop delivery. Approved UI design is outstanding.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.

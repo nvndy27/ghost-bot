@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Internal: bounded read-only conflict evidence for concurrent confirmed writes; no new UI warning or stop control yet.
+
 ## 0.2.57
 
 - Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.

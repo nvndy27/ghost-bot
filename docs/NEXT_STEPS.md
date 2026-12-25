@@ -11,6 +11,10 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 | 3 | [#233](https://github.com/nvndy27/ghost-bot/issues/233) (RPM updates itself) is in 0.2.54. Attach `latest-linux.yml` from `ghost-bot-linux-x64` next to the RPM in every release. With 0.2.54 installed by hand, update to the next release from the app. | The second update installs from the app and leaves no `pending` folder. | Review, release, administrator password |
 | 4 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). The branch is not on `origin` or on the Fedora machine; it is probably still on the Windows one. | Merged into `main` with its test. | Push the branch |
 
+## Overnight track (#259)
+
+- [#260](https://github.com/nvndy27/ghost-bot/issues/260): backend conflict evidence in progress, obtain approved warning/stop/diff design and verify complete user flow with two mock bots and scoped cancellation, review and real-app regression before merge.
+
 ## Later
 
 - [#66](https://github.com/nvndy27/ghost-bot/issues/66): one live Antigravity model edit, then cancel and restart.
