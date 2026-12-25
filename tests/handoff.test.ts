@@ -63,3 +63,26 @@ test('same branch and filename in the wrong workspace or authorization cannot be
  assert.equal(sameHandoffWorkspace(original,{...original,files:[]},original.files),false)
  assert.equal(sameHandoffWorkspace(original,original,original.files),true)
 })
+
+test('handoff stores exact created draft but never steals a newer search/group navigation',async()=>{
+ const {acceptHandoffDraft}=await import('../apps/desktop/src/state/handoff.ts')
+ const {NavigationIntent}=await import('../apps/desktop/src/state/navigationIntent.ts')
+ const nav=new NavigationIntent(),ticket=nav.capture()
+ let release!:()=>void,opened:string[]=[];const created=new Promise<void>(resolve=>{release=resolve})
+ const stored:string[]=[]
+ const pending=acceptHandoffDraft({current:()=>nav.current(ticket),validateSource:async()=>true,
+  create:async()=>{await created;return {id:'target-session',agentId:'recipient'}},recipientId:'recipient',
+  store:session=>stored.push(session.id),open:async session=>{opened.push(session.id)}})
+ await Promise.resolve();nav.begin();release()
+ await pending;assert.deepEqual(stored,['target-session']);assert.deepEqual(opened,[])
+ const current=nav.capture();await assert.rejects(()=>acceptHandoffDraft({current:()=>nav.current(current),validateSource:async()=>false,
+  create:async()=>{throw Error('must not create')},recipientId:'recipient',store:()=>{throw Error('must not store')},open:async()=>{throw Error('must not open')}}),/Chat unavailable/)
+})
+
+test('bare credential formats and URL userinfo do not transfer between bots',()=>{
+ const secretSamples=['pk_live_1234567890ABCDEF','ghp_1234567890ABCDEF','AIza1234567890ABCDEFGHIJ','https://name:synthetic-pass@example.test']
+ for(const secret of secretSamples){
+  const text=handoffText({goal:'Goal '+secret,done:'',blocked:''},['src/'+secret], 'main','topic')
+  assert.ok(!text.includes(secret),secret)
+ }
+})

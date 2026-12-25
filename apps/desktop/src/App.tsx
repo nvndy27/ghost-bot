@@ -7,7 +7,7 @@ import { continuationDraft } from './state/dailySummary.ts'
 import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
 
 import { HandoffDialog } from './components/HandoffDialog.tsx'
-import { type Handoff } from './state/handoff.ts'
+import { acceptHandoffDraft, type Handoff } from './state/handoff.ts'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
 import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
@@ -1888,27 +1888,33 @@ export function App({
     }
   }
 
-  const [handoffSource,setHandoffSource] = useState<{botId:string;sessionId:string}|null>(null)
+  const [handoffSource,setHandoffSource] = useState<{botId:string;sessionId:string;intent:number}|null>(null)
   const handoffBot = bots.find(b=>b.id===handoffSource?.botId)
   const handoffSession = handoffSource ? (sessionsByBot[handoffSource.botId]??[]).find(s=>s.id===handoffSource.sessionId) : undefined
   const receiveHandoff = async (recipientId:string,text:string) => {
-    const bridge=window.ghostBot
-    if(!bridge||!handoffSource||!botsRef.current.some(b=>b.id===recipientId)||recipientId===handoffSource.botId||
-      !sessionsByBotRef.current[handoffSource.botId]?.some(s=>s.id===handoffSource.sessionId))throw new Error('Chat unavailable')
-    const created=await bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false})
-    if(created.agentId!==recipientId)throw new Error('Recipient mismatch')
-    setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
-    setMessagesBySession(prev=>({...prev,[created.id]:[]}))
-    setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
-    // Do not pull the user away if another navigation happened during session creation.
-    if(activeBotIdRef.current!==handoffSource.botId||activeSessionIdRef.current!==handoffSource.sessionId||activeTeamIdRef.current||activePrivateTaskIdRef.current)return
-    setActiveSessionByBot(prev=>({...prev,[recipientId]:created.id}))
-    clearTeamWorkspaceState();setActivePrivateTaskId(null);setActiveTeamId(null);setActiveBotId(recipientId)
-    void bridge.setActiveSession({agentId:recipientId,sessionId:created.id}).catch(()=>{})
-    pushNavHistory('bot',recipientId)
-    // The new session already exists and owns its draft; a preference failure must not invite a duplicate handoff.
-    void bridge.setActiveBot(recipientId).catch(()=>{})
-    setComposerFocus(v=>v+1)
+    const bridge=window.ghostBot,source=handoffSource
+    if(!bridge||!source||!botsRef.current.some(b=>b.id===recipientId)||recipientId===source.botId)throw new Error('Chat unavailable')
+    const current=()=>navigationIntent.current(source.intent)&&activeBotIdRef.current===source.botId&&activeSessionIdRef.current===source.sessionId&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current
+    await acceptHandoffDraft({current,recipientId,validateSource:async()=>{
+      const {session}=await bridge.listMessages({sessionId:source.sessionId,limit:1,searchVisibleOnly:true})
+      return session.id===source.sessionId&&session.agentId===source.botId&&!session.archivedAt
+    },create:()=>bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false}),store:created=>{
+      setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
+      setMessagesBySession(prev=>({...prev,[created.id]:[]}))
+      setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
+    },open:async created=>{
+      const ticket=beginNavigation()
+      // The recipient draft already exists. Failed or superseded preference writes must not invite a duplicate.
+      try {
+        if (!await navigationIntent.write(ticket,async()=>{
+          await bridge.setActiveSession({agentId:recipientId,sessionId:created.id})
+          if(navigationIntent.current(ticket))await bridge.setActiveBot(recipientId)
+        }))return
+        setActiveSessionByBot(prev=>({...prev,[recipientId]:created.id}))
+        clearTeamWorkspaceState();setActivePrivateTaskId(null);setActiveTeamId(null);setActiveBotId(recipientId)
+        pushNavHistory('bot',recipientId);setComposerFocus(v=>v+1)
+      } catch { if(navigationIntent.current(ticket))setBannerError('Handoff draft saved. Open the recipient chat to continue.') }
+    }})
   }
   const generateHandoff = async (signal:AbortSignal):Promise<Handoff> => {
     const bridge=window.ghostBot,source=handoffSource
@@ -3369,7 +3375,7 @@ export function App({
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
               nav={chatNav}
               bell={bell}
-              onHandoff={hasBridge&&activeBot&&activeSessionId?()=>setHandoffSource({botId:activeBot.id,sessionId:activeSessionId}):undefined}
+              onHandoff={hasBridge&&activeBot&&activeSessionId?()=>setHandoffSource({botId:activeBot.id,sessionId:activeSessionId,intent:navigationIntent.capture()}):undefined}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}

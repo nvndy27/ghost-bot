@@ -6,6 +6,8 @@ export function redactHandoff(text: string) {
   // Normalize formatting tricks first and withhold any credential-bearing line.
   // Keep ordinary text, never presume a masked key value was actually safe.
   const clean=text.normalize('NFKC').replace(/\p{Cf}/gu,'')
+    .replace(/\b(?:pk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,})\b/g,'[hidden]')
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/gi,'[hidden credential URL]')
   let withheld=false
   return maskSecrets(clean).split('\n').map(line=>{
     if(withheld)return '[REDACTED possible credential continuation]'
@@ -43,4 +45,13 @@ export function handoffText(form:Handoff,files:readonly string[],sourceBranch:st
 export type GitHandoffSnapshot={branch:string;identity?:string;files:readonly string[]}
 export function sameHandoffWorkspace(expected:GitHandoffSnapshot,actual:GitHandoffSnapshot,selected:readonly string[]=[]):boolean {
   return expected.branch===actual.branch && expected.identity===actual.identity && selected.every(path=>actual.files.includes(path))
+}
+
+/** Validate before an inactive create, always store its draft, and navigate only if its originating intent survived. */
+export async function acceptHandoffDraft<T extends {id:string;agentId:string}>(ops:{current:()=>boolean;validateSource:()=>Promise<boolean>;create:()=>Promise<T>;recipientId:string;store:(session:T)=>void;open:(session:T)=>Promise<void>}) {
+  if(!ops.current()||!await ops.validateSource()||!ops.current())throw new Error('Chat unavailable')
+  const created=await ops.create()
+  if(created.agentId!==ops.recipientId)throw new Error('Recipient mismatch')
+  ops.store(created)
+  if(ops.current())await ops.open(created)
 }

@@ -32,7 +32,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
   useModalDialog(true,ref,close)
   useEffect(()=>{
     let live=true
-    void Promise.allSettled([bridge.listMessages({sessionId,limit:200}),gitFor(bridge,source.id)] as const).then(([history,changes])=>{
+    void Promise.allSettled([bridge.listMessages({sessionId,limit:200,searchVisibleOnly:true}),gitFor(bridge,source.id)] as const).then(([history,changes])=>{
       if(!live)return
       if(history.status==='fulfilled'&&history.value.session.id===sessionId&&history.value.session.agentId===source.id)setForm(f=>mergeHandoff(f,fallbackHandoff(history.value.messages),dirty.current))
       else setError('Could not read chat history. Fill the fields yourself.')
