@@ -6,7 +6,9 @@ import { WorkspaceBrowserTab } from '../components/workspace/WorkspaceBrowserTab
 import { ProjectGitPanel, type DiffTarget } from './ProjectGitPanel.tsx'
 import { hasUnsentNotes } from '../state/diffNotes.ts'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
-import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Plus, Settings, ShieldCheck, TerminalSquare, X } from 'lucide-react'
+import { AskDialog } from '../components/AskDialog.tsx'
+import { MenuButton, MenuItem } from '../components/Menu.tsx'
+import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Pencil, Plus, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import { type FixtureTerminalBridge, type ShellProfile, type TerminalSession, type WorkspaceTerminalBridge } from '@ghost-bot/shared-types/terminal-fixture'
@@ -109,9 +111,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     }).catch(() => {})
     return () => { active = false }
   }, [bridge, fixture])
-  const workspaceCloseDialog = useRef<HTMLDialogElement>(null)
   const [renamingWorkspace, setRenamingWorkspace] = useState<{ id: string; title: string }>()
-  const workspaceClick = useRef<number>(undefined)
   const saveWorkspaceName = () => {
     const target = renamingWorkspace
     setRenamingWorkspace(undefined)
@@ -278,11 +278,6 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     }
     return () => { active = false; release?.(); theme.disconnect(); window.removeEventListener(terminalPreferencesChanged, preferences) }
   }, [fixture, terminal])
-
-  useEffect(() => {
-    const dialog = workspaceCloseDialog.current
-    if (workspaceToClose && dialog && !dialog.open) dialog.showModal()
-  }, [workspaceToClose])
 
   useEffect(() => {
     if (!projects || !restored || registryError) return
@@ -823,48 +818,28 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           </span>}
         </nav>
         <div className="wt-project-spacer" />
-        {project && view === 'Terminal' && <details className="wt-launch-menu wt-workspace-menu"
-          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-          onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
-          <summary className="wt-action" aria-label="Workspaces" title="Terminal layouts">
-            <LayoutGrid size={15} aria-hidden="true" /><span className="wt-sr-only">{workspace?.title ?? 'Workspace'}</span></summary>
-          <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
-            <p className="wt-workspace-menu-title">Workspaces</p>
-            {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item =>
-              <div key={item.id} className="wt-workspace-tab">
-                {renamingWorkspace?.id === item.id ? <input className="wt-workspace-rename" aria-label={'Rename ' + item.title} autoFocus maxLength={40}
-                  value={renamingWorkspace.title} onClick={event => event.stopPropagation()}
-                  onChange={event => setRenamingWorkspace({ id: item.id, title: event.currentTarget.value })}
-                  onBlur={() => saveWorkspaceName()}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') { event.preventDefault(); saveWorkspaceName() }
-                    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRenamingWorkspace(undefined) }
-                  }} />
-                : <button className="wt-action" aria-pressed={activeWorkspaceId === item.id}
-                  title={'tree' in item ? 'Double-click to rename' : undefined}
-                  onClick={event => {
-                    // The menu closes a moment later, so a second click can still rename the workspace.
-                    event.stopPropagation()
-                    setWorkspaceId(item.id); setMaximize(undefined)
-                    const menu = event.currentTarget.closest('details')
-                    window.clearTimeout(workspaceClick.current)
-                    workspaceClick.current = window.setTimeout(() => menu?.removeAttribute('open'), 250)
-                  }}
-                  onDoubleClick={() => {
-                    if (!('tree' in item)) return
-                    window.clearTimeout(workspaceClick.current)
-                    setRenamingWorkspace({ id: item.id, title: item.title })
-                  }}><LayoutGrid size={14} aria-hidden="true" /><span>{item.title}</span>
-                  {activeWorkspaceId === item.id && <Check className="wt-workspace-check" size={14} aria-hidden="true" />}</button>}
-                {'tree' in item && <button className="wt-workspace-tab-close" disabled={busy || !restored}
-                  aria-label={'Remove ' + item.title} title={'Remove ' + item.title}
-                  onClick={() => panes(item.tree).length ? setWorkspaceToClose(item) : closeWorkspace(item)}>
-                  <X size={13} aria-hidden="true" />
-                </button>}
-              </div>)}
-            <button className="wt-action wt-workspace-add" disabled={busy || !restored} onClick={addWorkspace}><Plus size={14} aria-hidden="true" /> Add workspace</button>
-          </div>
-        </details>}
+        {project && view === 'Terminal' && <MenuButton label={`Workspaces: ${workspace?.title ?? 'Workspace'}`} title="Terminal layouts" className="wt-action" width={260} alignRight
+          onOpen={() => setRenamingWorkspace(undefined)} icon={<LayoutGrid size={15} aria-hidden="true" />}>{close => <>
+          {[{ id: defaultWorkspace, title: 'Workspace' }, ...projectLayouts.filter(item => item.id !== defaultWorkspace)].map(item => renamingWorkspace?.id === item.id
+            ? <input key={item.id} className="wt-workspace-rename" aria-label={'Rename ' + item.title} autoFocus maxLength={40} value={renamingWorkspace.title}
+              onChange={event => setRenamingWorkspace({ id: item.id, title: event.currentTarget.value })} onBlur={() => saveWorkspaceName()}
+              onKeyDown={event => {
+                if (event.key === 'Enter') { event.preventDefault(); saveWorkspaceName() }
+                if (event.key === 'Escape') { event.preventDefault(); setRenamingWorkspace(undefined) }
+              }} />
+            : <div key={item.id} className="wt-workspace-row">
+              <button type="button" role="menuitemradio" aria-checked={activeWorkspaceId === item.id} className="gb-list-row" title={item.title}
+                onClick={() => { close(); setWorkspaceId(item.id); setMaximize(undefined) }}>
+                <LayoutGrid size={16} aria-hidden="true" /><span className="gb-grow">{item.title}</span>{activeWorkspaceId === item.id && <Check size={16} aria-hidden="true" />}</button>
+              {'tree' in item && <>
+                <button type="button" className="gb-icon-btn" aria-label={'Rename ' + item.title} title="Rename" onClick={() => setRenamingWorkspace({ id: item.id, title: item.title })}><Pencil size={16} aria-hidden="true" /></button>
+                <button type="button" className="gb-icon-btn" disabled={busy || !restored} aria-label={'Remove ' + item.title} title="Remove"
+                  onClick={() => { close(); if (panes(item.tree).length) setWorkspaceToClose(item); else closeWorkspace(item) }}><X size={16} aria-hidden="true" /></button>
+              </>}
+            </div>)}
+          <hr />
+          <MenuItem icon={Plus} label="Add workspace" disabled={busy || !restored} onSelect={() => { close(); addWorkspace() }} />
+        </>}</MenuButton>}
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {terminal && project && available && <>
@@ -895,6 +870,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       if (request.tab) setInspectorTab(request.tab)
       setFocusPath(request.focusPath)
       if (request.slot && !visible && request.projectId && request.projectId !== projectId && projects?.some(item => item.projectId === request.projectId)) select(request.projectId)
+      return
+    }
+    if (request.kind === 'terminal') {
+      const session = sessions.find(item => item.id === request.id)
+      if (session) reveal(session)
       return
     }
     if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
@@ -933,31 +913,23 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         removeWorktree={bridge.removeWorktree && !fixture ? id => removeProject(id, bridge.removeWorktree!, 'Worktree removed. The branch is kept.') : undefined}
         empty={listState && <WorkspaceState compact kind={listState.kind} title={listState.title} description={listState.description}
           action={stateAction(listState.action, reloadProjects)} />}
-        notes={!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
+        openSettings={() => openSettings('terminal')}
+        notes={<>{fixture && <p>Developer fixture</p>}{window.workspaceTerminalReview && <p>Native terminal review · offline profile</p>}{!terminal && terminalPreviewAvailable && bridge.openTerminalPreview && <details className="wt-developer-tools">
           <summary>Developer tools</summary>
           <p>Opens a separate test window, not this project.</p>
           <button className="wt-action" disabled={busy} onClick={openPreview}>Open disposable terminal preview</button>
-        </details>} />
+        </details>}</>} />
       {window.ghostActivityDemo && <Suspense fallback={null}>
         <ActivityDemoPanel report={setDemoProjection} visible={visible && documentVisible} />
       </Suspense>}
       {window.ghostActivityDemo && <ActivityMascot activity={activity} provenance={provenance} visible={visible && documentVisible} motion={visible && documentVisible} />}
-      <footer><button aria-label="Settings" title="Settings" onClick={() => openSettings('terminal')}><Settings size={15} /> <span>Settings</span></button>
-        {fixture && <small>Developer fixture</small>}{window.workspaceTerminalReview && <small>Native terminal review · offline profile</small>}</footer>
     </aside>
     <main className="wt-main">
       {adding && <NewDialog initial={adding} close={() => setAdding(undefined)} openFolder={() => registerProject()}
         projects={(projects ?? []).filter(item => item.availability === 'available' && !parents[item.projectId])}
         created={id => { window.dispatchEvent(new Event(projectsChanged)); select(id) }} />}
-      {workspaceToClose && <dialog ref={workspaceCloseDialog} className="wt-close-dialog" aria-labelledby="wt-close-heading"
-        onClose={() => setWorkspaceToClose(undefined)}>
-        <h2 id="wt-close-heading">Remove {workspaceToClose.title}?</h2>
-        <p>Its embedded terminals will stop. Project files and chat history are kept.</p>
-        <form method="dialog">
-          <button autoFocus value="cancel">Cancel</button>
-          <button value="remove" onClick={() => closeWorkspace(workspaceToClose)}>Remove workspace</button>
-        </form>
-      </dialog>}
+      {workspaceToClose && <AskDialog title={`Remove ${workspaceToClose.title}?`} text="Its embedded terminals will stop." note="Project files and chat history are kept."
+        confirm="Remove workspace" busyLabel="Removing…" failed="The workspace could not be removed" onConfirm={() => closeWorkspace(workspaceToClose)} onClose={() => setWorkspaceToClose(undefined)} />}
       {visible && (titleSlot ? createPortal(toolbar, titleSlot) : toolbar)}
       <div className="wt-content wt-content--split">
         <div className="wt-content-primary wt-center">

@@ -25,6 +25,8 @@ test('a schedule reads as words', () => {
 test('Settings: eight pages keep their functions', { timeout: 90_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'settings-pages-'))
   const skills = join(root, 'skills')
+  const project = join(root, 'Dự án có tên thư mục thật dài để thử việc cắt chữ trong Settings')
+  await mkdir(project)
   await mkdir(join(skills, 'release-notes'), { recursive: true })
   await writeFile(join(skills, 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes\n---\nWrite them.\n')
   const app = await launchWorkspaceElectron(root, { chromiumSandbox: true })
@@ -34,11 +36,23 @@ test('Settings: eight pages keep their functions', { timeout: 90_000 }, async ()
   page.on('pageerror', (error: Error) => errors.push(String(error)))
   page.setDefaultTimeout(8_000)
   try {
-    await app.evaluate(({ BrowserWindow, dialog }) => {
+    await page.getByRole('textbox', { name: /^Message / }).waitFor()
+    await app.evaluate(({ BrowserWindow, dialog, ipcMain }, folder) => {
       BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900)
       dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
-    })
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+      ipcMain.removeHandler('ghost:workspace:agent-usage')
+      ipcMain.handle('ghost:workspace:agent-usage', () => [
+        { agent: 'claude', windows: [{ label: '5h', usedPercent: 42, resets: null }, { label: '7d', usedPercent: 91, resets: null }] },
+        { agent: 'codex', windows: [{ label: '5h', usedPercent: 8, resets: null }] }])
+    }, project)
+    await page.evaluate(async () => { await window.ghostBot!.addProject() })
+    await page.reload()
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
+    await page.getByRole('button', { name: 'Account usage' }).click()
+    await page.getByRole('region', { name: 'Claude' }).getByText('91%').waitFor()
+    await shot('usage')
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Control+,')
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
     const nav = settings.getByRole('navigation', { name: 'Settings pages' })
@@ -85,6 +99,9 @@ test('Settings: eight pages keep their functions', { timeout: 90_000 }, async ()
     await go('Permissions')
     await settings.getByRole('switch', { name: 'Open a terminal' }).or(settings.getByRole('switch').first()).first().waitFor()
     await settings.getByRole('group', { name: 'Permission mode' }).waitFor()
+    await settings.getByRole('button', { name: /^Remove project Dự án/ }).click()
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Keep')
+    await page.keyboard.press('Enter')
     await shot('permissions')
 
     // Memory and documents
@@ -168,6 +185,13 @@ test('Settings: eight pages keep their functions', { timeout: 90_000 }, async ()
     assert.equal((await page.evaluate(() => window.ghostBot!.getSettings())).personalization.defaultInstructions, 'Trả lời bằng tiếng Việt.')
     await settings.getByRole('button', { name: 'Close settings' }).click()
     await settings.waitFor({ state: 'detached' })
+
+    // What is still being typed is saved when Escape closes Settings.
+    await page.keyboard.press('Control+,')
+    await settings.getByLabel('Default instructions').fill('Ngắn gọn.')
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'detached' })
+    await page.waitForFunction(async () => (await window.ghostBot!.getSettings()).personalization.defaultInstructions === 'Ngắn gọn.')
     assert.deepEqual(errors, [])
   } catch (error) {
     await shot('failed')

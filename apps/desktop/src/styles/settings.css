@@ -5,7 +5,7 @@
 .gb-settings-nav small { display: block; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 400; }
 .gb-set-search { display: flex; align-items: center; gap: 8px; flex: none; height: 32px; padding: 0 8px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); color: var(--gb-muted); }
 .gb-set-search:focus-within { border-color: var(--gb-accent); }
-.gb-set-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gb-text); font-size: var(--gb-text-sm); }
+.gb-set-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--gb-text); font-size: var(--gb-text-sm); }
 .gb-set-found { padding-top: 8px; }
 
 .gb-settings-page { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 12px 12px 0 28px; }
@@ -22,7 +22,7 @@
 .gb-set-row > small { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-set-label { flex: 1; min-width: 0; }
 .gb-set-label > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gb-set-row > .gb-btn, .gb-set-more { flex: none; }
+.gb-set-row > .gb-btn { flex: none; }
 .gb-set-item { border-bottom: 1px solid var(--gb-border); }
 .gb-set-item > .gb-set-row { border-bottom: 0; }
 .gb-set-note { margin: 0; padding: 8px 0; color: var(--gb-muted); font-size: var(--gb-text-xs); overflow-wrap: anywhere; }
@@ -35,8 +35,6 @@
 .gb-set-state[data-tone='ok']::before { background: var(--gb-success); }
 .gb-set-state[data-tone='warn']::before { background: var(--gb-warning); }
 .gb-set-confirm { display: inline-flex; align-items: center; flex: none; gap: 8px; font-size: var(--gb-text-xs); }
-.gb-set-more { position: relative; }
-.gb-set-more > .gb-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; display: block; min-width: 176px; }
 
 .gb-set-details > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; width: fit-content; color: var(--gb-muted); font-size: var(--gb-text-xs); cursor: pointer; }
 .gb-set-details > summary::before { content: '›'; width: 8px; transition: transform var(--gb-duration-fast) var(--gb-ease); }

@@ -131,18 +131,15 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await inspectorWidth(), 240)
 
     // 5. Collapse and restore
-    const toggle = page.getByRole('button', { name: 'Toggle right panel', exact: true })
-    await toggle.click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     await inspector.waitFor({ state: 'hidden' })
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    await toggle.click()
+    await page.getByRole('button', { name: 'Open panel', exact: true }).click()
     await inspector.waitFor()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
     assert.equal(await requestedWidth(), '240px')
 
     // 6. Themes apply to Ghost Terminal from Settings
     for (const theme of ['dark', 'light', 'system'] as const) {
-      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Settings' }).click()
+      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Open Settings' }).click()
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       // The project sidebar opens Terminal settings; Theme lives under General.
       await settings.getByRole('button', { name: 'General' }).click()

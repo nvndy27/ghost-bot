@@ -9,13 +9,15 @@ import type {
   TeamRecordDto,
 } from '@ghost-bot/shared-types/ipc'
 import {
-  Activity, CalendarClock, Cpu, Database, Globe, KeyRound, Monitor, Moon, Plug, RefreshCw, RotateCcw, Search, ShieldCheck,
+  Activity, CalendarClock, Cpu, Database, Download, Globe, KeyRound, Monitor, Moon, Plug, RefreshCw, RotateCcw, Search, ShieldCheck,
   SlidersHorizontal, SquareTerminal, Sun, X, type LucideIcon,
 } from 'lucide-react'
 import { searchSettings, type SettingsPageId } from '../state/settingsSearch.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { PermissionSettings } from '../workspace/Permissions.tsx'
 import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
+import { UpdateNotice } from '../workspace/UpdateNotice.tsx'
 import { ComputerUseSettingsSection } from './ComputerUseSettingsSection.tsx'
 import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
@@ -121,7 +123,9 @@ export function SettingsModal({
   const [confirmReset, setConfirmReset] = useState(false)
   const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [hasUpdate, setHasUpdate] = useState(false)
   const content = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
 
   const go = (next: SettingsPageId, setting: string | null = null) => {
     setPage(next)
@@ -136,13 +140,6 @@ export function SettingsModal({
     go(pageOf(initialSection))
   }, [open, initialSection])
 
-  // The keyboard goes back to what opened Settings.
-  useEffect(() => {
-    if (!open) return
-    const opener = document.activeElement
-    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus() }
-  }, [open])
-
   useEffect(() => {
     if (!target) return
     const row = content.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(target)}"]`)
@@ -151,19 +148,16 @@ export function SettingsModal({
     setTarget(null)
   }, [target, page])
 
+  const leave = () => {
+    // Leaves the open box first, so what was typed in it is saved.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    onClose()
+  }
+  useModalDialog(open, dialog, leave)
+
   useEffect(() => {
-    if (!open) return
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        // Leaves the open box first, so what was typed in it is saved.
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [open, onClose])
+    if (open) void window.ghostBot?.getAvailableUpdate?.().then(update => setHasUpdate(Boolean(update))).catch(() => {})
+  }, [open])
 
   if (!open) return null
 
@@ -195,10 +189,10 @@ export function SettingsModal({
   return (
     <div className="gb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="gb-modal gb-settings-modal">
+      <div className="gb-modal gb-settings-modal" ref={dialog}>
         <nav className="gb-settings-nav" aria-label="Settings pages">
           <label className="gb-set-search"><Search size={15} aria-hidden="true" />
-            <input type="text" aria-label="Search settings" placeholder="Search settings" autoFocus value={query}
+            <input type="text" aria-label="Search settings" placeholder="Search settings" data-autofocus value={query}
               onChange={event => setQuery(event.currentTarget.value)}
               onKeyDown={event => {
                 if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') }
@@ -249,6 +243,7 @@ export function SettingsModal({
             {page === 'terminal' && <TerminalSettings />}
 
             {page === 'system' && <>
+              {hasUpdate && <SettingRow icon={<Download size={16} aria-hidden="true" />} label="Update available"><UpdateNotice /></SettingRow>}
               <SettingRow icon={<Activity size={16} aria-hidden="true" />} label="Background service">
                 <StateDot tone={daemonHealth?.ok ? 'ok' : 'muted'}>{daemonHealth?.ok ? 'Healthy' : 'Browser preview'}</StateDot></SettingRow>
               <details className="gb-set-details"><summary>Diagnostics</summary>

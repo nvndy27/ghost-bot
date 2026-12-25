@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { KeyRound, Plus } from 'lucide-react'
-import { ConfirmInline, MenuItem, RowMenu, SettingRow, SettingsGroup, StateDot } from './SettingsParts.tsx'
+import { KeyRound, List, Plus, Power, ShieldOff, SquareTerminal, Trash2, Unplug } from 'lucide-react'
+import { ConfirmInline, RowMenu, SettingRow, SettingsGroup, StateDot } from './SettingsParts.tsx'
 import { errorText } from '../state/userText.ts'
 import type {
   AppSettings,
@@ -328,7 +328,7 @@ export function McpSettingsSection({
               >
                 {bots.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.name} ({b.permission})
+                    {b.name}
                   </option>
                 ))}
               </select>
@@ -428,14 +428,14 @@ export function McpSettingsSection({
               onClick={() => act(srv, async () => { await requireBridge().connectMcpServer(srv.id); setSelectedCaps(await requireBridge().getMcpCapabilities(srv.id)) }, `Connected to "${srv.displayName}".`)}>Connect</button>}
             <button type="button" className="gb-btn" data-testid={`mcp-manage-secrets-${srv.id}`} aria-expanded={secretsOpen} disabled={busy}
               onClick={() => { setSecretValue(''); if (secretsOpen) setSecretServerId(null); else void loadServerSecrets(srv.id) }}><KeyRound size={14} aria-hidden="true" />Secrets{srv.transport.secretRefs.length > 0 && ` ${srv.transport.secretRefs.length}`}</button>
-            <RowMenu label={`More for ${srv.displayName}`}>
-              {ready && <MenuItem disabled={busy} onClick={() => void handleInspectCapabilities(srv.id)}><span data-testid={`mcp-caps-${srv.id}`}>Show what it offers</span></MenuItem>}
-              {ready && <MenuItem disabled={busy} onClick={() => act(srv, async () => { await requireBridge().disconnectMcpServer(srv.id); forget(srv) })}><span data-testid={`mcp-disconnect-${srv.id}`}>Disconnect</span></MenuItem>}
-              {trusted && <MenuItem onClick={() => setReviewId(reviewId === srv.id ? null : srv.id)}>{reviewId === srv.id ? 'Hide command' : 'Show command'}</MenuItem>}
-              {trusted && <MenuItem disabled={busy} onClick={() => act(srv, async () => { await requireBridge().setMcpServerEnabled({ id: srv.id, enabled: !srv.enabled }) })}><span data-testid={`mcp-toggle-enabled-${srv.id}`}>{srv.enabled ? 'Turn off' : 'Turn on'}</span></MenuItem>}
-              {trusted && <MenuItem disabled={busy} onClick={() => act(srv, async () => { await requireBridge().revokeMcpTrust(srv.id); forget(srv) }, `"${srv.displayName}" is no longer trusted.`)}><span data-testid={`mcp-revoke-trust-${srv.id}`}>Stop trusting</span></MenuItem>}
-              <MenuItem danger disabled={busy} onClick={() => setConfirmDeleteId(srv.id)}><span data-testid={`mcp-delete-${srv.id}`}>Delete</span></MenuItem>
-            </RowMenu></>}
+            <RowMenu label={`More for ${srv.displayName}`} actions={[
+              ready && { icon: List, label: 'Show what it offers', disabled: busy, onSelect: () => void handleInspectCapabilities(srv.id) },
+              ready && { icon: Unplug, label: 'Disconnect', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().disconnectMcpServer(srv.id); forget(srv) }) },
+              trusted && { icon: SquareTerminal, label: reviewId === srv.id ? 'Hide command' : 'Show command', onSelect: () => setReviewId(reviewId === srv.id ? null : srv.id) },
+              trusted && { icon: Power, label: srv.enabled ? 'Turn off' : 'Turn on', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().setMcpServerEnabled({ id: srv.id, enabled: !srv.enabled }) }) },
+              trusted && { icon: ShieldOff, label: 'Stop trusting', disabled: busy, onSelect: () => act(srv, async () => { await requireBridge().revokeMcpTrust(srv.id); forget(srv) }, `"${srv.displayName}" is no longer trusted.`) },
+              { icon: Trash2, label: 'Delete', danger: true, disabled: busy, onSelect: () => setConfirmDeleteId(srv.id) },
+            ]} /></>}
         </div>
         {srv.lastError && <p className="gb-set-note gb-set-bad">{srv.lastError}</p>}
         {reviewId === srv.id && <div className="gb-set-more-text"><p className="gb-set-mono">{srv.transport.executablePath} {srv.transport.args.join(' ')}</p>

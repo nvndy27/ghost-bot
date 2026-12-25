@@ -17,6 +17,8 @@ export interface BackgroundTerminalSummary {
   label: string
   detail: string
   state: 'live' | 'exited' | 'disconnected'
+  /** What it does now; an idle one is no activity. */
+  activity?: 'needs you' | 'running' | 'idle'
 }
 
 export interface BackgroundActivityItem {
@@ -29,6 +31,7 @@ export interface BackgroundActivityItem {
   botId?: string
   sessionId?: string
   teamRunId?: string
+  terminalId?: string
 }
 
 const ACTIVE_TASK_STATUSES = new Set([
@@ -168,20 +171,15 @@ export function collectBackgroundActivity(
         input.activeBotId === ownerBotId &&
         input.activeSessionId === sessionId
       const queuedCount = (input.queuedPromptsByKey[`session:${sessionId}`] ?? []).length
-      const statusLabel =
-        run.status === 'awaiting_approval'
-          ? 'Approval needed'
-          : run.status === 'cancelling'
-            ? 'Stopping...'
-            : 'Running'
+      const chat = ownerBotId ? input.sessionsByBot[ownerBotId]?.find((item) => item.id === sessionId)?.title : undefined
       items.push({
         id: `run:${sessionId}`,
         kind: 'chat',
-        title: bot ? bot.name : 'Chat session',
+        title: chat ?? bot?.name ?? 'Chat session',
         detail: [
-          statusLabel,
+          bot ? `${bot.name} · chat` : 'Chat',
+          run.status === 'awaiting_approval' ? 'Approval needed' : run.status === 'cancelling' ? 'Stopping…' : null,
           queuedCount > 0 ? `${queuedCount} queued` : null,
-          isCurrentView ? 'Current chat' : 'Background',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -205,8 +203,8 @@ export function collectBackgroundActivity(
         items.push({
           id: `run:${s.id}`,
           kind: 'chat',
-          title: bot ? bot.name : s.title,
-          detail: isCurrentView ? 'Running · Current chat' : 'Running · Background',
+          title: s.title,
+          detail: bot ? `${bot.name} · chat` : 'Chat',
           status: 'running',
           isCurrentView,
           botId,
@@ -272,14 +270,15 @@ export function collectBackgroundActivity(
   }
 
   for (const term of input.backgroundTerminals) {
-    if (term.state !== 'live') continue
+    if (term.state !== 'live' || term.activity === 'idle') continue
     items.push({
       id: `pty:${term.id}`,
       kind: 'terminal',
       title: term.label,
       detail: term.detail,
-      status: 'running',
+      status: term.activity === 'needs you' ? 'awaiting_approval' : 'running',
       isCurrentView: false,
+      terminalId: term.id,
     })
   }
 

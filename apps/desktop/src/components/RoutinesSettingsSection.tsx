@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../state/userText.ts'
 import type { FormEvent } from 'react'
-import { Play, Plus, Search } from 'lucide-react'
+import { Archive, ArchiveRestore, History, Pencil, Play, Plus, Search } from 'lucide-react'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
-import { ConfirmInline, MenuItem, RowMenu, Segments, StateDot, Switch } from './SettingsParts.tsx'
+import { ConfirmInline, RowMenu, Segments, StateDot, Switch } from './SettingsParts.tsx'
 import type {
   RoutineNotificationDto,
   RoutineRecordDto,
@@ -677,11 +677,11 @@ export function RoutinesSettingsSection({
           {confirmArchiveId === r.id ? <ConfirmInline question="Archive this routine?" action="Archive" onConfirm={() => void handleArchive(r)} onCancel={() => setConfirmArchiveId(null)} /> : <>
             <small>{archived ? 'Archived' : isExpired ? 'Expired' : r.enabled ? `Next: ${localTime(r.nextRunAt)}` : 'Off'}</small>
             {!archived && <IconButton label={`Run ${r.name} now`} title="Run now" disabled={!r.enabled || submitting} onClick={() => void handleTriggerNow(r)}><Play size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
-            <RowMenu label={`More for ${r.name}`}>
-              <MenuItem onClick={() => { if (!isOpen(r)) handleSelectRoutine(r); openEditEditor(r) }}>Edit</MenuItem>
-              <MenuItem onClick={() => { if (isOpen(r)) setSelectedId(null); else handleSelectRoutine(r) }}>{isOpen(r) ? 'Hide history' : 'History'}</MenuItem>
-              {archived ? <MenuItem onClick={() => void handleRestore(r)}>Restore</MenuItem> : <MenuItem onClick={() => setConfirmArchiveId(r.id)}>Archive</MenuItem>}
-            </RowMenu></>}
+            <RowMenu label={`More for ${r.name}`} actions={[
+              { icon: Pencil, label: 'Edit', onSelect: () => { if (!isOpen(r)) handleSelectRoutine(r); openEditEditor(r) } },
+              { icon: History, label: isOpen(r) ? 'Hide history' : 'History', onSelect: () => { if (isOpen(r)) setSelectedId(null); else handleSelectRoutine(r) } },
+              archived ? { icon: ArchiveRestore, label: 'Restore', onSelect: () => void handleRestore(r) } : { icon: Archive, label: 'Archive', onSelect: () => setConfirmArchiveId(r.id) },
+            ]} /></>}
         </div>
         {isOpen(r) && <div className="gb-set-more-text">
           <div className="gb-set-actions">

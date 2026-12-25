@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { MenuItem, RowMenu, SettingsGroup, StateDot, Switch } from './SettingsParts.tsx'
+import { Plus, ShieldOff } from 'lucide-react'
+import { RowMenu, SettingsGroup, StateDot, Switch } from './SettingsParts.tsx'
 import { errorText } from '../state/userText.ts'
 import type { LocalSkillDto } from '@ghost-bot/shared-types/ipc'
 
@@ -78,8 +78,7 @@ export function LocalSkillsSettingsSection() {
               onClick={() => run(requireBridge().approveLocalSkillTrust(skill.id), 'Trust failed')}>Trust</button></>}
           {trusted && <span data-testid={`skill-toggle-${skill.name}`}><Switch label={`Use ${skill.name}`} checked={skill.enabled} disabled={busy}
             onChange={enabled => run(requireBridge().setLocalSkillEnabled({ skillId: skill.id, enabled }), 'Toggle failed')} /></span>}
-          {trusted && <RowMenu label={`More for ${skill.name}`}><MenuItem danger disabled={busy} onClick={() => run(requireBridge().revokeLocalSkillTrust(skill.id), 'Revoke failed')}>
-            <span data-testid={`skill-revoke-${skill.name}`}>Stop trusting</span></MenuItem></RowMenu>}
+          {trusted && <RowMenu label={`More for ${skill.name}`} actions={[{ icon: ShieldOff, label: 'Stop trusting', danger: true, disabled: busy, onSelect: () => run(requireBridge().revokeLocalSkillTrust(skill.id), 'Revoke failed') }]} />}
         </div>
         {!trusted && <p className="gb-set-note gb-set-mono">{skill.sourcePath} · sha256:{skill.contentFingerprint.slice(0, 16)}…</p>}
         {changedSinceTrust && <p className="gb-set-note gb-set-warn">Its files changed after you trusted it, so it is off until you trust it again.</p>}

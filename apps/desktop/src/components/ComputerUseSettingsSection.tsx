@@ -214,7 +214,7 @@ export function ComputerUseSettingsSection({
             >
               {bots.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name} ({b.permission})
+                  {b.name}
                 </option>
               ))}
             </select>

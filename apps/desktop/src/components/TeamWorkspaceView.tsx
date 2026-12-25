@@ -4,14 +4,16 @@ import { useKept } from '../state/keptText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Pencil, ShieldCheck } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { PinnedApprovals } from './PinnedApprovals.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
-import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { ChatBar, ProjectCrumb, type ChatNav } from './HeaderTools.tsx'
+import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { MenuButton, MenuItem } from './Menu.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 
 export interface TeamWorkspaceViewProps {
@@ -31,11 +33,15 @@ export interface TeamWorkspaceViewProps {
   isMockMode: boolean
   startingRun: boolean
   cancellingRun: boolean
-  leftCollapsed: boolean
-  /** Back and Forward, the same as in a bot's chat. */
-  nav?: { canGoBack: boolean; canGoForward: boolean; onGoBack: () => void; onGoForward: () => void }
+  /** The bar's sidebar, Back and Forward buttons and its bell, the same as in a bot's chat. */
+  nav: ChatNav
+  bell?: ReactNode
+  project?: { projectId: string; name: string } | null
+  /** The groups of the same place, to switch between. */
+  teams: TeamRecordDto[]
+  onSelectTeam: (teamId: string) => void
+  onSelectBot: (botId: string) => void
   onSaveNote?: (botId: string, text: string) => Promise<void>
-  rightCollapsed: boolean
   onSelectRun: (teamRunId: string) => void
   onPreviewPlan: (goal: string, plan?: TeamPlan) => Promise<void>
   onStartRun: (goal: string) => Promise<boolean>
@@ -46,11 +52,6 @@ export interface TeamWorkspaceViewProps {
   onEditTeam: () => void
   onOpenPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTasksChanged?: () => void
-  onToggleLeft: () => void
-  onToggleRight: () => void
-  /** The + menu, and the activity count with the providers' bell: the same as in a bot's header. */
-  createMenu?: ReactNode
-  headerTools?: ReactNode
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -131,10 +132,13 @@ export function TeamWorkspaceView({
   isMockMode,
   startingRun,
   cancellingRun,
-  leftCollapsed,
   nav,
+  bell,
+  project,
+  teams,
+  onSelectTeam,
+  onSelectBot,
   onSaveNote,
-  rightCollapsed,
   onSelectRun,
   onPreviewPlan,
   onStartRun,
@@ -144,10 +148,6 @@ export function TeamWorkspaceView({
   onEditTeam,
   onOpenPrivateTask,
   onTasksChanged,
-  onToggleLeft,
-  onToggleRight,
-  createMenu,
-  headerTools,
 }: TeamWorkspaceViewProps) {
   const [goalInput, setGoalInput] = useKept('goal:' + team.id, '')
   const [advanced, setAdvanced] = useState(false)
@@ -205,52 +205,27 @@ export function TeamWorkspaceView({
 
   return (
     <>
-      {/* The same bar as a bot's chat: sidebar and history on the left, the name in the centre, actions on the right. */}
-      <header className="gb-chat-header gb-chat-header--antigravity gb-team-chat-header">
-        <div className="gb-header-left">
-          <IconButton label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} title={leftCollapsed ? 'Show sidebar' : 'Hide sidebar'} onClick={onToggleLeft} pressed={!leftCollapsed}>
-            <PanelLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-          {nav && <div className="gb-header-nav-arrows">
-            <IconButton label="Previous conversation" title="Back" disabled={!nav.canGoBack} onClick={nav.onGoBack}>
-              <ArrowLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-            <IconButton label="Next conversation" title="Forward" disabled={!nav.canGoForward} onClick={nav.onGoForward}>
-              <ArrowRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-          </div>}
-          {createMenu}
+      <ChatBar nav={nav} tools={bell}>
+        <MenuButton label={`${team.name}: switch bot or group`} title="Switch bot or group" className="gb-chat-switch" width={260} icon={<>
+          <ProjectCrumb project={project} />
+          <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={20} />
+          <strong className="gb-chat-header-title">{team.name}</strong>
+          <ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </>}>{(close) => <>
+          {teams.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === team.id} aria-selected={item.id === team.id} className="gb-list-row"
+            onClick={() => { close(); if (item.id !== team.id) onSelectTeam(item.id) }}>
+            <TeamAvatar appearance={item.appearance} memberIds={item.memberBotIds} bots={bots} size={20} /><span className="gb-grow">{item.name}</span></button>)}
+          {bots.filter((bot) => (bot.projectId ?? null) === (team.projectId ?? null)).map((bot) => <button key={bot.id} type="button" role="menuitemradio" aria-checked={false} className="gb-list-row"
+            onClick={() => { close(); onSelectBot(bot.id) }}><BotAvatar config={bot.avatar} status="idle" size={20} /><span className="gb-grow">{bot.name}</span></button>)}
+          <hr />
+          <MenuItem icon={Pencil} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
+        </>}</MenuButton>
+        <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
+          <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
+          <button type="button" aria-pressed={advanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => setAdvanced(true)}>
+            {runIsActive ? <i className="pp-spin" aria-hidden="true" /> : <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}Group run</button>
         </div>
-        <div className="gb-header-center">
-          <div className="gb-header-title-group" title={`${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'} · ${isMockMode ? 'Offline mock' : 'Your plans'}${runIsActive ? ' · Task running' : ''}`}>
-            <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={26} />
-            <strong className="gb-chat-header-title">{team.name}</strong>
-            {runIsActive && <span className="gb-badge">Task running</span>}
-          </div>
-        </div>
-        <div className="gb-header-right">
-        <div className="gb-context-tabs gb-team-modes" role="tablist" aria-label="Group view">
-          <button type="button" role="tab" aria-selected={!advanced} title="Discussion" className={`gb-context-tab${advanced ? '' : ' active'}`} onClick={() => setAdvanced(false)}>
-            <MessageSquare size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Discussion</span>
-          </button>
-          <button type="button" role="tab" aria-selected={advanced} title="Group run" className={`gb-context-tab${advanced ? ' active' : ''}`} onClick={() => setAdvanced(true)}>
-            <ListTodo size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Group run</span>
-          </button>
-        </div>
-        <div className="gb-team-header-actions">
-          {headerTools}
-          {/* The panel has its own Edit button. */}
-          {rightCollapsed && <>
-            <IconButton label="Edit group" onClick={onEditTeam}>
-              <Pencil size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-            <IconButton label="Show group panel" onClick={onToggleRight} pressed={false}>
-              <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-          </>}
-        </div>
-        </div>
-      </header>
+      </ChatBar>
 
       {!advanced && hasUncertain && <button type="button"
         className="gb-btn-outline gb-team-attention" onClick={() => setAdvanced(true)}>

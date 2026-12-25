@@ -3,7 +3,9 @@
 .wt-desktop [hidden] { display: none !important; }
 .wt-stage { display: flex; flex-direction: row; min-width: 0; min-height: 0; position: relative; }
 .wt-stage > * { flex: 1; }
+.wt-nav-count { display: inline-flex; align-items: center; gap: 4px; }
 .wt-nav-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-success); pointer-events: none; }
+.wt-nav-dot[data-needs] { background: var(--gb-warning); }
 .wt-chat { min-height: 0; min-width: 0; }
 .wt-chat .gb-shell { width: 100%; height: 100%; }
 .wt-top, .wt-workspace { color: var(--gb-text); font-size: 13px; line-height: 1.4; }
@@ -21,7 +23,7 @@
 .wt-top-start { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wt-top > .wt-top-end { margin-left: 0; justify-content: flex-end; }
 .wt-top-end > .wt-top-tools { flex: 1 1 auto; justify-content: flex-end; margin: 0 4px 0 12px; }
-.wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree, .wt-sidebar footer button {
+.wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree {
   display: flex; align-items: center; gap: 7px;
 }
 .wt-brand { font-weight: 600; white-space: nowrap; padding-left: 6px; font-size: 13px; letter-spacing: -0.015em; }
@@ -32,18 +34,13 @@
 .wt-pixel { width: 23px; height: 23px; flex: none; }
 .wt-top-end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wt-window { flex: none; gap: 2px; app-region: no-drag; }
-.wt-update { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; flex: none; white-space: nowrap; font-size: 12px; color: var(--gb-warning); border-color: currentColor; background: transparent; app-region: no-drag; }
 .wt-icon { width: 29px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; flex: none; }
 .wt-close-window:hover:not(:disabled) { background: var(--gb-danger) !important; color: var(--gb-on-accent); }
 .wt-workspace { min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--gb-canvas); }
 .wt-sidebar {
-  display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 7px 8px 0;
-  border-right: 1px solid var(--gb-border); background: var(--gb-sidebar);
+  position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  border-right: 1px solid var(--gb-border); background: var(--gb-panel); container: gb-side / inline-size;
 }
-.wt-sidebar header, .wt-sidebar footer { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding-inline: 4px; }
-.wt-sidebar footer { border-top: 1px solid var(--gb-border); min-height: 39px; padding: 0; }
-.wt-sidebar small { color: var(--gb-muted); font-size: 11px; }
-.wt-search { height: 30px; margin: 3px 2px 9px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--gb-border); background: var(--gb-panel); }
 .wt-projects { flex: 1; overflow: auto; }
 .wt-projects > p { padding: 0 6px; color: var(--gb-muted); }
 .wt-project-line { display: flex; align-items: center; gap: 2px; }
@@ -61,7 +58,6 @@
 .wt-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .wt-workbar { display: flex; align-items: center; min-width: 0; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--gb-border); flex: none; }
 .wt-workbar { height: 34px; }
-.wt-workspace-tab { display: flex; align-items: center; flex: none; }
 .wt-close-dialog { padding: 18px; max-width: calc(100% - 30px); color: var(--gb-text); background: var(--gb-surface); border: 1px solid var(--gb-border); border-radius: 10px; }
 .wt-close-dialog::backdrop { background: rgb(0 0 0 / 58%); }
 .wt-close-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
@@ -120,13 +116,11 @@
 .wt-projects-toggle { app-region: no-drag; }
 .wt-compact-fixture { color: var(--gb-muted); white-space: nowrap; font-size: 11px; }
 .wt-workspace[data-sidebar-collapsed="true"] { grid-template-columns: 45px minmax(0, 1fr); }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar { padding-inline: 4px; }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header, footer, .wt-mascot, .wt-project-row, .wt-worktree) {
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.gb-side-top, .gb-side-foot, .wt-mascot, .wt-project-row, .wt-worktree) {
   justify-content: center;
   padding-inline: 0;
 }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(header strong, .wt-search, .wt-projects > p, .wt-project-note,
-  .wt-project-row > span, .wt-project-row > svg:first-child, .wt-worktree > span, footer span, footer small, .wt-mascot span) {
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-projects > p, .wt-project-note, .wt-mascot span) {
   display: none;
 }
 .wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.wt-project-row, .wt-worktree) { min-height: 31px; }
@@ -148,7 +142,6 @@
 .wt-git-detail h3, .wt-git-detail h4 { margin: 4px 0; overflow-wrap: anywhere; }
 .wt-git-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wt-git-sha { overflow-wrap: anywhere; }
-.wt-new-dialog [role='alert'] { color: var(--gb-danger); }
 .wt-git-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-left: 3px solid var(--gb-success); }
 .wt-git-result[data-failed] { border-left-color: var(--gb-danger); color: var(--gb-danger); }
 .wt-git-detail li { display: flex; gap: 8px; overflow-wrap: anywhere; }
@@ -307,7 +300,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-workspace > :not(.wt-sidebar):first-of-type, .wt-workspace > .wt-sidebar + * { border-top-left-radius: 0; }
 .wt-chat .gb-workspace-slot, .wt-chat .gb-right-panel { border-top: 1px solid var(--gb-border); }
 .wt-chat .gb-center { background: var(--gb-canvas); }
-.wt-sidebar, .wt-chat .gb-left-sidebar { border-right: 0; }
 
 /* Redesign wave 2: compact rows, icon stage buttons, no repeated panel headings. */
 .wt-project-row { min-height: 30px; }
@@ -378,21 +370,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-center-tabs button { white-space: nowrap; }
 .wt-center-tabs button.wt-center-tab-close, .wt-diff-tab button.wt-center-tab-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--gb-muted); }
 .wt-project-spacer { flex: 1; }
-.wt-workspace-menu > div { width: 232px; padding: 6px; border-radius: 12px; box-shadow: var(--gb-shadow-md); }
-.wt-workspace-menu-title { margin: 2px 8px 6px; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.wt-workspace-menu .wt-workspace-tab { position: relative; border-radius: 8px; }
-.wt-workspace-menu .wt-workspace-tab:hover { background: var(--gb-surface-hover); }
-.wt-workspace-menu .wt-workspace-tab:has([aria-pressed="true"]) { background: var(--gb-accent-soft); }
-.wt-workspace-menu > div .wt-action { display: flex; flex: 1; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 0 8px; border: 0; border-radius: 8px; background: none; }
-.wt-workspace-menu .wt-workspace-tab .wt-action span { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close) .wt-action { padding-right: 34px; }
-.wt-workspace-menu .wt-workspace-tab-close { position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); opacity: 0; }
-.wt-workspace-menu .wt-workspace-tab:hover .wt-workspace-tab-close, .wt-workspace-menu .wt-workspace-tab-close:focus-visible { opacity: 1; }
-.wt-workspace-menu .wt-workspace-tab-close:hover { color: var(--gb-danger); background: var(--gb-surface-hover); }
-.wt-workspace-menu .wt-workspace-tab:has(.wt-workspace-tab-close):hover .wt-workspace-check { opacity: 0; }
-.wt-workspace-menu > div > .wt-workspace-add { margin-top: 6px; border-top: 1px solid var(--gb-border); border-radius: 0; padding-top: 4px; min-height: 36px; color: var(--gb-muted); }
-.wt-workspace-menu > div > .wt-workspace-add:hover:not(:disabled) { color: var(--gb-text); }
-.wt-workspace-menu [aria-pressed="true"] { color: var(--gb-accent); }
 .wt-permission { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .wt-permission-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* The file tree now lives in the right panel. */
@@ -433,15 +410,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* Worktree cards under a project: name, folder, then what is running there. */
 .wt-badge { margin-left: 6px; padding: 0 6px; border: 1px solid var(--gb-border); border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--gb-muted); }
-.wt-new-dialog { width: min(420px, 90vw); }
-.wt-new-dialog header, .wt-new-tabs { display: flex; align-items: center; gap: 4px; }
-.wt-new-dialog header h2 { flex: 1; margin: 0; }
-.wt-new-tabs { margin: 10px 0; }
-.wt-new-tabs button { padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); cursor: pointer; }
-.wt-new-tabs button[aria-pressed="true"] { background: var(--gb-surface-active); color: var(--gb-text); }
-.wt-new-dialog label { display: grid; gap: 4px; margin-bottom: 10px; }
-.wt-new-dialog :is(input, select) { padding: 7px 9px; border: 1px solid var(--gb-border); border-radius: 6px; background: var(--gb-panel); color: var(--gb-text); font: inherit; }
-.wt-new-dialog .wt-new-submit { display: block; margin-left: auto; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--gb-accent); color: var(--gb-on-accent); cursor: pointer; }
 .wt-worktree-remove { position: absolute; top: 4px; right: 4px; }
 .wt-spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--gb-warning); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: wt-spin .8s linear infinite; }
 @keyframes wt-spin { to { transform: rotate(360deg); } }
@@ -454,8 +422,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-project-line:is(:hover, :focus-within) .wt-project-remove { opacity: 1; }
 .wt-card > .wt-worktree > :is(.wt-dot, .wt-spin) { margin: 5px 0 0; }
 /* The shared dialog lays its buttons out in a row; this form reads top to bottom. */
-.wt-close-dialog.wt-new-dialog form { display: block; }
-.wt-new-dialog form p { margin: 0 0 12px; color: var(--gb-muted); font-size: 12px; }
 
 /* One tight group: new terminal, then the agents. */
 .wt-project-actions { gap: 2px; }
@@ -466,12 +432,11 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-top-tools { flex: 1; min-width: 0; display: flex; margin: 0 8px; }
 .wt-top-tools[hidden] { display: none; }
 .wt-top-tools .wt-project-bar.wt-workbar { flex: 1; min-width: 0; min-height: 0; height: 30px; padding: 0; border: 0; background: none; }
-.wt-top-tools :is(button, select, summary, input, .wt-center-tabs, .wt-workspace-menu) { app-region: no-drag; }
+.wt-top-tools :is(button, select, summary, input, .wt-center-tabs) { app-region: no-drag; }
 /* A lone "Terminal" tab says nothing; it appears once there is a file to switch to. */
 .wt-center-tabs > .wt-center-tab:only-child { display: none; }
 
 .wt-project-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; object-fit: cover; font-size: 10px; font-weight: 700; color: var(--gb-text-on-tile, white); }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar .wt-project-row > .wt-project-icon { display: grid; }
 /* FitAddon subtracts this padding, so the last row never touches the pane border. */
 .wt-terminal .xterm { padding: 5px 10px 8px; }
 /* xterm paints this layer black; under the padding it showed as a frame. */
@@ -513,10 +478,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
 .wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
 .wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
-.wt-globalbar-terms { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px; color: inherit; font-size: inherit; }
-.wt-globalbar-terms:hover:not(:disabled), .wt-globalbar-terms[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-hover); border-color: transparent; }
-.wt-globalbar-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gb-muted); opacity: .55; }
-.wt-globalbar-dot[data-live] { background: var(--gb-success); opacity: 1; }
 
 /* Split: chat and terminals side by side. Each keeps its own state; the duplicated side panels step aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }
@@ -550,7 +511,9 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* An agent that is not installed keeps its place, faint; pressing it says how to install it. */
 .wt-agent-missing { opacity: 0.45; }
 .wt-agent-missing:hover, .wt-agent-missing:focus-visible { opacity: 0.7; }
-.wt-workspace-rename { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; font-size: 12.5px; }
+.wt-workspace-row { display: flex; align-items: center; border-radius: 8px; }
+.wt-workspace-row:has([aria-checked='true']) { background: var(--gb-surface-active); }
+.wt-workspace-rename { width: 100%; height: 36px; padding: 0 var(--gb-space-2); font: inherit; }
 /* Diff notes (DiffNotes.tsx). A diff line is about 18px high, under the 28px target, so the whole number gutter is the hit area. */
 .gb-diff-notes { display: contents; }
 .wt-diff-host .gb-diff--notes { flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

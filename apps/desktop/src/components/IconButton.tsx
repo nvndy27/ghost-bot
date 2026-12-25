@@ -7,7 +7,7 @@ export const ICON_SIZE = {
   lg: 20,
 } as const
 
-export const ICON_STROKE = 1.9
+export const ICON_STROKE = 2
 
 export interface IconButtonProps
   extends Omit<ComponentPropsWithRef<'button'>, 'children' | 'size'> {

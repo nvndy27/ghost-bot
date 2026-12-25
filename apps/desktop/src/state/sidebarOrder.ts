@@ -27,3 +27,10 @@ export function orderSidebarItems<T extends { id: string }>(
 
   return [...byId.values()].sort(compare)
 }
+
+/** The bot a project's New chat opens with: the one whose conversation changed last, else its first bot. */
+export function lastUsedBot<T extends { id: string; projectId?: string | null }>(bots: readonly T[], sessions: Record<string, readonly { updatedAt: string }[]>, projectId: string): T | undefined {
+  const last = (id: string) => (sessions[id] ?? []).reduce((at, item) => item.updatedAt > at ? item.updatedAt : at, '')
+  return bots.filter((bot) => bot.projectId === projectId)
+    .reduce<T | undefined>((best, bot) => best && last(best.id) >= last(bot.id) ? best : bot, undefined)
+}

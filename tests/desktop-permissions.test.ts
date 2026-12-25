@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { CONFIRM_URL, modeConfirmHtml } from '../apps/desktop/electron/mode-confirm.ts'
+import { CONFIRM_URL, MODE_QUESTIONS, questionHtml, removeProjectQuestion, removeWorktreeQuestion } from '../apps/desktop/electron/mode-confirm.ts'
 import { newlyAllowed, readPermissions, skipsGitConfirm, writePermissions } from '../apps/desktop/electron/permissions.ts'
 
 test('permissions: unanswered until valid, loosening is detected, push always asks', async t => {
@@ -31,12 +31,22 @@ test('permissions: unanswered until valid, loosening is detected, push always as
 
 test('mode confirmation: each mode names itself, only two links answer, no script runs', () => {
   for (const [mode, button, note] of [['auto', 'Turn on Auto', 'will not ask again'], ['full-access', 'Skip permissions', 'asks every time']] as const) {
-    const page = modeConfirmHtml(mode, false)
+    const page = questionHtml(MODE_QUESTIONS[mode], false)
     assert.match(page, new RegExp(`href="https://confirm.invalid/no"[^>]*autofocus>Cancel<.*href="${CONFIRM_URL}"[^>]*>${button}<`))
     assert.ok(page.includes(note) && page.includes('cannot be undone') && page.includes("default-src 'none'"))
     assert.doesNotMatch(page, /<script| on\w+=/)
-    assert.notEqual(modeConfirmHtml(mode, true), page)
+    assert.notEqual(questionHtml(MODE_QUESTIONS[mode], true), page)
   }
+})
+
+test('removing a project or worktree starts on Cancel, names the folder and says what is kept', () => {
+  const project = questionHtml(removeProjectQuestion('/work/<b>app'), false)
+  assert.match(project, /Remove &#60;b&#62;app from Ghost Bot\?/)
+  assert.doesNotMatch(project, /<b>app/)
+  assert.match(project, /Git worktrees, chat history/)
+  const worktree = questionHtml(removeWorktreeQuestion('/work/wt-one'), false)
+  assert.match(worktree, /Delete the wt-one folder\?.*\.env and node_modules.*branch and its commits are kept.*\/work\/wt-one/s)
+  for (const page of [project, worktree]) assert.match(page, /autofocus>Cancel</)
 })
 
 test('the first-launch answer is not confirmed a second time; later changes and Auto are', async () => {

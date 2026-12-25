@@ -16,7 +16,7 @@ import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { publishChat, rightPanel, rightPanelState, rightPanelToggle, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -51,14 +51,16 @@ import { ChatComposer } from './components/ChatComposer.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { ComputerUseLiveViewerModal } from './components/ComputerUseLiveViewerModal.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
-import { LeftSidebar, orderSidebarItems } from './components/LeftSidebar.tsx'
+import { LeftSidebar } from './components/LeftSidebar.tsx'
+import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
+import { lastUsedBot, orderSidebarItems } from './state/sidebarOrder.ts'
 import { PrivateTaskChatView } from './components/PrivateTaskChatView.tsx'
 import { MessageList } from './components/MessageList.tsx'
 import { RightPanel } from './components/RightPanel.tsx'
 import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
-import { ActivityPill, CreateMenu, ProviderBell } from './components/HeaderTools.tsx'
+import { Inbox } from './components/HeaderTools.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
 import type { ChatOrigin, ChatRestoreRequest } from './state/chatOrigin.ts'
@@ -242,7 +244,6 @@ export function App({
 } = {}) {
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   // Inside the desktop shell the title bar holds the only right-panel button.
-  const shellPanelButton = panelHost !== undefined
   // Folded, the bot and group panels leave their icon column; a private task's has nothing to show there.
   const rightPanelFrame = () => ({
     mode: panelHost ? chatVisible ? 'split' as const : 'terminal' as const : 'chat' as const,
@@ -310,7 +311,6 @@ export function App({
   const [projects, setProjects] = useState<ProjectEntry[]>(() =>
     hasBridge ? [] : INITIAL_MOCK_PROJECTS,
   )
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [bannerError, setRawBannerError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const retryingRef = useRef(false)
@@ -590,7 +590,6 @@ export function App({
       .then((res) => {
         if (!res) return
         setProjects(res.projects)
-        setSelectedProjectId(res.selectedProjectId ?? null)
       })
       .catch(() => {})
   }, [])
@@ -602,7 +601,6 @@ export function App({
       void refreshProjects(bridge, event)
         .then((res) => {
           setProjects(res.projects)
-          setSelectedProjectId(res.selectedProjectId ?? null)
           // A reconnected project moved its bots to the new folder.
           return bridge.listBots().then(({ bots: records }) => {
             const folders = new Map(records.map((record) => [record.id, record.workspacePath]))
@@ -1030,7 +1028,6 @@ export function App({
   // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
   useLayoutEffect(() => {
     rightPanel.open = !prefs.rightCollapsed
-    window.dispatchEvent(new Event(rightPanelState))
   }, [prefs.rightCollapsed])
   const updateAppearance = (patch: Partial<UiPreferences>) => {
     // Shown at once: a held arrow key on a panel's edge counts from the width on screen.
@@ -1241,7 +1238,6 @@ export function App({
       if (!added) return
       const res = await bridge.listProjects()
       setProjects(res.projects)
-      setSelectedProjectId(added.projectId)
       window.dispatchEvent(new Event(projectsChanged))
     } catch (err) {
       setBannerError(errorText(err, 'Failed to add project folder'))
@@ -1275,7 +1271,6 @@ export function App({
           bridge.listTeams(),
         ])
         setProjects(projRes.projects)
-        setSelectedProjectId(projRes.selectedProjectId ?? null)
         setBots(botsRes.bots.map(recordToWorkspaceBot))
         setTeams(teamsRes.teams)
         window.dispatchEvent(new Event(projectsChanged))
@@ -1312,7 +1307,6 @@ export function App({
     if (bridge && targetProjectId) {
       try {
         await bridge.selectProject(targetProjectId)
-        setSelectedProjectId(targetProjectId)
         window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId, terminalId))
         onOpenTerminal?.(origin)
       } catch {
@@ -2061,6 +2055,47 @@ export function App({
     await loadArchived(activeBot.id)
   }
 
+  /** New chat with any bot: the one on screen gets it here, another one when it opens. */
+  const newChatWith = async (botId: string) => {
+    if (botId === activeBot?.id) {
+      if (activeTeamId || activePrivateTaskId) handleSelectBot(botId)
+      await handleNewChat()
+      return
+    }
+    freshStartRef.current = botId
+    handleSelectBot(botId)
+    setComposerFocus((value) => value + 1)
+  }
+
+  const archiveSource: ArchivedSource = {
+    chats: async (botIds) => {
+      const bridge = window.ghostBot
+      if (!bridge) return []
+      const lists = await Promise.all(botIds.map((id) => listBotConversations(bridge, id, true)))
+      return lists.flatMap((list) => list.sessions).sort((a, b) => (b.archivedAt ?? b.updatedAt).localeCompare(a.archivedAt ?? a.updatedAt))
+    },
+    groups: loadArchivedTeams,
+    restoreChat: async (session) => {
+      await window.ghostBot?.unarchiveSession(session.id)
+      setArchived((prev) => (prev?.sessionId === session.id ? null : prev))
+      await reloadSessions(session.agentId)
+    },
+    restoreGroup: handleRestoreTeam,
+  }
+  const deleteFromArchive = async (what: ArchivedDelete) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    if (what.kind === 'group') return handleDeleteTeam(what.team.id)
+    if (what.kind === 'chat') {
+      await bridge.deleteSession(what.session.id)
+      forgetSessions([what.session.id])
+      return
+    }
+    for (const botId of new Set(what.sessions.map((session) => session.agentId))) {
+      forgetSessions((await bridge.deleteArchivedSessions(botId)).deletedIds)
+    }
+  }
+
   const handleMarkSessionRead = async (sessionId: string) => {
     const bridge = window.ghostBot
     if (!activeBot || !bridge) return
@@ -2562,20 +2597,8 @@ export function App({
     if (count > 0) unreadCountByBot[bId] = count
   }
 
-  // Newest conversation per bot, for the second line of its sidebar row.
-  const lastByBot: Record<string, { text: string; at: string }> = {}
-  for (const [bId, sessList] of Object.entries(sessionsByBot)) {
-    const latest = sessList.filter(s => !s.archivedAt && s.lastMessagePreview)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!.split('\n\n[Ghost Terminal')[0]!.replace(/```\w*/g, '').trim(), at: latest.updatedAt }
-  }
-
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
-
-  const activeBotProjectName = activeBot?.projectId
-    ? (projects.find((p) => p.projectId === activeBot.projectId)?.name ?? null)
-    : null
 
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
@@ -2590,7 +2613,7 @@ export function App({
       if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
-        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search conversations"]')
+        const box = Array.from(document.querySelectorAll<HTMLInputElement>('[data-sidebar-search]')).find((input) => input.offsetParent)
         box?.focus()
         if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
       }
@@ -2694,7 +2717,7 @@ export function App({
 
   const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
     if (item.kind === 'terminal') {
-      onOpenTerminal?.()
+      if (item.terminalId) requestWorkspace({ kind: 'terminal', id: item.terminalId })
       return
     }
     if (item.kind === 'command') {
@@ -2820,29 +2843,26 @@ export function App({
       </IconButton>
     </div>
   )
-  const createMenu = (project: string | null | undefined, name: string | null) => <CreateMenu projectId={project} projectName={name}
-    onCreateBot={(projectId) => setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })}
-    onCreateTeam={(projectId) => setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })}
-    onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined} />
+  const chatNav = { leftCollapsed, onToggleLeft: () => showLeft(leftCollapsed), canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }
+  const bell = <Inbox items={backgroundActivities} isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog}
+    onSelect={handleSelectBackgroundActivity} onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
 
   return (
     <div className="gb-shell" data-tight={tight || undefined}>
       {!leftCollapsed && (
         <>
           <LeftSidebar
-          waitingBotIds={waitingBotIds}
+            waitingBotIds={waitingBotIds}
             width={prefs.leftWidth}
             bots={bots}
             activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)}
             teams={teams}
             activeTeamId={activePrivateTask ? null : (activeTeam?.id ?? null)}
             projects={projects}
-            selectedProjectId={selectedProjectId}
             privateTasks={privateTasks}
             activePrivateTaskId={activePrivateTask?.teamRunId ?? null}
             organization={sidebarOrg}
             unreadCountByBot={unreadCountByBot}
-            lastByBot={lastByBot}
             teamsLoading={hasBridge && !teamsLoaded}
             teamsError={teamsError}
             searchQuery={searchQuery}
@@ -2854,6 +2874,8 @@ export function App({
               setActiveTeamId(null)
               setActivePrivateTaskId(task.teamRunId)
             }}
+            chatBotOf={(projectId) => lastUsedBot(bots, sessionsByBot, projectId)}
+            onNewChat={(botId) => void newChatWith(botId)}
             onTogglePinBot={handleTogglePinBot}
             onMoveBot={handleMoveBot}
             onEditBot={(botId) => setBotEditor({ open: true, mode: 'edit', botId })}
@@ -2863,22 +2885,18 @@ export function App({
               )
             }
             countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
-            onDeleteBot={(botId) =>
-              void handleDeleteBot(botId).catch((err) =>
-                setBannerError(errorText(err, 'Failed to delete bot')),
-              )
-            }
+            onDeleteBot={handleDeleteBot}
             onTogglePinTeam={handleTogglePinTeam}
             onMoveTeam={handleMoveTeam}
             onEditTeam={(teamId) => setTeamEditor({ open: true, mode: 'edit', teamId })}
             onArchiveTeam={(teamId) =>
               void handleArchiveTeam(teamId).catch((err) =>
-                setBannerError(errorText(err, 'Failed to archive team')),
+                setBannerError(errorText(err, 'Failed to archive group')),
               )
             }
-            loadArchivedTeams={hasBridge ? loadArchivedTeams : undefined}
-            onRestoreTeam={handleRestoreTeam}
-            onDeleteTeam={handleDeleteTeam}
+            archive={hasBridge ? archiveSource : undefined}
+            onDeleteArchived={deleteFromArchive}
+            onShowArchivedChats={(botId) => { handleSelectBot(botId); setArchivedRequest(true) }}
             onCreateBot={(projectId) =>
               setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
             }
@@ -2889,8 +2907,6 @@ export function App({
             onRenameProject={handleRenameProject}
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
-            onCollapse={() => showLeft(false)}
-            showSettingsButton
           />
           <div
             className="gb-resize-handle"
@@ -2913,7 +2929,7 @@ export function App({
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
                 leftCollapsed={leftCollapsed}
-                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
+                rightCollapsed={prefs.rightCollapsed}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
                   setActivePrivateTaskId(null)
@@ -2945,19 +2961,15 @@ export function App({
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
-                leftCollapsed={leftCollapsed}
-                createMenu={createMenu(activeTeam.projectId, projects.find((project) => project.projectId === activeTeam.projectId)?.name ?? null)}
-                headerTools={<>
-                  <ActivityPill items={backgroundActivities} onSelect={handleSelectBackgroundActivity} />
-                  <ProviderBell isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog} appInfo={appInfo}
-                    onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
-                    onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
-                </>}
-                nav={{ canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }}
+                nav={chatNav}
+                bell={bell}
+                project={projects.find((project) => project.projectId === activeTeam.projectId)}
+                teams={teams.filter((team) => (team.projectId ?? null) === (activeTeam.projectId ?? null))}
+                onSelectTeam={handleSelectTeam}
+                onSelectBot={handleSelectBot}
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
                 } : undefined}
-                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
                 onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onStartRun={handleStartTeamRun}
@@ -2972,8 +2984,6 @@ export function App({
                   setActivePrivateTaskId(task.teamRunId)
                 }}
                 onTasksChanged={refreshPrivateTasks}
-                onToggleLeft={() => showLeft(leftCollapsed)}
-                onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               /></ChatProject.Provider>
             ) : null}
           </main>
@@ -2991,9 +3001,9 @@ export function App({
               />}
               {activePrivateTaskId ? (
                 <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-                  {!shellPanelButton && <IconButton label="Collapse context panel" onClick={() => toggleRight.current()}>
+                  <IconButton label="Collapse panel" onClick={() => toggleRight.current()}>
                     <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </IconButton>}
+                  </IconButton>
                   <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
                 </aside>
               ) : activeTeam ? (
@@ -3025,24 +3035,9 @@ export function App({
           <main className="gb-center">
             <ChatHeader
               bot={activeBot}
-              projectName={activeBotProjectName}
-              leftCollapsed={leftCollapsed}
-              rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
-              isMockMode={isMockMode}
-              runtimeSnapshot={runtimeSnapshot}
-              providerCatalog={providerCatalog}
-              appInfo={appInfo}
-              canGoBack={canGoBack}
-              canGoForward={canGoForward}
-              onGoBack={handleGoBack}
-              onGoForward={handleGoForward}
-              onCreateBot={(projectId) =>
-                setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
-              }
-              onCreateTeam={(projectId) =>
-                setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
-              }
-              onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined}
+              project={projects.find((project) => project.projectId === activeBot?.projectId)}
+              nav={chatNav}
+              bell={bell}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
@@ -3060,16 +3055,6 @@ export function App({
               onStopRun={hasBridge ? stopRunAndWait : undefined}
               onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
-              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
-              onOpenAccountsSettings={() => {
-                setSettingsInitialSection('accounts')
-                setSettingsOpen(true)
-              }}
-              backgroundActivities={backgroundActivities}
-              onSelectBackgroundActivity={handleSelectBackgroundActivity}
-              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onToggleLeft={() => showLeft(leftCollapsed)}
-              onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
             {archived && (
               <div role="status" className="gb-undo-bar">
@@ -3367,6 +3352,10 @@ export function App({
         projects={projects}
         initialProjectId={teamEditor.mode === 'create' ? (teamEditor.initialProjectId ?? null) : null}
         bots={bots}
+        isMockMode={isMockMode}
+        runtimeSnapshot={runtimeSnapshot}
+        providerCatalog={providerCatalog}
+        onPermissionChange={(id, permission) => handleEditBot({ id, patch: { permission } })}
         onSaveCreate={handleCreateTeam}
         onSaveEdit={handleEditTeam}
         onArchive={handleArchiveTeam}

@@ -32,7 +32,7 @@ export function TrustedWorkspacesSettings() {
       void refreshProjects(bridge, event).then(result => {
         if (!active || stamp !== revision) return
         setProjects(result.projects)
-        setState(result.projects.length ? '' : 'No registered workspaces.')
+        setState(result.projects.length ? '' : 'No projects yet.')
       }).catch(() => {
         if (active && stamp === revision) setState('Workspace registry unavailable.')
       })

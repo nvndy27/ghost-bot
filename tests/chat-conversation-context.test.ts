@@ -23,7 +23,7 @@ test('Ghost Chat Context explains the selected folder and access without unrelat
     await page.reload()
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
     const inspector = page.getByTestId('chat-context-panel')
-    if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
+    if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
     await inspector.getByRole('tab', { name: 'Overview' }).click()
     assert.equal(await inspector.getByRole('tab', { name: 'Context' }).count(), 0)
     const context = inspector

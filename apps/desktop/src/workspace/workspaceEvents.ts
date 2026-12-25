@@ -3,6 +3,8 @@ import type { KeyboardEvent } from 'react'
 export type InspectorTabName = 'Changes' | 'Files' | 'Sessions' | 'Browser'
 export type WorkspaceRequest =
   | { kind: 'inspector'; tab: InspectorTabName }
+  /** Brings one terminal to the front and focuses it. */
+  | { kind: 'terminal'; id: string }
   | { kind: 'worktree'; owner: string; projectId: string | null; worktreeId: string }
   /** The chat's right panel lends Terminal a place for its Git, Files or Sessions body; null takes it back. */
   | { kind: 'embed'; slot: HTMLElement | null; tab?: InspectorTabName; projectId?: string | null; focusPath?: string }
@@ -24,7 +26,6 @@ export function chatAgent(runtimeId: string): 'claude' | 'codex' | 'antigravity'
 
 /** One right panel for Chat, Split and Terminal: the chat's. Terminal's title-bar button folds it. */
 export const rightPanelToggle = 'ghost-right-panel-toggle'
-export const rightPanelState = 'ghost-right-panel-state'
 export const rightPanel = { open: true }
 
 /** The bot chat on screen, so Terminal can say where its diff notes will go. None for a group or task chat. */

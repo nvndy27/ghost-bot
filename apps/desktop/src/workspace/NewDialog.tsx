@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText } from '../state/userText.ts'
 import { branchNameProblem, createError, projectNameProblem } from './newErrors.ts'
-import { X } from 'lucide-react'
+import { ChevronDown, FolderGit2, FolderOpen, FolderPlus, GitBranch, X, type LucideIcon } from 'lucide-react'
+import { Choice, ProjectPick } from '../components/EditorParts.tsx'
+import { ICON_SIZE, ICON_STROKE, IconButton } from '../components/IconButton.tsx'
+import { MenuButton } from '../components/Menu.tsx'
+
+const icon = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
 
 export type { NewKind } from './newErrors.ts'
 import type { NewKind } from './newErrors.ts'
@@ -52,40 +57,39 @@ export function NewDialog({ projects, initial, close, openFolder, created }: Pro
   }
   // Checked while typing: a branch name against Git's rules, a project name against what the folder may be called.
   const nameProblem = kind === 'worktree' ? branchNameProblem(name) : kind === 'project' && name.trim() ? projectNameProblem(name) : null
-  const tabs: [NewKind, string][] = [['worktree', 'Worktree'], ['open', 'Open folder'], ['clone', 'From GitHub'], ['project', 'New project']]
-  return <dialog ref={dialog} className="wt-close-dialog wt-new-dialog" aria-labelledby="wt-new-heading" onClose={close}>
-    <header><h2 id="wt-new-heading">New</h2>
-      <button type="button" className="wt-icon" aria-label="Close" onClick={close}><X size={15} aria-hidden="true" /></button></header>
-    <div className="wt-new-tabs" role="group" aria-label="What to add">
-      {tabs.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value}
-        onClick={() => { setKind(value); setName(''); setError('') }}>{label}</button>)}
+  const tabs: [NewKind, string, LucideIcon][] = [['open', 'Open folder', FolderOpen], ['clone', 'From GitHub', FolderGit2], ['project', 'New project', FolderPlus], ['worktree', 'Worktree', GitBranch]]
+  return <dialog ref={dialog} className="gb-new-dialog" aria-labelledby="wt-new-heading" onClose={close}>
+    <header><h2 id="wt-new-heading">Add project</h2><IconButton label="Close (Esc)" onClick={close}><X {...icon} /></IconButton></header>
+    <div className="gb-new-kinds" role="group" aria-label="What to add">
+      {tabs.map(([value, label, Icon]) => <button key={value} type="button" aria-pressed={kind === value}
+        onClick={() => { setKind(value); setName(''); setError('') }}><Icon {...icon} />{label}</button>)}
     </div>
     <form onSubmit={event => void submit(event)}>
       {kind === 'worktree' && <>
-        <label>Project<select value={projectId} onChange={event => setProjectId(event.currentTarget.value)}>
-          {projects.map(item => <option key={item.projectId} value={item.projectId}>{item.name}</option>)}
-        </select></label>
-        <label>Branch name<input autoFocus required value={name} placeholder="feat/my-change" aria-invalid={Boolean(nameProblem)}
+        <div className="gb-new-row">Project<ProjectPick projects={projects} value={projectId || null} onChange={id => setProjectId(id ?? '')} /></div>
+        <label className="gb-editor-field">Branch name<input autoFocus required value={name} placeholder="feat/my-change" aria-invalid={Boolean(nameProblem)}
           onChange={event => { setName(event.currentTarget.value); setError('') }} /></label>
-        <label>Start from<select value={from} onChange={event => setFrom(event.currentTarget.value)}>
-          <option value="">Current HEAD</option>
-          {branches.map(branch => <option key={branch}>{branch}</option>)}
-        </select></label>
-        <p>A new folder is created beside the project. An existing branch is checked out as it is.</p>
+        <div className="gb-new-row">Start from<MenuButton label={`Start from: ${from || 'Current HEAD'}`} title={from || 'Current HEAD'} className="gb-btn gb-pick" width={260} alignRight
+          icon={<><span className="gb-grow">{from || 'Current HEAD'}</span><ChevronDown {...icon} /></>}>{closeMenu => ['', ...branches].map(branch =>
+            <Choice key={branch} label={branch || 'Current HEAD'} on={branch === from} onSelect={() => { closeMenu(); setFrom(branch) }} />)}</MenuButton></div>
+        <p>Creates a folder beside the project. An existing branch is checked out as it is.</p>
       </>}
       {kind === 'open' && <p>Add a folder that is already on this computer.</p>}
       {kind === 'clone' && <>
-        <label>Repository link<input autoFocus required value={name} placeholder="https://github.com/owner/repo" onChange={event => { setName(event.currentTarget.value); setError('') }} /></label>
+        <label className="gb-editor-field">Repository link<input autoFocus required value={name} placeholder="https://github.com/owner/repo" onChange={event => { setName(event.currentTarget.value); setError('') }} /></label>
         <p>{pending ? 'Downloading. A large repository takes a few minutes.' : 'You choose where it goes next. Private repositories use your Git sign-in.'}</p>
       </>}
       {kind === 'project' && <>
-        <label>Name<input autoFocus required value={name} placeholder="my-app" aria-invalid={Boolean(nameProblem)}
+        <label className="gb-editor-field">Name<input autoFocus required value={name} placeholder="my-app" aria-invalid={Boolean(nameProblem)}
           onChange={event => { setName(event.currentTarget.value); setError('') }} /></label>
         <p>You choose where it goes next. A Git repository is started in it.</p>
       </>}
       {(error || nameProblem) && <p role="alert">{error || nameProblem}</p>}
-      <button type="submit" className="wt-new-submit" disabled={pending || Boolean(nameProblem) || (kind === 'worktree' && !projectId)}>
-        {kind === 'worktree' ? 'Create worktree' : kind === 'open' ? 'Choose folder…' : kind === 'clone' ? (pending ? 'Downloading…' : 'Download') : 'Create project'}</button>
+      <div className="gb-new-actions">
+        <button type="button" className="gb-btn-quiet" onClick={close}>Cancel</button>
+        <button type="submit" className="gb-btn-accent" disabled={pending || Boolean(nameProblem) || (kind === 'worktree' && !projectId)}>
+          {kind === 'worktree' ? 'Create worktree' : kind === 'open' ? 'Choose folder…' : kind === 'clone' ? (pending ? 'Downloading…' : 'Download') : 'Create project'}</button>
+      </div>
     </form>
   </dialog>
 }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Ellipsis } from 'lucide-react'
-import { ICON_SIZE, IconButton } from './IconButton.tsx'
+import type { ReactNode } from 'react'
+import { Ellipsis, type LucideIcon } from 'lucide-react'
+import { ICON_SIZE } from './IconButton.tsx'
+import { MenuButton, MenuItem } from './Menu.tsx'
 
 /** A setting: what it is on the left, its control on the right. Search in Settings goes to it by `name`. */
 export function SettingRow({ icon, label, hint, name = label, children }: {
@@ -32,31 +33,12 @@ export function StateDot({ tone, children }: { tone: 'ok' | 'warn' | 'muted'; ch
   return <span className="gb-set-state" data-tone={tone}>{children}</span>
 }
 
-/** "More" at the end of a row. Its buttons are `role="menuitem"`; Escape closes only the menu. */
-export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: Event) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      setOpen(false)
-      root.current?.querySelector('button')?.focus()
-    }
-    window.addEventListener('pointerdown', outside, true)
-    window.addEventListener('keydown', escape, true)
-    return () => { window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', escape, true) }
-  }, [open])
-  return <span className="gb-set-more" ref={root}>
-    <IconButton label={label} title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><Ellipsis size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
-    {open && <span className="gb-menu" role="menu" aria-label={label} onClick={() => setOpen(false)}>{children}</span>}
-  </span>
-}
-
-export function MenuItem({ danger, disabled, onClick, children }: { danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" role="menuitem" className={`gb-list-row gb-list-row--sm${danger ? ' danger' : ''}`} disabled={disabled} onClick={onClick}>{children}</button>
+type RowAction = { icon: LucideIcon; label: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
+/** "More" at the end of a row; an action that does not apply now is left out with `false`. */
+export function RowMenu({ label, actions }: { label: string; actions: (RowAction | false)[] }) {
+  return <MenuButton label={label} title="More" alignRight icon={<Ellipsis size={ICON_SIZE.sm} aria-hidden="true" />}>
+    {close => actions.map(action => action && <MenuItem key={action.label} {...action} onSelect={() => { close(); action.onSelect() }} />)}
+  </MenuButton>
 }
 
 /** Asks in the row itself. Keep has the focus and stands where Delete was, so a double click changes nothing. */
