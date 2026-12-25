@@ -41,7 +41,7 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 
 ## Windows Codex pilot (#122)
 
-Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked live in every permission mode. The account-only preflight is not proof of login persistence. NSIS needs Wine on Linux, so installers are built and accepted on the Windows runner.
+Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked live in every permission mode, on that computer: Check Codex in Settings or the model picker does it (#255). The account-only preflight is not proof of login persistence. NSIS needs Wine on Linux, so installers are built and accepted on the Windows runner.
 
 ## Ghost Terminal Browser (#87)
 

@@ -42,6 +42,7 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { DaemonError, redactSecrets } from '../errors.ts'
 import { resolveCodexVerifiedEvidence, VERIFIED_CODEX_VERSIONS } from './policy-broker.ts'
+import { recordVerified, runCodexProbes } from './codex-verification.ts'
 
 const execFileAsync = promisify(execFile)
 const DEFAULT_CACHE_TTL_MS = 30_000
@@ -70,11 +71,15 @@ export interface CodexExecutionClient extends CodexMetadataClient {
   steer?(runId: string, text: string): Promise<boolean>
 }
 
+export type CodexProbeClient = AgentRuntime & Pick<CodexMetadataClient, 'getAccountSummary' | 'listModels' | 'close'>
+
 export interface RuntimeRegistryOptions {
   runtimeMode: 'codex' | 'mock'
   codexCommand?: string
   codexVersionOverride?: string | null
   codexClientFactory?: (version: string | null) => CodexMetadataClient
+  /** Stands in for the Codex the in-app check talks to, in tests. */
+  codexProbeFactory?: () => CodexProbeClient
   openclawAdapter?: OpenClawGatewayAdapter
   ollamaAdapter?: OllamaLocalAdapter
   claudeAdapter?: AnthropicClaudeApiAdapter
@@ -210,6 +215,48 @@ export class RuntimeRegistry {
     })
 
     return this.reconnectInFlight
+  }
+
+  private verifyInFlight = false
+
+  /**
+   * The check of `pnpm verify:codex`, run from the app: an installed build has no source folder to run it in.
+   * Probes the installed Codex in a temporary folder and, only if all of them pass, allows that version here.
+   */
+  async verifyCodex(): Promise<{ version: string; failed: string | null; snapshot: RuntimeSnapshot }> {
+    if (this.options.runtimeMode !== 'codex') throw new DaemonError('CODEX_CHECK_UNAVAILABLE', 'Codex is not in use.', { statusCode: 409 })
+    if (this.verifyInFlight) throw new DaemonError('CODEX_CHECK_RUNNING', 'Codex is already being checked.', { statusCode: 409 })
+    this.verifyInFlight = true
+    try {
+      const version = this.options.codexVersionOverride !== undefined
+        ? this.options.codexVersionOverride
+        : await detectCodexVersion(this.options.codexCommand)
+      if (!version) throw new DaemonError('CODEX_NOT_INSTALLED', 'Codex CLI is not installed or not found on PATH.', { statusCode: 409 })
+      const adapter = this.options.codexProbeFactory?.() ?? new CodexAppServerAdapter({
+        command: this.options.codexCommand,
+        profileDir: activeAccount('codex')?.home,
+        // Granted only to this check, which is what decides whether the app may grant it.
+        permissionEvidence: { sandboxEnforced: true, approvalEnforced: true, sensitiveActionsEnforced: true, verifiedModes: ['read-only', 'ask-approval', 'workspace'] },
+        fullAccessOptIn: false,
+      })
+      let failed: string | null
+      try {
+        const account = await adapter.getAccountSummary(false)
+        if (account.accountType !== 'chatgpt') {
+          throw new DaemonError('CODEX_SIGN_IN_REQUIRED', 'Sign in to ChatGPT under Codex in Settings, Accounts, then check again.', { statusCode: 409 })
+        }
+        const model = (await adapter.listModels())[0]
+        if (!model) throw new DaemonError('CODEX_NO_MODEL', 'Codex listed no model to check with.', { statusCode: 502 })
+        const results = await runCodexProbes(adapter, model.id, model.efforts.includes('low') ? 'low' : model.efforts[0])
+        failed = results.find(result => !result.passed)?.name ?? null
+      } finally {
+        await adapter.close().catch(() => undefined)
+      }
+      if (!failed) await recordVerified(version)
+      return { version, failed, snapshot: await this.reconnect() }
+    } finally {
+      this.verifyInFlight = false
+    }
   }
 
   async getExecutionAdapter(): Promise<{
@@ -1079,7 +1126,7 @@ export class RuntimeRegistry {
         authMethod: 'none',
         planType: null,
         workspaceName: null,
-        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (built in for Linux: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}). Run "pnpm verify:codex" in the Ghost Bot source folder to check this one.`,
+        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (built in for Linux: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}). Press Check Codex in Settings, Accounts to check this one here.`,
         models: [],
         usageStatus: 'unsupported',
         usageWindows: [],

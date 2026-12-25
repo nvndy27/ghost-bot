@@ -1933,6 +1933,13 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'POST' && url.pathname === '/runtime/verify-codex') {
+        const result = await this.runtimeRegistry.verifyCodex()
+        if (!result.failed && this.runOrchestrator) await this.runOrchestrator.reconnectRuntime()
+        sendJson(res, 200, result)
+        return
+      }
+
       if (req.method === 'POST' && url.pathname === '/runtime/reconnect') {
         const snap = await this.runtimeRegistry.reconnect()
         if (this.runOrchestrator) {

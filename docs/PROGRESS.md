@@ -2,12 +2,16 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
-
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.
 - Windows, dev build on a throwaway profile with mock `claude.exe`, `agy.exe`, `codex.exe` (no real account): 11 cases passed — plain replies from all three; Claude API retries and Codex reconnects shown then cleared; empty replies and crashes of each give a reason and Retry; agy that quits before the session is opened again with one prompt; agy that quits after the prompt shows its stderr and is not resent. Killing the daemon mid-reply and reopening: the chat was not locked and replied.
 - Lint and typecheck clean. Tests that fail on Windows on main (codex-adapter 2, claude-plan-cli 5, antigravity-acp 1, phase-2d, phase-2e, alpha2f, phase-2c) fail the same on the branch.
+
+## 2026-12-25: Check Codex from the app (#255, branch fix/codex-verify-in-app)
+
+An installed build had no way to allow a Codex version on Windows (only `pnpm verify:codex` in the source folder), and the picker called that state "not installed". Added `RuntimeRegistry.verifyCodex()` behind `POST /runtime/verify-codex` (IPC `ghost:runtime:verify-codex`), the same five probes, recorded only when all pass and only with a ChatGPT sign-in; "Check Codex" in the model picker and Settings, state "Not checked". Checked: typecheck, eslint on changed files, `tests/codex-verified-versions.test.ts` (new: pass records, leaking sandbox and no sign-in do not) and `tests/minor-fixes.test.ts`, 14/14; 30 related non-window test files show the same 13 failures as `main`, none new. Not checked: a live run against a real Codex 0.180 and the real window.
+
 ## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
 
 - The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.
