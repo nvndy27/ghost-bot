@@ -45,3 +45,15 @@ test('code changed with no test changed, but not for text, config or CSS', () =>
 test('the same assertion removed twice and added back once flags one', () => {
   assert.deepEqual(kinds([diff('tests/a.test.ts', ['-  expect(a).toBe(1)', '-  expect(a).toBe(1)', '+  expect(a).toBe(1)'])]), ['assertion-removed'])
 })
+
+test('the list place, the remembered key and the text sent to the bot', async () => {
+  const { askToFixText, flagKey, flagPlace, stepFlag } = await import('../apps/desktop/src/components/cheatFlags.ts')
+  const [removed] = cheatFlags([diff('apps/x/retry.test.ts', ["-it('a', () => {})"])])
+  assert.equal(flagPlace(removed!), 'retry.test.ts:1')
+  assert.equal(flagPlace({ kind: 'no-verify', path: null, text: 'git commit --no-verify' }, 'a41c9e2ffff'), 'Commit a41c9e2')
+  assert.equal(flagPlace({ kind: 'untested-change', path: 'src/backoff.ts', text: 'src/backoff.ts' }), 'backoff.ts')
+  assert.equal(flagKey(removed!), flagKey({ ...removed!, line: 99 }))
+  assert.equal(askToFixText([removed!]),
+    "The diff check flagged this. Fix it, or say why it is right:\n- Test removed at apps/x/retry.test.ts:1: it('a', () => {})")
+  assert.deepEqual([stepFlag(0, 3, false), stepFlag(2, 3, false), stepFlag(0, 3, true), stepFlag(0, 0, false)], [1, 0, 2, -1])
+})

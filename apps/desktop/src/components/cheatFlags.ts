@@ -106,3 +106,38 @@ export function cheatFlags(files: ChangedFile[], commands: string[] = []): Cheat
   if (firstCode && !testChanged) flags.push({ kind: 'untested-change', path: firstCode.path, text: firstCode.path })
   return flags
 }
+
+/** One line under the flag's name: what happened, never a verdict. */
+export const CHEAT_FLAG_DETAIL: Record<CheatFlagKind, string> = {
+  'test-removed': 'No other test has this name now.',
+  'test-skipped': 'This test no longer runs.',
+  'assertion-removed': 'This check no longer runs.',
+  'ts-ignore': 'Type errors on the next line are hidden.',
+  'no-verify': 'Commit hooks and checks did not run.',
+  'ci-loosened': 'A failing check no longer fails CI.',
+  'untested-change': 'No test file changed with this code.',
+}
+
+const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** Where the list says the flag is: "retry.test.ts:41", the commit for --no-verify, or the file. */
+export function flagPlace(flag: CheatFlag, commit?: string) {
+  if (!flag.path) return commit ? `Commit ${commit.slice(0, 7)}` : 'Command'
+  return flag.line === undefined ? fileName(flag.path) : `${fileName(flag.path)}:${flag.line}`
+}
+
+/** Line numbers move as code changes, so "It is fine" remembers the kind, the file and the words of the line. */
+export const flagKey = (flag: CheatFlag) => JSON.stringify([flag.kind, flag.path, flag.text])
+
+/** What Ask to fix puts in the bot's chat: file, line and kind of every flag. */
+export function askToFixText(flags: CheatFlag[]) {
+  const lines = flags.map(flag => {
+    const at = flag.path ? `${flag.path}${flag.line === undefined ? '' : `:${flag.line}`}` : 'command'
+    return `- ${CHEAT_FLAG_LABEL[flag.kind]} at ${at}: ${flag.text}`
+  })
+  return `The diff check flagged ${flags.length === 1 ? 'this' : 'these'}. Fix ${flags.length === 1 ? 'it' : 'them'}, or say why it is right:\n${lines.join('\n')}`
+}
+
+/** F7 and Shift F7 go round the list. */
+export const stepFlag = (index: number, count: number, back: boolean) =>
+  count === 0 ? -1 : (index + (back ? count - 1 : 1) + count) % count
