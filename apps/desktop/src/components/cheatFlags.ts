@@ -65,11 +65,17 @@ export const safeText = (text: string) =>
 /** A git command that skips hooks with --no-verify; quoted words, such as a commit message, do not count. */
 export function skipsGitChecks(command: string) {
   // A quoted path to git itself ("C:\Program Files\Git\cmd\git.exe") is git; other quoted words are not looked at.
-  const bare = command.replace(/"[^"]*[\\/]git(?:\.exe)?"/gi, 'git').replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')
-  return bare.split(/&&|\|\||[;|\n]/).some(part =>
-    /^\s*(?:\S*[\\/])?git(?:\.exe)?(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|merge|rebase|am|cherry-pick|revert|pull)\b/.test(part)
-      && /\s--no-verify(?:\s|$)/.test(part))
+  const bare = command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, quoted => /[\\/]git(?:\.exe)?"$/i.test(quoted) ? 'git' : '""')
+  // Word by word, not one regex: nested option patterns backtrack exponentially (CodeQL js/redos).
+  return bare.split(/&&|\|\||[;|\n]/).some(part => {
+    const words = part.trim().split(/\s+/)
+    if (!/^git(?:\.exe)?$/i.test(words[0]?.split(/[\\/]/).pop() ?? '')) return false
+    let at = 1
+    while (words[at]?.startsWith('-')) at += words[at] === '-c' || words[at] === '-C' ? 2 : 1
+    return HOOKED_GIT.has(words[at] ?? '') && words.slice(at + 1).includes('--no-verify')
+  })
 }
+const HOOKED_GIT = new Set(['commit', 'push', 'merge', 'rebase', 'am', 'cherry-pick', 'revert', 'pull'])
 
 /**
  * Rules on the diff, not a bot's opinion. A test whose name shows up again elsewhere was moved or renamed, and an

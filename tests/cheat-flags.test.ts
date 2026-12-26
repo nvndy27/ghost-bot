@@ -90,3 +90,13 @@ test('review: keys, tokens and credential addresses are hidden in what is shown 
   assert.doesNotMatch(text, /sk-abcdefghijklmnopqrstu|ghp_abcdefghijklmnopqrstuvwxyz12|me:/)
   assert.match(text, /\[hidden\]/)
 })
+
+test('review: a long run of options cannot stall the skip-hooks check (CodeQL js/redos)', async () => {
+  const { skipsGitChecks } = await import('../apps/desktop/src/components/cheatFlags.ts')
+  const started = Date.now()
+  for (const command of ['git' + ' -C --=!'.repeat(5000), 'git -' + '-- -'.repeat(5000), '"' + '\\/'.repeat(5000) + 'git']) {
+    assert.equal(skipsGitChecks(command), false)
+  }
+  assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`)
+  assert.equal(skipsGitChecks('git -c core.hooksPath=x -C repo --git-dir=.git commit --no-verify'), true)
+})
