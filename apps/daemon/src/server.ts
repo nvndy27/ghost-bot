@@ -85,6 +85,7 @@ import {
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
   GenerateTeamPlanInputSchema,
+  RunLiveTeamPlanSchema,CancelLiveTeamPlanSchema,
   ReviewGeneratedTeamPlanSchema,
   DiscardGeneratedTeamPlanSchema,
   TeamMemberRoutingKeySchema,
@@ -436,6 +437,10 @@ export class GhostBotDaemon {
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
       getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
+      getIsolatedTextRuntime: (runtimeId) => {
+        if(runtimeId!=='antigravity-acp')return null
+        return this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>(runtimeId)
+      },
       dbHandle,
       botRepo: this.botRepo,
       sessionRepo: this.sessionRepo,
@@ -3297,6 +3302,28 @@ export class GhostBotDaemon {
             const input = SetTeamMemberRoutingSchema.safeParse(body)
             if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid member routing override', { statusCode: 400 })
             sendJson(res, 200, await this.teamMemberRouting.set(input.data))
+          }
+          return
+        }
+
+        if(req.method==='POST'&&['/teams/plan/prepare-live','/teams/plan/run-live','/teams/plan/cancel-live'].includes(url.pathname)){
+          if(!this.options.socketPath)throw new DaemonError('MAIN_SOCKET_REQUIRED','Live planner requires the private desktop connection',{statusCode:403})
+          const body=await readJsonBody(req)
+          if(url.pathname.endsWith('/prepare-live')){
+            const parsed=GenerateTeamPlanInputSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner review request',{statusCode:400})
+            const input=parsed.data
+            sendJson(res,200,await teamsService.prepareLivePlan(input.teamId,input.goal))
+          }else if(url.pathname.endsWith('/run-live')){
+            const parsed=RunLiveTeamPlanSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner Run request',{statusCode:400})
+            const input=parsed.data
+            res.once('close',()=>{if(!res.writableEnded)teamsService.cancelLivePlan(input.teamId,input.consentId)})
+            sendJson(res,200,await teamsService.runLivePlan(input.teamId,input.goal,input.consentId))
+          }else{
+            const parsed=CancelLiveTeamPlanSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner cancellation',{statusCode:400})
+            sendJson(res,200,teamsService.cancelLivePlan(parsed.data.teamId,parsed.data.consentId))
           }
           return
         }

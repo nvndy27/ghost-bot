@@ -4,7 +4,7 @@ import { DailySummaryCard } from './components/DailySummaryCard.tsx'
 import { useDailySummary } from './hooks/useDailySummary.ts'
 import { prepareDiscussionOpen } from './state/keptText.ts'
 import { continuationDraft } from './state/dailySummary.ts'
-import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
+import type { DailySummaryRow, PreparedLiveTeamPlan } from '@ghost-bot/shared-types/ipc'
 
 import { HandoffDialog } from './components/HandoffDialog.tsx'
 import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
@@ -404,11 +404,15 @@ export function App({
   /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
   const [teamPlanDraft, setTeamPlanDraft] = useState<TeamPlanDraft | null>(null)
   const [writingTeamPlan, setWritingTeamPlan] = useState(false)
+  const [livePlannerPreview,setLivePlannerPreview]=useState<(PreparedLiveTeamPlan&{goal:string})|null>(null)
+  const livePlannerRef=useRef<{teamId:string;consentId:string}|null>(null)
+  const revokeLivePlanner=()=>{const old=livePlannerRef.current;livePlannerRef.current=null;setLivePlannerPreview(null);if(old)void window.ghostBot?.cancelLiveTeamPlan(old).catch(()=>{})}
   const [planContextOpen,setPlanContextOpen]=useState(false)
   const planRequestSeq = useRef(0)
   const startingPlanRef = useRef(false)
   const generatedDraftRef = useRef<{ teamId: string; draftId: string } | null>(null)
   const revokeGeneratedDraft = () => {
+    revokeLivePlanner()
     const old = generatedDraftRef.current
     generatedDraftRef.current = null
     if (old) void window.ghostBot?.discardGeneratedTeamPlan(old).catch(() => {})
@@ -1555,7 +1559,7 @@ export function App({
       if (generated) {
         const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: generated.draftId, plan })
         if (seq !== planRequestSeq.current) return
-        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts } })
+        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts,source:generated.source } })
       }
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       if (seq !== planRequestSeq.current) return
@@ -1576,6 +1580,13 @@ export function App({
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
     try {
+      if(!isMockMode){
+        const preview=await bridge.prepareLiveTeamPlan({teamId:activeTeam.id,goal})
+        if(seq!==planRequestSeq.current){void bridge.cancelLiveTeamPlan({teamId:activeTeam.id,consentId:preview.consentId}).catch(()=>{});return}
+        livePlannerRef.current={teamId:activeTeam.id,consentId:preview.consentId}
+        setLivePlannerPreview({...preview,goal})
+        return
+      }
       const draft = await bridge.generateTeamPlan({ teamId: activeTeam.id, goal })
       if (seq !== planRequestSeq.current) {
         void bridge.discardGeneratedTeamPlan({ teamId: activeTeam.id, draftId: draft.draftId }).catch(() => {})
@@ -1586,13 +1597,33 @@ export function App({
       if (seq !== planRequestSeq.current) return
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan: review.plan })
       if (seq !== planRequestSeq.current) return
-      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts } })
+      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts,source:draft.source } })
       setTeamPlanPreview(preview)
     } catch (err) {
       if (seq === planRequestSeq.current) setTeamPlanPreviewError(errorText(err, 'Could not write a plan. Use the local template.'))
     } finally {
       if (seq === planRequestSeq.current) setWritingTeamPlan(false)
     }
+  }
+
+  const handleRunLivePlanner=async(goal:string)=>{
+    const bridge=window.ghostBot,preview=livePlannerPreview,receipt=livePlannerRef.current
+    if(!bridge||!activeTeam||!preview||!receipt||receipt.teamId!==activeTeam.id||preview.goal!==goal||preview.expiresAt<=Date.now()||writingTeamPlan)return
+    const seq=++planRequestSeq.current
+    setWritingTeamPlan(true);setLivePlannerPreview(null);setTeamPlanPreviewError(null)
+    try{
+      const draft=await bridge.runLiveTeamPlan({teamId:receipt.teamId,goal,consentId:receipt.consentId})
+      if(seq!==planRequestSeq.current){void bridge.discardGeneratedTeamPlan({teamId:receipt.teamId,draftId:draft.draftId}).catch(()=>{});return}
+      livePlannerRef.current=null
+      generatedDraftRef.current={teamId:receipt.teamId,draftId:draft.draftId}
+      const review=await bridge.reviewGeneratedTeamPlan({teamId:receipt.teamId,goal,draftId:draft.draftId,plan:draft.plan})
+      if(seq!==planRequestSeq.current)return
+      const preview=await bridge.previewTeamPlan({teamId:receipt.teamId,plan:review.plan})
+      if(seq!==planRequestSeq.current)return
+      setTeamPlanDraft({goal,plan:review.plan,generated:{draftId:draft.draftId,confirmationId:review.confirmationId,estimatedReplies:review.estimatedReplies,maxReplyAttempts:review.maxReplyAttempts,source:draft.source}})
+      setTeamPlanPreview(preview)
+    }catch(error){if(seq===planRequestSeq.current){revokeLivePlanner();setTeamPlanPreviewError(errorText(error,'Planner stopped. Review again or use the local template.'))}}
+    finally{if(seq===planRequestSeq.current)setWritingTeamPlan(false)}
   }
 
   const handleDiscardTeamPlan = () => {
@@ -3426,6 +3457,9 @@ export function App({
                 planPreviewError={teamPlanPreviewError}
                 planDraft={teamPlanDraft}
                 writingPlan={writingTeamPlan}
+                livePlannerPreview={livePlannerPreview}
+                livePlannerRunning={Boolean(livePlannerRef.current)&&writingTeamPlan}
+                onRunLivePlanner={handleRunLivePlanner}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}

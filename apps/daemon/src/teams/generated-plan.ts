@@ -72,7 +72,8 @@ interface Draft {
   goal: string
   expiresAt: number
   summaryPrompt: string
-  confirmation?: { id: string; plan: string }
+  source: 'offline-mock'|'manual-live'
+  confirmation?: { id: string; plan: string; executionBinding:string }
 }
 
 function scope(team: TeamRecord, revision: string) {
@@ -85,22 +86,28 @@ export class GeneratedTeamPlans {
   private readonly now: () => number
   constructor(now = Date.now) { this.now = now }
 
-  propose(team: TeamRecord, goal: string, revision: string, raw: string) {
+  propose(team: TeamRecord, goal: string, revision: string, raw: string,source:Draft['source']='offline-mock') {
     const plan = parseGeneratedPlan(raw, team)
     for (const [id, draft] of this.drafts) if (draft.expiresAt <= this.now()) this.drafts.delete(id)
     if (this.drafts.size >= MAX_DRAFTS) invalid('Too many open drafts; close the old plan and try again later')
     const draftId = randomUUID()
     this.drafts.set(draftId, {
       scope: scope(team, revision), teamId: team.id, ownerId: team.ownerId, goal, expiresAt: this.now() + DRAFT_TTL_MS,
-      summaryPrompt: plan.tasks.at(-1)!.prompt,
+      summaryPrompt: plan.tasks.at(-1)!.prompt,source,
     })
-    return { draftId, plan, estimatedReplies: plan.tasks.length, maxReplyAttempts: plan.tasks.reduce((sum, task) => sum + (task.replyBudget ?? 1), 0) }
+    return { draftId, plan,source, estimatedReplies: plan.tasks.length, maxReplyAttempts: plan.tasks.reduce((sum, task) => sum + (task.replyBudget ?? 1), 0) }
   }
 
   discard(team: TeamRecord, draftId: string): boolean {
     const draft = this.drafts.get(draftId)
     if (!draft || draft.teamId !== team.id || draft.ownerId !== team.ownerId) return false
     return this.drafts.delete(draftId)
+  }
+
+  source(team:TeamRecord,draftId:string):Draft['source']{
+    const draft=this.drafts.get(draftId)
+    if(!draft||draft.teamId!==team.id||draft.ownerId!==team.ownerId||draft.expiresAt<=this.now())throw new DaemonError('PLAN_DRAFT_STALE','Plan changed or expired; preview a new plan',{statusCode:409})
+    return draft.source
   }
 
   private get(team: TeamRecord, goal: string, revision: string, draftId: string): Draft {
@@ -111,20 +118,20 @@ export class GeneratedTeamPlans {
     return draft
   }
 
-  preview(team: TeamRecord, goal: string, revision: string, draftId: string, edited: unknown) {
+  preview(team: TeamRecord, goal: string, revision: string, draftId: string, edited: unknown,executionBinding='') {
     const draft = this.get(team, goal, revision, draftId)
     delete draft.confirmation
     const plan = parseGeneratedPlan(JSON.stringify(edited), team)
     if (plan.tasks.at(-1)!.prompt !== draft.summaryPrompt) invalid('The lead summary cannot be edited')
     const confirmationId = randomUUID()
-    draft.confirmation = { id: confirmationId, plan: JSON.stringify(plan) }
+    draft.confirmation = { id: confirmationId, plan: JSON.stringify(plan),executionBinding }
     return { confirmationId, estimatedReplies: plan.tasks.length, maxReplyAttempts: plan.tasks.reduce((sum, task) => sum + (task.replyBudget ?? 1), 0), plan }
   }
 
-  consume(team: TeamRecord, goal: string, revision: string, draftId: string, confirmationId: string, edited: unknown) {
+  consume(team: TeamRecord, goal: string, revision: string, draftId: string, confirmationId: string, edited: unknown,executionBinding='') {
     const draft = this.get(team, goal, revision, draftId)
     const plan = parseGeneratedPlan(JSON.stringify(edited), team)
-    if (!draft.confirmation || draft.confirmation.id !== confirmationId || draft.confirmation.plan !== JSON.stringify(plan)) {
+    if (!draft.confirmation || draft.confirmation.id !== confirmationId || draft.confirmation.plan !== JSON.stringify(plan) || draft.confirmation.executionBinding!==executionBinding) {
       throw new DaemonError('PLAN_CONFIRMATION_MISMATCH', 'Preview the exact edited plan before running it', { statusCode: 409 })
     }
     this.drafts.delete(draftId)

@@ -159,6 +159,9 @@ export const IPC_CHANNELS = {
   TEAMS_DELETE: 'ghost:teams:delete',
   TEAMS_PREVIEW_PLAN: 'ghost:teams:preview-plan',
   TEAMS_GENERATE_PLAN: 'ghost:teams:plan:generate',
+  TEAMS_PREPARE_LIVE_PLAN: 'ghost:teams:plan:prepare-live',
+  TEAMS_RUN_LIVE_PLAN: 'ghost:teams:plan:run-live',
+  TEAMS_CANCEL_LIVE_PLAN: 'ghost:teams:plan:cancel-live',
   TEAMS_REVIEW_GENERATED_PLAN: 'ghost:teams:plan:review',
   TEAMS_DISCARD_GENERATED_PLAN: 'ghost:teams:plan:discard',
   TEAMS_RUN_START: 'ghost:teams:runs:start',
@@ -1801,6 +1804,13 @@ export const GenerateTeamPlanInputSchema = z.object({
   teamId: TeamIpcIdSchema,
   goal: z.string().trim().min(1).max(16_384),
 }).strict()
+export const RunLiveTeamPlanSchema=GenerateTeamPlanInputSchema.extend({consentId:z.uuid()}).strict()
+export const CancelLiveTeamPlanSchema=TeamIdParamSchema.extend({consentId:z.uuid()}).strict()
+export const PreparedLiveTeamPlanSchema=z.object({
+  consentId:z.uuid(),expiresAt:z.number().int().positive(),estimatedReplies:z.literal(1),maxAttempts:z.literal(1),
+  providerLabel:z.string().max(100),files:z.array(z.string().max(200)).max(8),partial:z.boolean(),
+}).strict()
+export type PreparedLiveTeamPlan=z.infer<typeof PreparedLiveTeamPlanSchema>
 export const ReviewGeneratedTeamPlanSchema = GenerateTeamPlanInputSchema.extend({
   draftId: z.uuid(),
   plan: TeamPlanInputSchema,
@@ -1810,7 +1820,7 @@ export const GeneratedTeamPlanDtoSchema = z.object({
   plan: TeamPlanInputSchema,
   estimatedReplies: z.number().int().positive(),
   maxReplyAttempts: z.number().int().positive(),
-  source: z.literal('offline-mock'),
+  source: z.enum(['offline-mock','manual-live']),
 }).strict()
 export const GeneratedTeamPlanReviewDtoSchema = z.object({
   confirmationId: z.uuid(),
@@ -2921,6 +2931,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   deleteTeam(teamId: string): Promise<{ deletedId: string }>
   discardGeneratedTeamPlan(input: z.infer<typeof DiscardGeneratedTeamPlanSchema>): Promise<{ discarded: boolean }>
   generateTeamPlan(input: z.infer<typeof GenerateTeamPlanInputSchema>): Promise<z.infer<typeof GeneratedTeamPlanDtoSchema>>
+  prepareLiveTeamPlan(input:z.infer<typeof GenerateTeamPlanInputSchema>):Promise<PreparedLiveTeamPlan>
+  runLiveTeamPlan(input:z.infer<typeof RunLiveTeamPlanSchema>):Promise<z.infer<typeof GeneratedTeamPlanDtoSchema>>
+  cancelLiveTeamPlan(input:z.infer<typeof CancelLiveTeamPlanSchema>):Promise<{cancelled:boolean}>
   reviewGeneratedTeamPlan(input: z.infer<typeof ReviewGeneratedTeamPlanSchema>): Promise<z.infer<typeof GeneratedTeamPlanReviewDtoSchema>>
   previewTeamPlan(input: PreviewTeamPlanIpcInput): Promise<Record<string, unknown>>
   startTeamRun(input: StartTeamRunIpcInput): Promise<Record<string, unknown>>

@@ -20,10 +20,14 @@ import type { OfflineTeamDispatch, RunOrchestrator } from '../execution/orchestr
 import type { RuntimePolicyBroker } from '../runtime/policy-broker.ts'
 import type { TeamMemberRoutingService } from './member-routing.ts'
 import type { SessionRepository } from '../sessions/repository.ts'
+import type { IsolatedTextRuntime } from '@ghost-bot/runtime-adapters/isolated-text'
+import { activeAccount } from '@ghost-bot/shared-types/accounts'
+import type {PlannerRouteBinding} from './planner-admission.ts'
 
 export interface TeamsExecutionBridgeDeps {
   memberRouting?: TeamMemberRoutingService
   getRuntimeGeneration?: (runtimeId: string) => number
+  getIsolatedTextRuntime?: (runtimeId:string)=>IsolatedTextRuntime|null
   dbHandle: DatabaseHandle
   botRepo: BotRepository
   sessionRepo: SessionRepository
@@ -63,9 +67,28 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
 
   bindGeneratedPlanCheck(check:(teamId:string)=>string) { this.generatedPlanCheck=check }
   plannerRuntimeGeneration(runtimeId:string) { return this.deps.getRuntimeGeneration?.(runtimeId) ?? null }
+  plannerAccountProfile(runtimeId:string){
+    const provider=runtimeId==='codex'?'codex':runtimeId==='claude-plan'?'claude':runtimeId==='antigravity-acp'?'antigravity':null
+    return provider?activeAccount(provider)?.id??null:null
+  }
+  async resolvePlannerRoute(teamId:string,botId:string,signal?:AbortSignal){
+    const member=this.deps.memberRouting
+    const key={teamId,botId}
+    const resolved=await member?.get(key)
+    if(this.isMockMode()||!member||!resolved?.supported||!resolved.effective.accountId||resolved.effective.runtimeId!=='antigravity-acp')throw new DaemonError('LIVE_PLANNER_GATED','This selected provider does not have a verified isolated planner. Use the local template.',{statusCode:403})
+    const {effective}=resolved
+    const runtime=this.deps.getIsolatedTextRuntime?.(effective.runtimeId)
+    const generation=this.deps.getRuntimeGeneration?.(effective.runtimeId)
+    if(!runtime||generation===undefined)throw new DaemonError('LIVE_PLANNER_GATED','Isolated planner runtime unavailable. Use the local template.',{statusCode:403})
+    const binding=await runtime.prepareIsolatedText(effective.modelId,effective.effort,signal)
+    member.revalidate(key,resolved)
+    if(binding.runtimeId!==effective.runtimeId||binding.modelId!==effective.modelId||binding.effort!==effective.effort||generation!==this.deps.getRuntimeGeneration?.(effective.runtimeId))throw new DaemonError('PLANNER_CONSENT_STALE','Planner provider changed; review again.',{statusCode:409})
+    const scope:PlannerRouteBinding={...binding,generation,policyVersion:JSON.stringify([binding.policyVersion,binding.tier,resolved.revision])}
+    return {runtime,binding,scope,providerLabel:'Antigravity · '+binding.tier}
+  }
+
 
   private assertGeneratedPlanBinding(teamId:string,key:string) {
-    if(!this.isMockMode())throw new DaemonError('LIVE_PLANNER_GATED','Generated mock plans cannot dispatch live workers',{statusCode:403})
     const hash=/^generated-plan:[A-Za-z0-9_-]{22}:([A-Za-z0-9_-]{16})$/.exec(key)?.[1]
     try {
       if(!hash || this.generatedPlanCheck?.(teamId)!==hash)throw Error('stale')
@@ -202,7 +225,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
     if(generatedPlan){
       try{this.assertGeneratedPlanBinding(ctx.teamId,parent!.idempotency_key)}
       catch(error){const e=error as DaemonError;return {status:'failed',code:e.code,message:e.message,retryable:false}}
-      if(!this.deps.memberRouting)return {status:'failed',code:'TEAM_ROUTING_UNAVAILABLE',message:'Generated plans require verified offline member routing.',retryable:false}
+      if(!this.deps.memberRouting)return {status:'failed',code:'TEAM_ROUTING_UNAVAILABLE',message:'Generated plans require verified member routing.',retryable:false}
     }
     // Revalidate team membership & non-archived status immediately before dispatch
     const teamRow = this.deps.dbHandle.sqlite
@@ -297,9 +320,19 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
         },
       }
     }
-    if (generatedPlan && (!this.isMockMode() || (!routing && !['mock', 'mock-offline'].includes(bot.runtimeId)))) {
-      return { status: 'failed', code: 'LIVE_PLANNER_GATED', message: 'Generated mock plans require an offline worker', retryable: false }
+    if(generatedPlan&&!this.isMockMode()){
+      try{
+        if(!routing?.live||!['read-only','ask-approval','workspace'].includes(bot.permission))throw Error('permission')
+        const row=this.deps.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.generated-live:'+ctx.teamRunId) as {value_json:string}|undefined
+        const receipt=row?JSON.parse(row.value_json) as {teamId:string;workers:Array<{botId:string;route:PlannerRouteBinding}>}:null
+        const expected=receipt?.teamId===ctx.teamId?receipt.workers.find(worker=>worker.botId===ctx.assignedBotId):null
+        const actual=await this.resolvePlannerRoute(ctx.teamId,ctx.assignedBotId)
+        if(!expected||JSON.stringify(expected.route)!==JSON.stringify(actual.scope))throw Error('route')
+        this.assertGeneratedPlanBinding(ctx.teamId,parent!.idempotency_key)
+      }catch{return {status:'failed',code:'PLAN_BINDING_CHANGED',message:'The explicitly reviewed worker route is no longer verified. No new prompt was sent.',retryable:false}}
     }
+    if(generatedPlan&&this.isMockMode()&&(!routing&&!['mock','mock-offline'].includes(bot.runtimeId)))return {status:'failed',code:'LIVE_PLANNER_GATED',message:'Generated mock plans require offline workers.',retryable:false}
+
     const sessionId = approved?.sessionId ?? (routing
       ? this.deps.sessionRepo.getOrCreateTeamSession({
         identity: routing.identity, agentId: routing.botId, runtimeId: routing.runtimeId, accountId: routing.accountId,
