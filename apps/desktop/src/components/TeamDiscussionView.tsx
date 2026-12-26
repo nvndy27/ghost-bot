@@ -484,7 +484,7 @@ export function TeamDiscussionView({
             </p>
           </>}
           {error && <div role="alert" className="gb-card gb-team-problem">{error}</div>}
-          {decisionOpen&&<GroupDecisionCard team={team} discussionId={discussionId??null} bots={bots} isMockMode={isMockMode} onClose={()=>setDecisionOpen(false)} />}
+          {decisionOpen&&<GroupDecisionCard key={JSON.stringify([team.id,team.projectId,team.leadBotId,team.memberBotIds])} team={team} discussionId={discussionId??null} bots={bots} isMockMode={isMockMode} onClose={()=>setDecisionOpen(false)} />}
           <div ref={endRef} />
         </div>
       </div>

@@ -16,7 +16,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   const [error,setError]=useState('')
   const [chosen,setChosen]=useState<{choice:string;reason:string;receipt:Receipt}|null>(null)
   const [undo,setUndo]=useState(false)
-  const active=useRef(false),operation=useRef(false)
+  const active=useRef(false),operation=useRef(false),cancelled=useRef<string|null>(null)
   const preparedRef=useRef<Prepared|null>(null),offerRef=useRef<Offer|null>(null)
   const optionRefs=useRef<(HTMLButtonElement|null)[]>([])
   const api=(input:GroupDecisionCommand)=>window.ghostBot!.groupDecision(input)
@@ -51,11 +51,11 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   }
   async function ask(){
     if(operation.current||!prepared?.token)return
-    operation.current=true;setBusy('running');setError('')
+    operation.current=true;cancelled.current=null;setBusy('running');setError('')
     try{const result=await api({action:'collect',...place,question,token:prepared.token,approvedReplies:prepared.replies})
       if(result.action!=='collect')throw Error()
       preparedRef.current=null
-      if(!active.current){if(result.ticket)void api({action:'discard',...place,ticket:result.ticket,scope:result.scope}).catch(()=>{});return}
+      if(!active.current||cancelled.current===prepared.token){if(result.ticket)void api({action:'discard',...place,ticket:result.ticket,scope:result.scope}).catch(()=>{});if(active.current){setPrepared(null);setError('Cancelled. Nothing was saved.')}return}
       setPrepared(null);offerRef.current=result;setOffer(result)
       if(!result.ticket)setError('No bot replied. Nothing was saved.')
     }catch{if(active.current){setError('Decision unavailable or cancelled. Nothing was automatically saved.');setPrepared(null)}}
@@ -64,6 +64,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   async function cancel(){
     const token=preparedRef.current?.token
     if(!token)return
+    cancelled.current=token
     try{await api({action:'cancel',...place,token});if(!operation.current){setPrepared(null);preparedRef.current=null}}
     catch{if(active.current)setError('Cancellation not confirmed. Do not retry yet.')}
   }

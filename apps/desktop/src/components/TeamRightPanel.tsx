@@ -39,19 +39,21 @@ export function TeamRightPanel({
   filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
-  const [decisions,setDecisions]=useState<{memoryId:string;content:string;createdAt:string}[]>([])
+  const decisionKey=JSON.stringify([team.id,team.projectId,team.memberBotIds,team.leadBotId,isMockMode])
+  const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string}[]}>({key:'',rows:[]})
+  const decisions=decisionState.key===decisionKey?decisionState.rows:[]
   useEffect(()=>{
     if(!isMockMode||!team.projectId||!window.ghostBot)return
     let active=true,serial=0
     const refresh=()=>{
       const request=++serial
       void window.ghostBot!.groupDecision({action:'list',teamId:team.id,discussionId:null}).then(result=>{
-        if(active&&serial===request&&result.action==='list')setDecisions(result.decisions)
-      }).catch(()=>{if(active&&serial===request)setDecisions([])})
+        if(active&&serial===request&&result.action==='list')setDecisionState({key:decisionKey,rows:result.decisions})
+      }).catch(()=>{if(active&&serial===request)setDecisionState({key:decisionKey,rows:[]})})
     }
     refresh();window.addEventListener(groupDecisionsChanged,refresh)
     return ()=>{active=false;window.removeEventListener(groupDecisionsChanged,refresh)}
-  },[team.id,team.projectId,team.memberBotIds,isMockMode])
+  },[decisionKey])
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
   const { terminals, all, terminal } = usePanelCell(team.projectId, mode)
@@ -114,7 +116,7 @@ export function TeamRightPanel({
           {!terminal && filesInUse}
           {!terminal&&isMockMode&&team.projectId&&<section className="gb-panel-members" aria-label="Decisions">
             <h2>Decisions<span>{decisions.length}</span></h2>
-            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.content} className="gb-decision-panel-row">{row.content.split('\n').find(line=>line.startsWith('Chosen: '))?.slice(8)??'Saved decision'}</p>)}
+            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.choice} className="gb-decision-panel-row">{row.choice}</p>)}
           </section>}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}

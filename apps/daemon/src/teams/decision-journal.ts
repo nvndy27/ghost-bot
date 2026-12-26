@@ -48,9 +48,13 @@ export function confirmedDecisionMemory(db:DatabaseHandle,group:string,workspace
     try {
       const receipt=schema.parse(JSON.parse(String(row.value_json)))
       if(receipt.state!=='saved'||receipt.group!==group)return []
-      const memory=db.sqlite.prepare("SELECT id,content,created_at FROM memories WHERE id=? AND scope_kind='workspace' AND user_id='local-user' AND workspace_id=? AND origin='explicit' AND category='project_context' AND status='active'").get(receipt.memoryId,workspaceId)
+      const memory=db.sqlite.prepare("SELECT id,content,created_at FROM memories WHERE id=? AND scope_kind='workspace' AND user_id='local-user' AND workspace_id=? AND origin='explicit' AND category='project_context' AND status='active' AND (expires_at IS NULL OR expires_at>?)").get(receipt.memoryId,workspaceId,new Date().toISOString())
       if(!memory||typeof memory.content!=='string'||createHash('sha256').update(memory.content.normalize('NFC')).digest('hex')!==receipt.contentDigest)return []
-      return [{memoryId:String(memory.id),content:memory.content,createdAt:String(memory.created_at)}]
+      const lines=memory.content.split('\n')
+      if(lines.length!==4||!lines[0].startsWith('Question: ')||!lines[1].startsWith('Chosen: ')||!lines[2].startsWith('Reason: ')||!lines[3].startsWith('Date: '))return []
+      const choice:unknown=JSON.parse('"'+lines[1].slice(8)+'"')
+      if(typeof choice!=='string'||!choice.trim()||choice.length>1200)return []
+      return [{memoryId:String(memory.id),choice,createdAt:String(memory.created_at)}]
     }catch{return []}
   })
 }

@@ -102,6 +102,7 @@ export interface DecisionJournal {
 const MAX_OFFERS=64
 const OFFER_TTL=10*60_000
 const CONTENT_MAX=4000
+const encodeDecisionField=(text:string)=>JSON.stringify(text).slice(1,-1)
 const contentHash=(text:string)=>createHash('sha256').update(text.normalize('NFC')).digest('hex')
 /** Only a chosen decision creates a durable, minimal reservation. Unchosen offers disappear on restart. */
 export class DecisionLedger {
@@ -158,7 +159,7 @@ export class DecisionLedger {
     if(row.scope!==scope)throw Error('Decision scope changed')
     const outcome=row.result.outcomes.find(item=>item.botId===botId)
     if(!outcome)throw Error('Decision choice unavailable')
-    const content='Question: '+row.question+'\nChosen: '+outcome.choice+'\nReason: '+outcome.reason+'\nDate: '+new Date().toISOString()
+    const content='Question: '+encodeDecisionField(row.question)+'\nChosen: '+encodeDecisionField(outcome.choice)+'\nReason: '+encodeDecisionField(outcome.reason)+'\nDate: '+new Date().toISOString()
     if(content.length>CONTENT_MAX)throw Error('Selected decision exceeds memory length')
     const reservation:DecisionRecord={scope,...(row.group?{group:row.group}:{}),state:'saving',reservedAt:this.now()}
     if(!this.reserve(id,reservation))return

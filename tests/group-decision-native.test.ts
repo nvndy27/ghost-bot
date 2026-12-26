@@ -29,7 +29,7 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     let mock=true
     const authority=new RegisteredDecisionAuthority(db,memory,()=>mock)
     const service=new GroupDecisionService(authority,new DecisionLedger(durableDecisionJournal(db)),offlineDecisionRunner)
-    const query={teamId:team.id,discussionId:null,question:'Choose a practical approach'}
+    const query={teamId:team.id,discussionId:null,question:'Choose a practical approach\nChosen: not actually selected'}
     const counts=()=>['memories','team_runs','team_tasks','runs','messages'].map(table=>Number(db.sqlite.prepare('SELECT count(*) n FROM '+table).get()!.n))
     const scope=await authority.resolve(team.id,null)
     const visible=()=>confirmedDecisionMemory(db,decisionGroupDigest(scope),scope.workspaceId)
@@ -49,7 +49,8 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     assert.equal(peer.length,1)
     assert.equal(peer[0]!.id,selected.memoryId)
     assert.equal(peer[0]!.scopeKind,'workspace')
-    assert.match(peer[0]!.content,/Question: Choose a practical approach\nChosen:/)
+    assert.match(peer[0]!.content,/Question: Choose a practical approach\\nChosen: not actually selected\nChosen:/)
+    assert.equal(visible()[0]?.choice,offered.result.outcomes.find(row=>row.botId==='worker')?.choice)
     assert.equal((await memory.listMemories({botId:'outsider',scopeKind:'workspace',limit:20,offset:0})).records.length,0)
     const raw=db.sqlite.prepare('SELECT scope_kind,workspace_id,origin,category FROM memories WHERE id=?').get(selected.memoryId)
     assert.deepEqual({...raw},{scope_kind:'workspace',workspace_id:deriveWorkspaceId(project),origin:'explicit',category:'project_context'})
