@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentReady, agentState, holdsPrompt, openAndSend, parsePrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentReady, agentState, holdsPrompt, idleAgent, openAndSend, parsePrompt, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
@@ -21,6 +21,7 @@ const CODEX_HOOKS = '  Hooks need review\n  8 hooks are new or changed.\n  Hooks
   "  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n  enter confirm · esc skip"
 const fast = { poll: 5, settle: 40, limit: 400, run: { poll: 5, quiet: 30, limit: 1000 } }
 
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 let paneCount = 0
 /** A pane that shows each [from ms, screen] in turn after `open`, then `typed` once text arrives. */
 function fakeProject(projectId: string, screens: [number, string][], label = 'Claude 1', typed: (data: string) => string = claude, bracketed = false) {
@@ -78,11 +79,10 @@ test('opens the agent, waits until it is ready, then sends the prompt once', asy
   assert.deepEqual(reports, ['Claude 1'])
 })
 
-test('a question, a missing agent, a failed open or a timeout sends nothing and says why', async () => {
+test('a missing agent, a failed open or a timeout sends nothing and says why', async () => {
   const cases: [string, [number, string][], RegExp][] = [
-    ['question', [[0, SHELL], [10, 'Do you trust the files in this folder?\n❯ 1. Yes, proceed\n  2. No, exit\nEnter to confirm · Esc to cancel']], /answer it in the terminal/i],
     ['missing', [[0, SHELL], [10, "claude : The term 'claude' is not recognized as the name of a cmdlet\n" + SHELL]], /not installed/i],
-    ['timeout', [[0, SHELL]], /did not get ready/i],
+    ['timeout', [[0, SHELL]], /^Claude opened but was not ready after/],
   ]
   for (const [name, screens, reason] of cases) {
     const project = fakeProject(`p-${name}`, screens)
@@ -127,16 +127,20 @@ test('nothing opens for a prompt that could not be sent anyway, or an agent whos
   assert.equal(opened, 0)
   for (const key of ['k-secret', 'k-long', 'k-agy']) assert.equal(agentState(key)?.phase, 'error', key)
   assert.match(agentState('k-agy')!.detail, /Antigravity/)
+  assert.match(agentState('k-long')!.detail, /5,000 characters.*1,900/)
 })
 
 test('real Codex 0.180.0: ready for a second, then a question: nothing is sent', async () => {
   for (const [name, question] of [['trust', CODEX_TRUST], ['hooks', CODEX_HOOKS]] as const) {
     const project = fakeProject(`p-codex-${name}`, [[0, SHELL], [100, CODEX_READY], [1100, question]], 'Codex 1', codexDraft)
     // The app's own timing, not a shorter one: this is the case that went wrong.
-    await openAndSend(`k-codex-${name}`, 'codex', 'fix the tests', `p-codex-${name}`, project.open, () => {})
+    const done = openAndSend(`k-codex-${name}`, 'codex', 'fix the tests', `p-codex-${name}`, project.open, () => {})
+    await wait(2000)
+    assert.equal(agentState(`k-codex-${name}`)?.phase, 'asking', name)
+    stopPrompt(`k-codex-${name}`)
+    await done
     project.release()
     assert.deepEqual(project.sent, [], name)
-    assert.match(agentState(`k-codex-${name}`)!.detail, /answer it in the terminal/i, name)
   }
 })
 
@@ -230,4 +234,90 @@ test('one long line goes as one paste too: Codex shows nothing of it when it is 
   project.release()
   assert.equal(project.sent.length, 2)
   assert.equal(project.sent[1]!.data, '\r')
+})
+
+test('a question is waited out: the prompt goes once the answer is given and the screen has settled', async () => {
+  const project = fakeProject('p-asks', [[0, CODEX_READY], [20, CODEX_TRUST], [500, CODEX_READY]], 'Codex 1', codexDraft)
+  // The time to answer does not count against the time to get ready.
+  const done = openAndSend('k-asks', 'codex', 'fix the tests', 'p-asks', project.open, () => {}, { ...fast, limit: 200 })
+  await wait(300)
+  assert.equal(agentState('k-asks')?.phase, 'asking')
+  assert.deepEqual(project.sent, [])
+  await done
+  project.release()
+  assert.deepEqual(project.sent.map(s => s.data), ['fix the tests', '\r'])
+  assert.equal(agentState('k-asks')?.cli, 'codex')
+  assert.ok(Date.now() - agentState('k-asks')!.at! < 2000, 'the card can say when it was sent')
+})
+
+test('Cancel sends nothing, leaves the terminal open and puts the card back', async () => {
+  for (const [name, screens, after] of [['opening', [[0, SHELL]], 30], ['asking', [[0, CODEX_TRUST]], 30]] as [string, [number, string][], number][]) {
+    const project = fakeProject(`p-cancel-${name}`, screens, 'Codex 1', codexDraft)
+    const done = openAndSend(`k-cancel-${name}`, 'codex', 'fix the tests', `p-cancel-${name}`, project.open, () => {}, fast)
+    await wait(after)
+    assert.equal(agentState(`k-cancel-${name}`)?.phase, name)
+    stopPrompt(`k-cancel-${name}`)
+    assert.equal(agentState(`k-cancel-${name}`)?.phase, 'ready', 'at once, not at the next look')
+    await done
+    assert.equal(agentState(`k-cancel-${name}`)?.phase, 'ready')
+    assert.deepEqual(project.sent, [])
+    assert.equal(project.opened(), 1)
+    project.release()
+  }
+})
+
+test('Cancel after the paste still keeps Enter back', async () => {
+  const project = fakeProject('p-late', [[0, CODEX_READY]], 'Codex 1', data => { stopPrompt('k-late'); return codexDraft(data) })
+  await openAndSend('k-late', 'codex', 'fix the tests', 'p-late', project.open, () => {}, fast)
+  project.release()
+  assert.deepEqual(project.sent.map(s => s.data), ['fix the tests'])
+})
+
+test('Try again after a slow start uses the terminal that is open already', async () => {
+  const project = fakeProject('p-slow', [[0, 'Claude Code\nLoading…'], [450, CLAUDE_READY]])
+  await openAndSend('k-slow', 'claude', 'fix the tests', 'p-slow', project.open, () => {}, fast)
+  assert.match(agentState('k-slow')!.detail, /was not ready/)
+  await openAndSend('k-slow', 'claude', 'fix the tests', 'p-slow', project.open, () => {}, fast)
+  project.release()
+  assert.equal(project.opened(), 1)
+  assert.deepEqual(project.sent.map(s => s.data), ['fix the tests', '\r'])
+})
+
+test('an agent that leaves, or a terminal that is closed, ends the wait at once', async () => {
+  const left = fakeProject('p-left', [[0, CODEX_TRUST], [30, `${CODEX_TRUST}\n${SHELL}`]], 'Codex 1', codexDraft)
+  await openAndSend('k-left', 'codex', 'fix the tests', 'p-left', left.open, () => {}, { ...fast, limit: 5000 })
+  left.release()
+  assert.match(agentState('k-left')!.detail, /Codex closed before the prompt was sent/)
+  const shut = fakeProject('p-shut', [[0, CODEX_TRUST]], 'Codex 1', codexDraft)
+  const done = openAndSend('k-shut', 'codex', 'fix the tests', 'p-shut', shut.open, () => {}, { ...fast, limit: 5000 })
+  await wait(40)
+  shut.release()
+  await done
+  assert.match(agentState('k-shut')!.detail, /terminal was closed/)
+  assert.deepEqual([...left.sent, ...shut.sent], [])
+})
+
+test('an agent counts as free only while it waits for input', async () => {
+  const free = fakeProject('p-free', [[0, CLAUDE_READY]]), asks = fakeProject('p-busy', [[0, CODEX_TRUST]])
+  const { id } = await free.open()
+  await asks.open()
+  assert.equal(idleAgent('p-free', 'claude'), id)
+  assert.equal(idleAgent('p-busy', 'codex'), undefined)
+  assert.equal(idleAgent('nowhere', 'claude'), undefined)
+  free.release(); asks.release()
+})
+
+test('who a prompt went to and when is still known after a restart', () => {
+  stored.set('ghost-terminal-sent', JSON.stringify(['old', 'new']))
+  stored.set('ghost-terminal-sent-to', JSON.stringify({ new: ['codex', 1000] }))
+  assert.deepEqual(agentState('old'), { phase: 'sent', detail: '' })
+  assert.deepEqual(agentState('new'), { phase: 'sent', detail: '', cli: 'codex', at: 1000 })
+})
+
+test('someone who is signed out is told so, and nothing is sent', async () => {
+  const claude = fakeProject('p-out', [[0, 'Welcome to Claude Code v2.1.358\nSelect login method:\n❯ 1. Claude account with subscription\n  2. Anthropic Console account']])
+  await openAndSend('k-out', 'claude', 'fix the tests', 'p-out', claude.open, () => {}, fast)
+  claude.release()
+  assert.deepEqual(claude.sent, [])
+  assert.deepEqual([agentState('k-out')!.detail, agentState('k-out')!.reason], ['Claude Code is not signed in.', 'signin'])
 })

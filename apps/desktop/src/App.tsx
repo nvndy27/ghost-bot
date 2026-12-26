@@ -27,8 +27,8 @@ import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
-import { usePicked } from './workspace/panelCell.ts'
+import { panelTerminalEvent, publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { pickCell, usePicked } from './workspace/panelCell.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -1377,6 +1377,13 @@ export function App({
     setProjects((prev) => prev.filter((p) => p.projectId !== projectId))
     setBots((prev) => prev.map((b) => (b.projectId === projectId ? { ...b, projectId: null } : b)))
     setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
+  }
+
+  /** A terminal beside the chat, without leaving it. */
+  const showInPanel = (terminalId: string) => {
+    pickCell(terminalId)
+    window.dispatchEvent(new Event(panelTerminalEvent))
+    if (prefs.rightCollapsed) updateAppearance({ rightCollapsed: false })
   }
 
   const handleOpenTerminalForContext = async (terminalId?: string) => {
@@ -3519,6 +3526,11 @@ export function App({
                 void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
+              openAgent: onOpenTerminal && window.ghostBot?.listWorkspaceRuntimes && activeBot.projectId ? agent => new Promise(done => requestWorkspace({
+                kind: 'agent', projectId: activeBot.projectId!, agent, done: opened => { if ('id' in opened) showInPanel(opened.id); done(opened) },
+              })) : undefined,
+              // In Split the centre has the terminals; the chat stays beside them.
+              show: onOpenTerminal ? id => { showInPanel(id); if (panelHost) requestWorkspace({ kind: 'terminal', id }) } : undefined,
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}

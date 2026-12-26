@@ -1,4 +1,6 @@
 import type { KeyboardEvent } from 'react'
+import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
+import type { OpenedAgent } from './terminalAgent.ts'
 /** Chat asks Terminal to show something; the shell switches to Split, Terminal does the rest. */
 export type InspectorTabName = 'Changes' | 'Files' | 'Sessions' | 'Browser'
 export type WorkspaceRequest =
@@ -12,10 +14,15 @@ export type WorkspaceRequest =
   | { kind: 'dock'; slot: HTMLElement | null; id?: string }
   /** A new shell in this project, without leaving the chat. */
   | { kind: 'create'; projectId?: string | null }
+  /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays; done gets its pane, or why not. */
+  | { kind: 'agent'; projectId: string; agent: AgentCli; done: (opened: OpenedAgent) => void }
   /** Adds text to the open bot chat's message box; done gets why it could not, or nothing when it did. */
   | { kind: 'draft'; text: string; done: (refused?: string) => void }
 
 export const workspaceRequest = 'ghost-workspace-request'
+
+/** The right panel shows its terminal, whatever tab it was on. */
+export const panelTerminalEvent = 'ghost-panel-terminal'
 
 export function requestWorkspace(detail: WorkspaceRequest): void {
   window.dispatchEvent(new CustomEvent<WorkspaceRequest>(workspaceRequest, { detail }))

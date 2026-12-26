@@ -7,6 +7,8 @@ export type AgentPane = {
   /** Known from the start for Claude; found afterwards for Codex. */
   sessionId?: string; cwd?: string
 }
+/** How to install an agent, where the app knows it. */
+export const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 const storageKey = 'ghost-agent-panes'
 
 export function readAgentPanes(): AgentPane[] {

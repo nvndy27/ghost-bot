@@ -74,12 +74,14 @@ export function cleanOutput(text: string): string {
   return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** The longest text a terminal is given at once. */
+export const PASTE_MAX = 1900
 /** Bytes to paste so that nothing runs until the user presses Enter; null when that cannot be guaranteed. */
 export function pasteData(command: string, bracketed: boolean): string | null {
   // Control characters are dropped so the text cannot press Enter or close the paste bracket itself.
   // eslint-disable-next-line no-control-regex
   const clean = command.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\n+$/, '')
-  if (!clean || clean.length > 1900) return null
+  if (!clean || clean.length > PASTE_MAX) return null
   // One line is typed as it is: there is nothing to bracket.
   if (bracketed && clean.includes('\n')) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
   return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
