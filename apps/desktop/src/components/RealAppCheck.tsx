@@ -90,7 +90,7 @@ export function RealAppCheck({ projectId, onBack, onAsk }: { projectId: string; 
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [large, onBack])
-  // At most one green button: Run check is green only while there is nothing to fix.
+  // At most one green button: Run check before the first run, Ask Developer to fix after a failure; Run again never.
   const runButton = (green: boolean) => <button type="button" className={green ? 'gb-btn gb-btn-primary' : 'gb-btn'} disabled={busy || !state?.available} onClick={start}>
     {run ? <RotateCw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}{run ? 'Run again' : 'Run check'}</button>
 
@@ -101,7 +101,7 @@ export function RealAppCheck({ projectId, onBack, onAsk }: { projectId: string; 
       {branch && <span className="gb-check-branch"><GitBranch size={12} aria-hidden="true" />{branch}</span>}
       <span className="gb-check-grow" />
       {broken && <button type="button" className="gb-btn gb-btn-primary" onClick={() => onAsk(fixRequest(run, step))}>Ask Developer to fix</button>}
-      {busy ? <button type="button" className="gb-btn" onClick={() => void bridge?.stopRealAppCheck?.(projectId).then(() => load())}><Square size={14} aria-hidden="true" />Stop</button> : runButton(!broken)}
+      {busy ? <button type="button" className="gb-btn" onClick={() => void bridge?.stopRealAppCheck?.(projectId).then(() => load())}><Square size={14} aria-hidden="true" />Stop</button> : runButton(!run)}
     </header>
     <div className="gb-check-body">
       <div className="gb-check-steps">

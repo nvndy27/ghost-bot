@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
-import { hasCheck, listRuns, readShot, settle, startCheck, stopCheck } from './real-app-check.js'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
@@ -14,6 +13,7 @@ import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
 import type * as GitCreate from './git-create.js'
+import type * as RealAppCheck from './real-app-check.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -52,7 +52,7 @@ interface ProjectMainDependencies {
   git?: typeof GitCreate
   preview?: (root: string, path: string) => Promise<FilePreview>
   /** Where real-app checks keep their runs, one folder per project. */
-  checksRoot?: string
+  checks?: typeof RealAppCheck & { root: string }
   /** Shows a file in the system's file manager. */
   reveal?: (path: string) => void
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
@@ -270,33 +270,34 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
   })
   // Real-app check: the project's own `real-app-check` script, only in a project whose shell is allowed.
   const checking = new Map<string, ChildProcess>()
-  const checksOf = (projectId: string) => deps.checksRoot && join(deps.checksRoot, projectId)
+  const checks = deps.checks
+  const checksOf = (projectId: string) => checks && join(checks.root, projectId)
   register('check:runs', ProjectKey, async ({ projectId }) => {
     const project = await registered(projectId)
     const base = checksOf(projectId)
-    if (!project || !base) return { available: false, running: false, runs: [] }
+    if (!project || !base || !checks) return { available: false, running: false, runs: [] }
     const running = checking.has(projectId)
-    return { available: await hasCheck(project.path), running, runs: settle(await listRuns(base), running) }
+    return { available: await checks.hasCheck(project.path), running, runs: checks.settle(await checks.listRuns(base), running) }
   })
   register('check:run', ProjectKey, async ({ projectId }, guard) => {
     const project = await registered(projectId)
     const base = checksOf(projectId)
     guard()
-    if (!project || !base) return { started: false, reason: 'The project folder is not available.' }
+    if (!project || !base || !checks) return { started: false, reason: 'The project folder is not available.' }
     if (project.trust !== 'remembered' && project.trust !== 'session') return { started: false, reason: 'Allow the shell for this project first.' }
-    if (!await hasCheck(project.path)) return { started: false, reason: 'This project has no real-app-check script.' }
+    if (!await checks.hasCheck(project.path)) return { started: false, reason: 'This project has no real-app-check script.' }
     if (checking.has(projectId)) return { started: true }
-    checking.set(projectId, startCheck(project.path, base, () => checking.delete(projectId)))
+    checking.set(projectId, checks.startCheck(project.path, base, () => checking.delete(projectId)))
     return { started: true }
   })
   register('check:stop', ProjectKey, async ({ projectId }) => {
     const child = checking.get(projectId)
-    if (child) stopCheck(child)
+    if (child) checks?.stopCheck(child)
     return { stopped: Boolean(child) }
   })
   register('check:shot', ProjectKey.extend({ run: z.string().max(40), shot: z.string().max(20) }), async ({ projectId, run, shot }) => {
     const base = checksOf(projectId)
-    return base ? await readShot(base, run, shot) ?? null : null
+    return base && checks ? await checks.readShot(base, run, shot) ?? null : null
   })
   register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
     const confirm = deps.confirmFileSave

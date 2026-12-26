@@ -29,6 +29,7 @@ import { CONFIRM_URL, MODE_QUESTIONS, questionBackground, questionHtml, removePr
 import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
+import * as realAppCheck from './real-app-check.js'
 import { readFilePreview } from './file-preview.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
@@ -690,7 +691,7 @@ function registerIpcHandlers(): void {
     git: gitCreate,
     preview: readFilePreview,
     reveal: path => shell.showItemInFolder(path),
-    checksRoot: join(app.getPath('userData'), 'real-app-checks'),
+    checks: { ...realAppCheck, root: join(app.getPath('userData'), 'real-app-checks') },
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
