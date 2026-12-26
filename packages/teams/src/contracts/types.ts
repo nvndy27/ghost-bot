@@ -231,8 +231,6 @@ export interface PlannedTeamTaskInput {
   dependsOn?: string[]
   tokenBudget?: number
   durationBudgetMs?: number
-  /** Maximum native dispatch attempts for this plan step; never a provider quota promise. */
-  replyBudget?: number
 }
 
 export interface TeamTaskPlan {

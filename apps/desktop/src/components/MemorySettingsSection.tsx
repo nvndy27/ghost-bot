@@ -1,3 +1,4 @@
+import {groupDecisionsChanged} from '../state/groupDecisionEvents.ts'
 import { errorText } from '../state/userText.ts'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, ChevronDown, ChevronRight, SquarePen, Plus, Search, Trash2 } from 'lucide-react'
@@ -153,6 +154,7 @@ export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boo
         category: editCategory,
         tags: parseTagInput(editTags),
       })
+      window.dispatchEvent(new Event(groupDecisionsChanged))
       setEditingId(null)
       await loadMemories()
     } catch (err) {
@@ -166,6 +168,7 @@ export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boo
     setError(null)
     try {
       await bridge.archiveMemory(id)
+      window.dispatchEvent(new Event(groupDecisionsChanged))
       await loadMemories()
     } catch (err) {
       setError(errorText(err, 'Failed to archive memory'))
@@ -178,6 +181,7 @@ export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boo
     setError(null)
     try {
       await bridge.restoreMemory(id)
+      window.dispatchEvent(new Event(groupDecisionsChanged))
       await loadMemories()
     } catch (err) {
       setError(errorText(err, 'Failed to restore memory'))
@@ -190,6 +194,7 @@ export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boo
     setError(null)
     try {
       await bridge.deleteMemory(id)
+      window.dispatchEvent(new Event(groupDecisionsChanged))
       setConfirmDeleteId(null)
       await loadMemories()
     } catch (err) {

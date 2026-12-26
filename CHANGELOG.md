@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Includes per-step reply attempt ceilings and a manually confirmed initial isolated read-only Linux Antigravity candidate (fake transport test only); other provider/platform/ordinary workspace paths remain gated.
+- Draft candidate (#276), not released: group Decision with explicit N+1 Run, isolated text-only Antigravity candidate route on supported Linux, explicit choice and exact project memory Undo. Local per-member receipts require no additional bot replies. Real account and other providers/platforms remain unverified or gated.
 
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
 
