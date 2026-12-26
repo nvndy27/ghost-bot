@@ -1,6 +1,9 @@
 /** App-wide keys. A terminal keeps every key it is typed into: Ctrl+N, Ctrl+K and Ctrl+B mean something to a shell. */
 export type Shortcut = 'new-chat' | 'search' | 'sidebar' | 'settings'
 
+/** Ctrl+N while a group is open: the group view starts a new discussion. */
+export const newDiscussionShortcut = 'ghost-new-discussion'
+
 export function shortcutFor(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }, inTerminal: boolean): Shortcut | null {
   if (inTerminal || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return null
   switch (event.key.toLowerCase()) {
