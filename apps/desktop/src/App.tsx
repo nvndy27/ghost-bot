@@ -10,7 +10,7 @@ import { HandoffDialog } from './components/HandoffDialog.tsx'
 import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
-import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { newDiscussionShortcut, shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
@@ -2980,7 +2980,10 @@ export function App({
   // Ctrl+N, Ctrl+K, Ctrl+B, Ctrl+, and arrow keys in menus; a terminal keeps all of its keys.
   const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
   shortcutRef.current = (shortcut) => {
-    if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
+    if (shortcut === 'new-chat') {
+      if (activeTeamId) window.dispatchEvent(new Event(newDiscussionShortcut))
+      else if (activeBot) void handleNewChat()
+    }
     else if (shortcut === 'sidebar') showLeft(leftCollapsed)
     else if (shortcut === 'settings') setSettingsOpen(true)
     else {
