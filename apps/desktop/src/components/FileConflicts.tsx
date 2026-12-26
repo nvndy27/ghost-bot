@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, Check, ChevronDown, FileDiff, FileText, Loade
 import type { ConflictFile, ConflictWriter } from '@ghost-bot/shared-types/project-registry'
 import type { FileConflictsUI } from '../hooks/useFileConflicts.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
+import { readAgain } from '../workspace/projectRegistryEvents.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { DiffText } from './DiffText.tsx'
 import { MenuButton } from './Menu.tsx'
@@ -70,7 +71,8 @@ export function FileConflictDiff({ state, bots }: Props) {
     if (!bridge?.inspectProjectGitWrite) { setResponse({ key: resultKey, error: 'Git inspection is unavailable.' }); return }
     let live = true
     const target = {projectId:writer.projectId, worktreeId:writer.worktreeId}, operationId = crypto.randomUUID()
-    void (async () => {
+    // The file is being written while this reads it, so a failed read is tried again.
+    void readAgain(async () => {
       const snapshot = await bridge.inspectProjectGitWrite!(target)
       const found = snapshot.kind === 'ready' && snapshot.files.find(f=>f.path === file.path)
       if (!live) return
@@ -79,7 +81,7 @@ export function FileConflictDiff({ state, bots }: Props) {
       const diff = await bridge.inspectProjectGit({...target, operationId, view:{kind:'diff',path:file.path,staged}})
       if (diff.kind !== 'diff' || diff.path !== file.path) throw new Error('Diff unavailable')
       if (live) setResponse({key:resultKey, text:diff.text, truncated:diff.truncated, staged, both:found.staged && found.unstaged})
-    })().catch(()=>{if(live) setResponse({key:resultKey,error:'Could not read this file’s diff.'})})
+    }, () => live).catch(()=>{if(live) setResponse({key:resultKey,error:'Could not read this file’s diff.'})})
     return () => { live = false; void bridge.cancelProjectGit?.({...target,operationId}).catch(()=>{}) }
   },[resultKey,key,file.path,writer.projectId,writer.worktreeId,section])
   const entries = state.data.conflicts

@@ -22,7 +22,7 @@ test('a schedule reads as words', () => {
   assert.equal(scheduleText({ kind: 'cron', expression: '0 9 * * 1-5' }), 'Cron 0 9 * * 1-5')
 })
 
-test('Settings: eight pages keep their functions', { timeout: 90_000 }, async () => {
+test('Settings: nine pages keep their functions', { timeout: 90_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'settings-pages-'))
   const skills = join(root, 'skills')
   const project = join(root, 'Dự án có tên thư mục thật dài để thử việc cắt chữ trong Settings')
@@ -60,7 +60,7 @@ test('Settings: eight pages keep their functions', { timeout: 90_000 }, async ()
     await settings.waitFor()
     const box = await settings.locator('.gb-settings-modal').boundingBox()
     assert.deepEqual([box!.width, box!.height], [940, 700])
-    assert.equal(await nav.getByRole('button').count(), 8)
+    assert.equal(await nav.getByRole('button').count(), 9)
 
     // General
     await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click()

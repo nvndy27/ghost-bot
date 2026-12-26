@@ -12,7 +12,7 @@ const compare = (a: string, b: string) => a < b ? -1 : a === b ? 0 : 1
 
 /** Advisory, in memory, scoped to one daemon. No locks, commands, diff contents, or file access. */
 export class FileConflictLedger {
-  private readonly active = new Map<string, { actor: Actor; writes: Map<string, number> }>()
+  private readonly active = new Map<string, { actor: Actor; writes: Map<string, { first: number; last: number }> }>()
   private version = 0
   private scopeReader?: (path: string, signal: AbortSignal) => Promise<string | null>
 
@@ -62,7 +62,10 @@ export class FileConflictLedger {
         run = { actor, writes: new Map() }
         this.active.set(actor.runId, run)
       }
-      if (run.writes.size < 512 || run.writes.has(path)) run.writes.set(path, ++this.version)
+      if (run.writes.size < 512 || run.writes.has(path)) {
+        const last = ++this.version
+        run.writes.set(path, { first: run.writes.get(path)?.first ?? last, last })
+      }
     }
   }
 
@@ -93,10 +96,14 @@ export class FileConflictLedger {
       for (const { actor, writes } of this.active.values()) {
         if (actor.workspace !== tree.workspace) continue
         if (actor.group && !actor.group.current()) { this.finish(actor.runId); continue }
-        for (const [path, version] of writes) {
-          if (version > watermark) continue
+        for (const [path, { first, last }] of writes) {
+          if (first > watermark) continue
           if (tree.omitted?.(path)) { incomplete = true; continue }
-          if (!dirty.has(path)) { writes.delete(path); continue }
+          if (!dirty.has(path)) {
+            // Clean when it was read. A save that came during the read is still a claim, from that save on.
+            if (last > watermark) writes.set(path, { first: last, last }); else writes.delete(path)
+            continue
+          }
           attributed.add(path)
           const id = JSON.stringify([tree.repositoryId, path])
           const file = files.get(id) ?? { repositoryId: tree.repositoryId, path, writers: [] }

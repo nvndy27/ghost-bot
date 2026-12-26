@@ -4,7 +4,35 @@
 
 - Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Includes per-step reply attempt ceilings and a manually confirmed initial isolated read-only Linux Antigravity candidate (fake transport test only); other provider/platform/ordinary workspace paths remain gated.
 
-- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
+- Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
+
+- Codex: a step that runs while Codex writes no longer cuts a word in two, and the steps list shows only real steps.
+
+- Hand off: the branch and the changed files are read for a bot whose folder is a project you added.
+
+- File conflict: the card stays while both bots keep saving, and View diff tries again while the file is being written.
+
+- Windows: PowerShell commands Codex runs no longer leave a `ModuleAnalysisCache` file in the project.
+
+- The branch in the right panel follows a switch made in a terminal. Shared rules opens on the project you are in, or asks you to choose one.
+
+## 0.2.59
+
+- Hand off (Chat actions): pass a chat to another bot with an editable slip: goal, done, still blocked and the files Git shows as changed. It opens a new conversation with an unsent draft; nothing is sent for you. You fill in the slip yourself: having the bot write it is still off.
+
+- Shared rules (Settings): write project rules once for AGENTS.md and CLAUDE.md. It shows the diff of both, keeps the text you wrote outside its own block, and saves one existing file at a time after you confirm. It does not create a missing file.
+
+- Remember this?: when you make the same correction twice, a card offers to save it to memory. You can edit it, and nothing is saved until you click. It recognizes a limited set of wordings and makes no model call.
+
+- Groups: Ctrl+N starts a new discussion.
+
+- Terminal: the branch beside a project follows a switch made while the app stays in focus.
+
+- Git: the push confirmation for a new branch lists only the commits the remote does not have yet (#267).
+
+- Security: stored project pictures are checked before they are shown, and two slow text patterns are gone.
+
+No database change since 0.2.58. Coming from 0.2.57 or older, migration 18 runs: back up Ghost Bot data before updating, and do not reopen upgraded data with 0.2.57.
 
 ## 0.2.58
 
