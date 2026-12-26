@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,6 +44,6 @@ test('Changes shows one file’s staged, unstaged and new-file diff from the rea
   assert.deepEqual(await diff('.env', false), { kind: 'unavailable' })
   assert.deepEqual(await diff('../outside', false), { kind: 'unavailable' })
   const linked = await diff('link.txt', false)
-  assert.doesNotMatch(JSON.stringify(linked), new RegExp(execFileSync('cat', ['/etc/hostname'], { encoding: 'utf8' }).trim() || 'never-empty'))
+  assert.doesNotMatch(JSON.stringify(linked), new RegExp(readFileSync('/etc/hostname', 'utf8').trim() || 'never-empty'))
   assert.equal(git(path, 'diff', '--cached', '--name-only'), 'app.js\n', 'inspection leaves the index alone')
 })

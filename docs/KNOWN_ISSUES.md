@@ -37,7 +37,7 @@
 ## Output of tool steps
 
 - Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
-- A group keeps one discussion, so its header has no New chat.
+- A group has New discussion in its header (since 0.2.56, #238), not New chat.
 
 ## Local Electron E2E failures on a shared desktop
 
@@ -166,7 +166,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **Provider permissions:** Antigravity now offers Linux Workspace Auto for file edits after explicit per-bot consent. A user-initiated live edit is still pending. Shell, web tools, MCP, Ask Approval and Full Access remain blocked. The API adapters do not gain tool mediation by switching models.
 
-- **#68 · Ghost Terminal Git publishing:** History, commit details and a cached origin comparison are read-only. Stage, unstage, commit and a guarded push exist behind native confirmation (remote, branch, current remote commit and the commits to publish are shown). Push never forces, merges or pushes tags, and refuses the default branch. An authenticated push to a private disposable GitHub repository passed on 2026-12-21 from the development build; the installed RPM is not checked. Two display gaps: for a branch that does not exist on the remote yet, "Commits to publish" also counts commits the remote already has on other branches, and the branch label beside the project name stays on the old branch after a switch made outside the app. Fetch, pull and GitHub PR creation are not available.
+- **#68 · Ghost Terminal Git publishing:** History, commit details and a cached origin comparison are read-only. Stage, unstage, commit and a guarded push exist behind native confirmation (remote, branch, current remote commit and the commits to publish are shown). Push never forces, merges or pushes tags, and refuses the default branch. An authenticated push to a private disposable GitHub repository passed on 2026-12-21 from the development build; the installed RPM is not checked. For a branch that does not exist on the remote yet, "Commits to publish" counts what the remote's default branch lacks (#267), not commits only another remote branch has; when the default branch's tip is not in the local copy (fetch first) the list is left out. One display gap: the branch label beside the project name stays on the old branch after a switch made outside the app. Fetch, pull and GitHub PR creation are not available.
 
 - **#72 · Embedded terminals have no independent security review.** The maintainer enabled them in 0.2.2 without one. Developer builds, extracted RPMs and AppImages still do not expose them. Physical typing, IME and long sessions are not formally recorded.
 
@@ -184,7 +184,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
 
-- **#238 groups:** a discussion cannot be renamed, archived or deleted by itself; deleting the group deletes them all. Ctrl+N starts a new chat with a bot, not a new discussion. A version from before #238 does not open the database once this one has (schema 17).
+- **#238 groups:** a discussion cannot be renamed, archived or deleted by itself; deleting the group deletes them all. A version from before #238 does not open the database once this one has (schema 17).
 - **#238 pull requests:** listed only for a github.com `origin` and a signed-in `gh`; when they cannot be read nothing is shown and nothing says why. The list is kept for a minute.
 - **#236 right panel:** In Split and Terminal, Changes and Files show the project selected in Terminal; the chat's own project is shown there only when it is the selected one. A terminal in another worktree of the bot's project is listed among the panel's panes only while it is the one in use. Find a file reads at most 600 folders or 10,000 files, and says so when it stops.
 - **#236 Settings:** an MCP row does not say how many tools the server has, because they are known only while it is connected; More > Show what it offers lists them. A routine's one-time run and end date are still typed as ISO UTC.
@@ -196,5 +196,9 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
 
 - A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
+
+## Shared rules (#270; branch candidate)
+
+A5 previews both registered AGENTS.md and CLAUDE.md and preserves unmanaged UTF-8/BOM/line endings. Owner approved separately confirmed existing-file writes on 2026-12-26. Preview both, explicitly select one file; after its verified write require a fresh preview and separate confirmation for the next. A canonical AGENTS.md referral already matches. Both snapshots, target metadata and staged bytes are rechecked; both files are read after the guarded single replacement. Uncertain outcomes require explicit re-preview, never automatic retry or rollback. Atomic two-file replacement and missing-file creation remain unavailable; the approved sequential update is non-atomic and never automatically rolls back. The underlying single-file rename is not compare-and-swap against an arbitrary external process, and Windows pathname-based parent validation has the existing same-user namespace race limitation. No Git commit or provider call. A5 exact hosted app/visual evidence is pending for the newly approved sequential contract. Missing file creation remains independently gated.
 
 - A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.
