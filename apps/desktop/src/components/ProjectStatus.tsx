@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
-import { retryInspection } from '../workspace/projectRegistryEvents.ts'
+import { projectsChanged, retryInspection } from '../workspace/projectRegistryEvents.ts'
 
 type Status = { branch: string; changed: number }
 // Several rows (one per terminal) can ask about one project at once: one Git read answers them for a minute.
 const cache = new Map<string, Promise<Status | null>>()
+// A change to the projects, such as a branch switched in a terminal, makes every kept answer old. The first row that hears
+// of it drops them; the others then share the new read.
+const changes = new WeakSet<Event>()
+function forget(change: Event) { if (!changes.has(change)) { changes.add(change); cache.clear() } }
 function read(projectId: string): Promise<Status | null> {
   const bridge = window.ghostBot
   if (!bridge) return Promise.resolve(null)
@@ -27,8 +31,15 @@ export function useProjectStatus(projectId: string | null | undefined, refresh =
     if (!projectId) return
     let active = true
     if (refresh) cache.delete(projectId)
-    void read(projectId).then(value => { if (active) setStatus({ projectId, value }) })
-    return () => { active = false }
+    let asked = 0
+    const load = (change?: Event) => {
+      if (change) forget(change)
+      const turn = ++asked
+      void read(projectId).then(value => { if (active && turn === asked) setStatus({ projectId, value }) })
+    }
+    load()
+    window.addEventListener(projectsChanged, load)
+    return () => { active = false; window.removeEventListener(projectsChanged, load) }
   }, [projectId, refresh])
   return status && status.projectId === projectId ? status.value ?? undefined : undefined
 }

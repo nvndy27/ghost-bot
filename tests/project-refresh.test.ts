@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { refreshProjects } from '../apps/desktop/src/workspace/projectRegistryEvents.ts'
+import { readAgain, refreshProjects } from '../apps/desktop/src/workspace/projectRegistryEvents.ts'
 
 test('a busy daemon does not fail the project list; other errors still do', async () => {
   let calls = 0
@@ -57,4 +57,16 @@ test('a read still running when the watch stops reports nothing', async (t) => {
   finish({ branch: 'old-project-branch' })
   for (let i = 0; i < 5; i++) await Promise.resolve()
   assert.deepEqual(seen, [])
+})
+
+test('a file read while it is written is tried again, then given up; nothing is read for a closed view', async () => {
+  let calls = 0
+  const failing = (times: number) => async () => { if (calls++ < times) throw new Error('changed'); return 'diff' }
+  assert.equal(await readAgain(failing(2), () => true, [1, 1]), 'diff')
+  calls = 0
+  await assert.rejects(readAgain(failing(9), () => true, [1, 1]), /changed/)
+  assert.equal(calls, 3)
+  calls = 0
+  await assert.rejects(readAgain(failing(9), () => false, [1, 1]), /changed/)
+  assert.equal(calls, 1)
 })

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
+
+- Codex: a step that runs while Codex writes no longer cuts a word in two, and the steps list shows only real steps.
+
+- Hand off: the branch and the changed files are read for a bot whose folder is a project you added.
+
+- File conflict: the card stays while both bots keep saving, and View diff tries again while the file is being written.
+
+- Windows: PowerShell commands Codex runs no longer leave a `ModuleAnalysisCache` file in the project.
+
+- The branch in the right panel follows a switch made in a terminal. Shared rules opens on the project you are in, or asks you to choose one.
+
 ## 0.2.59
 
 - Hand off (Chat actions): pass a chat to another bot with an editable slip: goal, done, still blocked and the files Git shows as changed. It opens a new conversation with an unsent draft; nothing is sent for you. You fill in the slip yourself: having the bot write it is still off.

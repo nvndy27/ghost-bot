@@ -54,6 +54,20 @@ export interface CodexAccountSummary {
   requiresOpenaiAuth: boolean
 }
 
+/**
+ * Items Codex reports that are not a tool: every turn starts with the prompt itself (`userMessage`), and most think
+ * before they write. Anything else, also a kind of item this version does not know, counts as a tool.
+ */
+const NOT_TOOLS = new Set(['userMessage', 'agentMessage', 'reasoning', 'plan', 'hookPrompt', 'contextCompaction',
+  'enteredReviewMode', 'exitedReviewMode'])
+
+/**
+ * Codex runs with its own profile as the home folder. Windows then finds no local app data there, and PowerShell
+ * writes its module cache to a relative path, inside the project. `nul` turns that cache off.
+ */
+export const windowsCodexEnv = (profileDir: string): NodeJS.ProcessEnv =>
+  ({ ...windowsHostEnv(), USERPROFILE: profileDir, PSModuleAnalysisCachePath: 'nul' })
+
 interface ActiveRun {
   runId: string
   threadId: string
@@ -66,6 +80,8 @@ interface ActiveRun {
   cancelled: boolean
   sawTextDelta: boolean
   needsParagraphBreak: boolean
+  /** The agentMessage item the last text belonged to. */
+  writingItemId?: string | undefined
   /** Reconnects Codex reported for this turn (`error` with `willRetry: true`). */
   reconnects?: number
 }
@@ -241,7 +257,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
       await chmod(this.profileDir, 0o700)
       // Build isolated environment: never inherit user ~/.codex or paid API keys.
       const env: NodeJS.ProcessEnv = {
-        ...(process.platform === 'win32' ? { ...windowsHostEnv(), USERPROFILE: this.profileDir } : {}),
+        ...(process.platform === 'win32' ? windowsCodexEnv(this.profileDir) : {}),
         PATH: process.env.PATH,
         HOME: this.profileDir,
         CODEX_HOME: this.profileDir,
@@ -818,9 +834,13 @@ export class CodexAppServerAdapter implements AgentRuntime {
     switch (n.method) {
       case 'item/agentMessage/delta': {
         if (typeof p.delta === 'string' && p.delta.length > 0) {
-          if (active.needsParagraphBreak && !p.delta.startsWith('\n')) {
+          const itemId = typeof p.itemId === 'string' ? p.itemId : undefined
+          // Steps can start or end while Codex is still writing: the same message goes on, whatever ran in between.
+          const sameMessage = itemId !== undefined && itemId === active.writingItemId
+          if (active.needsParagraphBreak && !sameMessage && !p.delta.startsWith('\n')) {
             this.pushEvent(active, { type: 'message.delta', text: '\n\n' })
           }
+          active.writingItemId = itemId
           active.needsParagraphBreak = false
           active.sawTextDelta = true
           this.pushEvent(active, { type: 'message.delta', text: p.delta })
@@ -834,7 +854,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
           active.sawTextDelta = false
         }
         const item = p.item && typeof p.item === 'object' ? (p.item as Record<string, unknown>) : null
-        if (!item || typeof item.type !== 'string' || item.type === 'agentMessage') break
+        if (!item || typeof item.type !== 'string' || NOT_TOOLS.has(item.type)) break
         const callId = typeof item.id === 'string' ? item.id : randomUUID()
         if (n.method === 'item/started') {
           this.pushEvent(active, { type: 'tool.started', tool: item.type, callId, summary: typeof item.command === 'string' ? item.command : item.type })

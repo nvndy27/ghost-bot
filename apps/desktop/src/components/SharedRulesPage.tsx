@@ -2,7 +2,7 @@ import {useEffect,useState,useRef} from 'react'
 import type {SharedRulesPreview} from '@ghost-bot/shared-types/project-registry'
 import {DiffText} from './DiffText.tsx'
 import './sharedRules.css'
-export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
+export function SharedRulesPage({current,dirty}:{current?:string|undefined;dirty:(value:boolean)=>void}){
   const [projects,setProjects]=useState<Array<{projectId:string;name:string}>>([])
   const [projectId,setProjectId]=useState(''),[rules,setRules]=useState('')
   const [preview,setPreview]=useState<SharedRulesPreview>(),[tab,setTab]=useState(0)
@@ -13,8 +13,11 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
   useEffect(()=>{let alive=true;void window.ghostBot?.listProjects().then(result=>{
     if(!alive)return
     const items=result.projects.filter(p=>p.availability==='available')
-    setProjects(items);setProjectId(items[0]?.projectId??'')
-  }).catch(()=>{if(alive)setError('Could not list projects.')});return()=>{alive=false;ticket.current++}},[])
+    // These files are written, so never start on a project the person did not pick or is not looking at.
+    setProjects(items);setProjectId(items.find(p=>p.projectId===current)?.projectId??(items.length===1?items[0]!.projectId:''))
+  }).catch(()=>{if(alive)setError('Could not list projects.')});return()=>{alive=false;ticket.current++}
+  // Only the project that was open when this page opened: a later one must not replace a choice.
+  },[])
   const clear=()=>{setPreview(undefined);setTab(0);setNote('');setError('');ticket.current++}
   const changeProject=(id:string)=>{
     if(id===projectId)return
@@ -72,7 +75,7 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
   }}>
     <h2>Shared rules</h2>
     <label>Project<select className="gb-input" value={projectId} disabled={Boolean(busy)} onChange={e=>changeProject(e.target.value)}>
-      {!projects.length&&<option value="">No project</option>}{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}
+      {!projects.length?<option value="">No project</option>:!projectId&&<option value="">Choose a project</option>}{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}
     </select></label>
     <label>Project rules<textarea className="gb-input" rows={6} maxLength={32000} disabled={Boolean(busy)} value={rules}
       onChange={e=>{setRules(e.target.value);markDirty(true);clear()}}/></label>

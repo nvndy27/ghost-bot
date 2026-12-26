@@ -47,6 +47,18 @@ export async function retryInspection<T>(operation: () => Promise<T>, signal: Ab
   }
 }
 
+/** Reads something that may change under the read, a few times before giving up. */
+export async function readAgain<T>(read: () => Promise<T>, wanted: () => boolean, delays: readonly number[] = [300, 900]): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await read() } catch (error) {
+      const delay = delays[attempt]
+      if (delay === undefined || !wanted()) throw error
+      await new Promise(resolve => setTimeout(resolve, delay))
+      if (!wanted()) throw error
+    }
+  }
+}
+
 /**
  * Reads the worktree list again while the window shows, so a branch switched in an embedded terminal shows up
  * without a focus change. One read at a time, a failed or busy read is skipped, and only a change is reported.
