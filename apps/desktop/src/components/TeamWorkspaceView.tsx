@@ -1,4 +1,3 @@
-import type { PreparedLiveTeamPlan } from '@ghost-bot/shared-types/ipc'
 import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
 import { addPlanStep, partPrompt, planStepLimit, removePlanStep, movePlanStep, movePlanStepTo, renamePlanStep, stepNames, updatePlanStep, type TeamPlan, type TeamPlanDraft } from '../state/teamPlan.ts'
@@ -40,9 +39,7 @@ export interface TeamWorkspaceViewProps {
   /** The plan Preview plan shows, editable; Start runs it for the same goal. */
   planDraft?: TeamPlanDraft | null
   writingPlan?: boolean
-  livePlannerPreview?: (PreparedLiveTeamPlan&{goal:string})|null
   livePlannerRunning?: boolean
-  onRunLivePlanner: (goal:string)=>Promise<void>
   runError: string | null
   isMockMode: boolean
   startingRun: boolean
@@ -214,7 +211,7 @@ export function TeamWorkspaceView({
   planPreviewError,
   planDraft,
   writingPlan = false,
-  livePlannerPreview, livePlannerRunning=false,onRunLivePlanner,
+  livePlannerRunning=false,
   runError,
   isMockMode,
   startingRun,
@@ -282,7 +279,7 @@ export function TeamWorkspaceView({
     tasks.some((t) => t.status === 'uncertain') ||
     (typeof diagnostics?.uncertainCount === 'number' && diagnostics.uncertainCount > 0)
 
-  const readyToRun = !writingPlan && !livePlannerPreview && planDraft?.generated?.source!=='manual-live' && !planPreviewError && (!planDraft ||
+  const readyToRun = !writingPlan && !(planDraft?.generated?.source==='manual-live'&&!planDraft.generated.workerReady) && !planPreviewError && (!planDraft ||
     (planDraft.goal === goalInput.trim() && planPreview?.valid === true &&
       (!planDraft.generated || Boolean(planDraft.generated.confirmationId))))
 
@@ -315,7 +312,7 @@ export function TeamWorkspaceView({
   // The run's own first step is bookkeeping: it is listed only when it went wrong.
   const steps = tasks.filter((task) => task.planKey !== '__root__' || !['completed', 'running'].includes(asString(task.status)))
 
-  const nothingYet = runs.length === 0 && messages.length === 0 && tasks.length === 0 && !planPreview && !planDraft && !livePlannerPreview && !writingPlan && !planPreviewError && !runError
+  const nothingYet = runs.length === 0 && messages.length === 0 && tasks.length === 0 && !planPreview && !planDraft && !writingPlan && !planPreviewError && !runError
 
   const previewLayers = Array.isArray(planPreview?.layers)
     ? (planPreview.layers as Array<Record<string, unknown>>)
@@ -429,15 +426,6 @@ export function TeamWorkspaceView({
             </details>
           )}
 
-          {livePlannerPreview&&<section className="gb-card gb-plan-preview" aria-label="Planner cost review">
-            <div className="gb-card-head"><strong>Read-only planner</strong></div>
-            <p>{livePlannerPreview.providerLabel} · 1 estimated bot reply, maximum 1 planner attempt.</p>
-            <p>Read these project code files only:{livePlannerPreview.partial?' Limited source selection.':''}</p>
-            <ul>{livePlannerPreview.files.map(file=><li key={file}>{file}</li>)}</ul>
-            <p>{livePlannerPreview.workerReady?'No group steps run before you review the editable plan.':'This creates an editable draft only; real worker Run is not verified and is currently unavailable.'}</p>
-            <button type="button" className="gb-btn-outline" onClick={onDiscardPlan}>Cancel</button>
-            <button type="button" className="gb-btn-accent" disabled={writingPlan||livePlannerPreview.goal!==goalInput.trim()||livePlannerPreview.expiresAt<=Date.now()} onClick={()=>void onRunLivePlanner(goalInput.trim())}>Run planner</button>
-          </section>}
           {writingPlan && <div role="status" className="gb-card">{!isMockMode&&!livePlannerRunning?'Preparing planner cost review… No steps are running.':'Writing plan… No steps are running.'} {!isMockMode&&<button type="button" className="gb-btn-outline" onClick={onDiscardPlan}>Cancel planner</button>}</div>}
           {planPreviewError && <div role="alert" className="gb-card gb-team-problem">{planPreviewError}</div>}
 
@@ -448,7 +436,7 @@ export function TeamWorkspaceView({
                 {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ` · max ${planDraft.generated.maxReplyAttempts} attempts · ${planDraft.generated.source==='offline-mock'?'Offline mock':'Manual live'}` : ''}</span>}
                 {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
               {planDraft?.generated&&<p className="gb-muted">{planDraft.plan.summary}</p>}
-              {planDraft?.generated?.source==='manual-live'&&<p role="status">Real planner draft only. Native worker account binding is not verified yet; no worker Run is enabled.</p>}
+              {planDraft?.generated?.source==='manual-live'&&<p role="status">{planDraft.generated.workerReady?'Read-only isolated workers: no file edits or commands.':'Real planner draft only. Worker Run is not yet available.'}</p>}
               {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
                 : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
@@ -506,7 +494,7 @@ export function TeamWorkspaceView({
             ref={textareaRef}
             rows={1}
             value={goalInput}
-            onChange={(e) => {if(!isMockMode&&(livePlannerPreview||writingPlan||planDraft?.generated?.source==='manual-live'))onDiscardPlan();setGoalInput(e.target.value)}}
+            onChange={(e) => {if(!isMockMode&&(writingPlan||planDraft?.generated?.source==='manual-live'))onDiscardPlan();setGoalInput(e.target.value)}}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return
               if (event.key === 'Enter' && !event.shiftKey && (!planDraft || event.ctrlKey)) {

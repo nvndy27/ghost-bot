@@ -12,7 +12,7 @@
 
 ## Generated group plan (#275)
 
-- The local B1 candidate produces a deterministic offline mock draft using bounded, read-only source filename/line facts from an exact enrolled project, not semantic AI code comprehension. Real read-only planner capability is blocked for all live providers: existing worker bridge uses the bot's own permission, and a prompt alone is not a native read-only grant. The generated mock plan cannot dispatch live workers. Use the existing template for live groups. Step name/drag/Undo and explicit keyboard Run are wired but not yet visually qualified. Per-step editable reply ceilings remain unsupported; the current total is first-attempt advisory only. Production UI acceptance/screenshots remain pending. No merge or release.
+- A7 manual candidate: deterministic local mock draft and separately confirmed one-reply native planner; strict bounded project source only, exact edited preview and separate Run estimate/maximum attempts. Initial real worker route is **read-only isolated only**, selected Linux Antigravity file-backed profile, no writes/commands/ordinary provider session. Exact current account/model/tier/effort and source/root/task scope recheck at actual prompt; durable uncertainty blocks future isolated prompts, token-capped live groups refused because this provider cannot enforce/report that cap. Other providers/platforms, writable workspace steps and ordinary worker account binding remain gated; choose the existing local template. Candidate implementation exercised only fake transport and offline mock; actual vendor/account trial and exact hosted GUI/CI still pending. Do not call this full A7 or release it yet.
 
 ## Chat replies (#251)
 

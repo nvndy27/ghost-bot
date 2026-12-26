@@ -437,6 +437,14 @@ export class GhostBotDaemon {
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
       getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
+      assertPlanningIdentity:facts=>{
+        if(!this.projectRegistry)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','Registered project unavailable.',{statusCode:409})
+        this.projectRegistry.assertPlanningIdentity(facts.projectId,facts.path,facts.generation,facts.identity)
+      },
+      getPlanningSource:(projectId,revision,signal)=>{
+        if(!this.projectRegistry)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','Registered project unavailable.',{statusCode:409})
+        return this.projectRegistry.readPlanningSource(projectId,revision,signal)
+      },
       getIsolatedTextRuntime: (runtimeId) => {
         if(runtimeId!=='antigravity-acp')return null
         return this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>(runtimeId)

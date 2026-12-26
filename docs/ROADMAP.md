@@ -44,7 +44,7 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 - **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
 
-- **Blocked** — Generated group plan (#275), approved ahead of v0.3: local registered source facts + offline mock draft/strict preview/explicit Run candidate only. Genuine scoped read-only AI leader reasoning, per-step soft reply ceilings, complete B1 acceptance and exact-head CI pending.
+- **Blocked** — Generated group plan (#275), approved ahead of v0.3: mock plan plus manually confirmed read-only isolated planner/worker candidate, strict editable attempt ceilings and durable unknown guard. Exact hosted gates, real vendor owner trial and unrestricted approved workers/provider isolation pending.
 
 ## Later
 

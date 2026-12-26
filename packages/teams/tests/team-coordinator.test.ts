@@ -568,3 +568,16 @@ it('A7 durable per-step reply ceiling limits native dispatch retries and keeps l
     assert.equal(coordinator.listRunTasks(legacy.run.id,'owner-1').find(t=>t.planKey==='legacy')?.maxAttempts,3)
   }finally{handle.close()}
 })
+
+it('unconfirmed worker termination remains uncertain even when cleanup exceeds the duration budget',async()=>{
+  const {handle,coordinator,team}=makeEnv({maxDurationMs:1000,maxAttempts:1})
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Bounded stop',idempotencyKey:'generated-plan:fixture-unknown-time',planner:staticPlanner({summary:'Bounded',tasks:[{planKey:'slow',assignedBotId:'researcher',prompt:'Stop slowly',durationBudgetMs:1000}]})})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(){return {status:'uncertain',code:'FIXTURE_UNKNOWN',message:'Unknown cleanup',durationMs:1200}}})
+    const task=coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='slow')!
+    assert.equal(result.status,'uncertain')
+    assert.equal(task.status,'uncertain')
+    assert.equal(task.terminationConfirmed,false)
+    assert.ok(task.durationReservedMs>0)
+  }finally{handle.close()}
+})

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Genuine live AI planning and per-step soft reply ceilings remain blocked.
+- Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Includes per-step reply attempt ceilings and a manually confirmed initial isolated read-only Linux Antigravity candidate (fake transport test only); other provider/platform/ordinary workspace paths remain gated.
 
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 

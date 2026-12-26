@@ -128,5 +128,5 @@ export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): Te
 export type TeamPlanDraft = {
   goal: string
   plan: TeamPlan
-  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number; maxReplyAttempts: number; source: 'offline-mock'|'manual-live' }
+  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number; maxReplyAttempts: number; source: 'offline-mock'|'manual-live'; workerReady:boolean }
 }

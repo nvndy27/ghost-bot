@@ -17,13 +17,14 @@ export interface PlannerReviewScope {
   goal: string
   teamRevision: string
   projectRevision: string
+  eligibleWorkerDigest?:string
   route: PlannerRouteBinding
 }
 
 type Pending = { scope: string; ownerId: string; teamId: string; expires: number }
 const stale = () => new DaemonError('PLANNER_CONSENT_STALE','Planner consent changed or expired. Review its reply estimate again.',{statusCode:409})
 const stableScope=(scope:PlannerReviewScope)=>JSON.stringify([
-  scope.ownerId,scope.teamId,scope.leadBotId,scope.goal,scope.teamRevision,scope.projectRevision,
+  scope.ownerId,scope.teamId,scope.leadBotId,scope.goal,scope.teamRevision,scope.projectRevision,scope.eligibleWorkerDigest??null,
   scope.route.runtimeId,scope.route.accountFingerprint,scope.route.modelId,scope.route.effort,scope.route.generation,scope.route.policyVersion,
 ])
 

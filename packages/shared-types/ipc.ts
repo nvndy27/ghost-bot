@@ -1808,7 +1808,7 @@ export const RunLiveTeamPlanSchema=GenerateTeamPlanInputSchema.extend({consentId
 export const CancelLiveTeamPlanSchema=TeamIdParamSchema.extend({consentId:z.uuid()}).strict()
 export const PreparedLiveTeamPlanSchema=z.object({
   consentId:z.uuid(),expiresAt:z.number().int().positive(),estimatedReplies:z.literal(1),maxAttempts:z.literal(1),
-  providerLabel:z.string().max(100),files:z.array(z.string().max(200)).max(8),partial:z.boolean(),workerReady:z.boolean(),
+  providerLabel:z.string().max(180),files:z.array(z.string().max(200)).max(8),partial:z.boolean(),workerReady:z.boolean(),eligibleWorkers:z.array(z.string().max(120)).max(100),
 }).strict()
 export type PreparedLiveTeamPlan=z.infer<typeof PreparedLiveTeamPlanSchema>
 export const ReviewGeneratedTeamPlanSchema = GenerateTeamPlanInputSchema.extend({
@@ -1827,6 +1827,7 @@ export const GeneratedTeamPlanReviewDtoSchema = z.object({
   estimatedReplies: z.number().int().positive(),
   maxReplyAttempts: z.number().int().positive(),
   plan: TeamPlanInputSchema,
+  workerReady:z.boolean(),
 }).strict()
 export const DiscardGeneratedTeamPlanSchema = TeamIdParamSchema.extend({ draftId: z.uuid() }).strict()
 export const GeneratedPlanConfirmationSchema = z.object({

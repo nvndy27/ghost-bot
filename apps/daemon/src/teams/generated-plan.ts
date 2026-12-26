@@ -110,6 +110,12 @@ export class GeneratedTeamPlans {
     return draft.source
   }
 
+  invalidateReview(team:TeamRecord,draftId:string){
+    this.source(team,draftId)
+    const draft=this.drafts.get(draftId)
+    if(draft)delete draft.confirmation
+  }
+
   private get(team: TeamRecord, goal: string, revision: string, draftId: string): Draft {
     const draft = this.drafts.get(draftId)
     if (!draft || draft.expiresAt <= this.now() || team.archivedAt || draft.goal !== goal || draft.scope !== scope(team, revision)) {

@@ -627,6 +627,33 @@ export class DelegationEngine {
             const newTokens = latest.tokensUsed + Math.max(0, outcome.tokensUsed ?? 0)
             const newDuration = latest.durationUsedMs + Math.max(0, outcome.durationMs ?? 0)
 
+            // Unconfirmed termination takes priority over elapsed budget. Never release
+            // reservations just because the cleanup itself exceeded the time limit.
+            if (outcome.status === 'uncertain') {
+              // Uncertain outcome: keep reserved_tokens locked so uncontrolled dispatches cannot proceed
+              db.sqlite
+                .prepare(
+                  `UPDATE team_tasks
+                   SET status = 'uncertain', tokens_used = ?, duration_used_ms = ?,
+                       usage_reported = ?, termination_confirmed = 0,
+                       error_code = ?, error_message = ?,
+                       ended_at = ?, updated_at = ?
+                   WHERE id = ?`,
+                )
+                .run(
+                  newTokens,
+                  newDuration,
+                  usageReported,
+                  outcome.code,
+                  redactTeamSecrets(outcome.message),
+                  doneIso,
+                  doneIso,
+                  latest.id,
+                )
+              return this.getTask(latest.id, ownerId)
+            }
+
+
             const treeUsedRow = db.sqlite
               .prepare(
                 `SELECT COALESCE(SUM(tokens_used + reserved_tokens), 0) AS committed FROM team_tasks
@@ -689,30 +716,6 @@ export class DelegationEngine {
                    WHERE id = ?`,
                 )
                 .run(newTokens, newDuration, usageReported, doneIso, latest.id)
-              return this.getTask(latest.id, ownerId)
-            }
-
-            if (outcome.status === 'uncertain') {
-              // Uncertain outcome: keep reserved_tokens locked so uncontrolled dispatches cannot proceed
-              db.sqlite
-                .prepare(
-                  `UPDATE team_tasks
-                   SET status = 'uncertain', tokens_used = ?, duration_used_ms = ?,
-                       usage_reported = ?, termination_confirmed = 0,
-                       error_code = ?, error_message = ?,
-                       ended_at = ?, updated_at = ?
-                   WHERE id = ?`,
-                )
-                .run(
-                  newTokens,
-                  newDuration,
-                  usageReported,
-                  outcome.code,
-                  redactTeamSecrets(outcome.message),
-                  doneIso,
-                  doneIso,
-                  latest.id,
-                )
               return this.getTask(latest.id, ownerId)
             }
 

@@ -2502,7 +2502,7 @@ function registerIpcHandlers(): void {
     if(!entry||entry.inFlight||entry.teamId!==body.teamId||entry.goal!==body.goal||entry.preview.expiresAt<=Date.now()||!owner)throw Error('Review planner cost again.')
     entry.inFlight=true
     try{
-      const choice=await dialog.showMessageBox(owner,{type:'question',message:'Run the read-only planner?',detail:`${entry.preview.providerLabel} · 1 estimated bot reply, max 1 planner attempt.\nOnly the listed code files (read only):\n${entry.preview.files.join('\n')}\n${entry.preview.workerReady?'No worker steps will run yet.':'Draft only: real worker Run is currently unavailable.'}`,buttons:['Cancel','Run planner'],defaultId:0,cancelId:0,noLink:true})
+      const choice=await dialog.showMessageBox(owner,{type:'question',message:'Run the read-only planner?',detail:`${entry.preview.providerLabel} · 1 estimated bot reply, max 1 planner attempt.\nOnly the listed code files (read only):\n${entry.preview.files.join('\n')}\nEligible read-only workers: ${entry.preview.eligibleWorkers.join(', ')||'none'}.\n${entry.preview.workerReady?'Only reviewed read-only workers can run after separate confirmation; no edits or commands.':'Draft only: real worker Run is currently unavailable.'}`,buttons:['Cancel','Run planner'],defaultId:0,cancelId:0,noLink:true})
       if(choice.response!==1||!isAuthorizedSender(event)||livePlannerReceipts.get(body.consentId)!==entry||entry.preview.expiresAt<=Date.now())throw Error('Planner cancelled.')
       livePlannerReceipts.delete(body.consentId)
       const draft=await queryDaemon('/teams/plan/run-live',GeneratedTeamPlanDtoSchema,{method:'POST',body,timeoutMs:300_000})
@@ -2570,7 +2570,7 @@ function registerIpcHandlers(): void {
         if(!owner)throw Error('Run confirmation unavailable.')
         const reviewed=entry.review,reviewEpoch=entry.reviewEpoch
         delete entry.review
-        const answer=await dialog.showMessageBox(owner,{type:'question',message:'Run the reviewed plan with real bots?',detail:`${reviewed.estimatedReplies} estimated bot replies; maximum ${reviewed.maxReplyAttempts} native step attempts. Provider quota can differ. Each bot uses its existing permissions; approvals will not be reused.`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
+        const answer=await dialog.showMessageBox(owner,{type:'question',message:'Run the reviewed plan with real bots?',detail:`${reviewed.estimatedReplies} estimated bot replies; maximum ${reviewed.maxReplyAttempts} native step attempts. Provider quota can differ. Only the verified read-only isolated workers may reply; the previously reviewed bounded code is sent to each step. No file edits, commands or reused approvals.`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
         if(answer.response!==1||!isAuthorizedSender(event)||generatedDraftReceipts.get(g.draftId)!==entry||entry.reviewEpoch!==reviewEpoch||entry.review)throw Error('Group Run cancelled.')
       }
       generatedDraftReceipts.delete(g.draftId)
