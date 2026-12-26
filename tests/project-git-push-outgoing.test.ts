@@ -31,6 +31,12 @@ test('commits to publish leave out what the remote already has', async () => {
       { count: 1, subjects: ['feature two'] }, 'existing branch: after its remote tip')
     assert.equal(await readOutgoing(repo, head, { head: null, defaultHead: 'f'.repeat(40) }, signal), null,
       'a remote default tip missing here gives no list rather than a wrong count')
+    assert.equal(await readOutgoing(repo, head, { head: null, defaultHead: null }, signal), null,
+      'no remote default tip: unknown, never the whole history')
+    assert.equal(await readOutgoing(repo, head, { head: null, defaultHead: 'not-a-commit' }, signal), null,
+      'a remote default tip that is not a commit id: unknown')
+    assert.equal(await readOutgoing(repo, head, { head: 'HEAD~5', defaultHead: main }, signal), null,
+      'a remote branch tip that is not a commit id: unknown')
   } finally {
     await rm(repo, { recursive: true, force: true })
   }

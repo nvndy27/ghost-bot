@@ -319,11 +319,14 @@ async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string,
 
 /**
  * The commits a push would publish, for review only. A branch the remote lacks counts what its default branch lacks.
- * If the remote tip is not in the local snapshot the list is omitted rather than miscounted.
+ * If the remote tip is not in the local snapshot, or a new branch's remote default tip is missing or not a plain
+ * commit id, the list is omitted rather than counting history the remote may already have.
  */
 export async function readOutgoing(snapshot: string, head: string, remote: Pick<RemoteProbe, 'head' | 'defaultHead'>,
   signal: AbortSignal): Promise<Outgoing | null> {
-  const range = remote.head ? [`${remote.head}..${head}`] : remote.defaultHead ? [head, `^${remote.defaultHead}`] : [head]
+  const base = remote.head ?? remote.defaultHead
+  if (!base || !sha.test(base)) return null
+  const range = remote.head ? [`${base}..${head}`] : [head, `^${base}`]
   try {
     const count = Number((await runGit(snapshot, ['rev-list', '--count', ...range, '--'], signal)).output.trim())
     const log = await runGit(snapshot, ['log', '-5', '-z', '--format=%s', ...range, '--'], signal)
