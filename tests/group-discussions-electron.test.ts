@@ -96,6 +96,14 @@ test('a group has several discussions: New discussion, the list under its name, 
     await page.getByRole('textbox', { name: 'Group goal input' }).waitFor()
     await add.click()
     await box.waitFor()
+
+    // Ctrl+N in a group starts a new discussion, with the cursor in its box (#291).
+    await say('Third topic')
+    await name.focus()
+    await page.keyboard.press('Control+n')
+    await replies.first().waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Group discussion message')
+    assert.equal(await box.inputValue(), '')
     assert.deepEqual(errors, [])
   } finally {
     await app.close().catch(() => undefined)
