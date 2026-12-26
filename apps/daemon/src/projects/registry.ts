@@ -712,8 +712,20 @@ export class ProjectRegistry {
     } catch { throw new DaemonError('PLAN_DRAFT_STALE','Project identity changed; preview a new plan.',{statusCode:409}) }
   }
 
-  /** Internal, read-only bounded facts for the offline group planner. Never return source text. */
-  readPlanningSnapshot(projectId: string, caller?: AbortSignal) {
+  /** Internal, read-only bounded facts for the preview. Never return source text to a preview or IPC. */
+  async readPlanningSnapshot(projectId: string, caller?: AbortSignal) {
+    return (await this.scanPlanningSnapshot(projectId, false, caller)).facts
+  }
+
+  /** Called only by the confirmed, one-shot planner authority. The fresh exact
+   * descriptor-checked snapshot must match the manifest the user reviewed. */
+  async readPlanningSource(projectId:string, expectedRevision:string, caller?:AbortSignal) {
+    const collected = await this.scanPlanningSnapshot(projectId, true, caller)
+    if (collected.facts.revision !== expectedRevision) throw new DaemonError('PLAN_DRAFT_STALE','Project source changed; preview again.',{statusCode:409})
+    return collected
+  }
+
+  private scanPlanningSnapshot(projectId: string, includeSource:boolean, caller?:AbortSignal) {
     return this.bounded(async signal => {
       const row = this.byId(projectId)
       if (!sameDirectory(row, await readDirectoryIdentity(row.path, signal))) throw denied()
@@ -722,6 +734,7 @@ export class ProjectRegistry {
       const device = this.fileDevice(row)
       const dirs = [{path: '', depth: 0}]
       const files: Array<{path: string; lines: number; revision: string}> = []
+      const source: Array<{path:string;text:string}> = []
       let visited = 0, bytes = 0, partial = false
       const excluded = new Set(['node_modules','vendor','dist','build','coverage','target','__pycache__'])
       const safePath = (p: string) => /^[A-Za-z0-9_./-]{1,200}$/.test(p) &&
@@ -749,6 +762,7 @@ export class ProjectRegistry {
             bytes += Buffer.byteLength(doc.content)
             if (!safeText(doc.content)) { partial = true; continue }
             files.push({path: doc.normalizedRelativePath, lines: doc.content.split('\n').length, revision: doc.revision})
+            if(includeSource)source.push({path:doc.normalizedRelativePath,text:doc.content})
           } catch (error) {
             if (error instanceof DaemonError && ['FILE_TOO_LARGE','UNSUPPORTED_BINARY_FILE'].includes(error.code)) {partial = true; continue}
             throw new DaemonError('PLAN_SNAPSHOT_UNAVAILABLE', 'Project source changed or could not be safely read; preview again.', {statusCode: 409})
@@ -763,8 +777,9 @@ export class ProjectRegistry {
       if (!files.length) throw new DaemonError('PLAN_SNAPSHOT_EMPTY', 'No safe readable source files. Use the local template.', {statusCode: 409})
       files.sort((a,b) => a.path.localeCompare(b.path))
       const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
-      return {projectId: row.id, path: row.path, generation: row.generation, identity,
-        revision: createHash('sha256').update(JSON.stringify([identity,files,partial])).digest('hex'),files,partial}
+      source.sort((a,b)=>a.path.localeCompare(b.path))
+      return {facts:{projectId: row.id, path: row.path, generation: row.generation, identity,
+        revision: createHash('sha256').update(JSON.stringify([identity,files,partial])).digest('hex'),files,partial},source}
     }, caller, 5000, CLICK_SLOTS)
   }
 
