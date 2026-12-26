@@ -115,7 +115,8 @@ test('push publishes exactly the reviewed commit', { skip }, async t => {
   await handle.close()
   const push = await createLocalPushFixture(remote)
   const plan = await push.inspect(registered as Parameters<typeof inspectGitPush>[0], signal)
-  assert.equal(plan.outgoing?.count, 2)
+  // The remote already has the first commit on its default branch (#267).
+  assert.equal(plan.outgoing?.count, 1)
   await push.apply(registered as Parameters<typeof applyGitPush>[0], plan.revision, signal)
   assert.equal(git(remote, 'rev-parse', 'feature'), git(project, 'rev-parse', 'HEAD'))
 })
