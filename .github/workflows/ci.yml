@@ -12,7 +12,7 @@ on:
         options: [linux, windows, packages]
         default: linux
       release_upgrade:
-        description: 'Additionally migrate a disposable synthetic 0.2.57 profile using packaged 0.2.58'
+        description: 'Additionally migrate a disposable synthetic 0.2.57 profile using the packaged current version'
         type: boolean
         default: false
 permissions:
@@ -104,7 +104,7 @@ jobs:
           import json, os, re, struct, subprocess, zlib
           from pathlib import Path
           root = Path(os.environ["GHOST_SHOTS"])
-          expected = {'A1': ['A1-ConflictMain-1440x900-dark.png', 'A1-ConflictMain-960x640-dark.png', 'A1-ConflictMain-1440x900-light.png', 'A1-ConflictMain-960x640-light.png', 'A1-GroupConflictMain-1440x900-dark.png', 'A1-GroupConflictMain-960x640-dark.png', 'A1-GroupConflictMain-1440x900-light.png', 'A1-GroupConflictMain-960x640-light.png'], 'A2': ['A2-main-1440x900-dark.png', 'A2-main-960x640-dark.png', 'A2-main-1440x900-light.png', 'A2-main-960x640-light.png'], 'A3': ['A3-DailyMain-1440x900-dark.png', 'A3-DailyMain-960x640-dark.png', 'A3-DailyMain-1440x900-light.png', 'A3-DailyMain-960x640-light.png'], 'A4': ['A4-HandoffMain-1440x900-dark.png', 'A4-HandoffMain-960x640-dark.png', 'A4-HandoffMain-1440x900-light.png', 'A4-HandoffMain-960x640-light.png', 'A4-HandoffEmpty-1440x900-dark.png', 'A4-HandoffRunning-1440x900-dark.png', 'A4-HandoffError-1440x900-dark.png'], 'A6': ['A6-RememberMain-1440x900-dark.png', 'A6-RememberMain-960x640-dark.png', 'A6-RememberMain-1440x900-light.png', 'A6-RememberMain-960x640-light.png', 'A6-RememberEmpty-1440x900-dark.png', 'A6-RememberRunning-1440x900-dark.png', 'A6-RememberError-1440x900-dark.png']}
+          expected = {'A1': ['A1-ConflictMain-1440x900-dark.png', 'A1-ConflictMain-960x640-dark.png', 'A1-ConflictMain-1440x900-light.png', 'A1-ConflictMain-960x640-light.png', 'A1-GroupConflictMain-1440x900-dark.png', 'A1-GroupConflictMain-960x640-dark.png', 'A1-GroupConflictMain-1440x900-light.png', 'A1-GroupConflictMain-960x640-light.png'], 'A2': ['A2-main-1440x900-dark.png', 'A2-main-960x640-dark.png', 'A2-main-1440x900-light.png', 'A2-main-960x640-light.png'], 'A3': ['A3-DailyMain-1440x900-dark.png', 'A3-DailyMain-960x640-dark.png', 'A3-DailyMain-1440x900-light.png', 'A3-DailyMain-960x640-light.png'], 'A4': ['A4-HandoffMain-1440x900-dark.png', 'A4-HandoffMain-960x640-dark.png', 'A4-HandoffMain-1440x900-light.png', 'A4-HandoffMain-960x640-light.png', 'A4-HandoffEmpty-1440x900-dark.png', 'A4-HandoffRunning-1440x900-dark.png', 'A4-HandoffError-1440x900-dark.png'], 'A5': ['A5-RulesMain-1440x900-dark.png', 'A5-RulesMain-1440x900-light.png', 'A5-RulesMain-960x640-dark.png', 'A5-RulesMain-960x640-light.png', 'A5-RulesEmpty-1440x900-dark.png', 'A5-RulesRunning-1440x900-dark.png', 'A5-RulesError-1440x900-dark.png'], 'A6': ['A6-RememberMain-1440x900-dark.png', 'A6-RememberMain-960x640-dark.png', 'A6-RememberMain-1440x900-light.png', 'A6-RememberMain-960x640-light.png', 'A6-RememberEmpty-1440x900-dark.png', 'A6-RememberRunning-1440x900-dark.png', 'A6-RememberError-1440x900-dark.png']}
           tested_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           def verify_png(file):
               data = file.read_bytes()
@@ -145,11 +145,11 @@ jobs:
               }
               (root / (feature + "-manifest.json")).write_text(json.dumps(facts, indent=2) + "\n")
           PYTHON
-      - name: Publish desktop fixture screenshots (A1A2A3A4A6)
+      - name: Publish desktop fixture screenshots (A1A2A3A4A5A6)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ghost-bot-ui-A1A2A3A4A6-${{ github.sha }}
+          name: ghost-bot-ui-A1A2A3A4A5A6-${{ github.sha }}
           path: |
             ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-960x640-dark.png
@@ -178,6 +178,14 @@ jobs:
             ${{ runner.temp }}/ghost-bot-shots/A4-HandoffRunning-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A4-HandoffError-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A4-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesEmpty-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesRunning-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-RulesError-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A5-manifest.json
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-960x640-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-1440x900-light.png
@@ -235,12 +243,11 @@ jobs:
             test "$(cat "$app/resources/package-type")" = rpm
             grep -q "^updaterCacheDirName: " "$app/resources/app-update.yml"
           '
-      - name: Verify packaged 0.2.58 AppImage upgrades a synthetic 0.2.57 database
+      - name: Verify packaged AppImage upgrades a synthetic 0.2.57 database
         if: ${{ inputs.release_upgrade }}
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          test "$(node -p "require('./apps/desktop/package.json').version")" = "0.2.58"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 libgtk-3-0 libnss3 libasound2 libgbm1
           mkdir -p "$RUNNER_TEMP/ghost-upgrade-linux"
@@ -310,8 +317,6 @@ jobs:
           $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
           if ($setups.Length -ne 1) { throw 'Expected exactly one Windows x64 installer' }
           if ($env:GHOST_RELEASE_UPGRADE -eq 'true') {
-            $version = node -p "require('./apps/desktop/package.json').version"
-            if ($version -ne '0.2.58') { throw 'Upgrade fixture requires version 0.2.58' }
             ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots" -VerifyUpgrade -UpgradeEvidence "$env:RUNNER_TEMP/ghost-upgrade-windows"
           } else {
             ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots"

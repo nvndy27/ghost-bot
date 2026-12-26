@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import {
-  DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
+  SharedRulesInput, SharedRulesWriteInput, SharedRulesPreview, SharedRulesFile, SharedRulesResult, DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
   FileConflictQuery, FileConflictResult, GroupFileStop, GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult, PullRequestsRequest, PullRequestList, OpenPullRequest,
 } from '@ghost-bot/shared-types/project-registry'
@@ -41,6 +41,7 @@ interface ProjectMainDependencies {
     stopSessions: (projectId: string, remove: () => Promise<void>) => Promise<void>
   }
   confirmGitWrite?: (window: BrowserWindow, ticket: z.infer<typeof GitWriteTicket>) => Promise<Electron.MessageBoxReturnValue>
+  confirmSharedRules?: (window:BrowserWindow, preview:SharedRulesPreview,selected:SharedRulesFile)=>Promise<Electron.MessageBoxReturnValue>
   confirmFileSave?: (window: BrowserWindow, root: string, relativePath: string) => Promise<Electron.MessageBoxReturnValue>
   /** The chosen folder is not the one the project had. */
   confirmOtherFolder?: (window: BrowserWindow, before: string, after: string) => Promise<Electron.MessageBoxReturnValue>
@@ -316,6 +317,28 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     const base = checksOf(projectId)
     return base && checks ? await checks.readShot(base, run, shot) ?? null : null
   })
+  const rulesPreviews=new Map<string,{preview:SharedRulesPreview;epoch:number;expires:number}>()
+  register('rules:preview',SharedRulesInput,async(body,guard)=>{
+    const epoch=deps.epoch(),preview=await query('rules/preview',SharedRulesPreview,body)
+    guard()
+    const now=Date.now()
+    for(const [id,entry] of rulesPreviews)if(entry.expires<=now)rulesPreviews.delete(id)
+    if(rulesPreviews.size>=32)throw Error('Too many rule previews.')
+    rulesPreviews.set(preview.id,{preview,epoch,expires:now+90000})
+    return preview
+  })
+  register('rules:write',SharedRulesWriteInput,(body,guard)=>withDialog(async window=>{
+    try {
+      if(!deps.confirmSharedRules)throw Error('Shared rules confirmation is unavailable.')
+      const entry=rulesPreviews.get(body.id)
+      rulesPreviews.delete(body.id)
+      if(!entry||entry.epoch!==deps.epoch()||entry.expires<=Date.now()||!entry.preview.files.find(file=>file.file===body.file)?.canWrite)throw Error('Rule preview is no longer writable.')
+      const decision=await deps.confirmSharedRules(window,entry.preview,body.file)
+      guard()
+      if(decision.response!==1)return {status:'cancelled' as const}
+      return await query('rules/write',SharedRulesResult,body)
+    }finally{await query('rules/cancel',z.null(),{id:body.id}).catch(()=>{})}
+  }))
   register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
     const confirm = deps.confirmFileSave
     if (!confirm) throw new Error('Project file editing is unavailable.')

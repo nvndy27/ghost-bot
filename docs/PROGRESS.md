@@ -8,6 +8,21 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Checked on Windows 11: Electron and desktop typecheck, eslint on the changed files, `tests/real-app-check.test.ts`, `tests/real-app-check-main.test.ts`, `tests/real-app-check-screen.test.ts` (11) and `tests/design-system.test.ts`. The packaged build of this branch ran the six steps beside the installed app: the first run failed at Open Settings (the scenario named the button wrong), the second passed 6 of 6. The dev build on a throwaway profile showed each C2 state; Run check and Stop went through the real IPC with a stand-in script, and Stop left no process behind; Ask Developer to fix filled the composer and attached the step's picture. A second packaged run (6 of 6) wrote each step as it started, with the rest not run, and a live picture every second that is removed at the end.
 - Not checked: Run check doing the full build from the screen (5 minutes, run by hand instead), Linux, the Electron window tests.
 
+## Release 0.2.59 (#259), 2026-12-26
+
+- `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.
+- The release checks no longer name one version. `scripts/stage-release.py`, `verify-installed-upgrade.mjs` and `verify-windows-app.ps1` read it from `apps/desktop/package.json`, and the staging script reads the required screenshots from `ci.yml`. The upgrade check still starts from an exact synthetic 0.2.57 database.
+- Not run: an update from an installed 0.2.58, real data, and real provider accounts. There is no database change between 0.2.58 and 0.2.59.
+
+## Branch label after a switch (#273), 2026-12-26
+
+- Branch `fix/273-branch-label-refresh`: `tests/project-refresh.test.ts` adds a case for the 10 s worktree re-read (only while shown, one read at a time, a failed read skipped, only a change reported). Passes on Windows; lint and typecheck clean.
+- Not run: the app itself with `git switch` in an embedded terminal.
+
+## Push preview count (#267), 2026-12-26
+
+- Branch `fix/267-push-outgoing-count`: a branch the remote lacks lists only the commits its default branch lacks (the tip from the same `ls-remote`); a tip missing locally omits the list. New `tests/project-git-push-outgoing.test.ts` (real Git, runs on Windows) failed before the change and passes; the Linux-only `project-git-push.test.ts` now expects 1 commit, not 2, and runs on CI only. No UI change, no account.
+
 ## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
 
 - Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
@@ -308,5 +323,13 @@ Model lists come from Claude Code's `initialize` answer and Antigravity's ACP se
 ## 2026-12-26 A4 (#269)
 Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redacted goal; no completion is inferred from claims. Current Git status and both worktree grant identities are refreshed before and after inactive recipient creation. Canonical visible source and recipient checks, shared navigation intent, no auto-send, and a bounded local source backlink prevent stale navigation and private chat disclosure. Failed and uncertain transfer keeps edited fields and prevents duplicate retry. Optional explicit native mock-only summary emits no tools/approvals and never calls a live provider. The genuine Electron fixture covers four main viewports/themes, Empty, Running and Error (23 cumulative required PNGs with earlier features), actual linked Git worktrees, cancel, unsent target draft, reload/backlink, and distinct saved Codex/Claude provider IDs without executing either. Native hosted screenshot and cross-provider draft acceptance remain pending. No A4 merge or release claimed.
 
+## 2026-12-26 A5 (#270; branch candidate)
+
+Reconciled against accepted A4 main eee9898 (source tree 5fd6597); A4 post-merge CI and independent 17-step mock regression passed. A5 red tests reproduced canonical referral mismatch, invalid UTF-8 and missing post-publication verification, then deterministic target chmod race. All eight focused tests passed after conservative exact-reference recognition, strict target metadata and both-file verification. The real Settings fixture exercises both previews, cancellation, stale target/counterpart, scoped drafts, keyboard and seven A5 captures. Native hosted acceptance is pending. Multi-file replacement/create remain blocked rather than claiming conditional cross-file rollback; underlying guarded rename is not an external-writer atomic CAS. No auto-commit/provider call.
+
 ## 2026-12-26 A6 (#271)
 Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
+
+## 2026-12-26 A5 approved sequential contract
+
+On 10:17 ICT the owner accepted the independently confirmed per-file alternative. Reconciled with accepted A6 main. Test-first changed both-file fixture failed the old single-file-only guard, then passed: write exactly the selected existing file with one-use preview, retain the other byte-for-byte, require fresh preview and second native confirmation. Native race fixture proves two competing receipts admit at most one write; missing-file creation remains blocked. Stale, metadata, sibling drift and uncertain-outcome tests preserved. No auto-resend, automatic rollback, external-writer CAS claim, Git commit or provider use. Exact hosted Linux/Windows, independent review, 37 cumulative captures and regression gates pending.
