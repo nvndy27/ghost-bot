@@ -1,3 +1,9 @@
+## Cheat flag (#266)
+
+- The screen is built and tested but not shown: HANDOFF-3 C1 draws the screen open, not how one gets there. It waits for a drawing of the way in.
+- Fetch main in the error state is left out: the app has no `git fetch`, and adding a network Git step needs its own review.
+- --no-verify is read from the bot's commands as the chat keeps them (their first 200 characters).
+
 ## Local chat search (#261)
 
 - Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.

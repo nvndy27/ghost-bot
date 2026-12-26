@@ -17,6 +17,8 @@ export const WorkspaceGitInspectSchema = z.discriminatedUnion('kind', [
     layer: z.enum(['staged', 'unstaged', 'untracked']),
   }),
   WorkspaceGitOperationSchema.extend({ kind: z.literal('commit'), commitId }),
+  /** The work since the main branch: commits, staged, unstaged and untracked files, one patch per file. */
+  WorkspaceGitOperationSchema.extend({ kind: z.literal('review') }),
 ])
 
 const commit = z.object({
@@ -51,6 +53,15 @@ export const WorkspaceGitResponseSchema = WorkspaceGitOperationSchema.extend({
       commit,
       message: z.string().max(8192),
       files: z.array(change).max(500),
+      truncated: z.boolean(),
+    }),
+    z.object({
+      kind: z.literal('review'),
+      /** Where the work left main; null when no main branch is found. */
+      base: commitId.nullable(),
+      files: z.array(z.object({ path, patch: z.string().max(131072) })).max(500),
+      /** Files in the work that were not read: binary, empty, over the budget or cut off. */
+      skipped: z.array(path).max(500),
       truncated: z.boolean(),
     }),
   ]),

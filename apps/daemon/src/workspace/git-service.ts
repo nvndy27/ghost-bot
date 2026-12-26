@@ -80,6 +80,84 @@ async function status(snapshot: string, omitted: Set<string>, signal: AbortSigna
   return result
 }
 
+const MAIN_REFS = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/heads/main', 'refs/remotes/origin/master', 'refs/heads/master']
+const REVIEW_BUDGET = 131072
+// Non-ASCII names stay readable in patch headers instead of being quoted.
+const plainPaths = ['-c', 'core.quotePath=false']
+
+/** Every path a section names: its header when both sides match, ---/+++ and rename or copy lines. */
+function sectionPaths(section: string): string[] {
+  const paths: string[] = []
+  const header = /^diff --git (.*)$/m.exec(section)?.[1] ?? ''
+  const half = (header.length - 5) / 2
+  const same = Number.isInteger(half) ? header.slice(2, 2 + half) : ''
+  if (same && header === `a/${same} b/${same}`) paths.push(same)
+  for (const match of section.matchAll(/^(?:--- a\/|\+\+\+ b\/|rename from |rename to |copy from |copy to )(.+)$/gm)) paths.push(match[1]!)
+  return paths
+}
+
+/**
+ * One section per file of a patch. A section is kept only when every path it names is in the grant, so a rename out
+ * of a hidden folder is dropped whole. A kept section with no hunk (binary, empty, mode only) is listed as not checked.
+ */
+export function reviewSections(patch: string, keep: (path: string) => boolean) {
+  const files: { path: string; patch: string }[] = []
+  const skipped: string[] = []
+  for (const section of patch.split(/^(?=diff --git )/m)) {
+    if (!section.startsWith('diff --git ')) continue
+    const paths = sectionPaths(section)
+    const path = /^\+\+\+ b\/(.+)$/m.exec(section)?.[1] ?? /^rename to (.+)$/m.exec(section)?.[1] ?? paths[0]
+    if (!path || !paths.every(keep)) continue
+    if (/^@@ /m.test(section)) files.push({ path, patch: section.replace(/\n$/, '') })
+    else skipped.push(path)
+  }
+  return { files, skipped }
+}
+
+type Review = Extract<Result, { kind: 'review' }>
+async function review(snapshot: string, omitted: Set<string>, signal: AbortSignal): Promise<Review> {
+  const refs = await runGit(snapshot, ['for-each-ref', '--format=%(refname)%00%(objectname)', ...MAIN_REFS], signal)
+  const found = new Map(refs.output.split('\n').filter(Boolean).map(line => line.split('\0') as [string, string]))
+  const main = MAIN_REFS.map(ref => found.get(ref)).find(id => id && sha1.test(id))
+  const empty: Review = { kind: 'review', base: null, files: [], skipped: [], truncated: false }
+  if (!main) return empty
+  const base = (await runGit(snapshot, ['merge-base', 'HEAD', main], signal).catch(() => null))?.output.trim()
+  if (!base || !sha1.test(base)) return empty
+  const keep = (path: string) => displayPath(path, omitted)
+  const tracked = await runGit(snapshot, [...plainPaths, 'diff', ...diffOptions, base, '--'], signal)
+  const { files, skipped } = reviewSections(tracked.output, keep)
+  if (tracked.truncated) {
+    // A cut patch leaves its last file half read, and the files after it unread: name them all as not checked.
+    if (files.length) skipped.push(files.pop()!.path)
+    const names = await runGit(snapshot, [...plainPaths, 'diff', ...diffOptions, '--name-only', '-z', base, '--'], signal)
+    const seen = new Set([...files.map(file => file.path), ...skipped])
+    for (const name of records(names.output)) if (keep(name) && !seen.has(name)) skipped.push(name)
+  }
+  let truncated = tracked.truncated
+  let used = files.reduce((total, file) => total + file.patch.length, 0)
+  const { untracked } = await status(snapshot, omitted, signal)
+  truncated ||= untracked.length === 500
+  for (const { path } of untracked) {
+    if (used >= REVIEW_BUDGET || files.length >= 500) { truncated = true; skipped.push(path); continue }
+    const added = await runGit(snapshot, [...plainPaths, 'diff', ...diffOptions.filter(flag => flag !== '--ignore-submodules=all'),
+      '--no-index', '--', '/dev/null', path], signal)
+    const read = reviewSections(added.output, keep)
+    skipped.push(...read.skipped)
+    const [section] = read.files
+    if (!section) continue
+    if (added.truncated) { skipped.push(section.path); truncated = true; continue }
+    files.push(section)
+    used += section.patch.length
+  }
+  while (used > REVIEW_BUDGET && files.length) {
+    const dropped = files.pop()!
+    used -= dropped.patch.length
+    skipped.push(dropped.path)
+    truncated = true
+  }
+  return { kind: 'review', base, files, skipped: skipped.slice(0, 500), truncated: truncated || skipped.length > 500 }
+}
+
 async function inspectSnapshot(input: WorkspaceGitInspect, snapshot: string, omitted: Set<string>, signal: AbortSignal): Promise<Result> {
   if (input.kind === 'status') return status(snapshot, omitted, signal)
 
@@ -95,6 +173,8 @@ async function inspectSnapshot(input: WorkspaceGitInspect, snapshot: string, omi
     const result = await runGit(snapshot, args, signal)
     return { kind: 'diff', path, patch: result.output, truncated: result.truncated }
   }
+
+  if (input.kind === 'review') return review(snapshot, omitted, signal)
 
   // Only commits returned by the bounded HEAD history may be inspected through IPC.
   const log = await runGit(snapshot, ['log', '-25', '-z', `--format=${logFormat}`, 'HEAD', '--'], signal)

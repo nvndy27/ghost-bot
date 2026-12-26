@@ -1,0 +1,46 @@
+/* C1 Cheat flag (HANDOFF-3): list 300 wide with rows of 48, file heads 40, diff rows 20, flag cards rounded 10. */
+.gb-flags { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--gb-canvas); color: var(--gb-text); font-size: 13px; }
+.gb-flags-top { height: 48px; flex: none; box-sizing: border-box; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--gb-border); }
+.gb-flags-branch { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--gb-muted); }
+.gb-flags-grow { flex: 1; }
+.gb-flags-m { font-size: 12px; color: var(--gb-muted); }
+.gb-flags-mono, .gb-flags-row { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; }
+.gb-flags-add { color: var(--gb-success); }
+.gb-flags-del { color: var(--gb-danger); }
+.gb-flags-body { flex: 1; min-height: 0; display: flex; }
+.gb-flags-side { width: 300px; flex: none; box-sizing: border-box; border-right: 1px solid var(--gb-border); display: flex; flex-direction: column; min-height: 0; }
+.gb-flags-count { padding: 12px 20px 8px; }
+.gb-flags-count strong { font-size: 14px; }
+.gb-flags-list { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.gb-flags-option { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 48px; padding: 4px 12px; border-radius: 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.gb-flags-option { cursor: pointer; }
+button.gb-flags-option:hover { background: var(--gb-surface-hover); }
+.gb-flags-option[aria-selected='true'] { background: var(--gb-surface); }
+.gb-flags-option[aria-selected='true'] .gb-flags-option-words > :first-child { font-weight: 600; }
+.gb-flags-option:focus-visible, .gb-flags button:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; }
+.gb-flags-option-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gb-flags-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gb-flags-warn { color: var(--gb-warning); flex: none; }
+.gb-flags-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 8px; }
+.gb-flags-empty strong { padding-top: 8px; }
+.gb-flags-empty-wide { padding: 160px 8px; }
+.gb-flags-diff { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; }
+.gb-flags-file { height: 40px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: var(--gb-panel); border-top: 1px solid var(--gb-border); border-bottom: 1px solid var(--gb-border); }
+.gb-flags-note { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--gb-warning); }
+.gb-flags-gap { height: 8px; }
+.gb-flags-row { display: flex; min-height: 20px; }
+.gb-flags-row.gb-flags-add { background: color-mix(in srgb, var(--gb-success) 12%, transparent); color: inherit; }
+.gb-flags-row.gb-flags-del { background: var(--gb-danger-soft); color: inherit; }
+.gb-flags-marked { box-shadow: inset 3px 0 0 var(--gb-warning); }
+.gb-flags-no { width: 40px; flex: none; text-align: right; color: var(--gb-muted); padding-right: 8px; box-sizing: border-box; }
+.gb-flags-mark { width: 16px; flex: none; color: var(--gb-muted); }
+.gb-flags-row.gb-flags-add .gb-flags-mark { color: var(--gb-success); }
+.gb-flags-row.gb-flags-del .gb-flags-mark { color: var(--gb-danger); }
+.gb-flags-code { flex: 1; min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.gb-flags-label { flex: none; display: flex; align-items: center; gap: 4px; padding-right: 16px; color: var(--gb-warning); font-family: system-ui, sans-serif; }
+.gb-flags-card { margin: 8px 16px 8px 64px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--gb-warning) 45%, transparent); border-radius: 10px; background: var(--gb-canvas); display: flex; align-items: center; gap: 12px; }
+.gb-flags-card > svg { color: var(--gb-warning); flex: none; }
+.gb-flags-card-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gb-flags-spin { flex: none; color: var(--gb-muted); animation: gb-flags-turn 1s linear infinite; }
+@keyframes gb-flags-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gb-flags-spin { animation: none; } }
