@@ -126,6 +126,7 @@ const bridge: GhostBotBridge = {
   listMessages: (params) => ipcRenderer.invoke('ghost:messages:list', params),
   startRun: (input) => ipcRenderer.invoke('ghost:runs:start', input),
   getRun: (runId) => ipcRenderer.invoke('ghost:runs:get', { runId }),
+  resetResume:(input)=>ipcRenderer.invoke('ghost:reset-resume',input),
   cancelRun: (runId) => ipcRenderer.invoke('ghost:runs:cancel', { runId }),
   steerRun: (runId, text) => ipcRenderer.invoke('ghost:runs:steer', { runId, text }),
   getRunEvents: (params) => ipcRenderer.invoke('ghost:runs:events', params),

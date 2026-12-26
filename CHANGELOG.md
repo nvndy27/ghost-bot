@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draft #277, unreleased: native mock-only one-shot continuation after a verified reset with explicit consent; all live provider automation stays off.
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58

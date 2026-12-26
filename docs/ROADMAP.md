@@ -54,3 +54,4 @@ The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.
 - **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
 
 - **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.
+- **In Progress** — Continue when limit resets (#277): mock-only durable single-use intent candidate, live policy locked; native UI acceptance and independent security/CI pending.
