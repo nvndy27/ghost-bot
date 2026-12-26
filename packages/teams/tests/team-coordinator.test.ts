@@ -545,3 +545,26 @@ it('A7 generated plan blocks an unconfirmed same-member sibling instead of leavi
     assert.equal(second?.errorCode,'SAME_MEMBER_UNCERTAIN')
   }finally{handle.close()}
 })
+
+it('A7 durable per-step reply ceiling limits native dispatch retries and keeps legacy group bounds',async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:2,maxAttempts:3})
+  try{
+    const plan:TeamTaskPlan={summary:'Review two independent tasks',tasks:[
+      {planKey:'one',assignedBotId:'researcher',prompt:'One attempt',replyBudget:1},
+      {planKey:'two',assignedBotId:'coder',prompt:'Two attempts',replyBudget:2},
+    ]}
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Bound attempts',idempotencyKey:'generated-plan:fixture-ceilings',planner:staticPlanner(plan)})
+    const tasks=coordinator.listRunTasks(run.id,'owner-1')
+    assert.deepEqual(tasks.filter(t=>t.planKey&&t.planKey!=='__root__').map(t=>[t.planKey,t.maxAttempts]).sort(),[['one',1],['two',2]])
+    const count:Record<string,number>={}
+    await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      count[ctx.prompt]=(count[ctx.prompt]??0)+1
+      return {status:'failed',code:'FIXTURE_RETRYABLE',message:'Confirmed mock failure',retryable:true}
+    }})
+    assert.deepEqual(count,{'One attempt':1,'Two attempts':2})
+    assert.match(coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='one')?.errorMessage??'',/Reply attempt limit reached \(1\)/)
+    assert.match(coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='two')?.errorMessage??'',/Reply attempt limit reached \(2\)/)
+    const legacy=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Legacy bounds',idempotencyKey:'fixture-legacy-ceilings',planner:staticPlanner({summary:'Legacy',tasks:[{planKey:'legacy',assignedBotId:'researcher',prompt:'Legacy'}]})})
+    assert.equal(coordinator.listRunTasks(legacy.run.id,'owner-1').find(t=>t.planKey==='legacy')?.maxAttempts,3)
+  }finally{handle.close()}
+})

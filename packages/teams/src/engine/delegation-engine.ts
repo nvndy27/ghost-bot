@@ -208,6 +208,7 @@ export class DelegationEngine {
       idempotencyKey: string
       tokenBudget?: number
       durationBudgetMs?: number
+      replyBudget?: number
       teamRunId?: string | null
       planKey?: string | null
       depthOverride?: number
@@ -223,6 +224,9 @@ export class DelegationEngine {
       const team = this.repository.getTeam(input.teamId, input.ownerId)
       if (team.archivedAt !== null) {
         throw new TeamError('TEAM_ARCHIVED', 'Cannot delegate on an archived team')
+      }
+      if (input.replyBudget !== undefined && (!Number.isInteger(input.replyBudget) || input.replyBudget < 1 || input.replyBudget > team.bounds.maxAttempts)) {
+        throw new TeamError('INVALID_PLAN', 'Step reply limit exceeds the group attempt limit')
       }
       if (!team.memberBotIds.includes(input.targetBotId)) {
         throw new TeamError('NON_MEMBER_BOT', `Bot "${input.targetBotId}" is not a member of team`)
@@ -266,10 +270,10 @@ export class DelegationEngine {
         .prepare(`SELECT * FROM team_tasks WHERE team_id = ? AND idempotency_key = ?`)
         .get(team.id, idempotencyKey) as RawTaskRow | undefined
       if (existing) {
-        if (existing.prompt_hash !== pHash) {
+        if (existing.prompt_hash !== pHash || (input.replyBudget !== undefined && Number(existing.max_attempts) !== input.replyBudget)) {
           throw new TeamError(
             'IDEMPOTENCY_CONFLICT',
-            'Delegation idempotency key reused with different prompt or target',
+            'Delegation idempotency key reused with different prompt, target or reply limit',
           )
         }
         return { task: rowToTask(existing), created: false }
@@ -352,7 +356,7 @@ export class DelegationEngine {
           idempotencyKey,
           prompt,
           pHash,
-          team.bounds.maxAttempts,
+          input.replyBudget ?? team.bounds.maxAttempts,
           requestedTokens,
           requestedDuration,
           nowIso,
@@ -714,6 +718,9 @@ export class DelegationEngine {
 
             // Failed outcome: retry only if retryable and attempts remain
             const canRetry = Boolean(outcome.retryable) && latest.attempt < latest.maxAttempts
+            const generated = latest.teamRunId && db.sqlite.prepare('SELECT idempotency_key FROM team_runs WHERE id=?').get(latest.teamRunId)?.idempotency_key
+            const limitReached = !canRetry && Boolean(outcome.retryable) && latest.attempt >= latest.maxAttempts && typeof generated === 'string' && generated.startsWith('generated-plan:')
+            const failureMessage = limitReached ? `Reply attempt limit reached (${latest.maxAttempts}). ${outcome.message}` : outcome.message
             db.sqlite
               .prepare(
                 `UPDATE team_tasks
@@ -729,7 +736,7 @@ export class DelegationEngine {
                 newDuration,
                 usageReported,
                 outcome.code,
-                redactTeamSecrets(outcome.message),
+                redactTeamSecrets(failureMessage),
                 canRetry ? null : doneIso,
                 doneIso,
                 latest.id,

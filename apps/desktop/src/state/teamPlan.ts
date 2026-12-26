@@ -4,7 +4,7 @@ import { stepLabel } from './taskStatus.ts'
 export const planStepLimit = (bounds: Record<string, number | undefined>) => bounds.maxTasksPerRun ?? 25
 
 /** The plan a team run starts from: one step per member, then the lead puts their work together. */
-export type TeamPlanStep = { planKey: string; assignedBotId: string; prompt: string; dependsOn?: string[] }
+export type TeamPlanStep = { planKey: string; assignedBotId: string; prompt: string; dependsOn?: string[]; replyBudget?: number }
 export type TeamPlan = { summary: string; tasks: TeamPlanStep[] }
 type PlanTeam = {
   name: string
@@ -128,5 +128,5 @@ export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): Te
 export type TeamPlanDraft = {
   goal: string
   plan: TeamPlan
-  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number }
+  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number; maxReplyAttempts: number }
 }

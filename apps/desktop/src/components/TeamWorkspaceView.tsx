@@ -135,6 +135,10 @@ function PlanEditor({ draft, team, bots, onChange }: {
             onChange={(event) => change(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
             {team.memberBotIds.map((id) => <option key={id} value={id}>{name(id)}{id === team.leadBotId ? ' (lead)' : ''}</option>)}
           </select>
+          {draft.generated && <select className="gb-plan-reply-limit" aria-label={`Reply limit for ${stepName(task.planKey)}`} value={task.replyBudget ?? 1}
+            onChange={event=>change({...plan,tasks:plan.tasks.map(step=>step.planKey===task.planKey?{...step,replyBudget:Number(event.target.value)}:step)})}>
+            {Array.from({length:team.bounds.maxAttempts??2},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}
+          </select>}
           {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.length === plan.tasks.length - 1 && plan.tasks.length > 2 ? 'all parts' : task.dependsOn.map(stepName).join(', ')}</span> : null}
           <button type="button" className="gb-btn-outline gb-plan-remove" disabled={task.planKey === 'lead_synthesis' || removePlanStep(plan, task.planKey) === plan}
             aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => remove(task.planKey)}>Remove</button>
@@ -150,7 +154,7 @@ function PlanEditor({ draft, team, bots, onChange }: {
         title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
         onClick={() => change(addPlanStep(plan, nextMember, partPrompt(draft.goal, 1, 1)))}>Add step</button>
       {canUndo&&<button type="button" className="gb-btn-outline" onClick={()=>{setUndo(null);onChange(undo.before)}}>Undo</button>}
-      <span className="gb-muted">{plan.tasks.length} replies estimated, first attempts</span>
+      <span className="gb-muted">{plan.tasks.length} replies estimated, first attempts{draft.generated? ` · max ${plan.tasks.reduce((sum, step)=>sum+(step.replyBudget??1),0)} worker attempts` : ''}</span>
     </div>
   </>
 }
@@ -427,7 +431,7 @@ export function TeamWorkspaceView({
             <section className="gb-card gb-team-plan gb-plan-preview" aria-label="Plan preview" onKeyDown={event=>{if(event.ctrlKey&&event.key==='Enter'&&!event.nativeEvent.isComposing&&!(event.target instanceof HTMLInputElement&&event.target.getAttribute('aria-label')==='Step name')){event.preventDefault();void handleSubmitGoal()}}}>
               <div className="gb-card-head"><strong>Plan preview</strong>
                 <button type="button" className="gb-btn-outline" onClick={onDiscardPlan} disabled={startingRun}>Discard</button>
-                {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ' · Offline mock' : ''}</span>}
+                {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ` · max ${planDraft.generated.maxReplyAttempts} attempts · Offline mock` : ''}</span>}
                 {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
               {planDraft?.generated&&<p className="gb-muted">{planDraft.plan.summary}</p>}
               {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />

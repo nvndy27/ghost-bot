@@ -1779,6 +1779,7 @@ export const TeamPlanTaskInputSchema = z
     dependsOn: z.array(z.string().min(1).max(64)).max(25).optional(),
     tokenBudget: z.number().int().min(1).max(500_000).optional(),
     durationBudgetMs: z.number().int().min(1000).max(3_600_000).optional(),
+    replyBudget: z.number().int().min(1).max(5).optional(),
   })
   .strict()
 
@@ -1808,11 +1809,13 @@ export const GeneratedTeamPlanDtoSchema = z.object({
   draftId: z.uuid(),
   plan: TeamPlanInputSchema,
   estimatedReplies: z.number().int().positive(),
+  maxReplyAttempts: z.number().int().positive(),
   source: z.literal('offline-mock'),
 }).strict()
 export const GeneratedTeamPlanReviewDtoSchema = z.object({
   confirmationId: z.uuid(),
   estimatedReplies: z.number().int().positive(),
+  maxReplyAttempts: z.number().int().positive(),
   plan: TeamPlanInputSchema,
 }).strict()
 export const DiscardGeneratedTeamPlanSchema = TeamIdParamSchema.extend({ draftId: z.uuid() }).strict()

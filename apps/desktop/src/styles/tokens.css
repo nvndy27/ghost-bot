@@ -1715,6 +1715,7 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 .gb-plan-preview .gb-plan-step { min-height: 60px; }
 .gb-plan-preview .gb-plan-step-head { flex-wrap: wrap; }
 .gb-plan-preview .gb-plan-step-head select { width: 156px; max-width: 100%; }
+.gb-plan-preview .gb-plan-step-head select.gb-plan-reply-limit { width: 76px; }
 .gb-plan-preview .gb-plan-step-head > button { margin-left: 0; }
 .gb-plan-preview .gb-plan-step-head > .gb-plan-remove { margin-left: auto; }
 .gb-plan-preview .gb-plan-drag { cursor: grab; background: transparent; border: 0; color: var(--gb-muted); padding: 4px; }

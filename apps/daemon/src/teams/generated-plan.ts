@@ -34,7 +34,8 @@ export function parseGeneratedPlan(raw: string, team: TeamRecord): TeamTaskPlan 
   try { decoded = JSON.parse(raw) } catch { invalid('The planner did not return complete JSON') }
   const parsed = TeamPlanInputSchema.safeParse(decoded)
   if (!parsed.success) invalid('The planner returned an invalid plan schema')
-  const plan = parsed.data
+  // Generated drafts never silently inherit retries from a larger group cap.
+  const plan = { ...parsed.data, tasks: parsed.data.tasks.map(task => ({ ...task, replyBudget: task.replyBudget ?? 1 })) }
   for (const text of [plan.summary, ...plan.tasks.flatMap(task => [task.prompt,task.planKey,task.planKey.replaceAll('_',' ')])]) assertSafePlannerText(text)
   if (team.archivedAt) invalid('The group is archived')
   validateTaskPlan(plan, team)
@@ -93,7 +94,7 @@ export class GeneratedTeamPlans {
       scope: scope(team, revision), teamId: team.id, ownerId: team.ownerId, goal, expiresAt: this.now() + DRAFT_TTL_MS,
       summaryPrompt: plan.tasks.at(-1)!.prompt,
     })
-    return { draftId, plan, estimatedReplies: plan.tasks.length }
+    return { draftId, plan, estimatedReplies: plan.tasks.length, maxReplyAttempts: plan.tasks.reduce((sum, task) => sum + (task.replyBudget ?? 1), 0) }
   }
 
   discard(team: TeamRecord, draftId: string): boolean {
@@ -117,7 +118,7 @@ export class GeneratedTeamPlans {
     if (plan.tasks.at(-1)!.prompt !== draft.summaryPrompt) invalid('The lead summary cannot be edited')
     const confirmationId = randomUUID()
     draft.confirmation = { id: confirmationId, plan: JSON.stringify(plan) }
-    return { confirmationId, estimatedReplies: plan.tasks.length, plan }
+    return { confirmationId, estimatedReplies: plan.tasks.length, maxReplyAttempts: plan.tasks.reduce((sum, task) => sum + (task.replyBudget ?? 1), 0), plan }
   }
 
   consume(team: TeamRecord, goal: string, revision: string, draftId: string, confirmationId: string, edited: unknown) {

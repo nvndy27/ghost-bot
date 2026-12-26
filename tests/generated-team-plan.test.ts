@@ -15,9 +15,10 @@ const valid = { summary: 'inspect', tasks: [
   { planKey: 'lead_synthesis', assignedBotId: 'lead', prompt: 'Summarize the results', dependsOn: ['inspect'] },
 ] }
 const json = (value: unknown) => JSON.stringify(value)
+const oneReply = <T extends { tasks: object[] }>(plan:T) => ({...plan,tasks:plan.tasks.map(task=>({...task,replyBudget:1}))})
 
 test('A7 rejects malformed, over-budget, unknown and nonmember planning output', () => {
-  assert.deepEqual(parseGeneratedPlan(json(valid), team), valid)
+  assert.deepEqual(parseGeneratedPlan(json(valid), team), oneReply(valid))
   for (const invalid of [
     '~~~json\n' + json(valid) + '\n~~~',
     json(valid) + ' trailing',
@@ -66,7 +67,7 @@ test('A7 confirmation consumes only the exact preview, scope and current revisio
   assert.throws(() => drafts.consume(team, 'other goal', 'routing-a', proposed.draftId, preview.confirmationId, edited))
   assert.throws(() => drafts.consume(team, goal, 'routing-b', proposed.draftId, preview.confirmationId, edited))
   assert.throws(() => drafts.consume({ ...team, archivedAt: 'yesterday' }, goal, 'routing-a', proposed.draftId, preview.confirmationId, edited))
-  assert.deepEqual(drafts.consume(team, goal, 'routing-a', proposed.draftId, preview.confirmationId, edited), edited)
+  assert.deepEqual(drafts.consume(team, goal, 'routing-a', proposed.draftId, preview.confirmationId, edited), oneReply(edited))
   assert.throws(() => drafts.consume(team, goal, 'routing-a', proposed.draftId, preview.confirmationId, edited))
   const second = drafts.propose(team, goal, 'routing-a', json(valid))
   const secondPreview = drafts.preview(team, goal, 'routing-a', second.draftId, valid)
@@ -163,5 +164,19 @@ test('A7 B1 editor: summary is immutable; move respects dependencies; last worke
   assert.equal(renamePlanStep(valid,'lead_synthesis','Other'),valid)
   assert.equal(renamePlanStep(valid,'inspect','lead synthesis'),valid)
   assert.equal(renamePlanStep(valid,'inspect','password example'),valid)
-  assert.deepEqual(parseGeneratedPlan(json(renamed),team),renamed)
+  assert.deepEqual(parseGeneratedPlan(json(renamed),team),oneReply(renamed))
+})
+
+test('A7 preview displays exact initial and maximum reply attempts; changing a ceiling invalidates Run',()=>{
+  const drafts=new GeneratedTeamPlans(()=>100)
+  const plan={...valid,tasks:[{...valid.tasks[0]!,replyBudget:2},{...valid.tasks[1]!,replyBudget:1}]}
+  const proposed=drafts.propose(team,goal,'scope',json(plan))
+  assert.equal(proposed.estimatedReplies,2)
+  assert.equal(proposed.maxReplyAttempts,3)
+  const reviewed=drafts.preview(team,goal,'scope',proposed.draftId,plan)
+  assert.equal(reviewed.maxReplyAttempts,3)
+  const changed={...plan,tasks:[{...plan.tasks[0]!,replyBudget:1},plan.tasks[1]!]}
+  assert.throws(()=>drafts.consume(team,goal,'scope',proposed.draftId,reviewed.confirmationId,changed))
+  assert.throws(()=>parseGeneratedPlan(json({...plan,tasks:[{...plan.tasks[0]!,replyBudget:3},plan.tasks[1]!]}),team))
+  assert.deepEqual(drafts.consume(team,goal,'scope',proposed.draftId,reviewed.confirmationId,plan),plan)
 })

@@ -1555,7 +1555,7 @@ export function App({
       if (generated) {
         const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: generated.draftId, plan })
         if (seq !== planRequestSeq.current) return
-        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies } })
+        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts } })
       }
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       if (seq !== planRequestSeq.current) return
@@ -1586,7 +1586,7 @@ export function App({
       if (seq !== planRequestSeq.current) return
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan: review.plan })
       if (seq !== planRequestSeq.current) return
-      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies } })
+      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts } })
       setTeamPlanPreview(preview)
     } catch (err) {
       if (seq === planRequestSeq.current) setTeamPlanPreviewError(errorText(err, 'Could not write a plan. Use the local template.'))
