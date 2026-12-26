@@ -207,7 +207,7 @@ export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; 
 }
 
 /** The turn ended before the bot gave its answer and nobody pressed Stop: where it stopped, why (from saved data only), and Continue. */
-export function StopCard({ steps, ended, runtimeId, createdAt, endedAt, onContinue }: { steps: ToolStep[]; ended?: Ended; runtimeId?: string; createdAt?: string; endedAt?: string; onContinue?: (text: string) => void }) {
+export function StopCard({ steps, ended, error, runtimeId, createdAt, endedAt, onContinue }: { steps: ToolStep[]; ended?: Ended; error?: string; runtimeId?: string; createdAt?: string; endedAt?: string; onContinue?: (text: string) => void }) {
   const [shown, setShown] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [continuing, setContinuing] = useState(false)
@@ -226,8 +226,8 @@ export function StopCard({ steps, ended, runtimeId, createdAt, endedAt, onContin
       {time && <span className="gb-stop-card-time">{time}</span>}
     </div>
     <dl className="gb-stop-card-body">
-      {last && <><dt>Stopped at</dt><dd><span>{steps.length}. {last.label}</span>{last.detail && <code title={last.detail}>{last.detail}</code>}</dd></>}
-      <dt>Why</dt><dd>{stopWhy(ended, runtimeId)}</dd>
+      {last && <><dt>Stopped at</dt><dd><span className="gb-stop-card-step">{steps.length}. {last.label}</span>{last.detail && <code title={last.detail}>{last.detail}</code>}</dd></>}
+      <dt>Why</dt><dd>{error ?? stopWhy(ended, runtimeId)}</dd>
     </dl>
     {shown && <div className="gb-step-line-body" onKeyDown={stepKeys}>{steps.map(step => <ToolRow key={step.id} step={step} />)}</div>}
     <div className="gb-stop-card-actions">
@@ -239,7 +239,7 @@ export function StopCard({ steps, ended, runtimeId, createdAt, endedAt, onContin
 }
 
 /** A reply as it was written: its text, with each group of steps where the bot ran it. */
-export function ReplyParts({ text, steps, streaming, end, by, status, since }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string }) {
+export function ReplyParts({ text, steps, streaming, end, by, status, since, error }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string; error?: string }) {
   const parts = replyParts(text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
   const last = parts.at(-1)
   return <>
@@ -251,6 +251,8 @@ export function ReplyParts({ text, steps, streaming, end, by, status, since }: {
     {streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || status)
       && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}
         reconnecting={status && status !== 'Stopping…' && status !== 'Sending…' ? status : undefined} waitingFor={undefined} />}
+    {/* A reply cut short by an error keeps saying why, under the text it did write. */}
+    {error && <p className="gb-run-error" role="alert">Failed: {error}</p>}
   </>
 }
 
@@ -438,6 +440,8 @@ export function MessageList({
   waitingFor,
   awaitingApproval, searchFocused = false,
 }: MessageListProps) {
+  // With the stop card on the last reply, its Continue replaces the Retry bar; without Continue the bar stays.
+  const lastReply = messages.at(-1)
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   // Follows the newest text while the reader is at the bottom; scrolling up stops it.
@@ -495,9 +499,10 @@ export function MessageList({
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
                 <ReplyParts text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
+                  error={!msg.streaming && msg.error && !noAnswer(msg) ? msg.error : undefined}
                   status={!msg.streaming ? undefined : stopping ? 'Stopping…' : msg.sending ? 'Sending…' : awaitingApproval || msg.approval?.decision === 'pending' ? 'Waiting for approval'
                     : msg.reconnecting ?? (waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : undefined)} />
-                {noAnswer(msg) && !(msg.approval && msg.approval.decision === 'pending') && <StopCard steps={msg.tools ?? []} ended={msg.ended} runtimeId={bot.runtimeId}
+                {noAnswer(msg) && !(msg.approval && msg.approval.decision === 'pending') && <StopCard steps={msg.tools ?? []} ended={msg.ended} error={msg.error} runtimeId={bot.runtimeId}
                   createdAt={msg.createdAt} endedAt={msg.endedAt} onContinue={index === shown.length - 1 ? onContinue : undefined} />}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
@@ -520,7 +525,7 @@ export function MessageList({
               </div></ReplyContext.Provider></Fragment>
             )
           })}
-          {footer}
+          {!(onContinue && lastReply?.role === 'assistant' && noAnswer(lastReply)) && footer}
           {afterMessages}
         </div>
       )}

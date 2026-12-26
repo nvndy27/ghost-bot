@@ -3,8 +3,23 @@ import { elapsed } from './userText.ts'
 
 export type ReplyPart = { text: string } | { steps: ToolStep[] }
 
-/** The reply as it was written: text, then the steps run before the next text, and so on. Steps with no place (old replies) go first. */
+/** Where the text may be cut: the start, after each blank line outside a code block, and the end. */
+function breaks(text: string): number[] {
+  const cuts = [0]
+  let fenced = false
+  let index = 0
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    index += line.length + 1
+    if (!fenced && !line.trim() && index <= text.length) cuts.push(index)
+  }
+  return [...cuts, text.length]
+}
+
+/** The reply as it was written: text, then the steps run before the next text, and so on. Steps with no place (old replies) go first.
+ *  A step that ran mid-paragraph or inside a code block moves to the next blank line, so no word or block is split; `at` itself is kept. */
 export function replyParts(text: string, steps: readonly ToolStep[]): ReplyPart[] {
+  const cuts = breaks(text)
   const parts: ReplyPart[] = []
   let from = 0
   const push = (part: ReplyPart) => {
@@ -13,7 +28,8 @@ export function replyParts(text: string, steps: readonly ToolStep[]): ReplyPart[
     else parts.push(part)
   }
   for (const step of steps) {
-    const cut = Math.min(Math.max(step.at ?? 0, from), text.length)
+    const want = Math.min(Math.max(step.at ?? 0, from), text.length)
+    const cut = cuts.find(at => at >= want) ?? text.length
     if (cut > from) push({ text: text.slice(from, cut) })
     from = cut
     push({ steps: [step] })
@@ -48,10 +64,10 @@ const PROVIDERS: Record<string, string> = { 'claude-plan': 'Claude', codex: 'Cod
 
 /** Why a reply stopped short, in one sentence, from saved data only; with no known cause it says none was given. */
 export function stopWhy(ended: Ended | undefined, runtimeId: string | undefined): string {
-  const provider = PROVIDERS[runtimeId ?? ''] ?? 'The provider'
+  const provider = PROVIDERS[runtimeId ?? '']
   if (ended === 'closed') return 'Ghost Bot was closed while it worked.'
-  if (ended && typeof ended === 'object') return `The connection to ${provider} was lost and ${ended.lost} tries did not bring it back.`
-  return `${provider} ended the reply and gave no reason.`
+  if (ended && typeof ended === 'object') return `The connection to ${provider ?? 'the provider'} was lost and ${ended.lost} tries did not bring it back.`
+  return `${provider ?? 'The provider'} ended the reply and gave no reason.`
 }
 
 const name = (step: ToolStep, index: number) => `${index + 1}. ${step.label}${step.detail ? ` ${step.detail}` : ''}`
@@ -68,9 +84,10 @@ export function continueText(steps: readonly ToolStep[]): string {
   ].filter(Boolean).join('\n')
 }
 
-/** The turn is over, nobody pressed Stop, and no text came after the last step: the bot never gave its answer. */
-export function noAnswer(message: { streaming?: boolean; text: string; tools?: readonly ToolStep[]; ended?: Ended }): boolean {
+/** The turn is over, nobody pressed Stop, and no text came after where the last step really ran: the bot never gave its answer.
+ *  A run that completed with text is answered; so is one that failed with an error shown under its text. */
+export function noAnswer(message: { streaming?: boolean; text: string; tools?: readonly ToolStep[]; ended?: Ended; error?: string }): boolean {
   if (message.streaming || message.ended === 'you') return false
-  const last = replyParts(message.text, message.tools ?? []).at(-1)
-  return !last || 'steps' in last || !last.text.trim()
+  if (message.text.trim() && !message.ended && !message.error) return false
+  return !message.text.slice(message.tools?.at(-1)?.at ?? 0).trim()
 }

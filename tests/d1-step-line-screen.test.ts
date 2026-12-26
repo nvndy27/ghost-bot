@@ -23,7 +23,7 @@ test('a group of steps is one grey line, a button that opens them', () => {
 })
 
 test('steps sit between the bot\'s words, where it ran them', () => {
-  const html = renderToStaticMarkup(createElement(ReplyParts, { text: 'Let me look. One test fails.', steps: [done('a', 0, 5), done('b', 5, 9, { status: 'failed' })], streaming: false }))
+  const html = renderToStaticMarkup(createElement(ReplyParts, { text: 'Let me look.\n\nOne test fails.', steps: [done('a', 0, 5, { at: 14 }), done('b', 5, 9, { status: 'failed', at: 14 })], streaming: false }))
   const words = html.indexOf('Let me look.'), line = html.indexOf('2 steps, 1 failed'), after = html.indexOf('One test fails.')
   assert.ok(words >= 0 && words < line && line < after, html)
 })
@@ -39,4 +39,13 @@ test('a turn that ended with no answer shows the stop card, with no No reply. an
   assert.match(html, />Continue</)
   assert.match(html, /aria-expanded="false"[^>]*>Show steps/)
   assert.doesNotMatch(html, /No reply\.|Failed:|Kept/)
+})
+
+test('the card says the saved error when there is one, and a reply cut by an error still shows it', async () => {
+  const { StopCard, ReplyParts } = await vite.ssrLoadModule('/src/components/MessageList.tsx')
+  const html = renderToStaticMarkup(createElement(StopCard, { steps: [done('a', 0, 5)], ended: 'none', error: 'Claude reached its usage limit.', runtimeId: 'claude-plan', onContinue: () => {} }))
+  assert.match(html, /Claude reached its usage limit\./)
+  assert.doesNotMatch(html, /gave no reason/)
+  const cut = renderToStaticMarkup(createElement(ReplyParts, { text: 'Half an answer', steps: [], streaming: false, error: 'The connection dropped.' }))
+  assert.match(cut, /role="alert"[^>]*>[^<]*The connection dropped\./)
 })

@@ -7,9 +7,9 @@ const at = (second: number) => new Date(Date.UTC(2026, 11, 26, 10, 0, second)).t
 const step = (id: string, status: ToolStep['status'], more: Partial<ToolStep> = {}): ToolStep => ({ id, label: 'Bash', status, ...more })
 
 test('steps between two pieces of the bot\'s text are one group, in place', () => {
-  const steps = [step('a', 'done', { at: 13 }), step('b', 'failed', { at: 13 }), step('c', 'done', { at: 28 })]
-  assert.deepEqual(replyParts('Let me look. One test fails.', steps), [
-    { text: 'Let me look. ' }, { steps: steps.slice(0, 2) }, { text: 'One test fails.' }, { steps: [steps[2]] },
+  const steps = [step('a', 'done', { at: 14 }), step('b', 'failed', { at: 14 }), step('c', 'done', { at: 29 })]
+  assert.deepEqual(replyParts('Let me look.\n\nOne test fails.', steps), [
+    { text: 'Let me look.\n\n' }, { steps: steps.slice(0, 2) }, { text: 'One test fails.' }, { steps: [steps[2]] },
   ])
   assert.deepEqual(replyParts('Done.', []), [{ text: 'Done.' }])
   // Text that came out shorter than the events said still keeps every step.
@@ -52,11 +52,30 @@ test('the stop card gives a reason only from saved data, and Continue names what
   assert.match(text, /Not confirmed: 3\. Edit src\/app\.ts\./)
   assert.match(text, /Do not run the finished steps again/)
   // Shown when the turn ended with no final answer and nobody pressed Stop.
-  const ended = { streaming: false, text: 'Let me look. ', tools: [step('a', 'done', { at: 13 })] }
+  const ended = { streaming: false, text: 'Let me look. ', ended: 'none' as const, tools: [step('a', 'done', { at: 13 })] }
   assert.equal(noAnswer(ended), true)
   assert.equal(noAnswer({ ...ended, text: 'Let me look. Done.', tools: [step('a', 'done', { at: 13 })] }), false)
   assert.equal(noAnswer({ ...ended, ended: 'you' }), false)
   assert.equal(noAnswer({ ...ended, streaming: true }), false)
   assert.equal(noAnswer({ streaming: false, text: '', tools: [] }), true)
   assert.equal(noAnswer({ streaming: false, text: 'Hello', tools: [] }), false)
+})
+
+test('steps never cut a word or a code block: they move to the next blank line, or to the end', () => {
+  const mid = step('a', 'done', { at: 1 })
+  assert.deepEqual(replyParts('Mình xem.\n\nXong.', [mid]), [{ text: 'Mình xem.\n\n' }, { steps: [mid] }, { text: 'Xong.' }])
+  const code = 'Run:\n\n```\na\n\nb\n```\n\nDone.'
+  const inCode = step('b', 'done', { at: code.indexOf('b') })
+  assert.deepEqual(replyParts(code, [inCode]), [{ text: code.slice(0, code.indexOf('Done.')) }, { steps: [inCode] }, { text: 'Done.' }])
+  assert.deepEqual(replyParts('One line only', [mid]), [{ text: 'One line only' }, { steps: [mid] }])
+})
+
+test('the card shows only when no answer came, judged on where the steps really ran', async () => {
+  const { noAnswer, stopWhy } = await import('../apps/desktop/src/state/stepGroups.ts')
+  // A completed run that wrote text is answered, even when a step ran after the text.
+  assert.equal(noAnswer({ streaming: false, text: 'Here is the fix.', tools: [step('a', 'done', { at: 16 })] }), false)
+  // A run that stopped short is judged on the real place: a step ran after the last word.
+  assert.equal(noAnswer({ streaming: false, text: 'Mình xem.', ended: 'none', tools: [step('a', 'done', { at: 9 })] }), true)
+  assert.equal(noAnswer({ streaming: false, text: 'Mình xem.', error: 'Rate limited', tools: [step('a', 'done', { at: 4 })] }), false)
+  assert.equal(stopWhy({ lost: 3 }, undefined), 'The connection to the provider was lost and 3 tries did not bring it back.')
 })
