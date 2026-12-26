@@ -10,6 +10,10 @@
 
 - The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
 
+## Generated group plan (#275)
+
+- A7 manual candidate: deterministic local mock draft and separately confirmed one-reply native planner; strict bounded project source only, exact edited preview and separate Run estimate/maximum attempts. Initial real worker route is **read-only isolated only**, selected Linux Antigravity file-backed profile, no writes/commands/ordinary provider session. Exact current account/model/tier/effort and source/root/task scope recheck at actual prompt; durable uncertainty blocks future isolated prompts, token-capped live groups refused because this provider cannot enforce/report that cap. Other providers/platforms, writable workspace steps and ordinary worker account binding remain gated; choose the existing local template. Candidate implementation exercised only fake transport and offline mock; actual vendor/account trial and exact hosted GUI/CI still pending. Do not call this full A7 or release it yet.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.

@@ -13,7 +13,7 @@ import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnec
 import { newDiscussionShortcut, shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
-import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
+import { buildTeamPlan, type TeamPlan, type TeamPlanDraft } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
@@ -319,13 +319,15 @@ export function App({
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('ghost-chat-drafts') ?? '{}') as Record<string, string> } catch { return {} }
   })
-  useEffect(() => {
+  // Persist the draft before its committed composer can be interacted with or reloaded.
+  // A passive effect can trail the visible text during an immediate Handoff reload.
+  useLayoutEffect(() => {
     try { localStorage.setItem('ghost-chat-drafts', JSON.stringify(Object.fromEntries(Object.entries(drafts).filter(([, text]) => text)))) } catch { /* storage full: the draft stays in memory */ }
   }, [drafts])
   const [handoffLinks,setHandoffLinks]=useState<HandoffLink[]>(()=>{
     try{return readHandoffLinks(JSON.parse(localStorage.getItem('ghost-handoff-links')??'[]'))}catch{return []}
   })
-  useEffect(()=>{try{localStorage.setItem('ghost-handoff-links',JSON.stringify(handoffLinks))}catch{/* local-only links remain in memory */}},[handoffLinks])
+  useLayoutEffect(()=>{try{localStorage.setItem('ghost-handoff-links',JSON.stringify(handoffLinks))}catch{/* local-only links remain in memory */}},[handoffLinks])
   const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
   const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
@@ -402,7 +404,21 @@ export function App({
   const [teamPlanPreview, setTeamPlanPreview] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreviewError, setTeamPlanPreviewError] = useState<string | null>(null)
   /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
-  const [teamPlanDraft, setTeamPlanDraft] = useState<{ goal: string; plan: TeamPlan } | null>(null)
+  const [teamPlanDraft, setTeamPlanDraft] = useState<TeamPlanDraft | null>(null)
+  const [writingTeamPlan, setWritingTeamPlan] = useState(false)
+  const [livePlannerRunning,setLivePlannerRunning]=useState(false)
+  const livePlannerRef=useRef<{teamId:string;consentId:string}|null>(null)
+  const revokeLivePlanner=()=>{const old=livePlannerRef.current;livePlannerRef.current=null;setLivePlannerRunning(false);if(old)void window.ghostBot?.cancelLiveTeamPlan(old).catch(()=>{})}
+  const [planContextOpen,setPlanContextOpen]=useState(false)
+  const planRequestSeq = useRef(0)
+  const startingPlanRef = useRef(false)
+  const generatedDraftRef = useRef<{ teamId: string; draftId: string } | null>(null)
+  const revokeGeneratedDraft = () => {
+    revokeLivePlanner()
+    const old = generatedDraftRef.current
+    generatedDraftRef.current = null
+    if (old) void window.ghostBot?.discardGeneratedTeamPlan(old).catch(() => {})
+  }
   const [teamRunError, setTeamRunError] = useState<string | null>(null)
   const [startingTeamRun, setStartingTeamRun] = useState(false)
   const [cancellingTeamRun, setCancellingTeamRun] = useState(false)
@@ -419,6 +435,9 @@ export function App({
   const renderedTeamIntent=teamRunIntent.capture()
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
+  const planningContext=Boolean(activeTeam&&(writingTeamPlan||teamPlanDraft))
+  const groupRightCollapsed=planningContext ? !planContextOpen : prefs.rightCollapsed
+  useEffect(()=>{if(!planningContext)setPlanContextOpen(false)},[planningContext])
   // The list was read before the latest replies: what is running now comes from the runs this window follows.
   const activeBotSessions = (activeBot ? sessionsByBot[activeBot.id] ?? [] : []).map((session) => {
     const run = activeRunBySession[session.id]
@@ -1096,7 +1115,7 @@ export function App({
 
   // Terminal's title-bar button folds the shared right panel; tell it the state back.
   const toggleRight = useRef(() => {})
-  toggleRight.current = () => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })
+  toggleRight.current = () => planningContext ? setPlanContextOpen(open=>!open) : updateAppearance({ rightCollapsed: !prefs.rightCollapsed })
   useEffect(() => {
     const toggle = () => toggleRight.current()
     window.addEventListener(rightPanelToggle, toggle)
@@ -1104,8 +1123,8 @@ export function App({
   }, [])
   // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
   useLayoutEffect(() => {
-    rightPanel.open = !prefs.rightCollapsed
-  }, [prefs.rightCollapsed])
+    rightPanel.open = !groupRightCollapsed
+  }, [groupRightCollapsed])
   // A terminal shown in the chat's panel gets its own width (480 at first), kept apart from the other tabs'.
   const [terminalWidth, setTerminalWidth] = useState(() => Number(localStorage.getItem('ghost-right-terminal-width')) || 480)
   const showsTerminal = Boolean(usePicked()) && !panelHost
@@ -1294,6 +1313,9 @@ export function App({
     setTeamMessages([])
     setTeamDiagnostics(null)
     setTeamAggregateUsage(null)
+    revokeGeneratedDraft()
+    planRequestSeq.current += 1
+    setWritingTeamPlan(false)
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
     setTeamPlanDraft(null)
@@ -1527,47 +1549,129 @@ export function App({
   const handlePreviewTeamPlan = async (goal: string, edited?: TeamPlan) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
+    const seq = ++planRequestSeq.current
+    setWritingTeamPlan(false)
     setTeamPlanPreviewError(null)
+    setTeamPlanPreview(null)
+    const generated = edited && teamPlanDraft?.goal === goal ? teamPlanDraft.generated : undefined
+    if (!generated) revokeGeneratedDraft()
     const plan = edited ?? buildTeamPlan(activeTeam, goal)
-    setTeamPlanDraft({ goal, plan })
+    setTeamPlanDraft({ goal, plan, ...(generated ? { generated: { ...generated, confirmationId: undefined } } : {}) })
     try {
+      if (generated) {
+        const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: generated.draftId, plan })
+        if (seq !== planRequestSeq.current) return
+        setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: generated.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts,source:generated.source,workerReady:review.workerReady } })
+      }
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
+      if (seq !== planRequestSeq.current) return
       setTeamPlanPreview(preview)
     } catch (err) {
+      if (seq !== planRequestSeq.current) return
       setTeamPlanPreviewError(errorText(err, 'Could not preview the plan'))
     }
   }
 
+  const handleGenerateTeamPlan = async (goal: string) => {
+    const bridge = window.ghostBot
+    if (!bridge || !activeTeam) return
+    revokeGeneratedDraft()
+    const seq = ++planRequestSeq.current
+    setWritingTeamPlan(true)
+    setTeamPlanDraft(null)
+    setTeamPlanPreview(null)
+    setTeamPlanPreviewError(null)
+    try {
+      const teamId=activeTeam.id
+      const draft=await (async()=>{
+        if(isMockMode)return bridge.generateTeamPlan({teamId,goal})
+        const preview=await bridge.prepareLiveTeamPlan({teamId,goal})
+        if(seq!==planRequestSeq.current){void bridge.cancelLiveTeamPlan({teamId,consentId:preview.consentId}).catch(()=>{});return null}
+        livePlannerRef.current={teamId,consentId:preview.consentId}
+        setLivePlannerRunning(true)
+        // The native Main dialog displays provider, exact one-reply estimate and
+        // files before the person can explicitly click Run planner.
+        const result=await bridge.runLiveTeamPlan({teamId,goal,consentId:preview.consentId})
+        if(livePlannerRef.current?.consentId===preview.consentId)livePlannerRef.current=null
+        return result
+      })()
+      if(!draft)return
+      if (seq !== planRequestSeq.current) {
+        void bridge.discardGeneratedTeamPlan({ teamId: activeTeam.id, draftId: draft.draftId }).catch(() => {})
+        return
+      }
+      generatedDraftRef.current = { teamId: activeTeam.id, draftId: draft.draftId }
+      // Preserve an editable planner result even when a proposed worker cannot
+      // currently run. The exact daemon review must succeed before Run unlocks.
+      setTeamPlanDraft({goal,plan:draft.plan,generated:{draftId:draft.draftId,estimatedReplies:draft.estimatedReplies,maxReplyAttempts:draft.maxReplyAttempts,source:draft.source,workerReady:false}})
+      const review = await bridge.reviewGeneratedTeamPlan({ teamId: activeTeam.id, goal, draftId: draft.draftId, plan: draft.plan })
+      if (seq !== planRequestSeq.current) return
+      const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan: review.plan })
+      if (seq !== planRequestSeq.current) return
+      setTeamPlanDraft({ goal, plan: review.plan, generated: { draftId: draft.draftId, confirmationId: review.confirmationId, estimatedReplies: review.estimatedReplies, maxReplyAttempts: review.maxReplyAttempts,source:draft.source,workerReady:review.workerReady } })
+      setTeamPlanPreview(preview)
+    } catch (err) {
+      if (seq === planRequestSeq.current) {revokeLivePlanner();setTeamPlanPreviewError(errorText(err, 'Could not write a plan. Use the local template.'))}
+    } finally {
+      if (seq === planRequestSeq.current) {setWritingTeamPlan(false);setLivePlannerRunning(false)}
+    }
+  }
+
+  const handleDiscardTeamPlan = () => {
+    if (startingPlanRef.current) return
+    revokeGeneratedDraft()
+    planRequestSeq.current += 1
+    setTeamPlanDraft(null)
+    setTeamPlanPreview(null)
+    setTeamPlanPreviewError(null)
+    setWritingTeamPlan(false)
+  }
+
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeTeam || startingTeamRun) return false
+    if (!bridge || !activeTeam || startingTeamRun || startingPlanRef.current || writingTeamPlan) return false
+    const draft = teamPlanDraft
+    if (teamPlanPreviewError || (draft && (draft.goal !== goal || !teamPlanPreview || teamPlanPreview.valid !== true ||
+        (draft.generated && !draft.generated.confirmationId)))) return false
     const selection=renderedTeamIntent
+    if (!teamRunIntent.current(selection) || selection.teamId!==activeTeam.id) return false
+    startingPlanRef.current = true
     setStartingTeamRun(true)
     setTeamRunError(null)
+    const seq = planRequestSeq.current
     try {
-      const plan = teamPlanDraft?.goal === goal ? teamPlanDraft.plan : buildTeamPlan(activeTeam, goal)
+      const plan = draft?.plan ?? buildTeamPlan(activeTeam, goal)
       const started = await bridge.startTeamRun({
         teamId: activeTeam.id,
         goal,
         idempotencyKey: `ui-${activeTeam.id}-${Date.now()}`,
         plan,
         autoExecute: true,
+        ...(draft?.generated?.confirmationId ? { generatedConfirmation: {
+          draftId: draft.generated.draftId, confirmationId: draft.generated.confirmationId,
+        } } : {}),
       })
+      if (seq !== planRequestSeq.current) return false
       const runObj =
         started.run && typeof started.run === 'object'
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
       if (teamRunIntent.current(selection)) {
+        generatedDraftRef.current = null
         setTeamPlanPreview(null)
         setTeamPlanDraft(null)
         await loadTeamWorkspace(activeTeam.id, runId,true)
       }
       return true
     } catch (err) {
-      setTeamRunError(errorText(err, 'Failed to start the group run'))
+      if (seq === planRequestSeq.current) {
+        setTeamRunError(errorText(err, 'Failed to start the group run'))
+        if (draft?.generated) setTeamPlanDraft({ ...draft, generated: { ...draft.generated, confirmationId: undefined } })
+      }
       return false
     } finally {
+      startingPlanRef.current = false
       setStartingTeamRun(false)
     }
   }
@@ -3346,6 +3450,8 @@ export function App({
                 planPreview={teamPlanPreview}
                 planPreviewError={teamPlanPreviewError}
                 planDraft={teamPlanDraft}
+                writingPlan={writingTeamPlan}
+                livePlannerRunning={livePlannerRunning}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
@@ -3359,8 +3465,10 @@ export function App({
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
                 } : undefined}
-                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId,true)}
+                onSelectRun={(teamRunId) => {handleDiscardTeamPlan();void loadTeamWorkspace(activeTeam.id, teamRunId,true)}}
                 onPreviewPlan={handlePreviewTeamPlan}
+                onGeneratePlan={handleGenerateTeamPlan}
+                onDiscardPlan={handleDiscardTeamPlan}
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}
@@ -3380,7 +3488,7 @@ export function App({
 
           {!(prefs.rightCollapsed && activePrivateTaskId) && dock(
             <div className="gb-workspace-slot">
-              {!prefs.rightCollapsed && <div
+              {!groupRightCollapsed && <div
                 className="gb-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
@@ -3400,7 +3508,7 @@ export function App({
                 <TeamRightPanel
                   key={activeTeam.id}
                   {...rightPanelFrame()}
-                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
+                  collapsed={groupRightCollapsed || Boolean(conflictState.diff)}
                   width={rightWidth}
                   team={activeTeam}
                   bots={bots}
