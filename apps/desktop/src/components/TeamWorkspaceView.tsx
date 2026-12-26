@@ -206,16 +206,29 @@ export function TeamWorkspaceView({
     setAdvanced(false)
     // An unused discussion is as good as a new one, and may hold a draft.
     const found = await readDiscussions(team.id).catch(() => [])
-    if (found.some((row) => row.id === discussion)) setDiscussion(crypto.randomUUID())
+    if (!found.some((row) => row.id === discussion)) return false
+    setDiscussion(crypto.randomUUID())
+    return true
   }
   const newDiscussionRef = useRef(newDiscussion)
   newDiscussionRef.current = newDiscussion
   useEffect(() => {
     // Ctrl+N: the New discussion button, then the cursor in the message box, as in a bot chat.
-    const start = () => void newDiscussionRef.current().then(() => requestAnimationFrame(() =>
-      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Group discussion message"]')?.focus()))
-    window.addEventListener(newDiscussionShortcut, start)
-    return () => window.removeEventListener(newDiscussionShortcut, start)
+    const box = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Group discussion message"]')
+    const start = async () => {
+      const old = box()
+      const changed = await newDiscussionRef.current()
+      // A new discussion mounts a new box once it has loaded: try for a few frames.
+      const focus = (tries: number) => {
+        const now = box()
+        if (now && (!changed || now !== old)) now.focus()
+        else if (tries > 0) requestAnimationFrame(() => focus(tries - 1))
+      }
+      focus(60)
+    }
+    const onShortcut = () => void start()
+    window.addEventListener(newDiscussionShortcut, onShortcut)
+    return () => window.removeEventListener(newDiscussionShortcut, onShortcut)
   }, [])
   const textareaRef = useComposerTextareaHeight(goalInput)
   const listRef = useRef<HTMLDivElement>(null)
