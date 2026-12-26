@@ -958,9 +958,9 @@ export const RememberCorrectionInputSchema = z.object({sessionId:SessionIdSchema
 export const RememberCorrectionDecisionSchema = z.discriminatedUnion('action', [
   RememberCorrectionInputSchema.extend({action:z.literal('no')}),
   RememberCorrectionInputSchema.extend({action:z.literal('undo')}),
-  RememberCorrectionInputSchema.extend({action:z.literal('yes'),content:z.string().max(160),scope:z.enum(['bot','workspace','user']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional()}),
+  RememberCorrectionInputSchema.extend({action:z.literal('yes'),content:z.string().max(160),scope:z.enum(['bot','workspace','user']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional(),workspaceRevision:z.string().regex(/^[a-f0-9]{64}$/).optional()}),
 ])
-export const RememberCorrectionResponseSchema = z.object({text:z.string().max(160),state:z.enum(['pending','saved']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional()}).nullable()
+export const RememberCorrectionResponseSchema = z.object({text:z.string().max(160),state:z.enum(['pending','saved']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional(),workspaceRevision:z.string().regex(/^[a-f0-9]{64}$/).optional()}).nullable()
 
 export const MemoryRecordDtoSchema = z.object({
   id: MemoryIpcIdSchema,

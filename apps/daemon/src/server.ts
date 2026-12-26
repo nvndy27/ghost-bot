@@ -2720,11 +2720,11 @@ export class GhostBotDaemon {
         if (this.options.socketPath && this.dbHandle && req.method === 'POST' &&
           (url.pathname === '/memory-correction/get' || url.pathname === '/memory-correction/decide')) {
           const service = new RememberCorrectionService(this.dbHandle,memoryService)
-          const body = await readJsonBody(req)
+          const body = await readJsonBody(req,2048)
           if (url.pathname.endsWith('/get')) {
             const result = RememberCorrectionInputSchema.safeParse(body)
             if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction request',{statusCode:400})
-            sendJson(res,200,RememberCorrectionResponseSchema.parse(service.get(result.data)))
+            sendJson(res,200,RememberCorrectionResponseSchema.parse(await service.get(result.data)))
           } else {
             const result = RememberCorrectionDecisionSchema.safeParse(body)
             if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction decision',{statusCode:400})

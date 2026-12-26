@@ -300,7 +300,7 @@ export class MemoryService {
     }
   }
 
-  async createMemory(rawInput: CreateMemoryIpcInput, expectedWorkspaceId?: string): Promise<MemoryRecordDto> {
+  async createMemory(rawInput: CreateMemoryIpcInput, expectedWorkspaceId?: string, beforeInsert?:()=>void): Promise<MemoryRecordDto> {
     this.assertOpen()
     if (!this.settingsRepo.getSettings().memory.enabled) {
       throw new DaemonError('MEMORY_DISABLED', 'Memory storage is disabled in Settings.', {
@@ -371,7 +371,11 @@ export class MemoryService {
         tags: input.tags,
         expiresAt: input.expiresAt ?? null,
         sourceRefs: [{ kind: 'user_input', refId: 'settings_memory' }],
-      })
+      },beforeInsert?()=>{
+        this.assertOpen()
+        if(!this.settingsRepo.getSettings().memory.enabled)throw new DaemonError('MEMORY_DISABLED','Memory storage is disabled in Settings.',{statusCode:409})
+        beforeInsert()
+      }:undefined)
       this.writeAudit('memory.create', created.id, 'ok', {
         scopeKind: created.scope.kind,
         category: created.category,

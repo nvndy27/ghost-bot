@@ -21,6 +21,8 @@ test('second distinct correction only, with original wording', () => {
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { readDirectoryIdentity } from '../apps/daemon/src/projects/directory.ts'
 import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
 import { SettingsRepository } from '../apps/daemon/src/settings/repository.ts'
 import { MemoryService } from '../apps/daemon/src/memory/service.ts'
@@ -49,46 +51,56 @@ test('real profile: explicit memory once, No persistent, linked sessions denied,
     sql.prepare(`INSERT INTO agents(id,name,description,instructions,avatar_json,runtime_id,model_id,effort,workspace_path,permission_mode,created_at,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(bot,'Remember bot','','','{}','mock','mock-model','medium',dir,'read-only',now,now)
     const service=()=>new RememberCorrectionService(db,memory)
+    const projectId=randomUUID(),generation=randomUUID()
+    const identity=await readDirectoryIdentity(dir,AbortSignal.timeout(5000))
+    sql.prepare('INSERT INTO workspace_projects VALUES(?,?,?,?,?,?,?,?,?)').run(projectId,'Remember fixture',dir,identity.device,identity.inode,identity.mount,identity.birth,identity.mountEpoch,generation)
+    sql.prepare('UPDATE agents SET project_id=? WHERE id=?').run(projectId,bot)
     chat('chat_no')
     const first=exchange('chat_no',1,'Please use tabs instead of spaces.')
-    assert.equal(service().get(first),null)
+    assert.equal(await service().get(first),null)
     const second=exchange('chat_no',2,'Please use tabs instead of spaces.')
-    assert.equal(service().get(second)?.text,'Use tabs instead of spaces.')
-    assert.equal(service().get(second)?.state,'pending')
+    assert.equal((await service().get(second))?.text,'Use tabs instead of spaces.')
+    assert.equal((await service().get(second))?.state,'pending')
     await service().decide({...second,action:'no'})
-    assert.equal(service().get(second),null)
+    assert.equal(await service().get(second),null)
     const reopened=await openGhostBotDatabase(dir)
     const reopenedMemory=new MemoryService(reopened,new SettingsRepository(reopened))
-    try { assert.equal(new RememberCorrectionService(reopened,reopenedMemory).get(second),null) }
+    try { assert.equal(await new RememberCorrectionService(reopened,reopenedMemory).get(second),null) }
     finally { reopenedMemory.close();reopened.close() }
     chat('chat_no_again')
     exchange('chat_no_again',1,'Please use tabs instead of spaces.')
-    assert.equal(service().get(exchange('chat_no_again',2,'Please use tabs instead of spaces.')),null)
+    assert.equal(await service().get(exchange('chat_no_again',2,'Please use tabs instead of spaces.')),null)
     chat('chat_yes')
     exchange('chat_yes',1,'Please use pnpm instead of npm.')
     const yes=exchange('chat_yes',2,'Please use pnpm instead of npm.')
     await assert.rejects(service().decide({...yes,action:'yes',scope:'bot',content:'password = not-for-memory'}),/supported/)
-    const workspaceId=service().get(yes)?.workspaceId
-    assert.ok(workspaceId)
+    const preview=await service().get(yes),workspaceId=preview?.workspaceId,workspaceRevision=preview?.workspaceRevision
+    assert.ok(workspaceId&&workspaceRevision)
     const moved=await mkdtemp(join(dir,'moved-'))
     sql.prepare('UPDATE agents SET workspace_path=? WHERE id=?').run(moved,bot)
-    await assert.rejects(service().decide({...yes,action:'yes',scope:'workspace',workspaceId,content:'Use yarn instead of npm.'}),/workspace changed/)
+    await assert.rejects(service().decide({...yes,action:'yes',scope:'workspace',workspaceId,workspaceRevision,content:'Use yarn instead of npm.'}),/workspace changed/)
     sql.prepare('UPDATE agents SET workspace_path=? WHERE id=?').run(dir,bot)
+    sql.prepare('UPDATE workspace_projects SET generation=? WHERE id=?').run(randomUUID(),projectId)
+    await assert.rejects(service().decide({...yes,action:'yes',scope:'workspace',workspaceId,workspaceRevision,content:'Use yarn instead of npm.'}),/workspace|project/i)
+    sql.prepare('UPDATE agents SET project_id=NULL WHERE id=?').run(bot)
+    assert.equal((await service().get(yes))?.workspaceId,undefined)
+    await assert.rejects(service().decide({...yes,action:'yes',scope:'workspace',workspaceId,workspaceRevision,content:'Use yarn instead of npm.'}),/workspace|project/i)
+    sql.prepare('UPDATE agents SET project_id=? WHERE id=?').run(projectId,bot)
     settings.updateSettings({memory:{enabled:false}})
     await assert.rejects(service().decide({...yes,action:'yes',scope:'bot',content:'Use yarn instead of npm.'}),/disabled/)
     settings.updateSettings({memory:{enabled:true}})
     const unrelated = await memory.createMemory({scope:{kind:'bot',botId:bot},category:'instruction_note',content:'Separate note',tags:[]})
     await Promise.all([service().decide({...yes,action:'yes',scope:'bot',content:'Use yarn instead of npm.'}),service().decide({...yes,action:'yes',scope:'bot',content:'Use yarn instead of npm.'})])
-    assert.equal(service().get(yes)?.state,'saved')
+    assert.equal((await service().get(yes))?.state,'saved')
     const third=exchange('chat_yes',3,'Please use pnpm instead of npm.')
-    assert.equal(service().get(third),null)
-    assert.equal(service().get(yes)?.state,'saved')
+    assert.equal(await service().get(third),null)
+    assert.equal((await service().get(yes))?.state,'saved')
     chat('chat_other')
     exchange('chat_other',1,'Please use pnpm instead of npm.')
     const other=exchange('chat_other',2,'Please use pnpm instead of npm.')
-    assert.equal(service().get(other),null)
+    assert.equal(await service().get(other),null)
     await service().decide({...other,action:'undo'})
-    assert.equal(service().get(yes)?.state,'saved')
+    assert.equal((await service().get(yes))?.state,'saved')
     const all = await memory.listMemories({botId:bot,scopeKind:'bot',includeArchived:false,includeUserWide:false,limit:50,offset:0})
     assert.equal(all.records.filter(r=>r.content==='Use yarn instead of npm.').length,1)
     await service().decide({...yes,action:'undo'})
@@ -98,10 +110,39 @@ test('real profile: explicit memory once, No persistent, linked sessions denied,
     exchange('chat_group',1,'Use single quotes instead of double quotes.')
     const group=exchange('chat_group',2,'Use single quotes instead of double quotes.')
     sql.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run('teams.child-session:chat_group','"group"',now)
-    assert.equal(service().get(group),null)
+    assert.equal(await service().get(group),null)
     chat('chat_bad')
     exchange('chat_bad',1,'Use single quotes instead of double quotes.')
-    assert.equal(service().get(exchange('chat_bad',2,'Use single quotes instead of double quotes.','null')),null)
-    assert.equal(service().get({...yes,sessionId:'chat_no'}),null)
+    assert.equal(await service().get(exchange('chat_bad',2,'Use single quotes instead of double quotes.','null')),null)
+    assert.equal(await service().get({...yes,sessionId:'chat_no'}),null)
+    chat('chat_three')
+    const corrections=['Use typescript instead of javascript.','Use english instead of vietnamese.','Use lf instead of crlf.','Use javascript instead of typescript.']
+    let fourth:{sessionId:string;replyId:string}|undefined
+    for(let i=0;i<corrections.length;i++){
+      exchange('chat_three',i*2+1,corrections[i]!)
+      const candidate=exchange('chat_three',i*2+2,corrections[i]!)
+      if(i<3){assert.equal((await service().get(candidate))?.state,'pending');await service().decide({...candidate,action:'no'})}
+      else{fourth=candidate;assert.equal(await service().get(candidate),null)}
+    }
+    assert.ok(fourth)
+    await assert.rejects(service().decide({...fourth,action:'yes',scope:'bot',content:corrections[3]!}),{code:'CORRECTION_UNAVAILABLE'})
+    chat('chat_other_refusal')
+    exchange('chat_other_refusal',1,corrections[3]!)
+    assert.equal((await service().get(exchange('chat_other_refusal',2,corrections[3]!)))?.state,'pending')
+    chat('chat_private_binding')
+    exchange('chat_private_binding',1,'Use double quotes instead of single quotes.')
+    const hidden=exchange('chat_private_binding',2,'Use double quotes instead of single quotes.')
+    sql.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run('teams.private-task-meta:fake',JSON.stringify({sessionId:hidden.sessionId}),now)
+    assert.equal(await service().get(hidden),null)
+    chat('chat_race')
+    exchange('chat_race',1,'Use crlf instead of lf.')
+    const race=exchange('chat_race',2,'Use crlf instead of lf.')
+    assert.equal((await service().get(race))?.state,'pending')
+    const before=sql.prepare('SELECT count(*) AS n FROM memories').get()?.n
+    const pending=service().decide({...race,action:'yes',scope:'bot',content:'Use crlf instead of lf.'})
+    settings.updateSettings({memory:{enabled:false}})
+    await assert.rejects(pending,/disabled/i)
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM memories').get()?.n,before)
+    settings.updateSettings({memory:{enabled:true}})
   } finally { memory.close();db.close();await rm(dir,{recursive:true,force:true}) }
 })
