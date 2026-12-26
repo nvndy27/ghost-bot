@@ -18,7 +18,9 @@ const [target, evidencePath, installerPath, installerSha256] = process.argv.slic
 assert.ok(target, 'Pass an installed executable/AppImage or --seed-only')
 assert.ok(process.versions.node.split('.')[0] === '24', 'Use the repository pinned Node 24')
 const seedOnly = target === '--seed-only'
-const expectedVersion = '0.2.58'
+// The version being released: the package under test must be exactly this one.
+const expectedVersion = JSON.parse(readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8')).version
+assert.match(expectedVersion, /^\d+\.\d+\.\d+$/)
 async function sha256(path) { const hash=createHash('sha256'); for await (const chunk of createReadStream(path)) hash.update(chunk); return hash.digest('hex') }
 if (!seedOnly && windows) {
   assert.equal(process.env.CI, 'true')
@@ -171,11 +173,11 @@ function appEnvironment(){
       assert.equal(basename(executablePath).toLowerCase(),'ghostbot.exe','Must be extracted installed GhostBot.exe, not installer')
       assert.ok(installerPath && installerSha256, 'Require exact NSIS path + preinstall digest')
       installer=realpathSync(resolve(installerPath))
-      assert.equal(basename(installer),'GhostBot-Windows-0.2.58-x64-Setup.exe')
+      assert.equal(basename(installer),`GhostBot-Windows-${expectedVersion}-x64-Setup.exe`)
       assert.match(installerSha256,/^[0-9a-f]{64}$/)
       assert.equal(await sha256(installer),installerSha256)
     }else{
-      assert.equal(basename(executablePath),'GhostBot-v02-development-0.2.58-x86_64.AppImage')
+      assert.equal(basename(executablePath),`GhostBot-v02-development-${expectedVersion}-x86_64.AppImage`)
       assert.ok(!installerPath && !installerSha256)
     }
     const { _electron:electron }=await import('playwright-core')
