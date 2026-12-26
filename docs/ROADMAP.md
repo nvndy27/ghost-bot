@@ -36,6 +36,14 @@ First slice complete; #68 is closed. The statements below record its scope and l
 - **Tested · Guarded Push.** Verified against a disposable bare repository, anonymous read-only GitHub HTTPS, and one authenticated push to a private disposable GitHub repository (2026-12-21, development build). Separate push from commit. Preview the explicit GitHub remote, branch, commit SHA and expected remote state. Require a fresh native confirmation per push, use supported Git credentials without exposing them to the renderer, and fail closed if branch/remote changed or histories diverge. No force push, deletes, implicit pull/merge, tags or default-branch publication in the first slice. Verify success or uncertainty by checking the exact remote ref; never retry an uncertain push automatically. First qualify against a disposable bare remote, then an explicitly approved test GitHub repository.
 - **Boundary:** Git mutation controls belong to Ghost Terminal. Ghost Chat can link to a commit or worktree; it does not gain a credential bridge or can-push tool. Publishing Ghost Bot development changes via the separate maintainer workflow does not enable Git mutation in the app.
 
+### Overnight foundation (#259)
+
+- **Verified** — Local chat search (#261), migration 18 backend projection/FTS, sidebar and anchored transcript accepted in main. Cumulative A3 regression remains pending.
+
+- **Verified** — File-conflict evidence (#260): read-only conflict observations without locking; A1 notification/Stop/diff accepted in main. Cumulative A3 regression remains pending.
+
+- **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
+
 ## Later
 
 - **Not Started** — v0.3 Advanced collaboration: Ghost Council, Bridge, Verify and shared project memory, evidence-driven cross-provider handoff and verification.
@@ -43,4 +51,7 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/ROADMAP.md).
 
+- **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
+
+- **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.
 - **In Progress** — Continue when limit resets (#277): mock-only durable single-use intent candidate, live policy locked; native UI acceptance and independent security/CI pending.

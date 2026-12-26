@@ -52,7 +52,9 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
+  DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
   AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
@@ -203,7 +205,7 @@ import {
   ListMcpServersResponseSchema,
   ListMemoriesIpcInputSchema,
   ListMemoriesResponseSchema,
-  ListMessagesParamsSchema,
+  ListMessagesParamsSchema, ChatSearchRequestSchema, ChatSearchResponseSchema,
   ListRunEventsParamsSchema,
   AgentIdParamsSchema,
   DeleteArchivedSessionsResponseSchema,
@@ -1254,6 +1256,17 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_GET, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/daily-summary', DailySummaryResponseSchema)
+  })
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_DISMISS, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const body = DailySummaryDismissSchema.parse(params)
+    return queryDaemon('/daily-summary/dismiss', DailySummaryDismissedSchema, { method: 'POST', body })
+  })
+
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -1381,12 +1394,19 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.CHAT_SEARCH, async (event, input) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/chat/search', ChatSearchResponseSchema, { method: 'POST', body: ChatSearchRequestSchema.parse(input) })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MESSAGES_LIST, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = ListMessagesParamsSchema.parse(params)
     const qs = new URLSearchParams()
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.aroundMessageId) qs.set('around', parsed.aroundMessageId)
+    if (parsed.searchVisibleOnly) qs.set('searchVisibleOnly','1')
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return queryDaemon(
       `/sessions/${encodeURIComponent(parsed.sessionId)}/messages${suffix}`,
@@ -1540,6 +1560,14 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})
+  })
+  ipcMain.handle('ghost:memory:correction-decide', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/decide', z.object({ok:z.boolean()}),{method:'POST',body:RememberCorrectionDecisionSchema.parse(params)})
+  })
   ipcMain.handle(IPC_CHANNELS.MEMORY_CREATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedMemoryIpcPayload(params)
@@ -2536,6 +2564,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams()
     if (parsed.teamRunId) qs.set('teamRunId', parsed.teamRunId)
     if (parsed.viewerBotId) qs.set('viewerBotId', parsed.viewerBotId)
+    if(parsed.searchAnchorMessageId)qs.set('searchAnchorMessageId',parsed.searchAnchorMessageId)
     if (parsed.afterSeq !== undefined) qs.set('afterSeq', String(parsed.afterSeq))
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     return queryDaemon(
