@@ -16,8 +16,11 @@ function invalid(message: string): never {
 /** Reject known credential forms and invisible formatting before a draft stores or displays text. */
 export function assertSafePlannerText(text: string): string {
   const normalized = text.normalize('NFKC')
-  const credentialLabel = /(?:^|[^\p{L}\p{N}_])(?:password|passphrase|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|authorization|secret|cookie|private[ _-]?key|mật[ _-]?khẩu|mã[ _-]?bí[ _-]?mật|khóa[ _-]?api)(?:\s*[:=]|\s+\S)/iu
-  if (containsCredentialPattern(text) || containsCredentialPattern(normalized) || redactSecrets(normalized) !== normalized || credentialLabel.test(normalized) ||
+  const folded = normalized.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+  const credentialLabel = /(?:^|[^\p{L}\p{N}_])(?:password|passwd|passphrase|api[ _-]?key|(?:access|refresh|auth)[ _-]?token|authorization|secret(?:[ _-]?key)?|cookie|private[ _-]?key|credentials?|mat[ _-]*khau|ma[ _-]*bi[ _-]*mat|khoa[ _-]*api)(?:\s*[:=]|\s+\S)/iu
+  const credentialAssignment = /(?:^|[^\p{L}\p{N}])(?:[a-z0-9]+[_-])*(?:password|passwd|passphrase|token|api[_-]?key|secret|credential|authorization|cookie|private[_-]?key)(?:[_-][a-z0-9]+)*["']?\s*[:=]/iu
+  const embedded = /\b(?:authorization\s*[:=]?\s*)?(?:basic\s+[A-Za-z0-9+/=]{4,}|bearer\s+[^\s,;]{4,})|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i
+  if (containsCredentialPattern(text) || containsCredentialPattern(normalized) || redactSecrets(normalized) !== normalized || credentialLabel.test(folded) || credentialAssignment.test(folded) || embedded.test(normalized) ||
       /\p{Cf}/u.test(text) || Array.from(text).some(c => /\p{Cc}/u.test(c) && !['\n','\t','\r'].includes(c))) {
     invalid('Remove credentials or hidden formatting from the planning text')
   }
@@ -32,7 +35,7 @@ export function parseGeneratedPlan(raw: string, team: TeamRecord): TeamTaskPlan 
   const parsed = TeamPlanInputSchema.safeParse(decoded)
   if (!parsed.success) invalid('The planner returned an invalid plan schema')
   const plan = parsed.data
-  for (const text of [plan.summary, ...plan.tasks.map(task => task.prompt)]) assertSafePlannerText(text)
+  for (const text of [plan.summary, ...plan.tasks.flatMap(task => [task.prompt,task.planKey,task.planKey.replaceAll('_',' ')])]) assertSafePlannerText(text)
   if (team.archivedAt) invalid('The group is archived')
   validateTaskPlan(plan, team)
   if (plan.tasks.length < 2) invalid('The plan needs work and a final lead summary')

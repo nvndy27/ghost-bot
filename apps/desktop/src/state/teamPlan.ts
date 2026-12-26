@@ -83,6 +83,24 @@ export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
 }
 
 
+/** Human names become existing durable plan keys; update every dependency, never the summary.
+ * No extra storage or display-only field that would disappear after Run. */
+export function renamePlanStep(plan: TeamPlan, planKey: string, name: string): TeamPlan {
+  if (planKey === SYNTHESIS || !plan.tasks.some(task => task.planKey === planKey)) return plan
+  const trimmed = name.trim()
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]{0,47}$/.test(trimmed) ||
+      /(?:^|[ -])(?:password|passwd|passphrase|api[ -]?key|(?:access|refresh|auth)[ -]?token|secret|credential|cookie|private[ -]?key|mat[ -]?khau)(?:[ -]|$)/i.test(trimmed) ||
+      /^(?:sk-|xox[baprs]-|gh[opurs]-|AKIA)/i.test(trimmed)) return plan
+  const next = trimmed.replace(/ +/g, '_')
+  if (next === planKey || ['__root__','lead_synthesis','lead_task','delegated_task'].includes(next.toLowerCase()) ||
+      /^part_\d+$/i.test(next) || plan.tasks.some(task => task.planKey.toLowerCase() === next.toLowerCase())) return plan
+  return { ...plan, tasks: plan.tasks.map(task => ({
+    ...task,
+    planKey: task.planKey === planKey ? next : task.planKey,
+    ...(task.dependsOn ? {dependsOn: task.dependsOn.map(dep => dep === planKey ? next : dep)} : {}),
+  })) }
+}
+
 /** Move one step to the target's position, retaining the original dependency order or refusing.
  * Dropping on the immutable summary never moves either side. */
 export function movePlanStepTo(plan: TeamPlan, planKey: string, targetKey: string): TeamPlan {

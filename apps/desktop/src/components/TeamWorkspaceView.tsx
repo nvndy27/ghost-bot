@@ -1,13 +1,13 @@
 import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
-import { addPlanStep, partPrompt, planStepLimit, removePlanStep, movePlanStep, stepNames, updatePlanStep, type TeamPlan, type TeamPlanDraft } from '../state/teamPlan.ts'
+import { addPlanStep, partPrompt, planStepLimit, removePlanStep, movePlanStep, movePlanStepTo, renamePlanStep, stepNames, updatePlanStep, type TeamPlan, type TeamPlanDraft } from '../state/teamPlan.ts'
 import { useKept } from '../state/keptText.ts'
 import { mentionNames } from '../state/mentions.ts'
 import { shortDate } from '../state/userText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { PrivateTaskChatRecord, TeamDiscussionPage, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Circle, GripVertical, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
 import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
@@ -78,40 +78,80 @@ function PlanEditor({ draft, team, bots, onChange }: {
   onChange: (plan: TeamPlan) => void
 }) {
   const { plan } = draft
+  const [editName, setEditName] = useState<{key:string; name:string}|null>(null)
+  const [renameError,setRenameError] = useState(false)
+  const [undo,setUndo] = useState<{before:TeamPlan; after:TeamPlan}|null>(null)
+  const drag = useRef<string|null>(null)
   const stepName = stepNames(plan.tasks.map((task) => task.planKey))
   const name = (id: string) => bots.find((bot) => bot.id === id)?.name ?? id
   const full = plan.tasks.length + 1 >= planStepLimit(team.bounds)
   const nextMember = team.memberBotIds.find((id) => id !== team.leadBotId && !plan.tasks.some((task) => task.assignedBotId === id))
     ?? team.memberBotIds.find((id) => id !== team.leadBotId) ?? team.leadBotId
+  const change = (next: TeamPlan) => { if (next!==plan) {setUndo(null);onChange(next)} }
+  const remove = (key:string) => {
+    const next=removePlanStep(plan,key)
+    if(next!==plan){setUndo({before:plan,after:next});onChange(next)}
+  }
+  const canUndo=undo!==null && JSON.stringify(undo.after)===JSON.stringify(plan)
+  const edit = (key:string) => {
+    if(key==='lead_synthesis')return
+    setRenameError(false);setEditName({key,name:stepName(key)})
+  }
+  const saveName = () => {
+    if(!editName)return
+    if(editName.name.trim()===stepName(editName.key)){setEditName(null);setRenameError(false);return}
+    const next=renamePlanStep(plan,editName.key,editName.name)
+    if(next===plan){setRenameError(true);return}
+    setEditName(null);setRenameError(false);change(next)
+  }
   return <>
     <ol className="gb-plan-steps">
       {plan.tasks.map((task) => <li key={task.planKey} className="gb-plan-step" tabIndex={0}
+        onDragOver={event=>{if(drag.current && task.planKey!=='lead_synthesis'){event.preventDefault();event.dataTransfer.dropEffect='move'}}}
+        onDrop={event=>{event.preventDefault();const from=drag.current;drag.current=null;if(from)change(movePlanStepTo(plan,from,task.planKey))}}
         onKeyDown={(event) => {
           if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-            event.preventDefault(); onChange(movePlanStep(plan, task.planKey, event.key === 'ArrowUp' ? -1 : 1))
+            event.preventDefault(); onChange(movePlanStep(plan, task.planKey, event.key === 'ArrowUp' ? -1 : 1));setUndo(null)
           }
           if (event.target === event.currentTarget && event.key === 'Delete') {
-            event.preventDefault(); onChange(removePlanStep(plan, task.planKey))
+            event.preventDefault(); remove(task.planKey)
+          }
+          if (event.target === event.currentTarget && event.key === 'Enter' && !event.ctrlKey) {
+            event.preventDefault(); edit(task.planKey)
           }
         }}>
         <div className="gb-plan-step-head">
+          {task.planKey!=='lead_synthesis' && <button type="button" className="gb-plan-drag" draggable
+            aria-label={`Drag ${stepName(task.planKey)} to reorder`}
+            onDragStart={event=>{drag.current=task.planKey;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain','gb-plan-step')}}
+            onDragEnd={()=>{drag.current=null}}><GripVertical size={16} aria-hidden="true"/></button>}
+          {editName?.key===task.planKey
+            ? <input className="gb-input gb-plan-name-edit" aria-label="Step name" autoFocus maxLength={48} value={editName.name}
+                onChange={e=>{setEditName({key:task.planKey,name:e.target.value});setRenameError(false)}}
+                onKeyDown={e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();e.stopPropagation();saveName()}else if(e.key==='Escape'){e.preventDefault();setEditName(null);setRenameError(false)}}}/>
+            : <button type="button" className="gb-plan-step-name gb-plan-name" disabled={task.planKey==='lead_synthesis'} onClick={()=>edit(task.planKey)}
+                aria-label={`Rename ${stepName(task.planKey)}`}>{stepName(task.planKey)}</button>}
           <select disabled={task.planKey === 'lead_synthesis'} aria-label={`Who does ${stepName(task.planKey)}`} value={task.assignedBotId}
-            onChange={(event) => onChange(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
+            onChange={(event) => change(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
             {team.memberBotIds.map((id) => <option key={id} value={id}>{name(id)}{id === team.leadBotId ? ' (lead)' : ''}</option>)}
           </select>
-          <span className="gb-plan-step-name">{stepName(task.planKey)}</span>
           {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.length === plan.tasks.length - 1 && plan.tasks.length > 2 ? 'all parts' : task.dependsOn.map(stepName).join(', ')}</span> : null}
-          <button type="button" className="gb-btn-outline" disabled={task.planKey === 'lead_synthesis' || removePlanStep(plan, task.planKey) === plan}
-            aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => onChange(removePlanStep(plan, task.planKey))}>Remove</button>
+          <button type="button" className="gb-btn-outline gb-plan-remove" disabled={task.planKey === 'lead_synthesis' || removePlanStep(plan, task.planKey) === plan}
+            aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => remove(task.planKey)}>Remove</button>
         </div>
+        {editName?.key===task.planKey&&renameError&&<p role="alert" className="gb-team-problem">Use a unique, safe step name.</p>}
         <textarea className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384}
           value={task.prompt} readOnly={task.planKey === 'lead_synthesis'}
-          onChange={(event) => onChange(updatePlanStep(plan, task.planKey, { prompt: event.target.value }))} />
+          onChange={(event) => change(updatePlanStep(plan, task.planKey, { prompt: event.target.value }))} />
       </li>)}
     </ol>
-    <button type="button" className="gb-btn-outline" disabled={full}
-      title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
-      onClick={() => onChange(addPlanStep(plan, nextMember, partPrompt(draft.goal, 1, 1)))}>Add step</button>
+    <div className="gb-plan-editor-footer">
+      <button type="button" className="gb-btn-outline" disabled={full}
+        title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
+        onClick={() => change(addPlanStep(plan, nextMember, partPrompt(draft.goal, 1, 1)))}>Add step</button>
+      {canUndo&&<button type="button" className="gb-btn-outline" onClick={()=>{setUndo(null);onChange(undo.before)}}>Undo</button>}
+      <span className="gb-muted">{plan.tasks.length} replies estimated, first attempts</span>
+    </div>
   </>
 }
 
@@ -384,7 +424,7 @@ export function TeamWorkspaceView({
           {planPreviewError && <div role="alert" className="gb-card gb-team-problem">{planPreviewError}</div>}
 
           {(planPreview || planDraft) && (
-            <section className="gb-card gb-team-plan" aria-label="Plan preview">
+            <section className="gb-card gb-team-plan gb-plan-preview" aria-label="Plan preview" onKeyDown={event=>{if(event.ctrlKey&&event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();void handleSubmitGoal()}}}>
               <div className="gb-card-head"><strong>Plan preview</strong>
                 <button type="button" className="gb-btn-outline" onClick={onDiscardPlan} disabled={startingRun}>Discard</button>
                 {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ' · Offline mock' : ''}</span>}
@@ -449,7 +489,7 @@ export function TeamWorkspaceView({
             onChange={(e) => setGoalInput(e.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !event.shiftKey && (!planDraft || event.ctrlKey)) {
                 event.preventDefault()
                 void handleSubmitGoal()
               }
