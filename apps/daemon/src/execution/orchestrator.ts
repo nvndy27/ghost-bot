@@ -26,7 +26,7 @@ import {
   type CombinedExecutionContext,
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
-import { buildMockScenarioPlan } from './mock-scenarios.ts'
+import { detectMockScenario,buildMockScenarioPlan } from './mock-scenarios.ts'
 import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
   ACTIVE_RUN_STATUSES,
@@ -704,7 +704,7 @@ export class RunOrchestrator {
     }
   }
 
-  async startRun(input: StartRunInput, team?: OfflineTeamDispatch): Promise<StartRunResult> {
+  async startRun(input: StartRunInput, team?: OfflineTeamDispatch, authorizeNativeStart?:()=>boolean,governedSchedule?:{taskId:string;bind:(input:{runId:string;sessionId:string;agentId:string;idempotencyKey:string;runtimeId:string})=>void}): Promise<StartRunResult> {
     if (this.stopping) {
       throw new DaemonError('DAEMON_STOPPING', 'Daemon is shutting down', {
         statusCode: 503,
@@ -712,7 +712,15 @@ export class RunOrchestrator {
       })
     }
 
-    this.assertTeamSession(input.sessionId, team)
+    const assertNativeSchedule=()=>{
+      const reserved=this.dbHandle.sqlite.prepare('SELECT task_id,session_id,idempotency_key,state FROM scheduler_safety_reservations WHERE session_id=? OR idempotency_key=?').get(input.sessionId,input.idempotencyKey.trim())
+      if(!reserved&&!governedSchedule){this.assertTeamSession(input.sessionId,team);return}
+      const marker=this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.child-session:'+input.sessionId)
+      if(!reserved||!governedSchedule||!authorizeNativeStart||team||this.runtimeRegistry?.getRuntimeMode()!=='mock'||input.handoffSource||input.attachments?.length||
+        detectMockScenario(input.text)==='mcp-tool'||reserved.state!=='reserved'||reserved.task_id!==governedSchedule.taskId||reserved.session_id!==input.sessionId||reserved.idempotency_key!==input.idempotencyKey.trim()||
+        marker?.value_json!==JSON.stringify({kind:'scheduler-safety',taskId:governedSchedule.taskId})||!authorizeNativeStart())throw new DaemonError('SCHEDULE_SAFETY_STALE','Schedule admission is unavailable.',{statusCode:409})
+    }
+    assertNativeSchedule()
     if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
@@ -1088,7 +1096,10 @@ export class RunOrchestrator {
     const now = new Date().toISOString()
 
     const txResult = this.dbHandle.transaction(() => {
-      this.assertTeamSession(input.sessionId, team)
+      // Native-only admission (never part of renderer StartRunInput). Recheck after
+      // asynchronous preflight and inside the same write transaction as run creation.
+      if(authorizeNativeStart?.()===false)throw new DaemonError('SCHEDULE_SAFETY_STALE','Schedule admission changed before run insertion.',{statusCode:409})
+      assertNativeSchedule()
       team?.revalidate()
       const session = this.dbHandle.sqlite
         .prepare('SELECT id, agent_id, archived_at FROM sessions WHERE id = ?')
@@ -1317,6 +1328,7 @@ export class RunOrchestrator {
           now,
         )
 
+      governedSchedule?.bind({runId,sessionId:input.sessionId,agentId:bot.id,idempotencyKey,runtimeId:bot.runtime_id})
       this.dbHandle.sqlite
         .prepare(
           `INSERT INTO messages (id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id)
@@ -1849,10 +1861,13 @@ export class RunOrchestrator {
     approvalId: string,
     decision: 'approved' | 'denied',
     expectedArgsHash?: string,
+    authorizeContinuation?:()=>boolean,
   ): Promise<{ run: RunRecord }> {
     const control = this.activeControls.get(runId)
 
     const prep = this.dbHandle.transaction(() => {
+      if(decision==='approved'&&authorizeContinuation?.()===false)
+        throw new DaemonError('SCHEDULE_APPROVAL_STALE','Schedule consent or reservation no longer current.',{statusCode:409})
       const appRow = this.dbHandle.sqlite
         .prepare(
           `SELECT id, run_id, runtime_generation, args_hash, permission_mode, status, expires_at

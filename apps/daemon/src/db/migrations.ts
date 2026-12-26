@@ -971,6 +971,22 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
   },
   { version: 18, name: '0018_chat_message_search', sql: chatSearchSchema },
+  {version:19,name:'0019_schedule_safety',sql:`
+CREATE TABLE scheduler_safety_owner(owner_id TEXT PRIMARY KEY, timezone TEXT NOT NULL, global_cap INTEGER NOT NULL CHECK(global_cap BETWEEN 1 AND 100), epoch INTEGER NOT NULL DEFAULT 0 CHECK(epoch>=0), day_watermark TEXT NOT NULL);
+CREATE TABLE scheduler_safety_policy(routine_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, bot_id TEXT NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL, daily_cap INTEGER NOT NULL CHECK(daily_cap BETWEEN 1 AND 100), epoch INTEGER NOT NULL CHECK(epoch>=0), enabled INTEGER NOT NULL CHECK(enabled IN(0,1)));
+CREATE TABLE scheduler_safety_reservations(task_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,routine_id TEXT NOT NULL,day TEXT NOT NULL,epoch INTEGER NOT NULL CHECK(epoch>=0),attempt INTEGER NOT NULL CHECK(attempt>0),revision INTEGER NOT NULL CHECK(revision>=0),occurrence_key TEXT NOT NULL,created_at TEXT NOT NULL,
+  bot_id TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE,
+  state TEXT NOT NULL DEFAULT 'reserved' CHECK(state IN('reserved','admitted','terminal','quarantined')),
+  session_id TEXT UNIQUE, daemon_run_id TEXT UNIQUE, resolved_at TEXT,
+  CHECK(state<>'admitted' OR (session_id IS NOT NULL AND daemon_run_id IS NOT NULL)));
+CREATE INDEX scheduler_safety_active ON scheduler_safety_reservations(state);
+CREATE INDEX scheduler_safety_routine ON scheduler_safety_reservations(routine_id);
+CREATE INDEX scheduler_safety_budget ON scheduler_safety_reservations(owner_id,day,routine_id);
+CREATE TABLE scheduler_safety_audit(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL,routine_id TEXT,task_id TEXT,code TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE INDEX scheduler_safety_audit_owner ON scheduler_safety_audit(owner_id,id);
+CREATE TRIGGER scheduler_safety_audit_no_update BEFORE UPDATE ON scheduler_safety_audit BEGIN SELECT RAISE(ABORT,'Immutable schedule audit'); END;
+CREATE TRIGGER scheduler_safety_audit_no_delete BEFORE DELETE ON scheduler_safety_audit BEGIN SELECT RAISE(ABORT,'Immutable schedule audit'); END;
+`},
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {

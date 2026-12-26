@@ -34,6 +34,9 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Added a daemon Main-socket-only read/dismiss route. No renderer bridge, card, navigation UI or new design: the design handoff is outstanding, so the feature is not complete.
 - Checked by the independent tester on the initial backend: 13 focused/neighboring tests, 7 timezone probes (including DST and international date line). The follow-up hardening and route are a newer head; CI/review must check that exact head.
 - Local positive Unix-socket test cannot start in the cloud (EPERM, including an approved retry). TCP negative test passes. Actual built-app interaction/screenshots and full regression have not been verified; do not merge until the required gates pass.
+## 2026-12-26: B4 mock schedule safety (#278)
+
+- Backend-only opt-in guard, migration 19, atomic claim-day caps, Stop All epoch and approval revalidation. See [schedule safety](SCHEDULE_SAFETY.md). All live providers locked; old Routines UI unchanged. Migration 18 must land before 19; no release.
 
 ## Prompt stalls (#251), 2026-12-25
 
@@ -304,3 +307,7 @@ Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redac
 
 ## 2026-12-26 A6 (#271)
 Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
+
+## 2026-12-26: B4 backend-only hardening (#278)
+
+- Red orphan-cascade test reproduced a concurrent claim after deletion; independent non-cascading reservation, policy tombstone, native session marker and atomic exact run/link binding close it. Exact journal-bound Stop all cancellation confirmed only when terminal, no incorrect link cancellation; blocked real MCP scenarios, stale approvals and scope, no retry/refund. Append-only audit enforced in SQLite. Migration17→18→19 and deployed18→19 actual disposable DB fixtures preserve old chat FTS, legacy enabled schedules and settings. 31 focused native and search tests passed; local socket regression cannot bind (EPERM), actual hosted full gates pending. Existing Routines regression capture in both themes and viewport sizes is queued, not new B4 acceptance. New B4 UI not supplied/approved; keep Routines, Cần vẽ noted.

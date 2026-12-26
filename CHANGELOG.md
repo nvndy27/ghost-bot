@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draft candidate (#278), not released: guarded mock scheduler reservation and append-only audit; Routines unchanged, live locked, migration19 pending release approval.
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58

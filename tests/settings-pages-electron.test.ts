@@ -177,6 +177,26 @@ test('Settings: eight pages keep their functions', { timeout: 90_000 }, async ()
     await settings.getByRole('button', { name: 'Off', exact: true }).click()
     await settings.getByText('Tóm tắt buổi sáng', { exact: true }).waitFor()
 
+    // Regression evidence for the existing Routines page only, not a new B4 UI.
+    if (process.env.GHOST_SHOTS) {
+      for (const theme of ['dark', 'light'] as const) {
+        await go('General')
+        await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme === 'dark' ? 'Dark' : 'Light' }).click()
+        await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme)
+        await go('Routines')
+        await settings.getByText('Tóm tắt buổi sáng', { exact: true }).waitFor()
+        for (const [width,height] of [[1440,900],[960,640]]) {
+          await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size[0]!,size[1]!), [width,height])
+          await page.waitForFunction(size => window.innerWidth === size[0] && window.innerHeight === size[1], [width,height])
+          await page.screenshot({ path: join(process.env.GHOST_SHOTS, `LegacyRoutines-main-${width}x${height}-${theme}.png`) })
+        }
+      }
+      await go('General')
+      await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }).click()
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+      await go('Routines')
+    }
+
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640))
     await page.waitForTimeout(200); await shot('960')
     for (const name of ['General', 'Terminal', 'System', 'Accounts & usage', 'Permissions', 'Memory & documents', 'MCP & skills', 'Routines']) {

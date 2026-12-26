@@ -28,6 +28,10 @@ export interface DaemonRoutineDispatcherDeps {
     authMethod: 'chatgpt' | 'apiKey' | 'none'
     accountId: string | null
   }
+  authorizeScheduleTask?:(id:string,scope:RoutineScope)=>boolean
+  guardedScheduleTask?:(id:string)=>boolean
+  prepareMockScheduleSession?:(id:string,scope:RoutineScope)=>string
+  bindMockScheduleRun?:(id:string,scope:RoutineScope,input:{runId:string;sessionId:string;agentId:string;idempotencyKey:string;runtimeId:string})=>void
   pollIntervalMs?: number
   dispatchTimeoutMs?: number
 }
@@ -155,6 +159,8 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         message: 'Autonomous live provider inference is disabled in Phase 5B (mock mode only)',
       }
     }
+
+    if(this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})===false)return {status:'failed',code:'SCHEDULE_SAFETY_STALE',message:'Schedule consent or reservation no longer current.'}
 
     const pollMs = this.deps.pollIntervalMs ?? 20
     const timeoutMs = this.deps.dispatchTimeoutMs ?? 15_000
@@ -293,13 +299,25 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
       }
 
       // Individual bot target routed through authoritative RunOrchestrator
-      const sessionId = this.getOrCreateRoutineSessionId(ctx.routineId, ctx.botId)
+      const scope={ownerId:ctx.ownerId,botId:ctx.botId}
+      const governed=this.deps.guardedScheduleTask?.(ctx.taskId)===true
       try {
+        if(governed&&(!this.deps.prepareMockScheduleSession||!this.deps.bindMockScheduleRun))return {status:'failed',code:'SCHEDULE_SAFETY_STALE',message:'Guarded native admission unavailable.'}
+        const sessionId=governed?this.deps.prepareMockScheduleSession!(ctx.taskId,scope):this.getOrCreateRoutineSessionId(ctx.routineId,ctx.botId)
+        if(this.deps.getRuntimeState().runtimeMode!=='mock'||this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})===false)
+          return {status:'failed',code:'SCHEDULE_SAFETY_STALE',message:'Schedule authorization changed before dispatch.'}
         const { run } = await this.deps.orchestrator.startRun({
           sessionId,
           text: ctx.untrustedTask.prompt,
           idempotencyKey: `sched:${ctx.taskId}:attempt:${taskRow.attempt}`,
-        })
+        },undefined,()=>{
+          if(this.deps.getRuntimeState().runtimeMode!=='mock'||flightState.cancelled)return false
+          const exact=this.deps.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_tasks t JOIN scheduler_routines r ON r.id=t.routine_id
+            WHERE t.id=? AND t.status='running' AND t.attempt=? AND t.routine_revision=? AND t.occurrence_key=? AND t.owner_id=? AND t.bot_id=?
+              AND r.enabled=1 AND r.archived_at IS NULL AND r.ownership='ghost-bot' AND r.revision=t.routine_revision AND r.id=? AND r.target_type='bot'`).get(
+                ctx.taskId,taskRow.attempt,ctx.routineRevision,ctx.occurrenceKey,ctx.ownerId,ctx.botId,ctx.routineId)
+          return Boolean(exact)&&this.deps.authorizeScheduleTask?.(ctx.taskId,{ownerId:ctx.ownerId,botId:ctx.botId})!==false
+        },governed?{taskId:ctx.taskId,bind:input=>this.deps.bindMockScheduleRun!(ctx.taskId,scope,input)}:undefined)
         if (
           (run.agentId && run.agentId !== ctx.botId) ||
           (run.sessionId && run.sessionId !== sessionId)
@@ -313,6 +331,7 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         flightState.daemonRunId = run.id
         const effectiveRuntimeId = run.runtimeId ?? rt.runtimeMode
 
+        if(!governed){
         this.deps.dbHandle.sqlite
           .prepare(
             `INSERT OR IGNORE INTO scheduler_execution_links (
@@ -339,6 +358,8 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         this.deps.dbHandle.sqlite
           .prepare(`UPDATE scheduler_tasks SET daemon_run_id = ? WHERE id = ?`)
           .run(run.id, ctx.taskId)
+
+        }
 
         if (flightState.cancelled) {
           let confirmed = false
@@ -462,6 +483,8 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Routine dispatch error'
+        // This specific denial originates inside the atomic pre-insert transaction.
+        if(err instanceof DaemonError&&err.code==='SCHEDULE_SAFETY_STALE')return {status:'failed',code:err.code,message:msg}
         return {
           status: 'unknown',
           reason: redactSecrets(msg),
@@ -518,6 +541,7 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
       const titleMatch = /^routine:([^:]+):([^:]+)$/.exec(row.session_title)
       if (!keyMatch || !titleMatch) continue
       const taskId = keyMatch[1]!
+      if(this.deps.dbHandle.sqlite.prepare("SELECT 1 FROM scheduler_safety_reservations WHERE task_id=?").get(taskId))continue
       const attempt = Number(keyMatch[2]!)
       const routineIdFromTitle = titleMatch[1]!
       const botIdFromTitle = titleMatch[2]!
@@ -760,9 +784,34 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
 
   async cancelTaskExecution(taskId: string, scope: RoutineScope): Promise<{ confirmed: boolean }> {
     const taskRow = this.deps.dbHandle.sqlite
-      .prepare(`SELECT status, attempt FROM scheduler_tasks WHERE id = ? AND owner_id = ?`)
-      .get(taskId, scope.ownerId) as { status: string; attempt: number } | undefined
+      .prepare(`SELECT status, attempt FROM scheduler_tasks WHERE id = ? AND owner_id = ? AND bot_id = ?`)
+      .get(taskId, scope.ownerId,scope.botId) as { status: string; attempt: number } | undefined
 
+    const guarded=this.deps.dbHandle.sqlite.prepare('SELECT * FROM scheduler_safety_reservations WHERE task_id=?').get(taskId)
+    if(guarded){
+      if(guarded.owner_id!==scope.ownerId||guarded.bot_id!==scope.botId||taskRow&&taskRow.attempt!==guarded.attempt)return {confirmed:false}
+      const inFlight=this.inFlightDispatches.get(`${taskId}:${guarded.attempt}`)
+      if(inFlight)inFlight.cancelled=true
+      const reserved=this.deps.dbHandle.sqlite.prepare(`SELECT q.daemon_run_id,r.status FROM scheduler_safety_reservations q JOIN runs r ON r.id=q.daemon_run_id AND r.session_id=q.session_id AND r.agent_id=q.bot_id AND r.idempotency_key=q.idempotency_key AND r.runtime_id='mock-offline' WHERE q.task_id=? AND q.owner_id=? AND q.bot_id=? AND q.state IN('admitted','quarantined','terminal')`).get(taskId,scope.ownerId,scope.botId)
+      if(!reserved||typeof reserved.daemon_run_id!=='string')return {confirmed:false}
+      const terminal=(status:unknown)=>['cancelled','completed','failed'].includes(String(status))
+      if(terminal(reserved.status))return {confirmed:true}
+      if(guarded.state==='terminal')return {confirmed:false}
+      try{
+        const stopped=this.deps.orchestrator.cancelRun(reserved.daemon_run_id).run
+        if(terminal(stopped.status))return {confirmed:true}
+        const deadline=performance.now()+1500
+        while(performance.now()<deadline){
+          const exact=this.deps.dbHandle.sqlite.prepare("SELECT status FROM runs WHERE id=? AND session_id=? AND agent_id=? AND idempotency_key=? AND runtime_id='mock-offline'").get(reserved.daemon_run_id,guarded.session_id,guarded.bot_id,guarded.idempotency_key)
+          if(!exact)return {confirmed:false}
+          if(terminal(exact.status))return {confirmed:true}
+          if(exact.status==='interrupted')return {confirmed:false}
+          await new Promise(resolve=>setTimeout(resolve,25))
+        }
+      }catch{/* unknown, do not claim cancellation */}
+      return {confirmed:false}
+    }
+    if(!taskRow)return {confirmed:false}
     if (taskRow) {
       const inFlight = this.inFlightDispatches.get(`${taskId}:${taskRow.attempt}`)
       if (inFlight) {
@@ -789,10 +838,11 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
         `SELECT l.target_type, l.daemon_run_id, l.team_run_id
          FROM scheduler_execution_links l
          JOIN scheduler_tasks t ON t.id = l.scheduler_task_id
-         WHERE l.scheduler_task_id = ? AND t.owner_id = ?
+         WHERE l.scheduler_task_id = ? AND t.owner_id = ? AND t.bot_id = ?
+           AND l.attempt=t.attempt AND l.routine_id=t.routine_id AND l.routine_revision=t.routine_revision AND l.occurrence_key=t.occurrence_key AND l.bot_id=t.bot_id
          ORDER BY l.attempt DESC LIMIT 1`,
       )
-      .get(taskId, scope.ownerId) as
+      .get(taskId, scope.ownerId,scope.botId) as
       | { target_type: string; daemon_run_id: string | null; team_run_id: string | null }
       | undefined
     if (!link) {

@@ -192,3 +192,8 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
 
 - A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.
+## B4 schedule safety (#278)
+
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Migration 18 has landed; require installed-upgrade acceptance, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).
+
+- #278: guarded mock-only scheduler journal and additive migration19 in draft. Native exact worktree concurrency and live provider autonomy remain gated. Global guarded caps/Stop all do not encompass legacy Routines. Cần vẽ: revised B4 controls within original Routines, since replacement not approved.

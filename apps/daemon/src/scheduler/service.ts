@@ -30,6 +30,7 @@ import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { LOCAL_USER_ID } from '../memory/service.ts'
 import type { TeamsService } from '../teams/service.ts'
+import {ScheduleSafety} from './schedule-safety.ts'
 import type { DaemonRoutineDispatcher } from './execution-bridge.ts'
 
 function mapSchedulerError(err: unknown): never {
@@ -54,6 +55,7 @@ function mapSchedulerError(err: unknown): never {
 export type RoutineTargetType = 'bot' | 'team'
 
 export interface SchedulerServiceOptions {
+  isMockScheduleRuntime?:()=>boolean
   clock?: Clock
   tickIntervalMs?: number
   maxTasksPerTick?: number
@@ -67,6 +69,7 @@ export class SchedulerService {
   private readonly teamsService: TeamsService
   private readonly repository: RoutineRepository
   private readonly queue: ExecutionQueue
+  readonly scheduleSafety:ScheduleSafety
   private readonly engine: SchedulerEngine
   private readonly notifications: NotificationRepository
   readonly approvals: RoutineApprovalCoordinator
@@ -106,7 +109,8 @@ export class SchedulerService {
       dbHandle.dbPath,
     )
     this.repository = new RoutineRepository(borrowed)
-    this.queue = new ExecutionQueue(borrowed)
+    this.scheduleSafety=new ScheduleSafety(dbHandle,options.isMockScheduleRuntime??(()=>false))
+    this.queue = new ExecutionQueue(borrowed,{claimGuard:(task,now)=>this.scheduleSafety.reserveClaim(task,now)})
     this.engine = new SchedulerEngine({
       repository: this.repository,
       queue: this.queue,
@@ -118,6 +122,45 @@ export class SchedulerService {
     })
   }
 
+  // Backend-only: no renderer or RPC arming path until the approved visual/consent flow lands.
+  armMockSchedule(input:Parameters<ScheduleSafety['arm']>[0]){
+    this.scheduleSafety.arm(input,this.clock.nowMs())
+  }
+  authorizeMockScheduleTask(id:string,scope:RoutineScope){
+    try{return this.scheduleSafety.canDispatch(this.queue.getTask(id,scope),this.clock.nowMs())}
+    catch{return false}
+  }
+  guardedScheduleTask(id:string){return Boolean(this.scheduleSafety.reservation(id))}
+  prepareMockScheduleSession(id:string,scope:RoutineScope){
+    return this.scheduleSafety.prepareSession(this.queue.getTask(id,scope),this.clock.nowMs())
+  }
+  bindMockScheduleRun(id:string,scope:RoutineScope,input:{runId:string;sessionId:string;agentId:string;idempotencyKey:string;runtimeId:string}){
+    this.scheduleSafety.bindNativeRun(this.queue.getTask(id,scope),input,this.clock.nowMs())
+  }
+  authorizeScheduleApproval(runId:string){
+    const run=this.dbHandle.sqlite.prepare('SELECT id,session_id,agent_id,runtime_id,idempotency_key FROM runs WHERE id=?').get(runId)
+    if(!run)return false
+    const reservation=this.dbHandle.sqlite.prepare('SELECT task_id,owner_id,bot_id,routine_id,session_id,daemon_run_id,idempotency_key,attempt,revision,occurrence_key,state FROM scheduler_safety_reservations WHERE daemon_run_id=? OR idempotency_key=?').get(runId,run.idempotency_key)
+    if(!reservation){
+      const governed=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links l JOIN scheduler_safety_policy p ON p.routine_id=l.routine_id WHERE l.daemon_run_id=?`).get(runId)
+      const marker=this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.child-session:'+String(run.session_id))
+      return !(governed&&String(run.idempotency_key).startsWith('sched:'))&&!(typeof marker?.value_json==='string'&&marker.value_json.includes('"kind":"scheduler-safety"'))
+    }
+    if(reservation.state!=='admitted'||reservation.daemon_run_id!==runId||reservation.session_id!==run.session_id||reservation.bot_id!==run.agent_id||run.runtime_id!=='mock-offline'||reservation.idempotency_key!==run.idempotency_key)return false
+    const link=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links WHERE scheduler_task_id=? AND daemon_run_id=? AND session_id=? AND bot_id=? AND routine_id=? AND routine_revision=? AND occurrence_key=? AND attempt=? AND target_type='bot' AND runtime_id='mock-offline'`).get(reservation.task_id,runId,reservation.session_id,reservation.bot_id,reservation.routine_id,reservation.revision,reservation.occurrence_key,reservation.attempt)
+    if(!link)return false
+    try{return this.scheduleSafety.canDispatch(this.queue.getTask(String(reservation.task_id),{ownerId:String(reservation.owner_id),botId:String(reservation.bot_id)}),this.clock.nowMs(),true)}catch{return false}
+  }
+  async stopAllMockSchedules(ownerId:string){
+    const tasks=this.scheduleSafety.stopAll(ownerId,this.clock.nowMs())
+    const results=await Promise.all(tasks.map(async task=>{
+      let confirmed=false
+      try{const result=await this.cancelTask(task.id,task.bot_id);confirmed=result.status==='cancelled'&&!result.uncertainExecution}catch{try{confirmed=(await this.dispatcher?.cancelTaskExecution(task.id,{ownerId,botId:task.bot_id}))?.confirmed===true}catch{/* Keep uncertain, never claim success. */}}
+      this.scheduleSafety.recordStopOutcome(task.id,{ownerId,botId:task.bot_id},confirmed,this.clock.nowMs())
+      return {id:task.id,confirmed}
+    }))
+    return results
+  }
   attachDispatcher(dispatcher: DaemonRoutineDispatcher): void {
     this.dispatcher = dispatcher
   }
@@ -282,6 +325,7 @@ export class SchedulerService {
     this.lastClockMs = nowMs
     this.cycleInFlight = true
     try {
+      this.scheduleSafety.reconcile(nowMs)
       this.approvals.expireAwaitingApprovals(nowMs)
       this.syncContinuedTasks(nowMs)
       const tick = this.engine.tick()
@@ -292,6 +336,7 @@ export class SchedulerService {
           const task = await this.engine.dispatchNext(this.dispatcher, 'daemon-scheduler')
           if (!task) break
           dispatched += 1
+          this.scheduleSafety.reconcile(this.clock.nowMs())
           try {
             const routine = this.repository.getById(task.routineId, {
               ownerId: task.ownerId,
@@ -404,6 +449,10 @@ export class SchedulerService {
       this.dbHandle.sqlite
         .prepare(`UPDATE scheduler_routines SET target_type = ?, team_id = ? WHERE id = ?`)
         .run(nextTargetType, nextTeamId, updated.id)
+      if(this.scheduleSafety.governed(routineId)){
+        this.scheduleSafety.revokeRoutine(routineId,this.scopeForBot(botId),this.clock.nowMs())
+        return {...this.repository.disable(routineId,this.scopeForBot(botId),this.clock.nowMs()),targetType:nextTargetType,teamId:nextTeamId}
+      }
       return { ...updated, targetType: nextTargetType, teamId: nextTeamId }
     } catch (err) {
       mapSchedulerError(err)
@@ -414,6 +463,7 @@ export class SchedulerService {
     try {
       const r = this.getRoutine(routineId, botId)
       this.assertTargetValid(botId, r.targetType, r.teamId)
+      if(this.scheduleSafety.governed(routineId))throw new DaemonError('FRESH_SCHEDULE_CONSENT_REQUIRED','Fresh mock schedule consent is required.',{statusCode:409})
       return this.repository.enable(routineId, this.scopeForBot(botId), this.clock.nowMs())
     } catch (err) {
       mapSchedulerError(err)
@@ -422,6 +472,7 @@ export class SchedulerService {
 
   disableRoutine(routineId: string, botId: string): RoutineRecord {
     try {
+      this.scheduleSafety.revokeRoutine(routineId,this.scopeForBot(botId),this.clock.nowMs())
       return this.repository.disable(routineId, this.scopeForBot(botId), this.clock.nowMs())
     } catch (err) {
       mapSchedulerError(err)
@@ -430,6 +481,7 @@ export class SchedulerService {
 
   archiveRoutine(routineId: string, botId: string): RoutineRecord {
     try {
+      this.scheduleSafety.revokeRoutine(routineId,this.scopeForBot(botId),this.clock.nowMs())
       return this.repository.archive(routineId, this.scopeForBot(botId), this.clock.nowMs())
     } catch (err) {
       mapSchedulerError(err)
@@ -787,6 +839,11 @@ export class SchedulerService {
     try {
       this.assertTargetValid(botId, 'bot')
       const rawJson = typeof rawBundle === 'string' ? rawBundle : JSON.stringify(rawBundle)
+      if(conflictPolicy==='overwrite'){
+        const preview=previewImportRoutines(rawJson,this.scopeForBot(botId),this.repository,conflictPolicy)
+        const guarded=this.dbHandle.sqlite.prepare('SELECT r.name FROM scheduler_routines r JOIN scheduler_safety_policy p ON p.routine_id=r.id WHERE r.owner_id=? AND r.bot_id=?').all(LOCAL_USER_ID,botId)
+        if(guarded.some(row=>preview.conflicts.includes(String(row.name))))throw new DaemonError('FRESH_SCHEDULE_CONSENT_REQUIRED','Guarded schedule import requires rename or skip.',{statusCode:409})
+      }
       return commitImportRoutines(
         rawJson,
         this.scopeForBot(botId),
