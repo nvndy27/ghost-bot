@@ -202,7 +202,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
   const pendingApproval = isThisRun ? activeRun?.pendingApproval : null
   const displayText =
-    msg.status === 'interrupted' && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
+    msg.status === 'interrupted' && !msg.meta?.ended && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
       ? `${msg.text}${msg.text ? '\n\n' : ''}[Interrupted — daemon restarted]`
       : msg.text
 
@@ -3522,6 +3522,7 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
+              onContinue={hasBridge && activeSessionId ? text => void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, text) : undefined}
               searchFocused={Boolean(hit)}
               messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               afterMessages={!chatSearch.active && <>

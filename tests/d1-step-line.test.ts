@@ -40,3 +40,23 @@ test('past ten steps the rest wait behind Show all, but a failed one is always s
   assert.deepEqual(shownSteps(many, false).map(s => s.id), [...Array.from({ length: 10 }, (_, i) => String(i)), '17'])
   assert.equal(shownSteps(many, true).length, 24)
 })
+
+test('the stop card gives a reason only from saved data, and Continue names what finished and what is unclear', async () => {
+  const { stopWhy, continueText, noAnswer } = await import('../apps/desktop/src/state/stepGroups.ts')
+  assert.equal(stopWhy({ lost: 10 }, 'codex'), 'The connection to Codex was lost and 10 tries did not bring it back.')
+  assert.equal(stopWhy('closed', 'claude-plan'), 'Ghost Bot was closed while it worked.')
+  assert.equal(stopWhy('none', 'claude-plan'), 'Claude ended the reply and gave no reason.')
+  assert.equal(stopWhy(undefined, 'antigravity-acp'), 'Antigravity ended the reply and gave no reason.')
+  const text = continueText([step('a', 'done', { detail: 'src/app.ts', label: 'Read' }), step('b', 'failed', { detail: 'pnpm test' }), step('c', 'stopped', { detail: 'src/app.ts', label: 'Edit' })])
+  assert.match(text, /Finished: 1\. Read src\/app\.ts; 2\. Bash pnpm test \(failed\)\./)
+  assert.match(text, /Not confirmed: 3\. Edit src\/app\.ts\./)
+  assert.match(text, /Do not run the finished steps again/)
+  // Shown when the turn ended with no final answer and nobody pressed Stop.
+  const ended = { streaming: false, text: 'Let me look. ', tools: [step('a', 'done', { at: 13 })] }
+  assert.equal(noAnswer(ended), true)
+  assert.equal(noAnswer({ ...ended, text: 'Let me look. Done.', tools: [step('a', 'done', { at: 13 })] }), false)
+  assert.equal(noAnswer({ ...ended, ended: 'you' }), false)
+  assert.equal(noAnswer({ ...ended, streaming: true }), false)
+  assert.equal(noAnswer({ streaming: false, text: '', tools: [] }), true)
+  assert.equal(noAnswer({ streaming: false, text: 'Hello', tools: [] }), false)
+})

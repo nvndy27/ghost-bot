@@ -42,3 +42,35 @@ export function lineText(steps: readonly ToolStep[], { now, end, by }: { now?: n
 export function shownSteps(steps: readonly ToolStep[], all: boolean): ToolStep[] {
   return all || steps.length <= 10 ? [...steps] : steps.filter((step, index) => index < 10 || step.status === 'failed')
 }
+
+export type Ended = 'you' | 'closed' | 'none' | { lost: number }
+const PROVIDERS: Record<string, string> = { 'claude-plan': 'Claude', codex: 'Codex', 'antigravity-acp': 'Antigravity' }
+
+/** Why a reply stopped short, in one sentence, from saved data only; with no known cause it says none was given. */
+export function stopWhy(ended: Ended | undefined, runtimeId: string | undefined): string {
+  const provider = PROVIDERS[runtimeId ?? ''] ?? 'The provider'
+  if (ended === 'closed') return 'Ghost Bot was closed while it worked.'
+  if (ended && typeof ended === 'object') return `The connection to ${provider} was lost and ${ended.lost} tries did not bring it back.`
+  return `${provider} ended the reply and gave no reason.`
+}
+
+const name = (step: ToolStep, index: number) => `${index + 1}. ${step.label}${step.detail ? ` ${step.detail}` : ''}`
+
+/** What Continue sends: the steps that finished and those whose result is unclear. It asks; it runs nothing itself. */
+export function continueText(steps: readonly ToolStep[]): string {
+  const finished = steps.flatMap((step, index) => step.status === 'done' || step.status === 'failed' ? [`${name(step, index)}${step.status === 'failed' ? ' (failed)' : ''}`] : [])
+  const unclear = steps.flatMap((step, index) => step.status === 'stopped' || step.status === 'running' ? [name(step, index)] : [])
+  return [
+    'Continue from where you stopped; your last reply ended without an answer.',
+    finished.length ? `Finished: ${finished.join('; ')}.` : 'No step finished.',
+    unclear.length ? `Not confirmed: ${unclear.join('; ')}. Check whether these took effect before doing them again.` : '',
+    'Do not run the finished steps again.',
+  ].filter(Boolean).join('\n')
+}
+
+/** The turn is over, nobody pressed Stop, and no text came after the last step: the bot never gave its answer. */
+export function noAnswer(message: { streaming?: boolean; text: string; tools?: readonly ToolStep[]; ended?: Ended }): boolean {
+  if (message.streaming || message.ended === 'you') return false
+  const last = replyParts(message.text, message.tools ?? []).at(-1)
+  return !last || 'steps' in last || !last.text.trim()
+}

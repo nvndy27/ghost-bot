@@ -14,7 +14,7 @@ import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
-import { lineText, replyParts, shownSteps } from '../state/stepGroups.ts'
+import { continueText, lineText, noAnswer, replyParts, shownSteps, stopWhy, type Ended } from '../state/stepGroups.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -206,6 +206,38 @@ export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; 
   </div>
 }
 
+/** The turn ended before the bot gave its answer and nobody pressed Stop: where it stopped, why (from saved data only), and Continue. */
+export function StopCard({ steps, ended, runtimeId, createdAt, endedAt, onContinue }: { steps: ToolStep[]; ended?: Ended; runtimeId?: string; createdAt?: string; endedAt?: string; onContinue?: (text: string) => void }) {
+  const [shown, setShown] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [continuing, setContinuing] = useState(false)
+  const last = steps.at(-1)
+  const time = elapsed(createdAt, Date.parse(endedAt ?? ''))
+  const count = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`
+  if (dismissed) return <div className="gb-step-line"><button type="button" className="gb-step-line-head" aria-expanded={false} onClick={() => setDismissed(false)}>
+    <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+    <span className="gb-step-line-text">Stopped without an answer{time ? ` after ${time}` : ''}{steps.length ? `, ${count}` : ''}</span>
+    <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-step-line-chevron" aria-hidden="true" />
+  </button></div>
+  return <section className="gb-stop-card" aria-label="Stopped without an answer">
+    <div className="gb-stop-card-head">
+      <AlertCircle size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      <strong>Stopped without an answer</strong>
+      {time && <span className="gb-stop-card-time">{time}</span>}
+    </div>
+    <dl className="gb-stop-card-body">
+      {last && <><dt>Stopped at</dt><dd><span>{steps.length}. {last.label}</span>{last.detail && <code title={last.detail}>{last.detail}</code>}</dd></>}
+      <dt>Why</dt><dd>{stopWhy(ended, runtimeId)}</dd>
+    </dl>
+    {shown && <div className="gb-step-line-body" onKeyDown={stepKeys}>{steps.map(step => <ToolRow key={step.id} step={step} />)}</div>}
+    <div className="gb-stop-card-actions">
+      {onContinue && <button type="button" className="gb-btn-primary" disabled={continuing} onClick={() => { setContinuing(true); onContinue(continueText(steps)) }}>{continuing ? 'Continuing…' : 'Continue'}</button>}
+      {steps.length > 0 && <button type="button" className="gb-btn-outline" aria-expanded={shown} onClick={() => setShown(value => !value)}>{shown ? 'Hide steps' : 'Show steps'}</button>}
+      <button type="button" className="gb-btn-quiet gb-stop-card-dismiss" onClick={() => setDismissed(true)}>Dismiss</button>
+    </div>
+  </section>
+}
+
 /** A reply as it was written: its text, with each group of steps where the bot ran it. */
 export function ReplyParts({ text, steps, streaming, end, by, status, since }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string }) {
   const parts = replyParts(text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
@@ -362,6 +394,8 @@ export interface MessageListProps {
   onUsePrompt: (text: string) => void
   /** Keeps a message as a note this bot can reuse. */
   rememberSessionId?: string
+  /** Sends a message in this chat; the stop card's Continue uses it. */
+  onContinue?: (text: string) => void
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
@@ -396,6 +430,7 @@ export function MessageList({
   onResolveApproval,
   onUsePrompt,
   onSaveNote,
+  onContinue,
   rememberSessionId,
   footer,
   afterMessages,
@@ -462,8 +497,8 @@ export function MessageList({
                 <ReplyParts text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
                   status={!msg.streaming ? undefined : stopping ? 'Stopping…' : msg.sending ? 'Sending…' : awaitingApproval || msg.approval?.decision === 'pending' ? 'Waiting for approval'
                     : msg.reconnecting ?? (waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : undefined)} />
-                {/* Under the last message the footer says it, with Retry. */}
-                {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
+                {noAnswer(msg) && !(msg.approval && msg.approval.decision === 'pending') && <StopCard steps={msg.tools ?? []} ended={msg.ended} runtimeId={bot.runtimeId}
+                  createdAt={msg.createdAt} endedAt={msg.endedAt} onContinue={index === shown.length - 1 ? onContinue : undefined} />}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}

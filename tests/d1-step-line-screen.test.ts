@@ -27,3 +27,16 @@ test('steps sit between the bot\'s words, where it ran them', () => {
   const words = html.indexOf('Let me look.'), line = html.indexOf('2 steps, 1 failed'), after = html.indexOf('One test fails.')
   assert.ok(words >= 0 && words < line && line < after, html)
 })
+
+test('a turn that ended with no answer shows the stop card, with no No reply. and no Failed: line', async () => {
+  const { StopCard } = await vite.ssrLoadModule('/src/components/MessageList.tsx')
+  const steps = [done('a', 0, 5, { detail: 'pnpm test' }), { id: 'b', label: 'Edit', status: 'stopped', detail: 'src/app.ts', at: 13, startedAt: at(6) }]
+  const html = renderToStaticMarkup(createElement(StopCard, { steps, ended: 'none', runtimeId: 'claude-plan', createdAt: at(0), endedAt: at(108), onContinue: () => {} }))
+  assert.match(html, /Stopped without an answer/)
+  assert.match(html, /Stopped at.*2\. Edit.*src\/app\.ts/s)
+  assert.match(html, /Claude ended the reply and gave no reason\./)
+  assert.equal(html.match(/gb-btn-primary/g)?.length, 1)
+  assert.match(html, />Continue</)
+  assert.match(html, /aria-expanded="false"[^>]*>Show steps/)
+  assert.doesNotMatch(html, /No reply\.|Failed:|Kept/)
+})
