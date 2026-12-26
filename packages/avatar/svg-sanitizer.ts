@@ -191,7 +191,8 @@ export function sanitizeCustomSvg(rawInput: string): SvgSanitizeResult {
   }
 
   // Reject duplicate attributes on rawInput to prevent parser-differential tricks.
-  const rawTagPattern = /<\s*[a-zA-Z0-9:_-]+([^>]*)>/g
+  // The attributes start with a space or a slash, neither of which can be in a tag name, so this stays linear.
+  const rawTagPattern = /<\s*[a-zA-Z0-9:_-]+((?:[\s/][^>]*)?)>/g
   let rawTagMatch: RegExpExecArray | null
   while ((rawTagMatch = rawTagPattern.exec(rawInput)) !== null) {
     const rawAttrs = rawTagMatch[1] ?? ''
