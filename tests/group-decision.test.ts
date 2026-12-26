@@ -51,8 +51,9 @@ test('a timed-out save remains reserved after a reconstructed journal; never sil
   const map=new Map<string,ReturnType<Journal['read']>>()
   const journal:Journal={read:id=>map.get(id),write:(id,row)=>{map.set(id,row)}}
   const result=await collectDecision(request,{answer:async ({botId})=>({choice:botId,reason:'why'}),summarize:async()=> 'summary'})
-  const id=new DecisionLedger(journal).offer('scope',request.question,result)
-  await assert.rejects(new DecisionLedger(journal).choose(id,'scope','lead',async()=>{throw Error('unconfirmed write')}))
+  const original=new DecisionLedger(journal)
+  const id=original.offer('scope',request.question,result)
+  await assert.rejects(original.choose(id,'scope','lead',async()=>{throw Error('unconfirmed write')}))
   let writes=0
   await new DecisionLedger(journal).choose(id,'scope','lead',async()=>{writes++;return 'new'})
   assert.equal(writes,0)
@@ -107,4 +108,59 @@ test('A8 unconfirmed runner termination prevents every later candidate and leade
   },summarize:async()=>{calls.push('summary');return 'must not happen'}}
   await assert.rejects(collectDecision(request,runner,undefined,{timeoutMs:15,cancelGraceMs:10}),/termination|unconfirmed/i)
   assert.deepEqual(calls,['lead','worker'])
+})
+
+test('A8 offers are volatile; durable reservation never contains unchosen question, choices or reasons',async()=>{
+  type Journal=import('../apps/daemon/src/teams/group-decision.ts').DecisionJournal
+  const map=new Map<string,ReturnType<Journal['read']>>()
+  const journal:Journal={read:id=>map.get(id),write:(id,row)=>{map.set(id,row)}}
+  const result=await collectDecision(request,{answer:async({botId})=>({choice:botId+' option',reason:botId+' reason'}),summarize:async()=> 'private summary'})
+  const first=new DecisionLedger(journal)
+  const id=first.offer('scope',request.question,result)
+  assert.equal(map.size,0,'unselected results cannot be journaled')
+  await assert.rejects(new DecisionLedger(journal).choose(id,'scope','lead',async()=>{throw Error('must not run')}),/unavailable|expired/i)
+  let count=0
+  await first.choose(id,'scope','lead',async()=>{count++;return 'exact-memory'})
+  assert.equal(count,1)
+  const raw=JSON.stringify([...map.values()])
+  assert.doesNotMatch(raw,/Choose a database|worker option|other reason|private summary|lead option|lead reason/)
+  assert.match(raw,/exact-memory/)
+  let archived=0
+  await new DecisionLedger(journal).undo(id,'scope',async()=>{archived++})
+  assert.equal(archived,0,'restart cannot extend or replay Undo')
+})
+
+test('A8 actual SQLite reservation stores only selected receipt; over-limit selection does not reserve',async()=>{
+  const {mkdtemp,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const {openGhostBotDatabase}=await import('../apps/daemon/src/db/client.ts')
+  const {durableDecisionJournal}=await import('../apps/daemon/src/teams/decision-journal.ts')
+  const root=await mkdtemp(join(tmpdir(),'ghost-decision-journal-'))
+  const db=await openGhostBotDatabase(root)
+  try{
+    const ledger=new DecisionLedger(durableDecisionJournal(db))
+    const rows=()=>db.sqlite.prepare("SELECT value_json FROM settings WHERE key GLOB 'teams.decision.v1:*'").all().map(row=>String(row.value_json))
+    const result=await collectDecision(request,{answer:async({botId})=>({choice:botId+' choice',reason:botId+' reason'}),summarize:async()=> 'private synthesis'})
+    const id=ledger.offer('scope',request.question,result)
+    assert.deepEqual(rows(),[])
+    const long=ledger.offer('scope','q'.repeat(2000),{outcomes:[{botId:'lead',choice:'a'.repeat(1200),reason:'b'.repeat(1200)}],missing:['worker'],summary:null})
+    await assert.rejects(ledger.choose(long,'scope','lead',async()=>{throw Error('must not create')}),/length/i)
+    assert.deepEqual(rows(),[])
+    let creates=0
+    await Promise.all(Array.from({length:40},()=>ledger.choose(id,'scope','lead',async input=>{
+      input.assertReserved();creates++;assert.match(input.content,/Chosen: lead choice/);assert.doesNotMatch(input.content,/worker choice|private synthesis/)
+      return 'actual-created-id'
+    })))
+    assert.equal(creates,1)
+    assert.equal(rows().length,1)
+    assert.match(rows()[0]!,/actual-created-id/)
+    assert.doesNotMatch(rows()[0]!,/Choose a database|worker choice|lead choice|private synthesis/)
+    let archives=0
+    await Promise.all(Array.from({length:20},()=>ledger.undo(id,'scope',async(memoryId,guard)=>{
+      assert.equal(memoryId,'actual-created-id');guard.assertReserved();archives++
+    })))
+    assert.equal(archives,1)
+    assert.match(rows()[0]!,/"state":"undone"/)
+  }finally{db.close();await rm(root,{recursive:true,force:true})}
 })

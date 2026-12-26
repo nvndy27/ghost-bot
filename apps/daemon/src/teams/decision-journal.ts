@@ -1,18 +1,41 @@
+import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
-import type { DecisionJournal } from './group-decision.ts'
+import type { DecisionJournal,DecisionRecord } from './group-decision.ts'
 
-/** Settings-backed journal. The single local daemon owns the synchronous reservations. */
+const base=z.object({scope:z.string().min(1).max(256),reservedAt:z.number().finite().nonnegative()})
+const receipt={memoryId:z.string().min(1).max(256),contentDigest:z.string().regex(/^[a-f0-9]{64}$/),undoUntil:z.number().finite().nonnegative()}
+const schema=z.discriminatedUnion('state',[
+  base.extend({state:z.literal('saving')}).strict(),
+  base.extend({state:z.literal('saved'),...receipt}).strict(),
+  base.extend({state:z.literal('undoing'),...receipt}).strict(),
+  base.extend({state:z.literal('undone'),...receipt}).strict(),
+])
+/** Native durable state contains reservation and exact memory receipt, never raw offer/outcomes. */
 export function durableDecisionJournal(db:DatabaseHandle):DecisionJournal {
   const prefix='teams.decision.v1:'
-  const key=(id:string)=>prefix+id
+  const key=(id:string)=>prefix+z.uuid().parse(id)
   const read=db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?')
-  const write=db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at')
-  return {
-    read(id){const row=read.get(key(id));return row?JSON.parse(String(row.value_json)):undefined},
-    write(id,record){
-      // Do not silently evict uncertain write reservations or Undo references. Fail closed if budget reached.
-      if(!read.get(key(id))&&Number(db.sqlite.prepare('SELECT count(*) n FROM settings WHERE key GLOB ?').get(prefix+'*')?.n??0)>=256)throw Error('Decision journal is full')
-      write.run(key(id),JSON.stringify(record),new Date().toISOString())
-    },
+  const decode=(raw:unknown):DecisionRecord|undefined=>{
+    if(raw===undefined)return undefined
+    if(typeof raw!=='string'||raw.length>2048)throw Error('Invalid decision reservation')
+    return schema.parse(JSON.parse(raw))
   }
+  const insert=db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO NOTHING')
+  const reserve=(id:string,record:DecisionRecord)=>db.transaction(()=>{
+    if(record.state!=='saving')throw Error('Invalid decision reservation')
+    if(read.get(key(id)))return false
+    if(Number(db.sqlite.prepare('SELECT count(*) n FROM settings WHERE key GLOB ?').get(prefix+'*')?.n??0)>=256)throw Error('Decision journal is full')
+    return insert.run(key(id),JSON.stringify(schema.parse(record)),new Date().toISOString()).changes===1
+  })
+  const transition=(id:string,expected:DecisionRecord,record:DecisionRecord)=>db.transaction(()=>{
+    const raw=read.get(key(id))?.value_json
+    if(JSON.stringify(decode(raw))!==JSON.stringify(schema.parse(expected)))return false
+    if(record.scope!==expected.scope||record.reservedAt!==expected.reservedAt||
+      !((expected.state==='saving'&&record.state==='saved')||(expected.state==='saved'&&record.state==='undoing')||(expected.state==='undoing'&&record.state==='undone')))throw Error('Invalid decision transition')
+    if(expected.state!=='saving'&&(record.memoryId!==expected.memoryId||record.contentDigest!==expected.contentDigest||record.undoUntil!==expected.undoUntil))throw Error('Decision receipt changed')
+    return db.sqlite.prepare('UPDATE settings SET value_json=?,updated_at=? WHERE key=? AND value_json=?')
+      .run(JSON.stringify(schema.parse(record)),new Date().toISOString(),key(id),String(raw)).changes===1
+  })
+  return {read(id){return decode(read.get(key(id))?.value_json)}, reserve,transition,
+    write(){throw Error('Use atomic decision reservation transitions')}}
 }

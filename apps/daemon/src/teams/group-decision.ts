@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { containsCredentialPattern } from '@ghost-bot/memory'
 import { redactSecrets } from '../errors.ts'
 
@@ -89,50 +89,100 @@ export async function collectDecision(request:DecisionRequest,runner:DecisionRun
   return {outcomes,missing,summary}
 }
 
-type DecisionRecord={scope:string;question:string;result:DecisionResult;state:'offered'|'saving'|'saved'|'undoing'|'undone';memoryId?:string;undoUntil?:number}
-export interface DecisionJournal {read(id:string):DecisionRecord|undefined;write(id:string,record:DecisionRecord):void}
-/** Journal must be native, durable and single-writer in production. A saving/undoing record after a crash is intentionally not retried. */
+type DecisionOffer={scope:string;question:string;result:DecisionResult;expiresAt:number}
+export type DecisionRecord={scope:string;state:'saving'|'saved'|'undoing'|'undone';reservedAt:number;memoryId?:string;contentDigest?:string;undoUntil?:number}
+export interface DecisionJournal {
+  read(id:string):DecisionRecord|undefined
+  write(id:string,record:DecisionRecord):void
+  reserve?(id:string,record:DecisionRecord):boolean
+  transition?(id:string,expected:DecisionRecord,record:DecisionRecord):boolean
+}
+const MAX_OFFERS=64
+const OFFER_TTL=10*60_000
+const CONTENT_MAX=4000
+const contentHash=(text:string)=>createHash('sha256').update(text.normalize('NFC')).digest('hex')
+/** Only a chosen decision creates a durable, minimal reservation. Unchosen offers disappear on restart. */
 export class DecisionLedger {
   private readonly journal:DecisionJournal
   private readonly now:()=>number
+  private readonly offers=new Map<string,DecisionOffer>()
+  private readonly liveUndo=new Map<string,number>()
   constructor(journal?:DecisionJournal,now=Date.now){
     this.now=now
     const records=new Map<string,DecisionRecord>()
     this.journal=journal??{read:id=>records.get(id),write:(id,row)=>{records.set(id,row)}}
   }
   offer(scope:string,question:string,result:DecisionResult){
-    if(!scope||!result.outcomes.length)throw Error('Decision unavailable')
+    if(!scope||scope.length>256||!result.outcomes.length||Object.keys(result).sort().join(',')!=='missing,outcomes,summary')throw Error('Decision unavailable')
     const identities=[...result.outcomes.map(row=>row.botId),...result.missing]
     if(identities.length<2||identities.length>MAX_MEMBERS||new Set(identities).size!==identities.length||
       identities.some(id=>!id||id.length>128))throw Error('Invalid decision outcomes')
-    for(const row of result.outcomes){safeText(row.choice,MAX_TEXT);safeText(row.reason,MAX_TEXT)}
+    for(const row of result.outcomes){strictAnswer({choice:row.choice,reason:row.reason});if(Object.keys(row).length!==3)throw Error('Invalid decision outcome')}
     if(result.summary!==null)safeText(result.summary,MAX_SUMMARY)
+    for(const [id,offer] of this.offers)if(offer.expiresAt<=this.now())this.offers.delete(id)
+    if(this.offers.size>=MAX_OFFERS)throw Error('Too many open decisions')
     const id=randomUUID()
-    this.journal.write(id,{scope,question:safeText(question,MAX_QUESTION),result:structuredClone(result),state:'offered'})
+    this.offers.set(id,{scope,question:safeText(question,MAX_QUESTION),result:structuredClone(result),expiresAt:this.now()+OFFER_TTL})
     return id
+  }
+  discard(id:string,scope:string){
+    const row=this.offers.get(id)
+    return Boolean(row&&row.scope===scope&&this.offers.delete(id))
+  }
+  private reserve(id:string,row:DecisionRecord){
+    if(this.journal.reserve)return this.journal.reserve(id,row)
+    if(this.journal.read(id))return false
+    this.journal.write(id,row);return true
+  }
+  private transition(id:string,expected:DecisionRecord,next:DecisionRecord){
+    if(this.journal.transition)return this.journal.transition(id,expected,next)
+    if(JSON.stringify(this.journal.read(id))!==JSON.stringify(expected))return false
+    this.journal.write(id,next);return true
   }
   private scoped(id:string,scope:string) {
     const row=this.journal.read(id)
     if(!row||row.scope!==scope)throw Error('Decision scope changed')
     return row
   }
-  async choose(id:string,scope:string,botId:string,write:(input:{scope:string;content:string})=>Promise<string>){
+  private assertReservation(id:string,scope:string,state:DecisionRecord['state'],memoryId?:string) {
     const row=this.scoped(id,scope)
+    if(row.state!==state||(memoryId!==undefined&&row.memoryId!==memoryId))throw Error('Decision reservation changed')
+  }
+  async choose(id:string,scope:string,botId:string,write:(input:{scope:string;content:string;assertReserved:()=>void})=>Promise<string>){
+    const previous=this.journal.read(id)
+    if(previous){if(previous.scope!==scope)throw Error('Decision scope changed');return}
+    const row=this.offers.get(id)
+    if(!row||row.expiresAt<=this.now())throw Error('Decision unavailable or expired')
+    if(row.scope!==scope)throw Error('Decision scope changed')
     const outcome=row.result.outcomes.find(item=>item.botId===botId)
     if(!outcome)throw Error('Decision choice unavailable')
-    if(row.state!=='offered')return
-    this.journal.write(id,{...row,state:'saving'})
-    // Unknown failure can mean write committed; never retry automatically after the reservation.
-    const memoryId=await write({scope,content:'Question: '+row.question+'\nChosen: '+outcome.choice+'\nReason: '+outcome.reason+'\nDate: '+new Date().toISOString()})
-    if(!memoryId)throw Error('Decision memory not confirmed')
-    this.journal.write(id,{...row,state:'saved',memoryId,undoUntil:this.now()+8000})
+    const content='Question: '+row.question+'\nChosen: '+outcome.choice+'\nReason: '+outcome.reason+'\nDate: '+new Date().toISOString()
+    if(content.length>CONTENT_MAX)throw Error('Selected decision exceeds memory length')
+    const reservation:DecisionRecord={scope,state:'saving',reservedAt:this.now()}
+    if(!this.reserve(id,reservation))return
+    this.offers.delete(id)
+    // An uncertain memory response leaves a durable reservation, never a replay.
+    const memoryId=await write({scope,content,assertReserved:()=>this.assertReservation(id,scope,'saving')})
+    if(!memoryId||memoryId.length>256)throw Error('Decision memory not confirmed')
+    const saved:DecisionRecord={...reservation,state:'saved',memoryId,contentDigest:contentHash(content),undoUntil:this.now()+8000}
+    if(!this.transition(id,reservation,saved))throw Error('Decision confirmation changed')
+    this.liveUndo.set(id,performance.now()+8000)
+    return {memoryId,undoUntil:saved.undoUntil!}
   }
-  async undo(id:string,scope:string,archive:(memoryId:string)=>Promise<void>) {
+  async undo(id:string,scope:string,archive:(memoryId:string,guard:{contentDigest:string;assertReserved:()=>void})=>Promise<void>) {
     const row=this.scoped(id,scope)
-    if(row.state!=='saved'||!row.memoryId||!row.undoUntil||this.now()>=row.undoUntil)return
-    this.journal.write(id,{...row,state:'undoing'})
-    await archive(row.memoryId)
-    this.journal.write(id,{...row,state:'undone'})
+    const deadline=this.liveUndo.get(id)
+    if(row.state!=='saved'||!row.memoryId||!row.contentDigest||row.undoUntil===undefined||
+      this.now()>=row.undoUntil||deadline===undefined||performance.now()>=deadline)return
+    const undoing:DecisionRecord={...row,state:'undoing'}
+    if(!this.transition(id,row,undoing))return
+    this.liveUndo.delete(id)
+    await archive(row.memoryId,{contentDigest:row.contentDigest,assertReserved:()=>{
+      this.assertReservation(id,scope,'undoing',row.memoryId)
+      if(this.now()>=row.undoUntil!||performance.now()>=deadline)throw Error('Undo expired')
+    }})
+    if(!this.transition(id,undoing,{...undoing,state:'undone'}))throw Error('Undo confirmation changed')
+    return true
   }
 }
 
