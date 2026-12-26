@@ -469,3 +469,115 @@ describe('TeamCoordinator & Phase 4B Hardening', () => {
     upgraded.close()
   })
 })
+
+it('A7 generated plan serializes a bot shared by independent steps but leaves other bots parallel', async () => {
+  const { handle, coordinator, team } = makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const active=new Set<string>()
+  let collision=false,maxParallel=0
+  const plan:TeamTaskPlan={summary:'Shared worker with an independent peer',tasks:[
+    {planKey:'first',assignedBotId:'researcher',prompt:'First'},
+    {planKey:'second',assignedBotId:'researcher',prompt:'Second'},
+    {planKey:'peer',assignedBotId:'coder',prompt:'Peer'},
+    {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Summary',dependsOn:['first','second','peer']},
+  ]}
+  try {
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Generate safely',idempotencyKey:'generated-plan:fixture-worker-order',planner:staticPlanner(plan)})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      if(active.has(ctx.assignedBotId)){collision=true;return {status:'failed',code:'RUN_ALREADY_ACTIVE',message:'Same worker session collision',retryable:false}}
+      active.add(ctx.assignedBotId);maxParallel=Math.max(maxParallel,active.size)
+      await new Promise(resolve=>setTimeout(resolve,15))
+      active.delete(ctx.assignedBotId)
+      return {status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.equal(collision,false)
+    assert.equal(maxParallel,2)
+    assert.equal(result.status,'completed')
+    assert.equal(result.completedCount,4)
+  }finally{handle.close()}
+})
+
+it('A7 generated plan preserves the completed independent same-member step and blocks only dependents after a confirmed failure', async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const active=new Set<string>()
+  let collision=false
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Separate outcomes',idempotencyKey:'generated-plan:fixture-worker-failure',planner:staticPlanner({summary:'Two independent steps, then summary',tasks:[
+      {planKey:'first',assignedBotId:'researcher',prompt:'Fail'},
+      {planKey:'second',assignedBotId:'researcher',prompt:'Succeed'},
+      {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Never dispatch',dependsOn:['first','second']},
+    ]})})
+    const results=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      if(active.has(ctx.assignedBotId))collision=true
+      active.add(ctx.assignedBotId);await new Promise(resolve=>setTimeout(resolve,15));active.delete(ctx.assignedBotId)
+      assert.notEqual(ctx.prompt,'Never dispatch')
+      return ctx.prompt==='Fail'?{status:'failed',code:'FIXTURE_FAILURE',message:'Fixture failed',retryable:false}:{status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.equal(collision,false)
+    assert.equal(results.status,'partial_failure')
+    assert.equal(results.completedCount,1)
+    assert.equal(results.failedCount,1)
+    assert.equal(results.blockedCount,1)
+  }finally{handle.close()}
+})
+
+it('A7 generated plan blocks an unconfirmed same-member sibling instead of leaving it queued indefinitely', async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const dispatched:string[]=[]
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Unconfirmed worker',idempotencyKey:'generated-plan:fixture-worker-uncertain',planner:staticPlanner({summary:'Uncertain member and peer',tasks:[
+      {planKey:'first',assignedBotId:'researcher',prompt:'Uncertain'},
+      {planKey:'second',assignedBotId:'researcher',prompt:'Do not dispatch'},
+      {planKey:'peer',assignedBotId:'coder',prompt:'Peer'},
+      {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Never dispatch',dependsOn:['first','second','peer']},
+    ]})})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      dispatched.push(ctx.prompt)
+      if(ctx.prompt==='Uncertain')return {status:'uncertain',code:'FIXTURE_UNCERTAIN',message:'Termination not confirmed'}
+      return {status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.deepEqual(dispatched.sort(),['Peer','Uncertain'])
+    assert.equal(result.status,'uncertain')
+    assert.equal(result.uncertainCount,1)
+    assert.equal(result.completedCount,1)
+    assert.equal(result.blockedCount,2)
+    const second=coordinator.listRunTasks(run.id,'owner-1').find(task=>task.planKey==='second')
+    assert.equal(second?.status,'blocked')
+    assert.equal(second?.errorCode,'SAME_MEMBER_UNCERTAIN')
+  }finally{handle.close()}
+})
+
+it('A7 durable per-step reply ceiling limits native dispatch retries and keeps legacy group bounds',async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:2,maxAttempts:3})
+  try{
+    const plan:TeamTaskPlan={summary:'Review two independent tasks',tasks:[
+      {planKey:'one',assignedBotId:'researcher',prompt:'One attempt',replyBudget:1},
+      {planKey:'two',assignedBotId:'coder',prompt:'Two attempts',replyBudget:2},
+    ]}
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Bound attempts',idempotencyKey:'generated-plan:fixture-ceilings',planner:staticPlanner(plan)})
+    const tasks=coordinator.listRunTasks(run.id,'owner-1')
+    assert.deepEqual(tasks.filter(t=>t.planKey&&t.planKey!=='__root__').map(t=>[t.planKey,t.maxAttempts]).sort(),[['one',1],['two',2]])
+    const count:Record<string,number>={}
+    await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      count[ctx.prompt]=(count[ctx.prompt]??0)+1
+      return {status:'failed',code:'FIXTURE_RETRYABLE',message:'Confirmed mock failure',retryable:true}
+    }})
+    assert.deepEqual(count,{'One attempt':1,'Two attempts':2})
+    assert.match(coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='one')?.errorMessage??'',/Reply attempt limit reached \(1\)/)
+    assert.match(coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='two')?.errorMessage??'',/Reply attempt limit reached \(2\)/)
+    const legacy=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Legacy bounds',idempotencyKey:'fixture-legacy-ceilings',planner:staticPlanner({summary:'Legacy',tasks:[{planKey:'legacy',assignedBotId:'researcher',prompt:'Legacy'}]})})
+    assert.equal(coordinator.listRunTasks(legacy.run.id,'owner-1').find(t=>t.planKey==='legacy')?.maxAttempts,3)
+  }finally{handle.close()}
+})
+
+it('unconfirmed worker termination remains uncertain even when cleanup exceeds the duration budget',async()=>{
+  const {handle,coordinator,team}=makeEnv({maxDurationMs:1000,maxAttempts:1})
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Bounded stop',idempotencyKey:'generated-plan:fixture-unknown-time',planner:staticPlanner({summary:'Bounded',tasks:[{planKey:'slow',assignedBotId:'researcher',prompt:'Stop slowly',durationBudgetMs:1000}]})})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(){return {status:'uncertain',code:'FIXTURE_UNKNOWN',message:'Unknown cleanup',durationMs:1200}}})
+    const task=coordinator.listRunTasks(run.id,'owner-1').find(t=>t.planKey==='slow')!
+    assert.equal(result.status,'uncertain')
+    assert.equal(task.status,'uncertain')
+    assert.equal(task.terminationConfirmed,false)
+    assert.ok(task.durationReservedMs>0)
+  }finally{handle.close()}
+})

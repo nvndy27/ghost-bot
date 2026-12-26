@@ -1709,3 +1709,18 @@ button.gb-md-file:focus-visible { outline: 2px solid var(--gb-accent); outline-o
 /* A quiet text action at the end of a sidebar section heading. */
 .gb-section-action { margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--gb-muted); font: inherit; font-size: 11.5px; cursor: pointer; }
 .gb-section-action:hover { color: var(--gb-text); background: var(--gb-surface-hover); }
+
+/* B1 only: bounded group plan editor; do not change the existing chat layout. */
+.gb-plan-preview { width: 100%; max-width: 860px; box-sizing: border-box; margin-inline: auto; }
+.gb-plan-preview .gb-plan-step { min-height: 60px; }
+.gb-plan-preview .gb-plan-step-head { flex-wrap: wrap; }
+.gb-plan-preview .gb-plan-step-head select { width: 156px; max-width: 100%; }
+.gb-plan-preview .gb-plan-step-head select.gb-plan-reply-limit { width: 76px; }
+.gb-plan-preview .gb-plan-step-head > button { margin-left: 0; }
+.gb-plan-preview .gb-plan-step-head > .gb-plan-remove { margin-left: auto; }
+.gb-plan-preview .gb-plan-drag { cursor: grab; background: transparent; border: 0; color: var(--gb-muted); padding: 4px; }
+.gb-plan-preview .gb-plan-name { background: transparent; border: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.gb-plan-preview .gb-plan-name-edit { min-width: 0; width: 150px; max-width: 100%; }
+.gb-plan-preview .gb-plan-step:focus-visible, .gb-plan-preview button:focus-visible, .gb-plan-preview select:focus-visible, .gb-plan-preview input:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; }
+.gb-plan-editor-footer { min-height: 56px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gb-plan-editor-footer > .gb-muted { margin-left: auto; }
