@@ -469,3 +469,53 @@ describe('TeamCoordinator & Phase 4B Hardening', () => {
     upgraded.close()
   })
 })
+
+it('A7 generated plan serializes a bot shared by independent steps but leaves other bots parallel', async () => {
+  const { handle, coordinator, team } = makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const active=new Set<string>()
+  let collision=false,maxParallel=0
+  const plan:TeamTaskPlan={summary:'Shared worker with an independent peer',tasks:[
+    {planKey:'first',assignedBotId:'researcher',prompt:'First'},
+    {planKey:'second',assignedBotId:'researcher',prompt:'Second'},
+    {planKey:'peer',assignedBotId:'coder',prompt:'Peer'},
+    {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Summary',dependsOn:['first','second','peer']},
+  ]}
+  try {
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Generate safely',idempotencyKey:'generated-plan:fixture-worker-order',planner:staticPlanner(plan)})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      if(active.has(ctx.assignedBotId)){collision=true;return {status:'failed',code:'RUN_ALREADY_ACTIVE',message:'Same worker session collision',retryable:false}}
+      active.add(ctx.assignedBotId);maxParallel=Math.max(maxParallel,active.size)
+      await new Promise(resolve=>setTimeout(resolve,15))
+      active.delete(ctx.assignedBotId)
+      return {status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.equal(collision,false)
+    assert.equal(maxParallel,2)
+    assert.equal(result.status,'completed')
+    assert.equal(result.completedCount,4)
+  }finally{handle.close()}
+})
+
+it('A7 generated plan preserves the completed independent same-member step and blocks only dependents after a confirmed failure', async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const active=new Set<string>()
+  let collision=false
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Separate outcomes',idempotencyKey:'generated-plan:fixture-worker-failure',planner:staticPlanner({summary:'Two independent steps, then summary',tasks:[
+      {planKey:'first',assignedBotId:'researcher',prompt:'Fail'},
+      {planKey:'second',assignedBotId:'researcher',prompt:'Succeed'},
+      {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Never dispatch',dependsOn:['first','second']},
+    ]})})
+    const results=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      if(active.has(ctx.assignedBotId))collision=true
+      active.add(ctx.assignedBotId);await new Promise(resolve=>setTimeout(resolve,15));active.delete(ctx.assignedBotId)
+      assert.notEqual(ctx.prompt,'Never dispatch')
+      return ctx.prompt==='Fail'?{status:'failed',code:'FIXTURE_FAILURE',message:'Fixture failed',retryable:false}:{status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.equal(collision,false)
+    assert.equal(results.status,'partial_failure')
+    assert.equal(results.completedCount,1)
+    assert.equal(results.failedCount,1)
+    assert.equal(results.blockedCount,1)
+  }finally{handle.close()}
+})

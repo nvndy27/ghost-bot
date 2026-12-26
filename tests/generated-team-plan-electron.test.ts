@@ -94,12 +94,23 @@ test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit R
     await handoffShot(page,'A7','PlanRunning',dark,async()=>{
       await taskList.getByText('Working',{exact:true}).first().waitFor()
       assert.equal(await runs(),1)
+      assert.equal(await taskList.getByText(/Unclear result|^Failed|^Blocked/).count(),0,'normal running frame cannot contain unintended error')
       await taskList.scrollIntoViewIfNeeded()
     })
     await page.waitForFunction(async id=>{
       const {runs}=await window.ghostBot!.listTeamRuns(id)
-      return runs.length===1 && ['completed','partial_failure','failed','cancelled','budget_exhausted','uncertain'].includes(String(runs[0]?.status))
+      return runs.length===1 && runs[0]?.status==='completed'
     },teamId)
+    const completed=await page.evaluate(async id=>{
+      const api=window.ghostBot!,{runs}=await api.listTeamRuns(id)
+      return (await api.listTeamRunTasks(String(runs[0]!.id))).tasks.filter(task=>task.planKey!=='__root__')
+    },teamId)
+    assert.equal(completed.length,3)
+    assert.ok(completed.every(task=>task.status==='completed'),JSON.stringify(completed.map(task=>({key:task.planKey,status:task.status}))))
+    const workers=completed.filter(task=>task.planKey!=='lead_synthesis').sort((a,b)=>Date.parse(String(a.startedAt))-Date.parse(String(b.startedAt)))
+    assert.equal(workers.length,2)
+    assert.equal(workers[0]!.assignedBotId,workers[1]!.assignedBotId)
+    assert.ok(Date.parse(String(workers[1]!.startedAt))>=Date.parse(String(workers[0]!.endedAt)),'same member steps must not overlap')
     await goal().fill('Inspect code task outcome')
     await page.getByRole('button',{name:'Write plan',exact:true}).click()
     await plan().getByText(/Offline mock plan from 2 bounded code files/).waitFor()
@@ -113,6 +124,13 @@ test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit R
       await taskList.getByText(/^Done(?: ·|$)/).first().waitFor()
       await taskList.getByText('Blocked',{exact:true}).first().waitFor()
       assert.equal(await runs(),2)
+      const outcome=await page.evaluate(async id=>{
+        const api=window.ghostBot!,{runs}=await api.listTeamRuns(id)
+        const failedRun=runs.find(run=>run.goal==='Inspect code task outcome')
+        if(!failedRun)return []
+        return (await api.listTeamRunTasks(String(failedRun.id))).tasks.filter(task=>task.planKey!=='__root__').map(task=>({key:task.planKey,status:task.status}))
+      },teamId)
+      assert.deepEqual(outcome.map(task=>task.status).sort(),['blocked','completed','failed'],JSON.stringify(outcome))
       await taskList.scrollIntoViewIfNeeded()
     })
   } finally { await app?.close();await rm(root,{recursive:true,force:true}) }
