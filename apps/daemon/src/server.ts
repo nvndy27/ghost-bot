@@ -132,7 +132,7 @@ import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
 import { GroupDecisionService,DecisionLedger,decisionGroupDigest } from './teams/group-decision.ts'
 import { durableDecisionJournal,confirmedDecisionMemory } from './teams/decision-journal.ts'
-import { RegisteredDecisionAuthority,offlineDecisionRunner } from './teams/decision-authority.ts'
+import { RegisteredDecisionAuthority,registeredOfflineDecisionRunner } from './teams/decision-authority.ts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
@@ -412,7 +412,7 @@ export class GhostBotDaemon {
     this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
-    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),offlineDecisionRunner)
+    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),registeredOfflineDecisionRunner(dbHandle))
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
     this.mcpService = new McpService({
       db: dbHandle,

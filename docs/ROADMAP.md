@@ -2,6 +2,10 @@
 
 States are Not Started, In Progress, Implemented, Tested, Verified and Blocked. See [progress](PROGRESS.md) for test evidence.
 
+## Group decision (B2, #276) — Blocked
+
+- User-approved early v0.2 candidate: exact N+1 consent, independent mock options, explicit project memory and Undo. Full live isolation and active group notification remain unimplemented.
+
 ## v0.2 · Ghost Chat and Ghost Terminal: separate jobs, one project
 
 Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a reference for arranging worktrees and split terminals, not a feature list to copy.

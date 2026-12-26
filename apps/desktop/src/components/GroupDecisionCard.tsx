@@ -92,6 +92,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   const votes=new Map<string,number>()
   for(const row of offer?.result.outcomes??[])votes.set(row.choice,(votes.get(row.choice)??0)+1)
   const top=Math.max(0,...votes.values()),uniqueTop=[...votes.values()].filter(count=>count===top).length===1
+  const topIndex=uniqueTop?offer?.result.outcomes.findIndex(row=>votes.get(row.choice)===top):-1
   return <section className="gb-decision-card" aria-label="Group decision" data-decision-state={chosen?'chosen':busy==='running'?'running':error||offer?.result.missing.length?'error':offer?'main':'empty'}>
     <header><strong>Decision</strong><span className="gb-muted">Offline mock</span><button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={onClose}>Close</button></header>
     {!isMockMode?<p>Live independent replies are unavailable. No provider is called.</p>:chosen?
@@ -100,7 +101,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
         {offer.result.outcomes.map((row,index)=><div className="gb-decision-option" key={row.botId}>
           <div><strong>{row.choice}</strong><small>{name(row.botId)} · {row.reason}</small></div>
           <span className="gb-decision-vote">{votes.get(row.choice)} {(votes.get(row.choice)??0)===1?'vote':'votes'}</span>
-          <button type="button" ref={el=>{optionRefs.current[index]=el}} className={uniqueTop&&votes.get(row.choice)===top?'gb-decision-top gb-btn-outline':'gb-btn-outline'} disabled={Boolean(busy)||Boolean(error)} aria-label={'Choose '+name(row.botId)+': '+row.choice} onClick={()=>void choose(index)} onKeyDown={event=>{
+          <button type="button" ref={el=>{optionRefs.current[index]=el}} className={index===topIndex?'gb-decision-top gb-btn-outline':'gb-btn-outline'} disabled={Boolean(busy)||Boolean(error)} aria-label={'Choose '+name(row.botId)+': '+row.choice} onClick={()=>void choose(index)} onKeyDown={event=>{
             if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const count=offer.result.outcomes.length;optionRefs.current[(index+(event.key==='ArrowDown'?1:count-1))%count]?.focus()}
           }}>Choose</button>
         </div>)}

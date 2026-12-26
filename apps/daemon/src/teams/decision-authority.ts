@@ -1,3 +1,4 @@
+import {setTimeout as delay} from 'node:timers/promises'
 import {createHash} from 'node:crypto'
 import {z} from 'zod'
 import {TeamMemberRoutingOverrideSchema} from '@ghost-bot/shared-types/ipc'
@@ -77,5 +78,19 @@ export const offlineDecisionRunner:DecisionRunner={
   async summarize({outcomes,missing},signal){
     signal.throwIfAborted()
     return 'Offline mock: '+outcomes.length+' independent fixture replies; '+missing.length+' missing. Choose an option yourself.'
+  }
+}
+
+/** This runner only handles explicitly mock bots. A simulated group can still
+ * report missing replies for a configured non-mock member without calling it. */
+export function registeredOfflineDecisionRunner(db:DatabaseHandle):DecisionRunner {
+  return {
+    async answer(input,signal){
+      await delay(650,undefined,{signal})
+      const row=db.sqlite.prepare('SELECT runtime_id FROM agents WHERE id=? AND archived_at IS NULL').get(input.botId)
+      if(!row||!['mock','mock-offline'].includes(String(row.runtime_id)))throw Error('Offline mock reply unavailable')
+      return offlineDecisionRunner.answer(input,signal)
+    },
+    summarize(input,signal){return offlineDecisionRunner.summarize(input,signal)}
   }
 }

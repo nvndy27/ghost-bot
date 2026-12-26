@@ -1,4 +1,4 @@
-.gb-decision-card { width:100%; max-width:780px; margin:12px auto; padding:12px; border:1px solid var(--gb-border); border-radius:10px; color:var(--gb-text); background:var(--gb-surface); box-sizing:border-box; }
+.gb-decision-card { width:100%; max-width:780px; margin:12px auto; padding:12px 16px 16px; border:1px solid var(--gb-border); border-radius:10px; color:var(--gb-text); background:var(--gb-surface); box-sizing:border-box; }
 .gb-decision-card header,.gb-decision-actions,.gb-decision-chosen { display:flex; align-items:center; gap:8px; }
 .gb-decision-card header strong,.gb-decision-chosen span { flex:1; min-width:0; }
 .gb-decision-card button { min-height:32px; padding:0 10px; }
@@ -8,7 +8,7 @@
 .gb-decision-option > div { flex:1; min-width:0; overflow-wrap:anywhere; }
 .gb-decision-option small { display:block; color:var(--gb-muted); font-size:12px; }
 .gb-decision-vote { display:inline-flex; align-items:center; height:20px; white-space:nowrap; border-radius:6px; background:var(--gb-surface-active); padding:0 6px; font-size:11px; }
-.gb-decision-top { background:var(--gb-accent-fill)!important; color:var(--gb-accent-text,white)!important; }
+.gb-decision-top { background:var(--gb-accent-fill)!important; color:var(--gb-on-accent)!important; }
 .gb-decision-summary,.gb-decision-question { overflow-wrap:anywhere; }
 .gb-decision-error { color:var(--gb-danger); }
 .gb-decision-actions { justify-content:flex-end; }

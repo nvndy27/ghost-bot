@@ -11,7 +11,7 @@ import {BotRepository} from '../apps/daemon/src/bots/repository.ts'
 import {TeamsService} from '../apps/daemon/src/teams/service.ts'
 import {GroupDecisionService,DecisionLedger,decisionGroupDigest} from '../apps/daemon/src/teams/group-decision.ts'
 import {durableDecisionJournal,confirmedDecisionMemory} from '../apps/daemon/src/teams/decision-journal.ts'
-import {RegisteredDecisionAuthority,offlineDecisionRunner} from '../apps/daemon/src/teams/decision-authority.ts'
+import {RegisteredDecisionAuthority,offlineDecisionRunner,registeredOfflineDecisionRunner} from '../apps/daemon/src/teams/decision-authority.ts'
 
 test('A8 real registered project memory: explicit decision only, exact Undo, outsider denied and stale scope rejected',async()=>{
   const root=await mkdtemp(join(tmpdir(),'ghost-decision-native-'))
@@ -71,6 +71,13 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     const another=await service.collect({...query,token:prep2.token!,approvedReplies:4})
     db.sqlite.prepare('UPDATE agents SET workspace_path=? WHERE id=?').run(outside,'worker')
     await assert.rejects(service.choose({...query,scope:another.scope,ticket:another.ticket!,botId:'worker'}),/scope|project/i)
+    assert.equal(counts()[0],2)
+    db.sqlite.prepare('UPDATE agents SET workspace_path=?,runtime_id=? WHERE id=?').run(project,'codex','worker')
+    const partial=new GroupDecisionService(authority,new DecisionLedger(durableDecisionJournal(db)),registeredOfflineDecisionRunner(db))
+    const preparedPartial=await partial.prepare(query)
+    const partialResult=await partial.collect({...query,token:preparedPartial.token!,approvedReplies:4})
+    assert.deepEqual(partialResult.result.missing,['worker'])
+    assert.equal(partialResult.result.outcomes.length,2)
     assert.equal(counts()[0],2)
     mock=false
     await assert.rejects(service.prepare(query),/live|mock/i)

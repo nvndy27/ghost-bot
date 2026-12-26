@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draft candidate (#276), not released: offline group decision card with explicit choice and project memory Undo. Live independent provider replies and peer notification remain blocked.
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58
