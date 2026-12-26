@@ -23,7 +23,7 @@ const fast = { poll: 5, settle: 40, limit: 400, run: { poll: 5, quiet: 30, limit
 
 let paneCount = 0
 /** A pane that shows each [from ms, screen] in turn after `open`, then `typed` once text arrives. */
-function fakeProject(projectId: string, screens: [number, string][], label = 'Claude 1', typed: (data: string) => string = claude) {
+function fakeProject(projectId: string, screens: [number, string][], label = 'Claude 1', typed: (data: string) => string = claude, bracketed = false) {
   const sent: { data: string; screen: string }[] = []
   const releases: (() => void)[] = []
   let opened = 0
@@ -36,7 +36,7 @@ function fakeProject(projectId: string, screens: [number, string][], label = 'Cl
     releases.push(registerTerminal(id, { label, projectId, agent: true, send: async data => {
       sent.push({ data, screen: lines().join('\n') })
       if (data !== '\r') draft = typed(data)
-    }, terminal: () => ({ rows: 34, modes: { bracketedPasteMode: false }, buffer: { active: {
+    }, terminal: () => ({ rows: 34, modes: { bracketedPasteMode: bracketed }, buffer: { active: {
       baseY: 0, get length() { return lines().length },
       getLine: (row: number) => ({ isWrapped: false, translateToString: () => lines()[row] ?? '' }) } } }) as never }))
     return { id }
@@ -187,4 +187,47 @@ test('sending again never types into the shell a failed agent left behind', asyn
   shell.release(); next.release()
   assert.deepEqual(shell.sent, [])
   assert.deepEqual(next.sent.map(s => s.data), ['fix the tests', '\r'])
+})
+
+// Codex 0.180.0 and Claude Code 2.1.358 on Windows at panel size, pasted into and read back without Enter.
+const thirty = Array.from({ length: 30 }, (_, at) => `line ${at + 1} of the prompt`).join('\n')
+const scrolled = (from: number, text = thirty) => {
+  const rows = text.split('\n').slice(from - 1).map((row, at) => (at ? '  ' : '› ') + row)
+  return [RULE, rows[0]!.padEnd(78) + '↑', ...rows.slice(1), RULE].join('\n')
+}
+
+test('a box that scrolls shows the end of a long prompt; that is enough only if the box was empty', () => {
+  const held = (screen: string, prompt: string, empty: boolean) => holdsPrompt(screen.split('\n'), prompt, empty)
+  assert.equal(held(scrolled(17), thirty, true), true)
+  assert.equal(held(scrolled(17), thirty, false), false, 'what is above the first row is not known')
+  assert.equal(held(scrolled(17).replace('↑', ' '), thirty, true), false, 'without the mark this is the whole box: half a prompt')
+  assert.equal(held(scrolled(17).replace('line 30 of the prompt', 'line 30 of the prompt x'), thirty, true), false)
+  assert.equal(held(scrolled(17, thirty.replace('line 20', 'line 99')), thirty, true), false)
+})
+
+test('a folded paste counts only when its size is the size of the prompt', () => {
+  const held = (draft: string, prompt: string) => holdsPrompt(codexDraft(draft).split('\n'), prompt)
+  const long = 'word number '.repeat(120) + 'end'
+  assert.equal(held('[Pasted Content 1443 chars]', long), true)
+  assert.equal(held('[Pasted Content 1443 chars]', long + '!'), false)
+  assert.equal(held('[Pasted text #1 +29 lines]', thirty), true)
+  assert.equal(held('[Pasted text #1 +28 lines]', thirty), false)
+  assert.equal(held('[Pasted text #1]', long), true)
+  assert.equal(held('[Pasted text #1]', thirty), false)
+  assert.equal(held('old text [Pasted text #1]', long), false)
+})
+
+test('real Codex: thirty lines are sent once, as one paste', async () => {
+  const project = fakeProject('p-thirty', [[0, SHELL], [10, CODEX_READY]], 'Codex 1', () => scrolled(17), true)
+  await openAndSend('k-thirty', 'codex', thirty, 'p-thirty', project.open, () => {}, fast)
+  project.release()
+  assert.deepEqual(project.sent.map(s => s.data), [`\x1b[200~${thirty.replaceAll('\n', '\r')}\x1b[201~`, '\r'])
+})
+
+test('one long line goes as one paste too: Codex shows nothing of it when it is typed key by key', async () => {
+  const project = fakeProject('p-line', [[0, CODEX_READY]], 'Codex 1', data => data.startsWith('\x1b[200~') ? codexDraft(`[Pasted Content ${data.length - 12} chars]`) : CODEX_READY, true)
+  await openAndSend('k-line', 'codex', 'word '.repeat(250) + 'end', 'p-line', project.open, () => {}, fast)
+  project.release()
+  assert.equal(project.sent.length, 2)
+  assert.equal(project.sent[1]!.data, '\r')
 })
