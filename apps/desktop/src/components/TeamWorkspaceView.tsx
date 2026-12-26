@@ -10,6 +10,7 @@ import type { PrivateTaskChatRecord, TeamDiscussionPage, TeamRecordDto } from '@
 import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
+import { newDiscussionShortcut } from '../state/shortcuts.ts'
 import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { PinnedApprovals } from './PinnedApprovals.tsx'
@@ -207,6 +208,15 @@ export function TeamWorkspaceView({
     const found = await readDiscussions(team.id).catch(() => [])
     if (found.some((row) => row.id === discussion)) setDiscussion(crypto.randomUUID())
   }
+  const newDiscussionRef = useRef(newDiscussion)
+  newDiscussionRef.current = newDiscussion
+  useEffect(() => {
+    // Ctrl+N: the New discussion button, then the cursor in the message box, as in a bot chat.
+    const start = () => void newDiscussionRef.current().then(() => requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Group discussion message"]')?.focus()))
+    window.addEventListener(newDiscussionShortcut, start)
+    return () => window.removeEventListener(newDiscussionShortcut, start)
+  }, [])
   const textareaRef = useComposerTextareaHeight(goalInput)
   const listRef = useRef<HTMLDivElement>(null)
   const [resolvingIds, setResolvingIds] = useState<Record<string, boolean>>({})
