@@ -4,7 +4,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Now
 
-- #276 B2: verify the actual mock Decision card and exact project memory/Undo in Linux and installed Windows CI; require independent review. Verify the restricted manual isolated Antigravity native route with fake transports only, visible N+1 and Cancel, exact genuine screenshots and local notices/Undo. Maintainer alone may self-test a real account; other providers and platforms stay gated.
+- #276 B2: verify the actual mock Decision card and exact project memory/Undo in Linux and installed Windows CI; require independent review. Verify the restricted manual isolated Antigravity native route with fake transports only, visible N+1 and Cancel, exact genuine screenshots and local receipts/Undo. Maintainer alone may self-test a real account; other providers and platforms stay gated.
 
 | Order | Work | Done when | Needs the maintainer |
 |---|---|---|---|

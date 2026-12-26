@@ -96,7 +96,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   return <section className="gb-decision-card" aria-label="Group decision" data-decision-state={chosen?'chosen':busy==='running'?'running':error||offer?.result.missing.length?'error':offer?'main':'empty'}>
     <header><strong>Decision</strong><span className="gb-muted">{isMockMode?'Offline mock':'Manual isolated replies'}</span><button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={onClose}>Close</button></header>
     {chosen?
-      <div className="gb-decision-chosen"><span><strong>Chosen:</strong> {chosen.choice}{chosen.receipt.notifiedBotIds&&<small> Local notice for {chosen.receipt.notifiedBotIds.length} members · no extra replies.</small>}</span>{undo&&<button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={()=>void undoChoice()}>Undo</button>}</div>:offer?
+      <div className="gb-decision-chosen"><span><strong>Chosen:</strong> {chosen.choice}{chosen.receipt.recipientBotIds&&<small> Local receipt for {chosen.receipt.recipientBotIds.length} members · no extra replies.</small>}</span>{undo&&<button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={()=>void undoChoice()}>Undo</button>}</div>:offer?
       <><p className="gb-decision-question">{question}</p><div aria-label="Decision options">
         {offer.result.outcomes.map((row,index)=><div className="gb-decision-option" key={row.botId}>
           <div><strong>{row.choice}</strong><small>{name(row.botId)} · {row.reason}</small></div>

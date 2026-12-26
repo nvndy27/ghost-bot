@@ -1,6 +1,6 @@
 ## Group decision (#276) — restricted live candidate
 
-- The draft supports a limited manual isolated Linux Antigravity route only for selected eligible read-only bots and a verified lead. The native dialog shows the exact N+1 ceiling and is Cancel by default. Unsupported members are explicitly missing. No tools, source, history, memory or commands are sent; an uncertain stop locks further isolated calls across restart. Other providers, Windows, keyring-only profiles, finite token caps and real account acceptance remain gated/unverified. Tests use mock transports only. Chosen memory has an exact local notice for each group member (not a provider message), revoked by Undo. Keep the draft until independent review and fresh exact app gates; not released.
+- The draft supports a limited manual isolated Linux Antigravity route only for selected eligible read-only bots and a verified lead. The native dialog shows the exact N+1 ceiling and is Cancel by default. Unsupported members are explicitly missing. No tools, source, history, memory or commands are sent; an uncertain stop locks further isolated calls across restart. Other providers, Windows, keyring-only profiles, finite token caps and real account acceptance remain gated/unverified. Tests use mock transports only. Chosen memory has an exact local receipt for each group member (not a provider message), revoked by Undo. Keep the draft until independent review and fresh exact app gates; not released.
 
 ## Local chat search (#261)
 

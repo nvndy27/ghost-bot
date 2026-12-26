@@ -967,12 +967,12 @@ export const GroupDecisionCommandSchema=z.discriminatedUnion('action',[
   DecisionOfferSchema.extend({action:z.literal('undo')}),
 ])
 export const GroupDecisionResponseSchema=z.discriminatedUnion('action',[
-  z.object({action:z.literal('list'),decisions:z.array(z.object({memoryId:z.string().max(256),choice:z.string().max(1200),createdAt:z.string(),notifiedBotIds:z.array(BotIdSchema).max(8).optional()}).strict()).max(256)}).strict(),
+  z.object({action:z.literal('list'),decisions:z.array(z.object({memoryId:z.string().max(256),choice:z.string().max(1200),createdAt:z.string(),recipientBotIds:z.array(BotIdSchema).max(8).optional()}).strict()).max(256)}).strict(),
   z.object({action:z.literal('prepare'),token:z.uuid().nullable(),scope:z.string(),members:z.array(BotIdSchema).min(2).max(8),leader:BotIdSchema,replies:z.number().int().min(3).max(9),available:z.boolean(),routes:z.array(z.object({botId:BotIdSchema,label:z.string().max(180).nullable()}).strict()).min(2).max(8).optional()}).strict(),
   z.object({action:z.literal('collect'),scope:z.string(),ticket:z.uuid().nullable(),result:z.object({outcomes:z.array(z.object({botId:BotIdSchema,choice:z.string().max(1200),reason:z.string().max(1200)}).strict()).max(8),missing:z.array(BotIdSchema).max(8),summary:z.string().max(2400).nullable()}).strict()}).strict(),
   z.object({action:z.literal('cancel'),ok:z.boolean()}).strict(),
   z.object({action:z.literal('discard'),ok:z.boolean()}).strict(),
-  z.object({action:z.literal('choose'),receipt:z.object({memoryId:z.string().min(1).max(256),undoUntil:z.number(),notifiedBotIds:z.array(BotIdSchema).min(2).max(8).optional()}).strict().nullable()}).strict(),
+  z.object({action:z.literal('choose'),receipt:z.object({memoryId:z.string().min(1).max(256),undoUntil:z.number(),recipientBotIds:z.array(BotIdSchema).min(2).max(8).optional()}).strict().nullable()}).strict(),
   z.object({action:z.literal('undo'),ok:z.boolean()}).strict(),
 ])
 export type GroupDecisionCommand=z.infer<typeof GroupDecisionCommandSchema>

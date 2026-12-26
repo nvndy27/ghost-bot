@@ -175,7 +175,7 @@ export class DecisionLedger {
     const saved:DecisionRecord={...reservation,state:'saved',memoryId,contentDigest:contentHash(content),undoUntil:this.now()+8000}
     if(!this.transition(id,reservation,saved))throw Error('Decision confirmation changed')
     this.liveUndo.set(id,performance.now()+8000)
-    return {memoryId,undoUntil:saved.undoUntil!,...(saved.recipients?{notifiedBotIds:[...saved.recipients]}:{})}
+    return {memoryId,undoUntil:saved.undoUntil!,...(saved.recipients?{recipientBotIds:[...saved.recipients]}:{})}
   }
   async undo(id:string,scope:string,archive:(memoryId:string,guard:{contentDigest:string;assertReserved:()=>void})=>Promise<void>) {
     const row=this.scoped(id,scope)

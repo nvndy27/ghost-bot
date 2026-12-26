@@ -76,7 +76,7 @@ test('A8 fake live transports require exact native N+1, serial independent conte
     assert.equal(f.db.sqlite.prepare('SELECT count(*) n FROM memories').get()?.n,0)
     await assert.rejects(service.collect({...f.query,token:prep.token!,approvedReplies:4}),/consent/)
     const receipt=await service.choose({...f.query,scope:result.scope,ticket:result.ticket!,botId:'worker'})
-    assert.deepEqual(receipt?.notifiedBotIds,['lead','worker','missing'])
+    assert.deepEqual(receipt?.recipientBotIds,['lead','worker','missing'])
     const scope=await f.scope(), group=decisionGroupDigest(scope)
     for(const botId of scope.members)assert.equal(confirmedDecisionMemory(f.db,group,scope.workspaceId,scope.members,botId)[0]?.memoryId,receipt?.memoryId)
     assert.deepEqual(confirmedDecisionMemory(f.db,group,scope.workspaceId,scope.members,'outsider'),[])

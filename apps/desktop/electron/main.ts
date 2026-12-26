@@ -1601,7 +1601,7 @@ function registerIpcHandlers(): void {
           const owner=BrowserWindow.fromWebContents(event.sender)
           if(!owner||owner.isDestroyed())throw Error('Decision review unavailable')
           const details=preview.routes.map(row=>row.botId+': '+(row.label??'unavailable (no request)')).join('\n')
-          const result=await dialog.showMessageBox(owner,{type:'question',message:'Run independent group Decision?',detail:`${preview.replies} estimated replies at most: one per member plus one separate lead summary. Provider quota can differ. Only the question is sent to eligible isolated voters; the lead separately receives safe replies. No code, history, tools or automatic retries.\n${details}`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
+          const result=await dialog.showMessageBox(owner,{type:'question',message:'Run independent group Decision?',detail:`${preview.replies} estimated replies at most: one per member plus one separate lead summary. Provider quota can differ. Only the question is sent to eligible isolated voters; the lead separately receives safe replies. No code, history, tools or automatic retries.\nQuestion:\n${entry.question.trim()}\nRoutes:\n${details}`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
           if(result.response!==1||decisionReviews.get(key)!==entry||event.sender.isDestroyed()||entry.expires<=Date.now()){
             await cancel(input.token);throw Error('Decision Run cancelled')
           }
