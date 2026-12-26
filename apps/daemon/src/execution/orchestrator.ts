@@ -716,7 +716,9 @@ export class RunOrchestrator {
     }
 
     this.assertTeamSession(input.sessionId, team)
-    if(input.resetResumeFingerprint&&(team||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))){
+    if(input.idempotencyKey.trim().startsWith('reset-resume.consumed:')&&!input.resetResumeFingerprint)
+      throw new DaemonError('RESET_RESERVED_KEY','Reserved automatic continuation key.',{statusCode:400})
+    if(input.resetResumeFingerprint&&(team||input.text!=='Continue from the previous request.'||input.handoffSource||input.attachments?.length||input.serviceTier||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))){
       throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
     }
     if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
@@ -2459,8 +2461,12 @@ export class RunOrchestrator {
 
       if (plan.failAfterChunks) {
         if(plan.kind==='limit-reset'&&this.runtimeRegistry?.getRuntimeMode()==='mock') {
-          this.eventStore.appendEvent(runId,{eventKey:'mock.limit.exhausted',type:'usage.updated',
-            payload:{source:'mock-provider',exhausted:true,resetAt:new Date(Date.now()+30_000).toISOString()}})
+          const identity=this.dbHandle.sqlite.prepare('SELECT r.agent_id,r.runtime_id,s.account_id FROM runs r JOIN sessions s ON s.id=r.session_id WHERE r.id=? AND s.id=?').get(runId,sessionId)
+          if(identity){
+            const observedAt=new Date().toISOString()
+            this.eventStore.appendEvent(runId,{eventKey:'mock.limit.exhausted',type:'usage.updated',timestamp:observedAt,
+              payload:{source:'mock-provider',exhausted:true,runId,sessionId,agentId:identity.agent_id,runtimeId:identity.runtime_id,accountId:identity.account_id,observedAt,resetAt:new Date(Date.parse(observedAt)+30_000).toISOString()}})
+          }
         }
         maybeFlush(true)
         this.finalizeRun({

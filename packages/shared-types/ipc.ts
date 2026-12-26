@@ -848,8 +848,12 @@ export const StartRunResponseSchema = z.object({
 
 export type StartRunResponse = z.infer<typeof StartRunResponseSchema>
 
-export const ResetResumeInputSchema = z.object({sessionId:SessionIdSchema,action:z.enum(['status','arm','cancel'])}).strict()
-export const ResetResumeStatusSchema = z.object({state:z.enum(['hidden','locked','off','armed','cancelled','consumed','error']),resetAt:z.string().nullable(),reason:z.string(),runId:RunIdSchema.optional()}).strict()
+export const ResetResumeInputSchema = z.discriminatedUnion('action',[
+  z.object({sessionId:SessionIdSchema,action:z.literal('status')}).strict(),
+  z.object({sessionId:SessionIdSchema,action:z.literal('cancel')}).strict(),
+  z.object({sessionId:SessionIdSchema,action:z.literal('arm'),armToken:z.uuid()}).strict(),
+])
+export const ResetResumeStatusSchema = z.object({state:z.enum(['hidden','locked','off','armed','cancelled','consumed','error']),resetAt:z.string().nullable(),reason:z.string(),runId:RunIdSchema.optional(),armToken:z.uuid().optional()}).strict()
 export type ResetResumeStatus = z.infer<typeof ResetResumeStatusSchema>
 export type ResetResumeInput = z.infer<typeof ResetResumeInputSchema>
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()

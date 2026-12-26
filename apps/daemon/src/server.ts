@@ -2093,9 +2093,12 @@ export class GhostBotDaemon {
             }
             return bot
           }
-          const updatedBot = this.workspaceFilesService
-            ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data, update)
-            : await update()
+          const endResetMutation=this.resetResume?.beginBotMutation(idCheck.data)
+          let updatedBot:Awaited<ReturnType<typeof update>>
+          try{
+            updatedBot=this.workspaceFilesService
+              ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data,update):await update()
+          }finally{endResetMutation?.()}
           if (parsed.data.patch.permission === 'read-only' || parsed.data.patch.workspacePath) {
             await this.terminalService?.revokeByBotId(idCheck.data, 'bot_policy_updated').catch(() => {})
           }
@@ -2122,9 +2125,11 @@ export class GhostBotDaemon {
             this.workspaceDiscovery?.abortForBot(idCheck.data)
             return deleted
           }
-          const result = this.workspaceFilesService
-            ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data, remove)
-            : remove()
+          const endResetMutation=this.resetResume?.beginBotMutation(idCheck.data)
+          let result:ReturnType<typeof remove>
+          try{
+            result=this.workspaceFilesService?await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data,remove):remove()
+          }finally{endResetMutation?.()}
           await this.terminalService?.revokeByBotId(idCheck.data, 'bot_deleted').catch(() => {})
           if (this.mcpService && archivedMcpIds.length > 0) {
             await this.mcpService.invalidateBotConnections(archivedMcpIds)
@@ -2458,7 +2463,7 @@ export class GhostBotDaemon {
         if(!checked.success)throw new DaemonError('VALIDATION_ERROR','Invalid reset intent request.',{statusCode:400})
         const input=checked.data
         const result=input.action==='status'?this.resetResume.status(input.sessionId):
-          input.action==='arm'?this.resetResume.arm(input.sessionId):this.resetResume.cancel(input.sessionId)
+          input.action==='arm'?this.resetResume.arm(input.sessionId,input.armToken):this.resetResume.cancel(input.sessionId)
         res.setHeader('Cache-Control','no-store');sendJson(res,200,result);return
       }
       if (sessionRepo && orchestrator) {

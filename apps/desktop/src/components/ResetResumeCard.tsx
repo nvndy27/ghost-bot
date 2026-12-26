@@ -24,9 +24,9 @@ export function ResetResumeCard({bridge,sessionId,dirty,onRun}:{bridge:GhostBotB
     return()=>{live=false;window.clearInterval(timer)}
   },[bridge,sessionId])
   const action=async(op:'arm'|'cancel')=>{
-    if(busy)return
+    if(busy||op==='arm'&&!status.armToken)return
     const seq=++request.current;setBusy(true)
-    try{const result=await bridge.resetResume({sessionId,action:op});if(seq===request.current)setStatus(result)}
+    try{const result=await bridge.resetResume(op==='arm'?{sessionId,action:'arm',armToken:status.armToken!}:{sessionId,action:'cancel'});if(seq===request.current)setStatus(result)}
     catch{if(seq===request.current)setStatus({state:'error',resetAt:null,reason:'Could not update continuation. Send manually.'})}
     finally{if(seq===request.current)setBusy(false)}
   }
@@ -44,7 +44,7 @@ export function ResetResumeCard({bridge,sessionId,dirty,onRun}:{bridge:GhostBotB
     <div className="gb-reset-text"><strong>Continue when limit resets</strong><small>{status.reason}</small></div>
     {armed&&seconds!==null&&<span className="gb-reset-clock" aria-hidden="true">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span>}
     <span className="gb-reset-announcement" aria-live="polite">{speech}</span>
-    {(armed||locked||status.resetAt&&status.state==='off'||status.resetAt&&status.state==='cancelled')&&
+    {(armed||status.resetAt&&locked||status.armToken&&status.resetAt&&(status.state==='off'||status.state==='cancelled'))&&
       <button type="button" role="switch" aria-label="Continue when limit resets" aria-checked={armed} disabled={busy||locked||dirty||!armed&&(!status.resetAt||Date.parse(status.resetAt)<=now)} className="gb-reset-switch" onClick={()=>void action(armed?'cancel':'arm')}/>}
     {armed&&<button type="button" className="gb-btn-outline" disabled={busy} onClick={()=>void action('cancel')}>Cancel</button>}
   </section>
