@@ -2,6 +2,10 @@
 
 States are Not Started, In Progress, Implemented, Tested, Verified and Blocked. See [progress](PROGRESS.md) for test evidence.
 
+## Group decision (B2, #276) — In Progress (restricted candidate)
+
+- User-approved early v0.2 candidate: exact native N+1 consent, mock options plus a restricted manual isolated Linux Antigravity route (read-only bots, verified added account), neutral genuine lead synthesis, explicit project memory and exact Undo, local per-recipient receipts with no provider send. Other real providers/platforms remain blocked; live account acceptance by maintainer only.
+
 ## v0.2 · Ghost Chat and Ghost Terminal: separate jobs, one project
 
 Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a reference for arranging worktrees and split terminals, not a feature list to copy.

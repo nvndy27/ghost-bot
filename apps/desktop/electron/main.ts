@@ -52,6 +52,7 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
@@ -1555,6 +1556,62 @@ function registerIpcHandlers(): void {
     })
   })
 
+  type DecisionPreview=Extract<z.infer<typeof GroupDecisionResponseSchema>,{action:'prepare'}>
+  type DecisionReview={expires:number;token?:string;question:string;preview?:DecisionPreview;inFlight?:boolean}
+  const decisionReviews=new Map<string,DecisionReview>()
+  ipcMain.handle('ghost:teams:decision',async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    const input=GroupDecisionCommandSchema.parse(params)
+    const key=JSON.stringify([event.sender.id,input.teamId,input.discussionId])
+    const request=async()=> {
+      const result=await queryDaemon('/group-decision',GroupDecisionResponseSchema,{method:'POST',body:input,timeoutMs:input.action==='collect'?22*60_000:input.action==='prepare'?90_000:5000})
+      if(result.action!==input.action)throw new Error('Unexpected decision response')
+      return result
+    }
+    const cancel=async(token:string)=>queryDaemon('/group-decision',GroupDecisionResponseSchema,{method:'POST',body:{action:'cancel',teamId:input.teamId,discussionId:input.discussionId,token}}).catch(()=>undefined)
+    if(input.action==='prepare'){
+      for(const [id,row] of decisionReviews)if(!row.inFlight&&row.expires<=Date.now())decisionReviews.delete(id)
+      if(decisionReviews.size>=64&&!decisionReviews.has(key))throw Error('Too many Decision reviews')
+      const old=decisionReviews.get(key)
+      if(old?.inFlight)throw Error('Decision already active')
+      if(old?.token)void cancel(old.token)
+      const entry:DecisionReview={question:input.question,expires:Date.now()+120_000}
+      decisionReviews.set(key,entry)
+      const result=await request()
+      if(result.action!=='prepare')throw Error('Unexpected Decision preview')
+      if(decisionReviews.get(key)!==entry||event.sender.isDestroyed()||!isAuthorizedSender(event)){
+        if(result.token)void cancel(result.token)
+        throw Error('Decision review changed')
+      }
+      entry.preview=result;entry.token=result.token??undefined
+      return result
+    }
+    if(input.action==='cancel'){
+      if(decisionReviews.get(key)?.token===input.token)decisionReviews.delete(key)
+      return request()
+    }
+    if(input.action==='collect'){
+      const entry=decisionReviews.get(key)
+      if(!entry||entry.inFlight||entry.expires<=Date.now()||entry.token!==input.token||
+         entry.question!==input.question||entry.preview?.replies!==input.approvedReplies)throw Error('Decision review changed')
+      entry.inFlight=true
+      try{
+        const preview=entry.preview
+        if(preview.routes){
+          const owner=BrowserWindow.fromWebContents(event.sender)
+          if(!owner||owner.isDestroyed())throw Error('Decision review unavailable')
+          const details=preview.routes.map(row=>row.botId+': '+(row.label??'unavailable (no request)')).join('\n')
+          const result=await dialog.showMessageBox(owner,{type:'question',message:'Run independent group Decision?',detail:`${preview.replies} estimated replies at most: one per member plus one separate lead summary. Provider quota can differ. Only the question is sent to eligible isolated voters; the lead separately receives safe replies. No code, history, tools or automatic retries.\nQuestion:\n${entry.question.trim()}\nRoutes:\n${details}`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
+          if(result.response!==1||decisionReviews.get(key)!==entry||event.sender.isDestroyed()||!isAuthorizedSender(event)||entry.expires<=Date.now()){
+            await cancel(input.token);throw Error('Decision Run cancelled')
+          }
+        }
+        if(decisionReviews.get(key)!==entry||event.sender.isDestroyed()||!isAuthorizedSender(event))throw Error('Decision review changed')
+        return await request()
+      }finally{if(decisionReviews.get(key)===entry)decisionReviews.delete(key)}
+    }
+    return request()
+  })
   ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})

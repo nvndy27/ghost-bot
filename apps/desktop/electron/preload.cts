@@ -136,6 +136,7 @@ const bridge: GhostBotBridge = {
   retryRun: (input) => ipcRenderer.invoke('ghost:runs:retry', input),
   listMemories: (input) => ipcRenderer.invoke('ghost:memory:list', input ?? {}),
   searchMemories: (input) => ipcRenderer.invoke('ghost:memory:search', input),
+  groupDecision:(input)=>ipcRenderer.invoke('ghost:teams:decision',input),
   getRememberCorrection: (input) => ipcRenderer.invoke('ghost:memory:correction-get',input),
   decideRememberCorrection: (input) => ipcRenderer.invoke('ghost:memory:correction-decide',input),
   createMemory: (input) => ipcRenderer.invoke('ghost:memory:create', input),

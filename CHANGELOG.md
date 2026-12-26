@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Draft candidate (#276), not released: group Decision with explicit N+1 Run, isolated text-only Antigravity candidate route on supported Linux, explicit choice and exact project memory Undo. Local per-member receipts require no additional bot replies. Real account and other providers/platforms remain unverified or gated.
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58

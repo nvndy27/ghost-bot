@@ -2,6 +2,16 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: A8 restricted manual isolated Decision continuation (#276)
+
+- Reuse exactly the A7 isolated Antigravity transport without importing A7 plan/UI. Preview metadata only; native per-window one-use Run explicitly shows N+1 maximum with default Cancel, exact selected profile/model/effort and unavailable members. No file reads, tools, history, prior memory, ordinary provider session or automatic retry. Only eligible read-only Linux added-profile Antigravity candidates/lead; unsupported routes missing or gated. Native route/registered project rechecked before actual prompt and after response; one serial independent context per voter plus a separate lead receives only validated responses. Strict semantic agreements/differences/uncertainties; invalid lead is explicitly unavailable, never synthesized locally. Existing A7 global pending namespace gates concurrency and persists if termination cannot be proved. No real account used.
+- Confirmed choice creates an exact local member-receipt snapshot; each current recipient can query only the scoped active receipt; Undo revokes the receipts with the existing exact memory archive. This is local only, not an extra provider reply. Focused fake/native suite passed 22/22. Fresh exact whole CI/actual mock app acceptance and independent review pending.
+
+## 2026-12-26: A8 group decision, offline candidate (#276)
+
+- Exact written question, active registered project and group roster bind a one-use N+1 consent. A bounded independent offline mock runner receives only each bot identity and question; the lead mock summary receives settled outcomes. Non-mock members are missing without invoking their provider. The user alone chooses. Raw unchosen offers remain volatile; only the chosen outcome is stored in the existing explicit project memory, with a durable minimal receipt and eight-second exact Undo.
+- Socket-only strict IPC and B2 Discussion card with keyboard choices and right-panel confirmed Decisions. Focused native SQLite, consent, scope, replay, privacy and regression tests passed. Actual desktop fixture and strict cumulative screenshots are defined; until hosted evidence is available, no claim of UI acceptance or full CI. Real independent live-provider replies and delivery to each member are not implemented.
+
 ## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
 
 - Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
@@ -304,3 +314,7 @@ Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redac
 
 ## 2026-12-26 A6 (#271)
 Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
+
+## 2026-12-26: shared isolated execution journal hardening (#276)
+
+A7 and A8 use the exact same transaction helper for metadata and prompt reservations. A changed/missing exact release preserves durable reconciliation quarantine; an already active healthy scope blocks a new Run before prompt without falsely quarantining that new discussion. A fresh explicit review after confirmed release is allowed. Focused fake/native tests 24/24; no actual provider account used. Fresh exact CI and actual mock screenshots required.

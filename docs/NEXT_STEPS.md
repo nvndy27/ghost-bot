@@ -4,6 +4,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Now
 
+- #276 B2: verify the actual mock Decision card and exact project memory/Undo in Linux and installed Windows CI; require independent review. Verify the restricted manual isolated Antigravity native route with fake transports only, visible N+1 and Cancel, exact genuine screenshots and local receipts/Undo. Maintainer alone may self-test a real account; other providers and platforms stay gated.
+
 | Order | Work | Done when | Needs the maintainer |
 |---|---|---|---|
 | 1 | Try 0.2.56 on Windows and Fedora with real accounts: two discussions in one group, the pull requests in Overview, every Settings page, New bot and New group, Split in a small window, Close idle with a command running, images in every permission mode, terminals after a restart, a note on a diff line typed with Unikey and in a CRLF file. | Results in [progress](PROGRESS.md); bugs fixed on a branch from `main`. | Installed app, signed-in CLIs |
