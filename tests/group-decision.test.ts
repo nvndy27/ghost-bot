@@ -164,3 +164,49 @@ test('A8 actual SQLite reservation stores only selected receipt; over-limit sele
     assert.match(rows()[0]!,/"state":"undone"/)
   }finally{db.close();await rm(root,{recursive:true,force:true})}
 })
+
+test('A8 native service prepare is one-use, exact question/roster/N+1 consent and no provider call before Ask',async()=>{
+  const {GroupDecisionService}=await import('../apps/daemon/src/teams/group-decision.ts')
+  let revision='initial'
+  const authority={resolve:async(teamId:string,discussionId:string|null)=>({teamId,discussionId,projectId:'project',workspaceId:'workspace',generation:revision,leader:'lead',members:['lead','worker','other']}),save:async()=> 'memory',archive:async()=>{}}
+  const calls:string[]=[]
+  const runner:DecisionRunner={answer:async({botId})=>{calls.push(botId);return {choice:'A',reason:'Safe'}},summarize:async()=>{calls.push('summary');return 'Different options'}}
+  const service=new GroupDecisionService(authority,new DecisionLedger(),runner)
+  const offer=await service.prepare({teamId:'team',discussionId:'discussion',question:'Safe question'})
+  assert.equal(offer.replies,4);assert.deepEqual(calls,[])
+  const base={teamId:'team',discussionId:'discussion',question:'Safe question',token:offer.token!,approvedReplies:4}
+  await assert.rejects(service.collect({...base,question:'Changed'}),/consent|scope|changed/i)
+  await assert.rejects(service.collect({...base,approvedReplies:3}),/consent/i)
+  const pair=await Promise.allSettled([service.collect(base),service.collect(base)])
+  assert.equal(pair.filter(x=>x.status==='fulfilled').length,1)
+  assert.equal(pair.filter(x=>x.status==='rejected').length,1)
+  assert.deepEqual(calls,['lead','worker','other','summary'])
+  const stale=await service.prepare({teamId:'team',discussionId:'discussion',question:'Safe question'})
+  revision='changed'
+  await assert.rejects(service.collect({...base,token:stale.token!}),/scope changed/i)
+  assert.equal(calls.length,4)
+})
+
+test('A8 cancel quarantines an unconfirmed native runner instead of replaying the group',async()=>{
+  const {GroupDecisionService}=await import('../apps/daemon/src/teams/group-decision.ts')
+  const authority={resolve:async(teamId:string,discussionId:string|null)=>({teamId,discussionId,projectId:'p',workspaceId:'w',generation:'g',leader:'lead',members:['lead','worker','other']}),save:async()=> 'memory',archive:async()=>{}}
+  const calls:string[]=[]
+  let entered:()=>void=()=>{}
+  const started=new Promise<void>(resolve=>{entered=resolve})
+  const runner:DecisionRunner={answer:async({botId})=>{
+    calls.push(botId)
+    if(botId==='lead'){entered();return await new Promise<{choice:string;reason:string}>(()=>{})}
+    return {choice:'B',reason:'Safe'}
+  },summarize:async()=>{calls.push('summary');return 'must not happen'}}
+  const service=new GroupDecisionService(authority,new DecisionLedger(),runner)
+  const input={teamId:'team',discussionId:'discussion',question:'Safe question'}
+  const prepared=await service.prepare(input)
+  const pending=service.collect({...input,token:prepared.token!,approvedReplies:4})
+  const rejected=assert.rejects(pending,/termination unconfirmed/i)
+  await started
+  service.cancel({...input,token:prepared.token!})
+  await rejected
+  await assert.rejects(service.prepare(input),/termination unconfirmed/i)
+  assert.equal(calls.includes('summary'),false)
+  assert.equal(calls.includes('other'),false)
+})

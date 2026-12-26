@@ -27,6 +27,7 @@ export function safeDecisionText(value:unknown,limit:number) {
 }
 const safeText=safeDecisionText
 class DecisionCallUnsettled extends Error {}
+class DecisionScopeChanged extends Error {}
 type DecisionTiming={timeoutMs:number;cancelGraceMs:number}
 const DEFAULT_TIMING:DecisionTiming={timeoutMs:30_000,cancelGraceMs:250}
 async function bounded<T>(call:(signal:AbortSignal)=>Promise<T>,timing:DecisionTiming,signal?:AbortSignal):Promise<T> {
@@ -70,10 +71,11 @@ export async function collectDecision(request:DecisionRequest,runner:DecisionRun
       try {
         const reply=await bounded(s=>runner.answer({botId,question},s),timing,signal)
         return {botId,...strictAnswer(reply)}
-      }catch(error){if(error instanceof DecisionCallUnsettled)throw error;return {botId}}
+      }catch(error){if(error instanceof DecisionCallUnsettled||error instanceof DecisionScopeChanged)throw error;return {botId}}
     }))
     // Never advance to another batch or the leader after unconfirmed termination.
-    if(settled.some(row=>row.status==='rejected'))throw new DecisionCallUnsettled('Decision runner termination unconfirmed')
+    const rejected=settled.find(row=>row.status==='rejected'&&row.reason instanceof DecisionCallUnsettled)??settled.find(row=>row.status==='rejected')
+    if(rejected?.status==='rejected')throw rejected.reason
     for(const item of settled)if(item.status==='fulfilled'){
       const row=item.value
       if('choice' in row&&row.choice!==undefined&&row.reason!==undefined)outcomes.push({botId:row.botId,choice:row.choice,reason:row.reason})
@@ -84,7 +86,7 @@ export async function collectDecision(request:DecisionRequest,runner:DecisionRun
   let summary:string|null=null
   if(outcomes.length)try{
     summary=safeText(await bounded(s=>runner.summarize({botId:leader,question,outcomes:outcomes.map(row=>({...row})),missing:[...missing]},s),timing,signal),MAX_SUMMARY)
-  }catch(error){if(error instanceof DecisionCallUnsettled)throw error;/* Partial independent outcomes remain usable without invented leader synthesis. */}
+  }catch(error){if(error instanceof DecisionCallUnsettled||error instanceof DecisionScopeChanged)throw error;/* Partial independent outcomes remain usable without invented leader synthesis. */}
   if(signal?.aborted)throw Error('Decision cancelled')
   return {outcomes,missing,summary}
 }
@@ -186,47 +188,105 @@ export class DecisionLedger {
   }
 }
 
-/** Native scope resolver must attest owner, unarchived team/members, registered project generation and leader workspace. */
-export type DecisionScope={teamId:string;projectId:string;workspaceId:string;generation:string;leader:string;members:string[]}
-const scopeKey=(scope:DecisionScope)=>JSON.stringify([scope.teamId,scope.projectId,scope.workspaceId,scope.generation,scope.leader,[...scope.members].sort()])
+/** Native scope resolver attests the owner, active group/members, exact discussion and registered project generation. */
+export type DecisionScope={teamId:string;discussionId:string|null;projectId:string;workspaceId:string;generation:string;leader:string;members:string[]}
+export const decisionScopeDigest=(scope:DecisionScope)=>createHash('sha256').update(JSON.stringify([scope.teamId,scope.discussionId,scope.projectId,scope.workspaceId,scope.generation,scope.leader,scope.members])).digest('hex')
 export interface DecisionAuthority {
-  resolve(teamId:string):Promise<DecisionScope>
-  /** Must use existing MemoryService and an atomic expected workspace guard. */
-  save(scope:DecisionScope,content:string):Promise<string>
-  /** Must archive exactly the given memory in the attested project. */
-  archive(scope:DecisionScope,memoryId:string):Promise<void>
+  resolve(teamId:string,discussionId:string|null):Promise<DecisionScope>
+  /** Use the existing MemoryService and guard the exact reservation inside the actual insertion transaction. */
+  save(scope:DecisionScope,content:string,assertReserved:()=>void):Promise<string>
+  archive(scope:DecisionScope,memoryId:string,guard:{contentDigest:string;assertReserved:()=>void}):Promise<void>
 }
-/** Orchestration boundary. No live provider supplied by default because isolation and cancellation are unproved. */
+type PrepareInput={teamId:string;discussionId:string|null;question:string}
+type CollectInput=PrepareInput&{token:string;approvedReplies:number}
+type Prepared={input:PrepareInput;scope:string;replies:number;expiresAt:number;place:string}
+const PREPARE_TTL=2*60_000
+const placeOf=(teamId:string,discussionId:string|null)=>JSON.stringify([teamId,discussionId])
+/** No live provider supplied by default because isolation and cancellation are unproved. */
 export class GroupDecisionService {
   private readonly authority:DecisionAuthority
   private readonly ledger:DecisionLedger
   private readonly runner?:DecisionRunner
+  private readonly prepared=new Map<string,Prepared>()
+  private readonly active=new Map<string,{token:string;controller:AbortController}>()
+  private readonly quarantined=new Set<string>()
   constructor(authority:DecisionAuthority,ledger:DecisionLedger,runner?:DecisionRunner){
     this.authority=authority;this.ledger=ledger;this.runner=runner
   }
-  async prepare(teamId:string){
-    const scope=await this.authority.resolve(teamId)
-    return {scope:scopeKey(scope),members:[...scope.members],leader:scope.leader,replies:scope.members.length+1,available:Boolean(this.runner)}
+  async prepare(input:PrepareInput){
+    const question=safeText(input.question,MAX_QUESTION)
+    const place=placeOf(input.teamId,input.discussionId)
+    if(this.quarantined.has(place)||this.active.has(place))throw Error('Decision already active or previous termination unconfirmed')
+    const scope=await this.authority.resolve(input.teamId,input.discussionId)
+    if(scope.teamId!==input.teamId||scope.discussionId!==input.discussionId||scope.members.length<2||scope.members.length>MAX_MEMBERS||
+      new Set(scope.members).size!==scope.members.length||!scope.members.includes(scope.leader))throw Error('Invalid decision scope')
+    const digest=decisionScopeDigest(scope)
+    for(const [id,row] of this.prepared)if(row.place===place||row.expiresAt<=Date.now())this.prepared.delete(id)
+    if(this.prepared.size>=64)throw Error('Too many prepared decisions')
+    const token=this.runner?randomUUID():null
+    const replies=scope.members.length+1
+    if(token)this.prepared.set(token,{input:{...input,question},scope:digest,replies,expiresAt:Date.now()+PREPARE_TTL,place})
+    return {token,scope:digest,members:[...scope.members],leader:scope.leader,replies,available:Boolean(this.runner)}
   }
-  async collect(input:{teamId:string;scope:string;question:string;approvedReplies:number},signal?:AbortSignal){
+  async collect(input:CollectInput,signal?:AbortSignal){
     if(!this.runner)throw Error('Provider decision isolation is unavailable')
-    const scope=await this.authority.resolve(input.teamId)
-    if(scopeKey(scope)!==input.scope)throw Error('Decision scope changed')
-    const result=await collectDecision({question:input.question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},this.runner,signal)
-    if(scopeKey(await this.authority.resolve(input.teamId))!==input.scope)throw Error('Decision scope changed')
-    return {result,ticket:result.outcomes.length?this.ledger.offer(input.scope,input.question,result):null}
+    const question=safeText(input.question,MAX_QUESTION)
+    const place=placeOf(input.teamId,input.discussionId)
+    const prepared=this.prepared.get(input.token)
+    if(!prepared||prepared.expiresAt<=Date.now()||prepared.place!==place||prepared.input.question!==question||
+      input.approvedReplies!==prepared.replies)throw Error('Decision consent changed or expired')
+    if(this.active.has(place)||this.quarantined.has(place)||this.active.size>=4)throw Error('Decision active or unavailable')
+    // Consume before the first await; duplicate Ask cannot fan out a second time.
+    this.prepared.delete(input.token)
+    const controller=new AbortController()
+    this.active.set(place,{token:input.token,controller})
+    const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal
+    const verify=async()=>{
+      if(combined.aborted)throw Error('Decision cancelled')
+      let current:DecisionScope
+      try{current=await this.authority.resolve(input.teamId,input.discussionId)}catch{throw new DecisionScopeChanged('Decision scope changed')}
+      if(decisionScopeDigest(current)!==prepared.scope)throw new DecisionScopeChanged('Decision scope changed')
+      if(combined.aborted)throw Error('Decision cancelled')
+      return current
+    }
+    try{
+      const scope=await verify()
+      const runner=this.runner
+      const isolated:DecisionRunner={
+        answer:async (data,s)=>{await verify();const result=await runner.answer(data,s);await verify();return result},
+        summarize:async (data,s)=>{await verify();const result=await runner.summarize(data,s);await verify();return result},
+      }
+      const result=await collectDecision({question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},isolated,combined)
+      await verify()
+      return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result):null}
+    }catch(error){
+      if(error instanceof DecisionCallUnsettled)this.quarantined.add(place)
+      throw error
+    }finally{this.active.delete(place)}
   }
-  async choose(input:{teamId:string;scope:string;ticket:string;botId:string}){
-    const scope=await this.authority.resolve(input.teamId)
-    if(scopeKey(scope)!==input.scope)throw Error('Decision scope changed')
-    await this.ledger.choose(input.ticket,input.scope,input.botId,async ({content})=>{
-      if(scopeKey(await this.authority.resolve(input.teamId))!==input.scope)throw Error('Decision scope changed')
-      return this.authority.save(scope,content)
+  cancel(input:{teamId:string;discussionId:string|null;token:string}){
+    const place=placeOf(input.teamId,input.discussionId)
+    const prepared=this.prepared.get(input.token)
+    if(prepared?.place===place)this.prepared.delete(input.token)
+    const operation=this.active.get(place)
+    if(operation?.token===input.token)operation.controller.abort()
+  }
+  async discard(input:{teamId:string;discussionId:string|null;scope:string;ticket:string}){
+    const scope=await this.authority.resolve(input.teamId,input.discussionId)
+    if(decisionScopeDigest(scope)!==input.scope)throw Error('Decision scope changed')
+    return this.ledger.discard(input.ticket,input.scope)
+  }
+  async choose(input:{teamId:string;discussionId:string|null;scope:string;ticket:string;botId:string}){
+    const scope=await this.authority.resolve(input.teamId,input.discussionId)
+    if(decisionScopeDigest(scope)!==input.scope)throw Error('Decision scope changed')
+    return this.ledger.choose(input.ticket,input.scope,input.botId,async ({content,assertReserved})=>{
+      if(decisionScopeDigest(await this.authority.resolve(input.teamId,input.discussionId))!==input.scope)throw Error('Decision scope changed')
+      return this.authority.save(scope,content,assertReserved)
     })
   }
-  async undo(input:{teamId:string;scope:string;ticket:string}){
-    const scope=await this.authority.resolve(input.teamId)
-    if(scopeKey(scope)!==input.scope)throw Error('Decision scope changed')
-    await this.ledger.undo(input.ticket,input.scope,id=>this.authority.archive(scope,id))
+  async undo(input:{teamId:string;discussionId:string|null;scope:string;ticket:string}){
+    const scope=await this.authority.resolve(input.teamId,input.discussionId)
+    if(decisionScopeDigest(scope)!==input.scope)throw Error('Decision scope changed')
+    return this.ledger.undo(input.ticket,input.scope,(id,guard)=>this.authority.archive(scope,id,guard))
   }
 }
