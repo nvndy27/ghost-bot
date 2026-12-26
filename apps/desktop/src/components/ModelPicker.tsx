@@ -16,7 +16,7 @@ export interface ComposerMenuOption {
 }
 
 // With more than five levels the longest labels get their short form; titles keep the full word.
-const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label
+const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label === 'Persistent' ? 'Persist' : label
 
 const ICONS: Record<string, string> = { 'claude-plan': claude, codex, 'antigravity-acp': antigravity }
 

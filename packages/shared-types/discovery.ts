@@ -20,6 +20,13 @@ export function normalizeCodexModel(value: unknown): ModelDiscovery | null {
         typeof entry.reasoningEffort !== 'string' || !entry.reasoningEffort.trim()) return null
     efforts.add(entry.reasoningEffort)
   }
+  // Codex lists `persistent` after the two strongest levels, but its own menu puts it before them, under Extra high.
+  const order = [...efforts]
+  const strongest = order.findIndex(effort => effort === 'max' || effort === 'ultra')
+  if (strongest >= 0 && order.indexOf('persistent') > strongest) {
+    order.splice(order.indexOf('persistent'), 1)
+    order.splice(strongest, 0, 'persistent')
+  }
 
   const tiers = new Set<string>()
   if (Array.isArray(model.serviceTiers)) {
@@ -40,7 +47,7 @@ export function normalizeCodexModel(value: unknown): ModelDiscovery | null {
   return {
     id: model.id,
     label: model.displayName,
-    efforts: [...efforts],
+    efforts: order,
     ...(tiers.size > 0 ? { serviceTiers: [...tiers] } : {}),
   }
 }

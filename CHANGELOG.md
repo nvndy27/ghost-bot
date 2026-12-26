@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Codex effort: Persistent stands before Max and Ultra, as in Codex's own menu, and its name fits the row.
+
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
 
 - Codex: a step that runs while Codex writes no longer cuts a word in two, and the steps list shows only real steps.
