@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react'
+import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -9,7 +9,6 @@ import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './Pa
 import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberCard, type MemberProviders } from './TeamMemberCard.tsx'
-import {groupDecisionsChanged} from './GroupDecisionCard.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
 export interface TeamRightPanelProps extends MemberProviders {
@@ -39,21 +38,6 @@ export function TeamRightPanel({
   filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
-  const decisionKey=JSON.stringify([team.id,team.projectId,team.memberBotIds,team.leadBotId,isMockMode])
-  const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string}[]}>({key:'',rows:[]})
-  const decisions=decisionState.key===decisionKey?decisionState.rows:[]
-  useEffect(()=>{
-    if(!isMockMode||!team.projectId||!window.ghostBot)return
-    let active=true,serial=0
-    const refresh=()=>{
-      const request=++serial
-      void window.ghostBot!.groupDecision({action:'list',teamId:team.id,discussionId:null}).then(result=>{
-        if(active&&serial===request&&result.action==='list')setDecisionState({key:decisionKey,rows:result.decisions})
-      }).catch(()=>{if(active&&serial===request)setDecisionState({key:decisionKey,rows:[]})})
-    }
-    refresh();window.addEventListener(groupDecisionsChanged,refresh)
-    return ()=>{active=false;window.removeEventListener(groupDecisionsChanged,refresh)}
-  },[decisionKey])
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
   const { terminals, all, terminal } = usePanelCell(team.projectId, mode)
@@ -114,10 +98,6 @@ export function TeamRightPanel({
             </section>
           </>}
           {!terminal && filesInUse}
-          {!terminal&&isMockMode&&team.projectId&&<section className="gb-panel-members" aria-label="Decisions">
-            <h2>Decisions<span>{decisions.length}</span></h2>
-            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.choice} className="gb-decision-panel-row">{row.choice}</p>)}
-          </section>}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
           {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}

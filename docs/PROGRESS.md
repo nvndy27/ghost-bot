@@ -2,11 +2,6 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
-## 2026-12-26: A8 group decision, offline candidate (#276)
-
-- Exact written question, active registered project and group roster bind a one-use N+1 consent. A bounded independent offline mock runner receives only each bot identity and question; the lead mock summary receives settled outcomes. Non-mock members are missing without invoking their provider. The user alone chooses. Raw unchosen offers remain volatile; only the chosen outcome is stored in the existing explicit project memory, with a durable minimal receipt and eight-second exact Undo.
-- Socket-only strict IPC and B2 Discussion card with keyboard choices and right-panel confirmed Decisions. Focused native SQLite, consent, scope, replay, privacy and regression tests passed. Actual desktop fixture and strict cumulative screenshots are defined; until hosted evidence is available, no claim of UI acceptance or full CI. Real independent live-provider replies and delivery to each member are not implemented.
-
 ## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
 
 - Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
@@ -309,3 +304,10 @@ Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redac
 
 ## 2026-12-26 A6 (#271)
 Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
+## B3 #277 reset continuation, isolated implementation
+Default off; mocks only. Mock fixture prompt `mock-limit-reset` emits native structured exhausted/reset evidence. Intent and consumed lease use bounded JSON in existing settings; no migration. Recheck source failed-run identity, model/effort/permission/account/workspace/instructions/revision and current session, no linked/tool/approval activity. Claim once durably before native guarded dispatch, no fallback or retry after uncertain dispatch; cancellation removes authorization before native insertion. Restarts cancel; explicit rearm only for a current future event, never refunds consumed reset. Live continuation stays locked by provider policy. Native mock/fake-clock tests pass. UI and exact full gates require verification.
+
+## 2026-12-26: B3 hardened mock checkpoint
+
+- Exact native typed mock reset event includes source run/session/bot/runtime/account, observed time, reset time and fixture outcome. Canonical personal-chat visibility, config/project generation, one-use arm offer, durable exact lease, final wall-clock and insertion checks, immediate plus ordered cancellation on any draft/file change. Mock-only running/error derived from real admitted mock run, no retry. Live switches off and exact provider policy matrix reviewed.
+- Focused native/renderer tests pass; 16 actual B3 screenshots and cumulative prior30 defined but pending exact hosted runs. No real-provider call or local app acceptance claimed.

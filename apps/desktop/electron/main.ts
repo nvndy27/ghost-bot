@@ -52,7 +52,6 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
-  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
@@ -235,6 +234,7 @@ import {
   RetryRunInputSchema,
   RunEventsResponseSchema,
   RunIdParamsSchema,
+  ResetResumeInputSchema,ResetResumeStatusSchema,
   RunRecordSchema,
   RuntimeSnapshotParamsSchema,
   SetMcpServerEnabledInputSchema,
@@ -1420,6 +1420,10 @@ function registerIpcHandlers(): void {
     return askAgainOnTimeout(() => queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed, timeoutMs: RUN_REQUEST_MS }))
   })
 
+  ipcMain.handle(IPC_CHANNELS.RESET_RESUME,async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/reset-resume',ResetResumeStatusSchema,{method:'POST',body:ResetResumeInputSchema.parse(params)})
+  })
   ipcMain.handle(IPC_CHANNELS.RUNS_GET, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { runId } = RunIdParamsSchema.parse(params)
@@ -1556,13 +1560,6 @@ function registerIpcHandlers(): void {
     })
   })
 
-  ipcMain.handle('ghost:teams:decision',async(event,params)=>{
-    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
-    const input=GroupDecisionCommandSchema.parse(params)
-    const result=await queryDaemon('/group-decision',GroupDecisionResponseSchema,{method:'POST',body:input})
-    if(result.action!==input.action)throw new Error('Unexpected decision response')
-    return result
-  })
   ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})

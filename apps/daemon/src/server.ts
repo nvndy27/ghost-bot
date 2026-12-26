@@ -21,7 +21,6 @@ import {
   CreateComputerUseSessionInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
-  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateRoutineIpcInputSchema,
   CreateSessionInputSchema,
@@ -130,9 +129,6 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
-import { GroupDecisionService,DecisionLedger,decisionGroupDigest } from './teams/group-decision.ts'
-import { durableDecisionJournal,confirmedDecisionMemory } from './teams/decision-journal.ts'
-import { RegisteredDecisionAuthority,registeredOfflineDecisionRunner } from './teams/decision-authority.ts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
@@ -142,6 +138,8 @@ import { SessionRepository } from './sessions/repository.ts'
 import { searchChatMessages, searchChatTitles } from './sessions/chat-search.ts'
 
 import { dismissDailySummary, getDailySummary } from './sessions/daily-summary.ts'
+import { ResetResumeService } from './execution/reset-resume.ts'
+import { ResetResumeInputSchema } from '@ghost-bot/shared-types/ipc'
 import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
@@ -262,7 +260,6 @@ export class GhostBotDaemon {
   private teamMemberRouting: TeamMemberRoutingService | null = null
   private sidebarRepo: SidebarOrganizationRepository | null = null
   private memoryService: MemoryService | null = null
-  private groupDecision:GroupDecisionService|null=null
   private knowledgeService: KnowledgeService | null = null
   private mcpService: McpService | null = null
   private teamsService: TeamsService | null = null
@@ -282,6 +279,8 @@ export class GhostBotDaemon {
   private workspaceFilesService: WorkspaceFilesService | null = null
   private providerSecretStore: SecretStore | null = null
   private runOrchestrator: RunOrchestrator | null = null
+  private resetResume:ResetResumeService|null=null
+  private resetTimer:ReturnType<typeof setInterval>|null=null
   private lockFilePath: string | null = null
   private server: Server | null = null
   private readonly antigravity: AntigravityAcpAdapter
@@ -412,7 +411,6 @@ export class GhostBotDaemon {
     this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
-    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),registeredOfflineDecisionRunner(dbHandle))
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
     this.mcpService = new McpService({
       db: dbHandle,
@@ -431,6 +429,14 @@ export class GhostBotDaemon {
         this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
+    if(this.options.socketPath){
+      this.resetResume=new ResetResumeService(dbHandle,this.runtimeMode==='mock',async(identity,lease)=>{
+        if(this.runtimeMode!=='mock'||!this.runOrchestrator)throw new Error('Mock only')
+        const result=await this.runOrchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,
+          text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})
+        return result.run.id
+      })
+    }
     void this.runOrchestrator.releaseStopsAfterRestart().catch(() => undefined)
     const memberRouting = new TeamMemberRoutingService(
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
@@ -566,6 +572,11 @@ export class GhostBotDaemon {
       })
       // A Windows named pipe has no file mode. Its random name and the token protect it.
       if (process.platform !== 'win32') await chmod(this.options.socketPath, 0o600)
+      // Never keep a failed-to-bind daemon alive or run while the private socket is unavailable.
+      if(this.runtimeMode==='mock'&&this.resetResume){
+        this.resetTimer=setInterval(()=>{void this.resetResume?.tick().catch(()=>{})},1000)
+        this.resetTimer.unref()
+      }
       return { address: this.options.socketPath }
     }
 
@@ -1188,6 +1199,8 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    if(this.resetTimer)clearInterval(this.resetTimer)
+    this.resetTimer=null;this.resetResume?.stop();this.resetResume=null
     await this.activityDemo?.stop()
     this.activityDemo = null
     await this.cliFixture?.stop()
@@ -1244,7 +1257,6 @@ export class GhostBotDaemon {
     if (this.memoryService) {
       this.memoryService.close()
       this.memoryService = null
-      this.groupDecision = null
     }
     if (this.knowledgeService) {
       this.knowledgeService.close()
@@ -2081,9 +2093,12 @@ export class GhostBotDaemon {
             }
             return bot
           }
-          const updatedBot = this.workspaceFilesService
-            ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data, update)
-            : await update()
+          const endResetMutation=this.resetResume?.beginBotMutation(idCheck.data)
+          let updatedBot:Awaited<ReturnType<typeof update>>
+          try{
+            updatedBot=this.workspaceFilesService
+              ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data,update):await update()
+          }finally{endResetMutation?.()}
           if (parsed.data.patch.permission === 'read-only' || parsed.data.patch.workspacePath) {
             await this.terminalService?.revokeByBotId(idCheck.data, 'bot_policy_updated').catch(() => {})
           }
@@ -2110,9 +2125,11 @@ export class GhostBotDaemon {
             this.workspaceDiscovery?.abortForBot(idCheck.data)
             return deleted
           }
-          const result = this.workspaceFilesService
-            ? await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data, remove)
-            : remove()
+          const endResetMutation=this.resetResume?.beginBotMutation(idCheck.data)
+          let result:ReturnType<typeof remove>
+          try{
+            result=this.workspaceFilesService?await this.workspaceFilesService.withOwnerMutationBarrier(idCheck.data,remove):remove()
+          }finally{endResetMutation?.()}
           await this.terminalService?.revokeByBotId(idCheck.data, 'bot_deleted').catch(() => {})
           if (this.mcpService && archivedMcpIds.length > 0) {
             await this.mcpService.invalidateBotConnections(archivedMcpIds)
@@ -2441,6 +2458,14 @@ export class GhostBotDaemon {
 
       const sessionRepo = this.sessionRepo
       const orchestrator = this.runOrchestrator
+      if(this.options.socketPath&&this.resetResume&&req.method==='POST'&&url.pathname==='/reset-resume'){
+        const checked=ResetResumeInputSchema.safeParse(await readJsonBody(req,4096))
+        if(!checked.success)throw new DaemonError('VALIDATION_ERROR','Invalid reset intent request.',{statusCode:400})
+        const input=checked.data
+        const result=input.action==='status'?this.resetResume.status(input.sessionId):
+          input.action==='arm'?this.resetResume.arm(input.sessionId,input.armToken):this.resetResume.cancel(input.sessionId)
+        res.setHeader('Cache-Control','no-store');sendJson(res,200,result);return
+      }
       if (sessionRepo && orchestrator) {
         if (req.method === 'GET' && url.pathname === '/sessions') {
           const agentIdCheck = BotIdSchema.safeParse(url.searchParams.get('agentId') ?? '')
@@ -2585,6 +2610,7 @@ export class GhostBotDaemon {
           if (!parsed.success) {
             throw new DaemonError('VALIDATION_ERROR', 'Invalid retry payload', { statusCode: 400 })
           }
+          this.resetResume?.cancel(orchestrator.getRun(parsed.data.runId).sessionId,'Manual retry requested.')
           sendJson(res, 201, await orchestrator.retryRun(parsed.data))
           return
         }
@@ -2637,6 +2663,7 @@ export class GhostBotDaemon {
             )
           }
           if(parsed.data.handoffSource&&!this.options.socketPath)throw new DaemonError('HANDOFF_LOCAL_ONLY','Handoff summaries require the desktop connection.',{statusCode:403})
+          this.resetResume?.cancel(parsed.data.sessionId,'New message sent.')
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
           return
         }
@@ -2720,34 +2747,6 @@ export class GhostBotDaemon {
           sendJson(res, 200, orchestrator.getRun(idCheck.data))
           return
         }
-      }
-
-      if(req.method==='POST'&&url.pathname==='/group-decision'&&this.options.socketPath&&this.groupDecision){
-        const parsed=GroupDecisionCommandSchema.safeParse(await readJsonBody(req,16384))
-        if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid group decision request',{statusCode:400})
-        const input=parsed.data,service=this.groupDecision
-        try{
-          let result:unknown
-          switch(input.action){
-            case 'list':{
-              if(!this.dbHandle||!this.memoryService)throw Error('Decision unavailable')
-              const scope=await new RegisteredDecisionAuthority(this.dbHandle,this.memoryService,()=>this.runtimeMode==='mock').resolve(input.teamId,input.discussionId)
-              result={action:input.action,decisions:confirmedDecisionMemory(this.dbHandle,decisionGroupDigest(scope),scope.workspaceId)};break
-            }
-            case 'prepare':result={action:input.action,...await service.prepare(input)};break
-            case 'collect':result={action:input.action,...await service.collect(input)};break
-            case 'cancel':service.cancel(input);result={action:input.action,ok:true};break
-            case 'discard':result={action:input.action,ok:await service.discard(input)};break
-            case 'choose':result={action:input.action,receipt:await service.choose(input)??null};break
-            case 'undo':result={action:input.action,ok:await service.undo(input)===true};break
-          }
-          sendJson(res,200,GroupDecisionResponseSchema.parse(result))
-        }catch(error){
-          if(error instanceof DaemonError)throw error
-          // Never include raw question, candidate, provider or disk errors in a response.
-          throw new DaemonError('DECISION_UNAVAILABLE','Decision request unavailable, cancelled or not confirmed',{statusCode:409})
-        }
-        return
       }
 
       if (this.memoryService) {

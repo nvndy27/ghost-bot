@@ -1,7 +1,3 @@
-## Group decision (#276) — blocked live scope
-
-- The draft supports explicitly labelled offline mock replies only. Live provider tool/history isolation and confirmed termination are unproved; no real provider is called. Chosen memory is visible to eligible project peers, but an active notification to every member is not implemented. Do not enable live mode, merge, or release until those gates and actual desktop acceptance are met.
-
 ## Local chat search (#261)
 
 - Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.
@@ -196,3 +192,6 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
 
 - A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.
+- B3 #277: live providers are locked pending independent verified unattended policy/capability; no API fallback. Unknown or invalid reset hides the switch; no inferred reset or 15-minute retry. Mock fixture only. No automatic historical prompt/side-effect replay. Actual app screenshot and full acceptance pending.
+
+- B3 (#277): live automatic continuation remains locked for every provider. No provider-reported reset tied to exact current exhausted run/account has been verified. The native mock fixture is deterministic and does not prove real billing or inference. Unknown reset time hides the switch.
