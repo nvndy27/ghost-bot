@@ -87,9 +87,18 @@ test('A7 project mock planner binds safe source facts and refreshes before expli
     await assert.rejects(service.startTeamRun(start))
     assert.deepEqual(count(),[0,0,0])
     mode='mock'
-    assert.equal((await service.startTeamRun(start)).created,true)
+    const started=await service.startTeamRun(start)
+    assert.equal(started.created,true)
+    assert.match(started.run.idempotencyKey,/^generated-plan:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{16}$/)
     assert.deepEqual(count().slice(0,1),[1])
     await assert.rejects(service.startTeamRun(start))
     assert.equal(count()[0],1)
+    const worker=started.tasks.find(task=>task.planKey!=='__root__'&&task.planKey!=='lead_synthesis')!
+    const dispatch={teamId:group.id,teamRunId:started.run.id,taskId:worker.id,ownerId:'local-user',assignedBotId:worker.assignedBotId,attempt:1,prompt:worker.prompt,remainingDurationMs:1000,remainingTokens:1000}
+    db.sqlite.prepare('UPDATE agents SET model_id=? WHERE id=?').run('changed-model',worker.assignedBotId)
+    const rejected=await bridge.dispatch(dispatch as Parameters<typeof bridge.dispatch>[0])
+    assert.equal(rejected.status,'failed')
+    if(rejected.status==='failed')assert.equal(rejected.code,'PLAN_BINDING_CHANGED')
+    assert.equal(count()[2],0)
   } finally { registry.stop(); db.close(); await rm(dir,{recursive:true,force:true}) }
 })

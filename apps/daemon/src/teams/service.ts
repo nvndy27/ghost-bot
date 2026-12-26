@@ -80,6 +80,7 @@ export class TeamsService {
     this.engine = new DelegationEngine(this.repository)
     this.coordinator = new TeamCoordinator(this.repository, this.engine)
     this.diagnostics = new TeamDiagnosticsService(this.repository, this.engine, this.coordinator)
+    this.bridge.bindGeneratedPlanCheck(teamId => createHash('sha256').update(this.generatedPlanRevision(this.repository.getTeam(teamId, LOCAL_USER_ID))).digest('base64url').slice(0,16))
   }
 
   private assertValidBots(leadBotId: string, memberBotIds: string[]): void {
@@ -324,9 +325,12 @@ export class TeamsService {
       const bot = this.botRepo.getBot(id)!
       const routing = this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?')
         .get(`teams.member-routing:${team.id}:${id}`) as { value_json: string } | undefined
-      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, bot.projectId, routing?.value_json ? createHash('sha256').update(routing.value_json).digest('hex') : null]
+      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, bot.projectId, this.bridge.plannerRuntimeGeneration(bot.runtimeId), routing?.value_json ? createHash('sha256').update(routing.value_json).digest('hex') : null]
     })
-    return JSON.stringify([team.updatedAt, team.leadBotId, team.memberBotIds, team.bounds, this.readTeamProjectId(team.id), members])
+    const projectId=this.readTeamProjectId(team.id)
+    const project=projectId ? this.dbHandle.sqlite.prepare('SELECT generation,path,device,inode,mount,birth,mountEpoch FROM workspace_projects WHERE id=?').get(projectId) : null
+    if(projectId&&!project)throw new DaemonError('PLAN_DRAFT_STALE','Project registration changed; preview again.',{statusCode:409})
+    return JSON.stringify([team.updatedAt,team.archivedAt,team.leadBotId,team.memberBotIds,team.bounds,projectId,project,members])
   }
 
   private async generatedPlanContext(team: TeamRecord) {
@@ -394,6 +398,7 @@ export class TeamsService {
       if (input.idempotencyKey.trim().startsWith('generated-plan:')) throw new DaemonError(
         'SCOPE_FORBIDDEN', 'Use the generated plan confirmation action', { statusCode: 403 },
       )
+      if(input.generatedConfirmation&&!this.bridge.isMockMode())throw new DaemonError('LIVE_PLANNER_GATED','Generated mock plans cannot dispatch live workers',{statusCode:403})
       const team = this.repository.getTeam(input.teamId, LOCAL_USER_ID)
       const leadPolicy = await this.bridge.revalidateWorkerPolicy({
         teamId: team.id,
@@ -451,7 +456,7 @@ export class TeamsService {
         teamId: team.id,
         ownerId: LOCAL_USER_ID,
         goal: confirmedGoal,
-        idempotencyKey: generated ? `generated-plan:${generated.draftId}` : input.idempotencyKey,
+        idempotencyKey: generated ? `generated-plan:${Buffer.from(generated.draftId.replaceAll('-',''),'hex').toString('base64url')}:${createHash('sha256').update(generatedContext!.base).digest('base64url').slice(0,16)}` : input.idempotencyKey,
         planner,
         onCreate: generated ? () => {
           const fresh = this.repository.getTeam(team.id, LOCAL_USER_ID)

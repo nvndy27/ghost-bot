@@ -17,7 +17,7 @@ function invalid(message: string): never {
 export function assertSafePlannerText(text: string): string {
   const normalized = text.normalize('NFKC')
   const folded = normalized.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
-  const credentialLabel = /(?:^|[^\p{L}\p{N}_])(?:password|passwd|passphrase|api[ _-]?key|(?:access|refresh|auth)[ _-]?token|authorization|secret(?:[ _-]?key)?|cookie|private[ _-]?key|credentials?|mat[ _-]*khau|ma[ _-]*bi[ _-]*mat|khoa[ _-]*api)(?:\s*[:=]|\s+\S)/iu
+  const credentialLabel = /(?:^|[^\p{L}\p{N}_])(?:password|passwd|passphrase|api[ _-]?key|(?:access|refresh|auth)[ _-]?token|authorization|secret(?:[ _-]?key)?|cookie|private[ _-]?key|credentials?|token|mat[ _-]*khau|ma[ _-]*bi[ _-]*mat|khoa[ _-]*api)(?:\s*[:=]|\s+\S)/iu
   const credentialAssignment = /(?:^|[^\p{L}\p{N}])(?:[a-z0-9]+[_-])*(?:password|passwd|passphrase|token|api[_-]?key|secret|credential|authorization|cookie|private[_-]?key)(?:[_-][a-z0-9]+)*["']?\s*[:=]/iu
   const embedded = /\b(?:authorization\s*[:=]?\s*)?(?:basic\s+[A-Za-z0-9+/=]{4,}|bearer\s+[^\s,;]{4,})|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i
   if (containsCredentialPattern(text) || containsCredentialPattern(normalized) || redactSecrets(normalized) !== normalized || credentialLabel.test(folded) || credentialAssignment.test(folded) || embedded.test(normalized) ||
