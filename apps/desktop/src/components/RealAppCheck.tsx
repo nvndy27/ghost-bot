@@ -1,7 +1,9 @@
 import { ArrowLeft, Camera, Check, ChevronDown, ChevronUp, Circle, CircleAlert, CircleCheck, GitBranch, Loader2, Maximize2, Play, RotateCw, Square } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { RealAppCheckRun, RealAppCheckStep } from '@ghost-bot/shared-types/project-registry'
+import { attachFilesEvent, type AttachRequest } from './Attachments.tsx'
 import { IconButton } from './IconButton.tsx'
+import { shotFile } from './workspace/browserShot.ts'
 import { useProjectStatus } from './ProjectStatus.tsx'
 import '../styles/real-app-check.css'
 
@@ -100,7 +102,11 @@ export function RealAppCheck({ projectId, onBack, onAsk }: { projectId: string; 
       <strong>Real-app check</strong>
       {branch && <span className="gb-check-branch"><GitBranch size={12} aria-hidden="true" />{branch}</span>}
       <span className="gb-check-grow" />
-      {broken && <button type="button" className="gb-btn gb-btn-primary" onClick={() => onAsk(fixRequest(run, step))}>Ask Developer to fix</button>}
+      {broken && <button type="button" className="gb-btn gb-btn-primary" onClick={() => {
+        // The picture of the step goes in the message box too, the way a browser screenshot does.
+        if (shot) window.dispatchEvent(new CustomEvent<AttachRequest>(attachFilesEvent, { detail: { files: [shotFile(shot, step?.action)], done: () => {} } }))
+        onAsk(fixRequest(run, step))
+      }}>Ask Developer to fix</button>}
       {busy ? <button type="button" className="gb-btn" onClick={() => void bridge?.stopRealAppCheck?.(projectId).then(() => load())}><Square size={14} aria-hidden="true" />Stop</button> : runButton(!run)}
     </header>
     <div className="gb-check-body">
