@@ -26,16 +26,19 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
     if(!api?.previewSharedRules||busy||!projectId)return
     const t=++ticket.current
     setBusy('preview');setError('');setNote('');setPreview(undefined);setTab(0)
-    try{const result=await api.previewSharedRules({projectId,rules});if(t===ticket.current)setPreview(result)}
+    try{const result=await api.previewSharedRules({projectId,rules});if(t===ticket.current){setPreview(result);if(result.files.every(f=>f.before===f.after)){markDirty(false);setNote('Both managed rule sections already match.')}}}
     catch(e){if(t===ticket.current)setError(e instanceof Error?e.message:'Preview unavailable.')}
     finally{if(t===ticket.current)setBusy(null)}
   }
   const write=async()=>{
-    if(!preview?.canWrite||!window.ghostBot?.writeSharedRules||busy)return
+    const selected=preview?.files[tab]
+    if(!preview||!selected?.canWrite||!window.ghostBot?.writeSharedRules||busy)return
     const t=++ticket.current;setBusy('write');setError('');setNote('')
-    try{const result=await window.ghostBot.writeSharedRules({id:preview.id});if(t!==ticket.current)return
-      setPreview(undefined);if(result==='cancelled')setNote('Write cancelled. Nothing was written.')
-      else{markDirty(false);setNote(result==='saved'?'Rules saved.':'Rules already match.')}}
+    try{const result=await window.ghostBot.writeSharedRules({id:preview.id,file:selected.file});if(t!==ticket.current)return
+      setPreview(undefined);if(result.status==='cancelled')setNote(`Write cancelled. ${selected.file} was not written. Earlier saves remain unchanged.`)
+      else if(result.file!==selected.file||result.remaining.includes(selected.file))throw Error('Unexpected write receipt.')
+      else if(result.remaining.length){markDirty(true);setNote(`${result.file} saved. ${result.remaining.join(', ')} still differs. Preview again before writing it.`)}
+      else{markDirty(false);setNote(`${result.file} saved. Both managed rule sections match.`)}}
     catch(e){if(t===ticket.current){
       const message=e instanceof Error?e.message:'Write failed.'
       setPreview(undefined);setTab(0)
@@ -65,7 +68,7 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
       ...top.map(x=>' '+x),...del.map(x=>'-'+x),...add.map(x=>'+'+x),...bottom.map(x=>' '+x)].join('\n')
   })():undefined
   return <section data-setting="Shared rules" className="gb-shared-rules" onKeyDown={e=>{
-    if(e.ctrlKey&&e.key==='Enter'&&preview?.canWrite){e.preventDefault();void write()}
+    if(e.ctrlKey&&e.key==='Enter'&&preview?.files[tab]?.canWrite&&!busy){e.preventDefault();void write()}
   }}>
     <h2>Shared rules</h2>
     <label>Project<select className="gb-input" value={projectId} disabled={Boolean(busy)} onChange={e=>changeProject(e.target.value)}>
@@ -77,10 +80,11 @@ export function SharedRulesPage({dirty}:{dirty:(value:boolean)=>void}){
     {!rules&&!preview&&!busy&&<p>No rules drafted.</p>}
     {busy&&<p role="status">{busy==='write'?'Write pending…':'Reading rule files…'}</p>}{error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
     {preview&&<><div role="tablist" aria-label="Rule files" onKeyDown={e=>{
-      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setTab(n=>1-n);(e.currentTarget.children[1-tab] as HTMLElement).focus()}
-    }}>{preview.files.map((f,i)=><button key={f.file} type="button" role="tab" aria-selected={tab===i} className="gb-btn-outline" onClick={()=>setTab(i)}>{f.file}{f.before===null?' · New':''}</button>)}</div>
+      if(!busy&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();setTab(n=>1-n);(e.currentTarget.children[1-tab] as HTMLElement).focus()}
+    }}>{preview.files.map((f,i)=><button key={f.file} type="button" role="tab" aria-selected={tab===i} disabled={Boolean(busy)} className="gb-btn-outline" onClick={()=>setTab(i)}>{f.file}{f.before===null?' · New':''}</button>)}</div>
       <div role="tabpanel" className="gb-rules-diff">{diff?<DiffText text={diff} path={file?.file}/>:<p>Already matches.</p>}</div>
-      {!preview.canWrite&&<p role="alert">Safe multi-file replacement or creation is unavailable. Nothing will be written.</p>}
-      <button className="gb-btn-accent" type="button" disabled={!preview.canWrite||Boolean(busy)} onClick={()=>void write()}>Write</button></>}
+      {file&&file.before!==file.after&&!file.canWrite&&<p role="alert">This file cannot be safely updated. Missing or protected files are not written.</p>}
+      {file?.canWrite&&<p>Write applies only to {file.file}. Preview again before writing the other file.</p>}
+      <button className="gb-btn-accent" type="button" disabled={!file?.canWrite||Boolean(busy)} onClick={()=>void write()}>Write {file?.file}</button></>}
   </section>
 }

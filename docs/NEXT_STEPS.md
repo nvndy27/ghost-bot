@@ -28,6 +28,6 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Shared rules (#270; branch candidate)
 
-Run A5 actual settings fixture and all cumulative CI checks (30 PNGs). Keep the guarded single existing-file path separate from the blocked full dual-file/create contract, including the unresolved external-writer race/Windows path limitation; no automatic retry, rollback or Git commit.
+Run A5 actual Settings fixture and all cumulative CI checks (37 PNGs incl. accepted A6). Verify two existing files with independent confirmation, cancellation after partial first save, fresh preview, external modification, both themes and viewport sizes. No automatic retry, rollback or Git commit; missing file creation remains gated.
 
-- #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 remains draft Blocked.
+- #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 sequential contract approved; exact gates pending.

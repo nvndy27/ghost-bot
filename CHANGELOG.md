@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Candidate (#270): project Shared rules previews both files, preserves unmanaged bytes, and saves each existing selected file only after independent confirmation. No automatic second write or rollback; missing creation gated.
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58

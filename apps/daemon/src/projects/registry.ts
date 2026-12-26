@@ -3,7 +3,7 @@ import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type SharedRulesFile, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
@@ -731,18 +731,17 @@ export class ProjectRegistry {
       const snapshots=await this.rulesSnapshot(row,signal)
       const files=planSharedRules(snapshots[0]!.content,snapshots[1]!.content,rules)
       if(files.some(f=>Buffer.byteLength(f.after,'utf8')>projectFileLimit))throw new DaemonError('RULES_TOO_LARGE','Rules exceed the edit limit.',{statusCode:413})
-      const changes=files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
-      const canWrite=changes.length===0 || (changes.length===1 && changes.every(({i})=>snapshots[i]!.revision&&!snapshots[i]!.readOnly&&(snapshots[i]!.mode!&0o7000)===0))
+      const writable=(i:number)=>Boolean(files[i]!.before!==files[i]!.after&&snapshots[i]!.revision&&!snapshots[i]!.readOnly&&(snapshots[i]!.mode!&0o7000)===0)
       const now=this.now()
       for(const [id,t] of this.rulesTickets)if(t.expires<=now)this.rulesTickets.delete(id)
       if(this.rulesTickets.size>=ticketLimit)throw busy()
       const id=randomUUID()
       this.rulesTickets.set(id,{projectId,generation:row.generation,expires:now+90_000,snapshots,files})
-      return {id,root:row.path,files,canWrite}
+      return {id,root:row.path,files:files.map((f,i)=>({...f,canWrite:writable(i)}))}
     },caller,5000,CLICK_SLOTS)
   }
   cancelSharedRules(id:string){this.rulesTickets.delete(id)}
-  writeSharedRules(id:string,caller?:AbortSignal){
+  writeSharedRules(id:string,selected:SharedRulesFile,caller?:AbortSignal){
     const ticket=this.rulesTickets.get(id)
     this.rulesTickets.delete(id)
     if(!ticket||ticket.expires<=this.now())throw denied()
@@ -758,11 +757,10 @@ export class ProjectRegistry {
       this.projectSaves.add(row.id)
       try {
         await check()
-        const changes=ticket.files.map((f,i)=>({f,i})).filter(({f})=>f.before!==f.after)
-        if(!changes.length)return 'unchanged' as const
-        const {f,i}=changes[0]!,revision=ticket.snapshots[i]!.revision
-        if(changes.length!==1 || !revision || ticket.snapshots[i]!.readOnly || (ticket.snapshots[i]!.mode!&0o7000)!==0)
-          throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Safe multi-file replacement or creation is unavailable. Nothing was written.',{statusCode:422})
+        const i=ticket.files.findIndex(f=>f.file===selected),f=ticket.files[i],snapshot=ticket.snapshots[i]
+        if(!f||!snapshot||f.before===f.after||!snapshot.revision||snapshot.readOnly||(snapshot.mode!&0o7000)!==0)
+          throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Selected file cannot be safely updated. Nothing was written.',{statusCode:422})
+        const revision=snapshot.revision
         let publicationAttempted=false
         try {
           const saved=await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
@@ -771,7 +769,7 @@ export class ProjectRegistry {
             // Validate both preview snapshots, then final target/stage identity and
             // bytes immediately before the existing guarded single-file rename.
             // This is not an OS-level compare-and-swap against external processes.
-            commit:async(validate,operation)=>{await check();await this.rulesHooks?.beforeFinalValidation?.();await validate();current();publicationAttempted=true;return operation()},
+            commit:async(validate,operation)=>{await check();await this.rulesHooks?.beforeFinalValidation?.();await check();await validate();current();publicationAttempted=true;return operation()},
           })
           await this.rulesHooks?.afterWrite?.()
           current()
@@ -779,7 +777,7 @@ export class ProjectRegistry {
           const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after,ctimeMs:saved.ctimeMs}:snapshot)
           if(fresh.some((snapshot,index)=>!sameRulesSnapshot(snapshot,expected[index]!)))throw rulesUncertain()
           current()
-          return 'saved' as const
+          return {status:'saved' as const,file:f.file,remaining:ticket.files.filter((other,index)=>index!==i&&other.before!==other.after).map(other=>other.file)}
         } catch(error) {
           // No destructive automatic rollback: external edits may now belong to
           // another writer. A timed-out/disconnected UI must not blindly retry.
