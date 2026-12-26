@@ -133,6 +133,8 @@ import { MemoryService } from './memory/service.ts'
 import { GroupDecisionService,DecisionLedger,decisionGroupDigest } from './teams/group-decision.ts'
 import { durableDecisionJournal,confirmedDecisionMemory } from './teams/decision-journal.ts'
 import { RegisteredDecisionAuthority,registeredOfflineDecisionRunner } from './teams/decision-authority.ts'
+import { RegisteredLiveDecisionAdmission } from './teams/live-decision.ts'
+import {activeAccount} from '@ghost-bot/shared-types/accounts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
@@ -412,7 +414,6 @@ export class GhostBotDaemon {
     this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
-    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),registeredOfflineDecisionRunner(dbHandle))
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
     this.mcpService = new McpService({
       db: dbHandle,
@@ -436,6 +437,18 @@ export class GhostBotDaemon {
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
     )
     this.teamMemberRouting = memberRouting
+    if(this.options.socketPath){
+      const runtime=()=>this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>('antigravity-acp')
+      // Query only Antigravity metadata; never authenticate or call other providers
+      // while preparing a Decision.
+      const decisionRouting=new TeamMemberRoutingService(dbHandle,this.botRepo,async()=>{
+        const adapter=runtime()
+        if(!adapter||(await adapter.getAuthStatus()).status!=='connected')return []
+        return [{runtimeId:'antigravity-acp',accountId:'antigravity:personal',models:(await adapter.listModels()).map(({id,label,efforts})=>({id,label,efforts}))}]
+      })
+      const admission=new RegisteredLiveDecisionAdmission({db:dbHandle,memberRouting:decisionRouting,enabled:()=>this.runtimeMode!=='mock',runtime,generation:()=>this.runtimeRegistry.getGenerationFor('antigravity-acp'),activeProfile:()=>activeAccount('antigravity')?.id??null})
+      this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock',true),new DecisionLedger(durableDecisionJournal(dbHandle)),this.runtimeMode==='mock'?registeredOfflineDecisionRunner(dbHandle):undefined,admission)
+    }
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
       getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
@@ -1188,6 +1201,9 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    const decision=this.groupDecision
+    this.groupDecision=null
+    await decision?.stop()
     await this.activityDemo?.stop()
     this.activityDemo = null
     await this.cliFixture?.stop()
@@ -2731,11 +2747,24 @@ export class GhostBotDaemon {
           switch(input.action){
             case 'list':{
               if(!this.dbHandle||!this.memoryService)throw Error('Decision unavailable')
-              const scope=await new RegisteredDecisionAuthority(this.dbHandle,this.memoryService,()=>this.runtimeMode==='mock').resolve(input.teamId,input.discussionId)
-              result={action:input.action,decisions:confirmedDecisionMemory(this.dbHandle,decisionGroupDigest(scope),scope.workspaceId)};break
+              const scope=await new RegisteredDecisionAuthority(this.dbHandle,this.memoryService,()=>this.runtimeMode==='mock',true).resolve(input.teamId,input.discussionId)
+              if(input.recipientBotId&&!scope.members.includes(input.recipientBotId))throw Error('Decision recipient unavailable')
+              result={action:input.action,decisions:confirmedDecisionMemory(this.dbHandle,decisionGroupDigest(scope),scope.workspaceId,scope.members,input.recipientBotId)};break
             }
-            case 'prepare':result={action:input.action,...await service.prepare(input)};break
-            case 'collect':result={action:input.action,...await service.collect(input)};break
+            case 'prepare':{
+              const controller=new AbortController()
+              const close=()=>{if(!res.writableEnded)controller.abort()}
+              res.once('close',close)
+              try{result={action:input.action,...await service.prepare(input,controller.signal)}}finally{res.removeListener('close',close)}
+              break
+            }
+            case 'collect':{
+              const controller=new AbortController()
+              const close=()=>{if(!res.writableEnded)controller.abort()}
+              res.once('close',close)
+              try{result={action:input.action,...await service.collect(input,controller.signal)}}finally{res.removeListener('close',close)}
+              break
+            }
             case 'cancel':service.cancel(input);result={action:input.action,ok:true};break
             case 'discard':result={action:input.action,ok:await service.discard(input)};break
             case 'choose':result={action:input.action,receipt:await service.choose(input)??null};break

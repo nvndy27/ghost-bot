@@ -1,6 +1,6 @@
-## Group decision (#276) — blocked live scope
+## Group decision (#276) — restricted live candidate
 
-- The draft supports explicitly labelled offline mock replies only. Live provider tool/history isolation and confirmed termination are unproved; no real provider is called. Chosen memory is visible to eligible project peers, but an active notification to every member is not implemented. Do not enable live mode, merge, or release until those gates and actual desktop acceptance are met.
+- The draft supports a limited manual isolated Linux Antigravity route only for selected eligible read-only bots and a verified lead. The native dialog shows the exact N+1 ceiling and is Cancel by default. Unsupported members are explicitly missing. No tools, source, history, memory or commands are sent; an uncertain stop locks further isolated calls across restart. Other providers, Windows, keyring-only profiles, finite token caps and real account acceptance remain gated/unverified. Tests use mock transports only. Chosen memory has an exact local notice for each group member (not a provider message), revoked by Undo. Keep the draft until independent review and fresh exact app gates; not released.
 
 ## Local chat search (#261)
 

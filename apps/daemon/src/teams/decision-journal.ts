@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import type { DecisionJournal,DecisionRecord } from './group-decision.ts'
 
-const base=z.object({scope:z.string().min(1).max(256),group:z.string().regex(/^[a-f0-9]{64}$/).optional(),reservedAt:z.number().finite().nonnegative()})
+const base=z.object({scope:z.string().min(1).max(256),group:z.string().regex(/^[a-f0-9]{64}$/).optional(),recipients:z.array(z.string().min(1).max(128)).min(2).max(8).refine(x=>new Set(x).size===x.length).optional(),reservedAt:z.number().finite().nonnegative()})
 const receipt={memoryId:z.string().min(1).max(256),contentDigest:z.string().regex(/^[a-f0-9]{64}$/),undoUntil:z.number().finite().nonnegative()}
 const schema=z.discriminatedUnion('state',[
   base.extend({state:z.literal('saving')}).strict(),
@@ -31,7 +31,7 @@ export function durableDecisionJournal(db:DatabaseHandle):DecisionJournal {
   const transition=(id:string,expected:DecisionRecord,record:DecisionRecord)=>db.transaction(()=>{
     const raw=read.get(key(id))?.value_json
     if(JSON.stringify(decode(raw))!==JSON.stringify(schema.parse(expected)))return false
-    if(record.scope!==expected.scope||record.group!==expected.group||record.reservedAt!==expected.reservedAt||
+    if(record.scope!==expected.scope||record.group!==expected.group||JSON.stringify(record.recipients)!==JSON.stringify(expected.recipients)||record.reservedAt!==expected.reservedAt||
       !((expected.state==='saving'&&record.state==='saved')||(expected.state==='saved'&&record.state==='undoing')||(expected.state==='undoing'&&record.state==='undone')))throw Error('Invalid decision transition')
     if(expected.state!=='saving'&&(record.memoryId!==expected.memoryId||record.contentDigest!==expected.contentDigest||record.undoUntil!==expected.undoUntil))throw Error('Decision receipt changed')
     return db.sqlite.prepare('UPDATE settings SET value_json=?,updated_at=? WHERE key=? AND value_json=?')
@@ -42,19 +42,21 @@ export function durableDecisionJournal(db:DatabaseHandle):DecisionJournal {
 }
 
 /** Only confirmed, active exact receipts are shown; raw offers never enter the journal. */
-export function confirmedDecisionMemory(db:DatabaseHandle,group:string,workspaceId:string) {
+export function confirmedDecisionMemory(db:DatabaseHandle,group:string,workspaceId:string,currentMembers?:readonly string[],recipientBotId?:string) {
   const rows=db.sqlite.prepare("SELECT value_json FROM settings WHERE key GLOB 'teams.decision.v1:*' ORDER BY updated_at DESC LIMIT 256").all()
   return rows.flatMap(row=>{
     try {
       const receipt=schema.parse(JSON.parse(String(row.value_json)))
       if(receipt.state!=='saved'||receipt.group!==group)return []
+      const notifiedBotIds=receipt.recipients?.filter(id=>!currentMembers||currentMembers.includes(id))??[]
+      if(recipientBotId&&!notifiedBotIds.includes(recipientBotId))return []
       const memory=db.sqlite.prepare("SELECT id,content,created_at FROM memories WHERE id=? AND scope_kind='workspace' AND user_id='local-user' AND workspace_id=? AND origin='explicit' AND category='project_context' AND status='active' AND (expires_at IS NULL OR expires_at>?)").get(receipt.memoryId,workspaceId,new Date().toISOString())
       if(!memory||typeof memory.content!=='string'||createHash('sha256').update(memory.content.normalize('NFC')).digest('hex')!==receipt.contentDigest)return []
       const lines=memory.content.split('\n')
       if(lines.length!==4||!lines[0].startsWith('Question: ')||!lines[1].startsWith('Chosen: ')||!lines[2].startsWith('Reason: ')||!lines[3].startsWith('Date: '))return []
       const choice:unknown=JSON.parse('"'+lines[1].slice(8)+'"')
       if(typeof choice!=='string'||!choice.trim()||choice.length>1200)return []
-      return [{memoryId:String(memory.id),choice,createdAt:String(memory.created_at)}]
+      return [{memoryId:String(memory.id),choice,createdAt:String(memory.created_at),...(receipt.recipients?{notifiedBotIds}:{})}]
     }catch{return []}
   })
 }

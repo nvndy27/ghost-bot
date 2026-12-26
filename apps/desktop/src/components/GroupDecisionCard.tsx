@@ -46,7 +46,7 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
       if(!active.current){if(result.token)void api({action:'cancel',...place,token:result.token}).catch(()=>{});return}
       if(!result.available||!result.token)throw Error()
       preparedRef.current=result;setPrepared(result)
-    }catch{if(active.current)setError('Decision unavailable. All members must belong to the same registered project.')}
+    }catch{if(active.current)setError('Decision unavailable. All members must belong to the same registered project; real replies require a verified isolated read-only lead.')}
     finally{operation.current=false;if(active.current)setBusy(null)}
   }
   async function ask(){
@@ -94,9 +94,9 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
   const top=Math.max(0,...votes.values()),uniqueTop=[...votes.values()].filter(count=>count===top).length===1
   const topIndex=uniqueTop?offer?.result.outcomes.findIndex(row=>votes.get(row.choice)===top):-1
   return <section className="gb-decision-card" aria-label="Group decision" data-decision-state={chosen?'chosen':busy==='running'?'running':error||offer?.result.missing.length?'error':offer?'main':'empty'}>
-    <header><strong>Decision</strong><span className="gb-muted">Offline mock</span><button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={onClose}>Close</button></header>
-    {!isMockMode?<p>Live independent replies are unavailable. No provider is called.</p>:chosen?
-      <div className="gb-decision-chosen"><span><strong>Chosen:</strong> {chosen.choice}</span>{undo&&<button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={()=>void undoChoice()}>Undo</button>}</div>:offer?
+    <header><strong>Decision</strong><span className="gb-muted">{isMockMode?'Offline mock':'Manual isolated replies'}</span><button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={onClose}>Close</button></header>
+    {chosen?
+      <div className="gb-decision-chosen"><span><strong>Chosen:</strong> {chosen.choice}{chosen.receipt.notifiedBotIds&&<small> Local notice for {chosen.receipt.notifiedBotIds.length} members · no extra replies.</small>}</span>{undo&&<button type="button" className="gb-btn-outline" disabled={Boolean(busy)} onClick={()=>void undoChoice()}>Undo</button>}</div>:offer?
       <><p className="gb-decision-question">{question}</p><div aria-label="Decision options">
         {offer.result.outcomes.map((row,index)=><div className="gb-decision-option" key={row.botId}>
           <div><strong>{row.choice}</strong><small>{name(row.botId)} · {row.reason}</small></div>
@@ -106,11 +106,12 @@ export function GroupDecisionCard({team,discussionId,bots,isMockMode,onClose}:{t
           }}>Choose</button>
         </div>)}
       </div>{offer.result.missing.length>0&&<p role="status">No reply: {offer.result.missing.map(name).join(', ')}. You can still choose.</p>}
-      {offer.result.summary&&<p className="gb-decision-summary"><strong>{name(team.leadBotId)} · Lead summary</strong><br/>{offer.result.summary}</p>}</>:
+      {!offer.result.summary&&<p role="status">Lead summary unavailable. No extra reply was requested.</p>}{offer.result.summary&&<p className="gb-decision-summary"><strong>{name(team.leadBotId)} · Lead summary</strong><br/>{offer.result.summary}</p>}</>:
       <><label className="gb-decision-label">Question<textarea value={question} maxLength={2000} disabled={Boolean(prepared)||Boolean(busy)} onChange={event=>setQuestion(event.target.value)} placeholder="Ask the group a question"/></label>
         <p className="gb-muted">This asks {prepared?.members.length??team.memberBotIds.length} bots, {prepared?.replies??team.memberBotIds.length+1} replies. You choose the result.</p>
+        {prepared?.routes&&<ul className="gb-muted">{prepared.routes.map(row=><li key={row.botId}>{name(row.botId)}: {row.label??'Unavailable · no request'}</li>)}</ul>}
         {busy==='running'?<div className="gb-decision-actions"><span role="status">Waiting for independent replies…</span><button type="button" className="gb-btn-outline" onClick={()=>void cancel()}>Cancel</button></div>:
-          <div className="gb-decision-actions">{prepared?<><button type="button" className="gb-btn-outline" onClick={()=>void cancel()}>Cancel</button><button type="button" className="gb-btn-primary" onClick={()=>void ask()}>Ask</button></>:<button type="button" className="gb-btn-outline" disabled={Boolean(busy)||!question.trim()} onClick={()=>void prepare()}>{busy==='prepare'?'Preparing…':'Review ask'}</button>}</div>}
+          <div className="gb-decision-actions">{prepared?<><button type="button" className="gb-btn-outline" onClick={()=>void cancel()}>Cancel</button><button type="button" className="gb-btn-primary" onClick={()=>void ask()}>{isMockMode?'Ask':'Run'}</button></>:<button type="button" className="gb-btn-outline" disabled={Boolean(busy)||!question.trim()} onClick={()=>void prepare()}>{busy==='prepare'?'Preparing…':'Review ask'}</button>}</div>}
       </>}
     {error&&<p role="alert" className="gb-decision-error">{error}</p>}
   </section>

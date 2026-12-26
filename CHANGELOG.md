@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Draft candidate (#276), not released: offline group decision card with explicit choice and project memory Undo. Live independent provider replies and peer notification remain blocked.
+- Draft candidate (#276), not released: group Decision with explicit N+1 Run, isolated text-only Antigravity candidate route on supported Linux, explicit choice and exact project memory Undo. Local per-member notices require no additional bot replies. Real account and other providers/platforms remain unverified or gated.
 
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 

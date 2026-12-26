@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { containsCredentialPattern } from '@ghost-bot/memory'
 import { redactSecrets } from '../errors.ts'
+import { IsolatedTextTerminationUncertain } from '@ghost-bot/runtime-adapters/isolated-text'
 
 export type DecisionRequest={question:string;members:string[];leader:string;approvedReplies:number}
 export type DecisionOutcome={botId:string;choice:string;reason:string}
@@ -27,7 +28,9 @@ export function safeDecisionText(value:unknown,limit:number) {
 }
 const safeText=safeDecisionText
 class DecisionCallUnsettled extends Error {}
-class DecisionScopeChanged extends Error {}
+export class DecisionScopeChanged extends Error {}
+const uncertain=(error:unknown)=>error instanceof DecisionCallUnsettled||error instanceof IsolatedTextTerminationUncertain
+const fatal=(error:unknown)=>uncertain(error)||error instanceof DecisionScopeChanged
 type DecisionTiming={timeoutMs:number;cancelGraceMs:number}
 const DEFAULT_TIMING:DecisionTiming={timeoutMs:30_000,cancelGraceMs:250}
 async function bounded<T>(call:(signal:AbortSignal)=>Promise<T>,timing:DecisionTiming,signal?:AbortSignal):Promise<T> {
@@ -41,14 +44,15 @@ async function bounded<T>(call:(signal:AbortSignal)=>Promise<T>,timing:DecisionT
   const gate=new Promise<never>((_,reject)=>{rejectAbort=()=>reject(Error('Decision call cancelled or expired'));timeout=setTimeout(abort,timing.timeoutMs)})
   signal?.addEventListener('abort',abort,{once:true})
   const operation=Promise.resolve().then(()=>{if(controller.signal.aborted)throw Error('Decision cancelled');return call(controller.signal)})
-  const settled=operation.then(()=>true,()=>true)
+  const settled=operation.then(()=>({ok:true as const}),error=>({ok:false as const,error}))
   try {
     if(signal?.aborted)abort()
     return await Promise.race([operation,gate])
   }catch(error){
     if(cancelled){
-      const confirmed=await Promise.race([settled,new Promise<boolean>(resolve=>{cancelTimeout=setTimeout(()=>resolve(false),timing.cancelGraceMs)})])
+      const confirmed=await Promise.race([settled,new Promise<null>(resolve=>{cancelTimeout=setTimeout(()=>resolve(null),timing.cancelGraceMs)})])
       if(!confirmed)throw new DecisionCallUnsettled('Decision runner termination unconfirmed')
+      if(!confirmed.ok&&fatal(confirmed.error))throw confirmed.error
     }
     throw error
   }finally{clearTimeout(timeout);clearTimeout(cancelTimeout);signal?.removeEventListener('abort',abort)}
@@ -58,23 +62,23 @@ function strictAnswer(value:unknown){
   const row=value as Record<string,unknown>
   return {choice:safeText(row.choice,MAX_TEXT),reason:safeText(row.reason,MAX_TEXT)}
 }
-export async function collectDecision(request:DecisionRequest,runner:DecisionRunner,signal?:AbortSignal,timing:DecisionTiming=DEFAULT_TIMING):Promise<DecisionResult> {
+export async function collectDecision(request:DecisionRequest,runner:DecisionRunner,signal?:AbortSignal,timing:DecisionTiming=DEFAULT_TIMING,parallelism:1|2=2):Promise<DecisionResult> {
   const {members,leader,approvedReplies}=request
   const question=safeText(request.question,MAX_QUESTION)
   if(members.length<2||members.length>MAX_MEMBERS||new Set(members).size!==members.length||!members.includes(leader)||
     members.some(id=>!id||id.length>128))throw Error('Invalid decision members')
   if(approvedReplies!==members.length+1)throw Error('Decision requires exact N+1 consent')
   const outcomes:DecisionOutcome[]=[],missing:string[]=[]
-  for(let i=0;i<members.length;i+=2){
+  for(let i=0;i<members.length;i+=parallelism){
     if(signal?.aborted)throw Error('Decision cancelled')
-    const settled=await Promise.allSettled(members.slice(i,i+2).map(async botId=>{
+    const settled=await Promise.allSettled(members.slice(i,i+parallelism).map(async botId=>{
       try {
         const reply=await bounded(s=>runner.answer({botId,question},s),timing,signal)
         return {botId,...strictAnswer(reply)}
-      }catch(error){if(error instanceof DecisionCallUnsettled||error instanceof DecisionScopeChanged)throw error;return {botId}}
+      }catch(error){if(fatal(error))throw error;return {botId}}
     }))
     // Never advance to another batch or the leader after unconfirmed termination.
-    const rejected=settled.find(row=>row.status==='rejected'&&row.reason instanceof DecisionCallUnsettled)??settled.find(row=>row.status==='rejected')
+    const rejected=settled.find(row=>row.status==='rejected'&&uncertain(row.reason))??settled.find(row=>row.status==='rejected')
     if(rejected?.status==='rejected')throw rejected.reason
     for(const item of settled)if(item.status==='fulfilled'){
       const row=item.value
@@ -86,13 +90,13 @@ export async function collectDecision(request:DecisionRequest,runner:DecisionRun
   let summary:string|null=null
   if(outcomes.length)try{
     summary=safeText(await bounded(s=>runner.summarize({botId:leader,question,outcomes:outcomes.map(row=>({...row})),missing:[...missing]},s),timing,signal),MAX_SUMMARY)
-  }catch(error){if(error instanceof DecisionCallUnsettled||error instanceof DecisionScopeChanged)throw error;/* Partial independent outcomes remain usable without invented leader synthesis. */}
+  }catch(error){if(fatal(error))throw error;/* Partial independent outcomes remain usable without invented leader synthesis. */}
   if(signal?.aborted)throw Error('Decision cancelled')
   return {outcomes,missing,summary}
 }
 
-type DecisionOffer={scope:string;group?:string;question:string;result:DecisionResult;expiresAt:number}
-export type DecisionRecord={scope:string;group?:string;state:'saving'|'saved'|'undoing'|'undone';reservedAt:number;memoryId?:string;contentDigest?:string;undoUntil?:number}
+type DecisionOffer={scope:string;group?:string;recipients?:string[];question:string;result:DecisionResult;expiresAt:number}
+export type DecisionRecord={scope:string;group?:string;recipients?:string[];state:'saving'|'saved'|'undoing'|'undone';reservedAt:number;memoryId?:string;contentDigest?:string;undoUntil?:number}
 export interface DecisionJournal {
   read(id:string):DecisionRecord|undefined
   write(id:string,record:DecisionRecord):void
@@ -115,17 +119,18 @@ export class DecisionLedger {
     const records=new Map<string,DecisionRecord>()
     this.journal=journal??{read:id=>records.get(id),write:(id,row)=>{records.set(id,row)}}
   }
-  offer(scope:string,question:string,result:DecisionResult,group?:string){
+  offer(scope:string,question:string,result:DecisionResult,group?:string,recipients?:string[]){
     if(!scope||scope.length>256||!result.outcomes.length||Object.keys(result).sort().join(',')!=='missing,outcomes,summary')throw Error('Decision unavailable')
     const identities=[...result.outcomes.map(row=>row.botId),...result.missing]
     if(identities.length<2||identities.length>MAX_MEMBERS||new Set(identities).size!==identities.length||
       identities.some(id=>!id||id.length>128))throw Error('Invalid decision outcomes')
+    if(recipients&&(new Set(recipients).size!==identities.length||recipients.length!==identities.length||recipients.some(id=>!identities.includes(id))))throw Error('Decision recipients changed')
     for(const row of result.outcomes){strictAnswer({choice:row.choice,reason:row.reason});if(Object.keys(row).length!==3)throw Error('Invalid decision outcome')}
     if(result.summary!==null)safeText(result.summary,MAX_SUMMARY)
     for(const [id,offer] of this.offers)if(offer.expiresAt<=this.now())this.offers.delete(id)
     if(this.offers.size>=MAX_OFFERS)throw Error('Too many open decisions')
     const id=randomUUID()
-    this.offers.set(id,{scope,...(group?{group}:{}),question:safeText(question,MAX_QUESTION),result:structuredClone(result),expiresAt:this.now()+OFFER_TTL})
+    this.offers.set(id,{scope,...(group?{group}:{}),...(recipients?{recipients:[...recipients]}:{}),question:safeText(question,MAX_QUESTION),result:structuredClone(result),expiresAt:this.now()+OFFER_TTL})
     return id
   }
   discard(id:string,scope:string){
@@ -161,7 +166,7 @@ export class DecisionLedger {
     if(!outcome)throw Error('Decision choice unavailable')
     const content='Question: '+encodeDecisionField(row.question)+'\nChosen: '+encodeDecisionField(outcome.choice)+'\nReason: '+encodeDecisionField(outcome.reason)+'\nDate: '+new Date().toISOString()
     if(content.length>CONTENT_MAX)throw Error('Selected decision exceeds memory length')
-    const reservation:DecisionRecord={scope,...(row.group?{group:row.group}:{}),state:'saving',reservedAt:this.now()}
+    const reservation:DecisionRecord={scope,...(row.group?{group:row.group}:{}),...(row.recipients?{recipients:[...row.recipients]}:{}),state:'saving',reservedAt:this.now()}
     if(!this.reserve(id,reservation))return
     this.offers.delete(id)
     // An uncertain memory response leaves a durable reservation, never a replay.
@@ -170,7 +175,7 @@ export class DecisionLedger {
     const saved:DecisionRecord={...reservation,state:'saved',memoryId,contentDigest:contentHash(content),undoUntil:this.now()+8000}
     if(!this.transition(id,reservation,saved))throw Error('Decision confirmation changed')
     this.liveUndo.set(id,performance.now()+8000)
-    return {memoryId,undoUntil:saved.undoUntil!}
+    return {memoryId,undoUntil:saved.undoUntil!,...(saved.recipients?{notifiedBotIds:[...saved.recipients]}:{})}
   }
   async undo(id:string,scope:string,archive:(memoryId:string,guard:{contentDigest:string;assertReserved:()=>void})=>Promise<void>) {
     const row=this.scoped(id,scope)
@@ -201,7 +206,18 @@ export interface DecisionAuthority {
 }
 type PrepareInput={teamId:string;discussionId:string|null;question:string}
 type CollectInput=PrepareInput&{token:string;approvedReplies:number}
-type Prepared={input:PrepareInput;scope:string;replies:number;expiresAt:number;place:string}
+export type DecisionRoutePreview={botId:string;label:string|null}
+export interface ReviewedDecisionRoute {
+  previews:DecisionRoutePreview[]
+  maxDurationMs:number
+  acquire(token:string):{release():void}
+  runner(verify:()=>Promise<DecisionScope>):DecisionRunner
+}
+export interface LiveDecisionAdmission {
+  enabled():boolean
+  prepare(scope:DecisionScope,signal?:AbortSignal):Promise<ReviewedDecisionRoute>
+}
+type Prepared={input:PrepareInput;scope:string;replies:number;expiresAt:number;place:string;live?:ReviewedDecisionRoute}
 const PREPARE_TTL=2*60_000
 const placeOf=(teamId:string,discussionId:string|null)=>JSON.stringify([teamId,discussionId])
 /** No live provider supplied by default because isolation and cancellation are unproved. */
@@ -209,40 +225,57 @@ export class GroupDecisionService {
   private readonly authority:DecisionAuthority
   private readonly ledger:DecisionLedger
   private readonly runner?:DecisionRunner
+  private readonly live?:LiveDecisionAdmission
   private readonly prepared=new Map<string,Prepared>()
-  private readonly active=new Map<string,{token:string;controller:AbortController}>()
+  private readonly active=new Map<string,{token:string;controller:AbortController;done:Promise<void>}>()
+  private readonly previews=new Map<string,{controller:AbortController;done:Promise<void>}>()
+  private stopping=false
   private readonly quarantined=new Set<string>()
-  constructor(authority:DecisionAuthority,ledger:DecisionLedger,runner?:DecisionRunner){
-    this.authority=authority;this.ledger=ledger;this.runner=runner
+  constructor(authority:DecisionAuthority,ledger:DecisionLedger,runner?:DecisionRunner,live?:LiveDecisionAdmission){
+    this.authority=authority;this.ledger=ledger;this.runner=runner;this.live=live
   }
-  async prepare(input:PrepareInput){
+  async prepare(input:PrepareInput,signal?:AbortSignal){
     const question=safeText(input.question,MAX_QUESTION)
     const place=placeOf(input.teamId,input.discussionId)
-    if(this.quarantined.has(place)||this.active.has(place))throw Error('Decision already active or previous termination unconfirmed')
+    if(this.stopping||this.quarantined.has(place)||this.active.has(place)||this.previews.has(place))throw Error('Decision already active or previous termination unconfirmed')
+    const controller=new AbortController(),combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal
+    let settle=()=>{}
+    const done=new Promise<void>(resolve=>{settle=resolve})
+    this.previews.set(place,{controller,done})
+    try{
+    combined.throwIfAborted()
     const scope=await this.authority.resolve(input.teamId,input.discussionId)
     if(scope.teamId!==input.teamId||scope.discussionId!==input.discussionId||scope.members.length<2||scope.members.length>MAX_MEMBERS||
       new Set(scope.members).size!==scope.members.length||!scope.members.includes(scope.leader))throw Error('Invalid decision scope')
     const digest=decisionScopeDigest(scope)
     for(const [id,row] of this.prepared)if(row.place===place||row.expiresAt<=Date.now())this.prepared.delete(id)
     if(this.prepared.size>=64)throw Error('Too many prepared decisions')
-    const token=this.runner?randomUUID():null
+    const live=this.live?.enabled()?await this.live.prepare(scope,combined):undefined
+    if(decisionScopeDigest(await this.authority.resolve(input.teamId,input.discussionId))!==digest)throw new DecisionScopeChanged('Decision scope changed')
+    combined.throwIfAborted()
+    if(this.stopping||this.active.has(place)||this.quarantined.has(place))throw Error('Decision active or unavailable')
+    const token=live||this.runner?randomUUID():null
     const replies=scope.members.length+1
-    if(token)this.prepared.set(token,{input:{...input,question},scope:digest,replies,expiresAt:Date.now()+PREPARE_TTL,place})
-    return {token,scope:digest,members:[...scope.members],leader:scope.leader,replies,available:Boolean(this.runner)}
+    if(token)this.prepared.set(token,{input:{...input,question},scope:digest,replies,expiresAt:Date.now()+PREPARE_TTL,place,live})
+    return {token,scope:digest,members:[...scope.members],leader:scope.leader,replies,available:Boolean(token),...(live?{routes:live.previews}: {})}
+    }finally{this.previews.delete(place);settle()}
   }
   async collect(input:CollectInput,signal?:AbortSignal){
-    if(!this.runner)throw Error('Provider decision isolation is unavailable')
+    if(!this.runner&&!this.live?.enabled())throw Error('Provider decision isolation is unavailable')
     const question=safeText(input.question,MAX_QUESTION)
     const place=placeOf(input.teamId,input.discussionId)
     const prepared=this.prepared.get(input.token)
     if(!prepared||prepared.expiresAt<=Date.now()||prepared.place!==place||prepared.input.question!==question||
       input.approvedReplies!==prepared.replies)throw Error('Decision consent changed or expired')
-    if(this.active.has(place)||this.quarantined.has(place)||this.active.size>=4)throw Error('Decision active or unavailable')
+    if(this.stopping||this.active.has(place)||this.quarantined.has(place)||this.active.size>=4)throw Error('Decision active or unavailable')
     // Consume before the first await; duplicate Ask cannot fan out a second time.
     this.prepared.delete(input.token)
     const controller=new AbortController()
-    this.active.set(place,{token:input.token,controller})
-    const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal
+    let settle=()=>{}
+    const done=new Promise<void>(resolve=>{settle=resolve})
+    this.active.set(place,{token:input.token,controller,done})
+    const signals=[controller.signal,...(signal?[signal]:[]),...(prepared.live?[AbortSignal.timeout(prepared.live.maxDurationMs)]:[])]
+    const combined=AbortSignal.any(signals)
     const verify=async()=>{
       if(combined.aborted)throw Error('Decision cancelled')
       let current:DecisionScope
@@ -251,20 +284,30 @@ export class GroupDecisionService {
       if(combined.aborted)throw Error('Decision cancelled')
       return current
     }
+    let reservation:ReturnType<ReviewedDecisionRoute['acquire']>|undefined,retain=false
     try{
+      if(Boolean(prepared.live)!==Boolean(this.live?.enabled()))throw new DecisionScopeChanged('Decision mode changed')
+      reservation=prepared.live?.acquire(input.token)
       const scope=await verify()
-      const runner=this.runner
+      const runner=prepared.live?.runner(verify)??this.runner
+      if(!runner)throw Error('Decision unavailable')
       const isolated:DecisionRunner={
         answer:async (data,s)=>{await verify();s.throwIfAborted();const result=await runner.answer(data,s);await verify();return result},
         summarize:async (data,s)=>{await verify();s.throwIfAborted();const result=await runner.summarize(data,s);await verify();return result},
       }
-      const result=await collectDecision({question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},isolated,combined)
+      const result=await collectDecision({question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},isolated,combined,prepared.live?{timeoutMs:120_000,cancelGraceMs:12_000}:DEFAULT_TIMING,prepared.live?1:2)
       await verify()
-      return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result,decisionGroupDigest(scope)):null}
+      return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result,decisionGroupDigest(scope),scope.members):null}
     }catch(error){
-      if(error instanceof DecisionCallUnsettled)this.quarantined.add(place)
+      if(uncertain(error)){retain=true;this.quarantined.add(place)}
       throw error
-    }finally{this.active.delete(place)}
+    }finally{try{if(!retain)reservation?.release()}finally{this.active.delete(place);settle()}}
+  }
+  async stop(){
+    this.stopping=true;this.prepared.clear()
+    const operations=[...this.active.values(),...this.previews.values()]
+    for(const operation of operations)operation.controller.abort()
+    await Promise.allSettled(operations.map(row=>row.done))
   }
   cancel(input:{teamId:string;discussionId:string|null;token:string}){
     const place=placeOf(input.teamId,input.discussionId)

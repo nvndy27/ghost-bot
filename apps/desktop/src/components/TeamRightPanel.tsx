@@ -40,10 +40,10 @@ export function TeamRightPanel({
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
   const decisionKey=JSON.stringify([team.id,team.projectId,team.memberBotIds,team.leadBotId,isMockMode])
-  const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string}[]}>({key:'',rows:[]})
+  const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string;notifiedBotIds?:string[]}[]}>({key:'',rows:[]})
   const decisions=decisionState.key===decisionKey?decisionState.rows:[]
   useEffect(()=>{
-    if(!isMockMode||!team.projectId||!window.ghostBot)return
+    if(!team.projectId||!window.ghostBot)return
     let active=true,serial=0
     const refresh=()=>{
       const request=++serial
@@ -114,9 +114,9 @@ export function TeamRightPanel({
             </section>
           </>}
           {!terminal && filesInUse}
-          {!terminal&&isMockMode&&team.projectId&&<section className="gb-panel-members" aria-label="Decisions">
+          {!terminal&&team.projectId&&<section className="gb-panel-members" aria-label="Decisions">
             <h2>Decisions<span>{decisions.length}</span></h2>
-            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.choice} className="gb-decision-panel-row">{row.choice}</p>)}
+            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.notifiedBotIds?row.choice+' · Local notice: '+row.notifiedBotIds.map(id=>bots.find(bot=>bot.id===id)?.name??id).join(', '):row.choice} className="gb-decision-panel-row">{row.choice}</p>)}
           </section>}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}

@@ -16,11 +16,12 @@ export class RegisteredDecisionAuthority implements DecisionAuthority {
   private readonly db:DatabaseHandle
   private readonly memory:MemoryService
   private readonly mockMode:()=>boolean
-  constructor(db:DatabaseHandle,memory:MemoryService,mockMode:()=>boolean){this.db=db;this.memory=memory;this.mockMode=mockMode}
+  private readonly allowLocalLiveScope:boolean
+  constructor(db:DatabaseHandle,memory:MemoryService,mockMode:()=>boolean,allowLocalLiveScope=false){this.db=db;this.memory=memory;this.mockMode=mockMode;this.allowLocalLiveScope=allowLocalLiveScope}
   private read(teamId:string,discussionId:string|null){
-    if(!this.mockMode())throw new DaemonError('DECISION_LIVE_UNAVAILABLE','Live decision isolation is unavailable; mock mode only',{statusCode:409})
+    if(!this.mockMode()&&!this.allowLocalLiveScope)throw new DaemonError('DECISION_LIVE_UNAVAILABLE','Live decision isolation is unavailable; mock mode only',{statusCode:409})
     if(!/^team_/.test(teamId)||!z.uuid().safeParse(teamId.slice(5)).success||(discussionId!==null&&!z.uuid().safeParse(discussionId).success))throw unavailable()
-    const team=this.db.sqlite.prepare('SELECT project_id,lead_bot_id,leader_agent_id,member_bot_ids_json,updated_at FROM teams WHERE id=? AND owner_id=? AND archived_at IS NULL').get(teamId,LOCAL_USER_ID) as {project_id:string|null;lead_bot_id:string;leader_agent_id:string;member_bot_ids_json:string;updated_at:string}|undefined
+    const team=this.db.sqlite.prepare('SELECT project_id,lead_bot_id,leader_agent_id,member_bot_ids_json,updated_at,bounds_json FROM teams WHERE id=? AND owner_id=? AND archived_at IS NULL').get(teamId,LOCAL_USER_ID) as {project_id:string|null;lead_bot_id:string;leader_agent_id:string;member_bot_ids_json:string;updated_at:string;bounds_json:string}|undefined
     if(!team?.project_id||team.lead_bot_id!==team.leader_agent_id)throw unavailable()
     const roster=z.array(z.string().min(1).max(128)).min(2).max(8).safeParse(JSON.parse(team.member_bot_ids_json))
     if(!roster.success||new Set(roster.data).size!==roster.data.length||!roster.data.includes(team.lead_bot_id))throw unavailable()
@@ -40,7 +41,7 @@ export class RegisteredDecisionAuthority implements DecisionAuthority {
       const override=this.db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.member-routing:'+teamId+':'+id)
       return [row,override?routing.parse(JSON.parse(String(override.value_json))):null]
     })
-    const scope:DecisionScope={teamId,discussionId,projectId:team.project_id,workspaceId:project.workspaceId,projectRevision:project.workspaceRevision,leader:team.lead_bot_id,members,generation:digest([project.workspaceRevision,team.updated_at,botRows])}
+    const scope:DecisionScope={teamId,discussionId,projectId:team.project_id,workspaceId:project.workspaceId,projectRevision:project.workspaceRevision,leader:team.lead_bot_id,members,generation:digest([project.workspaceRevision,team.updated_at,team.bounds_json,this.mockMode(),botRows])}
     return {scope,project}
   }
   async resolve(teamId:string,discussionId:string|null){
