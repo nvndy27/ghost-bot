@@ -76,7 +76,6 @@ export const IPC_CHANNELS = {
   CHAT_SEARCH: 'ghost:chat:search',
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
-  RESET_RESUME: 'ghost:reset-resume',
   RUNS_CANCEL: 'ghost:runs:cancel',
   RUNS_STEER: 'ghost:runs:steer',
   RUNS_EVENTS: 'ghost:runs:events',
@@ -848,14 +847,6 @@ export const StartRunResponseSchema = z.object({
 
 export type StartRunResponse = z.infer<typeof StartRunResponseSchema>
 
-export const ResetResumeInputSchema = z.discriminatedUnion('action',[
-  z.object({sessionId:SessionIdSchema,action:z.literal('status')}).strict(),
-  z.object({sessionId:SessionIdSchema,action:z.literal('cancel')}).strict(),
-  z.object({sessionId:SessionIdSchema,action:z.literal('arm'),armToken:z.uuid()}).strict(),
-])
-export const ResetResumeStatusSchema = z.object({state:z.enum(['hidden','locked','off','armed','cancelled','consumed','running','error']),resetAt:z.string().nullable(),reason:z.string(),runId:RunIdSchema.optional(),armToken:z.uuid().optional()}).strict()
-export type ResetResumeStatus = z.infer<typeof ResetResumeStatusSchema>
-export type ResetResumeInput = z.infer<typeof ResetResumeInputSchema>
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
 
 export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
@@ -2795,7 +2786,6 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   listMessages(params: { sessionId: string; limit?: number; offset?: number; aroundMessageId?:string; searchVisibleOnly?:boolean }): Promise<MessagesListResponse>
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
-  resetResume(input:ResetResumeInput):Promise<ResetResumeStatus>
   cancelRun(runId: string): Promise<CancelRunResponse>
   /** Adds a message to a reply that is being written. */
   steerRun(runId: string, text: string): Promise<{ accepted: boolean }>

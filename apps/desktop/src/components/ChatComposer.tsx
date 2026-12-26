@@ -75,7 +75,6 @@ export interface ChatComposerProps {
   onSend: () => void
   onStop: () => void
   files?: ChatFile[]
-  onFilesSelected?:()=>void
   onFilesChange?: (update: (files: ChatFile[]) => ChatFile[]) => void
 }
 
@@ -197,7 +196,6 @@ export function ChatComposer({
   onStop,
   files = [],
   onFilesChange,
-  onFilesSelected,
   focusRequest,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
@@ -223,7 +221,6 @@ export function ChatComposer({
   const addFiles = (picked: FileList | File[]) => {
     const list = [...picked]
     if (!list.length || !onFilesChange) return
-    onFilesSelected?.()
     setReadError('')
     void readChatFiles(list).then(added => onFilesChange(current => [...current, ...added]))
       .catch(() => setReadError('A file could not be read.'))
