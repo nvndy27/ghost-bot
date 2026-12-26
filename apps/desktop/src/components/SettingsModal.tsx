@@ -87,6 +87,8 @@ export interface SettingsModalProps {
   bots: WorkspaceBot[]
   teams?: TeamRecordDto[]
   activeBotId?: string | null
+  /** The project of the chat or group behind Settings. */
+  currentProjectId?: string | undefined
   initialSection?: LegacySectionId
   onUpdateSettings: (patch: AppSettingsPatch) => Promise<void>
   onResetSettings: () => Promise<void>
@@ -106,6 +108,7 @@ export function SettingsModal({
   bots,
   teams = [],
   activeBotId = null,
+  currentProjectId,
   initialSection = 'general',
   onUpdateSettings,
   onResetSettings,
@@ -279,7 +282,7 @@ export function SettingsModal({
               <TrustedWorkspacesSettings />
             </>}
 
-            {page === 'rules' && <SharedRulesPage dirty={value=>{rulesDirty.current=value}}/>}
+            {page === 'rules' && <SharedRulesPage current={currentProjectId} dirty={value=>{rulesDirty.current=value}}/>}
             {page === 'memory' && <MemoryPage settings={settings} bots={bots} activeBotId={activeBotId} onUpdateSettings={onUpdateSettings}
               start={initialSection === 'knowledge' ? 'documents' : 'notes'} />}
 

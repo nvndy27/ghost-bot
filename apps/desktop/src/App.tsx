@@ -3702,6 +3702,7 @@ export function App({
         bots={bots}
         teams={teams}
         activeBotId={activeBotId}
+        currentProjectId={conflictProject ?? undefined}
         initialSection={settingsInitialSection}
         onUpdateSettings={handleUpdateSettings}
         onResetSettings={handleResetSettings}
