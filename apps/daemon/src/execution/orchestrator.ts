@@ -26,7 +26,7 @@ import {
   type CombinedExecutionContext,
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
-import { resetResumeAuthorized } from './reset-resume.ts'
+import { resetResumeAuthorized,resetIdentity } from './reset-resume.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
 import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
@@ -721,6 +721,7 @@ export class RunOrchestrator {
     if(input.resetResumeFingerprint&&(team||input.text!=='Continue from the previous request.'||input.handoffSource||input.attachments?.length||input.serviceTier||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))){
       throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
     }
+    const resetFixtureFailure=Boolean(input.resetResumeFingerprint&&resetIdentity(this.dbHandle,input.sessionId)?.fixtureOutcome==='failure')
     if (team && this.runtimeRegistry?.getRuntimeMode() !== (team.live ? 'codex' : 'mock')) {
       throw new DaemonError('LIVE_TEAMS_GATED', 'Live Teams execution is disabled', { statusCode: 403 })
     }
@@ -1470,6 +1471,7 @@ export class RunOrchestrator {
           botName: txResult.botName,
           workspacePath: txResult.workspacePath,
           handoffSummary:Boolean(input.handoffSource),
+          resetFixtureFailure,
           control,
         }).finally(() => {
           this.activeControls.delete(txResult.run.id)
@@ -2285,12 +2287,13 @@ export class RunOrchestrator {
     botName: string
     workspacePath: string
     handoffSummary?: boolean
+    resetFixtureFailure?:boolean
     control: ActiveRunControl
   }): Promise<void> {
     const { runId, sessionId, assistantMessageId, prompt, botName, workspacePath, control } = params
     const signal = control.abortController.signal
     // Dedicated mock response: no provider, tools, approvals, or file access. It never claims completed work.
-    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
+    const plan = params.resetFixtureFailure ? {kind:'fail' as const,initialPauseMs:2200,chunkDelayMs:100,chunks:['Mock continuation started.'],failAfterChunks:{code:'MOCK_CONTINUATION_FAILED',message:'Mock continuation could not finish.'}} : params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
       chunks:[JSON.stringify({goal:'',done:'',blocked:'Mock summary: review the source chat; completion not verified.'})]} : buildMockScenarioPlan(prompt, botName, workspacePath)
 
     let accumulatedText = ''
@@ -2460,12 +2463,12 @@ export class RunOrchestrator {
       }
 
       if (plan.failAfterChunks) {
-        if(plan.kind==='limit-reset'&&this.runtimeRegistry?.getRuntimeMode()==='mock') {
+        if((plan.kind==='limit-reset'||plan.kind==='limit-reset-failure')&&this.runtimeRegistry?.getRuntimeMode()==='mock') {
           const identity=this.dbHandle.sqlite.prepare('SELECT r.agent_id,r.runtime_id,s.account_id FROM runs r JOIN sessions s ON s.id=r.session_id WHERE r.id=? AND s.id=?').get(runId,sessionId)
           if(identity){
             const observedAt=new Date().toISOString()
             this.eventStore.appendEvent(runId,{eventKey:'mock.limit.exhausted',type:'usage.updated',timestamp:observedAt,
-              payload:{source:'mock-provider',exhausted:true,runId,sessionId,agentId:identity.agent_id,runtimeId:identity.runtime_id,accountId:identity.account_id,observedAt,resetAt:new Date(Date.parse(observedAt)+30_000).toISOString()}})
+              payload:{source:'mock-provider',exhausted:true,runId,sessionId,agentId:identity.agent_id,runtimeId:identity.runtime_id,accountId:identity.account_id,observedAt,fixtureOutcome:plan.kind==='limit-reset-failure'?'failure':'success',resetAt:new Date(Date.parse(observedAt)+(plan.kind==='limit-reset-failure'?12_000:30_000)).toISOString()}})
           }
         }
         maybeFlush(true)

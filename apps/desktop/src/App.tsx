@@ -8,6 +8,7 @@ import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
 
 import { HandoffDialog } from './components/HandoffDialog.tsx'
 import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
+import {cancelResetForSession,resetResumeRequest} from './state/resetResumeRequests.ts'
 import { ResetResumeCard } from './components/ResetResumeCard.tsx'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
@@ -435,7 +436,7 @@ export function App({
   // Picked files stay with their conversation and only in memory.
   const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
   const chatFiles = filesByKey[draftKey] ?? []
-  const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
+  const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => {cancelResetForSession(activeSessionId);setFilesByKey(previous=>({...previous,[draftKey]:update(previous[draftKey]??[])}))}
   const attachRef = useRef(setChatFiles)
   attachRef.current = setChatFiles
   useEffect(() => {
@@ -449,11 +450,11 @@ export function App({
     return () => window.removeEventListener(attachFilesEvent, attach)
   }, [])
   const setDraft = (text: string) => {
-    if(text!==draft&&activeSessionId)void window.ghostBot?.resetResume?.({sessionId:activeSessionId,action:'cancel'}).catch(()=>{})
+    if(text!==draft)cancelResetForSession(activeSessionId)
     setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   }
   useEffect(() => {
-    if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
+    if (activeBotId && activeSessionId){if(draftsRef.current[draftKeyFor(activeBotId,null)])cancelResetForSession(activeSessionId);setDrafts((previous)=>migrateBotDraftToSession(previous,activeBotId,activeSessionId))}
   }, [activeBotId, activeSessionId])
   const activeBotIdRef = useRef<string | null>(activeBotId)
   const activeSessionIdRef = useRef<string | null>(activeSessionId)
@@ -496,6 +497,7 @@ export function App({
       const current = draftsRef.current[key] ?? ''
       if (current.trimStart().startsWith('/')) return request.done('The message box holds a command. Send or delete it first.')
       if (appendDraft(current, request.text).length > DRAFT_LIMIT) return request.done('These notes are too long for one message. Shorten or delete some.')
+      cancelResetForSession(activeSessionIdRef.current)
       setDrafts((previous) => ({ ...previous, [key]: appendDraft(previous[key] ?? '', request.text) }))
       setComposerFocus((value) => value + 1)
       request.done()
@@ -752,6 +754,8 @@ export function App({
         }
         const latestRun = await bridge.getRun(run.id)
         if (!runSeqCursorRef.current.has(activeKey)) return
+        const competing=resetLatestRunRef.current[sessionId]
+        if(competing&&competing.id!==latestRun.id&&competing.createdAt>=latestRun.createdAt){stopPollingRun(run.id);return}
         if (failures > 0) {
           failures = 0
           markSilent(false)
@@ -920,6 +924,7 @@ export function App({
             if (waiting.length) {
               setQueuedPromptsByKey(queuedPromptsByKeyRef.current)
               const key = draftKeyFor(botId, sessionId)
+              cancelResetForSession(sessionId)
               setDrafts((previous) => ({ ...previous, [key]: [previous[key], ...waiting].filter(Boolean).join('\n\n') }))
             }
           } else {
@@ -1643,7 +1648,7 @@ export function App({
 
   const updateActiveBotInline = (patch: Partial<WorkspaceBot>) => {
     if (!activeBot) return
-    if(activeSessionId&&('runtimeId' in patch||'modelId' in patch||'permission' in patch||'effort' in patch))void window.ghostBot?.resetResume?.({sessionId:activeSessionId,action:'cancel'}).catch(()=>{})
+    if(activeSessionId&&('runtimeId' in patch||'modelId' in patch||'permission' in patch||'effort' in patch))cancelResetForSession(activeSessionId)
     const targetId = activeBot.id
     const bridge = window.ghostBot
     // Main asks before these; until it agrees, the old mode stays on screen and saved.
@@ -1888,6 +1893,7 @@ export function App({
       })
       setPendingRetryRunId(null)
       runSeqCursorRef.current.set(started.run.id, 0)
+      resetLatestRunRef.current={...resetLatestRunRef.current,[activeSessionId]:started.run}
       setActiveRunBySession((prev) => ({ ...prev, [activeSessionId]: started.run }))
       setInspectionBySession((prev) => ({ ...prev, [activeSessionId]: null }))
       await refreshSessionMessages(activeSessionId, started.run)
@@ -1922,6 +1928,7 @@ export function App({
     },store:created=>{
       setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
       setMessagesBySession(prev=>({...prev,[created.id]:[]}))
+      cancelResetForSession(created.id)
       setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
       setHandoffLinks(prev=>addHandoffLink(prev,{sourceBotId:source.botId,sourceSessionId:source.sessionId,targetBotId:recipientId,targetSessionId:created.id}))
     },open:async created=>{
@@ -2107,6 +2114,7 @@ export function App({
       setSessionsByBot((prev) => ({ ...prev, [botId]: [created, ...(prev[botId] ?? [])] }))
       setMessagesBySession((prev) => ({ ...prev, [created.id]: [] }))
       const text = `Summary of the previous conversation:\n${summary.trim()}\n\n`.slice(0, 32_000)
+      cancelResetForSession(created.id)
       setDrafts((previous) => ({ ...previous, [draftKeyFor(botId, created.id)]: text }))
       // Someone who has since opened another conversation is not pulled away from it.
       if (activeSessionIdRef.current === sessionId) setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
@@ -2239,6 +2247,7 @@ export function App({
       if (draftOnly) {
         const key=draftKeyFor(target.agentId,target.sessionId)
         const text=continuationDraft(row)
+        cancelResetForSession(target.sessionId)
         setDrafts(prev=>({...prev,[key]:appendDraft(prev[key]??'',text)}))
         setComposerFocus(v=>v+1)
       }
@@ -2602,6 +2611,7 @@ export function App({
     const targetBot = botsRef.current.find((b) => b.id === botId)
     if (!targetBot) return
     const sendKeys = [preferredSessionId ?? `pending:${botId}`]
+    cancelResetForSession(preferredSessionId)
     markSending(sendKeys[0]!, true)
     let shownIn: string | null = null
     const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -2690,6 +2700,7 @@ export function App({
       })
 
       runSeqCursorRef.current.set(started.run.id, 0)
+      resetLatestRunRef.current={...resetLatestRunRef.current,[targetSessionId]:started.run}
       setActiveRunBySession((prev) => ({ ...prev, [targetSessionId]: started.run }))
       setBots((prev) =>
         prev.map((b) =>
@@ -2716,6 +2727,7 @@ export function App({
       }
       if (waiting.length) setQueuedPromptsByKey(queuedPromptsByKeyRef.current)
       const typed = [restore ? text.split(TERMINAL_MARK)[0]! : '', ...waiting].filter(Boolean).join('\n\n')
+      if(typed||files.length)cancelResetForSession(preferredSessionId??failedIn)
       if (typed) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
       if (files.length) setFilesByKey((previous) => ({ ...previous, [key]: files }))
     } finally {
@@ -2854,7 +2866,7 @@ export function App({
         const qKey = getPromptQueueKey(true, activeBot.id, activeSessionId)
         if (!qKey) return
         if (!overrideText) setDraft('')
-        const queue = () => updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
+        const queue = () => {cancelResetForSession(activeSessionId);updateQueuedPrompts(prev=>enqueuePromptItem(prev,qKey,text))}
         const run = activeSessionRun
         // A typed message joins the running reply at once, unless others are already waiting their turn.
         if (overrideText || activeSessionSending || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
@@ -3549,15 +3561,26 @@ export function App({
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
             <FileConflictCard state={conflictState} bots={bots}/>
-            {hasBridge&&window.ghostBot?.resetResume&&activeSessionId&&<ResetResumeCard key={activeSessionId} bridge={window.ghostBot} sessionId={activeSessionId} dirty={Boolean(draft.trim())}
-              onRun={id=>{const bridge=window.ghostBot;if(!bridge)return;void bridge.getRun(id).then(run=>{
-                if(run.sessionId!==activeSessionId||run.agentId!==activeBot.id||activeSessionIdRef.current!==activeSessionId)return
-                const newer=(current:RunRecord|null|undefined)=>Boolean(current&&current.id!==run.id&&current.createdAt>=run.createdAt)
-                if(newer(resetLatestRunRef.current[activeSessionId]))return
-                setActiveRunBySession(prev=>newer(prev[activeSessionId])?prev:({...prev,[activeSessionId]:run}))
-                void refreshSessionMessages(activeSessionId,run)
-                startPollingRun(activeBot.id,activeSessionId,run)
-              }).catch(()=>{})}}/>}
+            {hasBridge&&window.ghostBot?.resetResume&&activeSessionId&&<ResetResumeCard key={activeSessionId} bridge={window.ghostBot} sessionId={activeSessionId}
+              dirty={Boolean(draft.length||chatFiles.length||queuedPromptsByKey[`session:${activeSessionId}`]?.length||sendingKeys.has(activeSessionId))}
+              onRun={async id=>{
+                const bridge=window.ghostBot;if(!bridge)return false
+                const ticket=navigationIntent.capture()
+                const current=()=>navigationIntent.current(ticket)&&activeSessionIdRef.current===activeSessionId&&activeBotIdRef.current===activeBot.id&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current&&!sendingKeysRef.current.has(activeSessionId)
+                if(!current())return false
+                try{
+                  const run=await bridge.getRun(id)
+                  const latest=await resetResumeRequest(bridge,{sessionId:activeSessionId,action:'status'})
+                  if(!current()||latest.runId!==id||run.sessionId!==activeSessionId||run.agentId!==activeBot.id)return false
+                  const newer=(other:RunRecord|null|undefined)=>Boolean(other&&other.id!==run.id&&other.createdAt>=run.createdAt)
+                  if(newer(resetLatestRunRef.current[activeSessionId]))return false
+                  resetLatestRunRef.current={...resetLatestRunRef.current,[activeSessionId]:run}
+                  setActiveRunBySession(prev=>newer(prev[activeSessionId])?prev:({...prev,[activeSessionId]:run}))
+                  void refreshSessionMessages(activeSessionId,run)
+                  if(current()&&!newer(resetLatestRunRef.current[activeSessionId]))startPollingRun(activeBot.id,activeSessionId,run)
+                  return true
+                }catch{return false}
+              }}/>}
             <ChatComposer
               bot={activeBot}
               draft={draft}

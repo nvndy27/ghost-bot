@@ -19,7 +19,7 @@ test('mock reset requires exact structured exhaustion, arms explicitly, consumes
       sql.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline','Source',?,?)").run(id,stamp,stamp)
       sql.prepare(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,error_json,started_at,created_at)
         VALUES (?,?, 'developer',?,'mock-offline',?,?,'read-only',?,'failed',?,?,?)`).run('run-'+id,id,id,bot.model_id,bot.effort,JSON.stringify({botId:'developer',runtimeId:'mock-offline',modelId:bot.model_id,effort:bot.effort,permissionMode:'read-only',isMock:true,workspacePath:bot.workspace_path,instructions:bot.instructions,botRevision:bot.updated_at,accountKey:null}),JSON.stringify({code:'MOCK_QUOTA_EXHAUSTED'}),stamp,stamp)
-      sql.prepare("INSERT INTO run_events VALUES (?, ?,1,'mock.limit.exhausted','usage.updated',?,?)").run('event-'+id,'run-'+id,JSON.stringify({source:'mock-provider',resetAt,exhausted:true,observedAt:stamp,runId:'run-'+id,sessionId:id,agentId:'developer',runtimeId:'mock-offline',accountId:'local'}),stamp)
+      sql.prepare("INSERT INTO run_events VALUES (?, ?,1,'mock.limit.exhausted','usage.updated',?,?)").run('event-'+id,'run-'+id,JSON.stringify({source:'mock-provider',resetAt,exhausted:true,fixtureOutcome:'success',observedAt:stamp,runId:'run-'+id,sessionId:id,agentId:'developer',runtimeId:'mock-offline',accountId:'local'}),stamp)
     }
     const service=new ResetResumeService(db,true,async()=>{calls++},()=>now)
     add('one');assert.equal(service.status('one').state,'off');await service.tick();assert.equal(calls,0)
@@ -53,7 +53,7 @@ test('real orchestrator mock fixture supplies typed reset and sends fixed contin
     const service=new ResetResumeService(db,true,async(identity,lease)=>{
       calls++
       const run=await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})
-      assert.equal(service.cancel(session.id).state,'consumed')
+      assert.ok(['running','consumed'].includes(service.cancel(session.id).state))
       return run.run.id
     },()=>now)
     const initial=service.status(session.id)
@@ -62,9 +62,10 @@ test('real orchestrator mock fixture supplies typed reset and sends fixed contin
     now=Date.parse(initial.resetAt)
     await Promise.all([service.tick(),service.tick()])
     const result=service.status(session.id)
-    assert.equal(result.state,'consumed');assert.ok(result.runId);assert.equal(calls,1)
+    assert.ok(['running','consumed'].includes(result.state));assert.ok(result.runId);assert.equal(calls,1)
     for(let i=0;i<100&&!['completed','failed'].includes(orchestrator.getRun(result.runId).status);i++)await new Promise(r=>setTimeout(r,20))
     assert.equal(orchestrator.getRun(result.runId).status,'completed')
+    assert.equal(service.status(session.id).state,'consumed')
     assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM runs WHERE session_id=?').get(session.id)?.n,2)
     await service.tick();assert.equal(calls,1)
     db.sqlite.prepare("UPDATE sessions SET archived_at=? WHERE id=?").run(new Date(now).toISOString(),session.id)
@@ -186,5 +187,45 @@ test('B3 rejects private binding, forged run identity, stale offer, and ordinary
     await assert.rejects(orchestrator.startRun({sessionId:session.id,idempotencyKey:'reset-resume.consumed:'+'a'.repeat(64),text:'Not authorized'}),/automatic|reserved|continuation/i)
     assert.equal(calls,0)
     assert.equal(dbq.prepare('SELECT count(*) n FROM runs WHERE session_id=?').get(session.id)?.n,1)
+  }finally{await orchestrator.stop();db.close();await rm(root,{recursive:true,force:true})}
+})
+
+test('B3 durable receipt distinguishes admitted active and failed continuation; no retry or corrupted rearm',async()=>{
+  const {RunOrchestrator}=await import('../apps/daemon/src/execution/orchestrator.ts')
+  const {RuntimeRegistry}=await import('../apps/daemon/src/runtime/registry.ts')
+  const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
+  const root=await mkdtemp(join(tmpdir(),'reset-error-'));const db=await openGhostBotDatabase(root)
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'})})
+  try{
+    seedInitialBotsIfNeeded(db);const sessions=new SessionRepository(db),session=sessions.createSession({agentId:'developer'})
+    let now=Date.now(),calls=0
+    const service=new ResetResumeService(db,true,async(identity,lease)=>{
+      calls++;return (await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})).run.id
+    },()=>now)
+    const fail=async(id:string,text='mock-limit-reset-error')=>{
+      const run=(await orchestrator.startRun({sessionId:id,idempotencyKey:'fixture-'+id,text})).run
+      for(let i=0;i<100&&orchestrator.getRun(run.id).status!=='failed';i++)await new Promise(r=>setTimeout(r,20))
+      assert.equal(orchestrator.getRun(run.id).status,'failed')
+    }
+    await fail(session.id)
+    const at=service.status(session.id).resetAt!;assert.ok(at)
+    assert.equal(arm(service,session.id).state,'armed')
+    now=Date.parse(at);await service.tick()
+    const running=service.status(session.id)
+    assert.equal(running.state,'running');assert.ok(running.runId)
+    for(let i=0;i<150&&orchestrator.getRun(running.runId).status!=='failed';i++)await new Promise(r=>setTimeout(r,20))
+    assert.equal(orchestrator.getRun(running.runId).status,'failed')
+    assert.equal(service.status(session.id).state,'error');await service.tick();assert.equal(calls,1)
+    assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs WHERE session_id=?').get(session.id)?.n,2)
+    const other=sessions.createSession({agentId:'developer'});await fail(other.id,'mock-limit-reset')
+    assert.equal(arm(service,other.id).state,'armed')
+    const finish=service.beginBotMutation('developer')
+    assert.equal(service.status(other.id).state,'cancelled')
+    assert.equal(service.status(other.id).armToken,undefined)
+    finish()
+    db.sqlite.prepare('UPDATE settings SET value_json=? WHERE key=?').run('{"state":"armed"}','reset-resume.intent:'+other.id)
+    assert.equal(service.status(other.id).state,'error')
+    assert.notEqual(arm(service,other.id).state,'armed')
+    await service.tick();assert.equal(calls,1)
   }finally{await orchestrator.stop();db.close();await rm(root,{recursive:true,force:true})}
 })

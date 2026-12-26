@@ -853,7 +853,7 @@ export const ResetResumeInputSchema = z.discriminatedUnion('action',[
   z.object({sessionId:SessionIdSchema,action:z.literal('cancel')}).strict(),
   z.object({sessionId:SessionIdSchema,action:z.literal('arm'),armToken:z.uuid()}).strict(),
 ])
-export const ResetResumeStatusSchema = z.object({state:z.enum(['hidden','locked','off','armed','cancelled','consumed','error']),resetAt:z.string().nullable(),reason:z.string(),runId:RunIdSchema.optional(),armToken:z.uuid().optional()}).strict()
+export const ResetResumeStatusSchema = z.object({state:z.enum(['hidden','locked','off','armed','cancelled','consumed','running','error']),resetAt:z.string().nullable(),reason:z.string(),runId:RunIdSchema.optional(),armToken:z.uuid().optional()}).strict()
 export type ResetResumeStatus = z.infer<typeof ResetResumeStatusSchema>
 export type ResetResumeInput = z.infer<typeof ResetResumeInputSchema>
 export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()

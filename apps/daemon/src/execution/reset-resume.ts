@@ -1,3 +1,4 @@
+import {z} from 'zod'
 import {createHash,randomUUID} from 'node:crypto'
 import type {DatabaseHandle} from '../db/client.ts'
 
@@ -5,8 +6,8 @@ export const MOCK_LIMIT_CODE='MOCK_QUOTA_EXHAUSTED'
 const prefix='reset-resume.intent:'
 const ledger='reset-resume.consumed:'
 const iso=(value:number)=>new Date(value).toISOString()
-export type ResetStatus={state:'hidden'|'locked'|'off'|'armed'|'cancelled'|'consumed'|'error';resetAt:string|null;reason:string;runId?:string;armToken?:string}
-type Identity={sessionId:string;agentId:string;runtimeId:string;accountId:string;runId:string;fingerprint:string;resetAt:string}
+export type ResetStatus={state:'hidden'|'locked'|'off'|'armed'|'cancelled'|'consumed'|'running'|'error';resetAt:string|null;reason:string;runId?:string;armToken?:string}
+type Identity={sessionId:string;agentId:string;runtimeId:string;accountId:string;runId:string;fingerprint:string;resetAt:string;fixtureOutcome:'success'|'failure'}
 type Intent=Identity&{state:'armed'|'cancelled'|'consumed'|'error';epoch:string;armedAt:number;reason:string;dispatchedRunId?:string}
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const parse=(json:unknown):Record<string,unknown>|null=>{
@@ -17,6 +18,13 @@ const mock=(runtime:unknown)=>runtime==='mock-offline'||runtime==='mock'
 function timestamp(value:unknown):value is string {
   if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value))return false
   const ms=Date.parse(value);return Number.isFinite(ms)&&iso(ms)===value
+}
+const identitySchema=z.object({sessionId:z.string().min(1).max(128),agentId:z.string().min(1).max(64),runtimeId:z.enum(['mock','mock-offline']),accountId:z.literal('local'),runId:z.string().min(1).max(128),fingerprint:z.string().regex(/^[a-f0-9]{64}$/),resetAt:z.string().refine(timestamp),fixtureOutcome:z.enum(['success','failure'])})
+const intentSchema=identitySchema.extend({state:z.enum(['armed','cancelled','consumed','error']),epoch:z.uuid(),armedAt:z.number().finite().nonnegative(),reason:z.string().max(256),dispatchedRunId:z.string().min(1).max(128).optional()}).strict()
+const ledgerSchema=z.object({sessionId:identitySchema.shape.sessionId,runtimeId:identitySchema.shape.runtimeId,accountId:identitySchema.shape.accountId,resetAt:identitySchema.shape.resetAt,identity:identitySchema.shape.fingerprint,epoch:z.uuid(),reservedAt:z.number().finite().nonnegative()}).strict()
+function decodeIntent(raw:unknown,id:string):Intent|null{
+  const result=intentSchema.safeParse(parse(raw))
+  return result.success&&result.data.sessionId===id?result.data:null
 }
 /** Derive solely from native DB identities and typed mock provider event, never a chat/error message. */
 export function resetIdentity(db:DatabaseHandle,sessionId:string):Identity|null {
@@ -35,20 +43,23 @@ export function resetIdentity(db:DatabaseHandle,sessionId:string):Identity|null 
   const recorded=db.sqlite.prepare("SELECT id,timestamp,payload_json FROM run_events WHERE run_id=? AND event_key='mock.limit.exhausted' AND type='usage.updated'").all(row.runId)
   if(recorded.length!==1)return null
   const event=parse(recorded[0]?.payload_json)
-  if(!event||Object.keys(event).sort().join(',')!=='accountId,agentId,exhausted,observedAt,resetAt,runId,runtimeId,sessionId,source'||event.source!=='mock-provider'||event.exhausted!==true||
+  if(!event||Object.keys(event).sort().join(',')!=='accountId,agentId,exhausted,fixtureOutcome,observedAt,resetAt,runId,runtimeId,sessionId,source'||event.source!=='mock-provider'||event.exhausted!==true||(event.fixtureOutcome!=='success'&&event.fixtureOutcome!=='failure')||
     event.runId!==row.runId||event.sessionId!==sessionId||event.agentId!==row.agent_id||event.runtimeId!==row.runtime_id||event.accountId!==row.account_id||
     !timestamp(event.resetAt)||!timestamp(event.observedAt)||event.observedAt!==recorded[0]?.timestamp||Date.parse(event.resetAt)<=Date.parse(event.observedAt))return null
   const resetAt=event.resetAt
   return {sessionId,agentId:String(row.agent_id),runtimeId:String(row.runtime_id),accountId:String(row.account_id),
-    runId:String(row.runId),resetAt,fingerprint:digest([row.id,row.agent_id,row.account_id,row.sessionRuntime,row.sessionRevision,row.runtime_id,row.model_id,row.effort,row.permission_mode,row.updated_at,row.workspace_path,row.runId,row.lastMessage,recorded[0]?.id,event.observedAt,resetAt])}
+    runId:String(row.runId),resetAt,fixtureOutcome:event.fixtureOutcome,fingerprint:digest([row.id,row.agent_id,row.account_id,row.sessionRuntime,row.sessionRevision,row.runtime_id,row.model_id,row.effort,row.permission_mode,row.updated_at,row.workspace_path,row.runId,row.lastMessage,recorded[0]?.id,event.observedAt,event.fixtureOutcome,resetAt])}
 }
 function ledgerKey(i:Identity){return ledger+digest([i.sessionId,i.runtimeId,i.accountId,i.resetAt])}
 /** Both preflight and insertion transaction must see the durable consumed lease still authorized. */
 export function resetResumeAuthorized(db:DatabaseHandle,sessionId:string,fingerprint:string,lease:string):boolean {
   const current=resetIdentity(db,sessionId)
   if(!current||current.fingerprint!==fingerprint||ledgerKey(current)!==lease)return false
-  const intent=parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+sessionId)?.value_json)
-  const reserved=parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(lease)?.value_json)
+  const intent=decodeIntent(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+sessionId)?.value_json,sessionId)
+  const reservation=ledgerSchema.safeParse(parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(lease)?.value_json))
+  if(!reservation.success)return false
+  const reserved=reservation.data
+  if(reserved.sessionId!==current.sessionId||reserved.runtimeId!==current.runtimeId||reserved.accountId!==current.accountId||reserved.resetAt!==current.resetAt)return false
   if(db.sqlite.prepare('SELECT 1 FROM runs WHERE session_id=? AND idempotency_key=?').get(sessionId,lease))return false
   return intent?.state==='consumed'&&!intent.dispatchedRunId&&intent.fingerprint===fingerprint&&reserved?.identity===fingerprint&&reserved.epoch===intent.epoch
 }
@@ -70,12 +81,10 @@ export class ResetResumeService {
     if(mockMode)this.cancelAll('App restarted; arm again.')
   }
   private read(id:string):Intent|null {
-    const value=parse(this.db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+id)?.value_json)
-    return value&&value.sessionId===id&&typeof value.epoch==='string'&&typeof value.fingerprint==='string'&&timestamp(value.resetAt)&&
-      ['armed','cancelled','consumed','error'].includes(String(value.state))?value as unknown as Intent:null
+    return decodeIntent(this.db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+id)?.value_json,id)
   }
   private write(intent:Intent){
-    this.db.sqlite.prepare('INSERT OR REPLACE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(prefix+intent.sessionId,JSON.stringify(intent),iso(this.now()))
+    this.db.sqlite.prepare('INSERT OR REPLACE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(prefix+intent.sessionId,JSON.stringify(intentSchema.parse(intent)),iso(this.now()))
   }
   private offer(current:Identity){
     if(this.stopped||this.mutating.has(current.agentId)||Date.parse(current.resetAt)<=this.now()||this.db.sqlite.prepare('SELECT 1 FROM settings WHERE key=?').get(ledgerKey(current)))return {}
@@ -104,6 +113,7 @@ export class ResetResumeService {
        AND sessions.archived_at IS NULL`).get(id)
     if(!personal)return {state:'hidden',resetAt:null,reason:'Conversation unavailable.'}
     let stored=this.read(id)
+    if(this.mockMode&&!stored&&this.db.sqlite.prepare('SELECT 1 FROM settings WHERE key=?').get(prefix+id))return {state:'error',resetAt:null,reason:'Continuation record invalid. Send manually.'}
     if(stored?.state==='consumed'&&!stored.dispatchedRunId){
       const inserted=this.db.sqlite.prepare('SELECT id FROM runs WHERE session_id=? AND idempotency_key=?').get(id,ledgerKey(stored))
       if(inserted){stored={...stored,reason:'Continuation sent once.',dispatchedRunId:String(inserted.id)};if(this.mockMode)this.write(stored)}
@@ -112,6 +122,13 @@ export class ResetResumeService {
     if(!this.mockMode){
       const code=latest?.status==='failed'?parse(latest.error_json)?.code:null
       return {state:['CLAUDE_RATE_LIMITED','GEMINI_RATE_LIMITED','CODEX_RATE_LIMITED','ANTIGRAVITY_RATE_LIMITED'].includes(String(code))?'locked':'hidden',resetAt:null,reason:'Live automatic continuation is locked by provider policy.'}
+    }
+    if(stored?.state==='consumed'&&stored.dispatchedRunId&&latest?.id===stored.dispatchedRunId){
+      const admitted=this.db.sqlite.prepare('SELECT status FROM runs WHERE id=? AND session_id=? AND idempotency_key=?').get(stored.dispatchedRunId,id,ledgerKey(stored))
+      if(admitted&&['starting','queued','running','awaiting_approval','cancelling'].includes(String(admitted.status)))
+        return {state:'running',resetAt:stored.resetAt,reason:'Mock continuation running.',runId:stored.dispatchedRunId}
+      if(admitted&&['failed','cancelled','interrupted'].includes(String(admitted.status)))
+        return {state:'error',resetAt:stored.resetAt,reason:'Mock continuation failed. No automatic retry.',runId:stored.dispatchedRunId}
     }
     const current=resetIdentity(this.db,id)
     if(stored&&stored.state!=='armed'&&!current&&latest?.id!==stored.runId&&latest?.id!==stored.dispatchedRunId)
@@ -132,11 +149,12 @@ export class ResetResumeService {
     if(this.stopped||this.busy)return this.status(id)
     return this.db.transaction(()=>{
       const current=resetIdentity(this.db,id),prior=this.read(id)
-      if(!current||Date.parse(current.resetAt)<=this.now())return this.status(id)
+      if(!current||Date.parse(current.resetAt)<=this.now()||(!prior&&this.db.sqlite.prepare('SELECT 1 FROM settings WHERE key=?').get(prefix+id)))return this.status(id)
       if(this.db.sqlite.prepare('SELECT 1 FROM settings WHERE key=?').get(ledgerKey(current)))return {state:'consumed',resetAt:current.resetAt,reason:'This reset was already used.'}
       if(prior?.state==='armed')return this.status(id)
       const offered=this.offers.get(id)
       if(!token||!offered||offered.token!==token||offered.fingerprint!==current.fingerprint||offered.expires<=this.now()||this.mutating.has(current.agentId))return this.status(id)
+      if(Number(this.db.sqlite.prepare("SELECT count(*) n FROM settings WHERE key GLOB 'reset-resume.intent:*' AND json_valid(value_json) AND json_extract(value_json,'$.state')='armed'").get()?.n??0)>=32)return {state:'error',resetAt:null,reason:'Too many waiting continuations. Cancel one first.'}
       this.offers.delete(id)
       this.write({...current,epoch:this.epoch,armedAt:this.now(),state:'armed',reason:'Waiting once. Keep app and computer open.'})
       return this.status(id)
@@ -173,7 +191,7 @@ export class ResetResumeService {
           if(intent.epoch!==this.epoch||!current||this.mutating.has(current.agentId)||current.fingerprint!==intent.fingerprint){this.write({...intent,state:'cancelled',reason:'Chat or configuration changed.'});return null}
           if(now<Date.parse(intent.resetAt))return null
           const lease=ledgerKey(intent)
-          const reserved=this.db.sqlite.prepare('INSERT OR IGNORE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(lease,JSON.stringify({epoch:this.epoch,identity:intent.fingerprint}),iso(now))
+          const reserved=this.db.sqlite.prepare('INSERT OR IGNORE INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(lease,JSON.stringify({epoch:this.epoch,identity:intent.fingerprint,sessionId:intent.sessionId,runtimeId:intent.runtimeId,accountId:intent.accountId,resetAt:intent.resetAt,reservedAt:now}),iso(now))
           this.write({...intent,state:'consumed',reason:'One reset used. No automatic retry.'})
           return reserved.changes===1?{intent,lease}:null
         })
