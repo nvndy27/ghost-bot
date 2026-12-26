@@ -94,10 +94,14 @@ export interface RuntimeRegistryOptions {
   codexVersionProbe?: () => Promise<string | null | undefined>
 }
 
-/** The installed Codex version; null when there is none, undefined when it did not answer in time. */
-export async function detectCodexVersion(command = codexCommand(), timeoutMs = 3000): Promise<string | null | undefined> {
+type VersionProbe = (command:string,args:string[],options:{timeout:number;windowsHide:boolean;env:NodeJS.ProcessEnv})=>Promise<{stdout:string}>
+const runVersionProbe:VersionProbe=(command,args,options)=>execFileAsync(command,args,{...options,encoding:'utf8'})
+
+/** Null means unavailable; undefined is a transient probe result that must not
+ * replace a previously known version (timeout, signal or host resource pressure). */
+export async function detectCodexVersion(command = codexCommand(), timeoutMs = 3000, probe:VersionProbe=runVersionProbe): Promise<string | null | undefined> {
   try {
-    const { stdout } = await execFileAsync(command, ['--version'], {
+    const { stdout } = await probe(command, ['--version'], {
       timeout: timeoutMs,
       windowsHide: true,
       env: { ...(process.platform === 'win32' ? windowsHostEnv() : {}), PATH: process.env.PATH },
@@ -105,8 +109,11 @@ export async function detectCodexVersion(command = codexCommand(), timeoutMs = 3
     const match = /(\d+\.\d+\.\d+)/.exec(stdout)
     return match ? match[1] : stdout.trim() || null
   } catch (err) {
-    // Killed by the timeout: Codex is there but slow (a busy disk, an antivirus scan).
-    return (err as { killed?: boolean }).killed ? undefined : null
+    const failure=err as { killed?:boolean; signal?:string|null; code?:string|number|null }
+    // A busy host can fail to spawn the subprocess or observe a signal without
+    // execFile marking killed. None proves the installed CLI is missing.
+    if(failure.killed||failure.signal||['EAGAIN','EMFILE','ENFILE','ENOMEM','ETIMEDOUT','ABORT_ERR'].includes(String(failure.code)))return undefined
+    return null
   }
 }
 
