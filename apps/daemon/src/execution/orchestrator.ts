@@ -1290,6 +1290,7 @@ export class RunOrchestrator {
           bot.workspace_path,
         codexVersion: codexPreflight?.codexVersion ?? null,
         isMock: isMockRuntime,
+        ...(input.handoffSource?{handoffSummary:true}:{}),
         ...(team ? { teamRouting: {
           teamId: team.teamId, teamRunId: team.teamRunId, botId: team.botId,
           accountId: team.accountId, revision: team.revision,

@@ -3527,13 +3527,14 @@ export function App({
                 (!summaryHost.session || summaryHost.session===activeSessionId))) && <DailySummaryCard key={summaryDay}
                 state={daily.state} onOpen={openSummaryTarget} onDismiss={daily.dismiss} onRetry={()=>void daily.refresh()}/>}
               </>}
+              rememberSessionId={!chatSearch.active ? activeSessionId ?? undefined : undefined}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
-              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+              onSaveNote={hasBridge && !chatSearch.active && window.ghostBot ? async (text) => {
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
             /></TerminalChat.Provider></ChatProject.Provider>
