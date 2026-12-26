@@ -21,6 +21,7 @@ import {
   CreateComputerUseSessionInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateRoutineIpcInputSchema,
   CreateSessionInputSchema,
@@ -129,6 +130,9 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
+import { GroupDecisionService,DecisionLedger } from './teams/group-decision.ts'
+import { durableDecisionJournal } from './teams/decision-journal.ts'
+import { RegisteredDecisionAuthority,offlineDecisionRunner } from './teams/decision-authority.ts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
@@ -258,6 +262,7 @@ export class GhostBotDaemon {
   private teamMemberRouting: TeamMemberRoutingService | null = null
   private sidebarRepo: SidebarOrganizationRepository | null = null
   private memoryService: MemoryService | null = null
+  private groupDecision:GroupDecisionService|null=null
   private knowledgeService: KnowledgeService | null = null
   private mcpService: McpService | null = null
   private teamsService: TeamsService | null = null
@@ -407,6 +412,7 @@ export class GhostBotDaemon {
     this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
+    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),offlineDecisionRunner)
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
     this.mcpService = new McpService({
       db: dbHandle,
@@ -1238,6 +1244,7 @@ export class GhostBotDaemon {
     if (this.memoryService) {
       this.memoryService.close()
       this.memoryService = null
+      this.groupDecision = null
     }
     if (this.knowledgeService) {
       this.knowledgeService.close()
@@ -2713,6 +2720,29 @@ export class GhostBotDaemon {
           sendJson(res, 200, orchestrator.getRun(idCheck.data))
           return
         }
+      }
+
+      if(req.method==='POST'&&url.pathname==='/group-decision'&&this.options.socketPath&&this.groupDecision){
+        const parsed=GroupDecisionCommandSchema.safeParse(await readJsonBody(req,16384))
+        if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid group decision request',{statusCode:400})
+        const input=parsed.data,service=this.groupDecision
+        try{
+          let result:unknown
+          switch(input.action){
+            case 'prepare':result={action:input.action,...await service.prepare(input)};break
+            case 'collect':result={action:input.action,...await service.collect(input)};break
+            case 'cancel':service.cancel(input);result={action:input.action,ok:true};break
+            case 'discard':result={action:input.action,ok:await service.discard(input)};break
+            case 'choose':result={action:input.action,receipt:await service.choose(input)??null};break
+            case 'undo':result={action:input.action,ok:await service.undo(input)===true};break
+          }
+          sendJson(res,200,GroupDecisionResponseSchema.parse(result))
+        }catch(error){
+          if(error instanceof DaemonError)throw error
+          // Never include raw question, candidate, provider or disk errors in a response.
+          throw new DaemonError('DECISION_UNAVAILABLE','Decision request unavailable, cancelled or not confirmed',{statusCode:409})
+        }
+        return
       }
 
       if (this.memoryService) {

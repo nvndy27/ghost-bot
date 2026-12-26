@@ -52,6 +52,7 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
@@ -1555,6 +1556,13 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:teams:decision',async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    const input=GroupDecisionCommandSchema.parse(params)
+    const result=await queryDaemon('/group-decision',GroupDecisionResponseSchema,{method:'POST',body:input})
+    if(result.action!==input.action)throw new Error('Unexpected decision response')
+    return result
+  })
   ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})

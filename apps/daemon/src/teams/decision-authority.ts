@@ -26,6 +26,8 @@ export class RegisteredDecisionAuthority implements DecisionAuthority {
     const members=roster.data
     const actual=this.db.sqlite.prepare('SELECT agent_id,role FROM team_members WHERE team_id=?').all(teamId) as {agent_id:string;role:string}[]
     if(actual.length!==members.length||actual.some(row=>!members.includes(row.agent_id)||row.role!==(row.agent_id===team.lead_bot_id?'lead':'member')))throw unavailable()
+    // Fresh UUIDs represent an empty discussion selected by the desktop. The
+    // consent remains bound to that exact team/UUID; a used foreign UUID is denied.
     if(discussionId!==null&&this.db.sqlite.prepare('SELECT 1 FROM team_discussion_turns WHERE discussion_id=? AND team_id<>? LIMIT 1').get(discussionId,teamId))throw unavailable()
     const projectRow=this.db.sqlite.prepare('SELECT path FROM workspace_projects WHERE id=?').get(team.project_id) as {path:string}|undefined
     if(!projectRow)throw unavailable()
@@ -60,8 +62,8 @@ export class RegisteredDecisionAuthority implements DecisionAuthority {
   async archive(scope:DecisionScope,memoryId:string,guard:{contentDigest:string;assertReserved:()=>void}){
     await this.memory.archiveMemory(memoryId,()=>{
       this.assertScope(scope);guard.assertReserved()
-      const row=this.db.sqlite.prepare('SELECT scope_kind,user_id,workspace_id,origin,category,status,content FROM memories WHERE id=?').get(memoryId)
-      if(!row||row.scope_kind!=='workspace'||row.user_id!==LOCAL_USER_ID||row.workspace_id!==scope.workspaceId||row.origin!=='explicit'||row.category!=='project_context'||row.status!=='active'||typeof row.content!=='string'||
+      const row=this.db.sqlite.prepare('SELECT scope_kind,user_id,workspace_id,origin,category,status,content,tags_json,created_at,updated_at,expires_at FROM memories WHERE id=?').get(memoryId)
+      if(!row||row.scope_kind!=='workspace'||row.user_id!==LOCAL_USER_ID||row.workspace_id!==scope.workspaceId||row.origin!=='explicit'||row.category!=='project_context'||row.status!=='active'||row.tags_json!==JSON.stringify(['group-decision'])||row.created_at!==row.updated_at||row.expires_at!==null||typeof row.content!=='string'||
         createHash('sha256').update(row.content.normalize('NFC')).digest('hex')!==guard.contentDigest)throw unavailable()
     })
   }

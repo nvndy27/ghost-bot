@@ -14,7 +14,7 @@ const MAX_MEMBERS=8
 const MAX_QUESTION=2000
 const MAX_TEXT=1200
 const MAX_SUMMARY=2400
-const SECRET=/\b(?:password|passwd|passphrase|mat[ _-]*khau|khoa[ _-]*(?:bi[ _-]*mat|api)|secret|api[ _-]*key|(?:access|refresh|auth)[ _-]*token|authorization|bearer|credentials?)\b/i
+const SECRET=/\b(?:password|passwd|passphrase|mat[ _-]*khau|khoa[ _-]*(?:bi[ _-]*mat|api)|secret|api[ _-]*key|(?:access|refresh|auth)[ _-]*token|authorization|bearer|token|credentials?)\b/i
 const ASSIGNMENT=/(?:^|[^\p{L}\p{N}])(?:[a-z0-9]+[_-])*(?:password|passwd|passphrase|token|api[_-]?key|secret|credential|authorization|cookie|private[_-]?key)(?:[_-][a-z0-9]+)*["']?\s*(?:[:=]|is\b|la\b)/iu
 const EMBEDDED=/\b(?:basic\s+[A-Za-z0-9+/=]{4,}|bearer\s+[^\s,;]{4,})|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i
 export function safeDecisionText(value:unknown,limit:number) {
@@ -253,8 +253,8 @@ export class GroupDecisionService {
       const scope=await verify()
       const runner=this.runner
       const isolated:DecisionRunner={
-        answer:async (data,s)=>{await verify();const result=await runner.answer(data,s);await verify();return result},
-        summarize:async (data,s)=>{await verify();const result=await runner.summarize(data,s);await verify();return result},
+        answer:async (data,s)=>{await verify();s.throwIfAborted();const result=await runner.answer(data,s);await verify();return result},
+        summarize:async (data,s)=>{await verify();s.throwIfAborted();const result=await runner.summarize(data,s);await verify();return result},
       }
       const result=await collectDecision({question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},isolated,combined)
       await verify()
