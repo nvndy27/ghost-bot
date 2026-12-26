@@ -68,9 +68,9 @@ test('manual-live-style planner uses only fake transport, one consent, bounded c
     await assert.rejects(service.startTeamRun(run))
     assert.equal(count(),0)
     account='fixture-account'
-    const result=await service.startTeamRun(run)
-    assert.equal(result.created,true);assert.equal(count(),0,'no worker auto-execute in this fixture')
-    await assert.rejects(service.startTeamRun(run))
+    await assert.rejects(service.startTeamRun(run),/native worker account binding/i)
+    assert.equal(db.sqlite.prepare('SELECT count(*) n FROM team_runs').get()?.n,0,'no live generated parent or worker until exact native binding')
+    assert.equal(count(),0)
     uncertain=true
     const last=await service.prepareLivePlan(group.id,'Read source')
     await assert.rejects(service.runLivePlan(group.id,'Read source',last.consentId),/termination/i)

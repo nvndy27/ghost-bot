@@ -282,7 +282,7 @@ export function TeamWorkspaceView({
     tasks.some((t) => t.status === 'uncertain') ||
     (typeof diagnostics?.uncertainCount === 'number' && diagnostics.uncertainCount > 0)
 
-  const readyToRun = !writingPlan && !livePlannerPreview && !planPreviewError && (!planDraft ||
+  const readyToRun = !writingPlan && !livePlannerPreview && planDraft?.generated?.source!=='manual-live' && !planPreviewError && (!planDraft ||
     (planDraft.goal === goalInput.trim() && planPreview?.valid === true &&
       (!planDraft.generated || Boolean(planDraft.generated.confirmationId))))
 
@@ -434,7 +434,7 @@ export function TeamWorkspaceView({
             <p>{livePlannerPreview.providerLabel} · 1 estimated bot reply, maximum 1 planner attempt.</p>
             <p>Read these project code files only:{livePlannerPreview.partial?' Limited source selection.':''}</p>
             <ul>{livePlannerPreview.files.map(file=><li key={file}>{file}</li>)}</ul>
-            <p>No group steps run before you review the editable plan.</p>
+            <p>{livePlannerPreview.workerReady?'No group steps run before you review the editable plan.':'This creates an editable draft only; real worker Run is not verified and is currently unavailable.'}</p>
             <button type="button" className="gb-btn-outline" onClick={onDiscardPlan}>Cancel</button>
             <button type="button" className="gb-btn-accent" disabled={writingPlan||livePlannerPreview.goal!==goalInput.trim()||livePlannerPreview.expiresAt<=Date.now()} onClick={()=>void onRunLivePlanner(goalInput.trim())}>Run planner</button>
           </section>}
@@ -448,6 +448,7 @@ export function TeamWorkspaceView({
                 {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ` · max ${planDraft.generated.maxReplyAttempts} attempts · ${planDraft.generated.source==='offline-mock'?'Offline mock':'Manual live'}` : ''}</span>}
                 {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
               {planDraft?.generated&&<p className="gb-muted">{planDraft.plan.summary}</p>}
+              {planDraft?.generated?.source==='manual-live'&&<p role="status">Real planner draft only. Native worker account binding is not verified yet; no worker Run is enabled.</p>}
               {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
                 : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
@@ -505,7 +506,7 @@ export function TeamWorkspaceView({
             ref={textareaRef}
             rows={1}
             value={goalInput}
-            onChange={(e) => setGoalInput(e.target.value)}
+            onChange={(e) => {if(!isMockMode&&(livePlannerPreview||writingPlan||planDraft?.generated?.source==='manual-live'))onDiscardPlan();setGoalInput(e.target.value)}}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return
               if (event.key === 'Enter' && !event.shiftKey && (!planDraft || event.ctrlKey)) {

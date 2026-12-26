@@ -67,6 +67,8 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
 
   bindGeneratedPlanCheck(check:(teamId:string)=>string) { this.generatedPlanCheck=check }
   plannerRuntimeGeneration(runtimeId:string) { return this.deps.getRuntimeGeneration?.(runtimeId) ?? null }
+  /** Remains closed until the reviewed account binding reaches the actual native worker prompt. */
+  hasPinnedManualWorkerRoute():boolean{return false}
   plannerAccountProfile(runtimeId:string){
     const provider=runtimeId==='codex'?'codex':runtimeId==='claude-plan'?'claude':runtimeId==='antigravity-acp'?'antigravity':null
     return provider?activeAccount(provider)?.id??null:null
@@ -321,6 +323,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
       }
     }
     if(generatedPlan&&!this.isMockMode()){
+      if(!this.hasPinnedManualWorkerRoute())return {status:'failed',code:'LIVE_WORKER_BINDING_PENDING',message:'Native worker account binding is not verified.',retryable:false}
       try{
         if(!routing?.live||!['read-only','ask-approval','workspace'].includes(bot.permission))throw Error('permission')
         const row=this.deps.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.generated-live:'+ctx.teamRunId) as {value_json:string}|undefined

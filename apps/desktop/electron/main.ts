@@ -2470,7 +2470,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
   })
 
-  const livePlannerReceipts=new Map<string,{teamId:string;goal:string;preview:z.infer<typeof PreparedLiveTeamPlanSchema>}>()
+  const livePlannerReceipts=new Map<string,{teamId:string;goal:string;preview:z.infer<typeof PreparedLiveTeamPlanSchema>;inFlight?:boolean}>()
   const generatedDraftReceipts=new Map<string,{teamId:string;goal:string;source:'offline-mock'|'manual-live';expires:number;review?:z.infer<typeof GeneratedTeamPlanReviewDtoSchema>;reviewTail?:Promise<unknown>;reviewEpoch?:number}>()
   const rememberDraft=(input:{teamId:string;goal:string},draft:z.infer<typeof GeneratedTeamPlanDtoSchema>)=>{
     for(const [id,entry] of generatedDraftReceipts)if(entry.expires<=Date.now())generatedDraftReceipts.delete(id)
@@ -2499,14 +2499,16 @@ function registerIpcHandlers(): void {
     if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)
     const body=RunLiveTeamPlanSchema.parse(params),entry=livePlannerReceipts.get(body.consentId),owner=BrowserWindow.fromWebContents(event.sender)
-    if(!entry||entry.teamId!==body.teamId||entry.goal!==body.goal||entry.preview.expiresAt<=Date.now()||!owner)throw Error('Review planner cost again.')
-    livePlannerReceipts.delete(body.consentId)
+    if(!entry||entry.inFlight||entry.teamId!==body.teamId||entry.goal!==body.goal||entry.preview.expiresAt<=Date.now()||!owner)throw Error('Review planner cost again.')
+    entry.inFlight=true
     try{
-      const choice=await dialog.showMessageBox(owner,{type:'question',message:'Run the read-only planner?',detail:`${entry.preview.providerLabel} · 1 estimated bot reply, max 1 planner attempt.\nOnly the listed code files (read only):\n${entry.preview.files.join('\n')}\nNo worker steps will run yet.`,buttons:['Cancel','Run planner'],defaultId:0,cancelId:0,noLink:true})
-      if(choice.response!==1||!isAuthorizedSender(event))throw Error('Planner cancelled.')
+      const choice=await dialog.showMessageBox(owner,{type:'question',message:'Run the read-only planner?',detail:`${entry.preview.providerLabel} · 1 estimated bot reply, max 1 planner attempt.\nOnly the listed code files (read only):\n${entry.preview.files.join('\n')}\n${entry.preview.workerReady?'No worker steps will run yet.':'Draft only: real worker Run is currently unavailable.'}`,buttons:['Cancel','Run planner'],defaultId:0,cancelId:0,noLink:true})
+      if(choice.response!==1||!isAuthorizedSender(event)||livePlannerReceipts.get(body.consentId)!==entry||entry.preview.expiresAt<=Date.now())throw Error('Planner cancelled.')
+      livePlannerReceipts.delete(body.consentId)
       const draft=await queryDaemon('/teams/plan/run-live',GeneratedTeamPlanDtoSchema,{method:'POST',body,timeoutMs:300_000})
       return rememberDraft(body,draft)
     }catch(error){
+      if(livePlannerReceipts.get(body.consentId)===entry)livePlannerReceipts.delete(body.consentId)
       await queryDaemon('/teams/plan/cancel-live',z.object({cancelled:z.boolean()}),{method:'POST',body:{teamId:body.teamId,consentId:body.consentId}}).catch(()=>{})
       throw error
     }
@@ -2566,10 +2568,10 @@ function registerIpcHandlers(): void {
       if(entry.source==='manual-live'){
         const owner=BrowserWindow.fromWebContents(event.sender)
         if(!owner)throw Error('Run confirmation unavailable.')
-        const reviewed=entry.review
+        const reviewed=entry.review,reviewEpoch=entry.reviewEpoch
         delete entry.review
         const answer=await dialog.showMessageBox(owner,{type:'question',message:'Run the reviewed plan with real bots?',detail:`${reviewed.estimatedReplies} estimated bot replies; maximum ${reviewed.maxReplyAttempts} native step attempts. Provider quota can differ. Each bot uses its existing permissions; approvals will not be reused.`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
-        if(answer.response!==1||!isAuthorizedSender(event)||generatedDraftReceipts.get(g.draftId)!==entry)throw Error('Group Run cancelled.')
+        if(answer.response!==1||!isAuthorizedSender(event)||generatedDraftReceipts.get(g.draftId)!==entry||entry.reviewEpoch!==reviewEpoch||entry.review)throw Error('Group Run cancelled.')
       }
       generatedDraftReceipts.delete(g.draftId)
     }

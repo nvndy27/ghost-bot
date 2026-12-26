@@ -1808,7 +1808,7 @@ export const RunLiveTeamPlanSchema=GenerateTeamPlanInputSchema.extend({consentId
 export const CancelLiveTeamPlanSchema=TeamIdParamSchema.extend({consentId:z.uuid()}).strict()
 export const PreparedLiveTeamPlanSchema=z.object({
   consentId:z.uuid(),expiresAt:z.number().int().positive(),estimatedReplies:z.literal(1),maxAttempts:z.literal(1),
-  providerLabel:z.string().max(100),files:z.array(z.string().max(200)).max(8),partial:z.boolean(),
+  providerLabel:z.string().max(100),files:z.array(z.string().max(200)).max(8),partial:z.boolean(),workerReady:z.boolean(),
 }).strict()
 export type PreparedLiveTeamPlan=z.infer<typeof PreparedLiveTeamPlanSchema>
 export const ReviewGeneratedTeamPlanSchema = GenerateTeamPlanInputSchema.extend({
