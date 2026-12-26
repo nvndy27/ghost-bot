@@ -25,7 +25,7 @@ import type {ProjectRegistry} from '../projects/registry.ts'
 import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import type {PlannerRouteBinding} from './planner-admission.ts'
 import {assertSafePlannerText} from './generated-plan.ts'
-import {reserveIsolatedExecution} from './isolated-execution-admission.ts'
+import {IsolatedExecutionBlocked,reserveIsolatedExecution} from './isolated-execution-admission.ts'
 
 export interface TeamsExecutionBridgeDeps {
   memberRouting?: TeamMemberRoutingService
@@ -299,6 +299,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
       outcome={status:'completed',outputText:redactSecrets(assertSafePlannerText(reply)),durationMs:Math.max(1,Date.now()-started)}
     }catch(error){
       if(error instanceof IsolatedTextTerminationUncertain)uncertain=true
+      else if(error instanceof IsolatedExecutionBlocked)outcome={status:'failed',code:'ISOLATED_EXECUTION_BLOCKED',message:'Another isolated execution is active or unresolved; this worker did not send a prompt.',retryable:false,durationMs:Math.max(1,Date.now()-started)}
       else outcome={status:'failed',code:'ISOLATED_WORKER_STOPPED',message:'The read-only worker stopped or its reviewed scope changed. No automatic retry was made.',retryable:false,durationMs:Math.max(1,Date.now()-started)}
     }finally{
       clearTimeout(timeout)

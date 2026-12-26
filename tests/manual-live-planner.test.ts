@@ -12,7 +12,7 @@ import {RuntimePolicyBroker} from '../apps/daemon/src/runtime/policy-broker.ts'
 import {TeamMemberRoutingService} from '../apps/daemon/src/teams/member-routing.ts'
 import {TeamsExecutionBridge} from '../apps/daemon/src/teams/execution-bridge.ts'
 import {TeamsService} from '../apps/daemon/src/teams/service.ts'
-import {reserveIsolatedExecution} from '../apps/daemon/src/teams/isolated-execution-admission.ts'
+import {IsolatedExecutionBlocked,reserveIsolatedExecution} from '../apps/daemon/src/teams/isolated-execution-admission.ts'
 import {IsolatedTextTerminationUncertain,type IsolatedTextRuntime} from '../packages/runtime-adapters/isolated-text.ts'
 
 async function verifyManualFixture(unknownWorker:boolean,metadataOnly=false){
@@ -62,7 +62,7 @@ async function verifyManualFixture(unknownWorker:boolean,metadataOnly=false){
       await entered
       const markers=()=>db.sqlite.prepare("SELECT key FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%'").all()
       assert.equal(markers().length,1,'metadata has exact durable reservation before provider probe')
-      assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:fixture','{}'),IsolatedTextTerminationUncertain)
+      assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:fixture','{}'),IsolatedExecutionBlocked)
       await assert.rejects(service.prepareLivePlan(group.id,'Other preview'),/prior isolated execution/i)
       assert.equal(modelCalls,0)
       metadataHold=null;release()
@@ -125,6 +125,16 @@ async function verifyManualFixture(unknownWorker:boolean,metadataOnly=false){
     assert.notEqual(service.getTeamRun(nextRun.run.id).status,'completed')
     mutateBeforeWorkerPrompt=false
     account='fixture-account'
+    const busyPermit=await service.prepareLivePlan(group.id,'Blocked workers')
+    const busyDraft=await service.runLivePlan(group.id,'Blocked workers',busyPermit.consentId)
+    const busyReview=await service.reviewGeneratedPlan(group.id,'Blocked workers',busyDraft.draftId,busyDraft.plan)
+    const busyRun=await service.startTeamRun({teamId:group.id,goal:'Blocked workers',plan:busyDraft.plan,idempotencyKey:'busy-fixture',generatedConfirmation:{draftId:busyDraft.draftId,confirmationId:busyReview.confirmationId}})
+    const otherScope=reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:healthy','{}')
+    const beforeBusy=modelCalls
+    await service.executeTeamRunToCompletion(busyRun.run.id)
+    assert.equal(modelCalls,beforeBusy,'blocked worker did not launch')
+    assert.notEqual(service.getTeamRun(busyRun.run.id).status,'uncertain','another scope is not this worker termination uncertainty')
+    otherScope.release()
     const cancelPermit=await service.prepareLivePlan(group.id,'Cancel workers')
     const cancelDraft=await service.runLivePlan(group.id,'Cancel workers',cancelPermit.consentId)
     const cancelReview=await service.reviewGeneratedPlan(group.id,'Cancel workers',cancelDraft.draftId,cancelDraft.plan)
@@ -187,6 +197,6 @@ test('isolated journal exact release mismatch quarantines rather than claiming s
     assert.throws(()=>lease.release(),IsolatedTextTerminationUncertain)
     assert.equal(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(key)?.value_json,'{"version":2}')
     assert.equal(db.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'teams.isolated-planner.pending:journal-reconcile:%'").get()?.n,1)
-    assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:other','{}'),IsolatedTextTerminationUncertain)
+    assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:other','{}'),IsolatedExecutionBlocked)
   }finally{db.close();await rm(root,{recursive:true,force:true})}
 })
