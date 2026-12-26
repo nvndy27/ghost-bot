@@ -4,6 +4,8 @@
 
 - Codex version check: a terminated probe or temporary host resource failure keeps a known version instead of reporting the CLI missing. The check timeout is unchanged.
 
+- Draft candidate (#276), not released: group Decision with explicit N+1 Run, isolated text-only Antigravity candidate route on supported Linux, explicit choice and exact project memory Undo. Local per-member receipts require no additional bot replies. Real account and other providers/platforms remain unverified or gated.
+
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
 
 - Codex: a step that runs while Codex writes no longer cuts a word in two, and the steps list shows only real steps.

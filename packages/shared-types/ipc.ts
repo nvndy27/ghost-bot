@@ -954,6 +954,30 @@ export const MemoryScopeInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace'), botId: BotIdSchema }).strict(),
 ])
 
+const DecisionPlaceSchema=z.object({teamId:z.string().regex(/^team_[a-f0-9-]{36}$/),discussionId:z.uuid().nullable()}).strict()
+const DecisionConsentSchema=DecisionPlaceSchema.extend({question:z.string().min(1).max(2000)})
+const DecisionOfferSchema=DecisionPlaceSchema.extend({scope:z.string().regex(/^[a-f0-9]{64}$/),ticket:z.uuid()})
+export const GroupDecisionCommandSchema=z.discriminatedUnion('action',[
+  DecisionPlaceSchema.extend({action:z.literal('list'),recipientBotId:BotIdSchema.optional()}),
+  DecisionConsentSchema.extend({action:z.literal('prepare')}),
+  DecisionConsentSchema.extend({action:z.literal('collect'),token:z.uuid(),approvedReplies:z.number().int().min(3).max(9)}),
+  DecisionPlaceSchema.extend({action:z.literal('cancel'),token:z.uuid()}),
+  DecisionOfferSchema.extend({action:z.literal('discard')}),
+  DecisionOfferSchema.extend({action:z.literal('choose'),botId:BotIdSchema}),
+  DecisionOfferSchema.extend({action:z.literal('undo')}),
+])
+export const GroupDecisionResponseSchema=z.discriminatedUnion('action',[
+  z.object({action:z.literal('list'),decisions:z.array(z.object({memoryId:z.string().max(256),choice:z.string().max(1200),createdAt:z.string(),recipientBotIds:z.array(BotIdSchema).max(8).optional()}).strict()).max(256)}).strict(),
+  z.object({action:z.literal('prepare'),token:z.uuid().nullable(),scope:z.string(),members:z.array(BotIdSchema).min(2).max(8),leader:BotIdSchema,replies:z.number().int().min(3).max(9),available:z.boolean(),routes:z.array(z.object({botId:BotIdSchema,label:z.string().max(180).nullable()}).strict()).min(2).max(8).optional()}).strict(),
+  z.object({action:z.literal('collect'),scope:z.string(),ticket:z.uuid().nullable(),result:z.object({outcomes:z.array(z.object({botId:BotIdSchema,choice:z.string().max(1200),reason:z.string().max(1200)}).strict()).max(8),missing:z.array(BotIdSchema).max(8),summary:z.string().max(2400).nullable()}).strict()}).strict(),
+  z.object({action:z.literal('cancel'),ok:z.boolean()}).strict(),
+  z.object({action:z.literal('discard'),ok:z.boolean()}).strict(),
+  z.object({action:z.literal('choose'),receipt:z.object({memoryId:z.string().min(1).max(256),undoUntil:z.number(),recipientBotIds:z.array(BotIdSchema).min(2).max(8).optional()}).strict().nullable()}).strict(),
+  z.object({action:z.literal('undo'),ok:z.boolean()}).strict(),
+])
+export type GroupDecisionCommand=z.infer<typeof GroupDecisionCommandSchema>
+export type GroupDecisionResponse=z.infer<typeof GroupDecisionResponseSchema>
+
 export const RememberCorrectionInputSchema = z.object({sessionId:SessionIdSchema, replyId:z.string().min(1).max(128)}).strict()
 export const RememberCorrectionDecisionSchema = z.discriminatedUnion('action', [
   RememberCorrectionInputSchema.extend({action:z.literal('no')}),
@@ -2798,6 +2822,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   retryRun(input: RetryRunInput): Promise<StartRunResponse>
   listMemories(input?: Partial<ListMemoriesIpcInput>): Promise<ListMemoriesResponse>
   searchMemories(input: SearchMemoriesIpcInput): Promise<SearchMemoriesResponse>
+  groupDecision(input:GroupDecisionCommand):Promise<GroupDecisionResponse>
   getRememberCorrection(input:z.infer<typeof RememberCorrectionInputSchema>):Promise<z.infer<typeof RememberCorrectionResponseSchema>>
   decideRememberCorrection(input:z.infer<typeof RememberCorrectionDecisionSchema>):Promise<{ok:boolean}>
   createMemory(input: CreateMemoryIpcInput): Promise<MemoryRecordDto>
