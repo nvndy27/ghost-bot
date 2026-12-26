@@ -18,6 +18,7 @@ export interface RightPanelProps {
   onToggle?: () => void
   stats?: SessionStats
   onCompact?: () => void
+  filesInUse?: React.ReactNode
   width: number
   visible?: boolean
   bot: WorkspaceBot | null
@@ -54,7 +55,7 @@ function ContextRing({ stats }: { stats?: SessionStats | undefined }) {
 
 export function RightPanel({
   mode = 'chat', collapsed = false, onToggle = () => {}, width, visible = true, bot, projectName, conversationTitle,
-  activeTasks, delegatedTasks = [], messages = [], isMockMode, onSelectPrivateTask, onEditBot, onOpenTerminal, stats, onCompact,
+  filesInUse, activeTasks, delegatedTasks = [], messages = [], isMockMode, onSelectPrivateTask, onEditBot, onOpenTerminal, stats, onCompact,
   showBrowser, onBrowserShown,
 }: RightPanelProps) {
   // Kept across remounts: the panel moves between Chat and Split/Terminal.
@@ -107,6 +108,7 @@ export function RightPanel({
                 <Loader2 size={15} className="gb-spin" aria-hidden="true" /><span className="gb-grow">{task.label}</span></div>)}
             </section>}
           </>}
+          {!terminal && filesInUse}
           {(projectId || folder) && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={stats?.activity.filter(item => item.done).length ?? 0}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName ?? folder?.split('/').filter(Boolean).at(-1)} folder={terminal ? undefined : folder} onOpenTerminal={onOpenTerminal && (() => onOpenTerminal())} />}
           {/* Terminal lists its panes on the left; Split shows the others here. */}
