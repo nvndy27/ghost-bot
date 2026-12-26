@@ -7,6 +7,39 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Branch `fix/273-branch-label-refresh`: `tests/project-refresh.test.ts` adds a case for the 10 s worktree re-read (only while shown, one read at a time, a failed read skipped, only a change reported). Passes on Windows; lint and typecheck clean.
 - Not run: the app itself with `git switch` in an embedded terminal.
 
+## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
+
+- Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
+- Reconciled shared session visibility and native cancellation, Main/preload IPC and search/summary navigation. Monotonic navigation tickets invalidate deferred results; serialized active session writes prevent older search/summary changing selection after newer navigation. Summary is hidden while search is active. Exact group run/discussion summary targets remount the team with the selected view; private tasks and archived search stay distinct.
+- Local offline focused 27/27 pass (including 50k migration, prior-day SQLite and queued/deferred navigation). The pinned pnpm binary/cache disappeared after machine maintenance; copied existing dependencies from identical accepted A2 lockfile for local checks, no new dependencies. Fresh exact hosted frozen install, complete gates and normal-user regression remain required. Local renderer bundle and Main/daemon compilation succeeded on the intermediate reconciliation; native PTY header retrieval is blocked by DNS in the cloud, so do not mark the full build green locally.
+
+## 2026-12-26: local chat search, backend foundation (#261)
+
+- Additive migration 18 builds local chat text projection and FTS5 when available, with bounded literal/prefix search and indexless fallback, Vietnamese diacritics/đ folding, deletion and visibility reconciliation. Archived personal and group records retain navigable IDs. No provider/model calls. The A2 handoff is wired to local IPC, sidebar results, read-only archived transcripts and active group discussion/reply anchors. The 50k migration fixture is not a substitute for running the packaged app.
+- Initial independent fixture upgrade from copied 0.2.57/17 with 50,000 historical messages retained all 50,000; 20 queries p50 1 ms/p95 5 ms, session deletion removed its hit. The follow-up reviewer/chaos fix updates visibility and fallback cancellation/SQL query plan; on that local candidate 9 focused + 9 adjacent tests pass, with rare indexless hit at 114 ms in the 50k in-memory fixture.
+- New private socket-only route rejects TCP, validates bounded query and cancels fallback on disconnect. Positive Unix-socket integration test cannot bind here (EPERM); TCP negative check passed. Exact-head CI, real app flow and screenshots remain required before merge; no UI acceptance claimed.
+
+## 2026-12-26: A1 file conflict (#260)
+
+- Group follow-up: a migrated temporary SQLite fixture and two concurrent offline Codex test doubles wrote one file through the real run orchestrator. The wrong group could not Stop either; the chosen child was cancelled while the other stayed running. This is daemon-level coverage, not a visual group acceptance.
+- Wired Handoff 3: polling for active chats, project-scoped read-only UI, explicit single-run Stop, diff pane and Files in use. Built-app fixture uses isolated data and a local executable emulating two writers. Desktop acceptance and screenshots not yet verified.
+
+- Read-only, bounded project conflict calculation: successful structured Codex write events scoped to the registered Git identity, dirty paths and worktree; incomplete observation remains unknown, never a clean result. No inference of ownership from an idle/active terminal or unstructured text. No lock, stop or automatic write actions added.
+- Initial implementation was independently reviewed; follow-up scope/identity and incomplete-snapshot regression added. The worker's final local focused suite and metadata replacement fixture passed; see [file conflict details](FILE_CONFLICTS.md).
+- Cloud Git containment and Unix socket startup failed on this platform (existing baseline sandbox failure/EPERM). Exact-head hosted test, separate review, built app user flow and screenshots still required; no claim of two visible chat warnings or Stop delivery. Handoff 3 supplies the visual design.
+
+## 2026-12-26: daily summary card (#262), implementation checkpoint
+
+- The first personal chat can show the previous local day. Activity is computed from stored data, with no model or schedule. Personal, group discussion and validated private task rows have distinct navigation paths. Continue on personal chats appends an unsent draft. Switching the local time zone invalidates the window on focus, even when the date text stays the same.
+- Added typed Electron IPC, preload bindings and a production Electron test with a mock profile. The test requests light/dark views at 1440×900 and 960×640, checks the active session and unsent draft, and reopens the app to verify dismissal. A test definition is not a screenshot or a completed gate. Installed app interaction, screenshot evidence and regression remain unverified.
+
+## 2026-12-26: daily summary, local backend only (#262)
+
+- Scope: local previous calendar day, recent runs, approved/recorded relative file changes and pending approvals/private tasks; dismiss by the local display day. No model or provider call. Bounded projection, deterministic pending-work priority, private linked-session classification, malformed old metadata handled fail closed; no database migration.
+- Added a daemon Main-socket-only read/dismiss route. No renderer bridge, card, navigation UI or new design: the design handoff is outstanding, so the feature is not complete.
+- Checked by the independent tester on the initial backend: 13 focused/neighboring tests, 7 timezone probes (including DST and international date line). The follow-up hardening and route are a newer head; CI/review must check that exact head.
+- Local positive Unix-socket test cannot start in the cloud (EPERM, including an approved retry). TCP negative test passes. Actual built-app interaction/screenshots and full regression have not been verified; do not merge until the required gates pass.
+
 ## Prompt stalls (#251), 2026-12-25
 
 - Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.
@@ -270,3 +303,9 @@ KaTeX was added because LaTeX needs a real parser. Only its MathML output is use
 Closing a pane no longer waits for the process tree, and the Sessions tab keeps its last list while reading. `@xterm/addon-webgl` (same publisher and version line as the installed xterm) replaces the DOM renderer, which stuttered on a full coloured screen; context loss or no WebGL falls back to DOM. Checks that read HTML rows need the DOM renderer. `--disable-webgl` had no effect on the packaged Windows app (CI failed on it), so the Windows check refuses the `webgl2` context in the page instead. The Linux verify scripts still pass the flag and were not re-run. Lag was not measured.
 
 Model lists come from Claude Code's `initialize` answer and Antigravity's ACP session options. Neither sends a prompt.
+
+## 2026-12-26 A4 (#269)
+Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redacted goal; no completion is inferred from claims. Current Git status and both worktree grant identities are refreshed before and after inactive recipient creation. Canonical visible source and recipient checks, shared navigation intent, no auto-send, and a bounded local source backlink prevent stale navigation and private chat disclosure. Failed and uncertain transfer keeps edited fields and prevents duplicate retry. Optional explicit native mock-only summary emits no tools/approvals and never calls a live provider. The genuine Electron fixture covers four main viewports/themes, Empty, Running and Error (23 cumulative required PNGs with earlier features), actual linked Git worktrees, cancel, unsent target draft, reload/backlink, and distinct saved Codex/Claude provider IDs without executing either. Native hosted screenshot and cross-provider draft acceptance remain pending. No A4 merge or release claimed.
+
+## 2026-12-26 A6 (#271)
+Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
