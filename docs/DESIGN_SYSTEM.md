@@ -29,6 +29,7 @@ Dark theme pictures at 1440×900 are in `design/current/`. Sizes are in pixels a
 | Group chat | `group.png` | `TeamDiscussionView.tsx`, `TeamWorkspaceView.tsx`, `TeamRightPanel.tsx` |
 | Terminal | `terminal.png` | `Workspace.tsx`, `ProjectPanel.tsx`, `ProjectGitPanel.tsx`, `workspace.css`, `projectPanel.css` |
 | Settings | `settings.png` | `SettingsModal.tsx` |
+| Real-app check | `real-app-check.png` | `RealAppCheck.tsx`, `real-app-check.css` |
 | New bot, new group, Add project | `new-bot.png`, `new-group.png` | `EditorParts.tsx`, `BotEditorModal.tsx`, `TeamEditorModal.tsx`, `NewDialog.tsx`, `editors.css` |
 
 ### Shell
@@ -128,6 +129,13 @@ An 820-wide window in two parts (`EditorFrame`): the look on the left, 264 wide;
 - Add project (`NewDialog.tsx`) is 480 wide with four tiles: Open folder, From GitHub, New project, Worktree. Below them only the fields of the chosen one.
 - A question in the page is `AskDialog`: what will happen, what is kept, Cancel with the focus.
 - Auto, Skip permissions, removing a project and removing a worktree are asked in a window of the main process (`electron/mode-confirm.ts`), so the page that shows bot output can never answer. Cancel has the focus, Escape is Cancel.
+
+### Real-app check (C2, HANDOFF-3)
+- `/check` in a bot's chat opens it for the bot's project, in place of the chat (`RealAppCheck.tsx`); Back or Esc returns to the chat and a running check keeps running. The project's `package.json` names the check as the `real-app-check` script; running it needs the shell allowed for the project.
+- Bar 48: Back, the title, the branch, then the buttons. Step list 320 wide with a head (state icon, title, note) and rows of 40: a mark, the step and its time, `Now` while it runs, `Failed` in `--gb-danger`. The rest shows the chosen step: Up, Down and Open full size, Expected and Saw (Saw in `--gb-danger` when it failed), and the picture with radius 10.
+- Five states: Not run yet (No pictures yet, Run check); Checking the app (Step N of M, Stop, `Live` and "Your own chats are not touched.", with a picture of the test window taken every second); Passed; Failed at step N; Could not build (a failed Build the app row and the end of the build log). A stopped run reads Stopped.
+- One green button at most: Run check before the first run, Ask Developer to fix after a failure (Run again is never green). Ask Developer to fix puts the step, what was expected and what was seen in the composer, with the step's picture attached. Stop is never green. The head is `role="status"` while it runs and `role="alert"` when it failed.
+- Keys while the step list has the focus: Up and Down change the step and the picture, Enter opens it full size, R runs again. Pictures of the last 5 runs are kept.
 
 ### Deleting and archiving
 - Delete in Edit bot never deletes on its own: the whole foot becomes the question (`DeleteBotAsk`), naming the bot, how many conversations go with it and the groups it leaves, with Keep bot focused and Delete bot at the far right, away from where Delete was. A second click of a double-click is ignored.

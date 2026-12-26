@@ -1,3 +1,8 @@
+## Real-app check (#268)
+
+- The C2 screen opens from chat (`/check`) only, not yet from the diff screen; Add a step of the Not run yet frame is not built, the steps live in `scripts/real-app-check.mjs`.
+- `pnpm real-app-check` builds the Windows folder build only; Linux is not done.
+
 ## Local chat search (#261)
 
 - Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.

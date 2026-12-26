@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import type { ChildProcess } from 'node:child_process'
 import {
   SharedRulesInput, SharedRulesWriteInput, SharedRulesPreview, SharedRulesFile, SharedRulesResult, DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
@@ -12,6 +13,7 @@ import { z } from 'zod'
 import type { AgentCli, SystemTerminalDirectory as TerminalDirectory } from '@ghost-bot/shared-types/project-registry'
 import type { SystemTerminal } from './system-terminal-choice.js'
 import type * as GitCreate from './git-create.js'
+import type * as RealAppCheck from './real-app-check.js'
 
 type MainEvent = IpcMainInvokeEvent
 type Query = <T>(path: string, schema: z.ZodType<T>, options: {
@@ -50,6 +52,8 @@ interface ProjectMainDependencies {
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
   preview?: (root: string, path: string) => Promise<FilePreview>
+  /** Where real-app checks keep their runs, one folder per project. */
+  checks?: typeof RealAppCheck & { root: string }
   /** Shows a file in the system's file manager. */
   reveal?: (path: string) => void
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
@@ -281,6 +285,37 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     if (!inside || inside.startsWith('..') || isAbsolute(inside) || !existsSync(full)) return false
     deps.reveal(full)
     return true
+  })
+  // Real-app check: the project's own `real-app-check` script, only in a project whose shell is allowed.
+  const checking = new Map<string, ChildProcess>()
+  const checks = deps.checks
+  const checksOf = (projectId: string) => checks && join(checks.root, projectId)
+  register('check:runs', ProjectKey, async ({ projectId }) => {
+    const project = await registered(projectId)
+    const base = checksOf(projectId)
+    if (!project || !base || !checks) return { available: false, running: false, runs: [] }
+    const running = checking.has(projectId)
+    return { available: await checks.hasCheck(project.path), running, runs: checks.settle(await checks.listRuns(base), running) }
+  })
+  register('check:run', ProjectKey, async ({ projectId }, guard) => {
+    const project = await registered(projectId)
+    const base = checksOf(projectId)
+    guard()
+    if (!project || !base || !checks) return { started: false, reason: 'The project folder is not available.' }
+    if (project.trust !== 'remembered' && project.trust !== 'session') return { started: false, reason: 'Allow the shell for this project first.' }
+    if (!await checks.hasCheck(project.path)) return { started: false, reason: 'This project has no real-app-check script.' }
+    if (checking.has(projectId)) return { started: true }
+    checking.set(projectId, checks.startCheck(project.path, base, () => checking.delete(projectId)))
+    return { started: true }
+  })
+  register('check:stop', ProjectKey, async ({ projectId }) => {
+    const child = checking.get(projectId)
+    if (child) checks?.stopCheck(child)
+    return { stopped: Boolean(child) }
+  })
+  register('check:shot', ProjectKey.extend({ run: z.string().max(40), shot: z.string().max(20) }), async ({ projectId, run, shot }) => {
+    const base = checksOf(projectId)
+    return base && checks ? await checks.readShot(base, run, shot) ?? null : null
   })
   const rulesPreviews=new Map<string,{preview:SharedRulesPreview;epoch:number;expires:number}>()
   register('rules:preview',SharedRulesInput,async(body,guard)=>{

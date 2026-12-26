@@ -60,6 +60,7 @@ import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
+import { RealAppCheck } from './components/RealAppCheck.tsx'
 import { SearchControls, useChatSearch, useSearchHighlight } from './components/ChatSearch.tsx'
 import { isMessageHit } from './state/chatSearch.ts'
 import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
@@ -429,6 +430,7 @@ export function App({
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
   const draft = drafts[draftKey] ?? ''
+  const [checkProject, setCheckProject] = useState<string | null>(null)
   // Picked files stay with their conversation and only in memory.
   const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
   const chatFiles = filesByKey[draftKey] ?? []
@@ -3424,7 +3426,10 @@ export function App({
         </>
       ) : (
         <>
-          <main className="gb-center">
+          {checkProject && checkProject === activeBot?.projectId ? <main className="gb-center">
+            <RealAppCheck projectId={checkProject} onBack={() => { setCheckProject(null); setComposerFocus((n) => n + 1) }}
+              onAsk={(text) => { setDraft(text); setCheckProject(null); setComposerFocus((n) => n + 1) }} />
+          </main> : <main className="gb-center">
             <ChatHeader searchControls={picked && <SearchControls state={chatSearch}/>}
               bot={activeBot}
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
@@ -3623,6 +3628,7 @@ export function App({
                 setSettingsOpen(true)
               }}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
+              onOpenCheck={hasBridge && activeBot.projectId ? () => setCheckProject(activeBot.projectId ?? null) : undefined}
               onSend={() => handleSendMock()}
               files={chatFiles}
               onFilesChange={setChatFiles}
@@ -3644,7 +3650,7 @@ export function App({
             </button>
           </div>
         )}
-            </main>
+            </main>}
 
             {dock(
               <div className="gb-workspace-slot">

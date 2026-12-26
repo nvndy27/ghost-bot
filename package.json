@@ -17,6 +17,7 @@
     "package:appimage": "pnpm --filter @ghost-bot/desktop package:appimage",
     "package:rpm": "pnpm --filter @ghost-bot/desktop package:rpm",
     "verify:codex": "node scripts/verify-codex-version.mjs",
+    "real-app-check": "node scripts/real-app-check.mjs --build \"corepack pnpm --filter @ghost-bot/desktop run package:windows:dir\" --app apps/desktop/release/v02-windows/win-unpacked/GhostBot.exe",
     "verify:offline": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && node scripts/verify-phase-2e-acceptance.mjs",
     "package:windows": "pnpm --filter @ghost-bot/desktop package:windows"
   },

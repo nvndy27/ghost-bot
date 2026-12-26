@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: Real-app check (#268, branch feat/268-real-app-check)
+
+- Night plan section 8, item 2, and HANDOFF-3 C2. `--ghost-real-app-check` opens the app on a new temporary profile with the mock runtime and its own lock, so the packaged app runs beside the installed Ghost Bot without touching its chats or settings. `pnpm real-app-check` builds the Windows folder build, opens it and goes through six steps (open, Ghost Terminal, side by side, back to chat, open and close Settings), with a picture after each; the first failure stops the run and the rest are not run. `/check` in chat shows the runs (C2 screen), with Run check, Stop and Ask Developer to fix.
+- Checked on Windows 11: Electron and desktop typecheck, eslint on the changed files, `tests/real-app-check.test.ts`, `tests/real-app-check-main.test.ts`, `tests/real-app-check-screen.test.ts` (11) and `tests/design-system.test.ts`. The packaged build of this branch ran the six steps beside the installed app: the first run failed at Open Settings (the scenario named the button wrong), the second passed 6 of 6. The dev build on a throwaway profile showed each C2 state; Run check and Stop went through the real IPC with a stand-in script, and Stop left no process behind; Ask Developer to fix filled the composer and attached the step's picture. A second packaged run (6 of 6) wrote each step as it started, with the rest not run, and a live picture every second that is removed at the end.
+- Not checked: Run check doing the full build from the screen (5 minutes, run by hand instead), Linux, the Electron window tests.
+
 ## Release 0.2.59 (#259), 2026-12-26
 
 - `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.

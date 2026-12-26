@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 import {
+  Camera,
   Columns2,
   Cpu,
   Folder,
@@ -71,6 +72,8 @@ export interface ChatComposerProps {
   /** Asks the providers again, after the person installed or signed in. */
   onRefreshProviders?: () => Promise<void> | void
   onOpenTerminal?: () => void
+  /** Opens the real-app check of the bot's project (HANDOFF-3, C2). */
+  onOpenCheck?: () => void
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
   onSend: () => void
   onStop: () => void
@@ -192,6 +195,7 @@ export function ChatComposer({
   onOpenAccountsSettings,
   onRefreshProviders,
   onOpenTerminal,
+  onOpenCheck,
   onSend,
   onStop,
   files = [],
@@ -357,6 +361,7 @@ export function ChatComposer({
         },
       })),
       ...(onOpenTerminal ? [{ id: 'cmd-terminal', label: '/terminal', icon: Columns2, detail: 'Go to Terminal', onSelect: pick(onOpenTerminal) }] : []),
+      ...(onOpenCheck ? [{ id: 'cmd-check', label: '/check', icon: Camera, detail: 'Real-app check', onSelect: pick(onOpenCheck) }] : []),
     ]
 
     return base.filter((item) => item.label.slice(1).includes(cmdPrefix))
@@ -376,6 +381,7 @@ export function ChatComposer({
     onModelChange,
     onNewChat,
     onOpenTerminal,
+    onOpenCheck,
     onPermissionChange,
     onToggleFastMode,
     providerEntry.models,
