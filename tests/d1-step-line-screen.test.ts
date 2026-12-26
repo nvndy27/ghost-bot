@@ -49,3 +49,12 @@ test('the card says the saved error when there is one, and a reply cut by an err
   const cut = renderToStaticMarkup(createElement(ReplyParts, { text: 'Half an answer', steps: [], streaming: false, error: 'The connection dropped.' }))
   assert.match(cut, /role="alert"[^>]*>[^<]*The connection dropped\./)
 })
+
+test('a lost connection or a closed app says its own sentence, even with a saved error', async () => {
+  const { StopCard } = await vite.ssrLoadModule('/src/components/MessageList.tsx')
+  const lost = renderToStaticMarkup(createElement(StopCard, { steps: [done('a', 0, 5)], ended: { lost: 10 }, error: 'socket hang up', runtimeId: 'codex', onContinue: () => {} }))
+  assert.match(lost, /The connection to Codex was lost and 10 tries did not bring it back\./)
+  assert.doesNotMatch(lost, /socket hang up/)
+  const closed = renderToStaticMarkup(createElement(StopCard, { steps: [], ended: 'closed', error: 'Interrupted', runtimeId: 'codex' }))
+  assert.match(closed, /Ghost Bot was closed while it worked\./)
+})

@@ -79,3 +79,12 @@ test('the card shows only when no answer came, judged on where the steps really 
   assert.equal(noAnswer({ streaming: false, text: 'Mình xem.', error: 'Rate limited', tools: [step('a', 'done', { at: 4 })] }), false)
   assert.equal(stopWhy({ lost: 3 }, undefined), 'The connection to the provider was lost and 3 tries did not bring it back.')
 })
+
+test('the error under a cut reply is not repeated on the last one while the Previous run failed bar shows it', async () => {
+  const { errorUnder } = await import('../apps/desktop/src/state/stepGroups.ts')
+  const cut = { streaming: false, text: 'Half an answer', error: 'The connection dropped.', ended: 'none' as const, tools: [] }
+  assert.equal(errorUnder(cut, { last: true, bar: true }), undefined)
+  assert.equal(errorUnder(cut, { last: true, bar: false }), 'The connection dropped.')
+  assert.equal(errorUnder(cut, { last: false, bar: true }), 'The connection dropped.')
+  assert.equal(errorUnder({ ...cut, text: '' }, { last: false, bar: false }), undefined)
+})

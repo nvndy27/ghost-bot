@@ -91,3 +91,9 @@ export function noAnswer(message: { streaming?: boolean; text: string; tools?: r
   if (message.text.trim() && !message.ended && !message.error) return false
   return !message.text.slice(message.tools?.at(-1)?.at ?? 0).trim()
 }
+
+/** The error said under a reply it cut short: not when the stop card says it, and not on the last reply while the Previous run failed bar shows it. */
+export function errorUnder(message: { streaming?: boolean; text: string; tools?: readonly ToolStep[]; ended?: Ended; error?: string }, { last, bar }: { last: boolean; bar: boolean }): string | undefined {
+  if (message.streaming || !message.error || noAnswer(message) || (last && bar)) return undefined
+  return message.error
+}

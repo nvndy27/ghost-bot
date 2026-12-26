@@ -14,7 +14,7 @@ import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
-import { continueText, lineText, noAnswer, replyParts, shownSteps, stopWhy, type Ended } from '../state/stepGroups.ts'
+import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, type Ended } from '../state/stepGroups.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -227,7 +227,8 @@ export function StopCard({ steps, ended, error, runtimeId, createdAt, endedAt, o
     </div>
     <dl className="gb-stop-card-body">
       {last && <><dt>Stopped at</dt><dd><span className="gb-stop-card-step">{steps.length}. {last.label}</span>{last.detail && <code title={last.detail}>{last.detail}</code>}</dd></>}
-      <dt>Why</dt><dd>{error ?? stopWhy(ended, runtimeId)}</dd>
+      {/* A lost connection or a closed app has its own sentence; any other saved error is said as it is. */}
+      <dt>Why</dt><dd>{ended === 'closed' || typeof ended === 'object' ? stopWhy(ended, runtimeId) : error ?? stopWhy(ended, runtimeId)}</dd>
     </dl>
     {shown && <div className="gb-step-line-body" onKeyDown={stepKeys}>{steps.map(step => <ToolRow key={step.id} step={step} />)}</div>}
     <div className="gb-stop-card-actions">
@@ -499,7 +500,7 @@ export function MessageList({
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
                 <ReplyParts text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
-                  error={!msg.streaming && msg.error && !noAnswer(msg) ? msg.error : undefined}
+                  error={errorUnder(msg, { last: index === shown.length - 1, bar: Boolean(footer) })}
                   status={!msg.streaming ? undefined : stopping ? 'Stopping…' : msg.sending ? 'Sending…' : awaitingApproval || msg.approval?.decision === 'pending' ? 'Waiting for approval'
                     : msg.reconnecting ?? (waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : undefined)} />
                 {noAnswer(msg) && !(msg.approval && msg.approval.decision === 'pending') && <StopCard steps={msg.tools ?? []} ended={msg.ended} error={msg.error} runtimeId={bot.runtimeId}
