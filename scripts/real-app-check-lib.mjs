@@ -11,6 +11,7 @@ export async function runSteps(steps, shoot, report = () => {}) {
   let failed = false
   for (const [index, step] of steps.entries()) {
     if (failed) { results.push({ action: step.action, expected: step.expected, status: 'not-run' }); continue }
+    report({ start: index })
     let seen
     let error
     const started = Date.now()
@@ -25,6 +26,12 @@ export async function runSteps(steps, shoot, report = () => {}) {
     failed = !passed
   }
   return { status: failed ? 'failed' : 'passed', steps: results }
+}
+
+/** The steps as the run shows them while step `current` runs: the finished ones, that one running, the rest not run yet. */
+export function progress(steps, done, current) {
+  return steps.map((step, index) => index < done.length ? done[index]
+    : { action: step.action, expected: step.expected, status: index === current ? 'running' : 'not-run' })
 }
 
 /** Keeps the newest `keep` run folders (named so they sort by time) and removes the rest. */

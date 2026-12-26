@@ -54,9 +54,9 @@ export async function listRuns(base: string, keep = 5): Promise<CheckRun[]> {
   return runs.filter(run => run !== undefined)
 }
 
-/** A screenshot of a run, as a data URL; undefined when the names are not ones the check writes. */
+/** A screenshot of a run (a step's, or `live.png` while a step runs), as a data URL; undefined when the names are not ones the check writes. */
 export async function readShot(base: string, run: string, shot: string): Promise<string | undefined> {
-  if (!RUN.test(run) || !SHOT.test(shot)) return undefined
+  if (!RUN.test(run) || !(SHOT.test(shot) || shot === 'live.png')) return undefined
   try { return 'data:image/png;base64,' + (await readFile(join(base, run, shot))).toString('base64') } catch { return undefined }
 }
 

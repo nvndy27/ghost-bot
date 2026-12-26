@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { pruneRuns, runName, runSteps } from '../scripts/real-app-check-lib.mjs'
+import { progress, pruneRuns, runName, runSteps } from '../scripts/real-app-check-lib.mjs'
 
 const step = (action: string, seen: unknown, pass = true) => ({ action, expected: action + ' works', run: async () => {
   if (seen instanceof Error) throw seen
@@ -34,4 +34,12 @@ test('only the five newest runs are kept', () => {
   assert.deepEqual(pruneRuns(base), names.slice(0, 2))
   assert.deepEqual(readdirSync(base).sort(), names.slice(2))
   assert.deepEqual(pruneRuns(join(base, 'missing')), [])
+})
+
+test('each step says when it starts, so the run on disk shows the step that runs now and the ones after it', async () => {
+  const lines: object[] = []
+  await runSteps([step('Open', 'window'), step('Click', 'button')], async () => undefined, line => lines.push(line))
+  assert.deepEqual(lines.map(line => 'start' in line ? `start ${(line as { start: number }).start}` : `done ${(line as { step: number }).step}`), ['start 0', 'done 1', 'start 1', 'done 2'])
+  const steps = [step('Open', 1), step('Click', 2), step('Type', 3)]
+  assert.deepEqual(progress(steps, [{ action: 'Open', expected: 'Open works', status: 'passed' }], 1).map(item => `${item.action} ${item.status}`), ['Open passed', 'Click running', 'Type not-run'])
 })

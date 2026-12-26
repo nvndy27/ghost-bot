@@ -1,6 +1,5 @@
 ## Real-app check (#268)
 
-- While a step runs the screen shows no live picture, only the note; the picture comes when the step ends.
 - The C2 screen opens from chat (`/check`) only, not yet from the diff screen; Add a step of the Not run yet frame is not built, the steps live in `scripts/real-app-check.mjs`.
 - `pnpm real-app-check` builds the Windows folder build only; Linux is not done.
 

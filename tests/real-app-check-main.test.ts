@@ -42,6 +42,9 @@ test('a run with an unknown status is ignored, and shots outside a run folder ar
   assert.match(await readShot(base, id, 'step-1.png') ?? '', /^data:image\/png;base64,iVBORw/)
   assert.equal(await readShot(base, '..', 'step-1.png'), undefined)
   assert.equal(await readShot(base, id, '../run.json'), undefined)
+  writeFileSync(join(base, id, 'live.png'), Buffer.from([137, 80, 78, 71]))
+  assert.match(await readShot(base, id, 'live.png') ?? '', /^data:image\/png/)
+  assert.equal(await readShot(base, id, 'live.tmp'), undefined)
 })
 
 test('a run still marked running with no check behind it shows as failed, its live step as not run', () => {

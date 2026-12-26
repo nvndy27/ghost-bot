@@ -60,13 +60,16 @@ export function RealAppCheck({ projectId, onBack, onAsk }: { projectId: string; 
   const fallback = [first('running'), first('failed'), first('not-run')].find(index => index >= 0) ?? steps.length - 1
   const current = Math.min(picked ?? fallback, steps.length - 1)
   const step = current >= 0 ? steps[current] : undefined
+  // While a step runs its picture is the live one, read again on every refresh; the old one stays until the new one comes.
+  const name = step?.status === 'running' ? 'live.png' : step?.shot
+  const refresh = name === 'live.png' ? state : undefined
+  useEffect(() => { setShot(undefined) }, [run?.id, name])
   useEffect(() => {
-    setShot(undefined)
-    if (!run || !step?.shot || !bridge?.readRealAppCheckShot) return
-    let live = true
-    void bridge.readRealAppCheckShot({ projectId, run: run.id, shot: step.shot }).then(value => { if (live) setShot(value ?? undefined) }, () => {})
-    return () => { live = false }
-  }, [bridge, projectId, run?.id, step?.shot])
+    if (!run || !name || !bridge?.readRealAppCheckShot) return
+    let current = true
+    void bridge.readRealAppCheckShot({ projectId, run: run.id, shot: name }).then(value => { if (current && (value || name !== 'live.png')) setShot(value ?? undefined) }, () => {})
+    return () => { current = false }
+  }, [bridge, projectId, run?.id, name, refresh])
   const start = () => {
     setRefused(undefined)
     setPicked(undefined)
