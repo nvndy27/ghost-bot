@@ -9,7 +9,7 @@ import { QueuedMessages } from './QueuedMessages.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { elapsed, errorText } from '../state/userText.ts'
+import { errorText } from '../state/userText.ts'
 import { useKept } from '../state/keptText.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { displayName, matchMembers, mentionIds, mentionNames, mentionQuery } from '../state/mentions.ts'
@@ -445,7 +445,6 @@ export function TeamDiscussionView({
                       <time className="gb-muted" dateTime={turn.createdAt} title={new Date(turn.createdAt).toLocaleString()}>
                         {new Date(turn.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                     </div>
-                    {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
                     <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
                       ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
                     {reply.failed ? <div className="gb-message-actions">
@@ -476,7 +475,7 @@ export function TeamDiscussionView({
                 <ReplyText text={mentionNames(entry.text, bots)} streaming />
               </div>
             })}
-            <p className="gb-run-progress" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
+            <p className="gb-step-line gb-step-line-head" style={{ marginLeft: 'var(--gb-chat-indent)' }}>
               <span role="status">{stopping ? 'Stopping…' : !unheard.length ? 'Writing' : `Discussing, waiting for ${unheard.map((id) => bots.find((b) => b.id === id)?.name ?? id).join(', ')}`}</span>
               <Timer since={pending.startedAt} />
             </p>

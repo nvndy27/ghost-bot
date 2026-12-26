@@ -786,13 +786,13 @@ export function App({
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
                 const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}), at: nextText.length, startedAt: evt.timestamp })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
                 const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')

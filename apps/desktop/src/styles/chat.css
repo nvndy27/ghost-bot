@@ -42,8 +42,6 @@
 .gb-assistant-turn :is(.gb-md-pre .gb-md-code, pre code) { background: none; color: inherit; }
 .gb-assistant-turn .gb-md-hr { margin: 1.4em 0; }
 
-.gb-run-progress { display: flex; gap: var(--gb-space-2); margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-muted); }
-.gb-run-progress time { font-variant-numeric: tabular-nums; }
 .gb-run-error { margin-block: 0; font-size: var(--gb-text-xs); color: var(--gb-danger); overflow-wrap: anywhere; }
 
 /* What can be done with a message. The row keeps its height, so nothing moves when it appears. */
@@ -55,11 +53,23 @@
 .gb-message-action:hover:not(:disabled) { background: var(--gb-surface-hover); color: var(--gb-text); }
 .gb-assistant-author .gb-message-action { margin-left: auto; }
 
-/* What the bot did: one quiet line */
-.gb-tool-card { padding: 0; border: 0; }
-.gb-tool-fold summary { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 28px; font-size: var(--gb-text-sm); color: var(--gb-muted); cursor: pointer; }
-.gb-tool-fold summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-tool-fold[open] summary { margin-bottom: var(--gb-space-1); }
+/* What the bot did between two pieces of its text: one grey line, 32 high, no edge or fill; it opens to the steps (HANDOFF-4 D1). */
+.gb-step-line { margin: 0; min-width: 0; }
+.gb-step-line-head { display: flex; align-items: center; gap: var(--gb-space-2); max-width: 100%; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; color: var(--gb-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+p.gb-step-line-head { cursor: default; }
+.gb-step-line-head:hover { color: var(--gb-text); }
+.gb-step-line-head:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; border-radius: 4px; }
+.gb-step-line-head svg { flex: none; }
+.gb-step-line-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-step-line-facts, .gb-step-line-head time { flex: none; margin-left: var(--gb-space-2); font-variant-numeric: tabular-nums; }
+.gb-step-line-head[aria-expanded='true'] .gb-step-line-chevron { transform: rotate(90deg); }
+.gb-step-line-body { display: grid; margin: 0 0 var(--gb-space-2) 7px; padding-left: 14px; border-left: 1px solid var(--gb-border); font-size: 12.5px; }
+.gb-step-line-body .gb-tool-row { min-height: 28px; }
+.gb-step-line-body .gb-tool-row:focus-visible, .gb-step-line-body .gb-tool-row > summary:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: 2px; border-radius: 4px; }
+.gb-step-line-body .gb-tool-output { max-height: 320px; background: var(--gb-surface); }
+.gb-step-line-more { justify-self: start; min-height: 28px; padding: 0; border: 0; background: none; color: var(--gb-muted); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .gb-step-line .gb-spin { animation: none; } }
+:root[data-reduced-motion='true'] .gb-step-line .gb-spin { animation: none; }
 
 /* Anything that waits for the person has the accent edge. */
 .gb-assistant-turn > .gb-card:has(> .gb-approval-actions) { border-color: var(--gb-accent-line); }

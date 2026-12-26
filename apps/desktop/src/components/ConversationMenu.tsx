@@ -8,7 +8,7 @@ import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { foldSearch, errorText, shortDate } from '../state/userText.ts'
 import type { ToolStep } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { AssistantMessage, ToolActivityCard, UserMessage } from './MessageList.tsx'
+import { ReplyParts, UserMessage } from './MessageList.tsx'
 
 export interface ConversationMenuProps {
   /** The bot's name with its marks: pressing it opens the list. */
@@ -78,8 +78,7 @@ function ArchivedChatView({ session, onRestore, onClose }: { session: SessionRec
             : messages.map((m) => m.role === 'user'
               ? <UserMessage key={m.id} text={m.text} time={new Date(m.createdAt).toLocaleString()} />
               : <div key={m.id} className="gb-archived-reply">
-                {Array.isArray(m.meta?.tools) && m.meta.tools.length > 0 && <ToolActivityCard tools={m.meta.tools as ToolStep[]} />}
-                <AssistantMessage text={m.text} />
+                <ReplyParts text={m.text} steps={Array.isArray(m.meta?.tools) ? m.meta.tools as ToolStep[] : []} streaming={false} />
               </div>)}
         </div>
       </div>
