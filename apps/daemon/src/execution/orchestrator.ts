@@ -6,6 +6,8 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { fileConflicts } from '../projects/file-conflicts.ts'
+import { groupWriterIsCurrent } from '../projects/group-writer.ts'
 import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
@@ -77,6 +79,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  handoffSource?: {botId:string;runtimeId:string}
   attachments?: IncomingAttachment[]
 }
 
@@ -798,6 +801,13 @@ export class RunOrchestrator {
       })
     }
 
+    if (input.handoffSource && (team || preBot.id !== input.handoffSource.botId ||
+      preBot.permission_mode !== 'read-only' || !['mock','mock-offline'].includes(preBot.runtime_id) ||
+      preBot.runtime_id !== input.handoffSource.runtimeId || preSession.runtime_id !== input.handoffSource.runtimeId ||
+      Boolean(input.attachments?.length) || !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(input.sessionId))) {
+      throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff requires the selected read-only source conversation.', {statusCode:409})
+    }
+
     if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan' && preBot.runtime_id !== 'antigravity-acp') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
@@ -1089,6 +1099,11 @@ export class RunOrchestrator {
           statusCode: 404,
         })
       }
+      if (input.handoffSource && (session.agent_id !== input.handoffSource.botId ||
+        this.dbHandle.sqlite.prepare('SELECT runtime_id FROM sessions WHERE id=?').get(session.id)?.runtime_id !== input.handoffSource.runtimeId ||
+        !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(session.id))) {
+        throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff source conversation changed.', {statusCode:409})
+      }
       if (session.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Cannot start a run in an archived session', {
           statusCode: 409,
@@ -1275,6 +1290,7 @@ export class RunOrchestrator {
           bot.workspace_path,
         codexVersion: codexPreflight?.codexVersion ?? null,
         isMock: isMockRuntime,
+        ...(input.handoffSource?{handoffSummary:true}:{}),
         ...(team ? { teamRouting: {
           teamId: team.teamId, teamRunId: team.teamRunId, botId: team.botId,
           accountId: team.accountId, revision: team.revision,
@@ -1393,6 +1409,8 @@ export class RunOrchestrator {
         const steer = preflight.adapter.steer?.bind(preflight.adapter)
         if (steer) control.liveSteer = steer
         control.donePromise = this.executeCodexRun({
+          trackWrites: !team || Boolean(team.live && team.teamRunId),
+          ...(team ? { groupDispatch: team } : {}),
           runId: txResult.run.id,
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
@@ -1439,6 +1457,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           botName: txResult.botName,
           workspacePath: txResult.workspacePath,
+          handoffSummary:Boolean(input.handoffSource),
           control,
         }).finally(() => {
           this.activeControls.delete(txResult.run.id)
@@ -2253,11 +2272,14 @@ export class RunOrchestrator {
     prompt: string
     botName: string
     workspacePath: string
+    handoffSummary?: boolean
     control: ActiveRunControl
   }): Promise<void> {
     const { runId, sessionId, assistantMessageId, prompt, botName, workspacePath, control } = params
     const signal = control.abortController.signal
-    const plan = buildMockScenarioPlan(prompt, botName, workspacePath)
+    // Dedicated mock response: no provider, tools, approvals, or file access. It never claims completed work.
+    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
+      chunks:[JSON.stringify({goal:'',done:'',blocked:'Mock summary: review the source chat; completion not verified.'})]} : buildMockScenarioPlan(prompt, botName, workspacePath)
 
     let accumulatedText = ''
     let pendingChunks = 0
@@ -2854,6 +2876,8 @@ export class RunOrchestrator {
   }
 
   private async executeCodexRun(params: {
+    trackWrites: boolean
+    groupDispatch?: OfflineTeamDispatch
     runId: string
     sessionId: string
     agentId: string
@@ -2891,6 +2915,20 @@ export class RunOrchestrator {
     const signal = control.abortController.signal
     const { adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } = preflight
 
+    // Standalone chats or authoritatively bound ordinary group workers only. Private tasks never qualify.
+    const ledger = fileConflicts(this.dbHandle)
+    const currentScope = () => ledger.resolveScope(canonicalWorkspace, signal)
+    const scope = params.trackWrites && permission !== 'read-only' ? await currentScope() : null
+    const dispatch = params.groupDispatch
+    const group = dispatch?.teamRunId ? { teamId: dispatch.teamId, teamRunId: dispatch.teamRunId, current: () => {
+      try {
+        if (signal.aborted || !dispatch.live || dispatch.runtimeId !== 'codex' || dispatch.accountId !== accountKey) return false
+        dispatch.revalidate()
+        return groupWriterIsCurrent(this.dbHandle.sqlite, { teamId:dispatch.teamId, teamRunId:dispatch.teamRunId!, botId:agentId,
+          runId,sessionId,accountId:dispatch.accountId,revision:dispatch.revision,identity:dispatch.identity })
+      } catch { return false }
+    } } : undefined
+    const writer = scope && (!dispatch || group) && { botId: agentId, runId, sessionId, workspace: scope, ...(group ? {group} : {}) }
     let accumulatedText = ''
     let pendingChunks = 0
     let lastFlushAt = Date.now()
@@ -3181,6 +3219,10 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
+          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
+              await currentScope() === writer.workspace) {
+            fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
+          }
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
             type: 'tool.completed',
@@ -3425,6 +3467,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      fileConflicts(this.dbHandle).finish(runId)
       if (this.runtimeRegistry && !this.stopping) {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }

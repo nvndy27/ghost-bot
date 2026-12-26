@@ -15,6 +15,7 @@ export interface TeamRightPanelProps extends MemberProviders {
   mode?: PanelMode
   collapsed?: boolean
   onToggle?: () => void
+  filesInUse?: React.ReactNode
   width: number
   team: TeamRecordDto
   bots: WorkspaceBot[]
@@ -34,7 +35,7 @@ const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinit
 const asString = (value: unknown) => typeof value === 'string' ? value : ''
 
 export function TeamRightPanel({
-  mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
+  filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
   const [openMember, setOpenMember] = useState<string | null>(null)
@@ -96,6 +97,7 @@ export function TeamRightPanel({
                 open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
             </section>
           </>}
+          {!terminal && filesInUse}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
           {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}

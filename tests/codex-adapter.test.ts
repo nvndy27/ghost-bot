@@ -52,6 +52,16 @@ rl.on('line', (line) => {
         method: 'item/commandExecution/requestApproval',
         params: { itemId: 'item-1', startedAtMs: 1, threadId: 'thr-1', turnId, command: 'touch forbidden.txt' }
       }) + '\\n');
+    } else if (msg.params.input[0].text === 'write-evidence') {
+      const notify = (method, tid, item) => process.stdout.write(JSON.stringify({ method, params: { threadId: 'thr-1', turnId: tid, item } }) + '\\n');
+      const file = id => ({ id, type: 'fileChange', status: 'completed', changes: [{path: id + '.ts', kind: {type: 'update'}, diff: 'never store me'}] });
+      notify('item/started', turnId, file('start'));
+      notify('item/completed', turnId, { ...file('denied'), status: 'declined' });
+      notify('item/completed', turnId, { ...file('read'), type: 'commandExecution', command: 'cat file' });
+      notify('item/completed', 'previous-turn', file('other-turn'));
+      notify('item/completed', undefined, file('no-turn'));
+      notify('item/completed', turnId, file('written'));
+      process.stdout.write(JSON.stringify({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: turnId, status: 'completed' } } }) + '\\n');
     } else if (msg.params.input[0].text === 'slow-cancel') {
       process.stdout.write(JSON.stringify({ method: 'item/agentMessage/delta', params: { threadId: 'thr-1', turnId, itemId: 'i1', delta: 'part1' } }) + '\\n');
     } else {
@@ -184,6 +194,19 @@ test('handles streaming, rejected approvals, argsHash mismatch, and cancellation
     await adapter.close()
     await rm(profileDir, { recursive: true, force: true })
   }
+})
+
+test('only a completed structured edit for the active Codex turn supplies writer evidence', async t => {
+  const profileDir = await mkdtemp(join(tmpdir(), 'ghost-bot-write-evidence-'))
+  const adapter = new CodexAppServerAdapter({ profileDir, command: process.execPath,
+    args: ['-e', mockServerScript], permissionEvidence: verifiedEvidence })
+  t.after(async () => { await adapter.close(); await rm(profileDir, { recursive: true, force: true }) })
+  const session = await adapter.createSession({ agentId: 'a', accountId: 'local', modelId: 'fixture',
+    permission: 'ask-approval', workspace: profileDir, instructions: '' })
+  const events: AgentEvent[] = []
+  for await (const event of adapter.run({ runId: 'live-test', session, text: 'write-evidence' })) events.push(event)
+  assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' || e.type === 'tool.started' ? e.writtenPaths ?? [] : []), ['written.ts'])
+  assert.equal(events.some(e => JSON.stringify(e).includes('never store me')), false)
 })
 
 test('blocks silent API key fallback in subscription-first auth status', async () => {
