@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Git: the push confirmation for a new branch lists only the commits the remote does not have yet (#267).
+
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
 ## 0.2.58
