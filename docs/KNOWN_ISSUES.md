@@ -31,7 +31,6 @@
 ## Output of tool steps
 
 - Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
-- A group keeps one discussion, so its header has no New chat.
 
 ## Local Electron E2E failures on a shared desktop
 
