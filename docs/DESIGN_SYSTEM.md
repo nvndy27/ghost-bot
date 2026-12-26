@@ -179,7 +179,7 @@ Each interactive component has: default, hover, `:focus-visible` (2px accent out
 | Group mark | `.gb-group-tile` | The square behind members' faces, the people icon or the chosen picture. |
 | Switch | `input[type=checkbox][role=switch]` | 34×20. Native checkbox elsewhere uses `accent-color: var(--gb-accent)`. |
 | Icon button | `IconButton.tsx`, `.gb-icon-btn` | `--md`, `--outline`, `.active`. Needs an `aria-label`. |
-| Text input and select | `.gb-input`, `.gb-select` | 32px high, 8px radius. Error: red border plus `role="alert"` message below. Windows draws a select's open list from Electron's native theme, so the app sets it to its own theme (System follows Windows). |
+| Text input and select | `.gb-input`, `.gb-select` | 32px high, 8px radius. Error: red border plus `role="alert"` message below. The open list of every select is drawn by the app (`SelectMenu.tsx`, `.gb-select-menu`), because Windows draws its own list in light colours whatever the theme; the select itself keeps its look, label and arrow keys. |
 | Setting row | `SettingsParts.tsx`, `.gb-set-row` | At least 48px high, one line under it, control on the right; a small muted line only when the name is not enough. |
 | Card | `.gb-card` | Flat, 1px border. Used for tool progress and approvals. |
 | Badge | `.gb-badge` | Always with a text label. |

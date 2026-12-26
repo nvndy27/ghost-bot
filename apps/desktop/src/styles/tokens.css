@@ -762,10 +762,34 @@ textarea.gb-input {
   background: color-mix(in srgb, var(--gb-muted) 55%, transparent);
 }
 
-select option {
+/* The open list of every select (SelectMenu.tsx); Windows would draw its own in light colours. */
+.gb-select-menu {
+  position: fixed;
+  z-index: 1200;
+  overflow-y: auto;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--gb-border);
+  border-radius: 8px;
   background: var(--gb-panel);
+  box-shadow: var(--gb-shadow-md);
   color: var(--gb-text);
+  font-size: var(--gb-text-sm);
 }
+.gb-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gb-space-3);
+  min-height: 30px;
+  padding: 0 var(--gb-space-2);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gb-select-option[data-active] { background: var(--gb-surface-hover); }
+.gb-select-option[aria-selected='true'] { color: var(--gb-accent); }
+.gb-select-option[aria-disabled] { opacity: 0.48; cursor: not-allowed; }
 
 .gb-composer-fast-pill {
   display: inline-flex;

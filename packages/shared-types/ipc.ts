@@ -2722,7 +2722,6 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   setPermissions?(value: DesktopPermissions): Promise<boolean>
   workspaceWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): Promise<void>
   workspaceWindowMaximized(): Promise<boolean>
-  setNativeTheme?(theme: 'light' | 'dark' | 'system'): Promise<void>
   onWorkspaceWindowMaximized(listener: (maximized: boolean) => void): () => void
   getAppInfo(): Promise<AppInfoResponse>
   /** A newer release, or null. Only installed builds look. */
