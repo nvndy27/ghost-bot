@@ -75,8 +75,6 @@ export interface SaveHookOptions {
 export type WorkspaceDescriptorCheck = (handle: FileHandle, segments: readonly string[]) => Promise<void>
 
 interface MutationHooks extends SaveHookOptions {
-  // Shared rules must not strip special permissions or revert chmod on the target.
-  strictMetadata?: boolean
   checkDescriptor?: WorkspaceDescriptorCheck
   commit?: <T>(validate: () => Promise<void>, operation: () => Promise<T>) => Promise<T>
 }
@@ -575,7 +573,7 @@ export async function readContainedTextFile(
     })
   }
 
-  const { bytes, mode: _mode, ctimeMs: _ctimeMs, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes, checkDescriptor)
+  const { bytes, ...file } = await readContainedFileBytes(canonicalRoot, rootDev, rootIno, relativePath, maxBytes, checkDescriptor)
   return { ...file, content: assertValidUtf8Text(bytes, file.normalizedRelativePath) }
 }
 
@@ -633,16 +631,10 @@ export async function readContainedFileBytes(
 
     const exactBuf = await readExactFromHandle(fileHandle, st.size)
     await checkDescriptor?.(fileHandle, segments)
-    const afterRead=await fileHandle.stat()
-    if (afterRead.dev!==st.dev || afterRead.ino!==st.ino || afterRead.size!==st.size ||
-        afterRead.mode!==st.mode || afterRead.nlink!==st.nlink || afterRead.mtimeMs!==st.mtimeMs || afterRead.ctimeMs!==st.ctimeMs)
-      throw new DaemonError('FILE_CONFLICT','File changed while its contents were being read.',{statusCode:409})
     const revision = computeRevisionToken(st, exactBuf)
 
     return {
       bytes: exactBuf,
-      mode: st.mode & 0o7777,
-      ctimeMs: st.ctimeMs,
       revision,
       readOnly: (st.mode & 0o222) === 0,
       sizeBytes: exactBuf.length,
@@ -670,7 +662,6 @@ export async function saveContainedTextFile(
   sizeBytes: number
   normalizedRelativePath: string
   savedAt: string
-  ctimeMs: number
 }> {
   const segments = normalizeWorkspaceRelativePath(relativePath, false)
   const fileName = segments[segments.length - 1]
@@ -735,8 +726,6 @@ export async function saveContainedTextFile(
       throw new DaemonError('FILE_READ_ONLY', 'File is read-only on disk', { statusCode: 403 })
     }
 
-    if (hooks?.strictMetadata && (st.mode & 0o7000)!==0)
-      throw new DaemonError('FILE_SPECIAL_MODE','Special file permissions cannot be preserved safely.',{statusCode:403})
     const currentBuf = await readExactFromHandle(readHandle, st.size)
     const currentRevision = computeRevisionToken(st, currentBuf)
     await readHandle.close().catch(() => {})
@@ -823,16 +812,7 @@ export async function saveContainedTextFile(
             statusCode: 413,
           })
         }
-        if (hooks?.strictMetadata && (preCommitStat.mode!==st.mode || preCommitStat.ctimeMs!==st.ctimeMs || preCommitStat.nlink!==st.nlink))
-          throw new DaemonError('FILE_CONFLICT','Target file metadata changed during save staging.',{statusCode:409})
         const preCommitBytes = await readExactFromHandle(preCommitHandle, preCommitStat.size)
-        if (hooks?.strictMetadata) {
-          const afterRead=await preCommitHandle.stat()
-          if(afterRead.dev!==preCommitStat.dev||afterRead.ino!==preCommitStat.ino||afterRead.size!==preCommitStat.size||
-            afterRead.mode!==preCommitStat.mode||afterRead.nlink!==preCommitStat.nlink||
-            afterRead.ctimeMs!==preCommitStat.ctimeMs||afterRead.mtimeMs!==preCommitStat.mtimeMs)
-            throw new DaemonError('FILE_CONFLICT','Target file changed during final save validation.',{statusCode:409})
-        }
         const preCommitRevision = computeRevisionToken(preCommitStat, preCommitBytes)
         if (preCommitRevision !== expectedRevision) {
           throw new DaemonError(
@@ -897,7 +877,6 @@ export async function saveContainedTextFile(
           sizeBytes: verifyBytes.length,
           normalizedRelativePath: segments.join('/'),
           savedAt: new Date().toISOString(),
-          ctimeMs: updatedStat.ctimeMs,
         }
       } finally {
         await verifyHandle.close().catch(() => {})

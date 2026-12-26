@@ -23,7 +23,6 @@ import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { LocalSkillsSettingsSection } from './LocalSkillsSettingsSection.tsx'
 import { McpSettingsSection } from './McpSettingsSection.tsx'
-import { SharedRulesPage } from './SharedRulesPage.tsx'
 import { MemoryPage } from './MemoryPage.tsx'
 import { RoutinesSettingsSection } from './RoutinesSettingsSection.tsx'
 import { SettingsAccountsSection } from './SettingsAccountsSection.tsx'
@@ -57,7 +56,6 @@ const PAGES: { group: string; pages: { id: SettingsPageId; label: string; Icon: 
   { group: 'Bots', pages: [
     { id: 'permissions', label: 'Permissions', Icon: ShieldCheck },
     { id: 'memory', label: 'Memory & documents', Icon: Brain },
-    { id: 'rules', label: 'Shared rules', Icon: Brain },
     { id: 'mcp', label: 'MCP & skills', Icon: Plug },
     { id: 'routines', label: 'Routines', Icon: AlarmClock },
   ] },
@@ -128,9 +126,7 @@ export function SettingsModal({
   const content = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
 
-  const rulesDirty=useRef(false)
   const go = (next: SettingsPageId, setting: string | null = null) => {
-    if(page==='rules' && next!==page && rulesDirty.current){if(!window.confirm("Discard unwritten project rules?"))return;rulesDirty.current=false}
     setPage(next)
     setTarget(setting)
     setConfirmReset(false)
@@ -152,8 +148,6 @@ export function SettingsModal({
   }, [target, page])
 
   const leave = () => {
-    if(rulesDirty.current&&!window.confirm("Discard unwritten project rules?"))return
-    rulesDirty.current=false
     // Leaves the open box first, so what was typed in it is saved.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     onClose()
@@ -193,7 +187,7 @@ export function SettingsModal({
 
   return (
     <div className="gb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings"
-      onClick={(e) => { if (e.target === e.currentTarget) leave() }}>
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="gb-modal gb-settings-modal" ref={dialog}>
         <nav className="gb-settings-nav" aria-label="Settings pages">
           <label className="gb-set-search"><Search size={15} aria-hidden="true" />
@@ -219,7 +213,7 @@ export function SettingsModal({
             <h2>{labelOf(page)}</h2>
             {page === 'accounts' && <IconButton label="Refresh all" disabled={refreshing} onClick={() => { handleRefresh(); setRefreshes(count => count + 1) }}>
               <RefreshCw size={ICON_SIZE.sm} className={refreshing ? 'gb-spin' : undefined} aria-hidden="true" /></IconButton>}
-            <IconButton label="Close settings" title="Close (Esc)" onClick={leave}><X size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+            <IconButton label="Close settings" title="Close (Esc)" onClick={onClose}><X size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
           </header>
           <div className="gb-settings-content" ref={content} key={page}>
             {errorMsg && <div role="alert" className="gb-settings-alert">{errorMsg}</div>}
@@ -279,7 +273,6 @@ export function SettingsModal({
               <TrustedWorkspacesSettings />
             </>}
 
-            {page === 'rules' && <SharedRulesPage dirty={value=>{rulesDirty.current=value}}/>}
             {page === 'memory' && <MemoryPage settings={settings} bots={bots} activeBotId={activeBotId} onUpdateSettings={onUpdateSettings}
               start={initialSection === 'knowledge' ? 'documents' : 'notes'} />}
 

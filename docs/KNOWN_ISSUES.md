@@ -10,6 +10,10 @@
 
 - The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
 
+## Generated group plan (#275)
+
+- A7 manual candidate: deterministic local mock draft and separately confirmed one-reply native planner; strict bounded project source only, exact edited preview and separate Run estimate/maximum attempts. Initial real worker route is **read-only isolated only**, selected Linux Antigravity file-backed profile, no writes/commands/ordinary provider session. Exact current account/model/tier/effort and source/root/task scope recheck at actual prompt; durable uncertainty blocks future isolated prompts, token-capped live groups refused because this provider cannot enforce/report that cap. Other providers/platforms, writable workspace steps and ordinary worker account binding remain gated; choose the existing local template. Candidate implementation exercised only fake transport and offline mock; actual vendor/account trial and exact hosted GUI/CI still pending. Do not call this full A7 or release it yet.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.
@@ -190,9 +194,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
 
 - A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
-
-## Shared rules (#270; branch candidate)
-
-A5 previews both registered AGENTS.md and CLAUDE.md and preserves unmanaged UTF-8/BOM/line endings. Owner approved separately confirmed existing-file writes on 2026-12-26. Preview both, explicitly select one file; after its verified write require a fresh preview and separate confirmation for the next. A canonical AGENTS.md referral already matches. Both snapshots, target metadata and staged bytes are rechecked; both files are read after the guarded single replacement. Uncertain outcomes require explicit re-preview, never automatic retry or rollback. Atomic two-file replacement and missing-file creation remain unavailable; the approved sequential update is non-atomic and never automatically rolls back. The underlying single-file rename is not compare-and-swap against an arbitrary external process, and Windows pathname-based parent validation has the existing same-user namespace race limitation. No Git commit or provider call. A5 exact hosted app/visual evidence is pending for the newly approved sequential contract. Missing file creation remains independently gated.
 
 - A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.

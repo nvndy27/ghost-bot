@@ -32,7 +32,7 @@ export async function handoffViewport(app: ElectronApplication, page: Page, view
 }
 
 /** No snapshots are claimed if no path is set. Always enforce viewport/theme and capture only after assertVisible. */
-export async function handoffShot(page: Page, feature: 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6', state: string, view: Viewport, assertVisible: () => Promise<void>) {
+export async function handoffShot(page: Page, feature: 'A1' | 'A2' | 'A3' | 'A4' | 'A6' | 'A7', state: string, view: Viewport, assertVisible: () => Promise<void>) {
   await assertVisible()
   const facts = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, width: innerWidth, height: innerHeight }))
   assert.deepEqual(facts, view)

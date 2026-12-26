@@ -15,6 +15,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 - [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
 
+- [#275](https://github.com/nvndy27/ghost-bot/issues/275): finish exact hosted B1 mock acceptance, verify native consent, per-step attempts and direct read-only isolated planner/worker account binding by fake transport, and preserve all prior screenshots. Real vendor/account trial belongs to owner. Writable workers, other provider/platform isolation and finite token-cap enforcement remain gated; no release before approved full gates.
+
 ## Later
 
 - [#66](https://github.com/nvndy27/ghost-bot/issues/66): one live Antigravity model edit, then cancel and restart.
@@ -24,10 +26,6 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
 
-- #269 A4: merged into main eee9898 after exact CI, independent review and real fixture screenshots; keep live source summary disabled until native no-tools policy proven. Main post-merge CI and 17 mock regression steps passed. No later release claim.
+- #269 A4: verify exact-head actual Hand off fixture (cancel, scoped worktrees, offline distinct-provider draft, no target run, reload/backlink, seven A4 screenshots and all prior gates); keep live source summary disabled until native no-tools policy proven. Finish independent review and all CI gates before merge.
 
-## Shared rules (#270; branch candidate)
-
-Run A5 actual Settings fixture and all cumulative CI checks (37 PNGs incl. accepted A6). Verify two existing files with independent confirmation, cancellation after partial first save, fresh preview, external modification, both themes and viewport sizes. No automatic retry, rollback or Git commit; missing file creation remains gated.
-
-- #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 sequential contract approved; exact gates pending.
+- #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 remains draft Blocked.

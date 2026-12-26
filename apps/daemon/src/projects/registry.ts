@@ -1,16 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { closeSync, constants, fstatSync, openSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type FileConflictQuery, type GroupFileStop, type SharedRulesFile, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
-import { planSharedRules, rulesFiles } from './shared-rules.ts'
-import { listContainedDirectory, readContainedFileBytes, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { isSensitiveSegment, listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
 import { groupProjectIsCurrent } from './group-writer.ts'
 import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
@@ -19,6 +19,7 @@ import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
 import { PullRequests, githubRepository } from './pull-requests.ts'
 import { inspectProjectStatus, originAddress, projectWorktreeInventory, resolveWorktree, withGit, type RegisteredRoot } from './git.ts'
+import { assertSafePlannerText } from '../teams/generated-plan.ts'
 
 const rowSchema = directoryIdentity.extend({
   id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
@@ -35,10 +36,6 @@ const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
-type RulesSnapshot = {content:string|null;revision:string|null;readOnly:boolean;mode:number|null;ctimeMs:number|null}
-const sameRulesSnapshot=(a:RulesSnapshot,b:RulesSnapshot)=>a.content===b.content&&a.revision===b.revision&&a.readOnly===b.readOnly&&a.mode===b.mode&&a.ctimeMs===b.ctimeMs
-const rulesConflict=()=>new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
-const rulesUncertain=()=>new DaemonError('RULES_OUTCOME_UNCERTAIN','Write outcome uncertain. Preview both files before making another write.',{statusCode:409})
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
 /** What the person clicks may use more slots than background reads, so a click is not refused while a panel loads. */
@@ -69,7 +66,6 @@ export class ProjectRegistry {
   private readonly fileSaves = new Map<string, {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
   }>()
-  private readonly rulesTickets = new Map<string,{projectId:string;generation:string;expires:number;snapshots:RulesSnapshot[];files:ReturnType<typeof planSharedRules>}>()
   private readonly projectSaves = new Set<string>()
   private readonly gitWrites = new Map<string, Ticket & { action: GitWriteRequest['action']; revision: string }>()
   private readonly activeGitWrites = new Map<string, AbortController>()
@@ -80,14 +76,11 @@ export class ProjectRegistry {
   private readonly now: () => number
   private readonly pulls: PullRequests
   private readonly releaseWriterScope: () => void
-  // Daemon-local test observation only. No IPC path may provide these hooks.
-  private readonly rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests(), rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
     this.db = db
     this.pulls = pulls
-    this.rulesHooks = rulesHooks
     this.now = now
     this.releaseWriterScope = fileConflicts(db).bindScopeReader((path, signal) => this.writerScope(path, signal))
   }
@@ -100,7 +93,6 @@ export class ProjectRegistry {
     this.systemChallenges.clear()
     this.permits.clear()
     this.fileSaves.clear()
-    this.rulesTickets.clear()
     this.gitWrites.clear()
     for (const operation of this.active) operation.abort(stale())
   }
@@ -183,7 +175,7 @@ export class ProjectRegistry {
   private retire(projectId: string) {
     this.sessions.delete(projectId)
     this.activeGitWrites.get(projectId)?.abort(stale())
-    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.rulesTickets, this.gitWrites]) {
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.gitWrites]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -695,6 +687,102 @@ export class ProjectRegistry {
     }, caller, 5000, CLICK_SLOTS)
   }
 
+  /** Re-prove registered root identity at the synchronous run admission boundary. */
+  assertPlanningIdentity(projectId: string, path: string, generation: string, expected: string) {
+    const row = this.byId(projectId)
+    this.requireGeneration(projectId, generation)
+    const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
+    if (row.path !== path || identity !== expected) throw stale()
+    try {
+      if (realpathSync(row.path) !== row.path) throw stale()
+      const stat = statSync(row.path,{bigint:true})
+      if (!stat.isDirectory() || String(stat.dev)!==row.device || String(stat.ino)!==row.inode || String(stat.birthtimeNs)!==row.birth) throw stale()
+      if (process.platform==='linux') {
+        const fd=openSync(row.path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
+        try {
+          const pinned=fstatSync(fd,{bigint:true})
+          const mount=/^mnt_id:\s+(\d+)$/m.exec(readFileSync('/proc/self/fdinfo/'+fd,'utf8'))?.[1]
+          const epoch=readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim()+':'+statSync('/proc/self/ns/mnt',{bigint:true}).ino
+          if (!pinned.isDirectory() || String(pinned.dev)!==row.device || String(pinned.ino)!==row.inode || String(pinned.birthtimeNs)!==row.birth ||
+              mount!==row.mount || epoch!==row.mountEpoch || readlinkSync('/proc/self/fd/'+fd)!==row.path) throw stale()
+        } finally { closeSync(fd) }
+      } else if (process.platform==='win32') {
+        if (row.mount!==String(stat.dev) || row.mountEpoch!=='00000000-0000-0000-0000-000000000000:1') throw stale()
+      } else throw stale()
+    } catch { throw new DaemonError('PLAN_DRAFT_STALE','Project identity changed; preview a new plan.',{statusCode:409}) }
+  }
+
+  /** Internal, read-only bounded facts for the preview. Never return source text to a preview or IPC. */
+  async readPlanningSnapshot(projectId: string, caller?: AbortSignal) {
+    return (await this.scanPlanningSnapshot(projectId, false, caller)).facts
+  }
+
+  /** Called only by the confirmed, one-shot planner authority. The fresh exact
+   * descriptor-checked snapshot must match the manifest the user reviewed. */
+  async readPlanningSource(projectId:string, expectedRevision:string, caller?:AbortSignal) {
+    const collected = await this.scanPlanningSnapshot(projectId, true, caller)
+    if (collected.facts.revision !== expectedRevision) throw new DaemonError('PLAN_DRAFT_STALE','Project source changed; preview again.',{statusCode:409})
+    return collected
+  }
+
+  private scanPlanningSnapshot(projectId: string, includeSource:boolean, caller?:AbortSignal) {
+    return this.bounded(async signal => {
+      const row = this.byId(projectId)
+      if (!sameDirectory(row, await readDirectoryIdentity(row.path, signal))) throw denied()
+      this.requireGeneration(row.id, row.generation)
+      const descriptor = this.fileDescriptorCheck(row, signal)
+      const device = this.fileDevice(row)
+      const dirs = [{path: '', depth: 0}]
+      const files: Array<{path: string; lines: number; revision: string}> = []
+      const source: Array<{path:string;text:string}> = []
+      let visited = 0, bytes = 0, partial = false
+      const excluded = new Set(['node_modules','vendor','dist','build','coverage','target','__pycache__'])
+      const safePath = (p: string) => /^[A-Za-z0-9_./-]{1,200}$/.test(p) &&
+        p.split('/').every(segment => segment && !segment.startsWith('.') && !isSensitiveSegment(segment) &&
+          !excluded.has(segment.toLowerCase()) && !/(?:secret|credential|password|passwd|passphrase|(?:^|[_-])token|^id_(?:rsa|ed25519)|^auth(?:[._-]|$))/i.test(segment))
+      const safeText = (value: string) => { try { assertSafePlannerText(value); return true } catch { return false } }
+      while (dirs.length && visited < 8 && files.length < 8 && bytes < 24 * 1024) {
+        const d = dirs.shift()!
+        visited++
+        const listing = await listContainedDirectory(row.path, ...device, d.path, { maxScan: 128, shouldStop: () => signal.aborted }, descriptor)
+        if (listing.truncated) partial = true
+        for (const entry of listing.entries.sort((a,b) => a.relativePath.localeCompare(b.relativePath))) {
+          signal.throwIfAborted()
+          if (!safePath(entry.relativePath) || !safeText(entry.relativePath)) { partial = true; continue }
+          if (entry.kind === 'directory') {
+            if (d.depth < 2 && dirs.length + visited < 8) dirs.push({path: entry.relativePath, depth: d.depth + 1})
+            else partial = true
+            continue
+          }
+          if (!/\.(?:tsx?|jsx?|py|rs|go|java|kt|rb|cs|cpp|c|h|php|swift|vue|svelte)$/i.test(entry.relativePath)) continue
+          const remaining = Math.min(4096, 24 * 1024 - bytes)
+          if (files.length >= 8 || remaining <= 0 || entry.sizeBytes === null || entry.sizeBytes > remaining) { partial = true; continue }
+          try {
+            const doc = await readContainedTextFile(row.path, ...device, entry.relativePath, remaining, descriptor)
+            bytes += Buffer.byteLength(doc.content)
+            if (!safeText(doc.content)) { partial = true; continue }
+            files.push({path: doc.normalizedRelativePath, lines: doc.content.split('\n').length, revision: doc.revision})
+            if(includeSource)source.push({path:doc.normalizedRelativePath,text:doc.content})
+          } catch (error) {
+            if (error instanceof DaemonError && ['FILE_TOO_LARGE','UNSUPPORTED_BINARY_FILE'].includes(error.code)) {partial = true; continue}
+            throw new DaemonError('PLAN_SNAPSHOT_UNAVAILABLE', 'Project source changed or could not be safely read; preview again.', {statusCode: 409})
+          }
+        }
+      }
+      if (dirs.length) partial = true
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      if (!sameDirectory(row, await readDirectoryIdentity(row.path, signal))) throw denied()
+      this.requireGeneration(row.id, row.generation)
+      if (!files.length) throw new DaemonError('PLAN_SNAPSHOT_EMPTY', 'No safe readable source files. Use the local template.', {statusCode: 409})
+      files.sort((a,b) => a.path.localeCompare(b.path))
+      const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
+      source.sort((a,b)=>a.path.localeCompare(b.path))
+      return {facts:{projectId: row.id, path: row.path, generation: row.generation, identity,
+        revision: createHash('sha256').update(JSON.stringify([identity,files,partial])).digest('hex'),files,partial},source}
+    }, caller, 5000, CLICK_SLOTS)
+  }
+
   private async readProjectText(row: Row, relativePath: string, signal: AbortSignal) {
     const doc = await readContainedTextFile(row.path, ...this.fileDevice(row), relativePath,
       projectFileLimit, this.fileDescriptorCheck(row, signal))
@@ -711,83 +799,6 @@ export class ProjectRegistry {
     }, caller, 5000, CLICK_SLOTS)
   }
 
-  private async rulesSnapshot(row:Row, signal:AbortSignal):Promise<RulesSnapshot[]> {
-    return Promise.all(rulesFiles.map(async file=>{
-      try {
-        const doc=await readContainedFileBytes(row.path,...this.fileDevice(row),file,projectFileLimit,this.fileDescriptorCheck(row,signal))
-        const content=doc.bytes.toString('utf8')
-        if(!Buffer.from(content,'utf8').equals(doc.bytes) || content.includes('\0'))
-          throw new DaemonError('RULES_ENCODING','Rules require valid UTF-8 text.',{statusCode:415})
-        return {content,revision:doc.revision,readOnly:doc.readOnly,mode:doc.mode,ctimeMs:doc.ctimeMs}
-      } catch(error) {
-        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false,mode:null,ctimeMs:null}
-        throw error
-      }
-    }))
-  }
-  previewSharedRules(projectId:string,rules:string,caller?:AbortSignal) {
-    return this.bounded(async signal=>{
-      const row=await this.knownSystemDirectory(projectId,signal)
-      const snapshots=await this.rulesSnapshot(row,signal)
-      const files=planSharedRules(snapshots[0]!.content,snapshots[1]!.content,rules)
-      if(files.some(f=>Buffer.byteLength(f.after,'utf8')>projectFileLimit))throw new DaemonError('RULES_TOO_LARGE','Rules exceed the edit limit.',{statusCode:413})
-      const writable=(i:number)=>Boolean(files[i]!.before!==files[i]!.after&&snapshots[i]!.revision&&!snapshots[i]!.readOnly&&(snapshots[i]!.mode!&0o7000)===0)
-      const now=this.now()
-      for(const [id,t] of this.rulesTickets)if(t.expires<=now)this.rulesTickets.delete(id)
-      if(this.rulesTickets.size>=ticketLimit)throw busy()
-      const id=randomUUID()
-      this.rulesTickets.set(id,{projectId,generation:row.generation,expires:now+90_000,snapshots,files})
-      return {id,root:row.path,files:files.map((f,i)=>({...f,canWrite:writable(i)}))}
-    },caller,5000,CLICK_SLOTS)
-  }
-  cancelSharedRules(id:string){this.rulesTickets.delete(id)}
-  writeSharedRules(id:string,selected:SharedRulesFile,caller?:AbortSignal){
-    const ticket=this.rulesTickets.get(id)
-    this.rulesTickets.delete(id)
-    if(!ticket||ticket.expires<=this.now())throw denied()
-    return this.bounded(async signal=>{
-      const row=await this.knownSystemDirectory(ticket.projectId,signal)
-      const current=()=>{signal.throwIfAborted();this.requireGeneration(row.id,ticket.generation);if(ticket.expires<=this.now())throw stale()}
-      const check=async()=>{current()
-        const fresh=await this.rulesSnapshot(row,signal)
-        if(fresh.some((f,i)=>!sameRulesSnapshot(f,ticket.snapshots[i]!))) throw rulesConflict()
-        current()
-      }
-      if(this.projectSaves.has(row.id))throw busy()
-      this.projectSaves.add(row.id)
-      try {
-        await check()
-        const i=ticket.files.findIndex(f=>f.file===selected),f=ticket.files[i],snapshot=ticket.snapshots[i]
-        if(!f||!snapshot||f.before===f.after||!snapshot.revision||snapshot.readOnly||(snapshot.mode!&0o7000)!==0)
-          throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Selected file cannot be safely updated. Nothing was written.',{statusCode:422})
-        const revision=snapshot.revision
-        let publicationAttempted=false
-        try {
-          const saved=await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
-            checkDescriptor:this.fileDescriptorCheck(row,signal),
-            strictMetadata:true,
-            // Validate both preview snapshots, then final target/stage identity and
-            // bytes immediately before the existing guarded single-file rename.
-            // This is not an OS-level compare-and-swap against external processes.
-            commit:async(validate,operation)=>{await check();await this.rulesHooks?.beforeFinalValidation?.();await check();await validate();current();publicationAttempted=true;return operation()},
-          })
-          await this.rulesHooks?.afterWrite?.()
-          current()
-          const fresh=await this.rulesSnapshot(row,signal)
-          const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after,ctimeMs:saved.ctimeMs}:snapshot)
-          if(fresh.some((snapshot,index)=>!sameRulesSnapshot(snapshot,expected[index]!)))throw rulesUncertain()
-          current()
-          return {status:'saved' as const,file:f.file,remaining:ticket.files.filter((other,index)=>index!==i&&other.before!==other.after).map(other=>other.file)}
-        } catch(error) {
-          // No destructive automatic rollback: external edits may now belong to
-          // another writer. A timed-out/disconnected UI must not blindly retry.
-          if(publicationAttempted) throw rulesUncertain()
-          if(error instanceof DaemonError&&error.code==='FILE_CONFLICT')throw rulesConflict()
-          throw error
-        }
-      } finally {this.projectSaves.delete(row.id)}
-    },caller,5000,CLICK_SLOTS)
-  }
   prepareFileSave(input: {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string
   }, caller?: AbortSignal) {
