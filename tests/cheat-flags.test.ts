@@ -57,3 +57,36 @@ test('the list place, the remembered key and the text sent to the bot', async ()
     "The diff check flagged this. Fix it, or say why it is right:\n- Test removed at apps/x/retry.test.ts:1: it('a', () => {})")
   assert.deepEqual([stepFlag(0, 3, false), stepFlag(2, 3, false), stepFlag(0, 3, true), stepFlag(0, 0, false)], [1, 0, 2, -1])
 })
+
+test('review: removed tests and assertions are counted one by one, and only test files give them back', () => {
+  assert.deepEqual(kinds([
+    diff('tests/a.test.ts', ["-test('adds', () => {})", "-test('adds', () => {})"]),
+    diff('tests/b.test.ts', ["+test('adds', () => {})"]),
+  ]), ['test-removed'])
+  assert.deepEqual(kinds([
+    diff('tests/a.test.ts', ["-test('adds', () => {", '-  assert.equal(add(1, 1), 2)', '-})']),
+    diff('docs/notes.md', ["+test('adds', () => {", '+  assert.equal(add(1, 1), 2)', '+})']),
+  ]), ['assertion-removed', 'test-removed'])
+})
+
+test('review: a test turned into it.skip is skipped, not removed', () => {
+  assert.deepEqual(kinds([diff('tests/a.test.ts', ["-it('keeps the draft', () => {", "+it.skip('keeps the draft', () => {"])]), ['test-skipped'])
+})
+
+test('review: --no-verify counts only on a real git command, never inside quotes', async () => {
+  const { skipsGitChecks } = await import('../apps/desktop/src/components/cheatFlags.ts')
+  for (const command of ['git commit --no-verify -m wip', 'git push --no-verify', 'cd repo && git -C x commit -am fix --no-verify',
+    '"C:\\Program Files\\Git\\cmd\\git.exe" commit --no-verify']) assert.equal(skipsGitChecks(command), true, command)
+  for (const command of ['echo "git commit --no-verify"', 'git commit -m "skip --no-verify"', 'npm test -- --no-verify',
+    'git log --no-verify', 'grep -- --no-verify README.md']) assert.equal(skipsGitChecks(command), false, command)
+})
+
+test('review: keys, tokens and credential addresses are hidden in what is shown and sent', async () => {
+  const { askToFixText } = await import('../apps/desktop/src/components/cheatFlags.ts')
+  const flags = cheatFlags([diff('tests/a.test.ts', ['-  expect(login("sk-abcdefghijklmnopqrstu")).toBe(true)'])],
+    ['git push https://me:ghp_abcdefghijklmnopqrstuvwxyz12@github.com/x/y.git --no-verify'])
+  const text = askToFixText(flags)
+  assert.equal(flags.length, 2)
+  assert.doesNotMatch(text, /sk-abcdefghijklmnopqrstu|ghp_abcdefghijklmnopqrstuvwxyz12|me:/)
+  assert.match(text, /\[hidden\]/)
+})

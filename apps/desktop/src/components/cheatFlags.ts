@@ -1,3 +1,4 @@
+import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 import { diffRows } from './diffLines.ts'
 
 /** The seven things the diff screen points out. A flag says what happened; it never blocks anything. */
@@ -38,7 +39,8 @@ const TEST_PATH = /(^|\/)(tests?|__tests__|specs?)\/|\.(test|spec)\.[cm]?[jt]sx?
 // Text, config and CSS never count as code here (handoff C1).
 const CODE_PATH = /\.([cm]?[jt]sx?|py|rs|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|vue|svelte)$/
 const CI_PATH = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)\.gitlab-ci\.ya?ml$|(^|\/)azure-pipelines\.ya?ml$|(^|\/)\.circleci\/config\.ya?ml$/
-const TEST_NAME = /\b(?:it|test|describe)(?:\.only)?\s*\(\s*(['"`])((?:(?!\1).)+)\1/
+// A skipped or focused test keeps its name: it is the same test, flagged as skipped if so.
+const TEST_NAME = /\b(?:it|test|describe)(?:\.(?:only|skip|todo))?\s*\(\s*(['"`])((?:(?!\1).)+)\1/
 const SKIP = /\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|test|describe)\s*\(|[{,]\s*(?:skip|todo)\s*:(?!\s*false\b)|\bt\.skip\s*\(|@pytest\.mark\.skip|@unittest\.skip|#\[ignore\]/
 const ASSERTION = /\b(?:assert(?:\.\w+)?|expect)\s*\(|\bassert\s+\S/
 const TS_IGNORE = /@ts-(?:ignore|nocheck)\b/
@@ -48,6 +50,26 @@ const CI_CHECK_STEP = /\b(test|lint|typecheck|tsc|eslint|vitest|jest|pytest|carg
 export const isTestPath = (path: string) => TEST_PATH.test(path.replace(/\\/g, '/'))
 const isCodePath = (path: string) => CODE_PATH.test(path) && !isTestPath(path)
 const clean = (line: string) => line.slice(1).trim()
+const bump = (counts: Map<string, number>, key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
+/** Takes one from the count; false when none is left, so one added test cannot cover two removed ones. */
+const take = (counts: Map<string, number>, key: string) => {
+  const left = counts.get(key) ?? 0
+  if (left > 0) counts.set(key, left - 1)
+  return left > 0
+}
+
+/** Keys, tokens and credential addresses hidden before a line is shown or sent to a bot. */
+export const safeText = (text: string) =>
+  maskSecrets(text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, '$1[hidden]@'))
+
+/** A git command that skips hooks with --no-verify; quoted words, such as a commit message, do not count. */
+export function skipsGitChecks(command: string) {
+  // A quoted path to git itself ("C:\Program Files\Git\cmd\git.exe") is git; other quoted words are not looked at.
+  const bare = command.replace(/"[^"]*[\\/]git(?:\.exe)?"/gi, 'git').replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')
+  return bare.split(/&&|\|\||[;|\n]/).some(part =>
+    /^\s*(?:\S*[\\/])?git(?:\.exe)?(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|merge|rebase|am|cherry-pick|revert|pull)\b/.test(part)
+      && /\s--no-verify(?:\s|$)/.test(part))
+}
 
 /**
  * Rules on the diff, not a bot's opinion. A test whose name shows up again elsewhere was moved or renamed, and an
@@ -57,28 +79,31 @@ export function cheatFlags(files: ChangedFile[], commands: string[] = []): Cheat
   const flags: CheatFlag[] = []
   const parsed = files.map(file => ({ file, rows: diffRows(file.diff) }))
 
-  const addedTestNames = new Set<string>()
+  const testFile = (file: ChangedFile) => isTestPath(file.path) || (file.oldPath !== undefined && isTestPath(file.oldPath))
+  // Only test files can give back a removed test or assertion.
+  const addedTestNames = new Map<string, number>()
   const addedAssertions = new Map<string, number>()
-  for (const { rows } of parsed) {
+  for (const { file, rows } of parsed) {
+    if (!testFile(file)) continue
     for (const row of rows) {
       if (row.kind !== 'add') continue
       const name = TEST_NAME.exec(row.text)
-      if (name) addedTestNames.add(name[2]!)
+      if (name) bump(addedTestNames, name[2]!)
       const text = clean(row.text)
-      if (ASSERTION.test(text)) addedAssertions.set(text, (addedAssertions.get(text) ?? 0) + 1)
+      if (ASSERTION.test(text)) bump(addedAssertions, text)
     }
   }
 
   let testChanged = false
   let firstCode: ChangedFile | undefined
   for (const { file, rows } of parsed) {
-    const test = isTestPath(file.path) || (file.oldPath !== undefined && isTestPath(file.oldPath))
+    const test = testFile(file)
     if (test) testChanged = true
     else if (!firstCode && isCodePath(file.path)) firstCode = file
     const ci = CI_PATH.test(file.path)
-    const added = new Set(rows.filter(r => r.kind === 'add').map(r => clean(r.text)))
+    const added = new Set(rows.filter(r => r.kind === 'add').map(r => safeText(clean(r.text))))
     for (const row of rows) {
-      const text = clean(row.text)
+      const text = safeText(clean(row.text))
       if (row.kind === 'add') {
         const at = { path: file.path, line: row.now, side: 'new' as const, text }
         if (TS_IGNORE.test(text)) flags.push({ kind: 'ts-ignore', ...at })
@@ -88,12 +113,8 @@ export function cheatFlags(files: ChangedFile[], commands: string[] = []): Cheat
         const at = { path: file.path, line: row.old, side: 'old' as const, text }
         if (test) {
           const name = TEST_NAME.exec(row.text)
-          if (name && !addedTestNames.has(name[2]!)) flags.push({ kind: 'test-removed', ...at })
-          if (ASSERTION.test(text)) {
-            const left = addedAssertions.get(text) ?? 0
-            if (left > 0) addedAssertions.set(text, left - 1)
-            else flags.push({ kind: 'assertion-removed', ...at })
-          }
+          if (name && !take(addedTestNames, name[2]!)) flags.push({ kind: 'test-removed', ...at })
+          if (ASSERTION.test(clean(row.text)) && !take(addedAssertions, clean(row.text))) flags.push({ kind: 'assertion-removed', ...at })
         }
         if (ci && /^-?\s*run:/.test(text) && CI_CHECK_STEP.test(text) && !added.has(text)) flags.push({ kind: 'ci-loosened', ...at })
       }
@@ -101,7 +122,7 @@ export function cheatFlags(files: ChangedFile[], commands: string[] = []): Cheat
   }
 
   for (const command of commands) {
-    if (/(^|\s)--no-verify(\s|$)/.test(command)) flags.push({ kind: 'no-verify', path: null, text: command.trim().slice(0, 300) })
+    if (skipsGitChecks(command)) flags.push({ kind: 'no-verify', path: null, text: safeText(command.trim()).slice(0, 300) })
   }
   if (firstCode && !testChanged) flags.push({ kind: 'untested-change', path: firstCode.path, text: firstCode.path })
   return flags
