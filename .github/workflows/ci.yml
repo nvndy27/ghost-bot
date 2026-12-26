@@ -105,6 +105,7 @@ jobs:
           from pathlib import Path
           root = Path(os.environ["GHOST_SHOTS"])
           expected = {'A1': ['A1-ConflictMain-1440x900-dark.png', 'A1-ConflictMain-960x640-dark.png', 'A1-ConflictMain-1440x900-light.png', 'A1-ConflictMain-960x640-light.png', 'A1-GroupConflictMain-1440x900-dark.png', 'A1-GroupConflictMain-960x640-dark.png', 'A1-GroupConflictMain-1440x900-light.png', 'A1-GroupConflictMain-960x640-light.png'], 'A2': ['A2-main-1440x900-dark.png', 'A2-main-960x640-dark.png', 'A2-main-1440x900-light.png', 'A2-main-960x640-light.png'], 'A3': ['A3-DailyMain-1440x900-dark.png', 'A3-DailyMain-960x640-dark.png', 'A3-DailyMain-1440x900-light.png', 'A3-DailyMain-960x640-light.png'], 'A4': ['A4-HandoffMain-1440x900-dark.png', 'A4-HandoffMain-960x640-dark.png', 'A4-HandoffMain-1440x900-light.png', 'A4-HandoffMain-960x640-light.png', 'A4-HandoffEmpty-1440x900-dark.png', 'A4-HandoffRunning-1440x900-dark.png', 'A4-HandoffError-1440x900-dark.png'], 'A6': ['A6-RememberMain-1440x900-dark.png', 'A6-RememberMain-960x640-dark.png', 'A6-RememberMain-1440x900-light.png', 'A6-RememberMain-960x640-light.png', 'A6-RememberEmpty-1440x900-dark.png', 'A6-RememberRunning-1440x900-dark.png', 'A6-RememberError-1440x900-dark.png']}
+          expected['LegacyRoutines'] = ['LegacyRoutines-main-1440x900-dark.png', 'LegacyRoutines-main-960x640-dark.png', 'LegacyRoutines-main-1440x900-light.png', 'LegacyRoutines-main-960x640-light.png']
           tested_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           def verify_png(file):
               data = file.read_bytes()
@@ -145,11 +146,11 @@ jobs:
               }
               (root / (feature + "-manifest.json")).write_text(json.dumps(facts, indent=2) + "\n")
           PYTHON
-      - name: Publish desktop fixture screenshots (A1A2A3A4A6)
+      - name: Publish desktop fixture screenshots (A1A2A3A4A6 and legacy Routines)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ghost-bot-ui-A1A2A3A4A6-${{ github.sha }}
+          name: ghost-bot-ui-A1A2A3A4A6-LegacyRoutines-${{ github.sha }}
           path: |
             ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-960x640-dark.png
@@ -186,6 +187,11 @@ jobs:
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberRunning-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberError-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A6-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/LegacyRoutines-main-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/LegacyRoutines-main-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/LegacyRoutines-main-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/LegacyRoutines-main-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/LegacyRoutines-manifest.json
           if-no-files-found: error
   windows-daemon:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'

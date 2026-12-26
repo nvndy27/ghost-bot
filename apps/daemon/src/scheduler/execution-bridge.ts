@@ -787,11 +787,31 @@ export class DaemonRoutineDispatcher implements FutureRoutineDispatcher {
       .prepare(`SELECT status, attempt FROM scheduler_tasks WHERE id = ? AND owner_id = ? AND bot_id = ?`)
       .get(taskId, scope.ownerId,scope.botId) as { status: string; attempt: number } | undefined
 
-    if(!taskRow){
-      const reserved=this.deps.dbHandle.sqlite.prepare(`SELECT q.daemon_run_id,r.status FROM scheduler_safety_reservations q JOIN runs r ON r.id=q.daemon_run_id AND r.session_id=q.session_id AND r.agent_id=q.bot_id AND r.idempotency_key=q.idempotency_key AND r.runtime_id='mock-offline' WHERE q.task_id=? AND q.owner_id=? AND q.bot_id=? AND q.state IN('admitted','quarantined')`).get(taskId,scope.ownerId,scope.botId)
+    const guarded=this.deps.dbHandle.sqlite.prepare('SELECT * FROM scheduler_safety_reservations WHERE task_id=?').get(taskId)
+    if(guarded){
+      if(guarded.owner_id!==scope.ownerId||guarded.bot_id!==scope.botId||taskRow&&taskRow.attempt!==guarded.attempt)return {confirmed:false}
+      const inFlight=this.inFlightDispatches.get(`${taskId}:${guarded.attempt}`)
+      if(inFlight)inFlight.cancelled=true
+      const reserved=this.deps.dbHandle.sqlite.prepare(`SELECT q.daemon_run_id,r.status FROM scheduler_safety_reservations q JOIN runs r ON r.id=q.daemon_run_id AND r.session_id=q.session_id AND r.agent_id=q.bot_id AND r.idempotency_key=q.idempotency_key AND r.runtime_id='mock-offline' WHERE q.task_id=? AND q.owner_id=? AND q.bot_id=? AND q.state IN('admitted','quarantined','terminal')`).get(taskId,scope.ownerId,scope.botId)
       if(!reserved||typeof reserved.daemon_run_id!=='string')return {confirmed:false}
-      try{const run=this.deps.orchestrator.cancelRun(reserved.daemon_run_id).run;return {confirmed:['cancelled','completed','failed'].includes(run.status)}}catch{return {confirmed:false}}
+      const terminal=(status:unknown)=>['cancelled','completed','failed'].includes(String(status))
+      if(terminal(reserved.status))return {confirmed:true}
+      if(guarded.state==='terminal')return {confirmed:false}
+      try{
+        const stopped=this.deps.orchestrator.cancelRun(reserved.daemon_run_id).run
+        if(terminal(stopped.status))return {confirmed:true}
+        const deadline=performance.now()+1500
+        while(performance.now()<deadline){
+          const exact=this.deps.dbHandle.sqlite.prepare("SELECT status FROM runs WHERE id=? AND session_id=? AND agent_id=? AND idempotency_key=? AND runtime_id='mock-offline'").get(reserved.daemon_run_id,guarded.session_id,guarded.bot_id,guarded.idempotency_key)
+          if(!exact)return {confirmed:false}
+          if(terminal(exact.status))return {confirmed:true}
+          if(exact.status==='interrupted')return {confirmed:false}
+          await new Promise(resolve=>setTimeout(resolve,25))
+        }
+      }catch{/* unknown, do not claim cancellation */}
+      return {confirmed:false}
     }
+    if(!taskRow)return {confirmed:false}
     if (taskRow) {
       const inFlight = this.inFlightDispatches.get(`${taskId}:${taskRow.attempt}`)
       if (inFlight) {

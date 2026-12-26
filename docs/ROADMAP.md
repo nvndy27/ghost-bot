@@ -56,4 +56,6 @@ The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.
 - **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.
 ## B4 schedule safety (#278)
 
-Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Require #261 migration 18 first, real copied-profile 17→18→19 tests, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Migration 18 has landed; require installed-upgrade acceptance, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).
+
+- **Blocked** — B4 #278: safe mock backend draft; existing Routines kept, revised design required, live and true per-worktree execution unverified.

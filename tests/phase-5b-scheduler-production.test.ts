@@ -515,3 +515,47 @@ it('B4 guarded mock arming rejects real MCP scenario without touching any config
     assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n,0)
   }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
 })
+
+it('B4 Stop all ignores corrupt execution link and confirms only journal-bound run',async()=>{
+  const {db,scheduler,orchestrator,sessionRepo}=await setupHarness()
+  try{
+    const ownerId='local-user',botId='developer'
+    const routine=scheduler.createRoutine({name:'Link loss fixture',botId,trigger:{kind:'daily',hour:13,minute:0},timezone:'UTC',task:{prompt:'Test approval flow',idempotent:false},enabled:false,missedRunPolicy:'run-once'})
+    scheduler.armMockSchedule({ownerId,botId,routineId:routine.id,dailyCap:1,globalCap:1,confirmed:true})
+    const task=scheduler.triggerManual(routine.id,botId,'lost-link').task
+    await scheduler.runCycle()
+    const original=scheduler.getTask(task.id,botId)
+    assert.equal(original.status,'awaiting_approval')
+    const runId=original.executionLink?.daemonRunId;assert.ok(runId)
+    const personal=sessionRepo.createSession({agentId:botId,title:'Unrelated approval',reuseEmpty:false})
+    const unrelated=(await orchestrator.startRun({sessionId:personal.id,idempotencyKey:'unrelated',text:'Test approval flow'})).run
+    for(let i=0;i<100&&orchestrator.getRun(unrelated.id).status!=='awaiting_approval';i++)await new Promise(resolve=>setTimeout(resolve,20))
+    assert.equal(orchestrator.getRun(unrelated.id).status,'awaiting_approval')
+    db.sqlite.prepare('UPDATE scheduler_execution_links SET daemon_run_id=? WHERE scheduler_task_id=?').run(unrelated.id,task.id)
+    assert.equal(scheduler.authorizeScheduleApproval(runId),false)
+    const stops=await scheduler.stopAllMockSchedules(ownerId)
+    assert.equal(stops.find(row=>row.id===task.id)?.confirmed,true)
+    assert.equal(orchestrator.getRun(runId).status,'cancelled')
+    assert.equal(orchestrator.getRun(unrelated.id).status,'awaiting_approval')
+    assert.equal(scheduler.scheduleSafety.reservation(task.id)?.state,'terminal')
+  }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
+})
+
+it('B4 guarded edits revoke consent and import cannot overwrite a governed routine; ordinary routines stay enabled',async()=>{
+  const {db,scheduler,orchestrator}=await setupHarness()
+  try{
+    const ownerId='local-user',botId='developer'
+    const common={botId,trigger:{kind:'daily' as const,hour:13,minute:0},timezone:'UTC',task:{prompt:'Fixture',idempotent:false},missedRunPolicy:'run-once' as const}
+    const guarded=scheduler.createRoutine({...common,name:'Guarded edit',enabled:false})
+    const ordinary=scheduler.createRoutine({...common,name:'Ordinary edit',enabled:true})
+    scheduler.armMockSchedule({ownerId,botId,routineId:guarded.id,dailyCap:1,globalCap:1,confirmed:true})
+    const bundle=scheduler.exportRoutines(botId)
+    assert.throws(()=>scheduler.commitImport(bundle,botId,'overwrite'),/rename or skip/)
+    assert.equal(scheduler.getRoutine(guarded.id,botId).enabled,true)
+    assert.equal(scheduler.getRoutine(ordinary.id,botId).enabled,true)
+    assert.equal(scheduler.updateRoutine(guarded.id,botId,{description:'New scope'}).enabled,false)
+    assert.equal(db.sqlite.prepare('SELECT enabled FROM scheduler_safety_policy WHERE routine_id=?').get(guarded.id)?.enabled,0)
+    assert.throws(()=>scheduler.enableRoutine(guarded.id,botId),/fresh mock schedule consent/i)
+    assert.equal(scheduler.updateRoutine(ordinary.id,botId,{description:'Legacy edit'}).enabled,true)
+  }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
+})

@@ -29,4 +29,6 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 remains draft Blocked.
 ## B4 schedule safety (#278)
 
-Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Require #261 migration 18 first, real copied-profile 17→18→19 tests, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).
+Mock-only backend candidate, no user-facing arming/Stop All control until compatible handoff. Migration 18 has landed; require installed-upgrade acceptance, exact-head CI, native app evidence and verified worktree lease/provider policy before live enable. See [schedule safety](SCHEDULE_SAFETY.md).
+
+- #278: retain Routines. Obtain revised compatible B4 UI design before adding any controls; then native per-schedule re-consent, guarded caps, scoped Stop all, paginated audit and approved states. No live route until applicable policy and exact runtime gates proven.

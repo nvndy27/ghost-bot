@@ -144,7 +144,7 @@ export class SchedulerService {
     if(!reservation){
       const governed=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links l JOIN scheduler_safety_policy p ON p.routine_id=l.routine_id WHERE l.daemon_run_id=?`).get(runId)
       const marker=this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.child-session:'+String(run.session_id))
-      return !governed&&!(typeof marker?.value_json==='string'&&marker.value_json.includes('"kind":"scheduler-safety"'))
+      return !(governed&&String(run.idempotency_key).startsWith('sched:'))&&!(typeof marker?.value_json==='string'&&marker.value_json.includes('"kind":"scheduler-safety"'))
     }
     if(reservation.state!=='admitted'||reservation.daemon_run_id!==runId||reservation.session_id!==run.session_id||reservation.bot_id!==run.agent_id||run.runtime_id!=='mock-offline'||reservation.idempotency_key!==run.idempotency_key)return false
     const link=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links WHERE scheduler_task_id=? AND daemon_run_id=? AND session_id=? AND bot_id=? AND routine_id=? AND routine_revision=? AND occurrence_key=? AND attempt=? AND target_type='bot' AND runtime_id='mock-offline'`).get(reservation.task_id,runId,reservation.session_id,reservation.bot_id,reservation.routine_id,reservation.revision,reservation.occurrence_key,reservation.attempt)
@@ -449,6 +449,10 @@ export class SchedulerService {
       this.dbHandle.sqlite
         .prepare(`UPDATE scheduler_routines SET target_type = ?, team_id = ? WHERE id = ?`)
         .run(nextTargetType, nextTeamId, updated.id)
+      if(this.scheduleSafety.governed(routineId)){
+        this.scheduleSafety.revokeRoutine(routineId,this.scopeForBot(botId),this.clock.nowMs())
+        return {...this.repository.disable(routineId,this.scopeForBot(botId),this.clock.nowMs()),targetType:nextTargetType,teamId:nextTeamId}
+      }
       return { ...updated, targetType: nextTargetType, teamId: nextTeamId }
     } catch (err) {
       mapSchedulerError(err)
@@ -835,6 +839,11 @@ export class SchedulerService {
     try {
       this.assertTargetValid(botId, 'bot')
       const rawJson = typeof rawBundle === 'string' ? rawBundle : JSON.stringify(rawBundle)
+      if(conflictPolicy==='overwrite'){
+        const preview=previewImportRoutines(rawJson,this.scopeForBot(botId),this.repository,conflictPolicy)
+        const guarded=this.dbHandle.sqlite.prepare('SELECT r.name FROM scheduler_routines r JOIN scheduler_safety_policy p ON p.routine_id=r.id WHERE r.owner_id=? AND r.bot_id=?').all(LOCAL_USER_ID,botId)
+        if(guarded.some(row=>preview.conflicts.includes(String(row.name))))throw new DaemonError('FRESH_SCHEDULE_CONSENT_REQUIRED','Guarded schedule import requires rename or skip.',{statusCode:409})
+      }
       return commitImportRoutines(
         rawJson,
         this.scopeForBot(botId),
