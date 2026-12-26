@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Fixes from the real-app check of 0.2.59 (#297), 2026-12-26
+
+- Found by hand on the installed 0.2.59 on Windows with real Claude, Codex and Antigravity plans, in a throwaway project.
+- Codex: codex-cli 0.180.0 with a local fake model (no account, no quota) sends `userMessage` and `reasoning` items in a text-only turn, and a command item between two deltas of one message. 0.2.59 turned these into tool events and a paragraph break; the fixed adapter reports only the command and keeps the message whole. New `tests/codex-item-events.test.ts` failed before the fix. An unknown item kind still counts as a tool.
+- The same false tool events made the Codex sandbox check count a try that never happened, and kept an empty Codex reply from being seen as empty. Both now look at real steps only.
+- Hand off called the bot Git route, which needs a read grant given by hand in the file panel; the electron test granted it first, so it passed. A registered project that is exactly the bot's folder is now read through the project registry.
+- File conflicts: a second save during a Git read hid that writer. One failed read removed the card.
+- Not run: the fixed build on a real account, and the branch label and Shared rules default in the running app.
+
 ## Release 0.2.59 (#259), 2026-12-26
 
 - `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.
