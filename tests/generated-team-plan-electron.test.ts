@@ -1,64 +1,119 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
+import { handoffShot,handoffViewport,handoffViewports } from './helpers/conflict-handoff-shots.ts'
 
-test('A7 B1 real built app: generated mock draft, exact review, discard and Run', { timeout: 90_000 }, async () => {
+test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit Run and dependency failure', { timeout: 120_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'ghost-a7-ui-'))
   let app: Awaited<ReturnType<typeof launchWorkspaceElectron>> | undefined
   try {
+    const projectDir=join(root,'project')
+    await mkdir(projectDir)
+    await writeFile(join(projectDir,'index.ts'),'export const value=1\n')
+    await writeFile(join(projectDir,'checks.ts'),'export const check=2\n')
+    // Actual bounded native directory reads make the genuine async Writing state observable.
+    // Text filler is never supplied as source facts or sent to a provider.
+    for(let d=0;d<7;d++){
+      const folder=join(projectDir,'fixture-'+d);await mkdir(folder)
+      await Promise.all(Array.from({length:100},(_,i)=>writeFile(join(folder,'note-'+i+'.txt'),'local fixture')))
+    }
     app = await launchWorkspaceElectron(root, { chromiumSandbox: true })
     const page = await app.firstWindow()
-    page.setDefaultTimeout(8_000)
+    page.setDefaultTimeout(15_000)
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
-    const teamId = await page.evaluate(async () => {
-      const bridge = window.ghostBot!
-      const { bots } = await bridge.listBots()
-      const group = await bridge.createTeam({ name: 'A7 mock group', leadBotId: bots[0]!.id, memberBotIds: bots.slice(0, 2).map(bot => bot.id), projectId: null })
-      return group.id
+    await app.evaluate(({BrowserWindow,dialog},path)=>{BrowserWindow.getAllWindows()[0]!.focus();dialog.showOpenDialog=async()=>({canceled:false,filePaths:[path]})},projectDir)
+    const teamId=await page.evaluate(async path=>{
+      const api=window.ghostBot!,project=await api.addProject()
+      if(!project)throw Error('Project registration cancelled')
+      const {bots}=await api.listBots()
+      const selected=bots.slice(0,2)
+      if(selected.length!==2)throw Error('Missing fixture bots')
+      for(const bot of selected)await api.updateBot({id:bot.id,patch:{projectId:project.projectId,workspacePath:path}})
+      return (await api.createTeam({name:'A7 mock group',leadBotId:selected[0]!.id,memberBotIds:selected.map(bot=>bot.id),projectId:project.projectId})).id
+    },projectDir)
+    await page.reload()
+    await page.getByText('A7 mock group',{exact:true}).first().click()
+    await page.getByRole('button',{name:'Group run',exact:true}).click()
+    const dark=handoffViewports[0]
+    await handoffViewport(app,page,dark)
+    const runs=()=>page.evaluate(async id=>(await window.ghostBot!.listTeamRuns(id)).runs.length,teamId)
+    const goal=()=>page.getByRole('textbox',{name:'Group goal input'})
+    const plan=()=>page.getByRole('region',{name:'Plan preview'})
+    const run=()=>page.getByRole('button',{name:'Run',exact:true})
+    const rows=()=>plan().locator('.gb-plan-step')
+    await handoffShot(page,'A7','PlanEmpty',dark,async()=>{
+      await page.getByText(/Give the group a goal\./).waitFor()
+      assert.equal(await runs(),0);assert.equal(await plan().count(),0)
     })
-    const runs = () => page.evaluate(async id => (await window.ghostBot!.listTeamRuns(id)).runs.length, teamId)
-    for (const theme of ['dark', 'light'] as const) {
-      await page.evaluate(async theme => { await window.ghostBot!.updateSettings({ appearance: { theme } }) }, theme)
-      await page.reload()
-      await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme)
-      await page.getByText('A7 mock group', { exact: true }).first().click()
-      await page.getByRole('button', { name: 'Group run', exact: true }).click()
-      const goal = page.getByRole('textbox', { name: 'Group goal input' })
-      await goal.fill('Inspect the module')
-      await page.getByRole('button', { name: 'Write plan' }).click()
-      const plan = page.getByRole('region', { name: 'Plan preview' })
-      await plan.getByText(/Offline mock/).waitFor()
-      assert.equal(await runs(), 0)
-      const worker = plan.getByRole('textbox', { name: /What part/ }).first()
-      await worker.fill('Inspect the tests')
-      const run = page.getByRole('button', { name: 'Run', exact: true })
-      await run.waitFor()
-      const summary = plan.getByRole('textbox', { name: 'What summary asks' })
-      assert.equal(await summary.getAttribute('readonly'), '')
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.unmaximize())
-      for (const [width, height] of [[1440, 900], [960, 640]]) {
-        await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]!.setContentSize(width, height), [width!, height!] as const)
-        await page.waitForFunction(width => innerWidth === width, width)
-        assert.equal(await runs(), 0)
-        if (process.env.GHOST_SHOTS) {
-          await mkdir(process.env.GHOST_SHOTS, { recursive: true })
-          await page.screenshot({ path: join(process.env.GHOST_SHOTS, `a7-plan-${theme}-${width}.png`) })
-        }
-      }
-      if (theme === 'dark') {
-        await plan.getByRole('button', { name: 'Discard', exact: true }).click()
-        await plan.waitFor({ state: 'detached' })
-        assert.equal(await runs(), 0)
-      } else {
-        await run.click()
-        await page.waitForFunction(async id => (await window.ghostBot!.listTeamRuns(id)).runs.length === 1, teamId)
-      }
+    await goal().fill('Inspect code slow-cancel')
+    await page.getByRole('button',{name:'Write plan',exact:true}).click()
+    await handoffShot(page,'A7','PlanWriting',dark,async()=>{
+      await page.getByText('Writing plan… No steps are running.',{exact:true}).waitFor()
+      assert.equal(await runs(),0)
+    })
+    await plan().getByText(/Offline mock plan from 2 bounded code files/).waitFor()
+    assert.match(await plan().getByRole('textbox',{name:/What part/}).first().inputValue(),/index\.ts/)
+    assert.equal(await runs(),0)
+    await plan().getByRole('button',{name:'Discard',exact:true}).click()
+    await plan().waitFor({state:'detached'})
+    assert.equal(await runs(),0)
+
+    await page.getByRole('button',{name:'Write plan',exact:true}).click()
+    await plan().getByText(/Offline mock plan from 2 bounded code files/).waitFor()
+    await plan().getByRole('button',{name:'Add step',exact:true}).click()
+    await rows().nth(2).waitFor()
+    await plan().getByRole('button',{name:'Remove part 2',exact:true}).click()
+    await plan().getByRole('button',{name:'Undo',exact:true}).click()
+    await rows().nth(2).waitFor()
+    await plan().getByRole('button',{name:'Rename part 1',exact:true}).click()
+    const stepName=plan().getByRole('textbox',{name:'Step name'})
+    await stepName.fill('Review tests');await stepName.press('Enter')
+    await plan().getByRole('button',{name:'Rename Review tests',exact:true}).waitFor()
+    await plan().getByRole('button',{name:'Drag Review tests to reorder',exact:true}).dragTo(rows().nth(1))
+    await rows().nth(1).getByRole('button',{name:'Rename Review tests',exact:true}).waitFor()
+    const summary=plan().getByRole('textbox',{name:'What summary asks'})
+    assert.equal(await summary.getAttribute('readonly'),'')
+    assert.equal(await rows().last().getByRole('button',{name:'Remove summary',exact:true}).isEnabled(),false)
+    await goal().press('End');await goal().press('Enter')
+    assert.equal(await runs(),0,'ordinary Enter must not run a reviewed plan')
+    for(const view of handoffViewports){
+      await handoffViewport(app,page,view)
+      await plan().scrollIntoViewIfNeeded()
+      await handoffShot(page,'A7','PlanMain',view,async()=>{
+        await plan().getByRole('button',{name:'Rename Review tests',exact:true}).waitFor()
+        assert.equal(await runs(),0)
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(button=>button.getAttribute('aria-label')==='Run'&&!button.disabled))
+      })
     }
-  } finally {
-    await app?.close()
-    await rm(root, { recursive: true, force: true })
-  }
+    await handoffViewport(app,page,dark)
+    await run().click()
+    const taskList=page.locator('details[aria-label="Plan steps"]')
+    await handoffShot(page,'A7','PlanRunning',dark,async()=>{
+      await taskList.getByText('Working',{exact:true}).first().waitFor()
+      assert.equal(await runs(),1)
+      await taskList.scrollIntoViewIfNeeded()
+    })
+    await page.waitForFunction(async id=>{
+      const {runs}=await window.ghostBot!.listTeamRuns(id)
+      return runs.length===1 && ['completed','partial_failure','failed','cancelled','budget_exhausted','uncertain'].includes(String(runs[0]?.status))
+    },teamId)
+    await goal().fill('Inspect code task outcome')
+    await page.getByRole('button',{name:'Write plan',exact:true}).click()
+    await plan().getByText(/Offline mock plan from 2 bounded code files/).waitFor()
+    await plan().getByRole('button',{name:'Add step',exact:true}).click()
+    await rows().nth(2).waitFor()
+    await plan().getByRole('textbox',{name:'What part 1 asks',exact:true}).fill('fail')
+    await plan().getByRole('textbox',{name:'What part 2 asks',exact:true}).fill('Inspect the fixture')
+    await run().click()
+    await handoffShot(page,'A7','PlanError',dark,async()=>{
+      await taskList.getByText(/^Failed(?: ·|$)/).first().waitFor()
+      await taskList.getByText(/^Done(?: ·|$)/).first().waitFor()
+      await taskList.getByText('Blocked',{exact:true}).first().waitFor()
+      assert.equal(await runs(),2)
+      await taskList.scrollIntoViewIfNeeded()
+    })
+  } finally { await app?.close();await rm(root,{recursive:true,force:true}) }
 })

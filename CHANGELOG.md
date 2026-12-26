@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Group run: strict editable offline mock plan preview, one-use confirmation and explicit Run. Live planner remains gated.
+- Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Genuine live AI planning and per-step soft reply ceilings remain blocked.
 
 - Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
 
