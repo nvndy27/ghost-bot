@@ -15,6 +15,7 @@ import {GroupDecisionService,DecisionLedger,collectDecision,decisionGroupDigest}
 import {durableDecisionJournal,confirmedDecisionMemory} from '../apps/daemon/src/teams/decision-journal.ts'
 import {RegisteredDecisionAuthority} from '../apps/daemon/src/teams/decision-authority.ts'
 import {RegisteredLiveDecisionAdmission,reserveDecisionExecution} from '../apps/daemon/src/teams/live-decision.ts'
+import {IsolatedExecutionBlocked} from '../apps/daemon/src/teams/isolated-execution-admission.ts'
 
 async function fixture(){
   const root=await mkdtemp(join(tmpdir(),'ghost-live-decision-')),project=join(root,'project')
@@ -110,9 +111,9 @@ test('A8 unknown native shutdown retains global journal and blocks restart/A7-co
     await assert.rejects(service.collect({...f.query,token:prep.token!,approvedReplies:4}),IsolatedTextTerminationUncertain)
     assert.equal(f.calls.length,1)
     assert.equal(f.pending().length,1)
-    await assert.rejects(f.service().prepare(f.query),IsolatedTextTerminationUncertain)
+    await assert.rejects(f.service().prepare(f.query),IsolatedExecutionBlocked)
     assert.equal(f.calls.length,1)
-    assert.throws(()=>reserveDecisionExecution(f.db,{teamId:f.team.id,discussionId:null,projectId:'p',workspaceId:'w',generation:'g',leader:'lead',members:['lead','worker']},'a1a1a1a1-1234-4321-8123-123412341234'),IsolatedTextTerminationUncertain)
+    assert.throws(()=>reserveDecisionExecution(f.db,{teamId:f.team.id,discussionId:null,projectId:'p',workspaceId:'w',generation:'g',leader:'lead',members:['lead','worker']},'a1a1a1a1-1234-4321-8123-123412341234'),IsolatedExecutionBlocked)
   }finally{await f.close()}
 })
 
@@ -138,7 +139,7 @@ test('A8 finite token limit and existing A7 pending marker fail before live meta
     assert.equal(f.state.metadata,0)
     f.db.sqlite.prepare("UPDATE teams SET bounds_json=json_set(bounds_json,'$.maxTokens',0) WHERE id=?").run(f.team.id)
     f.db.sqlite.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES('teams.isolated-worker.pending:fixture','{}',?)").run(new Date().toISOString())
-    await assert.rejects(f.service().prepare(f.query),IsolatedTextTerminationUncertain)
+    await assert.rejects(f.service().prepare(f.query),IsolatedExecutionBlocked)
     assert.equal(f.state.metadata,0)
     assert.equal(f.calls.length,0)
   }finally{await f.close()}
@@ -151,4 +152,34 @@ test('A8 timeout race preserves native uncertainty that settles during cleanup g
     async summarize(){calls.push('summary');return 'Never'}
   },undefined,{timeoutMs:20,cancelGraceMs:100},1),IsolatedTextTerminationUncertain)
   assert.deepEqual(calls,['lead'])
+})
+
+test('Decision exact reservation disagreement retains quarantine for A7 and future Decision',async()=>{
+  const f=await fixture()
+  try{
+    const token='a1a1a1a1-1234-4321-8123-123412341234',scope=await f.scope()
+    const lease=reserveDecisionExecution(f.db,scope,token)
+    const key='teams.isolated-planner.pending:decision:'+token
+    f.db.sqlite.prepare('DELETE FROM settings WHERE key=?').run(key)
+    assert.throws(()=>lease.release(),IsolatedTextTerminationUncertain)
+    assert.equal(f.pending().length,1,'missing expected journal still creates reconciliation quarantine')
+    await assert.rejects(f.service().prepare(f.query),IsolatedExecutionBlocked)
+    assert.equal(f.calls.length,0)
+  }finally{await f.close()}
+})
+
+test('A8 healthy global contention consumes Run without prompt, then new review works after exact release',async()=>{
+  const f=await fixture()
+  try{
+    const service=f.service(),prep=await service.prepare(f.query),scope=await f.scope()
+    const lease=reserveDecisionExecution(f.db,scope,'a1a1a1a1-1234-4321-8123-123412341234')
+    await assert.rejects(service.collect({...f.query,token:prep.token!,approvedReplies:4}),IsolatedExecutionBlocked)
+    assert.equal(f.calls.length,0)
+    lease.release()
+    const fresh=await service.prepare(f.query)
+    assert.equal(f.calls.length,0)
+    const result=await service.collect({...f.query,token:fresh.token!,approvedReplies:4})
+    assert.equal(result.result.outcomes.length,2)
+    assert.equal(f.calls.length,3)
+  }finally{await f.close()}
 })

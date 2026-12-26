@@ -314,3 +314,7 @@ Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redac
 
 ## 2026-12-26 A6 (#271)
 Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.
+
+## 2026-12-26: shared isolated execution journal hardening (#276)
+
+A7 and A8 use the exact same transaction helper for metadata and prompt reservations. A changed/missing exact release preserves durable reconciliation quarantine; an already active healthy scope blocks a new Run before prompt without falsely quarantining that new discussion. A fresh explicit review after confirmed release is allowed. Focused fake/native tests 24/24; no actual provider account used. Fresh exact CI and actual mock screenshots required.

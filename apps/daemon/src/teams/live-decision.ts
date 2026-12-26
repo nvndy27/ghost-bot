@@ -5,22 +5,14 @@ import type {TeamMemberRoutingDto} from '@ghost-bot/shared-types/ipc'
 import type {DatabaseHandle} from '../db/client.ts'
 import type {TeamMemberRoutingService} from './member-routing.ts'
 import {DecisionScopeChanged,safeDecisionText,decisionScopeDigest,type DecisionScope,type LiveDecisionAdmission,type ReviewedDecisionRoute} from './group-decision.ts'
+import {reserveIsolatedExecution} from './isolated-execution-admission.ts'
 
 /** Compatible with A7's existing global planner/worker pending checks. No raw
  * question, output, profile or auth material ever persists in this journal. */
-const pendingSQL="SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1"
 export function reserveDecisionExecution(db:DatabaseHandle,scope:DecisionScope,token:string){
   const key='teams.isolated-planner.pending:decision:'+z.uuid().parse(token)
   const value=JSON.stringify({version:1,kind:'decision',teamId:scope.teamId,discussionId:scope.discussionId,token})
-  db.transaction(()=>{
-    if(db.sqlite.prepare(pendingSQL).get())throw new IsolatedTextTerminationUncertain()
-    db.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)').run(key,value,new Date().toISOString())
-  })
-  return {release(){
-    try{
-      if(db.sqlite.prepare('DELETE FROM settings WHERE key=? AND value_json=?').run(key,value).changes!==1)throw Error('Decision execution receipt changed')
-    }catch{throw new IsolatedTextTerminationUncertain()}
-  }}
+  return reserveIsolatedExecution(db,key,value)
 }
 
 type Deps={

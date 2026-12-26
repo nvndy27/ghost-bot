@@ -300,7 +300,7 @@ export class GroupDecisionService {
       await verify()
       return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result,decisionGroupDigest(scope),scope.members):null}
     }catch(error){
-      if(uncertain(error)){retain=true;this.quarantined.add(place)}
+      if(uncertain(error)&&(!prepared.live||reservation)){retain=true;this.quarantined.add(place)}
       throw error
     }finally{try{if(!retain)reservation?.release()}finally{this.active.delete(place);settle()}}
   }
