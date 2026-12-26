@@ -99,7 +99,11 @@ test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit R
     })
     await page.waitForFunction(async id=>{
       const {runs}=await window.ghostBot!.listTeamRuns(id)
-      return runs.length===1 && runs[0]?.status==='completed'
+      if(runs.length!==1)return false
+      const {tasks}=await window.ghostBot!.listTeamRunTasks(String(runs[0]!.id))
+      const active=tasks.filter(task=>task.planKey!=='__root__'&&['running','awaiting_approval','cancelling'].includes(String(task.status)))
+      if(new Set(active.map(task=>task.assignedBotId)).size!==active.length)throw Error('Same member child tasks overlap')
+      return runs[0]?.status==='completed'
     },teamId)
     const completed=await page.evaluate(async id=>{
       const api=window.ghostBot!,{runs}=await api.listTeamRuns(id)
@@ -107,10 +111,11 @@ test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit R
     },teamId)
     assert.equal(completed.length,3)
     assert.ok(completed.every(task=>task.status==='completed'),JSON.stringify(completed.map(task=>({key:task.planKey,status:task.status}))))
-    const workers=completed.filter(task=>task.planKey!=='lead_synthesis').sort((a,b)=>Date.parse(String(a.startedAt))-Date.parse(String(b.startedAt)))
+    const workers=completed.filter(task=>task.planKey!=='lead_synthesis')
     assert.equal(workers.length,2)
     assert.equal(workers[0]!.assignedBotId,workers[1]!.assignedBotId)
-    assert.ok(Date.parse(String(workers[1]!.startedAt))>=Date.parse(String(workers[0]!.endedAt)),'same member steps must not overlap')
+    // Coordinator task timestamps use synthetic waves, not actual wall clock.
+    // The native active-state poll and package dispatcher barrier prove serialization instead.
     await goal().fill('Inspect code task outcome')
     await page.getByRole('button',{name:'Write plan',exact:true}).click()
     await plan().getByText(/Offline mock plan from 2 bounded code files/).waitFor()

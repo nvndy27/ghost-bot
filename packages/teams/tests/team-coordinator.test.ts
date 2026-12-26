@@ -519,3 +519,29 @@ it('A7 generated plan preserves the completed independent same-member step and b
     assert.equal(results.blockedCount,1)
   }finally{handle.close()}
 })
+
+it('A7 generated plan blocks an unconfirmed same-member sibling instead of leaving it queued indefinitely', async()=>{
+  const {handle,coordinator,team}=makeEnv({maxConcurrentTasks:3,maxAttempts:1})
+  const dispatched:string[]=[]
+  try{
+    const {run}=await coordinator.startTeamRun({teamId:team.id,ownerId:'owner-1',goal:'Unconfirmed worker',idempotencyKey:'generated-plan:fixture-worker-uncertain',planner:staticPlanner({summary:'Uncertain member and peer',tasks:[
+      {planKey:'first',assignedBotId:'researcher',prompt:'Uncertain'},
+      {planKey:'second',assignedBotId:'researcher',prompt:'Do not dispatch'},
+      {planKey:'peer',assignedBotId:'coder',prompt:'Peer'},
+      {planKey:'lead_synthesis',assignedBotId:'chief',prompt:'Never dispatch',dependsOn:['first','second','peer']},
+    ]})})
+    const result=await coordinator.runTeamRunToCompletion(run.id,'owner-1',{async dispatch(ctx){
+      dispatched.push(ctx.prompt)
+      if(ctx.prompt==='Uncertain')return {status:'uncertain',code:'FIXTURE_UNCERTAIN',message:'Termination not confirmed'}
+      return {status:'completed',tokensUsed:10,durationMs:15,outputText:'Done'}
+    }})
+    assert.deepEqual(dispatched.sort(),['Peer','Uncertain'])
+    assert.equal(result.status,'uncertain')
+    assert.equal(result.uncertainCount,1)
+    assert.equal(result.completedCount,1)
+    assert.equal(result.blockedCount,2)
+    const second=coordinator.listRunTasks(run.id,'owner-1').find(task=>task.planKey==='second')
+    assert.equal(second?.status,'blocked')
+    assert.equal(second?.errorCode,'SAME_MEMBER_UNCERTAIN')
+  }finally{handle.close()}
+})
