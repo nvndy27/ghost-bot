@@ -1,5 +1,6 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, lastActivity, paneById, projectTerminals, readTerminalOutput, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
+import { findTerminal, lastActivity, looksRunning, paneById, projectTerminals, readTerminalOutput, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 import { asksSecret, hasBox, readChoice, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
@@ -65,8 +66,10 @@ export async function answerPane(id: string, key: string, option: number, timing
   finally { answering.delete(id) }
 }
 
-/** Reads the `to: <terminal>` line of a ghost-prompt block. */
-export function parsePrompt(block: string): { to: string; prompt: string } {
+/** Reads the `to: <terminal>` line of a ghost-prompt block, or `open: <agent>` when no terminal was open. */
+export function parsePrompt(block: string): { to: string; prompt: string; open?: AgentCli } {
+  const open = /^\s*open:[ \t]*(claude|codex|antigravity)[ \t]*\n/i.exec(block)
+  if (open) return { to: '', open: open[1]!.toLowerCase() as AgentCli, prompt: block.slice(open[0].length).trim() }
   const match = /^\s*to:[ \t]*(.+)\n/i.exec(block)
   return { to: match?.[1]?.trim() ?? '', prompt: (match ? block.slice(match[0].length) : block).trim() }
 }
@@ -105,12 +108,14 @@ export function takeAuto(sessionId: string): boolean {
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 
-/** Pastes, presses Enter, then watches until the agent goes quiet. `report` gets what the pane shows then. */
+/** Pastes, presses Enter, then watches until the agent goes quiet. `report` gets what the pane shows then.
+ *  `only`: this pane and no other, and no Enter until its input box holds the prompt. */
 export async function runPrompt(key: string, to: string, prompt: string, projectId: string | undefined,
-  report: (label: string, output: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }): Promise<void> {
+  report: (label: string, output: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: string): Promise<void> {
   const current = states.get(key)?.phase
   if (current === 'working' || current === 'password' || current === 'question') return
-  const found = findTerminal(to, projectId)
+  const exact = only === undefined ? undefined : paneById(only)
+  const found = only === undefined ? findTerminal(to, projectId) : exact && { id: only, pane: exact }
   if (!found) return set(key, { phase: 'error', detail: `No open terminal ${to ? `named ${to} ` : ''}in this project.` })
   const { id, pane } = found
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
@@ -123,6 +128,11 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   try {
     await pane.send(data)
     await pause(timing.poll)
+    // A long paste takes a moment to show; whatever is there instead of the prompt must not get this Enter.
+    for (let tries = 0; only !== undefined && !holdsPrompt(readTerminalScreen(id), prompt); tries++) {
+      if (tries === 10) return set(key, { phase: 'error', detail: `${pane.label} did not show the prompt in its input box, so Enter was not pressed. Check the terminal before sending again.` })
+      await pause(timing.poll)
+    }
     // A question that came up in the meantime would take this Enter as its answer.
     if (hasBox(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} asked a question before the prompt was sent. Answer it, then send again.` })
     await pane.send('\r')
@@ -144,6 +154,82 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     return report(pane.label, output)
   }
   set(key, { phase: 'error', detail: `${pane.label} is still working after 20 minutes.` })
+}
+
+/** What each agent draws at the bottom while it waits for input. Only a screen read for certain counts.
+ *  Claude: checked against Claude Code 2.1.358 on Windows. Codex: matches the real 0.180.0 on Linux, and on
+ *  Windows in a bare terminal; not checked on Windows in the app. shortcut: Antigravity's is unknown, so it is never called ready; add it once seen. */
+const READY: Record<AgentCli, RegExp | null> = {
+  claude: /\? for shortcuts|shift\+tab to cycle|\b(manual mode|auto mode|accept edits|bypass permissions|plan mode) on\b/i,
+  codex: /\? for shortcuts|\d+% context left|⏎ send/i,
+  antigravity: null,
+}
+/** Codex 0.180.0 draws its input box first and only then asks to trust the folder or its hooks: up to 3.1 s later. */
+const SETTLE = 6000
+/** A list with a marked option, or its keys: Codex's boxes, which waitingFor does not know. */
+const ASKS = /^\s*[›❯]\s*\d+\.\s|\benter (confirm|continue)\b/im
+const NOT_FOUND = /is not recognized as (the name of a cmdlet|an internal or external command)|command not found|CommandNotFoundException/i
+
+/** Whether a just-opened agent waits for input, asks something first, or never started. Null: not yet. */
+export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' | 'missing' | null {
+  const lines = output.split('\n').filter(line => line.trim())
+  if (NOT_FOUND.test(lines.slice(-6).join('\n'))) return 'missing'
+  if (waitingFor(output) || ASKS.test(lines.slice(-8).join('\n'))) return 'question'
+  // Back at a shell prompt means the agent is not (or no longer) running, whatever it drew before.
+  if (!lines.length || !looksRunning(output)) return null
+  return READY[cli]?.test(lines.slice(-4).join('\n')) ? 'ready' : null
+}
+
+/** Whether the agent's input box, the last thing between two rules, holds this prompt and nothing else. The hint under it
+ *  is no proof: Codex takes it away once something is typed. A question replaces the box and a shell has none. */
+export function holdsPrompt(screen: string[], prompt: string): boolean {
+  const [top, bottom] = screen.flatMap((row, at) => /^\s*─{10}/.test(row) ? [at] : []).slice(-2)
+  if (top === undefined || bottom === undefined) return false
+  const draft = /^\s*[›❯>]\s([^]*)$/.exec(screen.slice(top + 1, bottom).join('\n'))?.[1]
+  const words = (text: string) => text.replace(/\s+/g, '')
+  // Agents fold a long paste into one mark.
+  return draft !== undefined && (words(draft) === words(prompt) || /^\[Pasted (text|content)[^\]]*\]$/i.test(draft.trim()))
+}
+
+/** Opens an agent in a new terminal of the project; the pane's id, or why it could not. */
+export type OpenAgent = (cli: AgentCli) => Promise<{ id: string } | { error: string }>
+const opening = new Set<string>()
+
+/**
+ * The card's Send when the project has no terminal: opens the agent, waits until it has waited for input for a while,
+ * then sends once through runPrompt. Whatever stops it first (a question, no agent, a failed open, too long) sends nothing and says why;
+ * the card keeps its prompt, so Send can try again.
+ */
+export async function openAndSend(key: string, cli: AgentCli, prompt: string, projectId: string, open: OpenAgent,
+  report: (label: string, output: string) => void, timing: { poll: number; settle: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, settle: SETTLE, limit: 60_000 }): Promise<void> {
+  const current = states.get(key)?.phase
+  if (current === 'working' || current === 'password' || current === 'question' || opening.has(projectId)) return
+  const name = AGENT_CLI_LABELS[cli]
+  if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
+  if (pasteData(prompt, true) === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
+  if (!READY[cli]) return set(key, { phase: 'error', detail: `Ghost Bot cannot yet tell when ${name} is ready for a prompt. Open it in Terminal and send from there.` })
+  opening.add(projectId)
+  set(key, { phase: 'working', detail: `Opening ${name}…` })
+  try {
+    // A terminal where an agent already waits is used; one at a shell, such as after a failed start, never is.
+    const existing = projectTerminals(projectId).find(pane => ['ready', 'question'].includes(agentReady(cli, readTerminalOutput(pane.id, 40)) ?? ''))
+    const opened = existing ?? await open(cli).catch(() => ({ error: `${name} could not be opened.` }))
+    if ('error' in opened) return set(key, { phase: 'error', detail: opened.error })
+    const started = Date.now()
+    let readySince: number | undefined
+    while (Date.now() - started < timing.limit) {
+      await pause(timing.poll)
+      const state = agentReady(cli, readTerminalOutput(opened.id, 40))
+      if (state === 'missing') return set(key, { phase: 'error', detail: `${name} is not installed or not on PATH. Nothing was sent.` })
+      if (state === 'question') return set(key, { phase: 'error', detail: `${name} is asking something. Answer it in the terminal, then send again.` })
+      if (state !== 'ready') { readySince = undefined; continue }
+      readySince ??= Date.now()
+      if (Date.now() - readySince < timing.settle) continue
+      states.delete(key)
+      return await runPrompt(key, '', prompt, projectId, report, timing.run, opened.id)
+    }
+    set(key, { phase: 'error', detail: `${name} did not get ready in ${Math.round(timing.limit / 1000)} s. Nothing was sent; check the terminal, then send again.` })
+  } finally { opening.delete(projectId) }
 }
 
 /** Desktop notification when an agent pane stops after working a while and nobody is looking at it. */

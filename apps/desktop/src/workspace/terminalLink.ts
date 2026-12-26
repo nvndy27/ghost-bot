@@ -240,13 +240,21 @@ const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. 
   'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
   'The app sends it and gives you the result.\n'
 
+const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. If the user asks to send a prompt to an agent in the terminal, ' +
+  'do NOT run it with your own tools. Reply with one fenced block instead: three backticks + ghost-prompt, a first line ' +
+  '"open: claude", "open: codex" or "open: antigravity", then the prompt, then three backticks. The app opens that agent in a new ' +
+  'terminal of this project once the user agrees, waits until it is ready, sends the prompt once and gives you the result.\n'
+
 /** Keys and passwords that were printed to a terminal stay on this computer. */
 export { maskSecrets }
 
-/** Recent output of the panes in the project used last; nothing when no pane has any. */
+/** Recent output of the panes in the project used last; nothing when no pane has any.
+ *  A bot's own project with no pane at all still hears how to open an agent there. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {
   const project = projectId ?? panes.get(lastUsed)?.projectId
-  const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
+  const here = [...panes].filter(([, pane]) => pane.projectId === project)
+  if (!here.length) return projectId ? TERMINAL_MARK + 'none open]\n' + NO_TERMINAL_HELP : ''
+  const chosen = here
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
     .map(([id, pane]) => ({ label: pane.label, output: maskSecrets(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
     .filter(pane => pane.output)

@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Open an agent and send from chat, background only (#296), 2026-12-26
+
+- Base `22d2b7e`. No button or interface change yet; the card does not call this.
+- `terminalContext(…, projectId)` tells the bot how to write an `open: claude|codex|antigravity` card when the project has no terminal. `parsePrompt` reads that line.
+- `openAndSend()` refuses before opening when the prompt holds a hidden secret, is too long or names Antigravity. It then opens through a passed-in `open`, waits for the agent's own input line (never a shell prompt) and sends once through `runPrompt`. A question, a missing agent, a failed open or 60 s without the input line sends nothing and puts the reason on the card. A second press while opening does nothing, and an open terminal is used as before.
+- `tests/terminal-open-send.test.ts` 8 pass (red before the code); `terminal-link` 14, `terminal-question` 10, `duet-security` 5 pass; lint and `corepack pnpm -r --if-present typecheck` 0. Not tried with a real Claude, Codex or Antigravity.
+- Follow-up, same day: the maintainer saw real Codex 0.180.0 on Linux look ready for 0.7 to 1.4 s and then ask to trust the folder. The same happens on Windows in a bare terminal (trust after 0.6 to 3.0 s, hooks review after 3.1 s). Ready must now last 6 s, and Enter needs the input box to hold exactly the prompt, because Codex hides its hint once text is typed. Sending again after a failed start no longer types into the shell left behind.
+- `terminal-open-send` 14 pass (8 red before the fix), related tests, lint and typecheck as above. Real CLIs were only opened and typed into: Enter was never pressed, so a full send is still untried.
+
 ## Release 0.2.59 (#259), 2026-12-26
 
 - `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.
