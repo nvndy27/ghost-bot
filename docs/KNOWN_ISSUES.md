@@ -1,3 +1,8 @@
+## Open an agent and send (#296)
+
+- Ready is read from the screen. Claude's input line is the one checked against Claude Code 2.1.357; Codex's (`? for shortcuts`, `% context left`, `⏎ send`) has not been seen on a real screen, and Antigravity's is unknown, so an Antigravity card is refused instead of guessed.
+- Nothing calls `openAndSend()` yet: the button and its states wait for the design.
+
 ## Local chat search (#261)
 
 - Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.

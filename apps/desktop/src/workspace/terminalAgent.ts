@@ -1,5 +1,6 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
-import { findTerminal, lastActivity, paneById, projectTerminals, readTerminalOutput, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
+import { findTerminal, lastActivity, looksRunning, paneById, projectTerminals, readTerminalOutput, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 import { asksSecret, hasBox, readChoice, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
@@ -65,8 +66,10 @@ export async function answerPane(id: string, key: string, option: number, timing
   finally { answering.delete(id) }
 }
 
-/** Reads the `to: <terminal>` line of a ghost-prompt block. */
-export function parsePrompt(block: string): { to: string; prompt: string } {
+/** Reads the `to: <terminal>` line of a ghost-prompt block, or `open: <agent>` when no terminal was open. */
+export function parsePrompt(block: string): { to: string; prompt: string; open?: AgentCli } {
+  const open = /^\s*open:[ \t]*(claude|codex|antigravity)[ \t]*\n/i.exec(block)
+  if (open) return { to: '', open: open[1]!.toLowerCase() as AgentCli, prompt: block.slice(open[0].length).trim() }
   const match = /^\s*to:[ \t]*(.+)\n/i.exec(block)
   return { to: match?.[1]?.trim() ?? '', prompt: (match ? block.slice(match[0].length) : block).trim() }
 }
@@ -144,6 +147,66 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     return report(pane.label, output)
   }
   set(key, { phase: 'error', detail: `${pane.label} is still working after 20 minutes.` })
+}
+
+/** What each agent draws at the bottom while it waits for input. Only a screen read for certain counts.
+ *  shortcut: Claude is checked against Claude Code 2.1.357; Codex is not checked against a real screen yet and
+ *  Antigravity's is unknown, so it is never called ready. Add theirs once seen on Windows. */
+const READY: Record<AgentCli, RegExp | null> = {
+  claude: /\? for shortcuts|shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i,
+  codex: /\? for shortcuts|\d+% context left|⏎ send/i,
+  antigravity: null,
+}
+const NOT_FOUND = /is not recognized as (the name of a cmdlet|an internal or external command)|command not found|CommandNotFoundException/i
+
+/** Whether a just-opened agent waits for input, asks something first, or never started. Null: not yet. */
+export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' | 'missing' | null {
+  const lines = output.split('\n').filter(line => line.trim())
+  if (NOT_FOUND.test(lines.slice(-6).join('\n'))) return 'missing'
+  if (waitingFor(output)) return 'question'
+  // Back at a shell prompt means the agent is not (or no longer) running, whatever it drew before.
+  if (!lines.length || !looksRunning(output)) return null
+  return READY[cli]?.test(lines.slice(-4).join('\n')) ? 'ready' : null
+}
+
+/** Opens an agent in a new terminal of the project; the pane's id, or why it could not. */
+export type OpenAgent = (cli: AgentCli) => Promise<{ id: string } | { error: string }>
+const opening = new Set<string>()
+
+/**
+ * The card's Send when the project has no terminal: opens the agent, waits until it waits for input, then sends once
+ * through runPrompt. Whatever stops it first (a question, no agent, a failed open, too long) sends nothing and says why;
+ * the card keeps its prompt, so Send can try again.
+ */
+export async function openAndSend(key: string, cli: AgentCli, prompt: string, projectId: string, open: OpenAgent,
+  report: (label: string, output: string) => void, timing: { poll: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, limit: 60_000 }): Promise<void> {
+  const current = states.get(key)?.phase
+  if (current === 'working' || current === 'password' || current === 'question' || opening.has(projectId)) return
+  // A terminal is open here after all: send as a card always has.
+  if (projectTerminals(projectId).length) return runPrompt(key, '', prompt, projectId, report, timing.run)
+  const name = AGENT_CLI_LABELS[cli]
+  if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
+  if (pasteData(prompt, true) === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
+  if (!READY[cli]) return set(key, { phase: 'error', detail: `Ghost Bot cannot yet tell when ${name} is ready for a prompt. Open it in Terminal and send from there.` })
+  opening.add(projectId)
+  set(key, { phase: 'working', detail: `Opening ${name}…` })
+  try {
+    const opened = await open(cli).catch(() => ({ error: `${name} could not be opened.` }))
+    if ('error' in opened) return set(key, { phase: 'error', detail: opened.error })
+    const started = Date.now()
+    while (Date.now() - started < timing.limit) {
+      await pause(timing.poll)
+      const state = agentReady(cli, readTerminalOutput(opened.id, 40))
+      if (state === 'missing') return set(key, { phase: 'error', detail: `${name} is not installed or not on PATH. Nothing was sent.` })
+      if (state === 'question') return set(key, { phase: 'error', detail: `${name} is asking something. Answer it in the terminal, then send again.` })
+      if (state !== 'ready') continue
+      const label = paneById(opened.id)?.label
+      if (!label) break
+      states.delete(key)
+      return await runPrompt(key, label, prompt, projectId, report, timing.run)
+    }
+    set(key, { phase: 'error', detail: `${name} did not get ready in ${Math.round(timing.limit / 1000)} s. Nothing was sent; check the terminal, then send again.` })
+  } finally { opening.delete(projectId) }
 }
 
 /** Desktop notification when an agent pane stops after working a while and nobody is looking at it. */
