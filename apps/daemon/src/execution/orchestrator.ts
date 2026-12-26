@@ -213,6 +213,7 @@ export interface RunOrchestratorOptions {
     policyInput: PolicyAuthorizationInput
     accountKey: string
   }>
+  resetResumeNow?:()=>number
   onBeforeTransactionInStartRun?: () => Promise<void> | void
   onBeforeDispatchInRun?: () => Promise<void> | void
 }
@@ -249,6 +250,7 @@ export class RunOrchestrator {
   private readonly knowledgeService?: KnowledgeService
   private readonly mcpService?: McpService
   private readonly getProviderPolicyInput?: RunOrchestratorOptions['getProviderPolicyInput']
+  private readonly resetResumeNow:()=>number
   private readonly onBeforeTransactionInStartRun?: () => Promise<void> | void
   private readonly onBeforeDispatchInRun?: () => Promise<void> | void
   private readonly activeUnifiedProcessSessions = new Set<string>()
@@ -273,6 +275,7 @@ export class RunOrchestrator {
     this.knowledgeService = options?.knowledgeService
     this.mcpService = options?.mcpService
     this.getProviderPolicyInput = options?.getProviderPolicyInput
+    this.resetResumeNow=options?.resetResumeNow??Date.now
     this.onBeforeTransactionInStartRun = options?.onBeforeTransactionInStartRun
     this.onBeforeDispatchInRun = options?.onBeforeDispatchInRun
     this.eventStore = new RunEventStore(dbHandle)
@@ -718,7 +721,7 @@ export class RunOrchestrator {
     this.assertTeamSession(input.sessionId, team)
     if(input.idempotencyKey.trim().startsWith('reset-resume.consumed:')&&!input.resetResumeFingerprint)
       throw new DaemonError('RESET_RESERVED_KEY','Reserved automatic continuation key.',{statusCode:400})
-    if(input.resetResumeFingerprint&&(team||input.text!=='Continue from the previous request.'||input.handoffSource||input.attachments?.length||input.serviceTier||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))){
+    if(input.resetResumeFingerprint&&(team||input.text!=='Continue from the previous request.'||input.handoffSource||input.attachments?.length||input.serviceTier||this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey,this.resetResumeNow()))){
       throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
     }
     const resetFixtureFailure=Boolean(input.resetResumeFingerprint&&resetIdentity(this.dbHandle,input.sessionId)?.fixtureOutcome==='failure')
@@ -1098,7 +1101,7 @@ export class RunOrchestrator {
 
     const txResult = this.dbHandle.transaction(() => {
       this.assertTeamSession(input.sessionId, team)
-      if(input.resetResumeFingerprint&&(this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey))) {
+      if(input.resetResumeFingerprint&&(this.runtimeRegistry?.getRuntimeMode()!=='mock'||!resetResumeAuthorized(this.dbHandle,input.sessionId,input.resetResumeFingerprint,input.idempotencyKey,this.resetResumeNow()))) {
         throw new DaemonError('RESET_IDENTITY_CHANGED','Automatic continuation is no longer authorized.',{statusCode:409})
       }
       team?.revalidate()
@@ -1286,7 +1289,9 @@ export class RunOrchestrator {
         .get(input.sessionId) as { max_order: number } | undefined
       const baseOrder = Number(maxOrderRow?.max_order ?? 0)
 
+      const projectRevision=this.dbHandle.sqlite.prepare('SELECT a.project_id,p.generation FROM agents a LEFT JOIN workspace_projects p ON p.id=a.project_id WHERE a.id=?').get(bot.id)
       const configSnapshot = {
+        ...(isMockRuntime?{projectId:projectRevision?.project_id??null,projectGeneration:projectRevision?.generation??null}:{}),
         botRevision:this.dbHandle.sqlite.prepare("SELECT updated_at FROM agents WHERE id=?").get(bot.id)?.updated_at,
         botId: bot.id,
         botName: bot.name,

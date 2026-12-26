@@ -18,7 +18,7 @@ test('mock reset requires exact structured exhaustion, arms explicitly, consumes
       const bot=sql.prepare("SELECT model_id,effort,workspace_path,instructions,updated_at FROM agents WHERE id='developer'").get()!
       sql.prepare("INSERT INTO sessions(id,agent_id,account_id,runtime_id,title,created_at,updated_at) VALUES (?,'developer','local','mock-offline','Source',?,?)").run(id,stamp,stamp)
       sql.prepare(`INSERT INTO runs(id,session_id,agent_id,idempotency_key,runtime_id,model_id,effort,permission_mode,config_snapshot_json,status,error_json,started_at,created_at)
-        VALUES (?,?, 'developer',?,'mock-offline',?,?,'read-only',?,'failed',?,?,?)`).run('run-'+id,id,id,bot.model_id,bot.effort,JSON.stringify({botId:'developer',runtimeId:'mock-offline',modelId:bot.model_id,effort:bot.effort,permissionMode:'read-only',isMock:true,workspacePath:bot.workspace_path,instructions:bot.instructions,botRevision:bot.updated_at,accountKey:null}),JSON.stringify({code:'MOCK_QUOTA_EXHAUSTED'}),stamp,stamp)
+        VALUES (?,?, 'developer',?,'mock-offline',?,?,'read-only',?,'failed',?,?,?)`).run('run-'+id,id,id,bot.model_id,bot.effort,JSON.stringify({botId:'developer',runtimeId:'mock-offline',modelId:bot.model_id,effort:bot.effort,permissionMode:'read-only',isMock:true,workspacePath:bot.workspace_path,instructions:bot.instructions,botRevision:bot.updated_at,accountKey:null,projectId:null,projectGeneration:null}),JSON.stringify({code:'MOCK_QUOTA_EXHAUSTED'}),stamp,stamp)
       sql.prepare("INSERT INTO run_events VALUES (?, ?,1,'mock.limit.exhausted','usage.updated',?,?)").run('event-'+id,'run-'+id,JSON.stringify({source:'mock-provider',resetAt,exhausted:true,fixtureOutcome:'success',observedAt:stamp,runId:'run-'+id,sessionId:id,agentId:'developer',runtimeId:'mock-offline',accountId:'local'}),stamp)
     }
     const service=new ResetResumeService(db,true,async()=>{calls++},()=>now)
@@ -42,14 +42,15 @@ test('real orchestrator mock fixture supplies typed reset and sends fixed contin
   const {RuntimeRegistry}=await import('../apps/daemon/src/runtime/registry.ts')
   const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
   const root=await mkdtemp(join(tmpdir(),'reset-native-'));const db=await openGhostBotDatabase(root)
-  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'})})
+  let now=Date.now()
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),resetResumeNow:()=>now})
   try{
     seedInitialBotsIfNeeded(db)
     const session=new SessionRepository(db).createSession({agentId:'developer'})
     const orig=await orchestrator.startRun({sessionId:session.id,idempotencyKey:'fixture-once',text:'mock-limit-reset'})
     for(let i=0;i<100&&orchestrator.getRun(orig.run.id).status!=='failed';i++)await new Promise(r=>setTimeout(r,20))
     assert.equal(orchestrator.getRun(orig.run.id).error?.code,'MOCK_QUOTA_EXHAUSTED')
-    let now=Date.now(),calls=0
+    let calls=0
     const service=new ResetResumeService(db,true,async(identity,lease)=>{
       calls++
       const run=await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})
@@ -78,10 +79,11 @@ test('a distinct later verified reset re-arms; missing timestamps, user messages
   const {RuntimeRegistry}=await import('../apps/daemon/src/runtime/registry.ts')
   const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
   const root=await mkdtemp(join(tmpdir(),'reset-next-'));const db=await openGhostBotDatabase(root)
-  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'})})
+  let now=Date.now()
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),resetResumeNow:()=>now})
   try{
     seedInitialBotsIfNeeded(db);const session=new SessionRepository(db).createSession({agentId:'developer'})
-    let now=Date.now(),calls=0
+    let calls=0
     const service=new ResetResumeService(db,true,async()=>{calls++;throw new Error('uncertain')},()=>now)
     const fail=async(id:string)=>{
       const run=(await orchestrator.startRun({sessionId:session.id,idempotencyKey:id,text:'mock-limit-reset'})).run
@@ -117,12 +119,12 @@ test('cancellation after reservation but before native start prevents dispatch w
   const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
   const root=await mkdtemp(join(tmpdir(),'reset-race-'));const db=await openGhostBotDatabase(root)
   let barrier:(()=>void)|undefined
-  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),onBeforeTransactionInStartRun:()=>barrier?.()})
+  let now=Date.now()
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),resetResumeNow:()=>now,onBeforeTransactionInStartRun:()=>barrier?.()})
   try{
     seedInitialBotsIfNeeded(db);const session=new SessionRepository(db).createSession({agentId:'developer'})
     const failed=(await orchestrator.startRun({sessionId:session.id,idempotencyKey:'fixture',text:'mock-limit-reset'})).run
     for(let i=0;i<100&&orchestrator.getRun(failed.id).status!=='failed';i++)await new Promise(r=>setTimeout(r,20))
-    let now=Date.now()
     const service=new ResetResumeService(db,true,async(identity,lease)=>{
       await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})
     },()=>now)
@@ -195,10 +197,11 @@ test('B3 durable receipt distinguishes admitted active and failed continuation; 
   const {RuntimeRegistry}=await import('../apps/daemon/src/runtime/registry.ts')
   const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
   const root=await mkdtemp(join(tmpdir(),'reset-error-'));const db=await openGhostBotDatabase(root)
-  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'})})
+  let now=Date.now()
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),resetResumeNow:()=>now})
   try{
     seedInitialBotsIfNeeded(db);const sessions=new SessionRepository(db),session=sessions.createSession({agentId:'developer'})
-    let now=Date.now(),calls=0
+    let calls=0
     const service=new ResetResumeService(db,true,async(identity,lease)=>{
       calls++;return (await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})).run.id
     },()=>now)
@@ -228,4 +231,44 @@ test('B3 durable receipt distinguishes admitted active and failed continuation; 
     assert.notEqual(arm(service,other.id).state,'armed')
     await service.tick();assert.equal(calls,1)
   }finally{await orchestrator.stop();db.close();await rm(root,{recursive:true,force:true})}
+})
+
+test('B3 native project generation change and wall rollback after lease deny admission without refund',async()=>{
+  const {RunOrchestrator}=await import('../apps/daemon/src/execution/orchestrator.ts')
+  const {RuntimeRegistry}=await import('../apps/daemon/src/runtime/registry.ts')
+  const {SessionRepository}=await import('../apps/daemon/src/sessions/repository.ts')
+  const {ProjectRegistry}=await import('../apps/daemon/src/projects/registry.ts')
+  const {mkdir}=await import('node:fs/promises')
+  const root=await mkdtemp(join(tmpdir(),'reset-project-clock-'));const db=await openGhostBotDatabase(join(root,'state'))
+  const project=join(root,'project');await mkdir(project);const registry=new ProjectRegistry(db)
+  let now=Date.now(),barrier:(()=>void)|undefined,attempted=0
+  const orchestrator=new RunOrchestrator(db,{runtimeRegistry:new RuntimeRegistry({runtimeMode:'mock'}),resetResumeNow:()=>now,onBeforeTransactionInStartRun:()=>barrier?.()})
+  try{
+    seedInitialBotsIfNeeded(db)
+    const reg=await registry.register(project)
+    db.sqlite.prepare('UPDATE agents SET project_id=?,workspace_path=? WHERE id=?').run(reg.projectId,project,'developer')
+    const sessions=new SessionRepository(db)
+    const service=new ResetResumeService(db,true,async(identity,lease)=>{
+      attempted++;return (await orchestrator.startRun({sessionId:identity.sessionId,idempotencyKey:lease,text:'Continue from the previous request.',resetResumeFingerprint:identity.fingerprint})).run.id
+    },()=>now)
+    const source=async()=>{
+      const session=sessions.createSession({agentId:'developer'})
+      const run=(await orchestrator.startRun({sessionId:session.id,idempotencyKey:'fixture-'+session.id,text:'mock-limit-reset'})).run
+      for(let i=0;i<100&&orchestrator.getRun(run.id).status!=='failed';i++)await new Promise(r=>setTimeout(r,20))
+      assert.equal(orchestrator.getRun(run.id).status,'failed')
+      return session.id
+    }
+    const first=await source()
+    assert.equal(arm(service,first).state,'armed');const time=service.status(first).resetAt!
+    db.sqlite.prepare('UPDATE workspace_projects SET generation=? WHERE id=?').run('changed-generation',reg.projectId)
+    now=Date.parse(time);await service.tick();assert.equal(service.status(first).state,'cancelled');assert.equal(attempted,0)
+    now=Date.now()
+    const second=await source();assert.equal(arm(service,second).state,'armed')
+    const reset=service.status(second).resetAt!
+    now=Date.parse(reset);barrier=()=>{now-=1}
+    await service.tick();assert.equal(attempted,1)
+    assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs WHERE session_id=?').get(second)?.n,1)
+    assert.equal(service.status(second).state,'error')
+    now=Date.parse(reset)+1;barrier=undefined;await service.tick();assert.equal(attempted,1)
+  }finally{await orchestrator.stop();registry.stop();db.close();await rm(root,{recursive:true,force:true})}
 })

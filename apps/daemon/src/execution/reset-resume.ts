@@ -29,17 +29,17 @@ function decodeIntent(raw:unknown,id:string):Intent|null{
 /** Derive solely from native DB identities and typed mock provider event, never a chat/error message. */
 export function resetIdentity(db:DatabaseHandle,sessionId:string):Identity|null {
   const row=db.sqlite.prepare(`SELECT sessions.id,sessions.agent_id,sessions.account_id,sessions.runtime_id AS sessionRuntime,
-    sessions.updated_at AS sessionRevision,a.runtime_id,a.model_id,a.effort,a.permission_mode,a.updated_at,a.workspace_path,a.instructions,
+    sessions.updated_at AS sessionRevision,a.runtime_id,a.model_id,a.effort,a.permission_mode,a.updated_at,a.workspace_path,a.instructions,a.project_id,p.generation AS projectGeneration,
     r.id AS runId,r.agent_id AS runAgent,r.runtime_id AS runRuntime,r.model_id AS runModel,r.effort AS runEffort,r.permission_mode AS runPermission,r.config_snapshot_json AS runConfig,r.status,r.error_json,
     (SELECT MAX(seq_order) FROM messages WHERE session_id=sessions.id) AS lastMessage
-    FROM sessions JOIN chat_search_allowed visible ON visible.id=sessions.id JOIN agents a ON a.id=sessions.agent_id JOIN runs r ON r.id=(SELECT id FROM runs WHERE session_id=sessions.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+    FROM sessions JOIN chat_search_allowed visible ON visible.id=sessions.id JOIN agents a ON a.id=sessions.agent_id LEFT JOIN workspace_projects p ON p.id=a.project_id JOIN runs r ON r.id=(SELECT id FROM runs WHERE session_id=sessions.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
     WHERE sessions.id=? AND sessions.archived_at IS NULL AND a.archived_at IS NULL AND r.agent_id=sessions.agent_id
     AND NOT EXISTS(SELECT 1 FROM approvals WHERE session_id=sessions.id AND status IN ('pending','resolving'))
     AND NOT EXISTS(SELECT 1 FROM run_events WHERE run_id=r.id AND (type LIKE 'tool.%' OR type LIKE 'approval.%' OR type='file.changed'))`).get(sessionId)
   if(!row||!mock(row.runtime_id)||row.runtime_id!==row.sessionRuntime||row.runtime_id!==row.runRuntime||row.account_id!=='local'||row.runModel!==row.model_id||row.runEffort!==row.effort||row.runPermission!==row.permission_mode||
     !['read-only','ask-approval','workspace'].includes(String(row.permission_mode))||row.status!=='failed'||parse(row.error_json)?.code!==MOCK_LIMIT_CODE)return null
   const runConfig=parse(row.runConfig)
-  if(!runConfig||runConfig.botId!==row.agent_id||runConfig.runtimeId!==row.runtime_id||runConfig.modelId!==row.model_id||runConfig.effort!==row.effort||runConfig.permissionMode!==row.permission_mode||runConfig.isMock!==true||Object.hasOwn(runConfig,'teamRouting')||Object.hasOwn(runConfig,'handoffSummary')||runConfig.workspacePath!==row.workspace_path||runConfig.instructions!==row.instructions||runConfig.botRevision!==row.updated_at||runConfig.accountKey!=null)return null
+  if(!runConfig||(row.project_id!==null&&typeof row.projectGeneration!=='string')||runConfig.projectId!==row.project_id||runConfig.projectGeneration!==row.projectGeneration||runConfig.botId!==row.agent_id||runConfig.runtimeId!==row.runtime_id||runConfig.modelId!==row.model_id||runConfig.effort!==row.effort||runConfig.permissionMode!==row.permission_mode||runConfig.isMock!==true||Object.hasOwn(runConfig,'teamRouting')||Object.hasOwn(runConfig,'handoffSummary')||runConfig.workspacePath!==row.workspace_path||runConfig.instructions!==row.instructions||runConfig.botRevision!==row.updated_at||runConfig.accountKey!=null)return null
   const recorded=db.sqlite.prepare("SELECT id,timestamp,payload_json FROM run_events WHERE run_id=? AND event_key='mock.limit.exhausted' AND type='usage.updated'").all(row.runId)
   if(recorded.length!==1)return null
   const event=parse(recorded[0]?.payload_json)
@@ -48,17 +48,18 @@ export function resetIdentity(db:DatabaseHandle,sessionId:string):Identity|null 
     !timestamp(event.resetAt)||!timestamp(event.observedAt)||event.observedAt!==recorded[0]?.timestamp||Date.parse(event.resetAt)<=Date.parse(event.observedAt))return null
   const resetAt=event.resetAt
   return {sessionId,agentId:String(row.agent_id),runtimeId:String(row.runtime_id),accountId:String(row.account_id),
-    runId:String(row.runId),resetAt,fixtureOutcome:event.fixtureOutcome,fingerprint:digest([row.id,row.agent_id,row.account_id,row.sessionRuntime,row.sessionRevision,row.runtime_id,row.model_id,row.effort,row.permission_mode,row.updated_at,row.workspace_path,row.runId,row.lastMessage,recorded[0]?.id,event.observedAt,event.fixtureOutcome,resetAt])}
+    runId:String(row.runId),resetAt,fixtureOutcome:event.fixtureOutcome,fingerprint:digest([row.id,row.agent_id,row.account_id,row.sessionRuntime,row.sessionRevision,row.runtime_id,row.model_id,row.effort,row.permission_mode,row.updated_at,row.workspace_path,row.project_id,row.projectGeneration,row.runId,row.lastMessage,recorded[0]?.id,event.observedAt,event.fixtureOutcome,resetAt])}
 }
 function ledgerKey(i:Identity){return ledger+digest([i.sessionId,i.runtimeId,i.accountId,i.resetAt])}
 /** Both preflight and insertion transaction must see the durable consumed lease still authorized. */
-export function resetResumeAuthorized(db:DatabaseHandle,sessionId:string,fingerprint:string,lease:string):boolean {
+export function resetResumeAuthorized(db:DatabaseHandle,sessionId:string,fingerprint:string,lease:string,now=Date.now()):boolean {
   const current=resetIdentity(db,sessionId)
   if(!current||current.fingerprint!==fingerprint||ledgerKey(current)!==lease)return false
   const intent=decodeIntent(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(prefix+sessionId)?.value_json,sessionId)
   const reservation=ledgerSchema.safeParse(parse(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(lease)?.value_json))
-  if(!reservation.success)return false
+  if(!reservation.success||!Number.isFinite(now))return false
   const reserved=reservation.data
+  if(now<Math.max(Date.parse(reserved.resetAt),reserved.reservedAt))return false
   if(reserved.sessionId!==current.sessionId||reserved.runtimeId!==current.runtimeId||reserved.accountId!==current.accountId||reserved.resetAt!==current.resetAt)return false
   if(db.sqlite.prepare('SELECT 1 FROM runs WHERE session_id=? AND idempotency_key=?').get(sessionId,lease))return false
   return intent?.state==='consumed'&&!intent.dispatchedRunId&&intent.fingerprint===fingerprint&&reserved?.identity===fingerprint&&reserved.epoch===intent.epoch

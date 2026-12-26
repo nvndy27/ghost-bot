@@ -193,3 +193,5 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.
 - B3 #277: live providers are locked pending independent verified unattended policy/capability; no API fallback. Unknown or invalid reset hides the switch; no inferred reset or 15-minute retry. Mock fixture only. No automatic historical prompt/side-effect replay. Actual app screenshot and full acceptance pending.
+
+- B3 (#277): live automatic continuation remains locked for every provider. No provider-reported reset tied to exact current exhausted run/account has been verified. The native mock fixture is deterministic and does not prove real billing or inference. Unknown reset time hides the switch.

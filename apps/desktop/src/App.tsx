@@ -8,7 +8,7 @@ import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
 
 import { HandoffDialog } from './components/HandoffDialog.tsx'
 import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
-import {cancelResetForSession,resetResumeRequest} from './state/resetResumeRequests.ts'
+import {cancelResetForSession,resetResumeRequest,resetCancellationFailed} from './state/resetResumeRequests.ts'
 import { ResetResumeCard } from './components/ResetResumeCard.tsx'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
@@ -444,11 +444,13 @@ export function App({
       const { files, done } = (event as CustomEvent<AttachRequest>).detail
       if (activeTeamIdRef.current || activePrivateTaskIdRef.current) return done('Open a bot chat to attach this.')
       const add = attachRef.current
+      cancelResetForSession(activeSessionIdRef.current)
       void readChatFiles(files).then((added) => { add((current) => [...current, ...added]); done() }, () => done('Could not attach the image.'))
     }
     window.addEventListener(attachFilesEvent, attach)
     return () => window.removeEventListener(attachFilesEvent, attach)
   }, [])
+  useEffect(()=>{const failed=()=>setBannerError('Automatic continuation cancellation could not be confirmed. Check the reset card.');window.addEventListener(resetCancellationFailed,failed);return()=>window.removeEventListener(resetCancellationFailed,failed)},[])
   const setDraft = (text: string) => {
     if(text!==draft)cancelResetForSession(activeSessionId)
     setDrafts((previous) => ({ ...previous, [draftKey]: text }))
@@ -692,15 +694,17 @@ export function App({
     runSeqCursorRef.current.delete(`active:${runId}`)
   }
 
-  const refreshSessionMessages = async (sessionId: string, runOverride?: RunRecord | null) => {
+  const refreshSessionMessages = async (sessionId: string, runOverride?: RunRecord | null, guard?:()=>boolean) => {
     const bridge = window.ghostBot
     if (!bridge) return
     const res = await bridge.listMessages({ sessionId, limit: 200 })
+    if(guard&&!guard())return false
     const currentRun = runOverride ?? activeRunBySession[sessionId] ?? null
-    setMessagesBySession((prev) => ({
+    setMessagesBySession((prev) => guard&&!guard()?prev:({
       ...prev,
       [sessionId]: keepStreamed(prev[sessionId], res.messages.map((m) => persistedToChatMessage(m, currentRun))),
     }))
+    return true
   }
 
   const startPollingRun = (
@@ -3562,11 +3566,11 @@ export function App({
 
             <FileConflictCard state={conflictState} bots={bots}/>
             {hasBridge&&window.ghostBot?.resetResume&&activeSessionId&&<ResetResumeCard key={activeSessionId} bridge={window.ghostBot} sessionId={activeSessionId}
-              dirty={Boolean(draft.length||chatFiles.length||queuedPromptsByKey[`session:${activeSessionId}`]?.length||sendingKeys.has(activeSessionId))}
+              dirty={Boolean(draft.length||chatFiles.length||queuedPromptsByKey[`session:${activeSessionId}`]?.length||queuedPromptsByKey[`pending:${activeBot.id}`]?.length||sendingKeys.has(activeSessionId)||sendingKeys.has(`pending:${activeBot.id}`))}
               onRun={async id=>{
                 const bridge=window.ghostBot;if(!bridge)return false
                 const ticket=navigationIntent.capture()
-                const current=()=>navigationIntent.current(ticket)&&activeSessionIdRef.current===activeSessionId&&activeBotIdRef.current===activeBot.id&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current&&!sendingKeysRef.current.has(activeSessionId)
+                const current=()=>navigationIntent.current(ticket)&&activeSessionIdRef.current===activeSessionId&&activeBotIdRef.current===activeBot.id&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current&&!sendingKeysRef.current.has(activeSessionId)&&!sendingKeysRef.current.has(`pending:${activeBot.id}`)
                 if(!current())return false
                 try{
                   const run=await bridge.getRun(id)
@@ -3576,8 +3580,9 @@ export function App({
                   if(newer(resetLatestRunRef.current[activeSessionId]))return false
                   resetLatestRunRef.current={...resetLatestRunRef.current,[activeSessionId]:run}
                   setActiveRunBySession(prev=>newer(prev[activeSessionId])?prev:({...prev,[activeSessionId]:run}))
-                  void refreshSessionMessages(activeSessionId,run)
-                  if(current()&&!newer(resetLatestRunRef.current[activeSessionId]))startPollingRun(activeBot.id,activeSessionId,run)
+                  const stillCurrent=()=>current()&&!newer(resetLatestRunRef.current[activeSessionId])
+                  if(!await refreshSessionMessages(activeSessionId,run,stillCurrent)||!stillCurrent())return false
+                  startPollingRun(activeBot.id,activeSessionId,run)
                   return true
                 }catch{return false}
               }}/>}
@@ -3662,6 +3667,7 @@ export function App({
               onSend={() => handleSendMock()}
               files={chatFiles}
               onFilesChange={setChatFiles}
+              onFilesSelected={()=>cancelResetForSession(activeSessionId)}
               onStop={handleStopStream}
             />
           </>
