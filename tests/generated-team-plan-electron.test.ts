@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 import { handoffShot,handoffViewport,handoffViewports } from './helpers/conflict-handoff-shots.ts'
 
@@ -97,18 +98,38 @@ test('A7 B1 real app: bounded project mock plan, review/reorder/Undo, explicit R
       assert.equal(await taskList.getByText(/Unclear result|^Failed|^Blocked/).count(),0,'normal running frame cannot contain unintended error')
       await taskList.scrollIntoViewIfNeeded()
     })
-    await page.waitForFunction(async id=>{
-      const {runs}=await window.ghostBot!.listTeamRuns(id)
-      if(runs.length!==1)return false
-      const {tasks}=await window.ghostBot!.listTeamRunTasks(String(runs[0]!.id))
-      const active=tasks.filter(task=>task.planKey!=='__root__'&&['running','awaiting_approval','cancelling'].includes(String(task.status)))
-      if(new Set(active.map(task=>task.assignedBotId)).size!==active.length)throw Error('Same member child tasks overlap')
-      return runs[0]?.status==='completed'
-    },teamId)
-    const completed=await page.evaluate(async id=>{
-      const api=window.ghostBot!,{runs}=await api.listTeamRuns(id)
-      return (await api.listTeamRunTasks(String(runs[0]!.id))).tasks.filter(task=>task.planKey!=='__root__')
-    },teamId)
+    // Poll the real native IPC reply on the Node side. A renderer predicate
+    // returning a Promise is not proof the actual run finished; coordinator
+    // timestamps are synthetic wave times, not process wall clocks.
+    const completed=await (async()=>{
+      const deadline=performance.now()+30_000
+      let last:{status:string;tasks:Array<Record<string,unknown>>}|null=null
+      while(performance.now()<deadline){
+        const remaining=deadline-performance.now()
+        let timer:ReturnType<typeof setTimeout>|undefined
+        try{
+          last=await Promise.race([page.evaluate(async id=>{
+            const api=window.ghostBot!,{runs}=await api.listTeamRuns(id)
+            if(runs.length!==1)return null
+            const run=runs[0]!
+            const {tasks}=await api.listTeamRunTasks(String(run.id))
+            return {status:String(run.status),tasks:tasks.filter(task=>task.planKey!=='__root__')}
+          },teamId),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('Native plan state poll timed out')),remaining)})])
+        }finally{clearTimeout(timer)}
+        if(last){
+          const active=last.tasks.filter(task=>['running','awaiting_approval','cancelling'].includes(String(task.status)))
+          assert.equal(new Set(active.map(task=>task.assignedBotId)).size,active.length,'Same member child tasks overlap')
+          if(last.status==='completed'){
+            assert.ok(last.tasks.every(task=>task.status==='completed'))
+            return last.tasks
+          }
+          if(['failed','partial_failure','cancelled','uncertain'].includes(last.status))
+            throw Error('Normal generated run ended '+last.status+': '+JSON.stringify(last.tasks.map(task=>({key:task.planKey,status:task.status}))))
+        }
+        await delay(100)
+      }
+      throw Error('Normal generated run did not complete: '+JSON.stringify(last?.tasks.map(task=>({key:task.planKey,status:task.status}))))
+    })()
     assert.equal(completed.length,3)
     assert.ok(completed.every(task=>task.status==='completed'),JSON.stringify(completed.map(task=>({key:task.planKey,status:task.status}))))
     const workers=completed.filter(task=>task.planKey!=='lead_synthesis')
