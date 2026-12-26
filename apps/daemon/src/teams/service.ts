@@ -1,4 +1,4 @@
-import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
+import { TeamMemberRoutingOverrideSchema, type TeamAppearance } from '@ghost-bot/shared-types/ipc'
 import { createHash } from 'node:crypto'
 import type { ProjectRegistry } from '../projects/registry.ts'
 import { clearTeamAppearance, readTeamAppearance, writeTeamAppearance } from './appearance.ts'
@@ -80,7 +80,7 @@ export class TeamsService {
     this.engine = new DelegationEngine(this.repository)
     this.coordinator = new TeamCoordinator(this.repository, this.engine)
     this.diagnostics = new TeamDiagnosticsService(this.repository, this.engine, this.coordinator)
-    this.bridge.bindGeneratedPlanCheck(teamId => createHash('sha256').update(this.generatedPlanRevision(this.repository.getTeam(teamId, LOCAL_USER_ID))).digest('base64url').slice(0,16))
+    this.bridge.bindGeneratedPlanCheck?.(teamId => createHash('sha256').update(this.generatedPlanRevision(this.repository.getTeam(teamId, LOCAL_USER_ID))).digest('base64url').slice(0,16))
   }
 
   private assertValidBots(leadBotId: string, memberBotIds: string[]): void {
@@ -320,12 +320,21 @@ export class TeamsService {
     if (!this.bridge.isMockMode()) throw new DaemonError(
       'LIVE_PLANNER_GATED', 'Read-only live planning is not verified. Use the local template plan.', { statusCode: 403 },
     )
+    if(typeof this.bridge.bindGeneratedPlanCheck!=='function'||typeof this.bridge.plannerRuntimeGeneration!=='function')throw new DaemonError('PLAN_BINDING_UNAVAILABLE','Verified generated routing is unavailable. Use the local template.',{statusCode:403})
     this.assertValidBots(team.leadBotId, team.memberBotIds)
     const members = team.memberBotIds.map(id => {
       const bot = this.botRepo.getBot(id)!
       const routing = this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?')
         .get(`teams.member-routing:${team.id}:${id}`) as { value_json: string } | undefined
-      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, bot.projectId, this.bridge.plannerRuntimeGeneration(bot.runtimeId), routing?.value_json ? createHash('sha256').update(routing.value_json).digest('hex') : null]
+      let effectiveRuntime=bot.runtimeId
+      if(routing?.value_json){
+        try{
+          const data=JSON.parse(routing.value_json) as {override?:unknown}
+          const parsed=TeamMemberRoutingOverrideSchema.parse(data.override)
+          effectiveRuntime=parsed.runtimeId??effectiveRuntime
+        }catch{throw new DaemonError('PLAN_ROUTING_UNAVAILABLE','Group routing configuration unavailable; preview a new plan.',{statusCode:409})}
+      }
+      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, bot.projectId, this.bridge.plannerRuntimeGeneration(effectiveRuntime), routing?.value_json ? createHash('sha256').update(routing.value_json).digest('hex') : null]
     })
     const projectId=this.readTeamProjectId(team.id)
     const project=projectId ? this.dbHandle.sqlite.prepare('SELECT generation,path,device,inode,mount,birth,mountEpoch FROM workspace_projects WHERE id=?').get(projectId) : null
