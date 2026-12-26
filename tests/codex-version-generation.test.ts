@@ -1,4 +1,6 @@
 import { strict as assert } from 'node:assert'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,8 +43,25 @@ function registry(versions: (string | null | undefined)[]) {
 
 test('a codex that is missing is null, one that does not answer in time is undefined', async () => {
   assert.equal(await detectCodexVersion('ghost-bot-no-such-codex-cli'), null)
-  // node needs far more than 1 ms to start, so the probe times out.
-  assert.equal(await detectCodexVersion(process.execPath, 1), undefined)
+  // Use a real disposable subprocess whose reply is deliberately delayed; a fast
+  // node --version is not a deterministic fixture. Keep the original 1 ms deadline.
+  const exec=promisify(execFile)
+  let invoked=false
+  assert.equal(await detectCodexVersion(process.execPath,1,(command,args,options)=>{
+    assert.equal(command,process.execPath);assert.deepEqual(args,['--version']);assert.equal(options.timeout,1);invoked=true
+    return exec(command,['-e','setTimeout(()=>process.stdout.write("0.0.0"),2000)'],{...options,encoding:'utf8'})
+  }),undefined)
+  assert.equal(invoked,true)
+})
+
+test('version probe distinguishes transient execution failures from a missing binary',async()=>{
+  const fail=(facts:Record<string,unknown>)=>async()=>{throw Object.assign(new Error('fixture'),facts)}
+  for(const facts of [{code:'ENOENT'},{code:'ENOTDIR'},{code:'EACCES'},{code:2,signal:null,killed:false}]){
+    assert.equal(await detectCodexVersion('fixture-cli-not-installed',1,fail(facts)),null)
+  }
+  for(const facts of [{code:'EAGAIN'},{code:'EMFILE'},{code:'ENFILE'},{code:'ENOMEM'},{code:'ETIMEDOUT'},{code:null,signal:'SIGTERM',killed:false},{killed:true}]){
+    assert.equal(await detectCodexVersion('fixture-cli-not-installed',1,fail(facts)),undefined)
+  }
 })
 
 test('a slow version check keeps the known version and generation', async () => {
