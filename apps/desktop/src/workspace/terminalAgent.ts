@@ -121,7 +121,11 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
   if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it first.` })
   if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
-  const data = pasteData(prompt, pane.terminal()?.modes.bracketedPasteMode ?? false)
+  const bracketed = pane.terminal()?.modes.bracketedPasteMode ?? false
+  const typed = pasteData(prompt, bracketed)
+  // Codex loses a long line that comes key by key: an agent always gets one paste.
+  const data = typed && only !== undefined && bracketed && !typed.startsWith('\x1b') ? `\x1b[200~${typed}\x1b[201~` : typed
+  const empty = only !== undefined && EMPTY_BOX.test(readTerminalScreen(id).filter(row => row.trim()).slice(-2).join('\n'))
   if (data === null) return set(key, { phase: 'error', detail: 'This prompt is too long for the terminal.' })
   stops.delete(key)
   set(key, { phase: 'working', detail: pane.label })
@@ -129,7 +133,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     await pane.send(data)
     await pause(timing.poll)
     // A long paste takes a moment to show; whatever is there instead of the prompt must not get this Enter.
-    for (let tries = 0; only !== undefined && !holdsPrompt(readTerminalScreen(id), prompt); tries++) {
+    for (let tries = 0; only !== undefined && !holdsPrompt(readTerminalScreen(id), prompt, empty); tries++) {
       if (tries === 10) return set(key, { phase: 'error', detail: `${pane.label} did not show the prompt in its input box, so Enter was not pressed. Check the terminal before sending again.` })
       await pause(timing.poll)
     }
@@ -180,15 +184,28 @@ export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' 
   return READY[cli]?.test(lines.slice(-4).join('\n')) ? 'ready' : null
 }
 
+/** Codex shows this under its box only while nothing is typed in it. */
+const EMPTY_BOX = /\? for shortcuts/i
+
 /** Whether the agent's input box, the last thing between two rules, holds this prompt and nothing else. The hint under it
- *  is no proof: Codex takes it away once something is typed. A question replaces the box and a shell has none. */
-export function holdsPrompt(screen: string[], prompt: string): boolean {
+ *  is no proof: Codex takes it away once something is typed. A question replaces the box and a shell has none.
+ *  `empty`: the box was seen empty right before the paste, so what scrolled out above it can only be the prompt too. */
+export function holdsPrompt(screen: string[], prompt: string, empty = false): boolean {
   const [top, bottom] = screen.flatMap((row, at) => /^\s*─{10}/.test(row) ? [at] : []).slice(-2)
   if (top === undefined || bottom === undefined) return false
   const draft = /^\s*[›❯>]\s([^]*)$/.exec(screen.slice(top + 1, bottom).join('\n'))?.[1]
+  if (draft === undefined) return false
   const words = (text: string) => text.replace(/\s+/g, '')
-  // Agents fold a long paste into one mark.
-  return draft !== undefined && (words(draft) === words(prompt) || /^\[Pasted (text|content)[^\]]*\]$/i.test(draft.trim()))
+  if (words(draft) === words(prompt)) return true
+  // Agents fold a long paste into one mark that says its size: Codex in characters, Claude in lines after the first.
+  const codex = /^\[Pasted Content (\d+) chars\]$/.exec(draft.trim())
+  if (codex) return Number(codex[1]) === [...prompt].length
+  const claude = /^\[Pasted text #\d+(?: \+(\d+) lines)?\]$/.exec(draft.trim())
+  if (claude) return Number(claude[1] ?? 0) === prompt.split('\n').length - 1
+  // Codex's box has a limit: a longer prompt scrolls, shows its end and marks the first row with an arrow.
+  const [first, ...rest] = draft.split('\n')
+  const shown = /\s↑\s*$/.test(first!) && words([first!.replace(/↑\s*$/, ''), ...rest].join('\n'))
+  return Boolean(empty && shown && words(prompt).endsWith(shown))
 }
 
 /** Opens an agent in a new terminal of the project; the pane's id, or why it could not. */
