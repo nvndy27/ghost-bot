@@ -29,3 +29,16 @@ test('an old reply without times or text events still folds, with no position or
   ], true)
   assert.deepEqual(step, { id: 'a', label: 'Bash', status: 'done', detail: 'ls' })
 })
+
+test('why a reply ended comes only from what was saved', async () => {
+  const { endReason } = await import('../apps/daemon/src/sessions/repository.ts')
+  assert.equal(endReason('completed', undefined, []), undefined)
+  assert.equal(endReason('cancelled', undefined, []), 'you')
+  assert.equal(endReason('interrupted', 'DAEMON_RESTARTED', []), 'closed')
+  const tries = [row(1, 'run.reconnecting', { attempt: 1, maxAttempts: 10 }), row(2, 'run.reconnecting', { attempt: 10, maxAttempts: 10 })]
+  assert.deepEqual(endReason('failed', 'RUNTIME_DISCONNECTED', tries), { lost: 10 })
+  // Tries left over, or none made: the cause is not known, so no reason is given.
+  assert.equal(endReason('failed', 'RUNTIME_DISCONNECTED', tries.slice(0, 1)), 'none')
+  assert.equal(endReason('failed', 'PROVIDER_STOPPED', []), 'none')
+  assert.equal(endReason('completed', 'EMPTY_REPLY', []), 'none')
+})
