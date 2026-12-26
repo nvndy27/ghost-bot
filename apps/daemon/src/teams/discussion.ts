@@ -362,7 +362,7 @@ export class TeamDiscussion {
               )
             } else if (event.type === 'run.failed') {
               throw new Error(event.message)
-            } else if (live && event.type === 'usage.updated') {
+            } else if (live && (event.type === 'usage.updated' || event.type === 'run.reconnecting')) {
               continue
             } else if (live) {
               await runtime.cancel(runId).catch(() => {})

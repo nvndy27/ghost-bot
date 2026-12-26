@@ -13,7 +13,8 @@ if ($VerifyUpgrade) {
     if ($actualPath -ine $envPath -or $actualPath -notmatch '^[a-z]:\\') { throw 'Refuse unexpected AppData path' }
     if (Test-Path -LiteralPath (Join-Path $actualPath 'ghost-bot-v02-dev')) { throw 'Refuse pre-existing Ghost Bot profile before installation' }
     if (-not $Screenshots -or -not $UpgradeEvidence) { throw 'Upgrade acceptance requires screenshot and evidence output paths' }
-    if ((Split-Path -Leaf $resolved) -ne 'GhostBot-Windows-0.2.58-x64-Setup.exe') { throw 'Expected exact 0.2.58 installer' }
+    $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../apps/desktop/package.json') | ConvertFrom-Json).version
+    if ((Split-Path -Leaf $resolved) -ne "GhostBot-Windows-$version-x64-Setup.exe") { throw "Expected exact $version installer" }
     $installerSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $resolved).Hash.ToLowerInvariant()
 }
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('ghost-windows-alpha-' + [guid]::NewGuid())

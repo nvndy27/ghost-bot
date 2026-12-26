@@ -20,7 +20,8 @@ const ghUrl = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z
 const validBranch = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,250}$/
 const directoryFlags = C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW
 
-type RemoteProbe = { head: string | null; defaultRef: string }
+/** `defaultHead` is the remote default branch's tip from the same `ls-remote`, or null when it was not a plain SHA. */
+type RemoteProbe = { head: string | null; defaultRef: string; defaultHead: string | null }
 type Outgoing = { count: number; subjects: string[] }
 type Plan = { branch: string; head: string; remote: string; remoteHead: string | null; revision: string; outgoing: Outgoing | null }
 type Inputs = { snapshot: string; branch: string; ref: string; head: string; remote: string; identity: string }
@@ -290,10 +291,11 @@ async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string,
       const defaultRef = defaultRecords[0]?.slice(5, -5)
       const entries = lines.filter(line => line.endsWith('\t' + ref))
       const head = entries.length ? entries[0]!.split('\t')[0]! : null
+      const defaultHead = lines.find(line => line.endsWith('\tHEAD') && !line.startsWith('ref: '))?.split('\t')[0] ?? null
       if (!defaultRef || defaultRecords.length !== 1 ||
           !validBranch.test(defaultRef.slice(11)) || entries.length > 1 ||
           (head !== null && !sha.test(head))) throw unavailable('Could not verify the remote default branch and destination.')
-      return { head, defaultRef }
+      return { head, defaultRef, defaultHead: defaultHead && sha.test(defaultHead) ? defaultHead : null }
     },
     async pushGuarded(input, probe, operation) {
       if (!test && !auth) throw unavailable('Sign in with GitHub CLI (gh auth login) before pushing.')
@@ -315,22 +317,32 @@ async function gitTransport(i: Inputs, signal: AbortSignal, testRemote?: string,
   }
 }
 
+/**
+ * The commits a push would publish, for review only. A branch the remote lacks counts what its default branch lacks.
+ * If the remote tip is not in the local snapshot, or a new branch's remote default tip is missing or not a plain
+ * commit id, the list is omitted rather than counting history the remote may already have.
+ */
+export async function readOutgoing(snapshot: string, head: string, remote: Pick<RemoteProbe, 'head' | 'defaultHead'>,
+  signal: AbortSignal): Promise<Outgoing | null> {
+  const base = remote.head ?? remote.defaultHead
+  if (!base || !sha.test(base)) return null
+  const range = remote.head ? [`${base}..${head}`] : [head, `^${base}`]
+  try {
+    const count = Number((await runGit(snapshot, ['rev-list', '--count', ...range, '--'], signal)).output.trim())
+    const log = await runGit(snapshot, ['log', '-5', '-z', '--format=%s', ...range, '--'], signal)
+    const subjects = log.output.split('\0').filter(Boolean).map(line => line.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').slice(0, 120))
+    return Number.isSafeInteger(count) && count >= 0 ? { count, subjects } : null
+  } catch { signal.throwIfAborted(); return null }
+}
+
 function engine(makeTransport: TransportFor) {
   const inspect = async (i: Inputs, signal: AbortSignal) => {
     const transport = await makeTransport(i, signal)
     const probe = await transport.probe(i.ref, signal)
     if (probe.defaultRef === i.ref) throw unavailable('The repository’s default branch cannot be pushed from this panel.')
-    const revision = createHash('sha256').update(JSON.stringify([i.identity, i.ref, i.head, i.remote, probe])).digest('hex')
-    // Review aid only: if the remote tip is not in the local snapshot the list is simply omitted.
-    const range = probe.head ? [`${probe.head}..${i.head}`] : [i.head]
-    const outgoing = await (async (): Promise<Outgoing | null> => {
-      try {
-        const count = Number((await runGit(i.snapshot, ['rev-list', '--count', ...range, '--'], signal)).output.trim())
-        const log = await runGit(i.snapshot, ['log', '-5', '-z', '--format=%s', ...range, '--'], signal)
-        const subjects = log.output.split('\0').filter(Boolean).map(line => line.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').slice(0, 120))
-        return Number.isSafeInteger(count) && count >= 0 ? { count, subjects } : null
-      } catch { signal.throwIfAborted(); return null }
-    })()
+    // The remote default branch's tip only shapes the list below, so a moving default branch does not void an approval.
+    const revision = createHash('sha256').update(JSON.stringify([i.identity, i.ref, i.head, i.remote, { head: probe.head, defaultRef: probe.defaultRef }])).digest('hex')
+    const outgoing = await readOutgoing(i.snapshot, i.head, probe, signal)
     const plan: Plan = { branch: i.branch, head: i.head, remote: i.remote, remoteHead: probe.head, revision, outgoing }
     return { plan, probe, transport }
   }

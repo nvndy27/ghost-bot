@@ -1,6 +1,7 @@
-"""Stage only a verified same-repository draft for the explicit 0.2.58 release.
+"""Stage only a verified same-repository draft for the version in apps/desktop/package.json.
 No credentials are stored or printed, no tag overwrite, no publication, no destructive cleanup.
 """
+import ast
 import base64
 import hashlib
 import json
@@ -15,13 +16,13 @@ from pathlib import Path
 import yaml  # available on hosted Ubuntu; missing parser is a hard failure.
 
 REPO = "nvndy27/ghost-bot"
-VERSION = "0.2.58"
+ROOT = Path.cwd()
+VERSION = json.loads((ROOT / "apps/desktop/package.json").read_text(encoding="utf-8"))["version"]
 TAG = "v" + VERSION
 BASE = "b401552d8cebc1877bf0a98915d890e370ae41eb"
-ROOT = Path.cwd()
-WIN = "GhostBot-Windows-0.2.58-x64-Setup.exe"
-RPM = "ghost-bot-v02-dev-0.2.58-1.x86_64.rpm"
-IMAGE = "GhostBot-v02-development-0.2.58-x86_64.AppImage"
+WIN = f"GhostBot-Windows-{VERSION}-x64-Setup.exe"
+RPM = f"ghost-bot-v02-dev-{VERSION}-1.x86_64.rpm"
+IMAGE = f"GhostBot-v02-development-{VERSION}-x86_64.AppImage"
 ASSETS = [WIN, WIN + ".blockmap", "latest.yml", RPM, IMAGE, "latest-linux.yml"]
 
 
@@ -115,19 +116,28 @@ def png(path):
     return struct.unpack(">II", header[16:24])
 
 
+def feature_photos():
+    """The screenshots ci.yml requires, read from its own list so the two cannot drift apart."""
+    text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    rows = re.findall(r"^          expected = (\{.*\})$", text, re.M)
+    require(len(rows) == 1, "Couldn't read the screenshot list in ci.yml")
+    expected = ast.literal_eval(rows[0])
+    require(list(expected)[:6] == ["A1", "A2", "A3", "A4", "A5", "A6"] and all(expected.values()), "Screenshot list lost a feature")
+    return expected
+
+
 def verify_feature_photos(folder, sha):
-    expected = {}
-    for feature, roots in {"A1": ["A1-ConflictMain", "A1-GroupConflictMain"],
-                           "A2": ["A2-main"], "A3": ["A3-DailyMain"]}.items():
-        expected[feature] = {f"{root}-{width}x{height}-{theme}.png": (width, height, theme)
-                             for root in roots for width, height in [(1440, 900), (960, 640)]
-                             for theme in ["dark", "light"]}
-    files = [f"{f}-manifest.json" for f in expected] + [name for rows in expected.values() for name in rows]
-    entries(folder, files)
-    for feature, images in expected.items():
+    expected = feature_photos()
+    entries(folder, [f"{f}-manifest.json" for f in expected] + [name for names in expected.values() for name in names])
+    for feature, names in expected.items():
         manifest = json_file(folder / f"{feature}-manifest.json")
         require(manifest["tested_sha"] == sha and manifest["feature_head"] == sha and manifest["feature"] == feature,
                 "Manifest SHA/feature mismatch")
+        images = {}
+        for name in names:
+            m = re.search(r"-(\d+)x(\d+)-(dark|light)\.png$", name)
+            require(m is not None, f"Unexpected image name {name}")
+            images[name] = (int(m[1]), int(m[2]), m[3])
         reported = {i["file"]: (i["width"], i["height"], i["theme"]) for i in manifest["images"]}
         require(reported == images and len(manifest["images"]) == len(images), "Wrong image list")
         for name, (width, height, _) in images.items():
@@ -177,25 +187,26 @@ def verify_feed(feed_path, payload):
 
 
 def main():
+    features = "".join(feature_photos())
     sha = os.environ["RELEASE_SHA"]
-    require(os.environ.get("CONFIRM_DRAFT") == "STAGE v0.2.58 DRAFT", "Missing exact draft staging confirmation")
+    require(os.environ.get("CONFIRM_DRAFT") == f"STAGE {TAG} DRAFT", "Missing exact draft staging confirmation")
     require(os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and os.environ.get("GITHUB_ACTIONS") == "true" and re.fullmatch(r"[0-9a-f]{40}", sha)
             and os.environ.get("GITHUB_SHA") == sha
             and subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == sha, "Refuse unexpected execution or checkout")
-    require(json_file(ROOT / "apps/desktop/package.json")["version"] == VERSION, "Wrong release version")
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION), "Wrong release version")
     require_current_main(sha)
     require_no_release()
     run_ids = [os.environ[key] for key in ["LINUX_RUN", "WINDOWS_RUN", "PACKAGES_RUN"]]
     require(len(set(run_ids)) == 3 and all(re.fullmatch(r"[1-9][0-9]*", i) for i in run_ids), "Require three distinct numeric workflow run IDs")
     workflow_id = api("actions/workflows/ci.yml")["id"]
-    linux = successful_run(run_ids[0], sha, workflow_id, {"offline": ["Prepare isolated Linux test prerequisites", "Run pnpm install --frozen-lockfile", "Run pnpm lint", "Run pnpm typecheck", "Build desktop and worker fixtures", "Root offline tests", "Workspace offline tests", "Verify actual desktop fixture screenshot manifest", "Publish desktop fixture screenshots (A1A2A3)"]})
+    linux = successful_run(run_ids[0], sha, workflow_id, {"offline": ["Prepare isolated Linux test prerequisites", "Run pnpm install --frozen-lockfile", "Run pnpm lint", "Run pnpm typecheck", "Build desktop and worker fixtures", "Root offline tests", "Workspace offline tests", "Verify actual desktop fixture screenshot manifest", f"Publish desktop fixture screenshots ({features})"]})
     windows = successful_run(run_ids[1], sha, workflow_id, {"windows": ["Run pnpm install --frozen-lockfile", "Build unsigned per-user installer", "Verify the installer and the installed app", "Publish Windows installed upgrade proof (not a release asset)", "Keep tested installer as a workflow artifact (no release)"], "windows-daemon": ["Run pnpm install --frozen-lockfile", "Run node --test --test-timeout=120000 tests/windows-daemon.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts"]})
-    packages = successful_run(run_ids[2], sha, workflow_id, {"linux-packages": ["Run pnpm install --frozen-lockfile", "Run pnpm package:appimage", "Run pnpm package:rpm", "Install the RPM on Fedora and load its native libraries", "Verify packaged 0.2.58 AppImage upgrades a synthetic 0.2.57 database", "Publish Linux installed upgrade proof (not a release asset)", "Hash exact packaged Linux artifacts"]})
-    with tempfile.TemporaryDirectory(prefix="ghost-stage-release-0258-") as tmp:
+    packages = successful_run(run_ids[2], sha, workflow_id, {"linux-packages": ["Run pnpm install --frozen-lockfile", "Run pnpm package:appimage", "Run pnpm package:rpm", "Install the RPM on Fedora and load its native libraries", "Verify packaged AppImage upgrades a synthetic 0.2.57 database", "Publish Linux installed upgrade proof (not a release asset)", "Hash exact packaged Linux artifacts"]})
+    with tempfile.TemporaryDirectory(prefix="ghost-stage-release-") as tmp:
         stage = Path(tmp)
-        photos = artifact(linux, f"ghost-bot-ui-A1A2A3-{sha}", stage/"photos")
+        photos = artifact(linux, f"ghost-bot-ui-{features}-{sha}", stage/"photos")
         wd = artifact(windows, "ghost-bot-windows-x64", stage/"windows")
         ld = artifact(packages, "ghost-bot-linux-x64", stage/"linux")
         wu = artifact(windows, f"upgrade-windows-{sha}", stage/"windows-upgrade")
@@ -221,10 +232,10 @@ def main():
         expected = {name: (out/name).stat().st_size for name in ASSETS+["SHA256SUMS"]}
         sums["SHA256SUMS"] = digest(out/"SHA256SUMS").hexdigest()
         changelog = (ROOT/"CHANGELOG.md").read_text(encoding="utf-8")
-        match = re.search(r"^## 0\.2\.58\s*\n(.*?)(?=^## |\Z)", changelog, re.S|re.M)
+        match = re.search(rf"^## {re.escape(VERSION)}\s*\n(.*?)(?=^## |\Z)", changelog, re.S|re.M)
         require(match is not None and bool(match.group(1).strip()), "Missing release-specific changelog")
         notes = stage/"notes.md"
-        notes.write_text(match.group(1).strip()+f"\n\nExact source: `{sha}`. CI: Linux {run_ids[0]}, Windows {run_ids[1]}, packages {run_ids[2]}. Installed 0.2.58 mock migration validated against a synthetic exact 0.2.57 database. Linux hosted native terminal scope remains platform-limited; Windows installed terminal smoke passed. Back up Ghost Bot data before updating.\n", encoding="utf-8")
+        notes.write_text(match.group(1).strip()+f"\n\nExact source: `{sha}`. CI: Linux {run_ids[0]}, Windows {run_ids[1]}, packages {run_ids[2]}. Installed {VERSION} mock migration validated against a synthetic exact 0.2.57 database. Linux hosted native terminal scope remains platform-limited; Windows installed terminal smoke passed. Back up Ghost Bot data before updating.\n", encoding="utf-8")
         require_current_main(sha)
         require_no_release()
         url = gh("release", "create", TAG, "--repo", REPO, "--target", sha, "--draft", "--prerelease", "--latest=false", "--title", TAG, "--notes-file", str(notes), *[str(out/name) for name in ASSETS+["SHA256SUMS"]])

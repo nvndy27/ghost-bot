@@ -3,13 +3,14 @@ import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type SharedRulesFile, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
-import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { planSharedRules, rulesFiles } from './shared-rules.ts'
+import { listContainedDirectory, readContainedFileBytes, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
 import { groupProjectIsCurrent } from './group-writer.ts'
 import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
@@ -34,6 +35,10 @@ const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
+type RulesSnapshot = {content:string|null;revision:string|null;readOnly:boolean;mode:number|null;ctimeMs:number|null}
+const sameRulesSnapshot=(a:RulesSnapshot,b:RulesSnapshot)=>a.content===b.content&&a.revision===b.revision&&a.readOnly===b.readOnly&&a.mode===b.mode&&a.ctimeMs===b.ctimeMs
+const rulesConflict=()=>new DaemonError('RULES_CONFLICT','Files changed on disk. Preview the new diff.',{statusCode:409})
+const rulesUncertain=()=>new DaemonError('RULES_OUTCOME_UNCERTAIN','Write outcome uncertain. Preview both files before making another write.',{statusCode:409})
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
 /** What the person clicks may use more slots than background reads, so a click is not refused while a panel loads. */
@@ -64,6 +69,7 @@ export class ProjectRegistry {
   private readonly fileSaves = new Map<string, {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string; expires: number
   }>()
+  private readonly rulesTickets = new Map<string,{projectId:string;generation:string;expires:number;snapshots:RulesSnapshot[];files:ReturnType<typeof planSharedRules>}>()
   private readonly projectSaves = new Set<string>()
   private readonly gitWrites = new Map<string, Ticket & { action: GitWriteRequest['action']; revision: string }>()
   private readonly activeGitWrites = new Map<string, AbortController>()
@@ -74,11 +80,14 @@ export class ProjectRegistry {
   private readonly now: () => number
   private readonly pulls: PullRequests
   private readonly releaseWriterScope: () => void
+  // Daemon-local test observation only. No IPC path may provide these hooks.
+  private readonly rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests(), rulesHooks?:{beforeFinalValidation?:()=>Promise<void>|void;afterWrite?:()=>Promise<void>|void}) {
     this.db = db
     this.pulls = pulls
+    this.rulesHooks = rulesHooks
     this.now = now
     this.releaseWriterScope = fileConflicts(db).bindScopeReader((path, signal) => this.writerScope(path, signal))
   }
@@ -91,6 +100,7 @@ export class ProjectRegistry {
     this.systemChallenges.clear()
     this.permits.clear()
     this.fileSaves.clear()
+    this.rulesTickets.clear()
     this.gitWrites.clear()
     for (const operation of this.active) operation.abort(stale())
   }
@@ -173,7 +183,7 @@ export class ProjectRegistry {
   private retire(projectId: string) {
     this.sessions.delete(projectId)
     this.activeGitWrites.get(projectId)?.abort(stale())
-    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.gitWrites]) {
+    for (const tickets of [this.challenges, this.systemChallenges, this.permits, this.fileSaves, this.rulesTickets, this.gitWrites]) {
       for (const [id, ticket] of tickets) {
         if (ticket.projectId === projectId) tickets.delete(id)
       }
@@ -701,6 +711,83 @@ export class ProjectRegistry {
     }, caller, 5000, CLICK_SLOTS)
   }
 
+  private async rulesSnapshot(row:Row, signal:AbortSignal):Promise<RulesSnapshot[]> {
+    return Promise.all(rulesFiles.map(async file=>{
+      try {
+        const doc=await readContainedFileBytes(row.path,...this.fileDevice(row),file,projectFileLimit,this.fileDescriptorCheck(row,signal))
+        const content=doc.bytes.toString('utf8')
+        if(!Buffer.from(content,'utf8').equals(doc.bytes) || content.includes('\0'))
+          throw new DaemonError('RULES_ENCODING','Rules require valid UTF-8 text.',{statusCode:415})
+        return {content,revision:doc.revision,readOnly:doc.readOnly,mode:doc.mode,ctimeMs:doc.ctimeMs}
+      } catch(error) {
+        if(error instanceof DaemonError&&error.code==='FILE_NOT_FOUND')return {content:null,revision:null,readOnly:false,mode:null,ctimeMs:null}
+        throw error
+      }
+    }))
+  }
+  previewSharedRules(projectId:string,rules:string,caller?:AbortSignal) {
+    return this.bounded(async signal=>{
+      const row=await this.knownSystemDirectory(projectId,signal)
+      const snapshots=await this.rulesSnapshot(row,signal)
+      const files=planSharedRules(snapshots[0]!.content,snapshots[1]!.content,rules)
+      if(files.some(f=>Buffer.byteLength(f.after,'utf8')>projectFileLimit))throw new DaemonError('RULES_TOO_LARGE','Rules exceed the edit limit.',{statusCode:413})
+      const writable=(i:number)=>Boolean(files[i]!.before!==files[i]!.after&&snapshots[i]!.revision&&!snapshots[i]!.readOnly&&(snapshots[i]!.mode!&0o7000)===0)
+      const now=this.now()
+      for(const [id,t] of this.rulesTickets)if(t.expires<=now)this.rulesTickets.delete(id)
+      if(this.rulesTickets.size>=ticketLimit)throw busy()
+      const id=randomUUID()
+      this.rulesTickets.set(id,{projectId,generation:row.generation,expires:now+90_000,snapshots,files})
+      return {id,root:row.path,files:files.map((f,i)=>({...f,canWrite:writable(i)}))}
+    },caller,5000,CLICK_SLOTS)
+  }
+  cancelSharedRules(id:string){this.rulesTickets.delete(id)}
+  writeSharedRules(id:string,selected:SharedRulesFile,caller?:AbortSignal){
+    const ticket=this.rulesTickets.get(id)
+    this.rulesTickets.delete(id)
+    if(!ticket||ticket.expires<=this.now())throw denied()
+    return this.bounded(async signal=>{
+      const row=await this.knownSystemDirectory(ticket.projectId,signal)
+      const current=()=>{signal.throwIfAborted();this.requireGeneration(row.id,ticket.generation);if(ticket.expires<=this.now())throw stale()}
+      const check=async()=>{current()
+        const fresh=await this.rulesSnapshot(row,signal)
+        if(fresh.some((f,i)=>!sameRulesSnapshot(f,ticket.snapshots[i]!))) throw rulesConflict()
+        current()
+      }
+      if(this.projectSaves.has(row.id))throw busy()
+      this.projectSaves.add(row.id)
+      try {
+        await check()
+        const i=ticket.files.findIndex(f=>f.file===selected),f=ticket.files[i],snapshot=ticket.snapshots[i]
+        if(!f||!snapshot||f.before===f.after||!snapshot.revision||snapshot.readOnly||(snapshot.mode!&0o7000)!==0)
+          throw new DaemonError('RULES_TRANSACTION_UNAVAILABLE','Selected file cannot be safely updated. Nothing was written.',{statusCode:422})
+        const revision=snapshot.revision
+        let publicationAttempted=false
+        try {
+          const saved=await saveContainedTextFile(row.path,...this.fileDevice(row),f.file,f.after,revision,{
+            checkDescriptor:this.fileDescriptorCheck(row,signal),
+            strictMetadata:true,
+            // Validate both preview snapshots, then final target/stage identity and
+            // bytes immediately before the existing guarded single-file rename.
+            // This is not an OS-level compare-and-swap against external processes.
+            commit:async(validate,operation)=>{await check();await this.rulesHooks?.beforeFinalValidation?.();await check();await validate();current();publicationAttempted=true;return operation()},
+          })
+          await this.rulesHooks?.afterWrite?.()
+          current()
+          const fresh=await this.rulesSnapshot(row,signal)
+          const expected=ticket.snapshots.map((snapshot,index)=>index===i?{...snapshot,revision:saved.revision,content:f.after,ctimeMs:saved.ctimeMs}:snapshot)
+          if(fresh.some((snapshot,index)=>!sameRulesSnapshot(snapshot,expected[index]!)))throw rulesUncertain()
+          current()
+          return {status:'saved' as const,file:f.file,remaining:ticket.files.filter((other,index)=>index!==i&&other.before!==other.after).map(other=>other.file)}
+        } catch(error) {
+          // No destructive automatic rollback: external edits may now belong to
+          // another writer. A timed-out/disconnected UI must not blindly retry.
+          if(publicationAttempted) throw rulesUncertain()
+          if(error instanceof DaemonError&&error.code==='FILE_CONFLICT')throw rulesConflict()
+          throw error
+        }
+      } finally {this.projectSaves.delete(row.id)}
+    },caller,5000,CLICK_SLOTS)
+  }
   prepareFileSave(input: {
     projectId: string; relativePath: string; generation: string; expectedRevision: string; digest: string
   }, caller?: AbortSignal) {

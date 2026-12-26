@@ -21,7 +21,16 @@ interface TextSegment {
   readonly sectionPath: readonly string[]
 }
 
-const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*#*$/
+// \s and \S do not overlap, so this stays linear; the closing #s are cut in headingTitle.
+const HEADING_REGEX = /^(#{1,6})\s+(\S.*)$/
+
+/** A heading's text without its closing #s and the space before them (one character at least), as `(.+?)\s*#*$` gave. */
+export function headingTitle(rest: string): string {
+  let end = rest.length
+  while (end > 1 && rest[end - 1] === '#') end--
+  while (end > 1 && /\s/.test(rest[end - 1]!)) end--
+  return rest.slice(0, end)
+}
 const FENCE_REGEX = /^(`{3,}|~{3,})/
 
 function splitByCodePoints(text: string, maxChars: number, overlapChars: number): Array<{ text: string; offset: number }> {
@@ -120,11 +129,11 @@ function buildLineSegments(normalizedText: string, sourceType: KnowledgeSourceTy
         if (headingMatch) {
           flushBlock(lineNum - 1)
           const level = headingMatch[1]!.length
-          const headingTitle = headingMatch[2]!.trim().slice(0, KNOWLEDGE_LIMITS.maxTitleLength)
+          const title = headingTitle(headingMatch[2]!).trim().slice(0, KNOWLEDGE_LIMITS.maxTitleLength)
           while (headingStack.length > 0 && headingStack[headingStack.length - 1]!.level >= level) {
             headingStack.pop()
           }
-          headingStack.push({ level, title: headingTitle })
+          headingStack.push({ level, title })
           blockStartLine = lineNum
           blockStartChar = runningChar
           currentLines = [line]
