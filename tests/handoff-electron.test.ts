@@ -128,13 +128,7 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     assert.ok(target.id);const composer=page.getByRole('textbox',{name:'Message Researcher'});await composer.waitFor()
     const text=await composer.inputValue();assert.match(text,/Sửa lỗi đăng nhập/);assert.match(text,/changed\.txt/);assert.match(text,/main → handoff-target/);assert.doesNotMatch(text,/excluded\.txt|invented-file\.ts|synthetic-test-password|\.env/)
     assert.deepEqual(await page.evaluate(async id=>(await window.ghostBot!.listMessages({sessionId:id})).messages,target.id),[])
-    // The restored bot's composer may mount while its exact session is still hydrating.
-    // Verify the durable exact draft BEFORE reloading and wait for the actual restored value,
-    // not just a visible textbox. The bounded poll cannot pass an empty or different draft.
-    assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('ghost-chat-drafts')??'{}')['session:'+id],target.id),text)
-    await page.reload();await composer.waitFor()
-    const restored=await poll(async()=>({draft:await composer.inputValue(),active:(await page.evaluate(()=>window.ghostBot!.listSessions({agentId:'researcher'}))).activeSessionId}),v=>v.draft===text&&v.active===target.id)
-    assert.deepEqual(restored,{draft:text,active:target.id})
+    await page.reload();await composer.waitFor();assert.equal(await composer.inputValue(),text)
     await openSource('handoff-src');const backlink=page.getByRole('button',{name:'Open handoff with Researcher'});await backlink.waitFor();await backlink.click();await composer.waitFor();assert.equal(await composer.inputValue(),text)
     // Two distinct saved provider identities; neither executes. The source cannot request a live summary.
     await openSource('handoff-codex-source','chief','Chief of Staff');await open()

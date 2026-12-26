@@ -54,8 +54,6 @@ export interface JsonRpcClientOptions {
   extraFds?: readonly number[]
   defaultTimeoutMs?: number
   shutdownGraceMs?: number
-  /** Isolated Linux one-shot runtimes own a fresh process group and must prove it exited. */
-  isolatedProcessGroup?: boolean
   onNotification?: (notification: JsonRpcNotification) => void
   onServerRequest?: (request: JsonRpcServerRequest) => Promise<unknown> | unknown
   onMalformedPayload?: (rawLine: string, error: JsonRpcClientError) => void
@@ -105,7 +103,6 @@ export class JsonRpcStdioClient {
   }
 
   start(): void {
-    if(this.options.isolatedProcessGroup&&process.platform!=='linux')throw new JsonRpcClientError('TRANSPORT_ERROR','Owned isolated process groups require Linux')
     if (this.child) {
       throw new JsonRpcClientError('TRANSPORT_ERROR', 'JSON-RPC process already started')
     }
@@ -117,7 +114,6 @@ export class JsonRpcStdioClient {
       cwd: this.options.cwd,
       env: this.options.env,
       windowsHide: true,
-      ...(this.options.isolatedProcessGroup&&process.platform==='linux'?{detached:true}:{}),
       stdio: ['pipe', 'pipe', 'pipe', ...(this.options.extraFds ?? [])],
     }) as ChildProcessWithoutNullStreams
     this.child = child
@@ -239,7 +235,6 @@ export class JsonRpcStdioClient {
     const child = this.child
     if (!child || this.exitInfo !== null) {
       this.cleanupReaders()
-      this.assertOwnedGroupExited()
       return
     }
 
@@ -257,7 +252,7 @@ export class JsonRpcStdioClient {
         settled = true
         cleanupTimers()
         this.cleanupReaders()
-        try{this.assertOwnedGroupExited();resolve()}catch(error){reject(error)}
+        resolve()
       }
       const failClose = (reason: string) => {
         if (settled) return
@@ -267,8 +262,6 @@ export class JsonRpcStdioClient {
         reject(new JsonRpcClientError('TRANSPORT_ERROR', reason))
       }
 
-      const leaderExited=()=>child.exitCode!==null||child.signalCode!==null
-      const waitForObservedClose=()=>{reapTimer=setTimeout(()=>{if(this.exitInfo!==null)finish();else failClose('Owned runtime did not confirm transport close')},500)}
       child.once('close', finish)
 
       try {
@@ -278,13 +271,12 @@ export class JsonRpcStdioClient {
       }
 
       const termTimer = setTimeout(() => {
-        if (this.exitInfo === null && (!this.options.isolatedProcessGroup||!leaderExited())) {
+        if (this.exitInfo === null) {
           try {
-            if(this.options.isolatedProcessGroup&&child.pid)process.kill(-child.pid,'SIGTERM')
-            else child.kill('SIGTERM')
+            child.kill('SIGTERM')
           } catch (err) {
             if ((err as NodeJS.ErrnoException)?.code === 'ESRCH') {
-              if(!this.options.isolatedProcessGroup)finish()
+              finish()
             } else {
               failClose('Failed to send SIGTERM to owned runtime process')
             }
@@ -297,13 +289,11 @@ export class JsonRpcStdioClient {
           finish()
           return
         }
-        if(this.options.isolatedProcessGroup&&leaderExited()){waitForObservedClose();return}
         try {
-          if(this.options.isolatedProcessGroup&&child.pid)process.kill(-child.pid,'SIGKILL')
-          else child.kill('SIGKILL')
+          child.kill('SIGKILL')
         } catch (err) {
           if ((err as NodeJS.ErrnoException)?.code === 'ESRCH') {
-            if(this.options.isolatedProcessGroup)waitForObservedClose();else finish()
+            finish()
             return
           }
           failClose('Failed to send SIGKILL to owned runtime process')
@@ -320,15 +310,6 @@ export class JsonRpcStdioClient {
     })
 
     return this.closingPromise
-  }
-
-  private assertOwnedGroupExited():void{
-    if(!this.options.isolatedProcessGroup||!this.child?.pid)return
-    try {process.kill(-this.child.pid,0)}
-    catch(error){if((error as NodeJS.ErrnoException).code==='ESRCH')return;throw new JsonRpcClientError('TRANSPORT_ERROR','Owned runtime group could not be verified stopped')}
-    // Do not signal a group after its leader has exited; its identity could
-    // have been reused. Keep the caller quarantined instead.
-    throw new JsonRpcClientError('TRANSPORT_ERROR','Owned runtime group remains or cannot be ruled out')
   }
 
   private writeMessage(payload: Record<string, unknown>): void {

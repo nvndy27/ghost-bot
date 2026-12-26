@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react'
+import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -9,7 +9,6 @@ import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './Pa
 import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberCard, type MemberProviders } from './TeamMemberCard.tsx'
-import {groupDecisionsChanged} from '../state/groupDecisionEvents.ts'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
 export interface TeamRightPanelProps extends MemberProviders {
@@ -39,22 +38,6 @@ export function TeamRightPanel({
   filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
-  const decisionKey=JSON.stringify([team.id,team.projectId,team.updatedAt,team.memberBotIds,team.leadBotId,isMockMode,team.memberBotIds.map(id=>{const bot=bots.find(row=>row.id===id);return [bot?.id,bot?.projectId,bot?.workspacePath,bot?.updatedAt]})])
-  const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string;recipientBotIds?:string[]}[]}>({key:'',rows:[]})
-  const decisions=decisionState.key===decisionKey?decisionState.rows:[]
-  useEffect(()=>{
-    if(!team.projectId||!window.ghostBot)return
-    let active=true,serial=0
-    const refresh=()=>{
-      const request=++serial
-      setDecisionState({key:decisionKey,rows:[]})
-      void window.ghostBot!.groupDecision({action:'list',teamId:team.id,discussionId:null}).then(result=>{
-        if(active&&serial===request&&result.action==='list')setDecisionState({key:decisionKey,rows:result.decisions})
-      }).catch(()=>{if(active&&serial===request)setDecisionState({key:decisionKey,rows:[]})})
-    }
-    refresh();window.addEventListener(groupDecisionsChanged,refresh);window.addEventListener('focus',refresh)
-    return ()=>{active=false;window.removeEventListener(groupDecisionsChanged,refresh);window.removeEventListener('focus',refresh)}
-  },[decisionKey])
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
   const { terminals, all, terminal } = usePanelCell(team.projectId, mode)
@@ -111,15 +94,10 @@ export function TeamRightPanel({
                 <IconButton label="Add member" onClick={onEditTeam}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
               {team.memberBotIds.map(memberId => <TeamMemberCard key={memberId} team={team} memberId={memberId} bot={bots.find(entry => entry.id === memberId)}
                 step={activeRun ? stepOf(memberId) : undefined}
-                decisionReceipts={decisions.filter(row=>row.recipientBotIds?.includes(memberId))}
                 open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
             </section>
           </>}
           {!terminal && filesInUse}
-          {!terminal&&team.projectId&&<section className="gb-panel-members" aria-label="Decisions">
-            <h2>Decisions<span>{decisions.length}</span></h2>
-            {decisions.length===0?<p className="gb-muted">No decisions yet</p>:decisions.map(row=><p key={row.memoryId} data-memory-id={row.memoryId} title={row.recipientBotIds?row.choice+' · Local receipt available to: '+row.recipientBotIds.map(id=>bots.find(bot=>bot.id===id)?.name??id).join(', '):row.choice} className="gb-decision-panel-row">{row.choice}</p>)}
-          </section>}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
             onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
           {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}

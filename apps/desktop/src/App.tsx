@@ -319,15 +319,13 @@ export function App({
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem('ghost-chat-drafts') ?? '{}') as Record<string, string> } catch { return {} }
   })
-  // Persist the draft before its committed composer can be interacted with or reloaded.
-  // A passive effect can trail the visible text during an immediate Handoff reload.
-  useLayoutEffect(() => {
+  useEffect(() => {
     try { localStorage.setItem('ghost-chat-drafts', JSON.stringify(Object.fromEntries(Object.entries(drafts).filter(([, text]) => text)))) } catch { /* storage full: the draft stays in memory */ }
   }, [drafts])
   const [handoffLinks,setHandoffLinks]=useState<HandoffLink[]>(()=>{
     try{return readHandoffLinks(JSON.parse(localStorage.getItem('ghost-handoff-links')??'[]'))}catch{return []}
   })
-  useLayoutEffect(()=>{try{localStorage.setItem('ghost-handoff-links',JSON.stringify(handoffLinks))}catch{/* local-only links remain in memory */}},[handoffLinks])
+  useEffect(()=>{try{localStorage.setItem('ghost-handoff-links',JSON.stringify(handoffLinks))}catch{/* local-only links remain in memory */}},[handoffLinks])
   const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
   const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)

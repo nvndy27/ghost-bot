@@ -593,7 +593,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
     }
   }
 
-  archive(rawAuth: MemoryAuthContext, id: string, beforeArchive?:()=>void): MemoryRecord {
+  archive(rawAuth: MemoryAuthContext, id: string): MemoryRecord {
     this.assertOpen()
     const auth = validateAuthContext(rawAuth)
     if (!MemoryIdSchema.safeParse(id).success) {
@@ -601,7 +601,6 @@ export class SqliteMemoryRepository implements MemoryRepository {
     }
     const now = this.nowIso()
 
-    let admissionRejected=false,admissionError:unknown
     try {
       return this.handle.transaction(() => {
         const row = this.handle.sqlite
@@ -614,7 +613,6 @@ export class SqliteMemoryRepository implements MemoryRepository {
         if (!isAuthorizedToWriteRecord(auth, existing)) {
           throw new MemoryNotFoundError()
         }
-        try{beforeArchive?.()}catch(error){admissionRejected=true;admissionError=error;throw error}
         if (existing.status === 'archived') {
           return existing
         }
@@ -633,7 +631,6 @@ export class SqliteMemoryRepository implements MemoryRepository {
         return archived
       })
     } catch (err) {
-      if(admissionRejected)throw admissionError
       if (err instanceof MemoryError) throw err
       throw new MemoryStorageError(`Failed to archive memory: ${sanitizeErrorMessage(err)}`)
     }

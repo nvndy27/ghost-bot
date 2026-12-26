@@ -481,11 +481,11 @@ export class MemoryService {
     }
   }
 
-  async archiveMemory(id: string, beforeArchive?:()=>void): Promise<MemoryRecordDto> {
+  async archiveMemory(id: string): Promise<MemoryRecordDto> {
     this.assertOpen()
     const auth = await this.resolveRecordWriteAuth(id, false)
     try {
-      const archived = this.repo.archive(auth, id, beforeArchive)
+      const archived = this.repo.archive(auth, id)
       this.writeAudit('memory.archive', archived.id, 'ok', {
         scopeKind: archived.scope.kind,
       })
