@@ -194,7 +194,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
       .run(now, now, scopeKey, contentHash, now)
   }
 
-  create(rawAuth: MemoryAuthContext, rawInput: CreateMemoryInput): MemoryRecord {
+  create(rawAuth: MemoryAuthContext, rawInput: CreateMemoryInput, beforeInsert?:()=>void): MemoryRecord {
     this.assertOpen()
     const auth = validateAuthContext(rawAuth)
     const parsed = CreateMemoryInputSchema.safeParse(rawInput)
@@ -253,8 +253,12 @@ export class SqliteMemoryRepository implements MemoryRepository {
       expiresAt: input.expiresAt,
     })
 
+    // Daemon-only admission guard: no caller data can create this callback.
+    // Preserve its domain rejection rather than reclassifying it as storage failure.
+    let admissionRejected=false,admissionError:unknown
     try {
       this.handle.transaction(() => {
+        try{beforeInsert?.()}catch(error){admissionRejected=true;admissionError=error;throw error}
         const existingId = this.handle.sqlite
           .prepare('SELECT id FROM memories WHERE id = ?')
           .get(record.id) as { id?: string } | undefined
@@ -301,6 +305,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
         }
       })
     } catch (err) {
+      if(admissionRejected)throw admissionError
       if (err instanceof MemoryError) throw err
       if (isUniqueConstraintError(err)) {
         throw new MemoryDuplicateError()

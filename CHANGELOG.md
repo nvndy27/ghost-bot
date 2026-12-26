@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
+
 ## 0.2.58
 
 - Search chat titles and messages locally from the sidebar, including archived conversations and groups; open a hit at its exact message. Migration 18 adds the local search index.

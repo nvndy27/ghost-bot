@@ -55,3 +55,5 @@ The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.
 
 - **In Progress** — Shared rules (#270): guarded two-file preview and single existing-file update, explicit native confirmation and uncertain-outcome handling; actual cumulative CI pending.
 - **Blocked** — Shared rules full cross-file replacement/create: no safe cross-file conditional publication/rollback mechanism across supported platforms.
+
+- **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.
