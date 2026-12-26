@@ -20,7 +20,7 @@ export interface MemberProviders {
 }
 
 /** One member; pressing it opens what can be changed for them. */
-export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, providers, decisionReceipts=[] }: {
+export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, providers }: {
   team: TeamRecordDto
   memberId: string
   bot: WorkspaceBot | undefined
@@ -29,7 +29,6 @@ export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, prov
   open: boolean
   onToggle: () => void
   providers: MemberProviders
-  decisionReceipts?: readonly {memoryId:string;choice:string}[]
 }) {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -73,7 +72,7 @@ export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, prov
         {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
         <span className="gb-overview-member-label">
           <span title={name}><span>{name}</span>{memberId === team.leadBotId && <span role="img" aria-label="Lead" title="Lead"><Crown size={13} aria-hidden="true" /></span>}</span>
-          <small data-status={status} title={doing ?? metadata}>{doing ?? metadata}{decisionReceipts.length>0&&<span data-decision-receipt-bot={memberId} title={'Local decision receipt for '+name}> · {decisionReceipts.length} local decision{decisionReceipts.length===1?'':'s'}</span>}</small>
+          <small data-status={status} title={doing ?? metadata}>{doing ?? metadata}</small>
         </span>
         {status ? <span className="gb-member-state" data-status={status} aria-hidden="true">
           {status === 'running' ? <Loader2 size={16} className="gb-spin" /> : status === 'awaiting_approval' ? <CircleAlert size={16} /> : <Clock size={16} />}</span>
@@ -91,7 +90,6 @@ export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, prov
           </label>
           {error && <p role="alert">{error}</p>}
           <TeamMemberRouting team={team} botId={memberId} onSaved={setRouting} />
-          {decisionReceipts.length>0&&<section aria-label={'Local decision receipts for '+name}><small className="gb-muted">Available locally · no provider message sent</small>{decisionReceipts.map(row=><p key={row.memoryId} className="gb-decision-panel-row" title={row.choice}>{row.choice}</p>)}</section>}
         </div>
       )}
     </div>
