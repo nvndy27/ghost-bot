@@ -2,6 +2,10 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Push preview count (#267), 2026-12-26
+
+- Branch `fix/267-push-outgoing-count`: a branch the remote lacks lists only the commits its default branch lacks (the tip from the same `ls-remote`); a tip missing locally omits the list. New `tests/project-git-push-outgoing.test.ts` (real Git, runs on Windows) failed before the change and passes; the Linux-only `project-git-push.test.ts` now expects 1 commit, not 2, and runs on CI only. No UI change, no account.
+
 ## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
 
 - Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
