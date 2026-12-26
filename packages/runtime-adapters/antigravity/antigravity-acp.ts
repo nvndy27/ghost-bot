@@ -1,8 +1,8 @@
 import { identifyAntigravityWorkspace, prepareWorkspaceMount, sandboxWorkspaceArgs, startAntigravityKeyringProxy, type WorkspaceIdentity } from './workspace-sandbox.ts'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { antigravityCliArgs, runAntigravityCli, saveImages } from './antigravity-cli.ts'
 import { projectFolder } from '../claude/claude-plan-cli.ts'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { access, copyFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -11,7 +11,8 @@ import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, quoteSaid, silenceLimit, silenceMs, silentFor } from '../host-cli.ts'
-import { activeAccount } from '@ghost-bot/shared-types/accounts'
+import { activeAccount, accountEmail, accountEnv } from '@ghost-bot/shared-types/accounts'
+import { IsolatedTextTerminationUncertain, type IsolatedTextBinding, type IsolatedTextRuntime } from '../isolated-text.ts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
 
 const exec = promisify(execFile)
@@ -72,6 +73,54 @@ export function safeFailure(error: unknown, said = ''): string {
 }
 
 class AntigravityGateError extends Error {}
+
+/** Bounded official metadata command in its own Linux group. Never log output,
+ * use a shell, or treat an unobserved close as success. */
+async function isolatedMetadata(command:string,args:string[],env:NodeJS.ProcessEnv,signal?:AbortSignal):Promise<string>{
+  if(process.platform!=='linux')throw new AntigravityGateError('Isolated metadata process ownership is not verified here.')
+  signal?.throwIfAborted()
+  const child=spawn(command,args,{env,detached:true,stdio:['ignore','pipe','ignore'],windowsHide:true})
+  return new Promise<string>((resolve,reject)=>{
+    let finished=false,invalid=false,stopping=false,bytes=0
+    const chunks:Buffer[]=[]
+    let forceTimer:ReturnType<typeof setTimeout>|undefined
+    let reapTimer:ReturnType<typeof setTimeout>|undefined
+    const groupGone=()=>{
+      if(!child.pid)return true
+      try{process.kill(-child.pid,0);return false}catch(error){return (error as NodeJS.ErrnoException).code==='ESRCH'}
+    }
+    const signalOwned=(name:NodeJS.Signals)=>{
+      if(child.pid&&child.exitCode===null&&child.signalCode===null){try{process.kill(-child.pid,name)}catch{/* close/group proof below */}}
+    }
+    const done=(error?:Error)=>{
+      if(finished)return
+      finished=true;clearTimeout(timer);clearTimeout(forceTimer);clearTimeout(reapTimer);signal?.removeEventListener('abort',stop)
+      if(error)reject(error);else resolve(Buffer.concat(chunks).toString('utf8'))
+    }
+    const stop=()=>{
+      if(stopping||finished)return
+      stopping=true;invalid=true
+      signalOwned('SIGTERM')
+      forceTimer=setTimeout(()=>signalOwned('SIGKILL'),500)
+      reapTimer=setTimeout(()=>done(new IsolatedTextTerminationUncertain()),2000)
+    }
+    const timer=setTimeout(stop,VERSION_MS)
+    signal?.addEventListener('abort',stop,{once:true})
+    if(signal?.aborted)stop()
+    child.stdout.on('data',(chunk:Buffer)=>{
+      bytes+=chunk.length
+      if(bytes>4096){stop();return}
+      chunks.push(chunk)
+    })
+    child.once('error',()=>{invalid=true;stop()})
+    child.once('close',code=>{
+      if(!groupGone())done(new IsolatedTextTerminationUncertain())
+      else if(invalid||code!==0)done(new AntigravityGateError('Isolated provider metadata did not complete.'))
+      else done()
+    })
+  })
+}
+
 
 /** A slow start or an agy that quit: worth one more try. Sign-in, plan and policy refusals are not. */
 export function reopenable(error: unknown): boolean {
@@ -156,14 +205,14 @@ export async function carryAccountToken(accountHome: string, geminiDir: string):
   await copyFile(join(accountHome, '.gemini', TOKEN + '-session'), join(geminiDir, TOKEN + '-session')).catch(() => {})
 }
 
-function isolatedEnv(root: string, command: string): NodeJS.ProcessEnv {
+function isolatedEnv(root: string, command: string, fileBackedOnly=false): NodeJS.ProcessEnv {
   // Windows keeps the sign-in in Credential Manager, which belongs to the account and not to this folder.
   if (windows) return hostCliEnv(command, root)
   return {
     HOME: root, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8',
     XDG_CONFIG_HOME: join(root, 'xdg-config'), XDG_CACHE_HOME: join(root, 'cache'),
     XDG_DATA_HOME: join(root, 'data'), XDG_STATE_HOME: join(root, 'state'),
-    DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+    ...(!fileBackedOnly?{DBUS_SESSION_BUS_ADDRESS:process.env.DBUS_SESSION_BUS_ADDRESS}:{}),
     TERM: 'dumb',
   }
 }
@@ -173,7 +222,7 @@ type StoredSession = { config: SessionConfig; history: Turn[] }
 type ActiveTurn = { id: string; agentId: string; sessionId: string; abort: AbortController; done: Promise<void> }
 type AcpLease = { rpc: JsonRpcStdioClient; root: string; current: ReturnType<typeof inspectAntigravitySession>; stopProxy?: () => void }
 
-export class AntigravityAcpAdapter implements AgentRuntime {
+export class AntigravityAcpAdapter implements AgentRuntime, IsolatedTextRuntime {
   readonly id = 'antigravity-acp'
   private status = disconnected()
   private readonly workspaceGrants = new Map<string, WorkspaceIdentity>()
@@ -262,20 +311,28 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     return this.status
   }
 
-  private async release(rpc: JsonRpcStdioClient, root: string, stopProxy?: () => void): Promise<void> {
+  private async removeIsolatedRoot(root:string){
+    await rm(root,{recursive:true,force:true})
+    try{await access(root)}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error}
+    throw new IsolatedTextTerminationUncertain()
+  }
+  private async release(rpc: JsonRpcStdioClient, root: string, stopProxy?: () => void, isolated=false): Promise<void> {
     try { await rpc.close() } finally { stopProxy?.() }
-    await rm(root, { recursive: true, force: true }).catch(() => {})
+    if(isolated)await this.removeIsolatedRoot(root)
+    else await rm(root, { recursive: true, force: true }).catch(() => {})
   }
 
-  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false, onActivity?: () => void): Promise<AcpLease> {
+  private async open(signal?: AbortSignal, onText?: (text: string) => void, onTool?: () => void, workspace?: WorkspaceIdentity | 'probe', readOnly = false, onActivity?: () => void, isolated?: {account:NonNullable<ReturnType<typeof activeAccount>>;binding:IsolatedTextBinding}): Promise<AcpLease> {
     if (!this.allow || this.stopped || !this.command) throw new AntigravityGateError('Install the official Antigravity CLI (agy), then reconnect.')
-    const { stdout } = await exec(this.command, ['--version'], {
-      timeout: VERSION_MS, maxBuffer: 1024, windowsHide: true, env: windows ? hostCliEnv(this.command, this.home ?? tmpdir()) : { PATH: '/usr/bin:/bin' }, signal,
-    })
+    const versionEnv=windows ? hostCliEnv(this.command,this.home??tmpdir()) : {PATH:'/usr/bin:/bin'}
+    const stdout=isolated?await isolatedMetadata(this.command,['--version'],versionEnv,signal):(await exec(this.command, ['--version'], {
+      timeout: VERSION_MS, maxBuffer: 1024, windowsHide: true, env:versionEnv, signal,
+    })).stdout
+    if (isolated && (!this.isolatedVersion(stdout)||isolated.binding.policyVersion!=='agy-isolated-v1:'+stdout.trim())) throw new AntigravityGateError('The isolated planner requires a verified standalone CLI mode.')
     if (!supportedAntigravityVersion(stdout)) throw new AntigravityGateError('Ghost Chat needs Antigravity CLI 1.5.23 or a later 1.x version. Update agy, then reconnect.')
     const root = await mkdtemp(join(tmpdir(), 'ghost-agy-chat-'))
     const scratch = workspace ? join(root, 'profile') : root
-    const profile = join(scratch, 'google')
+    const profile = join(scratch, isolated ? '.gemini' : 'google')
     const cwd = join(root, 'empty-workspace')
     const settingsDir = join(profile, 'antigravity-cli')
     let rpc: JsonRpcStdioClient | undefined
@@ -284,7 +341,9 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     try {
       await mkdir(settingsDir, { recursive: true, mode: 0o700 })
       await mkdir(cwd, { mode: 0o700 })
-      const account = activeAccount('antigravity')
+      const currentAccount = activeAccount('antigravity')
+      if(isolated && (!currentAccount || currentAccount.id!==isolated.account.id || currentAccount.home!==isolated.account.home))throw new AntigravityGateError('The selected isolated account changed.')
+      const account=isolated?.account??currentAccount
       if (account) await carryAccountToken(account.home, profile)
       else if (this.home) await carrySignInMarker(this.home, scratch)
       const tokenStore: NodeJS.ProcessEnv = account ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: 'true' } : {}
@@ -294,9 +353,10 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         useG1Credits: false, toolPermission: 'request-review', agentMode: mode, allowNonWorkspaceAccess: false,
         permissions: { allow: ['read_file(/workspace)', 'write_file(/workspace)'],
           deny: ['command(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)', 'read_file(/profile)', 'read_file(/dbus-keyring)', 'write_file(/profile)', 'write_file(/tmp)'] },
-      } : antigravityReadOnlySettings
+      } : isolated ? {...antigravityReadOnlySettings,allowNonWorkspaceAccess:false,sharedServer:'off',historySize:0} : antigravityReadOnlySettings
       await writeFile(policy, JSON.stringify(settings), { mode: 0o600, flag: 'wx' })
-      const cliArgs = ['acp', '--gemini-dir', workspace ? '/profile/google' : profile, '--sandbox', '--disable-telemetry', '--include-default-customizations=false']
+      if(isolated)await this.assertIsolatedAccount(isolated.binding,isolated.account,root,signal)
+      const cliArgs = [...(isolated?['--no-server']:[]),'acp', '--gemini-dir', workspace ? '/profile/google' : profile, '--sandbox', '--disable-telemetry', '--include-default-customizations=false']
       const proxy = workspace ? await startAntigravityKeyringProxy(root) : undefined
       stopProxy = proxy?.close
       if (workspace && workspace !== 'probe') mount = await prepareWorkspaceMount(workspace)
@@ -308,18 +368,20 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       this.stderrTail = []
       rpc = new JsonRpcStdioClient({
         command: proxy?.command ?? this.command, cwd,
-        env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command)), ...tokenStore },
+        env: { ...(workspace ? { PATH: '/usr/bin:/bin', HOME: '/profile', LANG: 'C.UTF-8', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dbus-keyring', TERM: 'dumb' } : isolatedEnv(root, this.command,Boolean(isolated))), ...tokenStore },
         args: argv, ...(mount ? { extraFds: [mount.dir.fd] } : {}),
-        defaultTimeoutMs: ACP_STEP_MS, shutdownGraceMs: 1000,
-        onStderrLine: line => { if (line.trim()) this.stderrTail = [...this.stderrTail, line.trim()].slice(-3) },
+        defaultTimeoutMs: ACP_STEP_MS, shutdownGraceMs: 1000, ...(isolated?{isolatedProcessGroup:true}:{}),
+        ...(isolated?{onMalformedPayload:()=>onTool?.()}:{}),
+        onStderrLine: line => { if (!isolated && line.trim()) this.stderrTail = [...this.stderrTail, line.trim()].slice(-3) },
         onServerRequest: ({ method }) => {
+          if(isolated)onTool?.()
           if (method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } }
           throw new Error('Ghost Chat grants no ACP tools or filesystem callbacks.')
         },
         onNotification: ({ method, params }) => {
-          if (method !== 'session/update') return
+          if (method !== 'session/update') {if(isolated)onTool?.();return}
           const p = object(params)
-          if (!sessionId || p.sessionId !== sessionId) return
+          if (!sessionId || p.sessionId !== sessionId) {if(isolated)onTool?.();return}
           onActivity?.()
           const u = object(p.update)
           if (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update') {
@@ -352,15 +414,119 @@ export class AntigravityAcpAdapter implements AgentRuntime {
       sessionId = current.id
       return { rpc, root, current, stopProxy }
     } catch (error) {
-      if (rpc) await this.release(rpc, root, stopProxy)
+      if (rpc) {
+        try{await this.release(rpc, root, stopProxy,Boolean(isolated))}catch(error){if(isolated)throw new IsolatedTextTerminationUncertain();throw error}
+      }
       else {
         stopProxy?.()
-        await rm(root, { recursive: true, force: true }).catch(() => {})
+        if(isolated){try{await this.removeIsolatedRoot(root)}catch{throw new IsolatedTextTerminationUncertain()}}
+        else await rm(root, { recursive: true, force: true }).catch(() => {})
       }
       throw error
     } finally {
       await mount?.dir.close()
     }
+  }
+
+  private isolatedVersion(value:string){
+    const match=/^1\.(\d{1,4})\.(\d{1,4})$/.exec(value.trim())
+    return Boolean(match&&(Number(match[1])>6||Number(match[1])===6&&Number(match[2])>=1))
+  }
+  private async isolatedEmail(env:NodeJS.ProcessEnv,signal?:AbortSignal){
+    if(!this.command)throw new AntigravityGateError('Antigravity is unavailable.')
+    const output=await isolatedMetadata(this.command,['--no-server','login','--status'],env,signal)
+    const identity=accountEmail('antigravity',output)?.trim().toLowerCase()
+    if(!identity||!/^\S+@\S+\.\S+$/.test(identity))throw new AntigravityGateError('The selected account could not be independently verified.')
+    return identity
+  }
+  private accountFingerprint(accountId:string,email:string){
+    return createHash('sha256').update(JSON.stringify([this.id,accountId,email])).digest('hex')
+  }
+  private async assertIsolatedAccount(binding:IsolatedTextBinding,account:NonNullable<ReturnType<typeof activeAccount>>,root:string,signal?:AbortSignal){
+    const email=await this.isolatedEmail({...isolatedEnv(root,this.command!,true),AGY_CLI_FORCE_FILE_TOKEN_STORAGE:'true'},signal)
+    if(this.accountFingerprint(account.id,email)!==binding.accountFingerprint)throw new AntigravityGateError('The copied isolated profile is not the selected account.')
+  }
+
+  private isolatedQuarantine=false
+  async prepareIsolatedText(modelId:string,effort:string,signal?:AbortSignal):Promise<IsolatedTextBinding>{
+    if(this.isolatedQuarantine)throw new IsolatedTextTerminationUncertain()
+    if(process.platform!=='linux')throw new AntigravityGateError('Isolated provider process-group shutdown is not verified on this platform.')
+    if(!this.command||!this.allow||this.stopped||!this.status.ready||!this.status.tier)throw new AntigravityGateError('Connect the personal subscription before reviewing a planner.')
+    // An ordinary keyring can change under the app. This route deliberately requires
+    // the user's explicitly selected file-backed profile; never fall back to keyring/API.
+    const account=activeAccount('antigravity')
+    if(!account)throw new AntigravityGateError('Select an added Antigravity account to verify isolated planning.')
+    const wanted=this.status.models.find(model=>model.id===modelId)
+    if(!wanted||(wanted.efforts.length&&!wanted.efforts.includes(effort)))throw new AntigravityGateError('The selected isolated model or thinking level is unavailable.')
+    const env={...hostCliEnv(this.command,account.home),...accountEnv('antigravity',account.home)}
+    const guarded=async<T>(operation:()=>Promise<T>)=>{try{return await operation()}catch(error){if(error instanceof IsolatedTextTerminationUncertain)this.isolatedQuarantine=true;throw error}}
+    const version=(await guarded(()=>isolatedMetadata(this.command!,['--version'],env,signal))).trim()
+    if(!this.isolatedVersion(version))throw new AntigravityGateError('The isolated planner requires standalone CLI 1.6.1 or later 1.x.')
+    const email=await guarded(()=>this.isolatedEmail(env,signal))
+    const current=activeAccount('antigravity')
+    if(!current||current.id!==account.id||current.home!==account.home)throw new AntigravityGateError('The selected account changed.')
+    return {runtimeId:this.id,accountFingerprint:this.accountFingerprint(account.id,email),modelId:wanted.id,effort,tier:this.status.tier,policyVersion:'agy-isolated-v1:'+version}
+  }
+
+  async runIsolatedText(binding:IsolatedTextBinding,text:string,signal:AbortSignal,revalidate:()=>Promise<void>|void):Promise<string>{
+    if(this.isolatedQuarantine)throw new IsolatedTextTerminationUncertain()
+    if(this.active||this.probe||this.queued.size)throw new AntigravityGateError('Antigravity is busy. Review again when it is idle.')
+    if(binding.runtimeId!==this.id||Buffer.byteLength(text,'utf8')>MAX_CONTEXT||!text.trim())throw new AntigravityGateError('Invalid bounded planner request.')
+    signal.throwIfAborted()
+    const abort=new AbortController()
+    const cancel=()=>abort.abort()
+    signal.addEventListener('abort',cancel,{once:true})
+    let settle=()=>{}
+    const done=new Promise<void>(resolve=>{settle=resolve})
+    const id=randomUUID()
+    this.active={id,agentId:'isolated-planner',sessionId:id,abort,done}
+    let lease:AcpLease|undefined
+    let reply='',tool=false,overflow=false,promptSent=false
+    let failure:Error|undefined
+    let silence:ReturnType<typeof silenceLimit>|undefined
+    try{
+      const current=await this.prepareIsolatedText(binding.modelId,binding.effort,abort.signal)
+      if(JSON.stringify(current)!==JSON.stringify(binding))throw new AntigravityGateError('The selected account, plan or model changed.')
+      const account=activeAccount('antigravity')
+      if(!account)throw new AntigravityGateError('The selected account changed.')
+      lease=await this.open(abort.signal,chunk=>{
+        if(!promptSent){tool=true;abort.abort();return}
+        if(Buffer.byteLength(reply)+Buffer.byteLength(chunk)>MAX_REPLY){overflow=true;abort.abort()}
+        else reply+=chunk
+      },()=>{tool=true;abort.abort()},undefined,false,()=>silence?.touch(),{account,binding})
+      if(lease.current.tier!==binding.tier)throw new AntigravityGateError('The personal subscription changed.')
+      if(lease.current.model.id!==binding.modelId)lease.current.model=await selectModel(lease,binding.modelId,abort.signal)
+      if(lease.current.model.efforts.length&&!lease.current.model.efforts.includes(binding.effort))throw new AntigravityGateError('The selected thinking level changed.')
+      const levels=lease.current.model.efforts.length>0
+      const selected=await lease.rpc.request('session/set_config_option',{sessionId:lease.current.id,...(levels?{configId:'thought_level',value:binding.effort}:{configId:'model',value:binding.modelId})},{signal:abort.signal})
+      if(selectedOption(selected,'mode').currentValue!=='plan'||selectedOption(selected,'model').currentValue!==binding.modelId||
+         (levels&&selectedOption(selected,'thought_level').currentValue!==binding.effort))throw new AntigravityGateError('The isolated mode, model or effort was not confirmed.')
+      await this.assertIsolatedAccount(binding,account,lease.root,abort.signal)
+      await revalidate()
+      abort.signal.throwIfAborted()
+      if(activeAccount('antigravity')?.id!==account.id||tool)throw new AntigravityGateError('The isolated account or tool boundary changed.')
+      silence=silenceLimit(silenceMs.antigravityReading,()=>abort.abort())
+      promptSent=true
+      const result=object(await lease.rpc.request('session/prompt',{sessionId:lease.current.id,prompt:[{type:'text',text}]},{signal:abort.signal,timeoutMs:0}))
+      if(result.stopReason!=='end_turn'||overflow||tool||abort.signal.aborted||!reply.trim())throw new AntigravityGateError('The isolated planner did not finish a valid text reply.')
+      await this.assertIsolatedAccount(binding,account,lease.root,abort.signal)
+      await revalidate()
+      if(activeAccount('antigravity')?.id!==account.id||tool||abort.signal.aborted)throw new AntigravityGateError('The isolated account or scope changed before reply acceptance.')
+    }catch(error){
+      if(error instanceof IsolatedTextTerminationUncertain){this.isolatedQuarantine=true;failure=error}
+      else failure=new AntigravityGateError('Isolated planning stopped. No automatic retry was made.')
+    }finally{
+      silence?.clear();signal.removeEventListener('abort',cancel)
+      try{
+        if(lease){
+          if(abort.signal.aborted){try{lease.rpc.notify('session/cancel',{sessionId:lease.current.id})}catch{/* transport closed */}}
+          try{await this.release(lease.rpc,lease.root,lease.stopProxy,true)}catch{this.isolatedQuarantine=true;failure=new IsolatedTextTerminationUncertain()}
+        }
+      }finally{this.active=undefined;settle()}
+    }
+    if(failure)throw failure
+    if(signal.aborted)throw new AntigravityGateError('Isolated planning was cancelled. No automatic retry was made.')
+    return reply
   }
 
   async authenticate(): Promise<AuthState> { await this.connect(); return this.getAuthStatus() }

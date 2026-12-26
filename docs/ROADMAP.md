@@ -44,6 +44,8 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 - **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
 
+- **Blocked** — Generated group plan (#275), approved ahead of v0.3: mock plan plus manually confirmed read-only isolated planner/worker candidate, strict editable attempt ceilings and durable unknown guard. Exact hosted gates, real vendor owner trial and unrestricted approved workers/provider isolation pending.
+
 ## Later
 
 - **Not Started** — v0.3 Advanced collaboration: Ghost Council, Bridge, Verify and shared project memory, evidence-driven cross-provider handoff and verification.

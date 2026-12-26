@@ -15,6 +15,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 - [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
 
+- [#275](https://github.com/nvndy27/ghost-bot/issues/275): finish exact hosted B1 mock acceptance, verify native consent, per-step attempts and direct read-only isolated planner/worker account binding by fake transport, and preserve all prior screenshots. Real vendor/account trial belongs to owner. Writable workers, other provider/platform isolation and finite token-cap enforcement remain gated; no release before approved full gates.
+
 ## Later
 
 - [#66](https://github.com/nvndy27/ghost-bot/issues/66): one live Antigravity model edit, then cancel and restart.

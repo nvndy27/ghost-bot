@@ -208,6 +208,7 @@ export class DelegationEngine {
       idempotencyKey: string
       tokenBudget?: number
       durationBudgetMs?: number
+      replyBudget?: number
       teamRunId?: string | null
       planKey?: string | null
       depthOverride?: number
@@ -223,6 +224,9 @@ export class DelegationEngine {
       const team = this.repository.getTeam(input.teamId, input.ownerId)
       if (team.archivedAt !== null) {
         throw new TeamError('TEAM_ARCHIVED', 'Cannot delegate on an archived team')
+      }
+      if (input.replyBudget !== undefined && (!Number.isInteger(input.replyBudget) || input.replyBudget < 1 || input.replyBudget > team.bounds.maxAttempts)) {
+        throw new TeamError('INVALID_PLAN', 'Step reply limit exceeds the group attempt limit')
       }
       if (!team.memberBotIds.includes(input.targetBotId)) {
         throw new TeamError('NON_MEMBER_BOT', `Bot "${input.targetBotId}" is not a member of team`)
@@ -266,10 +270,10 @@ export class DelegationEngine {
         .prepare(`SELECT * FROM team_tasks WHERE team_id = ? AND idempotency_key = ?`)
         .get(team.id, idempotencyKey) as RawTaskRow | undefined
       if (existing) {
-        if (existing.prompt_hash !== pHash) {
+        if (existing.prompt_hash !== pHash || (input.replyBudget !== undefined && Number(existing.max_attempts) !== input.replyBudget)) {
           throw new TeamError(
             'IDEMPOTENCY_CONFLICT',
-            'Delegation idempotency key reused with different prompt or target',
+            'Delegation idempotency key reused with different prompt, target or reply limit',
           )
         }
         return { task: rowToTask(existing), created: false }
@@ -352,7 +356,7 @@ export class DelegationEngine {
           idempotencyKey,
           prompt,
           pHash,
-          team.bounds.maxAttempts,
+          input.replyBudget ?? team.bounds.maxAttempts,
           requestedTokens,
           requestedDuration,
           nowIso,
@@ -497,6 +501,32 @@ export class DelegationEngine {
           continue
         }
 
+        // A reviewed generated plan may retain two independent steps for the
+        // same member. The desktop uses one child session per run/member/routing,
+        // so claim only one of that member's steps at a time. Different members
+        // can still fill the parallel slots. The bookkeeping root is not a child.
+        if (row.team_run_id && row.parent_task_id) {
+          const sameMember = db.sqlite.prepare(
+            `SELECT active.status FROM team_runs r
+              JOIN team_tasks active ON active.team_run_id = r.id
+              WHERE r.id = ? AND r.idempotency_key GLOB 'generated-plan:*'
+                AND active.assigned_bot_id = ? AND active.id <> ?
+                AND active.parent_task_id IS NOT NULL
+                AND (active.status IN ('running','awaiting_approval','cancelling')
+                  OR (active.status = 'uncertain' AND active.termination_confirmed = 0))
+              ORDER BY CASE WHEN active.status = 'uncertain' THEN 0 ELSE 1 END
+              LIMIT 1`,
+          ).get(row.team_run_id,row.assigned_bot_id,row.id) as {status:TeamTaskStatus}|undefined
+          if (sameMember?.status==='uncertain') {
+            db.sqlite.prepare(`UPDATE team_tasks SET status='blocked', error_code='SAME_MEMBER_UNCERTAIN',
+              error_message='Another step for this bot ended without confirmed termination.',
+              reserved_tokens=0, reserved_duration_ms=0, ended_at=?, updated_at=?
+              WHERE id=? AND status='queued'`).run(nowIso,nowIso,row.id)
+            continue
+          }
+          if (sameMember) continue
+        }
+
         // Atomic budget reservation (tree-wide tokens and shared wall-clock deadline) before dispatch
         const treeCommittedRow = db.sqlite
           .prepare(
@@ -597,6 +627,33 @@ export class DelegationEngine {
             const newTokens = latest.tokensUsed + Math.max(0, outcome.tokensUsed ?? 0)
             const newDuration = latest.durationUsedMs + Math.max(0, outcome.durationMs ?? 0)
 
+            // Unconfirmed termination takes priority over elapsed budget. Never release
+            // reservations just because the cleanup itself exceeded the time limit.
+            if (outcome.status === 'uncertain') {
+              // Uncertain outcome: keep reserved_tokens locked so uncontrolled dispatches cannot proceed
+              db.sqlite
+                .prepare(
+                  `UPDATE team_tasks
+                   SET status = 'uncertain', tokens_used = ?, duration_used_ms = ?,
+                       usage_reported = ?, termination_confirmed = 0,
+                       error_code = ?, error_message = ?,
+                       ended_at = ?, updated_at = ?
+                   WHERE id = ?`,
+                )
+                .run(
+                  newTokens,
+                  newDuration,
+                  usageReported,
+                  outcome.code,
+                  redactTeamSecrets(outcome.message),
+                  doneIso,
+                  doneIso,
+                  latest.id,
+                )
+              return this.getTask(latest.id, ownerId)
+            }
+
+
             const treeUsedRow = db.sqlite
               .prepare(
                 `SELECT COALESCE(SUM(tokens_used + reserved_tokens), 0) AS committed FROM team_tasks
@@ -662,32 +719,11 @@ export class DelegationEngine {
               return this.getTask(latest.id, ownerId)
             }
 
-            if (outcome.status === 'uncertain') {
-              // Uncertain outcome: keep reserved_tokens locked so uncontrolled dispatches cannot proceed
-              db.sqlite
-                .prepare(
-                  `UPDATE team_tasks
-                   SET status = 'uncertain', tokens_used = ?, duration_used_ms = ?,
-                       usage_reported = ?, termination_confirmed = 0,
-                       error_code = ?, error_message = ?,
-                       ended_at = ?, updated_at = ?
-                   WHERE id = ?`,
-                )
-                .run(
-                  newTokens,
-                  newDuration,
-                  usageReported,
-                  outcome.code,
-                  redactTeamSecrets(outcome.message),
-                  doneIso,
-                  doneIso,
-                  latest.id,
-                )
-              return this.getTask(latest.id, ownerId)
-            }
-
             // Failed outcome: retry only if retryable and attempts remain
             const canRetry = Boolean(outcome.retryable) && latest.attempt < latest.maxAttempts
+            const generated = latest.teamRunId && db.sqlite.prepare('SELECT idempotency_key FROM team_runs WHERE id=?').get(latest.teamRunId)?.idempotency_key
+            const limitReached = !canRetry && Boolean(outcome.retryable) && latest.attempt >= latest.maxAttempts && typeof generated === 'string' && generated.startsWith('generated-plan:')
+            const failureMessage = limitReached ? `Reply attempt limit reached (${latest.maxAttempts}). ${outcome.message}` : outcome.message
             db.sqlite
               .prepare(
                 `UPDATE team_tasks
@@ -703,7 +739,7 @@ export class DelegationEngine {
                 newDuration,
                 usageReported,
                 outcome.code,
-                redactTeamSecrets(outcome.message),
+                redactTeamSecrets(failureMessage),
                 canRetry ? null : doneIso,
                 doneIso,
                 latest.id,

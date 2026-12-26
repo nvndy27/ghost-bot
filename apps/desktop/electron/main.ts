@@ -66,6 +66,12 @@ import {
   ListTeamMessagesIpcInputSchema,
   ListTeamsInputSchema,
   PreviewTeamPlanIpcInputSchema,
+  GenerateTeamPlanInputSchema,
+  RunLiveTeamPlanSchema, CancelLiveTeamPlanSchema, PreparedLiveTeamPlanSchema,
+  ReviewGeneratedTeamPlanSchema,
+  DiscardGeneratedTeamPlanSchema,
+  GeneratedTeamPlanDtoSchema,
+  GeneratedTeamPlanReviewDtoSchema,
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
   TeamAvatarPickResponseSchema,
@@ -2464,6 +2470,84 @@ function registerIpcHandlers(): void {
     return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
   })
 
+  const livePlannerReceipts=new Map<string,{teamId:string;goal:string;preview:z.infer<typeof PreparedLiveTeamPlanSchema>;inFlight?:boolean}>()
+  const generatedDraftReceipts=new Map<string,{teamId:string;goal:string;source:'offline-mock'|'manual-live';expires:number;review?:z.infer<typeof GeneratedTeamPlanReviewDtoSchema>;reviewTail?:Promise<unknown>;reviewEpoch?:number}>()
+  const rememberDraft=(input:{teamId:string;goal:string},draft:z.infer<typeof GeneratedTeamPlanDtoSchema>)=>{
+    for(const [id,entry] of generatedDraftReceipts)if(entry.expires<=Date.now())generatedDraftReceipts.delete(id)
+    if(generatedDraftReceipts.size>=64)throw Error('Too many plan drafts. Discard an old draft.')
+    generatedDraftReceipts.set(draft.draftId,{...input,source:draft.source,expires:Date.now()+10*60_000})
+    return draft
+  }
+  ipcMain.handle(IPC_CHANNELS.TEAMS_DISCARD_GENERATED_PLAN, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const body=DiscardGeneratedTeamPlanSchema.parse(params)
+    if(generatedDraftReceipts.get(body.draftId)?.teamId===body.teamId)generatedDraftReceipts.delete(body.draftId)
+    return queryDaemon('/teams/plan/discard', z.object({ discarded: z.boolean() }), {method:'POST',body})
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_PREPARE_LIVE_PLAN,async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const body=GenerateTeamPlanInputSchema.parse(params)
+    const preview=await queryDaemon('/teams/plan/prepare-live',PreparedLiveTeamPlanSchema,{method:'POST',body,timeoutMs:60_000})
+    for(const [id,entry] of livePlannerReceipts)if(entry.preview.expiresAt<=Date.now())livePlannerReceipts.delete(id)
+    if(!isAuthorizedSender(event)||livePlannerReceipts.size>=64){await queryDaemon('/teams/plan/cancel-live',z.object({cancelled:z.boolean()}),{method:'POST',body:{teamId:body.teamId,consentId:preview.consentId}}).catch(()=>{});throw Error('Planner review is no longer current.')}
+    livePlannerReceipts.set(preview.consentId,{...body,preview})
+    return preview
+  })
+  ipcMain.handle(IPC_CHANNELS.TEAMS_RUN_LIVE_PLAN,async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const body=RunLiveTeamPlanSchema.parse(params),entry=livePlannerReceipts.get(body.consentId),owner=BrowserWindow.fromWebContents(event.sender)
+    if(!entry||entry.inFlight||entry.teamId!==body.teamId||entry.goal!==body.goal||entry.preview.expiresAt<=Date.now()||!owner)throw Error('Review planner cost again.')
+    entry.inFlight=true
+    try{
+      const choice=await dialog.showMessageBox(owner,{type:'question',message:'Run the read-only planner?',detail:`${entry.preview.providerLabel} · 1 estimated bot reply, max 1 planner attempt.\nGoal:\n${entry.goal.trim()}\nOnly the listed code files (read only):\n${entry.preview.files.join('\n')}\nEligible read-only workers: ${entry.preview.eligibleWorkers.join(', ')||'none'}.\n${entry.preview.workerReady?'Only reviewed read-only workers can run after separate confirmation; no edits or commands.':'Draft only: real worker Run is currently unavailable.'}`,buttons:['Cancel','Run planner'],defaultId:0,cancelId:0,noLink:true})
+      if(choice.response!==1||!isAuthorizedSender(event)||livePlannerReceipts.get(body.consentId)!==entry||entry.preview.expiresAt<=Date.now())throw Error('Planner cancelled.')
+      livePlannerReceipts.delete(body.consentId)
+      const draft=await queryDaemon('/teams/plan/run-live',GeneratedTeamPlanDtoSchema,{method:'POST',body,timeoutMs:300_000})
+      return rememberDraft(body,draft)
+    }catch(error){
+      if(livePlannerReceipts.get(body.consentId)===entry)livePlannerReceipts.delete(body.consentId)
+      await queryDaemon('/teams/plan/cancel-live',z.object({cancelled:z.boolean()}),{method:'POST',body:{teamId:body.teamId,consentId:body.consentId}}).catch(()=>{})
+      throw error
+    }
+  })
+  ipcMain.handle(IPC_CHANNELS.TEAMS_CANCEL_LIVE_PLAN,async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    const body=CancelLiveTeamPlanSchema.parse(params)
+    if(livePlannerReceipts.get(body.consentId)?.teamId===body.teamId)livePlannerReceipts.delete(body.consentId)
+    return queryDaemon('/teams/plan/cancel-live',z.object({cancelled:z.boolean()}).strict(),{method:'POST',body})
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_GENERATE_PLAN, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const body=GenerateTeamPlanInputSchema.parse(params)
+    return rememberDraft(body,await queryDaemon('/teams/plan/generate', GeneratedTeamPlanDtoSchema,{method:'POST',body}))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_REVIEW_GENERATED_PLAN, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const body=ReviewGeneratedTeamPlanSchema.parse(params),entry=generatedDraftReceipts.get(body.draftId)
+    if(!entry||entry.teamId!==body.teamId||entry.goal!==body.goal||entry.expires<=Date.now())throw Error('Review a fresh plan.')
+    delete entry.review
+    const epoch=(entry.reviewEpoch??0)+1
+    entry.reviewEpoch=epoch
+    const prior=entry.reviewTail
+    const operation=(async()=>{
+      await prior?.catch(()=>{})
+      if(generatedDraftReceipts.get(body.draftId)!==entry||!isAuthorizedSender(event)||entry.reviewEpoch!==epoch)throw Error('Plan review superseded.')
+      const result=await queryDaemon('/teams/plan/review',GeneratedTeamPlanReviewDtoSchema,{method:'POST',body})
+      if(generatedDraftReceipts.get(body.draftId)!==entry||!isAuthorizedSender(event)||entry.reviewEpoch!==epoch)throw Error('Plan review superseded.')
+      entry.review=result
+      return result
+    })()
+    entry.reviewTail=operation
+    return operation
+  })
+
   ipcMain.handle(IPC_CHANNELS.TEAMS_PREVIEW_PLAN, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)
@@ -2478,6 +2562,19 @@ function registerIpcHandlers(): void {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)
     const parsed = StartTeamRunIpcInputSchema.parse(params)
+    if(parsed.generatedConfirmation){
+      const g=parsed.generatedConfirmation,entry=generatedDraftReceipts.get(g.draftId)
+      if(!entry||entry.teamId!==parsed.teamId||entry.goal!==parsed.goal||entry.expires<=Date.now()||entry.review?.confirmationId!==g.confirmationId||JSON.stringify(entry.review.plan)!==JSON.stringify(parsed.plan))throw Error('Review the exact changed plan first.')
+      if(entry.source==='manual-live'){
+        const owner=BrowserWindow.fromWebContents(event.sender)
+        if(!owner)throw Error('Run confirmation unavailable.')
+        const reviewed=entry.review,reviewEpoch=entry.reviewEpoch
+        delete entry.review
+        const answer=await dialog.showMessageBox(owner,{type:'question',message:'Run the reviewed plan with real bots?',detail:`${reviewed.estimatedReplies} estimated bot replies; maximum ${reviewed.maxReplyAttempts} native step attempts. Provider quota can differ. Only the verified read-only isolated workers may reply; the previously reviewed bounded code is sent to each step. No file edits, commands or reused approvals.`,buttons:['Cancel','Run'],defaultId:0,cancelId:0,noLink:true})
+        if(answer.response!==1||!isAuthorizedSender(event)||generatedDraftReceipts.get(g.draftId)!==entry||entry.reviewEpoch!==reviewEpoch||entry.review)throw Error('Group Run cancelled.')
+      }
+      generatedDraftReceipts.delete(g.draftId)
+    }
     return queryDaemon(`/teams/${encodeURIComponent(parsed.teamId)}/runs`, TeamStartRunResponseDtoSchema, {
       timeoutMs: 60_000,
       method: 'POST',
@@ -2486,6 +2583,7 @@ function registerIpcHandlers(): void {
         idempotencyKey: parsed.idempotencyKey,
         plan: parsed.plan,
         autoExecute: parsed.autoExecute,
+        generatedConfirmation: parsed.generatedConfirmation,
       },
     })
   })

@@ -84,6 +84,10 @@ import {
   StartRunInputSchema,
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
+  GenerateTeamPlanInputSchema,
+  RunLiveTeamPlanSchema,CancelLiveTeamPlanSchema,
+  ReviewGeneratedTeamPlanSchema,
+  DiscardGeneratedTeamPlanSchema,
   TeamMemberRoutingKeySchema,
   CancelPrivateTaskInputSchema,
   DelegateTeamTaskInputSchema,
@@ -430,9 +434,27 @@ export class GhostBotDaemon {
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
     )
     this.teamMemberRouting = memberRouting
+    const isolatedMemberRouting=new TeamMemberRoutingService(dbHandle,this.botRepo,async()=>{
+      const adapter=this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>('antigravity-acp')
+      if(!adapter||(await adapter.getAuthStatus()).status!=='connected')return []
+      return [{runtimeId:'antigravity-acp',accountId:'antigravity:personal',models:(await adapter.listModels()).map(({id,label,efforts})=>({id,label,efforts}))}]
+    })
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
+      isolatedMemberRouting,
       getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
+      assertPlanningIdentity:facts=>{
+        if(!this.projectRegistry)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','Registered project unavailable.',{statusCode:409})
+        this.projectRegistry.assertPlanningIdentity(facts.projectId,facts.path,facts.generation,facts.identity)
+      },
+      getPlanningSource:(projectId,revision,signal)=>{
+        if(!this.projectRegistry)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','Registered project unavailable.',{statusCode:409})
+        return this.projectRegistry.readPlanningSource(projectId,revision,signal)
+      },
+      getIsolatedTextRuntime: (runtimeId) => {
+        if(runtimeId!=='antigravity-acp')return null
+        return this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>(runtimeId)
+      },
       dbHandle,
       botRepo: this.botRepo,
       sessionRepo: this.sessionRepo,
@@ -445,7 +467,7 @@ export class GhostBotDaemon {
         accountId: null,
       }),
     })
-    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
+    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge, () => this.projectRegistry)
     this.teamsService.reconcileOnStartup()
     dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle)) // repairs groups broken before deletion removed members
     liftTeamLimits(dbHandle)
@@ -1182,6 +1204,7 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.teamsService?.stopIsolated()
     await this.activityDemo?.stop()
     this.activityDemo = null
     await this.cliFixture?.stop()
@@ -3298,6 +3321,53 @@ export class GhostBotDaemon {
           return
         }
 
+        if(req.method==='POST'&&['/teams/plan/prepare-live','/teams/plan/run-live','/teams/plan/cancel-live'].includes(url.pathname)){
+          if(!this.options.socketPath)throw new DaemonError('MAIN_SOCKET_REQUIRED','Live planner requires the private desktop connection',{statusCode:403})
+          const body=await readJsonBody(req)
+          if(url.pathname.endsWith('/prepare-live')){
+            const parsed=GenerateTeamPlanInputSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner review request',{statusCode:400})
+            const input=parsed.data
+            const abort=new AbortController()
+            const close=()=>{if(!res.writableEnded)abort.abort()}
+            res.once('close',close)
+            try{sendJson(res,200,await teamsService.prepareLivePlan(input.teamId,input.goal,abort.signal))}finally{res.removeListener('close',close)}
+          }else if(url.pathname.endsWith('/run-live')){
+            const parsed=RunLiveTeamPlanSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner Run request',{statusCode:400})
+            const input=parsed.data
+            res.once('close',()=>{if(!res.writableEnded)teamsService.cancelLivePlan(input.teamId,input.consentId)})
+            sendJson(res,200,await teamsService.runLivePlan(input.teamId,input.goal,input.consentId))
+          }else{
+            const parsed=CancelLiveTeamPlanSchema.safeParse(body)
+            if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner cancellation',{statusCode:400})
+            sendJson(res,200,teamsService.cancelLivePlan(parsed.data.teamId,parsed.data.consentId))
+          }
+          return
+        }
+
+        if (req.method === 'POST' && (url.pathname === '/teams/plan/generate' || url.pathname === '/teams/plan/review' || url.pathname === '/teams/plan/discard')) {
+          if (!this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Plan editing requires the private desktop connection', { statusCode: 403 })
+          const body = await readJsonBody(req)
+          if (url.pathname.endsWith('/discard')) {
+            const input = DiscardGeneratedTeamPlanSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid plan discard request', { statusCode: 400 })
+            sendJson(res, 200, teamsService.discardGeneratedPlan(input.data.teamId, input.data.draftId))
+          } else if (url.pathname.endsWith('/generate')) {
+            const input = GenerateTeamPlanInputSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid planner request', { statusCode: 400 })
+            sendJson(res, 200, await teamsService.generatePlan(input.data.teamId, input.data.goal))
+          } else {
+            const input = ReviewGeneratedTeamPlanSchema.safeParse(body)
+            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid reviewed plan', { statusCode: 400 })
+            const abort=new AbortController()
+            const close=()=>{if(!res.writableEnded)abort.abort()}
+            res.once('close',close)
+            try{sendJson(res, 200, await teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan,abort.signal))}finally{res.removeListener('close',close)}
+          }
+          return
+        }
+
         if (req.method === 'GET' && url.pathname === '/teams') {
           const parsed = ListTeamsInputSchema.safeParse({
             ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
@@ -3391,6 +3461,7 @@ export class GhostBotDaemon {
                 statusCode: 400,
               })
             }
+            if (parsed.data.generatedConfirmation && !this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Generated plan execution requires the private desktop connection', { statusCode: 403 })
             sendJson(res, 201, await teamsService.startTeamRun(parsed.data))
             return
           }

@@ -4,7 +4,7 @@ import { stepLabel } from './taskStatus.ts'
 export const planStepLimit = (bounds: Record<string, number | undefined>) => bounds.maxTasksPerRun ?? 25
 
 /** The plan a team run starts from: one step per member, then the lead puts their work together. */
-export type TeamPlanStep = { planKey: string; assignedBotId: string; prompt: string; dependsOn?: string[] }
+export type TeamPlanStep = { planKey: string; assignedBotId: string; prompt: string; dependsOn?: string[]; replyBudget?: number }
 export type TeamPlan = { summary: string; tasks: TeamPlanStep[] }
 type PlanTeam = {
   name: string
@@ -53,6 +53,7 @@ export function stepNames(planKeys: readonly string[]): (planKey: string) => str
 }
 
 export function updatePlanStep(plan: TeamPlan, planKey: string, patch: Partial<Pick<TeamPlanStep, 'assignedBotId' | 'prompt'>>): TeamPlan {
+  if (planKey === SYNTHESIS) return plan
   return { ...plan, tasks: plan.tasks.map(task => task.planKey === planKey ? { ...task, ...patch } : task) }
 }
 
@@ -72,11 +73,60 @@ export function addPlanStep(plan: TeamPlan, assignedBotId: string, prompt: strin
 
 /** Removes a step and every wait on it; the last step stays. */
 export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
-  if (plan.tasks.length <= 1) return plan
+  if (planKey === SYNTHESIS || plan.tasks.length <= (plan.tasks.some(task => task.planKey === SYNTHESIS) ? 2 : 1)) return plan
   return renumber({
     ...plan,
     tasks: plan.tasks.filter(task => task.planKey !== planKey).map(task => task.dependsOn
       ? { ...task, dependsOn: task.dependsOn.filter(key => key !== planKey) }
       : task),
   })
+}
+
+
+/** Human names become existing durable plan keys; update every dependency, never the summary.
+ * No extra storage or display-only field that would disappear after Run. */
+export function renamePlanStep(plan: TeamPlan, planKey: string, name: string): TeamPlan {
+  if (planKey === SYNTHESIS || !plan.tasks.some(task => task.planKey === planKey)) return plan
+  const trimmed = name.trim()
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]{0,47}$/.test(trimmed) ||
+      /(?:^|[ -])(?:password|passwd|passphrase|api[ -]?key|(?:access|refresh|auth)[ -]?token|secret|credential|cookie|private[ -]?key|mat[ -]?khau)(?:[ -]|$)/i.test(trimmed) ||
+      /^(?:sk-|xox[baprs]-|gh[opurs]-|AKIA)/i.test(trimmed)) return plan
+  const next = trimmed.replace(/ +/g, '_')
+  if (next === planKey || ['__root__','lead_synthesis','lead_task','delegated_task'].includes(next.toLowerCase()) ||
+      /^part_\d+$/i.test(next) || plan.tasks.some(task => task.planKey.toLowerCase() === next.toLowerCase())) return plan
+  return { ...plan, tasks: plan.tasks.map(task => ({
+    ...task,
+    planKey: task.planKey === planKey ? next : task.planKey,
+    ...(task.dependsOn ? {dependsOn: task.dependsOn.map(dep => dep === planKey ? next : dep)} : {}),
+  })) }
+}
+
+/** Move one step to the target's position, retaining the original dependency order or refusing.
+ * Dropping on the immutable summary never moves either side. */
+export function movePlanStepTo(plan: TeamPlan, planKey: string, targetKey: string): TeamPlan {
+  const at = plan.tasks.findIndex(task => task.planKey === planKey)
+  const to = plan.tasks.findIndex(task => task.planKey === targetKey)
+  if (at < 0 || to < 0 || at === to || planKey === SYNTHESIS || targetKey === SYNTHESIS) return plan
+  const tasks = [...plan.tasks]
+  const [step] = tasks.splice(at, 1)
+  tasks.splice(to, 0, step!)
+  const earlier = new Set<string>()
+  for (const task of tasks) {
+    if (task.dependsOn?.some(key => !earlier.has(key))) return plan
+    earlier.add(task.planKey)
+  }
+  return renumber({ ...plan, tasks })
+}
+
+/** Keyboard reorder uses the same exact dependency and immutable summary check as dragging. */
+export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): TeamPlan {
+  const at = plan.tasks.findIndex(task => task.planKey === planKey)
+  const target = at >= 0 ? plan.tasks[at + delta] : undefined
+  return target ? movePlanStepTo(plan, planKey, target.planKey) : plan
+}
+
+export type TeamPlanDraft = {
+  goal: string
+  plan: TeamPlan
+  generated?: { draftId: string; confirmationId?: string; estimatedReplies: number; maxReplyAttempts: number; source: 'offline-mock'|'manual-live'; workerReady:boolean }
 }

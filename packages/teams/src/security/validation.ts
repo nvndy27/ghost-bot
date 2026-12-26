@@ -236,6 +236,9 @@ export function validateTaskPlan(
         `Planned task "${planKey}" assigned to non-member bot "${assignedBotId}"`,
       )
     }
+    if (raw.replyBudget !== undefined && (!Number.isInteger(raw.replyBudget) || raw.replyBudget < 1 || raw.replyBudget > team.bounds.maxAttempts)) {
+      throw new TeamError('INVALID_PLAN', 'Step reply limit exceeds the group attempt limit')
+    }
     const prompt = assertPromptBounded(raw.prompt, `task[${planKey}].prompt`)
     const deps = Array.isArray(raw.dependsOn)
       ? [...new Set(raw.dependsOn.map((d) => assertNonEmptyBounded(d, 'dependsOn', 64)))]
