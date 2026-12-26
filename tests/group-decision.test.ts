@@ -77,3 +77,34 @@ test('Undo expires in eight seconds and uses confirmed memory ID only',async()=>
   await ledger.undo(id,'scope',async()=>{archived++})
   assert.equal(archived,0)
 })
+
+test('A8 rejects invisible credentials and unexpected provider response fields',async()=>{
+  let calls=0
+  const runner:DecisionRunner={answer:async({botId})=>{
+    calls++
+    return botId==='lead' ? {choice:'A',reason:'Safe'} : botId==='worker'
+      ? {choice:'mật\u200b khẩu là synthetic',reason:'why'}
+      : {choice:'B',reason:'why',extra:'unexpected'} as {choice:string;reason:string}
+  },summarize:async input=>{
+    assert.deepEqual(input.outcomes.map(row=>row.botId),['lead'])
+    return 'safe summary'
+  }}
+  for(const question of ['mật\u200b khẩu là synthetic','DB_PASSWORD=synthetic','token is synthetic','https://synthetic:sample@example.invalid']) {
+    await assert.rejects(collectDecision({...request,question},runner),/unsupported/i)
+  }
+  assert.equal(calls,0)
+  const result=await collectDecision(request,runner)
+  assert.deepEqual(result.missing,['worker','other'])
+  assert.equal(result.outcomes.length,1)
+})
+
+test('A8 unconfirmed runner termination prevents every later candidate and leader call',async()=>{
+  const calls:string[]=[]
+  const runner:DecisionRunner={answer:async({botId})=>{
+    calls.push(botId)
+    if(botId==='lead')return await new Promise<{choice:string;reason:string}>(()=>{})
+    return {choice:'B',reason:'Safe'}
+  },summarize:async()=>{calls.push('summary');return 'must not happen'}}
+  await assert.rejects(collectDecision(request,runner,undefined,{timeoutMs:15,cancelGraceMs:10}),/termination|unconfirmed/i)
+  assert.deepEqual(calls,['lead','worker'])
+})

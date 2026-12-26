@@ -15,46 +15,76 @@ const MAX_QUESTION=2000
 const MAX_TEXT=1200
 const MAX_SUMMARY=2400
 const SECRET=/\b(?:password|passwd|passphrase|mat[ _-]*khau|khoa[ _-]*(?:bi[ _-]*mat|api)|secret|api[ _-]*key|(?:access|refresh|auth)[ _-]*token|authorization|bearer|credentials?)\b/i
-function safeText(value:unknown,limit:number) {
-  if(typeof value!=='string'||value.length>limit||!value.trim()||/[\p{Cc}\p{Bidi_Control}]/u.test(value.replace(/\n/g,''))||
-    SECRET.test(value.normalize('NFKD').replace(/\p{M}/gu,'').replace(/đ/gi,'d'))||containsCredentialPattern(value)||redactSecrets(value)!==value)throw Error('Unsupported decision text')
+const ASSIGNMENT=/(?:^|[^\p{L}\p{N}])(?:[a-z0-9]+[_-])*(?:password|passwd|passphrase|token|api[_-]?key|secret|credential|authorization|cookie|private[_-]?key)(?:[_-][a-z0-9]+)*["']?\s*(?:[:=]|is\b|la\b)/iu
+const EMBEDDED=/\b(?:basic\s+[A-Za-z0-9+/=]{4,}|bearer\s+[^\s,;]{4,})|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i
+export function safeDecisionText(value:unknown,limit:number) {
+  if(typeof value!=='string'||value.length>limit||!value.trim()||/[\p{Cc}\p{Cf}]/u.test(value.replace(/\n/g,'')))throw Error('Unsupported decision text')
+  const normalized=value.normalize('NFKC')
+  const folded=normalized.normalize('NFKD').replace(/\p{M}/gu,'').replace(/đ/gi,'d')
+  if(SECRET.test(folded)||ASSIGNMENT.test(folded)||EMBEDDED.test(normalized)||containsCredentialPattern(value)||
+    containsCredentialPattern(normalized)||redactSecrets(value)!==value||redactSecrets(normalized)!==normalized)throw Error('Unsupported decision text')
   return value.trim()
 }
-async function bounded<T>(call:(signal:AbortSignal)=>Promise<T>,milliseconds:number,signal?:AbortSignal):Promise<T> {
+const safeText=safeDecisionText
+class DecisionCallUnsettled extends Error {}
+type DecisionTiming={timeoutMs:number;cancelGraceMs:number}
+const DEFAULT_TIMING:DecisionTiming={timeoutMs:30_000,cancelGraceMs:250}
+async function bounded<T>(call:(signal:AbortSignal)=>Promise<T>,timing:DecisionTiming,signal?:AbortSignal):Promise<T> {
+  if(signal?.aborted)throw Error('Decision cancelled')
   const controller=new AbortController()
   let timeout:ReturnType<typeof setTimeout>|undefined
+  let cancelTimeout:ReturnType<typeof setTimeout>|undefined
   let rejectAbort:()=>void=()=>{}
-  const abort=()=>{controller.abort();rejectAbort()}
-  const gate=new Promise<never>((_,reject)=>{rejectAbort=()=>reject(Error('Decision call cancelled or expired'));timeout=setTimeout(abort,milliseconds)})
+  let cancelled=false
+  const abort=()=>{cancelled=true;controller.abort();rejectAbort()}
+  const gate=new Promise<never>((_,reject)=>{rejectAbort=()=>reject(Error('Decision call cancelled or expired'));timeout=setTimeout(abort,timing.timeoutMs)})
   signal?.addEventListener('abort',abort,{once:true})
+  const operation=Promise.resolve().then(()=>{if(controller.signal.aborted)throw Error('Decision cancelled');return call(controller.signal)})
+  const settled=operation.then(()=>true,()=>true)
   try {
-    if(signal?.aborted){abort();throw Error('Decision cancelled')}
-    return await Promise.race([Promise.resolve().then(()=>call(controller.signal)),gate])
-  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
+    if(signal?.aborted)abort()
+    return await Promise.race([operation,gate])
+  }catch(error){
+    if(cancelled){
+      const confirmed=await Promise.race([settled,new Promise<boolean>(resolve=>{cancelTimeout=setTimeout(()=>resolve(false),timing.cancelGraceMs)})])
+      if(!confirmed)throw new DecisionCallUnsettled('Decision runner termination unconfirmed')
+    }
+    throw error
+  }finally{clearTimeout(timeout);clearTimeout(cancelTimeout);signal?.removeEventListener('abort',abort)}
 }
-export async function collectDecision(request:DecisionRequest,runner:DecisionRunner,signal?:AbortSignal):Promise<DecisionResult> {
+function strictAnswer(value:unknown){
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='choice,reason')throw Error('Invalid decision reply')
+  const row=value as Record<string,unknown>
+  return {choice:safeText(row.choice,MAX_TEXT),reason:safeText(row.reason,MAX_TEXT)}
+}
+export async function collectDecision(request:DecisionRequest,runner:DecisionRunner,signal?:AbortSignal,timing:DecisionTiming=DEFAULT_TIMING):Promise<DecisionResult> {
   const {members,leader,approvedReplies}=request
   const question=safeText(request.question,MAX_QUESTION)
   if(members.length<2||members.length>MAX_MEMBERS||new Set(members).size!==members.length||!members.includes(leader)||
     members.some(id=>!id||id.length>128))throw Error('Invalid decision members')
   if(approvedReplies!==members.length+1)throw Error('Decision requires exact N+1 consent')
-  // No mutable shared transcript. Two calls at a time, each receives only its own identity and the question.
   const outcomes:DecisionOutcome[]=[],missing:string[]=[]
   for(let i=0;i<members.length;i+=2){
     if(signal?.aborted)throw Error('Decision cancelled')
-    const settled=await Promise.all(members.slice(i,i+2).map(async botId=>{
+    const settled=await Promise.allSettled(members.slice(i,i+2).map(async botId=>{
       try {
-        const reply=await bounded(s=>runner.answer({botId,question},s),30_000,signal)
-        return {botId,choice:safeText(reply.choice,MAX_TEXT),reason:safeText(reply.reason,MAX_TEXT)}
-      }catch{return {botId}}
+        const reply=await bounded(s=>runner.answer({botId,question},s),timing,signal)
+        return {botId,...strictAnswer(reply)}
+      }catch(error){if(error instanceof DecisionCallUnsettled)throw error;return {botId}}
     }))
-    for(const row of settled)if('choice' in row&&row.choice!==undefined&&row.reason!==undefined)outcomes.push({botId:row.botId,choice:row.choice,reason:row.reason});else missing.push(row.botId)
+    // Never advance to another batch or the leader after unconfirmed termination.
+    if(settled.some(row=>row.status==='rejected'))throw new DecisionCallUnsettled('Decision runner termination unconfirmed')
+    for(const item of settled)if(item.status==='fulfilled'){
+      const row=item.value
+      if('choice' in row&&row.choice!==undefined&&row.reason!==undefined)outcomes.push({botId:row.botId,choice:row.choice,reason:row.reason})
+      else missing.push(row.botId)
+    }
   }
   if(signal?.aborted)throw Error('Decision cancelled')
   let summary:string|null=null
   if(outcomes.length)try{
-    summary=safeText(await bounded(s=>runner.summarize({botId:leader,question,outcomes:outcomes.map(row=>({...row})),missing:[...missing]},s),30_000,signal),MAX_SUMMARY)
-  }catch{/* Partial independent outcomes remain usable without invented leader synthesis. */}
+    summary=safeText(await bounded(s=>runner.summarize({botId:leader,question,outcomes:outcomes.map(row=>({...row})),missing:[...missing]},s),timing,signal),MAX_SUMMARY)
+  }catch(error){if(error instanceof DecisionCallUnsettled)throw error;/* Partial independent outcomes remain usable without invented leader synthesis. */}
   if(signal?.aborted)throw Error('Decision cancelled')
   return {outcomes,missing,summary}
 }
