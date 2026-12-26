@@ -404,6 +404,7 @@ export function App({
   /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
   const [teamPlanDraft, setTeamPlanDraft] = useState<TeamPlanDraft | null>(null)
   const [writingTeamPlan, setWritingTeamPlan] = useState(false)
+  const [planContextOpen,setPlanContextOpen]=useState(false)
   const planRequestSeq = useRef(0)
   const startingPlanRef = useRef(false)
   const generatedDraftRef = useRef<{ teamId: string; draftId: string } | null>(null)
@@ -428,6 +429,9 @@ export function App({
   const renderedTeamIntent=teamRunIntent.capture()
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
+  const planningContext=Boolean(activeTeam&&(writingTeamPlan||teamPlanDraft))
+  const groupRightCollapsed=planningContext ? !planContextOpen : prefs.rightCollapsed
+  useEffect(()=>{if(!planningContext)setPlanContextOpen(false)},[planningContext])
   // The list was read before the latest replies: what is running now comes from the runs this window follows.
   const activeBotSessions = (activeBot ? sessionsByBot[activeBot.id] ?? [] : []).map((session) => {
     const run = activeRunBySession[session.id]
@@ -1105,7 +1109,7 @@ export function App({
 
   // Terminal's title-bar button folds the shared right panel; tell it the state back.
   const toggleRight = useRef(() => {})
-  toggleRight.current = () => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })
+  toggleRight.current = () => planningContext ? setPlanContextOpen(open=>!open) : updateAppearance({ rightCollapsed: !prefs.rightCollapsed })
   useEffect(() => {
     const toggle = () => toggleRight.current()
     window.addEventListener(rightPanelToggle, toggle)
@@ -1113,8 +1117,8 @@ export function App({
   }, [])
   // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
   useLayoutEffect(() => {
-    rightPanel.open = !prefs.rightCollapsed
-  }, [prefs.rightCollapsed])
+    rightPanel.open = !groupRightCollapsed
+  }, [groupRightCollapsed])
   // A terminal shown in the chat's panel gets its own width (480 at first), kept apart from the other tabs'.
   const [terminalWidth, setTerminalWidth] = useState(() => Number(localStorage.getItem('ghost-right-terminal-width')) || 480)
   const showsTerminal = Boolean(usePicked()) && !panelHost
@@ -3435,7 +3439,7 @@ export function App({
                 onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
                   await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
                 } : undefined}
-                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId,true)}
+                onSelectRun={(teamRunId) => {handleDiscardTeamPlan();void loadTeamWorkspace(activeTeam.id, teamRunId,true)}}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onGeneratePlan={handleGenerateTeamPlan}
                 onDiscardPlan={handleDiscardTeamPlan}
@@ -3458,7 +3462,7 @@ export function App({
 
           {!(prefs.rightCollapsed && activePrivateTaskId) && dock(
             <div className="gb-workspace-slot">
-              {!prefs.rightCollapsed && <div
+              {!groupRightCollapsed && <div
                 className="gb-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
@@ -3478,7 +3482,7 @@ export function App({
                 <TeamRightPanel
                   key={activeTeam.id}
                   {...rightPanelFrame()}
-                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
+                  collapsed={groupRightCollapsed || Boolean(conflictState.diff)}
                   width={rightWidth}
                   team={activeTeam}
                   bots={bots}

@@ -424,11 +424,12 @@ export function TeamWorkspaceView({
           {planPreviewError && <div role="alert" className="gb-card gb-team-problem">{planPreviewError}</div>}
 
           {(planPreview || planDraft) && (
-            <section className="gb-card gb-team-plan gb-plan-preview" aria-label="Plan preview" onKeyDown={event=>{if(event.ctrlKey&&event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();void handleSubmitGoal()}}}>
+            <section className="gb-card gb-team-plan gb-plan-preview" aria-label="Plan preview" onKeyDown={event=>{if(event.ctrlKey&&event.key==='Enter'&&!event.nativeEvent.isComposing&&!(event.target instanceof HTMLInputElement&&event.target.getAttribute('aria-label')==='Step name')){event.preventDefault();void handleSubmitGoal()}}}>
               <div className="gb-card-head"><strong>Plan preview</strong>
                 <button type="button" className="gb-btn-outline" onClick={onDiscardPlan} disabled={startingRun}>Discard</button>
                 {planDraft && <span className="gb-muted">{planDraft.generated?.estimatedReplies ?? planDraft.plan.tasks.length} replies estimated{planDraft.generated ? ' · Offline mock' : ''}</span>}
                 {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
+              {planDraft?.generated&&<p className="gb-muted">{planDraft.plan.summary}</p>}
               {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
                 : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
