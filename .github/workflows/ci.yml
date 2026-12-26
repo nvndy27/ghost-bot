@@ -12,7 +12,7 @@ on:
         options: [linux, windows, packages]
         default: linux
       release_upgrade:
-        description: 'Additionally migrate a disposable synthetic 0.2.57 profile using packaged 0.2.58'
+        description: 'Additionally migrate a disposable synthetic 0.2.57 profile using the packaged current version'
         type: boolean
         default: false
 permissions:
@@ -243,12 +243,11 @@ jobs:
             test "$(cat "$app/resources/package-type")" = rpm
             grep -q "^updaterCacheDirName: " "$app/resources/app-update.yml"
           '
-      - name: Verify packaged 0.2.58 AppImage upgrades a synthetic 0.2.57 database
+      - name: Verify packaged AppImage upgrades a synthetic 0.2.57 database
         if: ${{ inputs.release_upgrade }}
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          test "$(node -p "require('./apps/desktop/package.json').version")" = "0.2.58"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 libgtk-3-0 libnss3 libasound2 libgbm1
           mkdir -p "$RUNNER_TEMP/ghost-upgrade-linux"
@@ -318,8 +317,6 @@ jobs:
           $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
           if ($setups.Length -ne 1) { throw 'Expected exactly one Windows x64 installer' }
           if ($env:GHOST_RELEASE_UPGRADE -eq 'true') {
-            $version = node -p "require('./apps/desktop/package.json').version"
-            if ($version -ne '0.2.58') { throw 'Upgrade fixture requires version 0.2.58' }
             ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots" -VerifyUpgrade -UpgradeEvidence "$env:RUNNER_TEMP/ghost-upgrade-windows"
           } else {
             ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots"

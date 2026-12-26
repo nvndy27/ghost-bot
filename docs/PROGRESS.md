@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Release 0.2.59 (#259), 2026-12-26
+
+- `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.
+- The release checks no longer name one version. `scripts/stage-release.py`, `verify-installed-upgrade.mjs` and `verify-windows-app.ps1` read it from `apps/desktop/package.json`, and the staging script reads the required screenshots from `ci.yml`. The upgrade check still starts from an exact synthetic 0.2.57 database.
+- Not run: an update from an installed 0.2.58, real data, and real provider accounts. There is no database change between 0.2.58 and 0.2.59.
+
 ## Branch label after a switch (#273), 2026-12-26
 
 - Branch `fix/273-branch-label-refresh`: `tests/project-refresh.test.ts` adds a case for the 10 s worktree re-read (only while shown, one read at a time, a failed read skipped, only a change reported). Passes on Windows; lint and typecheck clean.
