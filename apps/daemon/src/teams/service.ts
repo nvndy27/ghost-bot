@@ -1,4 +1,6 @@
 import type { TeamAppearance } from '@ghost-bot/shared-types/ipc'
+import { createHash } from 'node:crypto'
+import type { ProjectRegistry } from '../projects/registry.ts'
 import { clearTeamAppearance, readTeamAppearance, writeTeamAppearance } from './appearance.ts'
 import {
   assertNonEmptyBounded,
@@ -57,15 +59,18 @@ export class TeamsService {
   private readonly bridge: TeamsExecutionBridge
   private readonly activeRunExecutions = new Set<string>()
   private readonly generatedPlans = new GeneratedTeamPlans()
+  private readonly getProjectRegistry?: () => ProjectRegistry | null
 
   constructor(
     dbHandle: DatabaseHandle,
     botRepo: BotRepository,
     bridge: TeamsExecutionBridge,
+    getProjectRegistry?: () => ProjectRegistry | null,
   ) {
     this.dbHandle = dbHandle
     this.botRepo = botRepo
     this.bridge = bridge
+    this.getProjectRegistry = getProjectRegistry
     const borrowed = createBorrowedTeamDatabaseHandle(
       dbHandle.sqlite,
       dbHandle.transaction.bind(dbHandle),
@@ -319,9 +324,28 @@ export class TeamsService {
       const bot = this.botRepo.getBot(id)!
       const routing = this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?')
         .get(`teams.member-routing:${team.id}:${id}`) as { value_json: string } | undefined
-      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, routing?.value_json]
+      return [id, bot.updatedAt, bot.runtimeId, bot.modelId, bot.effort, bot.permission, bot.workspacePath, bot.projectId, routing?.value_json ? createHash('sha256').update(routing.value_json).digest('hex') : null]
     })
     return JSON.stringify([team.updatedAt, team.leadBotId, team.memberBotIds, team.bounds, this.readTeamProjectId(team.id), members])
+  }
+
+  private async generatedPlanContext(team: TeamRecord) {
+    const base = this.generatedPlanRevision(team) // Mock gate before any filesystem reads.
+    const projectId = this.readTeamProjectId(team.id)
+    if (!projectId) return {base, revision: base, snapshot: null}
+    const registry = this.getProjectRegistry?.()
+    if (!registry) throw new DaemonError('PLAN_SNAPSHOT_UNAVAILABLE', 'Registered project source unavailable. Use the local template.', {statusCode: 409})
+    const row = this.dbHandle.sqlite.prepare('SELECT path FROM workspace_projects WHERE id=?').get(projectId) as {path:string}|undefined
+    if (!row || team.memberBotIds.some(id => {
+      const bot = this.botRepo.getBot(id)
+      return !bot || bot.projectId !== projectId || bot.workspacePath !== row.path
+    })) throw new DaemonError('PLAN_SCOPE_UNAVAILABLE', 'Group members must be enrolled in this exact registered project. Use the local template.', {statusCode: 403})
+    const snapshot = await registry.readPlanningSnapshot(projectId)
+    const fresh = this.repository.getTeam(team.id, LOCAL_USER_ID)
+    if (snapshot.path !== row.path || fresh.archivedAt || base !== this.generatedPlanRevision(fresh)) {
+      throw new DaemonError('PLAN_DRAFT_STALE','Group or project changed; preview again.',{statusCode:409})
+    }
+    return {base, revision: JSON.stringify([base,snapshot.revision]), snapshot}
   }
 
   private generatedPlanGoal(rawGoal: string): string {
@@ -335,19 +359,21 @@ export class TeamsService {
     } catch (err) { mapTeamError(err) }
   }
 
-  generatePlan(teamId: string, rawGoal: string) {
+  async generatePlan(teamId: string, rawGoal: string) {
     try {
       const team = this.repository.getTeam(teamId, LOCAL_USER_ID)
       const goal = this.generatedPlanGoal(rawGoal)
-      const revision = this.generatedPlanRevision(team)
-      return { ...this.generatedPlans.propose(team, goal, revision, mockPlannerReply(team, goal)), source: 'offline-mock' as const }
+      const context = await this.generatedPlanContext(team)
+      return { ...this.generatedPlans.propose(team, goal, context.revision, mockPlannerReply(team, goal, context.snapshot ?? undefined)), source: 'offline-mock' as const }
     } catch (err) { mapTeamError(err) }
   }
 
-  reviewGeneratedPlan(teamId: string, rawGoal: string, draftId: string, plan: TeamTaskPlan) {
+  async reviewGeneratedPlan(teamId: string, rawGoal: string, draftId: string, plan: TeamTaskPlan) {
     try {
       const team = this.repository.getTeam(teamId, LOCAL_USER_ID)
-      return this.generatedPlans.preview(team, this.generatedPlanGoal(rawGoal), this.generatedPlanRevision(team), draftId, plan)
+      const goal = this.generatedPlanGoal(rawGoal)
+      const context = await this.generatedPlanContext(team)
+      return this.generatedPlans.preview(team, goal, context.revision, draftId, plan)
     } catch (err) { mapTeamError(err) }
   }
 
@@ -396,13 +422,13 @@ export class TeamsService {
         )
       }
       const generated = input.generatedConfirmation
-      const generatedRevision = generated ? this.generatedPlanRevision(team) : null
+      const generatedContext = generated ? await this.generatedPlanContext(team) : null
       const confirmedGoal = generated ? this.generatedPlanGoal(input.goal) : input.goal
       if (generated && (!input.plan || input.planner || input.onCreate)) {
         throw new DaemonError('PLAN_CONFIRMATION_MISMATCH', 'This generated plan requires the exact reviewed plan', { statusCode: 400 })
       }
       const confirmedPlan = generated ? this.generatedPlans.consume(
-        team, confirmedGoal, generatedRevision!, generated.draftId, generated.confirmationId, input.plan,
+        team, confirmedGoal, generatedContext!.revision, generated.draftId, generated.confirmationId, input.plan,
       ) : input.plan
       const planner: TeamTaskPlanner =
         input.planner ??
@@ -429,8 +455,14 @@ export class TeamsService {
         planner,
         onCreate: generated ? () => {
           const fresh = this.repository.getTeam(team.id, LOCAL_USER_ID)
-          if (fresh.archivedAt || this.generatedPlanRevision(fresh) !== generatedRevision) {
+          if (fresh.archivedAt || this.generatedPlanRevision(fresh) !== generatedContext!.base) {
             throw new DaemonError('PLAN_DRAFT_STALE', 'Group configuration changed before running the plan', { statusCode: 409 })
+          }
+          const snapshot = generatedContext!.snapshot
+          if (snapshot) {
+            const registry = this.getProjectRegistry?.()
+            if (!registry) throw new DaemonError('PLAN_DRAFT_STALE','Project unavailable before Run',{statusCode:409})
+            registry.assertPlanningIdentity(snapshot.projectId,snapshot.path,snapshot.generation,snapshot.identity)
           }
         } : input.onCreate,
       })

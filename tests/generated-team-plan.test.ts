@@ -105,20 +105,20 @@ test('A7 real service/migrated DB: mock draft creates zero tasks; only exact one
     const service = new TeamsService(db, botRepo, bridge)
     const group = service.createTeam({ name: 'Group', leadBotId: 'lead', memberBotIds: ['lead', 'worker'] })
     const count = (table: 'team_runs' | 'team_tasks' | 'runs') => (db.sqlite.prepare('SELECT count(*) n FROM ' + table).get() as { n: number }).n
-    assert.throws(() => service.generatePlan(group.id, "Token ghp_123456789012345678901234"))
-    const discarded = service.generatePlan(group.id, goal)
-    const discardedReview = service.reviewGeneratedPlan(group.id, goal, discarded.draftId, discarded.plan)
+    await assert.rejects(() => service.generatePlan(group.id, "Token ghp_123456789012345678901234"))
+    const discarded = await service.generatePlan(group.id, goal)
+    const discardedReview = await service.reviewGeneratedPlan(group.id, goal, discarded.draftId, discarded.plan)
     assert.equal(service.discardGeneratedPlan(group.id, discarded.draftId).discarded, true)
     await assert.rejects(service.startTeamRun({ teamId: group.id, goal, idempotencyKey: "discarded", plan: discarded.plan, generatedConfirmation: { draftId: discarded.draftId, confirmationId: discardedReview.confirmationId } }))
-    const draft = service.generatePlan(group.id, goal)
+    const draft = await service.generatePlan(group.id, goal)
     assert.equal(draft.source, 'offline-mock')
-    const preview = service.reviewGeneratedPlan(group.id, goal, draft.draftId, draft.plan)
+    const preview = await service.reviewGeneratedPlan(group.id, goal, draft.draftId, draft.plan)
     assert.deepEqual([count('team_runs'), count('team_tasks'), count('runs')], [0, 0, 0])
     const input = { teamId: group.id, goal, idempotencyKey: 'ui-explicit-run', plan: draft.plan,
       generatedConfirmation: { draftId: draft.draftId, confirmationId: preview.confirmationId } }
     mode = 'codex'
     await assert.rejects(service.startTeamRun(input))
-    assert.throws(() => service.generatePlan(group.id, goal))
+    await assert.rejects(() => service.generatePlan(group.id, goal))
     assert.deepEqual([count('team_runs'), count('team_tasks'), count('runs')], [0, 0, 0])
     mode = 'mock'
     const changedPlan = { ...draft.plan, summary: 'changed' }

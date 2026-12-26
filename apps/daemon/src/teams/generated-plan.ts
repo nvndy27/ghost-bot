@@ -129,16 +129,18 @@ export class GeneratedTeamPlans {
 }
 
 /** Deterministic offline fixture only, never an AI/code-reading result. */
-export function mockPlannerReply(team: TeamRecord, goal: string): string {
+export function mockPlannerReply(team: TeamRecord, goal: string, source?: {files: ReadonlyArray<{path: string; lines: number}>; partial: boolean}): string {
   if (team.bounds.maxTasksPerRun < 3 || team.bounds.maxDepth < 2) invalid('Group limits cannot fit both work and a lead summary; use the template')
   const targets = (team.memberBotIds.filter(id => id !== team.leadBotId).length
     ? team.memberBotIds.filter(id => id !== team.leadBotId) : [team.leadBotId])
     .slice(0, Math.min(25, team.bounds.maxTasksPerRun - 2))
   const tasks = targets.map((assignedBotId, index) => ({
     planKey: 'part_' + (index + 1), assignedBotId,
-    prompt: 'Inspect and report your part of the goal: ' + goal,
+    prompt: source
+      ? 'Inspect these locally read source files: ' + (source.files.filter((_,i) => i % targets.length === index).map(file => file.path + ' (' + file.lines + ' lines)').join(', ') || 'Review the other findings') + '. Report for the goal: ' + goal
+      : 'Inspect and report your part of the goal: ' + goal,
   }))
-  return JSON.stringify({ summary: 'Offline mock plan', tasks: [
+  return JSON.stringify({ summary: source ? 'Offline mock plan from ' + source.files.length + ' bounded code files' + (source.partial ? ' (partial)' : '') : 'Offline mock plan', tasks: [
     ...tasks, { planKey: LEAD_SYNTHESIS_KEY, assignedBotId: team.leadBotId,
       prompt: 'Summarize the completed steps for the goal: ' + goal, dependsOn: tasks.map(task => task.planKey) },
   ] })

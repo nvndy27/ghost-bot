@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { closeSync, constants, fstatSync, openSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
@@ -684,6 +685,31 @@ export class ProjectRegistry {
       return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
         truncated: result.truncated }
     }, caller, 5000, CLICK_SLOTS)
+  }
+
+  /** Re-prove registered root identity at the synchronous run admission boundary. */
+  assertPlanningIdentity(projectId: string, path: string, generation: string, expected: string) {
+    const row = this.byId(projectId)
+    this.requireGeneration(projectId, generation)
+    const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
+    if (row.path !== path || identity !== expected) throw stale()
+    try {
+      if (realpathSync(row.path) !== row.path) throw stale()
+      const stat = statSync(row.path,{bigint:true})
+      if (!stat.isDirectory() || String(stat.dev)!==row.device || String(stat.ino)!==row.inode || String(stat.birthtimeNs)!==row.birth) throw stale()
+      if (process.platform==='linux') {
+        const fd=openSync(row.path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
+        try {
+          const pinned=fstatSync(fd,{bigint:true})
+          const mount=/^mnt_id:\s+(\d+)$/m.exec(readFileSync('/proc/self/fdinfo/'+fd,'utf8'))?.[1]
+          const epoch=readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim()+':'+statSync('/proc/self/ns/mnt',{bigint:true}).ino
+          if (!pinned.isDirectory() || String(pinned.dev)!==row.device || String(pinned.ino)!==row.inode || String(pinned.birthtimeNs)!==row.birth ||
+              mount!==row.mount || epoch!==row.mountEpoch || readlinkSync('/proc/self/fd/'+fd)!==row.path) throw stale()
+        } finally { closeSync(fd) }
+      } else if (process.platform==='win32') {
+        if (row.mount!==String(stat.dev) || row.mountEpoch!=='00000000-0000-0000-0000-000000000000:1') throw stale()
+      } else throw stale()
+    } catch { throw new DaemonError('PLAN_DRAFT_STALE','Project identity changed; preview a new plan.',{statusCode:409}) }
   }
 
   /** Internal, read-only bounded facts for the offline group planner. Never return source text. */

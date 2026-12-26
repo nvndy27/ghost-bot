@@ -448,7 +448,7 @@ export class GhostBotDaemon {
         accountId: null,
       }),
     })
-    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
+    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge, () => this.projectRegistry)
     this.teamsService.reconcileOnStartup()
     dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle)) // repairs groups broken before deletion removed members
     liftTeamLimits(dbHandle)
@@ -3311,11 +3311,11 @@ export class GhostBotDaemon {
           } else if (url.pathname.endsWith('/generate')) {
             const input = GenerateTeamPlanInputSchema.safeParse(body)
             if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid planner request', { statusCode: 400 })
-            sendJson(res, 200, teamsService.generatePlan(input.data.teamId, input.data.goal))
+            sendJson(res, 200, await teamsService.generatePlan(input.data.teamId, input.data.goal))
           } else {
             const input = ReviewGeneratedTeamPlanSchema.safeParse(body)
             if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid reviewed plan', { statusCode: 400 })
-            sendJson(res, 200, teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan))
+            sendJson(res, 200, await teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan))
           }
           return
         }
