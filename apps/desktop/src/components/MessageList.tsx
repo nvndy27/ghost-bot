@@ -304,6 +304,7 @@ export function EmptyConversation({
 }
 
 export interface MessageListProps {
+  searchFocused?: boolean
   bot: WorkspaceBot
   messages: ChatMessage[]
   isMockMode: boolean
@@ -315,6 +316,8 @@ export interface MessageListProps {
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
+  /** Independent local activity card; never stands in for a last-message recovery action. */
+  afterMessages?: ReactNode
   /** Stop was pressed and the reply has not ended yet. */
   stopping?: boolean
   /** The bot whose Antigravity reply has to end first. */
@@ -346,9 +349,10 @@ export function MessageList({
   onSaveNote,
   rememberSessionId,
   footer,
+  afterMessages,
   stopping = false,
   waitingFor,
-  awaitingApproval,
+  awaitingApproval, searchFocused = false,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -356,7 +360,9 @@ export function MessageList({
   const follow = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
+  const focused=useRef(searchFocused); focused.current=searchFocused
   const toEnd = () => {
+    if (focused.current) return
     follow.current = true
     setAway(false)
     if (box.current) box.current.scrollTop = box.current.scrollHeight
@@ -380,7 +386,7 @@ export function MessageList({
       setAway(!follow.current)
     }}>
       {messages.length === 0 ? (
-        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
+        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}{afterMessages}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
           {beforeReply(messages).map((msg, index, shown) => {
@@ -390,7 +396,7 @@ export function MessageList({
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
-              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 {msg.steered && <small className="gb-muted">Added while working</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
@@ -398,7 +404,7 @@ export function MessageList({
               </div></Fragment>
             }
             return (
-              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn">
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
@@ -435,6 +441,7 @@ export function MessageList({
             )
           })}
           {footer}
+          {afterMessages}
         </div>
       )}
       {away && messages.length > 0 && <button type="button" className="gb-jump-latest" onClick={toEnd}>Jump to latest</button>}
