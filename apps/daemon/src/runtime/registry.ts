@@ -42,6 +42,7 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { DaemonError, redactSecrets } from '../errors.ts'
 import { resolveCodexVerifiedEvidence, VERIFIED_CODEX_VERSIONS } from './policy-broker.ts'
+import { recordVerified, runCodexProbes } from './codex-verification.ts'
 
 const execFileAsync = promisify(execFile)
 const DEFAULT_CACHE_TTL_MS = 30_000
@@ -57,6 +58,8 @@ export interface CodexMetadataClient {
   run?(request: AgentRequest): AsyncIterable<AgentEvent>
   cancel?(runId: string): Promise<void>
   resolveApproval?(decision: ApprovalDecision): Promise<void>
+  /** True while a turn is running; such a client is never closed under it. */
+  hasActiveRuns?(): boolean
 }
 
 export interface CodexExecutionClient extends CodexMetadataClient {
@@ -68,11 +71,15 @@ export interface CodexExecutionClient extends CodexMetadataClient {
   steer?(runId: string, text: string): Promise<boolean>
 }
 
+export type CodexProbeClient = AgentRuntime & Pick<CodexMetadataClient, 'getAccountSummary' | 'listModels' | 'close'>
+
 export interface RuntimeRegistryOptions {
   runtimeMode: 'codex' | 'mock'
   codexCommand?: string
   codexVersionOverride?: string | null
   codexClientFactory?: (version: string | null) => CodexMetadataClient
+  /** Stands in for the Codex the in-app check talks to, in tests. */
+  codexProbeFactory?: () => CodexProbeClient
   openclawAdapter?: OpenClawGatewayAdapter
   ollamaAdapter?: OllamaLocalAdapter
   claudeAdapter?: AnthropicClaudeApiAdapter
@@ -82,19 +89,24 @@ export interface RuntimeRegistryOptions {
   llamacppAdapter?: LlamaCppLocalAdapter
   openrouterAdapter?: OpenRouterApiAdapter
   cacheTtlMs?: number
+  refreshCooldownMs?: number
+  /** Replaces `codex --version`; same results as detectCodexVersion. */
+  codexVersionProbe?: () => Promise<string | null | undefined>
 }
 
-export async function detectCodexVersion(command = codexCommand()): Promise<string | null> {
+/** The installed Codex version; null when there is none, undefined when it did not answer in time. */
+export async function detectCodexVersion(command = codexCommand(), timeoutMs = 3000): Promise<string | null | undefined> {
   try {
     const { stdout } = await execFileAsync(command, ['--version'], {
-      timeout: 3000,
+      timeout: timeoutMs,
       windowsHide: true,
       env: { ...(process.platform === 'win32' ? windowsHostEnv() : {}), PATH: process.env.PATH },
     })
     const match = /(\d+\.\d+\.\d+)/.exec(stdout)
     return match ? match[1] : stdout.trim() || null
-  } catch {
-    return null
+  } catch (err) {
+    // Killed by the timeout: Codex is there but slow (a busy disk, an antivirus scan).
+    return (err as { killed?: boolean }).killed ? undefined : null
   }
 }
 
@@ -109,6 +121,10 @@ export class RuntimeRegistry {
   private codexClient: CodexMetadataClient | null = null
   private codexVersion: string | null | undefined = undefined
   private generation = 0
+  /** Generation of every runtime other than Codex: only stop() changes it, so a Codex change never cuts their turns. */
+  private otherGeneration = 0
+  /** A version check skipped while Codex was answering; it runs at the next refresh. */
+  private versionCheckDeferred = false
   private lastAccountKey: string | null = null
   private cachedSnapshot: RuntimeSnapshot | null = null
   private cachedAtMs = 0
@@ -127,8 +143,23 @@ export class RuntimeRegistry {
     return this.options.runtimeMode
   }
 
+  /** The Codex generation. */
   getGeneration(): number {
     return this.generation
+  }
+
+  getGenerationFor(runtimeId: string): number {
+    return runtimeId === 'codex' ? this.generation : this.otherGeneration
+  }
+
+  /** Closes the Codex client unless a turn is running on it; true when it was closed or there was none. */
+  private async retireIdleClient(): Promise<boolean> {
+    const client = this.codexClient
+    if (!client) return true
+    if (client.hasActiveRuns?.()) return false
+    this.codexClient = null
+    await client.close().catch(() => undefined)
+    return true
   }
 
   getLifecycleState(): RuntimeLifecycleState {
@@ -186,6 +217,48 @@ export class RuntimeRegistry {
     return this.reconnectInFlight
   }
 
+  private verifyInFlight = false
+
+  /**
+   * The check of `pnpm verify:codex`, run from the app: an installed build has no source folder to run it in.
+   * Probes the installed Codex in a temporary folder and, only if all of them pass, allows that version here.
+   */
+  async verifyCodex(): Promise<{ version: string; failed: string | null; snapshot: RuntimeSnapshot }> {
+    if (this.options.runtimeMode !== 'codex') throw new DaemonError('CODEX_CHECK_UNAVAILABLE', 'Codex is not in use.', { statusCode: 409 })
+    if (this.verifyInFlight) throw new DaemonError('CODEX_CHECK_RUNNING', 'Codex is already being checked.', { statusCode: 409 })
+    this.verifyInFlight = true
+    try {
+      const version = this.options.codexVersionOverride !== undefined
+        ? this.options.codexVersionOverride
+        : await detectCodexVersion(this.options.codexCommand)
+      if (!version) throw new DaemonError('CODEX_NOT_INSTALLED', 'Codex CLI is not installed or not found on PATH.', { statusCode: 409 })
+      const adapter = this.options.codexProbeFactory?.() ?? new CodexAppServerAdapter({
+        command: this.options.codexCommand,
+        profileDir: activeAccount('codex')?.home,
+        // Granted only to this check, which is what decides whether the app may grant it.
+        permissionEvidence: { sandboxEnforced: true, approvalEnforced: true, sensitiveActionsEnforced: true, verifiedModes: ['read-only', 'ask-approval', 'workspace'] },
+        fullAccessOptIn: false,
+      })
+      let failed: string | null
+      try {
+        const account = await adapter.getAccountSummary(false)
+        if (account.accountType !== 'chatgpt') {
+          throw new DaemonError('CODEX_SIGN_IN_REQUIRED', 'Sign in to ChatGPT under Codex in Settings, Accounts, then check again.', { statusCode: 409 })
+        }
+        const model = (await adapter.listModels())[0]
+        if (!model) throw new DaemonError('CODEX_NO_MODEL', 'Codex listed no model to check with.', { statusCode: 502 })
+        const results = await runCodexProbes(adapter, model.id, model.efforts.includes('low') ? 'low' : model.efforts[0])
+        failed = results.find(result => !result.passed)?.name ?? null
+      } finally {
+        await adapter.close().catch(() => undefined)
+      }
+      if (!failed) await recordVerified(version)
+      return { version, failed, snapshot: await this.reconnect() }
+    } finally {
+      this.verifyInFlight = false
+    }
+  }
+
   async getExecutionAdapter(): Promise<{
     adapter: CodexExecutionClient
     generation: number
@@ -203,7 +276,16 @@ export class RuntimeRegistry {
       )
     }
 
-    const snapshot = await this.getSnapshot(false)
+    // A send never waits for account, models and plan limits over the network: an old snapshot is used and
+    // refreshed in the background. The account is still checked live below.
+    const cached = this.cachedSnapshot
+    let snapshot: RuntimeSnapshot
+    if (cached?.status === 'available' && this.codexClient) {
+      void this.getSnapshot(false).catch(() => undefined)
+      snapshot = { ...cached, cached: true }
+    } else {
+      snapshot = await this.getSnapshot(false)
+    }
     if (snapshot.status !== 'available' || snapshot.authStatus !== 'connected') {
       throw new DaemonError('RUNTIME_UNAVAILABLE', snapshot.detail, { statusCode: 503 })
     }
@@ -260,47 +342,47 @@ export class RuntimeRegistry {
     }
     const existing = this.persistentAdapters.get(runtimeId)
     if (existing) {
-      return { adapter: existing, generation: this.generation }
+      return { adapter: existing, generation: this.otherGeneration }
     }
     if (runtimeId === 'openclaw') {
       const adapter = this.options.openclawAdapter ?? new OpenClawGatewayAdapter({ timeoutMs: 2000 })
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'ollama') {
       const adapter = this.options.ollamaAdapter ?? new OllamaLocalAdapter({ timeoutMs: 2000 })
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'claude-api') {
       const adapter = this.options.claudeAdapter ?? new AnthropicClaudeApiAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'gemini-api') {
       const adapter = this.options.geminiAdapter ?? new GoogleGeminiApiAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'kimi-acp') {
       const adapter = this.options.kimiAdapter ?? new KimiAcpAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'lmstudio') {
       const adapter = this.options.lmstudioAdapter ?? new LmStudioLocalAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'llamacpp') {
       const adapter = this.options.llamacppAdapter ?? new LlamaCppLocalAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     if (runtimeId === 'openrouter') {
       const adapter = this.options.openrouterAdapter ?? new OpenRouterApiAdapter()
       this.persistentAdapters.set(runtimeId, adapter)
-      return { adapter, generation: this.generation }
+      return { adapter, generation: this.otherGeneration }
     }
     throw new DaemonError(
       'RUNTIME_ADAPTER_UNAVAILABLE',
@@ -316,6 +398,7 @@ export class RuntimeRegistry {
 
     const now = Date.now()
     const ttl = this.options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS
+    const cooldown = this.options.refreshCooldownMs ?? REFRESH_COOLDOWN_MS
     const cacheFresh = this.cachedSnapshot !== null && now - this.cachedAtMs < ttl
 
     if (!refresh && cacheFresh && this.cachedSnapshot) {
@@ -323,7 +406,7 @@ export class RuntimeRegistry {
     }
 
     // Enforce cooldown on explicit refresh unless cache is empty.
-    if (refresh && this.cachedSnapshot && now - this.lastRefreshRequestMs < REFRESH_COOLDOWN_MS) {
+    if (refresh && this.cachedSnapshot && now - this.lastRefreshRequestMs < cooldown) {
       return {
         ...this.cachedSnapshot,
         status: cacheFresh ? this.cachedSnapshot.status : 'stale',
@@ -927,6 +1010,7 @@ export class RuntimeRegistry {
     this.stopped = true
     this.lifecycleState = 'disconnected'
     this.generation += 1
+    this.otherGeneration += 1
     this.cachedSnapshot = null
     this.lastAccountKey = null
     await this.mock.disconnect()
@@ -971,23 +1055,33 @@ export class RuntimeRegistry {
       return snap
     }
 
-    if (this.codexVersion === undefined || (forceVersionCheck && this.options.codexVersionOverride === undefined)) {
+    let versionTimedOut = false
+    const wantsCheck = this.codexVersion === undefined ||
+      ((forceVersionCheck || this.versionCheckDeferred) && this.options.codexVersionOverride === undefined)
+    if (wantsCheck && this.codexVersion !== undefined && this.codexClient?.hasActiveRuns?.()) {
+      // A version change would close the client under the running turn: check once it is idle.
+      this.versionCheckDeferred = true
+    } else if (wantsCheck) {
+      this.versionCheckDeferred = false
       const detected =
         this.options.codexVersionOverride !== undefined
           ? this.options.codexVersionOverride
-          : await detectCodexVersion(this.options.codexCommand)
-      if (this.codexVersion !== undefined && detected !== this.codexVersion) {
-        // Runtime version changed: invalidate old client and cached permission evidence.
-        this.generation += 1
-        this.cachedSnapshot = null
-        this.lastAccountKey = null
-        if (this.codexClient) {
-          const old = this.codexClient
-          this.codexClient = null
-          await old.close().catch(() => undefined)
+          : this.options.codexVersionProbe
+            ? await this.options.codexVersionProbe()
+            : await detectCodexVersion(this.options.codexCommand)
+      if (detected === undefined) {
+        // Codex did not answer in time: keep the version it had.
+        versionTimedOut = this.codexVersion === undefined
+      } else {
+        if (this.codexVersion !== undefined && detected !== this.codexVersion) {
+          // Runtime version changed: invalidate old client and cached permission evidence.
+          this.generation += 1
+          this.cachedSnapshot = null
+          this.lastAccountKey = null
+          await this.retireIdleClient()
         }
+        this.codexVersion = detected
       }
-      this.codexVersion = detected
     }
     const activeGen = this.generation
 
@@ -1000,7 +1094,9 @@ export class RuntimeRegistry {
         authMethod: 'none',
         planType: null,
         workspaceName: null,
-        detail: 'Codex CLI is not installed or not found on PATH.',
+        detail: versionTimedOut
+          ? 'Codex did not answer "codex --version" in time. Refresh to check again.'
+          : 'Codex CLI is not installed or not found on PATH.',
         models: [],
         usageStatus: 'unavailable',
         usageWindows: [],
@@ -1009,8 +1105,10 @@ export class RuntimeRegistry {
         observedAt,
         cached: false,
       }
-      this.cachedSnapshot = snap
-      this.cachedAtMs = Date.now()
+      if (!versionTimedOut) {
+        this.cachedSnapshot = snap
+        this.cachedAtMs = Date.now()
+      }
       return snap
     }
 
@@ -1028,7 +1126,7 @@ export class RuntimeRegistry {
         authMethod: 'none',
         planType: null,
         workspaceName: null,
-        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (built in for Linux: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}). Run "pnpm verify:codex" in the Ghost Bot source folder to check this one.`,
+        detail: `Codex ${this.codexVersion} is not verified with Ghost Bot yet (built in for Linux: ${[...VERIFIED_CODEX_VERSIONS].join(', ')}). Press Check Codex in Settings, Accounts to check this one here.`,
         models: [],
         usageStatus: 'unsupported',
         usageWindows: [],
@@ -1153,12 +1251,8 @@ export class RuntimeRegistry {
       }
       return snap
     } catch (err) {
-      // Close potentially broken adapter process so next refresh spawns cleanly.
-      if (this.codexClient) {
-        const client = this.codexClient
-        this.codexClient = null
-        await client.close().catch(() => undefined)
-      }
+      // Close potentially broken adapter process so next refresh spawns cleanly, unless it is answering.
+      await this.retireIdleClient()
 
       const safeMessage = redactSecrets(
         err instanceof Error ? err.message : 'Codex runtime query failed',

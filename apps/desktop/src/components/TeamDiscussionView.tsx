@@ -1,3 +1,4 @@
+import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { PrivateTaskChatRecord, TeamDiscussionTurn, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
@@ -25,6 +26,7 @@ const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_
 
 export function TeamDiscussionView({
   team,
+  discussionId, searchHit, conflictBanner,
   bots,
   isMockMode,
   onOpenPrivateTask,
@@ -34,20 +36,25 @@ export function TeamDiscussionView({
   onSaveNote,
 }: {
   /** What the group run on screen waits on; what private tasks wait on is read here. */
+  conflictBanner?: React.ReactNode
   runApprovals?: Array<Record<string, unknown>>
   onApprovalAnswered?: () => void
   /** Saves a reply to the memory of the bot that wrote it. */
   onSaveNote?: (botId: string, text: string) => Promise<void>
   team: TeamRecordDto
+  /** Without one, the group's first discussion. The view is keyed by it. */
+  searchHit?: ChatSearchHitDto
+  discussionId?: string | undefined
   bots: WorkspaceBot[]
   isMockMode: boolean
   onOpenPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTasksChanged?: () => void
 }) {
+  const place = team.id + (discussionId ? `:${discussionId}` : '')
   const [turns, setTurns] = useState<TeamDiscussionTurn[]>([])
   const [loaded, setLoaded] = useState(!window.ghostBot)
   const [beforeSeq, setBeforeSeq] = useState<number | null>(null)
-  const [draft, setDraft] = useKept('draft:' + team.id, '')
+  const [draft, setDraft] = useKept(`draft:${place}`, '')
   const textareaRef = useComposerTextareaHeight(draft)
   const [rounds, setRounds] = useState<1 | 2>(1)
   const [caret, setCaret] = useState(0)
@@ -57,7 +64,7 @@ export function TeamDiscussionView({
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   /** Messages typed while the group replies, sent in order once it is done. */
-  const [queued, setQueued] = useKept<{ id: string; text: string }[]>('queue:' + team.id, [])
+  const [queued, setQueued] = useKept<{ id: string; text: string }[]>(`queue:${place}`, [])
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const [pending, setPending] = useState<{ operationId: string; text: string; botIds: string[]; startedAt?: string } | null>(null)
   const [writing, setWriting] = useState<{ botId: string; round: number; text: string }[]>([])
@@ -89,7 +96,7 @@ export function TeamDiscussionView({
   useEffect(() => {
     if (!bridge) return
     let active = true
-    void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
+    void bridge.listTeamDiscussion({ teamId: team.id, discussionId, ...(searchHit && (searchHit.discussionId??null)===(discussionId??null)?{beforeSeq:searchHit.seq+4}:{}) }).then((result) => {
       if (!active) return
       setTurns((previous) => {
         const known = new Set(result.turns.map((turn) => turn.id))
@@ -105,11 +112,12 @@ export function TeamDiscussionView({
       if (active) setError(errorText(err, 'Group discussion history unavailable'))
     }).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
-  }, [bridge, team.id])
+  }, [searchHit,bridge, team.id])
 
   const hasActiveTasks = privateTasks.some((t) => ACTIVE_TASK_STATUSES.has(t.status))
   const missingSummary = privateTasks.some(
     (t) =>
+      t.discussionId === discussionId &&
       !ACTIVE_TASK_STATUSES.has(t.status) &&
       !turns.some((turn) => turn.taskSummary?.teamRunId === t.teamRunId),
   )
@@ -121,7 +129,7 @@ export function TeamDiscussionView({
     const loadTasks = async () => {
       try {
         const res = await bridge.listPrivateTaskChats({ teamId: team.id })
-        const disc = await bridge.listTeamDiscussion({ teamId: team.id })
+        const disc = await bridge.listTeamDiscussion({ teamId: team.id, discussionId })
         const waiting = await Promise.all(res.tasks.filter((task) => task.status === 'awaiting_approval').map(async (task) =>
           (await bridge.listTeamRunApprovals(task.teamRunId)).approvals.map((approval) => ({ workerBotId: task.assignedBotId, ...approval, title: `${asText(approval.title) || 'Action approval'} · ${task.objective}` }))))
         if (!cancelled) {
@@ -171,7 +179,7 @@ export function TeamDiscussionView({
     if (!bridge || !pending) return
     let current = true
     const timer = window.setInterval(() => {
-      void bridge.listTeamDiscussion({ teamId: team.id }).then((result) => {
+      void bridge.listTeamDiscussion({ teamId: team.id, discussionId }).then((result) => {
         if (!current) return
         if (result.active) { setWriting(result.active.writing ?? []); return }
         if (sendingRef.current) return
@@ -196,7 +204,7 @@ export function TeamDiscussionView({
   const toEnd = () => {
     // Only the message list moves; scrollIntoView would also shift the window around it.
     const list = endRef.current?.closest('.gb-messages')
-    if (list) list.scrollTop = list.scrollHeight
+    if (!searchHit && list) list.scrollTop = list.scrollHeight
   }
   useEffect(() => {
     const list = endRef.current?.closest('.gb-messages')
@@ -253,7 +261,7 @@ export function TeamDiscussionView({
     setPending({ ...request, botIds: mentioned.length ? mentioned : team.memberBotIds, startedAt: new Date().toISOString() })
     setError(null)
     try {
-      const turn = await bridge.sendTeamDiscussion({ teamId: team.id, rounds, ...request })
+      const turn = await bridge.sendTeamDiscussion({ teamId: team.id, discussionId, rounds, ...request })
       settled.current = { id: turn.id, writing: writingRef.current }
       setTurns((previous) => previous.some((entry) => entry.id === turn.id) ? previous : [...previous, turn])
       requestRef.current = null
@@ -290,6 +298,7 @@ export function TeamDiscussionView({
     try {
       const created = await bridge.delegateTeamTask({
         teamId: team.id,
+        discussionId,
         assignedBotId: delegateBotId,
         objective,
         operationId: op.operationId,
@@ -322,7 +331,7 @@ export function TeamDiscussionView({
     setLoadingEarlier(true)
     setError(null)
     try {
-      const result = await bridge.listTeamDiscussion({ teamId: team.id, beforeSeq })
+      const result = await bridge.listTeamDiscussion({ teamId: team.id, discussionId, beforeSeq })
       setTurns((previous) => [...result.turns, ...previous])
       setBeforeSeq(result.nextBeforeSeq)
     } catch (err) {
@@ -410,8 +419,8 @@ export function TeamDiscussionView({
                     <small className="gb-muted">Task {taskStatusLabel(summary.status)}</small>
                   </div>
                   <div className="gb-card gb-team-summary">
-                    <strong>{summary.objective}</strong>
-                    {turn.replies.map((reply, idx) => <AssistantMessage key={`${reply.botId}-${idx}`} text={plainRunNote(reply.text)} />)}
+                    <strong data-search-message-id={turn.id} data-search-reply-index="">{summary.objective}</strong>
+                    {turn.replies.map((reply, idx) => <div key={`${reply.botId}-${idx}`} data-search-message-id={turn.id} data-search-reply-index={idx}><AssistantMessage text={plainRunNote(reply.text)} /></div>)}
                     {summary.blocker && <p className="gb-team-problem">Blocker: {summary.blocker}</p>}
                     {onOpenPrivateTask && linkedTask && (
                       <button type="button" className="gb-task-summary-link" onClick={() => onOpenPrivateTask(linkedTask)}>
@@ -424,11 +433,11 @@ export function TeamDiscussionView({
             }
             return (
               <Fragment key={turn.id}>
-                <UserMessage text={mentionNames(turn.text, bots)} time={new Date(turn.createdAt).toLocaleString()} />
+                <div data-search-message-id={turn.id} data-search-reply-index=""><UserMessage text={mentionNames(turn.text, bots)} time={new Date(turn.createdAt).toLocaleString()} /></div>
                 {turn.replies.map((reply, idx) => {
                   const bot = bots.find((entry) => entry.id === reply.botId)
                   const text = mentionNames(reply.text, bots)
-                  return <div className="gb-assistant-turn" key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
+                  return <div className="gb-assistant-turn" data-search-message-id={turn.id} data-search-reply-index={idx} key={`${reply.botId}-${reply.round ?? 1}-${idx}`}>
                     <div className="gb-assistant-author">
                       {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
                       <span>{bot ? displayName(bot, bots) : 'Removed bot'}</span>
@@ -439,7 +448,13 @@ export function TeamDiscussionView({
                     {reply.workedMs !== undefined && reply.workedMs >= 1000 && <p className="gb-run-progress">Worked for {elapsed(new Date(0).toISOString(), reply.workedMs)}</p>}
                     <ReplyText text={text} streaming={false} from={settled.current?.id === turn.id
                       ? mentionNames(settled.current.writing.find((entry) => entry.botId === reply.botId && entry.round === (reply.round ?? 1))?.text ?? '', bots).length : undefined} />
-                    {text.trim() && <div className="gb-message-actions">
+                    {reply.failed ? <div className="gb-message-actions">
+                      {/* Asks only this bot again, with the same message. */}
+                      <button type="button" className="gb-btn-outline" disabled={busy || !available || !bot}
+                        onClick={() => void send(`@${reply.botId} ${team.memberBotIds.reduce((t, id) => t.split(`@${id}`).join(''), turn.text).trim()}`)}>
+                        Retry
+                      </button>
+                    </div> : text.trim() && <div className="gb-message-actions">
                       <CopyMessage text={text.trim()} />
                       {onSaveNote && <SaveNote text={text.trim()} onSave={(note) => onSaveNote(reply.botId, note)} />}
                     </div>}
@@ -522,6 +537,7 @@ export function TeamDiscussionView({
           </div>
         </div>
       )}
+      {conflictBanner}
       <div className="gb-composer-wrap">
         <PinnedApprovals approvals={[...taskApprovals, ...runApprovals.filter((entry) => !taskApprovals.some((task) => approvalKey(task) === approvalKey(entry)))]}
           bots={bots} busy={answering} onResolve={answerTask} />
@@ -587,7 +603,7 @@ export function TeamDiscussionView({
               }
             }} />
           <div className="gb-composer-footer">
-            <GroupComposerControls memberIds={team.memberBotIds} bots={bots} rounds={rounds}
+            <GroupComposerControls leadId={team.leadBotId} memberIds={team.memberBotIds} bots={bots} rounds={rounds}
               disabled={!available} delegationOpen={delegateOpen} onRounds={setRounds}
               onDelegate={() => setDelegateOpen(!delegateOpen)}
               onMention={(memberId) => {

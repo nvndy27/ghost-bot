@@ -31,6 +31,35 @@ export function stopCli(child: ChildProcess): void {
     { windowsHide: true }, error => { if (error && child.exitCode === null) child.kill() })
 }
 
+/** How long a reply may stay silent before it is stopped; tests shorten these. */
+export const silenceMs = { reading: 300_000, antigravityReading: 115_000, acting: 30 * 60_000 }
+
+/**
+ * Stops a reply that stays silent for `ms`: text, a step, a reconnect or any line from the CLI starts the count again,
+ * and a pause (waiting for the person's approval) does not count.
+ */
+export function silenceLimit(ms: number, onSilent: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let fired = false
+  const touch = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => { fired = true; onSilent() }, ms)
+    timer.unref?.()
+  }
+  touch()
+  return { touch, pause: () => clearTimeout(timer), clear: () => clearTimeout(timer), fired: () => fired }
+}
+
+/** What a CLI wrote on stderr, made a sentence: "It said: …." */
+export const quoteSaid = (said: string) => {
+  const text = said.trim().split(/\r?\n/).slice(-3).join(' ').slice(-300)
+  return text ? ` It said: ${text}${/[.!?]$/.test(text) ? '' : '.'}` : ''
+}
+
+/** Why a silent reply was stopped. */
+export const silentFor = (who: string, ms: number) =>
+  `${who} sent nothing for ${ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`}, so the reply was stopped. Retry to ask again.`
+
 /** Ends the CLI when the signal fires. */
 export function stopOnAbort(child: ChildProcess, signal: AbortSignal): void {
   const stop = () => stopCli(child)

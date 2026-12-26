@@ -86,6 +86,20 @@ export const ProjectGitStatus = z.discriminatedUnion('kind', [
   }).strict(),
 ])
 
+export const PullRequestsRequest = ProjectKey.extend({ refresh: z.boolean() })
+/** `more`: the repository has more open pull requests than are listed. */
+export const PullRequestList = z.strictObject({
+  owner: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/),
+  repo: z.string().max(100).regex(/^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/),
+  items: z.array(z.strictObject({
+    number: z.number().int().positive(), title: z.string().min(1).max(256).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u),
+  })).max(8),
+  more: z.boolean(),
+})
+export type PullRequestList = z.infer<typeof PullRequestList>
+/** Without a number: the repository's list of pull requests. */
+export const OpenPullRequest = ProjectKey.extend({ number: z.number().int().positive().optional() })
+
 export const SystemTerminalChallenge = z.strictObject({
   id: z.uuid(), path: z.string().max(4096), name: ProjectName,
 })
@@ -145,6 +159,25 @@ export type ProjectFileSaveResult = z.infer<typeof ProjectFileSaved> | { status:
 export const GitWriteTarget = ProjectTarget.extend({ worktreeId: WorktreeId })
 const gitWritePath = ProjectFilePath.min(1).refine(path =>
   !path.includes('\\') && path.split('/').every(part => part !== '' && part !== '.' && part !== '..' && part.toLowerCase() !== '.git'))
+const actorId = z.string().min(1).max(120).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u)
+export const ConflictAudience = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('chat'), botId: actorId, sessionId: actorId }),
+  z.strictObject({ kind: z.literal('group'), teamId: actorId, teamRunId: actorId }),
+])
+export const GroupFileStop = GitWriteTarget.extend({ teamId:actorId, teamRunId:actorId, fileId:z.string().min(1).max(2048), runId:actorId }).strict()
+export type GroupFileStop = z.infer<typeof GroupFileStop>
+export const FileConflictQuery = GitWriteTarget.extend({ audience: ConflictAudience })
+const conflictWriter = GitWriteTarget.extend({ botId: actorId, sessionId: actorId, runId: actorId, group: z.strictObject({ teamId:actorId, teamRunId:actorId }).optional() })
+const conflictFile = z.strictObject({ id: z.string().min(1).max(2048), repositoryId: WorktreeId,
+  path: gitWritePath, differentWorktrees: z.boolean(), writers: z.array(conflictWriter).min(1).max(128) })
+export const FileConflictResult = z.strictObject({ conflicts: z.array(conflictFile).max(2000), inUse: z.array(conflictFile).max(2000),
+  unattributed: z.array(GitWriteTarget.extend({ kind: z.literal('unattributed'), path: gitWritePath })).max(2000), incomplete: z.boolean() })
+export type ConflictAudience = z.infer<typeof ConflictAudience>
+export type ConflictFile = z.infer<typeof conflictFile>
+export type ConflictWriter = z.infer<typeof conflictWriter>
+export type FileConflictResult = z.infer<typeof FileConflictResult>
+export type FileConflictQuery = z.infer<typeof FileConflictQuery>
+
 const gitRevision = z.string().min(16).max(256).regex(/^[a-zA-Z0-9:_.-]+$/)
 const gitBranch = z.string().max(512).regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u)
 export const GitWriteState = z.discriminatedUnion('kind', [
@@ -179,6 +212,8 @@ export interface ProjectRegistryBridge {
   /** Reads a file a bot linked to, for showing it in the chat. */
   previewProjectFile?(input: { projectId: string; path: string }): Promise<FilePreview>
   readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
+  /** Shows the file in the system's file manager; false when it is not in the project. */
+  revealProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<boolean>
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>
@@ -195,6 +230,8 @@ export interface ProjectRegistryBridge {
   renameProject(input: z.infer<typeof ProjectRename>): Promise<void>
   removeWorktree?(projectId: string): Promise<boolean>
   removeProject(projectId: string): Promise<boolean>
+  stopGroupFileWriter?(input: GroupFileStop): Promise<{requested:true}>
+  listProjectConflicts?(input: FileConflictQuery): Promise<FileConflictResult>
   listProjectWorktrees(projectId: string): Promise<WorktreeInventory>
   /** A one-line English commit subject for the staged changes, written by the chat's CLI and model. */
   writeCommitMessage?(input: { projectId: string; worktreeId: string; agent: 'claude' | 'codex' | 'antigravity'; model?: string }): Promise<string>
@@ -202,6 +239,10 @@ export interface ProjectRegistryBridge {
   cancelProjectGit(input: z.infer<typeof GitInspection>): Promise<boolean>
   inspectProjectGitWrite?(input: z.infer<typeof GitWriteTarget>): Promise<GitWriteState>
   applyProjectGitWrite?(input: GitWriteRequest): Promise<z.infer<typeof GitWriteResult>>
+  /** The open pull requests of the project's GitHub origin; null when there is none or they cannot be read. */
+  listPullRequests?(input: z.infer<typeof PullRequestsRequest>): Promise<PullRequestList | null>
+  /** Opens a pull request of the list last read for this project on github.com, in the system browser. */
+  openPullRequest?(input: z.infer<typeof OpenPullRequest>): Promise<void>
   authorizeProjectShell(input: ProjectTarget): Promise<boolean>
   revokeProjectShell(projectId: string): Promise<void>
 }

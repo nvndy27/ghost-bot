@@ -171,7 +171,7 @@ test('collectBackgroundActivity aggregates running chats, private tasks, workspa
       },
     ],
     backgroundTerminals: [
-      { id: 'pty-1', label: 'Terminal (bash)', detail: 'live · ~/Projects/ghost-bot', state: 'live' },
+      { id: 'pty-1', label: 'Terminal (bash)', detail: 'live · ~/Projects/ghost-bot', state: 'live', runtimeId: 'codex' },
       { id: 'pty-dead', label: 'Old shell', detail: 'disconnected', state: 'disconnected' },
     ],
     queuedPromptsByKey: {
@@ -193,4 +193,6 @@ test('collectBackgroundActivity aggregates running chats, private tasks, workspa
   assert.match(activities[0]?.detail ?? '', /1 queued/)
   assert.equal(activities[0]?.isCurrentView, true)
   assert.equal(activities[1]?.isCurrentView, false)
+  // The bell shows a task with its bot's face and a terminal with its provider's mark; only a chat counts as the bot itself waiting.
+  assert.deepEqual([activities[2]?.assignedBotId, activities[2]?.botId, activities[4]?.runtimeId], ['bot-dev', undefined, 'codex'])
 })

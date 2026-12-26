@@ -18,6 +18,8 @@
 
 /* Surface of a menu; its place comes from the caller (4px under its button, 8px above it). */
 .gb-menu { padding: var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: var(--gb-radius-md); background: var(--gb-panel); color: var(--gb-text); box-shadow: var(--gb-shadow-md); }
+.gb-menu .gb-list-row[role='menuitem']:not(.danger) > svg { color: var(--gb-muted); }
+.gb-menu .gb-list-row[role='menuitemradio'] { font-weight: 400; }
 .gb-menu hr { margin: var(--gb-space-2); border: 0; border-top: 1px solid var(--gb-border); }
 
 /* A group's mark: always this square, with members' faces, a people icon or the chosen picture inside. */

@@ -133,6 +133,7 @@ export class PrivateTaskChatService {
         const meta: StoredTaskMeta = {
           ...scope, taskId: task.id, teamName: team.name,
           objective: input.objective, sessionId, createdAt: run.createdAt,
+          ...(input.discussionId ? { discussionId: input.discussionId } : {}),
         }
         this.db.sqlite.prepare('INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)')
           .run(PRIVATE_TASK_META_PREFIX + run.id, JSON.stringify(meta), run.createdAt)
@@ -206,6 +207,7 @@ export class PrivateTaskChatService {
         teamId: meta.teamId,
         teamName: meta.teamName,
         assignedBotId: meta.assignedBotId,
+        discussionId: meta.discussionId,
         objective: meta.objective,
         sessionId: meta.sessionId,
         daemonRunId: link?.daemon_run_id ?? null,
@@ -355,10 +357,10 @@ export class PrivateTaskChatService {
     return this.db.transaction(() => {
       const info = this.db.sqlite
         .prepare(
-          `INSERT OR IGNORE INTO team_discussion_turns(id, team_id, operation_id, prompt, replies_json, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR IGNORE INTO team_discussion_turns(id, team_id, operation_id, prompt, replies_json, created_at, discussion_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(turnId, meta.teamId, operationId, prompt, JSON.stringify(replies), now)
+        .run(turnId, meta.teamId, operationId, prompt, JSON.stringify(replies), now, meta.discussionId ?? null)
       if (info.changes === 0) return false
 
       this.db.sqlite

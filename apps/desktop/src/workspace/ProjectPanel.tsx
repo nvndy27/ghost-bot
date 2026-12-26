@@ -1,11 +1,12 @@
-import { ChevronDown, ChevronRight, Circle, CircleCheck, CircleX, Ellipsis, Folder, GitBranch, GitBranchPlus, ListX, Plus, TerminalSquare, Trash2, TriangleAlert } from 'lucide-react'
+import { ChevronRight, Circle, CircleCheck, CircleX, Ellipsis, Folder, FolderPlus, GitBranch, GitBranchPlus, ListX, TerminalSquare, TriangleAlert, X } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
+import type { AgentCli, ProjectEntry, WorktreeEntry, WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import { commandRunning, hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
-import { groupByKind, type CountState, type PanelRow, type PanelState } from './panelRows.ts'
+import { countState, shownBranches, type CountState, type PanelState } from './panelRows.ts'
+import { WorktreePicker } from './WorktreePicker.tsx'
 import { IconButton } from '../components/IconButton.tsx'
 import { inSource, ProjectFilter, SidebarFoot, SidebarSearch, type ProjectSource } from '../components/LeftSidebar.tsx'
 import { MenuButton, MenuItem } from '../components/Menu.tsx'
@@ -13,7 +14,6 @@ import { foldSearch } from '../state/userText.ts'
 import './projectPanel.css'
 
 const widthKey = 'ghost-project-panel-width'
-const runningKey = 'ghost-project-panel-running'
 const clampWidth = (width: number) => Math.min(380, Math.max(180, width))
 
 export function ProjectPanel(props: {
@@ -37,6 +37,8 @@ export function ProjectPanel(props: {
   agentMarks: Record<AgentCli, string>
   select: (projectId: string) => void
   reveal: (session: TerminalSession) => void
+  /** Closes one terminal; a running one asks first (Workspace.tsx). */
+  close?: (id: string) => void
   openWorktree?: (projectId: string, worktreeId: string) => void
   register: () => void
   newWorktree?: (projectId: string) => void
@@ -50,8 +52,6 @@ export function ProjectPanel(props: {
   const { projects, parents, sessions, collapsed } = props
   const [filter, setFilter] = useState('')
   const [source, setSource] = useState<ProjectSource>('All')
-  const [listOpen, setListOpen] = useState(() => localStorage.getItem(runningKey) !== 'false')
-  const [finding, setFinding] = useState<Record<string, string>>({})
   const [width, setWidth] = useState(() => Number(localStorage.getItem(widthKey)) || 0)
   const resize = (next: number) => {
     setWidth(clampWidth(next))
@@ -70,7 +70,6 @@ export function ProjectPanel(props: {
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
     : !kindOf(session) && commandRunning(session.id) ? 'Working' : hasWorked(session.id) ? 'Done' : 'Idle'
   const kindOf = (session: TerminalSession) => props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
-  const rowsOf = (here: TerminalSession[]): PanelRow[] => here.map(session => ({ agent: kindOf(session), state: stateOf(session), session }))
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
     : <TerminalSquare size={16} aria-hidden="true" />
   const stateMark = (state: PanelState | CountState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />
@@ -79,29 +78,21 @@ export function ProjectPanel(props: {
     : state === 'Ended' ? <CircleX size={14} className="pp-ended" aria-hidden="true" />
     : state === 'Idle' ? <Circle size={12} className="pp-idle" aria-hidden="true" /> : null
 
-  // One wrapping row: each kind with its states and how many. Pressing a count opens the next terminal in it.
-  const words = { Working: 'running', 'Waiting for you': 'needs you', Ended: 'ended or failed', Idle: 'idle', Done: 'done' }
-  const runWords: Partial<Record<PanelState, string>> = { Working: 'Running', 'Waiting for you': 'Needs you' }
-  const kindRow = (label: string, here: TerminalSession[]) => here.length > 0 && <div className="pp-kinds" role="group" aria-label={label}>
-    {groupByKind(rowsOf(here)).map(({ agent, states }) => {
-      const kind = agent ? AGENT_CLI_LABELS[agent] : 'Terminal'
-      return <span className="pp-kind" key={agent ?? 'terminal'}>
-        <span className="pp-slot" title={kind}>{mark(agent)}</span>
-        {states.map(({ state, members }) => {
-          const at = members.findIndex(row => row.session.id === props.focus)
-          return <button type="button" className="pp-count" key={state} data-state={state} aria-current={at >= 0 ? 'true' : undefined}
-            aria-label={`${kind}: ${members.length} ${words[state]}`}
-            title={members.map(row => `${[agent && props.titles.get(row.session.id), row.session.title].filter(Boolean).join(' — ')} (${row.state})`).join('\n')}
-            onClick={() => props.reveal(members[(at + 1) % members.length]!.session)}>{stateMark(state)}{members.length}</button>
-        })}
-      </span>
-    })}
-  </div>
+  const stateWords: Record<CountState, string> = { Working: 'Running', 'Waiting for you': 'Needs you', Ended: 'Ended', Idle: 'Idle', Done: 'Done' }
+  // One line of 32: the task, with the terminal's own name in the tooltip; its state on the right, × on hover.
+  const terminalRow = (session: TerminalSession) => {
+    const task = props.titles.get(session.id)
+    const state = countState(stateOf(session))
+    return <div className="pp-line pp-term" key={session.id}>
+      <button type="button" className="gb-list-row gb-list-row--sm pp-term-row" aria-current={session.id === props.focus || undefined}
+        title={[task, session.title].filter(Boolean).join('\n')} aria-label={`${task ?? session.title}, ${stateWords[state].toLowerCase()}`} onClick={() => props.reveal(session)}>
+        <span className="pp-slot">{mark(kindOf(session))}</span><span className="gb-grow pp-text">{task ?? session.title}</span>
+        <span className="pp-term-state" title={stateWords[state]}>{stateMark(state)}</span>
+      </button>
+      {props.close && <IconButton className="pp-term-close" label={'Close ' + session.title} disabled={props.busy} onClick={() => props.close!(session.id)}><X size={14} aria-hidden="true" /></IconButton>}
+    </div>
+  }
 
-  const running = sessions.filter(session => session.state === 'live')
-    .map(session => ({ session, state: stateOf(session), title: props.titles.get(session.id) }))
-    .filter(row => !query || named(row.session))
-    .sort((a, b) => Number(b.state === 'Waiting for you') - Number(a.state === 'Waiting for you'))
   const more = (label: string, items: (close: () => void) => ReactNode) =>
     <MenuButton label={label} title="More" width={240} disabled={props.busy} className="gb-icon-btn pp-more" icon={<Ellipsis size={16} aria-hidden="true" />}>{items}</MenuButton>
 
@@ -111,15 +102,14 @@ export function ProjectPanel(props: {
     const known = git?.worktrees ?? props.seen[item.projectId]
     // By project, not by worktree: a terminal opened before a git init keeps running in the same folder.
     const has = (entry: WorktreeEntry) => sessions.some(session => session.target.projectId === entry.projectId)
-    const cards = known?.filter(entry => entry.projectId || entry.kind === 'primary' || has(entry)) ?? [undefined]
-    const hidden = known?.filter(entry => !cards.includes(entry)) ?? []
+    const current = active ? known?.find(entry => entry.worktreeId === git?.worktreeId) : undefined
+    const branches = known ? shownBranches(known, current, has) : []
+    const terminalsOf = (entry: WorktreeEntry) => entry.projectId ? sessions.filter(session => session.target.projectId === entry.projectId).length : 0
     const open = !props.closed.has(item.projectId)
     // Its worktree projects belong to it even before its worktree list has been read.
     const owners = new Set([item.projectId, ...Object.keys(parents).filter(id => parents[id] === item.projectId)])
     const mine = sessions.filter(session => owners.has(session.target.projectId))
     const waiting = mine.filter(session => stateOf(session) === 'Waiting for you').length
-    const search = (finding[item.projectId] ?? '').trim().toLowerCase()
-    const found = hidden.filter(entry => (entry.branch ?? entry.path).toLowerCase().includes(search))
     return <section className="pp-project" key={item.projectId}>
       <div className="pp-line">
         <button type="button" className="gb-list-row pp-project-row wt-project-row" aria-expanded={open} title={collapsed ? item.name : item.path}
@@ -138,42 +128,23 @@ export function ProjectPanel(props: {
           <MenuItem icon={ListX} label="Remove from list" danger onSelect={() => { close(); props.removeProject(item.projectId) }} />
         </>)}
       </div>
-      {!open && !collapsed && kindRow('Terminals in ' + item.name, mine)}
       {open && !collapsed && <>
-        {cards.map(entry => {
-          const current = active && (!entry || entry.worktreeId === git?.worktreeId)
-          const owner = entry ? entry.projectId : item.projectId
-          const here = sessions.filter(session => session.target.projectId === owner)
-          const label = entry?.branch ?? 'Detached HEAD'
-          const key = entry?.worktreeId ?? item.projectId + ':folder'
-          // A plain folder has no branch to name: its terminals sit right under the project.
-          if (!entry && !here.length) return active && props.inventory?.kind === 'non-git'
-            ? <p key={key} className="pp-plain"><Folder size={14} aria-hidden="true" />Folder, not a Git repository</p> : null
-          return <div className="pp-worktree" key={key} data-current={current || undefined}>
-            {entry && <div className="pp-line">
-              <button type="button" className="pp-branch wt-worktree" title={`${label}\n${entry.path}`} aria-current={current ? 'true' : undefined}
-                onClick={() => { if (entry.projectId) props.select(entry.projectId); else props.openWorktree?.(item.projectId, entry.worktreeId) }}>
-                <span className="pp-title"><GitBranch size={16} aria-hidden="true" /><strong>{label}</strong>
-                  {entry.kind === 'primary' && <em className="gb-side-tag">primary</em>}{entry.locked && <em className="gb-side-tag">locked</em>}</span>
-                <span className="pp-folder"><Folder size={14} aria-hidden="true" /><span>{entry.path.split(/[\\/]/).pop()}</span></span>
-              </button>
-              {entry.kind === 'linked' && entry.projectId && props.removeWorktree && more('Actions for worktree ' + label, close =>
-                <MenuItem icon={Trash2} label="Remove worktree" danger onSelect={() => { close(); props.removeWorktree!(entry.projectId!) }} />)}
-            </div>}
-            {kindRow('Terminals in ' + (entry ? label : item.name), here)}
+        {/* A plain folder has no branch: its terminals sit right under the project. */}
+        {!known && (active && props.inventory?.kind === 'non-git' && !mine.length
+          ? <p className="pp-plain"><Folder size={14} aria-hidden="true" />Folder, not a Git repository</p> : mine.map(terminalRow))}
+        {branches.map(entry => {
+          const here = entry.projectId ? sessions.filter(session => session.target.projectId === entry.projectId) : []
+          const label = entry.branch ?? 'Detached HEAD'
+          const openEntry = (target: WorktreeEntry) => { if (target.projectId) props.select(target.projectId); else props.openWorktree?.(item.projectId, target.worktreeId) }
+          return <div className="pp-worktree" key={entry.worktreeId} data-current={entry === current || undefined}>
+            {entry.kind === 'primary' && known ? <WorktreePicker project={item.name} branch={label} worktrees={known} current={current} terminalsOf={terminalsOf} busy={props.busy}
+              open={openEntry} create={git && props.newWorktree && !props.fixture ? () => props.newWorktree!(item.projectId) : undefined}
+              remove={target => target.kind === 'linked' && target.projectId && props.removeWorktree ? () => props.removeWorktree!(target.projectId!) : undefined} />
+              : <button type="button" className="gb-list-row pp-branch-row wt-worktree" title={`${label}\n${entry.path}`} aria-current={entry === current ? 'true' : undefined}
+                onClick={() => openEntry(entry)}><GitBranch size={14} aria-hidden="true" /><span className="gb-grow pp-text">{label}</span></button>}
+            {here.map(terminalRow)}
           </div>
         })}
-        {hidden.length > 0 && <details className="pp-hidden">
-          <summary><GitBranch size={16} aria-hidden="true" /><span className="gb-grow">{hidden.length} more worktree{hidden.length > 1 ? 's' : ''}</span><ChevronRight size={14} aria-hidden="true" /></summary>
-          {hidden.length > 6 && <input type="search" aria-label={'Filter worktrees of ' + item.name} placeholder="Filter worktrees"
-            value={finding[item.projectId] ?? ''} onChange={event => setFinding({ ...finding, [item.projectId]: event.currentTarget.value })} />}
-          <ul>{found.map(entry => <li key={entry.worktreeId}>
-            <button type="button" title={`${entry.branch ?? 'Detached HEAD'}\n${entry.path}`} disabled={props.busy || !props.openWorktree}
-              onClick={() => props.openWorktree!(item.projectId, entry.worktreeId)}>
-              <span className="pp-text"><strong>{entry.branch ?? 'Detached HEAD'}</strong><small>{entry.path.split(/[\\/]/).pop()}</small></span>
-              <em>Open</em></button></li>)}</ul>
-          {found.length === 0 && <p>No worktree matches.</p>}
-        </details>}
         {git?.incomplete && <p className="wt-project-note">Showing a limited worktree list</p>}
       </>}
       {active && open && item.availability === 'available' && props.inventory?.kind === 'unsupported' && <p className="wt-project-note">Git layout unsupported</p>}
@@ -187,7 +158,7 @@ export function ProjectPanel(props: {
         <SidebarSearch label="Search projects and terminals" value={filter} onChange={setFilter} />
         <ProjectFilter projectIds={primaries.map(item => item.projectId)} value={source} onChange={setSource} />
       </>}
-      <IconButton label="Add project" title="Open a folder, download from GitHub or create a project" disabled={props.busy} onClick={props.register}><Plus size={16} aria-hidden="true" /></IconButton>
+      <IconButton label="Add project" title="Open a folder, download from GitHub or create a project" disabled={props.busy} onClick={props.register}><FolderPlus size={16} aria-hidden="true" /></IconButton>
     </div>
     <div className="wt-projects pp-list">
       {shown.map(projectBlock)}
@@ -195,16 +166,6 @@ export function ProjectPanel(props: {
       {Boolean(projects?.length) && !shown.length && <p>{query ? 'No matching projects' : `No ${source} projects`}</p>}
       {props.notes}
     </div>
-    {!collapsed && running.length > 0 && <section className="pp-running" aria-label="Running terminals">
-      <button type="button" className="gb-side-label" aria-expanded={listOpen} onClick={() => { localStorage.setItem(runningKey, String(!listOpen)); setListOpen(!listOpen) }}>
-        <span>Running terminals</span>{running.length}<ChevronDown size={14} data-open={listOpen || undefined} aria-hidden="true" /></button>
-      {listOpen && <div className="pp-running-list">{running.map(({ session, state, title }) => <button key={session.id} type="button" className="gb-list-row pp-run"
-        aria-current={session.id === props.focus || undefined} title={[title, session.title].filter(Boolean).join('\n')} onClick={() => props.reveal(session)}>
-        <span className="pp-slot">{mark(kindOf(session))}</span>
-        <span className="gb-grow"><span>{title ?? session.title}</span>{title && <small>{session.title}</small>}</span>
-        <span className="pp-run-state" data-state={state}>{stateMark(state)}{runWords[state] ?? state}</span>
-      </button>)}</div>}
-    </section>}
     <SidebarFoot onOpenSettings={props.openSettings} collapsed={collapsed} />
     {!collapsed && <div className="pp-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Panel width"
       aria-valuemin={180} aria-valuemax={380} aria-valuenow={width || 240} style={{ '--pp-at': `${width || 240}px` } as CSSProperties}

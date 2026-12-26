@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
+
+## 0.2.58
+
+- Search chat titles and messages locally from the sidebar, including archived conversations and groups; open a hit at its exact message. Migration 18 adds the local search index.
+
+- Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
+
+- Daily summary: a card in the first bot chat lists yesterday’s local work and pending approvals. Open a row to return to its chat; Continue on a personal chat prepares a draft without sending it. Dismiss hides the card for the local day. No model call or schedule.
+
+This version adds migration 18. Back up Ghost Bot data before updating; do not reopen upgraded data with 0.2.57.
+
+## 0.2.57
+
+- Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.
+- Terminal: tabs are in the panes. Open files sit beside the terminals, split by a divider you can drag. A file that is not text says so, with Show in folder.
+- Right panel: Overview lists the project's terminals, and Chat shows the one that is running.
+- Codex: an installed app can now check and allow a new Codex version itself (Check Codex in the model picker and Settings). An unchecked version reads Not checked, not "not installed".
+- Chat (#251): every message ends with a reply or with why it failed and Retry. Sending shows your message and "Sending…" at once; Codex plan checks and a slow `codex --version` no longer hold it up or cut Claude and Antigravity.
+- When Claude Code or Codex retries its connection, the reply says "Connection problem, trying again (2 of 10)" until text arrives.
+- Antigravity: a slow or failed start is opened again once (never after the prompt is sent) and reconnects by itself with longer waits; when agy quits, what it printed is the reason.
+- Time limits count silence, not total time: a long reply that keeps writing is not cut, and waiting for approval does not count.
+- A crash no longer leaves a chat locked when its CLI is gone; a CLI still running is stopped first.
+- In a group, a bot whose reply failed has Retry, which asks only that bot again.
+
+## 0.2.56
+
+- Groups: **New discussion** starts another topic with the same bots. Press the group's name to go back to an earlier one. Each keeps its own messages, draft and queue, and two can reply at the same time. Messages you already have stay in the first discussion.
+- Right panel: Overview lists the project's open pull requests on GitHub, when `gh` is signed in. Press one to open it in your browser.
+- The bell shows who it is about: the bot's face or the provider's mark.
+- Icons, spacing and small texts in the menus, New bot, New group, Settings, the Browser tab and the panels now match the design.
+- A project's menu says how many archived chats and groups it has.
+- Fixed: on a slow computer a bot's browser gave "Daemon request timed out", and could stay open without a Stop button in sight.
+- Fixed: a project's changed files, branch and worktrees could stay empty when they were read while its terminal permission was being granted.
+
+This version changes the database. After opening it, 0.2.55 and older no longer start with the same data.
+
 ## 0.2.55
 
 A new layout for the whole app (#236). The left panel is where you are, the right panel is what is in it.

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { isAbsolute, relative, resolve } from 'node:path'
 import {
   DIFFERENT_FOLDER, GitInspection, ProjectFile, ProjectFileInput, ProjectFileList, ProjectFileListInput, ProjectFileSaved, ProjectFileSaveInput, ProjectFileSaveTicket, projectFileLimit, ProjectGitStatus, ProjectKey, ProjectList, ProjectRegistration, ProjectRename, ProjectTarget, RegistrationResult,
   TrustChallenge, WorktreeInventory, SystemTerminalChallenge, SystemTerminalDirectory, OpenSystemTerminal, AGENT_CLI_LABELS,
-  GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult,
+  FileConflictQuery, FileConflictResult, GroupFileStop, GitWriteTarget, GitWriteRequest, GitWriteState, GitWriteTicket, GitWriteResult, PullRequestsRequest, PullRequestList, OpenPullRequest,
 } from '@ghost-bot/shared-types/project-registry'
 import type { FilePreview } from '@ghost-bot/shared-types/file-preview'
 import type { IpcMainInvokeEvent, BrowserWindow } from 'electron'
@@ -41,10 +43,14 @@ interface ProjectMainDependencies {
   /** The chosen folder is not the one the project had. */
   confirmOtherFolder?: (window: BrowserWindow, before: string, after: string) => Promise<Electron.MessageBoxReturnValue>
   consent: (window: BrowserWindow, path: string) => Promise<Electron.MessageBoxReturnValue>
+  /** Opens a checked web address in the system browser. */
+  openLink?: (url: string) => Promise<void>
   picture?: (url: string) => Promise<string | null>
   /** Injected, so this module stays loadable without a build. */
   git?: typeof GitCreate
   preview?: (root: string, path: string) => Promise<FilePreview>
+  /** Shows a file in the system's file manager. */
+  reveal?: (path: string) => void
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
   confirmWorktreeRemoval?: (window: BrowserWindow, folder: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -87,6 +93,23 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     try { return await use(window) } finally { dialogActive = false }
   }
 
+  // No file path or executable is accepted. Check the window again after asynchronous inspection.
+  deps.handle('ghost:project:conflicts', async (event, raw) => {
+    const epoch = deps.epoch()
+    const guard = () => { if (!deps.authorized(event) || deps.epoch() !== epoch) throw new Error('Unauthorized or stale conflict request') }
+    guard()
+    const body = FileConflictQuery.parse(raw)
+    const result = await query('git/file-conflict-view', FileConflictResult, body, 13_000)
+    guard()
+    return result
+  })
+  register('git:stop-group-file-writer',GroupFileStop, async (body,guard) => {
+    guard()
+    if (!deps.window()?.isFocused()) throw new Error('An active application window is required to stop a writer')
+    const response=await query('git/stop-group-file-writer',z.strictObject({requested:z.literal(true)}),body,13_000)
+    guard()
+    return response
+  })
   register('list', empty, (body) => look('list', ProjectList, body))
   register('add', z.strictObject({ near: ProjectKey.shape.projectId.optional() }), ({ near }, guard) => withDialog(async (window) => {
     // Only a registered id crosses from the renderer; Main resolves the folder the chooser opens in.
@@ -247,6 +270,17 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     previews = turn.catch(() => {})
     return turn
   })
+  // The folder comes from the registry; the window only names a path inside it.
+  register('files:reveal', ProjectFileInput, async ({ projectId, relativePath }, guard) => {
+    const project = await registered(projectId)
+    guard()
+    if (!project || !deps.reveal) return false
+    const full = resolve(project.path, relativePath)
+    const inside = relative(project.path, full)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || !existsSync(full)) return false
+    deps.reveal(full)
+    return true
+  })
   register('files:save', ProjectFileSaveInput, (body, guard) => withDialog(async (window) => {
     const confirm = deps.confirmFileSave
     if (!confirm) throw new Error('Project file editing is unavailable.')
@@ -311,6 +345,19 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     }
   }))
   register('inspect', GitInspection, (body) => query('git/inspect', ProjectGitStatus, body))
+  // The window names a number only; the repository is the one the daemon read for that project.
+  const repositories = new Map<string, string>()
+  register('pull-requests', PullRequestsRequest, async (body) => {
+    const list = await query('git/pull-requests', PullRequestList.nullable(), body, 16_000)
+    if (list) repositories.set(body.projectId, `https://github.com/${list.owner}/${list.repo}`)
+    else repositories.delete(body.projectId)
+    return list
+  })
+  register('open-pull-request', OpenPullRequest, async ({ projectId, number }) => {
+    const repository = repositories.get(projectId)
+    if (!repository || !deps.openLink) throw new Error('Pull requests were not read for this project.')
+    await deps.openLink(number ? `${repository}/pull/${number}` : `${repository}/pulls`)
+  })
   register('cancel-inspection', GitInspection, (body) => query('git/cancel', z.boolean(), body))
   register('revoke-shell', ProjectKey, (body) => query('trust/revoke', z.null(), body))
   register('authorize-shell', ProjectTarget, (body, guard) => withDialog(async (window) => {

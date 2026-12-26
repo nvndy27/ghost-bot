@@ -1,24 +1,34 @@
 import { useEffect, useState } from 'react'
-import { GitBranch } from 'lucide-react'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
-/** Branch and uncommitted-file count of the bot's project; renders nothing for a non-Git folder. */
-export function ProjectStatus({ projectId, onOpen }: { projectId: string; onOpen?: (() => void) | undefined }) {
-  const [status, setStatus] = useState<{ projectId: string; branch: string; changed: number }>()
+type Status = { branch: string; changed: number }
+// Several rows (one per terminal) can ask about one project at once: one Git read answers them for a minute.
+const cache = new Map<string, Promise<Status | null>>()
+function read(projectId: string): Promise<Status | null> {
+  const bridge = window.ghostBot
+  if (!bridge) return Promise.resolve(null)
+  const kept = cache.get(projectId)
+  if (kept) return kept
+  const signal = new AbortController().signal
+  const next = retryInspection(() => bridge.listProjectWorktrees(projectId), signal).then(async inventory => {
+    if (inventory.kind !== 'git') return null
+    const result = await retryInspection(() => bridge.inspectProjectGit({ projectId, worktreeId: inventory.worktreeId, operationId: crypto.randomUUID() }), signal)
+    return result.kind === 'status' ? { branch: result.branch ?? 'Detached HEAD', changed: result.staged + result.unstaged + result.untracked - (result.both ?? 0) } : null
+  }).catch(() => null)
+  cache.set(projectId, next)
+  setTimeout(() => { if (cache.get(projectId) === next) cache.delete(projectId) }, 60_000)
+  return next
+}
+
+/** Branch and uncommitted-file count of a project; undefined for a non-Git folder or while it is read. A new `refresh` reads again. */
+export function useProjectStatus(projectId: string | null | undefined, refresh = 0) {
+  const [status, setStatus] = useState<{ projectId: string; value: Status | null }>()
   useEffect(() => {
-    const bridge = window.ghostBot
-    if (!bridge) return
-    const controller = new AbortController()
-    void retryInspection(() => bridge.listProjectWorktrees(projectId), controller.signal).then(async inventory => {
-      if (inventory.kind !== 'git') return
-      const result = await retryInspection(() => bridge.inspectProjectGit(
-        { projectId, worktreeId: inventory.worktreeId, operationId: crypto.randomUUID() }), controller.signal)
-      if (result.kind === 'status' && !controller.signal.aborted) setStatus({ projectId,
-        branch: result.branch ?? 'Detached HEAD', changed: result.staged + result.unstaged + result.untracked - (result.both ?? 0) })
-    }).catch(() => {})
-    return () => controller.abort()
-  }, [projectId])
-  if (status?.projectId !== projectId) return null
-  return <button type="button" className="gb-list-row gb-list-row--sm" title={`Branch ${status.branch}\nReview its changes`} disabled={!onOpen} onClick={onOpen}>
-    <GitBranch size={15} aria-hidden="true" /><span className="gb-grow">{status.branch}</span><small>{status.changed ? `${status.changed} changed` : 'clean'}</small></button>
+    if (!projectId) return
+    let active = true
+    if (refresh) cache.delete(projectId)
+    void read(projectId).then(value => { if (active) setStatus({ projectId, value }) })
+    return () => { active = false }
+  }, [projectId, refresh])
+  return status && status.projectId === projectId ? status.value ?? undefined : undefined
 }

@@ -14,8 +14,8 @@ export function SettingRow({ icon, label, hint, name = label, children }: {
   </div>
 }
 
-export function SettingsGroup({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return <section className="gb-set-group" data-setting={title}><header><h3>{title}</h3>{action}</header>{children}</section>
+export function SettingsGroup({ title, action, tight, children }: { title: string; action?: ReactNode; tight?: boolean; children: ReactNode }) {
+  return <section className={`gb-set-group${tight ? ' gb-set-group--tight' : ''}`} data-setting={title}><header><h3>{title}</h3>{action}</header>{children}</section>
 }
 
 export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {

@@ -2,6 +2,84 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
+
+- Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
+- Reconciled shared session visibility and native cancellation, Main/preload IPC and search/summary navigation. Monotonic navigation tickets invalidate deferred results; serialized active session writes prevent older search/summary changing selection after newer navigation. Summary is hidden while search is active. Exact group run/discussion summary targets remount the team with the selected view; private tasks and archived search stay distinct.
+- Local offline focused 27/27 pass (including 50k migration, prior-day SQLite and queued/deferred navigation). The pinned pnpm binary/cache disappeared after machine maintenance; copied existing dependencies from identical accepted A2 lockfile for local checks, no new dependencies. Fresh exact hosted frozen install, complete gates and normal-user regression remain required. Local renderer bundle and Main/daemon compilation succeeded on the intermediate reconciliation; native PTY header retrieval is blocked by DNS in the cloud, so do not mark the full build green locally.
+
+## 2026-12-26: local chat search, backend foundation (#261)
+
+- Additive migration 18 builds local chat text projection and FTS5 when available, with bounded literal/prefix search and indexless fallback, Vietnamese diacritics/đ folding, deletion and visibility reconciliation. Archived personal and group records retain navigable IDs. No provider/model calls. The A2 handoff is wired to local IPC, sidebar results, read-only archived transcripts and active group discussion/reply anchors. The 50k migration fixture is not a substitute for running the packaged app.
+- Initial independent fixture upgrade from copied 0.2.57/17 with 50,000 historical messages retained all 50,000; 20 queries p50 1 ms/p95 5 ms, session deletion removed its hit. The follow-up reviewer/chaos fix updates visibility and fallback cancellation/SQL query plan; on that local candidate 9 focused + 9 adjacent tests pass, with rare indexless hit at 114 ms in the 50k in-memory fixture.
+- New private socket-only route rejects TCP, validates bounded query and cancels fallback on disconnect. Positive Unix-socket integration test cannot bind here (EPERM); TCP negative check passed. Exact-head CI, real app flow and screenshots remain required before merge; no UI acceptance claimed.
+
+## 2026-12-26: A1 file conflict (#260)
+
+- Group follow-up: a migrated temporary SQLite fixture and two concurrent offline Codex test doubles wrote one file through the real run orchestrator. The wrong group could not Stop either; the chosen child was cancelled while the other stayed running. This is daemon-level coverage, not a visual group acceptance.
+- Wired Handoff 3: polling for active chats, project-scoped read-only UI, explicit single-run Stop, diff pane and Files in use. Built-app fixture uses isolated data and a local executable emulating two writers. Desktop acceptance and screenshots not yet verified.
+
+- Read-only, bounded project conflict calculation: successful structured Codex write events scoped to the registered Git identity, dirty paths and worktree; incomplete observation remains unknown, never a clean result. No inference of ownership from an idle/active terminal or unstructured text. No lock, stop or automatic write actions added.
+- Initial implementation was independently reviewed; follow-up scope/identity and incomplete-snapshot regression added. The worker's final local focused suite and metadata replacement fixture passed; see [file conflict details](FILE_CONFLICTS.md).
+- Cloud Git containment and Unix socket startup failed on this platform (existing baseline sandbox failure/EPERM). Exact-head hosted test, separate review, built app user flow and screenshots still required; no claim of two visible chat warnings or Stop delivery. Handoff 3 supplies the visual design.
+
+## 2026-12-26: daily summary card (#262), implementation checkpoint
+
+- The first personal chat can show the previous local day. Activity is computed from stored data, with no model or schedule. Personal, group discussion and validated private task rows have distinct navigation paths. Continue on personal chats appends an unsent draft. Switching the local time zone invalidates the window on focus, even when the date text stays the same.
+- Added typed Electron IPC, preload bindings and a production Electron test with a mock profile. The test requests light/dark views at 1440×900 and 960×640, checks the active session and unsent draft, and reopens the app to verify dismissal. A test definition is not a screenshot or a completed gate. Installed app interaction, screenshot evidence and regression remain unverified.
+
+## 2026-12-26: daily summary, local backend only (#262)
+
+- Scope: local previous calendar day, recent runs, approved/recorded relative file changes and pending approvals/private tasks; dismiss by the local display day. No model or provider call. Bounded projection, deterministic pending-work priority, private linked-session classification, malformed old metadata handled fail closed; no database migration.
+- Added a daemon Main-socket-only read/dismiss route. No renderer bridge, card, navigation UI or new design: the design handoff is outstanding, so the feature is not complete.
+- Checked by the independent tester on the initial backend: 13 focused/neighboring tests, 7 timezone probes (including DST and international date line). The follow-up hardening and route are a newer head; CI/review must check that exact head.
+- Local positive Unix-socket test cannot start in the cloud (EPERM, including an approved retry). TCP negative test passes. Actual built-app interaction/screenshots and full regression have not been verified; do not merge until the required gates pass.
+
+## Prompt stalls (#251), 2026-12-25
+
+- Branch `fix/251-prompt-stall`: new tests codex-will-retry, codex-version-generation, send-without-waiting, reconnect-notice, delta-batching, crash-unlock, silence-limit, no-silent-end, antigravity-slow-start, plus cases in claude-plan-cli. Fake-CLI cases with shebang scripts run on Linux CI only.
+- Windows, dev build on a throwaway profile with mock `claude.exe`, `agy.exe`, `codex.exe` (no real account): 11 cases passed — plain replies from all three; Claude API retries and Codex reconnects shown then cleared; empty replies and crashes of each give a reason and Retry; agy that quits before the session is opened again with one prompt; agy that quits after the prompt shows its stderr and is not resent. Killing the daemon mid-reply and reopening: the chat was not locked and replied.
+- Lint and typecheck clean. Tests that fail on Windows on main (codex-adapter 2, claude-plan-cli 5, antigravity-acp 1, phase-2d, phase-2e, alpha2f, phase-2c) fail the same on the branch.
+
+## 2026-12-25: Check Codex from the app (#255, branch fix/codex-verify-in-app)
+
+An installed build had no way to allow a Codex version on Windows (only `pnpm verify:codex` in the source folder), and the picker called that state "not installed". Added `RuntimeRegistry.verifyCodex()` behind `POST /runtime/verify-codex` (IPC `ghost:runtime:verify-codex`), the same five probes, recorded only when all pass and only with a ChatGPT sign-in; "Check Codex" in the model picker and Settings, state "Not checked". Checked: typecheck, eslint on changed files, `tests/codex-verified-versions.test.ts` (new: pass records, leaking sandbox and no sign-in do not) and `tests/minor-fixes.test.ts`, 14/14; 30 related non-window test files show the same 13 failures as `main`, none new. Not checked: a live run against a real Codex 0.180 and the real window.
+
+## 2026-12-25: terminals in the right panel (#252, branch feat/252-terminal-panel)
+
+- Handoff 2, parts 4 and 1. Overview lists every terminal of every project (Needs you, Working, Idle with their times; six at most, "Show N more"), or New terminal when there are none. In Chat a picked terminal is the running pane itself, moved into the panel (480 wide, kept apart from 340) and typed into; × gives it back. Split shows the shown terminal's folder, branch, "No uncommitted changes" and the other terminals, and picking one moves the centre. A pane says when it is starting, could not start or ended.
+- Checked on Windows 11: typecheck, lint, `tests/panel-cells.test.ts` (6, two new) and `tests/design-system.test.ts`. The dev build was opened on a throwaway profile: Overview shows Terminals and New terminal.
+- Not checked: typing in a terminal moved into the panel, in the real app. Embedded terminals need the packaged app, and the packaged app shares its profile and lock with the installed one, so it was not run beside it. The Electron window tests were not run.
+
+## 2026-12-25: Terminal's left panel, one line per item (#252, branch feat/252-terminal-left-panel)
+
+- Handoff 2, part 3. Project 32, branch 28, terminal 32. A project lists main, where the person stands and branches with terminals; the count cells, "N more worktrees" and Running terminals are gone. The main branch opens the worktree picker (300 wide: search, Has terminals, Nothing open, folder at the foot, New worktree; Open and, for worktrees opened as projects, a bin on hover). A terminal line is its task with a state icon; × on hover closes it, asking first while it runs.
+- Checked on Windows 11: typecheck, lint, `tests/panel-rows.test.ts` (3, two new) and `tests/design-system.test.ts`. Dev build on a throwaway profile with a repo of four worktrees: the left panel and the open picker match the handoff.
+- Not checked: terminal lines, their states and × (embedded terminals need the packaged app, which shares its profile and lock with the installed one); the Electron window tests.
+
+## 2026-12-25: tabs in the panes (#252, branch feat/252-tabs)
+
+- Handoff 2, part 2. The title bar no longer holds Terminal and file tabs. Files open in their own pane beside the terminals, one 32px tab each (× always, unsaved dot, middle-click). A terminal's 32px caption is its tab (× always, middle-click, asks while running). A file that is not text shows "is not a text file" with Show in folder (new `files:reveal`, path checked inside the registered folder) and Close tab. File names in chat replies are links only when the project lists the file.
+- Checked: desktop and Electron typecheck, eslint on the changed files, `tests/design-system.test.ts`. The Electron tests that used the old tab row were pointed at the new names but not run (they open windows).
+- Not done from the handoff: several tabs inside one terminal pane, dragging a file tab to split or move, and resizing the file pane (it takes half the centre).
+
+## 2026-12-25: reads survive a change of trust (#247, branch fix/247-reads-survive-trust-change)
+
+- The first Windows package check of 0.2.56 stopped with "Project operation is no longer current": worktrees were read while the project's terminal permission was being granted. The race is older than 0.2.56. Reading worktrees, status and the GitHub address now starts again, up to three times, when the project's trust changed meanwhile; anything that writes or gives authority is still refused.
+- Checked: a new test in `tests/v22-project-registry.test.ts` that failed before the change.
+
+## 2026-12-25: discussions, pull requests and the drawings compared, version 0.2.56 (#238, branch feat/238-discussions)
+
+- 0.2.55 was merged (PR #237) and released before this.
+- A group can have several discussions. Migration 17 adds `discussion_id` to `team_discussion_turns`; empty means the first discussion, which holds every older message. One reply runs at a time in each discussion, and a private task's summary goes to the discussion it was given in.
+- Overview lists up to eight open pull requests of the project's github.com `origin`. The daemon asks `api.github.com` with the token of `gh`, which never leaves it; the window gets numbers and titles, and the address opened is built in the main process. No sign-in, no GitHub origin or no network shows nothing. Push was not changed.
+- The drawings were rendered and put beside the running app. Left on purpose: provider permission names, the terminal consent note, "This cannot be undone." when deleting a bot, Everyone in the @ list, the unit beside a limit, CLI setup on its own line in Accounts. The MCP page was left for the maintainer; the state dot and row sizes it shares with the other pages did change.
+- Tests added: old messages kept by migration 17; two discussions replying at once, Stop ending only its own, a second message refused while one runs; drafts kept for each; 27 discussions with long names at 960x640, by keyboard; pull requests with a stand-in for GitHub (addresses, titles with control characters, too many, errors, the kept list) and in the app.
+- Fixed on the way: the bell's dot was on for anything running and off for a signed-out provider.
+- Found by CI on a slow machine, and already in 0.2.55: the window gave up on a bot's browser after 5 s, while starting it may take several times that; the browser could then be open with no Stop shown. The browser's requests now wait up to 60 s, and the list is read again after an error. With the processor held to 60% of one core `tests/bot-browser-electron.test.ts` failed before the change and passes after it.
+- Checked on Fedora 45 (offline runtime, private displays): lint, typecheck, build; 411 tests without a window (5 skipped); 161 Electron tests in three groups (3 skipped) and the 5 of the terminal menu; `scripts/verify-phase-2e-acceptance.mjs` with no console errors. Chat, Split and Terminal at 1440x900 and 960x640, dark and light, with narrow and wide panels: nothing outside the window, every button named and at least 24px. The pull request reader was run once against GitHub with the real `gh` sign-in.
+- Not checked: real Claude, Codex and Antigravity replies in two discussions, Windows by hand, a screen reader.
+
 ## 2026-12-25: the new layout, version 0.2.55 (#236, branch feat/236-ui-handoff)
 
 - Every screen of the UI handoff is built except the parts it leaves as they are, "New discussion" and pull requests (see [known issues](KNOWN_ISSUES.md)). [The design](DESIGN_SYSTEM.md) and its pictures describe the result.
@@ -220,3 +298,9 @@ KaTeX was added because LaTeX needs a real parser. Only its MathML output is use
 Closing a pane no longer waits for the process tree, and the Sessions tab keeps its last list while reading. `@xterm/addon-webgl` (same publisher and version line as the installed xterm) replaces the DOM renderer, which stuttered on a full coloured screen; context loss or no WebGL falls back to DOM. Checks that read HTML rows need the DOM renderer. `--disable-webgl` had no effect on the packaged Windows app (CI failed on it), so the Windows check refuses the `webgl2` context in the page instead. The Linux verify scripts still pass the flag and were not re-run. Lag was not measured.
 
 Model lists come from Claude Code's `initialize` answer and Antigravity's ACP session options. Neither sends a prompt.
+
+## 2026-12-26 A4 (#269)
+Reconciled with the exact released v0.2.58 tree. Local fallback extracts a redacted goal; no completion is inferred from claims. Current Git status and both worktree grant identities are refreshed before and after inactive recipient creation. Canonical visible source and recipient checks, shared navigation intent, no auto-send, and a bounded local source backlink prevent stale navigation and private chat disclosure. Failed and uncertain transfer keeps edited fields and prevents duplicate retry. Optional explicit native mock-only summary emits no tools/approvals and never calls a live provider. The genuine Electron fixture covers four main viewports/themes, Empty, Running and Error (23 cumulative required PNGs with earlier features), actual linked Git worktrees, cancel, unsent target draft, reload/backlink, and distinct saved Codex/Claude provider IDs without executing either. Native hosted screenshot and cross-provider draft acceptance remain pending. No A4 merge or release claimed.
+
+## 2026-12-26 A6 (#271)
+Reconciled original draft with accepted A4 main eee9898 (A5 not merged). Test-first real SQLite fixture red on missing project revision, then passes three focused tests including exact registered project and generation, private route/late disable rejection at the existing memory insertion transaction, distinct repeated corrections, persistent per-phrase refusal and three consecutive chat refusals, explicit scope sharing and exact Undo. Added production renderer card with search suppression, scope keyboard and editable local text, no inference. Existing explicit Save to memory remains an explicit local note write; an actual duplicate may say Nothing new. Native hosted real mock app acceptance and 30 cumulative PNGs remain pending; no integration or release claim.

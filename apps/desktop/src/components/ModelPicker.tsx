@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
-import { Check, ChevronDown, KeyRound, Zap } from 'lucide-react'
+import { Check, ChevronDown, Key, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
 import claude from '../workspace/runtime/claude.svg'
 import codex from '../workspace/runtime/codex.svg'
@@ -32,7 +32,7 @@ export function ProviderMark({ runtimeId }: { runtimeId: string }) {
  * capabilities (the same options the composer had as three menus); nothing here is invented.
  */
 /** A provider that is not ready: why, and the buttons that fix it. */
-export interface ProviderSetup { message: string; install?: string; onSignIn?: () => void; onCheck?: () => Promise<void> | void }
+export interface ProviderSetup { message: string; install?: string; onSignIn?: () => void; onCheck?: () => Promise<void> | void; onVerify?: () => Promise<string> }
 
 export function ModelPicker(props: {
   provider: { value: string; label: string; options: readonly ComposerMenuOption[]; onChange?: (value: string) => void }
@@ -116,7 +116,7 @@ export function ModelPicker(props: {
           </button>)}
         </div>
         {onOpenAccounts && <button type="button" className="gb-list-row" onClick={() => { setOpen(false); onOpenAccounts() }}>
-          <KeyRound size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">Accounts</span></button>}
+          <Key size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">Accounts</span></button>}
       </div>}
       <div className="gb-model-col">
         {setup && <div className="gb-model-setup" role="status">
@@ -124,8 +124,11 @@ export function ModelPicker(props: {
           {setup.install && <code>{setup.install}</code>}
           <div className="gb-model-setup-actions">
             {setup.install && <button type="button" className="gb-btn gb-btn-sm" onClick={() => void install(setup.install!)}>Install</button>}
+            {setup.onVerify && <button type="button" className="gb-btn gb-btn-sm" disabled={checking}
+              onClick={() => { setChecking(true); setSetupNote(''); void setup.onVerify!().then(async note => { setSetupNote(note); await setup.onCheck?.() }).finally(() => setChecking(false)) }}>
+              {checking ? 'Checking Codex…' : 'Check Codex'}</button>}
             {setup.onSignIn && <button type="button" className="gb-btn gb-btn-sm" onClick={() => { setOpen(false); setup.onSignIn!() }}>Sign in</button>}
-            {setup.onCheck && <button type="button" className="gb-btn-outline gb-btn-sm" disabled={checking}
+            {setup.onCheck && !setup.onVerify && <button type="button" className="gb-btn-outline gb-btn-sm" disabled={checking}
               onClick={() => { setChecking(true); setSetupNote(''); void Promise.resolve(setup.onCheck!()).finally(() => setChecking(false)) }}>
               {checking ? 'Checking…' : 'Check again'}</button>}
           </div>

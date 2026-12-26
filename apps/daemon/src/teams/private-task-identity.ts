@@ -12,6 +12,7 @@ const taskMetaSchema = z.object({
   teamRunId: z.string().min(1),
   taskId: z.string().min(1),
   assignedBotId: z.string().min(1),
+  discussionId: z.uuid().optional(),
   objective: z.string(),
   sessionId: z.string().min(1),
   routing: TeamMemberRoutingTupleSchema,
@@ -28,7 +29,7 @@ export function privateTaskSessionIdentity(meta: Pick<StoredTaskMeta, 'teamId' |
 }
 
 export function readPrivateTaskMeta(db: DatabaseHandle, teamRunId: string): StoredTaskMeta | null {
-  const row = db.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?')
+  const row = db.sqlite.prepare('SELECT value_json FROM settings WHERE key = ? AND length(CAST(value_json AS BLOB)) <= 65536')
     .get(PRIVATE_TASK_META_PREFIX + teamRunId) as { value_json: string } | undefined
   if (!row) return null
   try {
@@ -62,11 +63,13 @@ export function readPrivateTaskExecution(db: DatabaseHandle, meta: StoredTaskMet
     WHERE x.role = 'worker' AND x.team_task_id = ? AND x.team_run_id = ?
       AND x.agent_id = ? AND x.session_id = ? AND x.runtime_id = ? AND x.account_id = ?
       AND r.runtime_id = x.runtime_id AND r.model_id = ? AND r.effort = ?
-      AND json_extract(r.config_snapshot_json, '$.teamRouting.teamId') = ?
-      AND json_extract(r.config_snapshot_json, '$.teamRouting.teamRunId') = x.team_run_id
-      AND json_extract(r.config_snapshot_json, '$.teamRouting.botId') = x.agent_id
-      AND json_extract(r.config_snapshot_json, '$.teamRouting.accountId') = x.account_id
-      AND (? IS NULL OR json_extract(r.config_snapshot_json, '$.teamRouting.revision') = ?)
+      AND CASE WHEN json_valid(r.config_snapshot_json) THEN (
+        json_extract(r.config_snapshot_json, '$.teamRouting.teamId') = ?
+        AND json_extract(r.config_snapshot_json, '$.teamRouting.teamRunId') = x.team_run_id
+        AND json_extract(r.config_snapshot_json, '$.teamRouting.botId') = x.agent_id
+        AND json_extract(r.config_snapshot_json, '$.teamRouting.accountId') = x.account_id
+        AND (? IS NULL OR json_extract(r.config_snapshot_json, '$.teamRouting.revision') = ?)
+      ) ELSE 0 END
     LIMIT 1
   `).get(meta.taskId, meta.teamRunId, meta.assignedBotId, meta.sessionId, meta.routing.runtimeId,
     meta.routing.accountId, meta.routing.modelId, meta.routing.effort, meta.teamId,

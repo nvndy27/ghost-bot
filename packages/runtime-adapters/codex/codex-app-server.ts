@@ -1,3 +1,4 @@
+import { completedFileWrites } from './file-writes.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -65,6 +66,8 @@ interface ActiveRun {
   cancelled: boolean
   sawTextDelta: boolean
   needsParagraphBreak: boolean
+  /** Reconnects Codex reported for this turn (`error` with `willRetry: true`). */
+  reconnects?: number
 }
 
 interface PendingApproval {
@@ -398,6 +401,11 @@ export class CodexAppServerAdapter implements AgentRuntime {
     }
   }
 
+  /** True while a turn runs; the registry never closes this client under it. */
+  hasActiveRuns(): boolean {
+    return this.activeRunsByThread.size > 0
+  }
+
   async close(): Promise<void> {
     this.revokeAllPendingApprovals()
     if (this.client) {
@@ -578,6 +586,7 @@ export class CodexAppServerAdapter implements AgentRuntime {
     }
 
     await this.requireVerifiedChatGptAccount()
+    if (this.client?.pid) request.onProcess?.(this.client.pid)
     const canonicalWorkspace = await this.canonicalizeWorkspace(config.workspace)
     const client = await this.ensureInitialized()
 
@@ -835,7 +844,10 @@ export class CodexAppServerAdapter implements AgentRuntime {
         const result = item.result && typeof item.result === 'object' ? (item.result as { content?: unknown }).content : item.result
         const output = toolOutput(item.aggregatedOutput) ?? toolOutput(error) ?? toolOutput(result)
         const failed = item.status === 'failed' || item.status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
+        const writtenPaths = notifTurnId !== null && notifTurnId === active.turnId
+          ? completedFileWrites(item, this.sessionConfig.get(active.threadId)?.workspace ?? '') : []
         this.pushEvent(active, { type: 'tool.completed', tool: item.type, callId, summary: failed ? 'failed' : 'ok',
+          ...(!failed && writtenPaths.length ? { writtenPaths } : {}),
           output: output ?? (failed && typeof item.exitCode === 'number' ? `Exit code ${item.exitCode}` : item.status === 'declined' ? 'Not allowed.' : undefined) })
         break
       }
@@ -883,8 +895,16 @@ export class CodexAppServerAdapter implements AgentRuntime {
         break
       }
       case 'error': {
+        const error = p.error && typeof p.error === 'object' ? p.error as Record<string, unknown> : {}
+        const msg = typeof error.message === 'string' && error.message ? error.message
+          : typeof p.message === 'string' && p.message ? p.message : 'Codex server error'
+        // Codex retries the stream itself; the turn goes on.
+        if (p.willRetry === true) {
+          active.reconnects = (active.reconnects ?? 0) + 1
+          this.pushEvent(active, { type: 'run.reconnecting', attempt: active.reconnects, maxAttempts: null, message: msg })
+          break
+        }
         this.revokePendingApprovalsForRun(active.runId)
-        const msg = typeof p.message === 'string' ? p.message : 'Codex server error'
         this.pushEvent(active, { type: 'run.failed', code: 'SERVER_ERROR', message: msg })
         active.done = true
         if (active.waiter) {

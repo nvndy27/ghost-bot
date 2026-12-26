@@ -40,6 +40,7 @@
 @container gb-side (min-width: 280px) { .gb-side-waiting > b { display: inline; } }
 @container gb-side (max-width: 215px) { .gb-find > kbd { display: none; } }
 .gb-side-branch { min-height: 28px; padding-block: 2px; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-side-branch[data-current] > svg:first-child { color: var(--gb-success); }
 .gb-side-branch > svg[data-open] { transform: rotate(180deg); }
 .gb-side-worktree { padding-left: 30px; }
 .gb-side-tag { flex: none; padding: 0 var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: var(--gb-radius-pill); color: var(--gb-muted); font-size: var(--gb-text-2xs); font-style: normal; font-weight: 400; line-height: 16px; }

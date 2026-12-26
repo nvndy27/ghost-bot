@@ -17,6 +17,10 @@
 .gb-editor-swatches > button[aria-pressed='true'] > span { box-shadow: 0 0 0 2px var(--gb-canvas), 0 0 0 4px var(--gb-text); }
 .gb-editor-look > .gb-seg { display: flex; background: var(--gb-surface); }
 .gb-editor-look > .gb-seg > button { flex: 1; gap: var(--gb-space-1); padding: 0 var(--gb-space-1); font-size: var(--gb-text-xs); }
+/* The eyes alone, large enough to tell apart. */
+.gb-editor-eyes > button { overflow: hidden; }
+.gb-editor-eyes .gb-avatar-body > path { display: none; }
+.gb-editor-eyes .gb-avatar-eyes { fill: currentColor; stroke: currentColor; }
 .gb-editor-look-note { text-align: center; }
 .gb-editor-tilt, .gb-editor-toggle { display: flex; align-items: center; gap: var(--gb-space-3); color: var(--gb-muted); }
 .gb-editor-tilt > input { flex: 1; min-width: 0; accent-color: var(--gb-accent); }
@@ -56,7 +60,7 @@
 
 .gb-editor-heading { display: flex; align-items: center; justify-content: space-between; height: 28px; }
 .gb-editor-heading > h2 { margin: 0; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; }
-.gb-editor-members { display: grid; grid-template-columns: 34px 24px minmax(0, 1fr) minmax(78px, max-content) 72px 32px; column-gap: var(--gb-space-2); margin: 0; padding: 0; list-style: none; }
+.gb-editor-members { display: grid; grid-template-columns: 34px 28px minmax(0, 1fr) minmax(78px, max-content) 72px 32px; column-gap: var(--gb-space-2); margin: 0; padding: 0; list-style: none; }
 .gb-editor-members > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 48px; border-bottom: 1px solid var(--gb-border); }
 .gb-editor-members > li[data-dragging] { background: var(--gb-surface); }
 .gb-editor-grip { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gb-muted); font-size: var(--gb-text-xs); cursor: grab; }
@@ -108,7 +112,6 @@
 .gb-new-kinds { display: flex; gap: var(--gb-space-2); margin: var(--gb-space-3) 0; }
 .gb-new-kinds > button { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: var(--gb-space-2); height: 64px; padding: 0; border: 0; border-radius: 8px; background: var(--gb-surface-active); color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-new-kinds > button:is(:hover, [aria-pressed='true']) { color: var(--gb-text); }
-.gb-new-kinds > button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--gb-accent); }
 .gb-new-dialog > form { display: flex; flex-direction: column; gap: var(--gb-space-3); }
 .gb-new-dialog p { margin: 0; color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-new-dialog [role='alert'] { color: var(--gb-danger); }

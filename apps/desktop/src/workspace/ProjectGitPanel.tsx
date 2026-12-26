@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { errorText } from '../state/userText.ts'
 import { createPortal } from 'react-dom'
-import { ArrowUp, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
+import { ArrowUp, GitBranch, GitCommitHorizontal, GitMerge, Minus, Plus, RefreshCw, X, ChevronDown, ChevronUp, Zap } from 'lucide-react'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { GitWriteRequest, GitWriteState } from '@ghost-bot/shared-types/project-registry'
 import { draftsFollowStaging, followStaging, notesKey as keyFor, updateNotes } from '../state/diffNotes.ts'
@@ -330,11 +330,11 @@ export function ProjectGitPanel({ bridge, projectId, worktreeId, projectName, li
           <div className="wt-git-message"><input type="text" aria-label="Commit message" maxLength={240} value={commitMessage} disabled={pending || busy}
             placeholder={writing ? 'Writing…' : 'Describe the staged changes'} onChange={event => setCommitMessage(event.currentTarget.value)} />
             <button type="button" className="gb-icon-btn" disabled={pending || busy || writing || !staged.length} aria-label="Write with AI"
-              title="Write with AI, by the model chosen in the chat" onClick={() => void writeWithAi()}><Sparkles size={16} aria-hidden="true" /></button></div>
+              title="Write with AI, by the model chosen in the chat" onClick={() => void writeWithAi()}><Zap size={16} aria-hidden="true" /></button></div>
           <div className="wt-git-commit-actions">
             <button className="gb-btn gb-btn-primary" disabled={pending || busy || !commitMessage.trim() || !staged.length}>Commit</button>
             <button type="button" className="gb-btn" disabled={pending || busy || !writeState.head || /^(main|master)$/i.test(writeState.branch)}
-              onClick={() => void mutate({ kind: 'push' })}><ArrowUp size={16} aria-hidden="true" />Review push</button>
+              onClick={() => void mutate({ kind: 'push' })}><ArrowUp size={14} aria-hidden="true" />Review push</button>
           </div>
           {/^(main|master)$/i.test(writeState.branch) && <p className="wt-git-quiet">Switch to a feature branch before pushing.</p>}
         </form>

@@ -1,6 +1,6 @@
 import { errorText } from '../state/userText.ts'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, SquarePen, Plus, Search, Trash2 } from 'lucide-react'
 import type { MemoryRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import type { Owner } from './MemoryPage.tsx'
@@ -230,7 +230,7 @@ export function MemorySettingsSection({ enabled, owner, picker }: { enabled: boo
               <small>{rec.status === 'archived' ? 'Archived' : MEMORY_CATEGORIES.find(c => c.value === rec.category)?.label}</small>
               {rec.status === 'archived'
                 ? <IconButton label="Restore note" title="Restore" onClick={() => void handleRestore(rec.id)}><ArchiveRestore size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
-                : <><IconButton label="Edit note" title="Edit" onClick={() => startEditing(rec)}><Pencil size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                : <><IconButton label="Edit note" title="Edit" onClick={() => startEditing(rec)}><SquarePen size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
                   <IconButton label="Archive note" title="Archive" onClick={() => void handleArchive(rec.id)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
               <IconButton label="Delete note" title="Delete" onClick={() => setConfirmDeleteId(rec.id)}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
           </div>

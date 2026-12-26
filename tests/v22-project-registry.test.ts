@@ -863,3 +863,27 @@ test('a click is admitted while background reads hold both read slots', async t 
   assert.equal((await f.registry.register(f.path)).duplicate, true)
   assert.equal((await f.registry.beginSystemTerminal(projectId)).path, f.path)
 })
+
+test('reading a project survives a change of its trust, and still ends when the project is removed', async (t) => {
+  const f = await fixture(t)
+  git(f.path, 'init', '-b', 'main')
+  await writeFile(join(f.path, 'tracked'), 'one\n')
+  git(f.path, 'add', 'tracked')
+  git(f.path, 'commit', '-m', 'one')
+  const { projectId } = await f.registry.register(f.path)
+  const inventory = await f.registry.inventory(projectId)
+  assert.ok(inventory.kind === 'git')
+  const target = { projectId, worktreeId: inventory.worktreeId }
+
+  const reading = f.registry.inventory(projectId)
+  f.registry.revoke(projectId)
+  assert.deepEqual(await reading, inventory)
+
+  const status = f.registry.inspect({ ...target, operationId: randomUUID() })
+  f.registry.revoke(projectId)
+  assert.equal((await status).kind, 'status')
+
+  const removed = f.registry.inventory(projectId)
+  f.registry.remove(projectId)
+  await assert.rejects(removed, /not registered/)
+})

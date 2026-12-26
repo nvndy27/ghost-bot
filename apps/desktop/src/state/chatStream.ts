@@ -9,7 +9,7 @@ export function keepStreamed(shown: ChatMessage[] | undefined, stored: ChatMessa
     if (message.role !== 'assistant' || !message.streaming) return message
     const before = shown?.find((item) => item.id === message.id)
     return before?.role === 'assistant' && before.streaming
-      ? { ...message, text: before.text, tools: before.tools, approval: before.approval ?? message.approval }
+      ? { ...message, text: before.text, tools: before.tools, approval: before.approval ?? message.approval, reconnecting: before.reconnecting }
       : message
   })
 }

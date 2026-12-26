@@ -37,7 +37,7 @@
 .gb-panel-waiting svg { flex: none; }
 .gb-panel-rows:empty { display: none; }
 .gb-panel-rows .gb-list-row > svg { color: var(--gb-muted); }
-.gb-panel-rows .gb-changed-files { display: block; margin: 0; padding: 0; list-style: none; }
+.gb-panel-rows :is(.gb-changed-files, .gb-pull-requests) { display: block; margin: 0; padding: 0; list-style: none; }
 .gb-panel-rows .gb-changed-files .gb-list-row > svg { color: var(--gb-warning); }
 .gb-panel-body h2 { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; }
 .gb-panel-body h2 > span { margin-left: auto; font-weight: 400; }
@@ -51,6 +51,26 @@
 .gb-panel-steps > i:is([data-status='failed'], [data-status='blocked'], [data-status='denied']) { background: var(--gb-danger); }
 .gb-panel-review { padding: 12px 8px; border-radius: 8px; background: var(--gb-warning-soft); }
 .gb-panel-review p { margin: 4px 0 0; font-size: var(--gb-text-xs); overflow-wrap: anywhere; }
+/* Terminals: two lines of 48, state in words with its icon */
+.gb-term-rows h2 { padding-right: 0; }
+.gb-term-rows h2 > span + .gb-term-new { margin-left: 0; }
+.gb-term-new { width: 28px; height: 28px; }
+.gb-term-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; grid-template-rows: 20px 18px; align-items: center; column-gap: 8px; box-sizing: border-box; width: 100%; height: 48px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--gb-text); font-size: var(--gb-text-sm); text-align: left; }
+.gb-term-row:hover:not(:disabled) { background: var(--gb-surface-hover); }
+.gb-term-row[data-state='needs you'] { background: var(--gb-warning-soft); }
+.gb-term-row > :is(img, svg) { grid-row: 1; color: var(--gb-muted); }
+.gb-term-row-name, .gb-term-row > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-term-row > small { grid-column: 2 / -1; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-term-state { display: inline-flex; align-items: center; gap: 4px; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; white-space: nowrap; }
+.gb-term-state[data-state='needs you'] { color: var(--gb-warning); }
+.gb-term-state[data-state='working'] { color: var(--gb-success); }
+.gb-panel-title .gb-term-state { font-size: var(--gb-text-sm); }
+.gb-term-rows { padding-bottom: 12px; border-bottom: 1px solid var(--gb-border); }
+/* A running terminal shown in the chat's panel: a 32px bar, then the pane itself (TerminalPane.tsx) */
+.gb-chat-term-bar { display: flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 32px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--gb-border); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-chat-term-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-chat-term-bar .gb-icon-btn { width: 28px; height: 28px; }
+.gb-chat-term-slot { position: relative; flex: 1; min-height: 0; }
 .gb-panel-foot { display: flex; flex: none; align-items: center; gap: 8px; box-sizing: border-box; height: 44px; padding: 0 12px; border-top: 1px solid var(--gb-border); }
 .gb-panel-configure { margin-left: auto; }
 .gb-context-ring { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; color: var(--gb-muted); }

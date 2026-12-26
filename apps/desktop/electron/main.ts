@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
-import { encodeDaemonBody, steerRequest } from './daemon-request.js'
+import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
@@ -52,7 +52,9 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
+  DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
   AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
@@ -203,7 +205,7 @@ import {
   ListMcpServersResponseSchema,
   ListMemoriesIpcInputSchema,
   ListMemoriesResponseSchema,
-  ListMessagesParamsSchema,
+  ListMessagesParamsSchema, ChatSearchRequestSchema, ChatSearchResponseSchema,
   ListRunEventsParamsSchema,
   AgentIdParamsSchema,
   DeleteArchivedSessionsResponseSchema,
@@ -237,6 +239,7 @@ import {
   SetMcpServerEnabledInputSchema,
   UpdateMcpServerIpcInputSchema,
   RuntimeSnapshotSchema,
+  CodexVerifyResultSchema,
   SearchKnowledgeDocsInputSchema,
   SearchKnowledgeDocsResponseSchema,
   SearchMemoriesIpcInputSchema,
@@ -528,6 +531,9 @@ async function stopDaemon(): Promise<void> {
   }
 }
 
+/** A bot's browser: starting its worker, its session and its first tab may take 15 s each. Giving up sooner leaves one open that the window does not know. */
+const BOT_BROWSER_MS = 60_000
+
 function queryDaemon<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -580,7 +586,7 @@ function queryDaemon<T>(
     )
     req.on('error', rejectReq)
     req.on('timeout', () => {
-      req.destroy(new Error('Daemon request timed out'))
+      req.destroy(new Error(DAEMON_TIMEOUT))
     })
     if (payload !== undefined) req.write(payload)
     req.end()
@@ -681,6 +687,7 @@ function registerIpcHandlers(): void {
     },
     git: gitCreate,
     preview: readFilePreview,
+    reveal: path => shell.showItemInFolder(path),
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -689,6 +696,7 @@ function registerIpcHandlers(): void {
       const body = Buffer.from(await response.arrayBuffer())
       return body.length > 100_000 ? null : `data:${type.split(';')[0]};base64,${body.toString('base64')}`
     },
+    openLink: async (url) => { const link = webLink(url); if (link) await shell.openExternal(link) },
     confirmWorktree: (window, folder, branch) => allowed()?.commit ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question', title: 'Create worktree?', message: `Create a worktree for ${branch}?`,
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
@@ -1247,6 +1255,17 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_GET, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/daily-summary', DailySummaryResponseSchema)
+  })
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_DISMISS, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const body = DailySummaryDismissSchema.parse(params)
+    return queryDaemon('/daily-summary/dismiss', DailySummaryDismissedSchema, { method: 'POST', body })
+  })
+
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -1374,12 +1393,19 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.CHAT_SEARCH, async (event, input) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/chat/search', ChatSearchResponseSchema, { method: 'POST', body: ChatSearchRequestSchema.parse(input) })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MESSAGES_LIST, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = ListMessagesParamsSchema.parse(params)
     const qs = new URLSearchParams()
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.aroundMessageId) qs.set('around', parsed.aroundMessageId)
+    if (parsed.searchVisibleOnly) qs.set('searchVisibleOnly','1')
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return queryDaemon(
       `/sessions/${encodeURIComponent(parsed.sessionId)}/messages${suffix}`,
@@ -1390,7 +1416,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.RUNS_START, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = StartRunInputSchema.parse(params)
-    return queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed })
+    return askAgainOnTimeout(() => queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed, timeoutMs: RUN_REQUEST_MS }))
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_GET, async (event, params) => {
@@ -1452,24 +1478,32 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.RUNTIME_VERIFY_CODEX, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    // Five short Codex turns, one after another.
+    return queryDaemon('/runtime/verify-codex', CodexVerifyResultSchema, { method: 'POST', timeoutMs: 300_000 })
+  })
+
   ipcMain.handle(IPC_CHANNELS.SESSIONS_INSPECT, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { sessionId } = SessionIdParamsSchema.parse(params)
     return queryDaemon(
       `/sessions/${encodeURIComponent(sessionId)}/inspect`,
       SessionInspectionResponseSchema,
-      { timeoutMs: 25_000 },
+      { timeoutMs: RUN_REQUEST_MS },
     )
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_RETRY, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = RetryRunInputSchema.parse(params)
-    return queryDaemon(
+    return askAgainOnTimeout(() => queryDaemon(
       `/runs/${encodeURIComponent(parsed.runId)}/retry`,
       StartRunResponseSchema,
       {
         method: 'POST',
+        timeoutMs: RUN_REQUEST_MS,
         body: {
           idempotencyKey: parsed.idempotencyKey,
           ...(parsed.confirmSideEffects !== undefined
@@ -1477,7 +1511,7 @@ function registerIpcHandlers(): void {
             : {}),
         },
       },
-    )
+    ))
   })
 
   function assertBoundedMemoryIpcPayload(raw: unknown): void {
@@ -1521,6 +1555,14 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})
+  })
+  ipcMain.handle('ghost:memory:correction-decide', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/decide', z.object({ok:z.boolean()}),{method:'POST',body:RememberCorrectionDecisionSchema.parse(params)})
+  })
   ipcMain.handle(IPC_CHANNELS.MEMORY_CREATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedMemoryIpcPayload(params)
@@ -2070,11 +2112,11 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
-    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   const AccountRef = z.strictObject({ provider: AccountProviderSchema, id: AccountIdSchema })
   const accountHandler = <T>(channel: string, schema: z.ZodType<T>, run: (root: string, input: T, owner: BrowserWindow) => Promise<AccountsState>) =>
@@ -2517,6 +2559,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams()
     if (parsed.teamRunId) qs.set('teamRunId', parsed.teamRunId)
     if (parsed.viewerBotId) qs.set('viewerBotId', parsed.viewerBotId)
+    if(parsed.searchAnchorMessageId)qs.set('searchAnchorMessageId',parsed.searchAnchorMessageId)
     if (parsed.afterSeq !== undefined) qs.set('afterSeq', String(parsed.afterSeq))
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     return queryDaemon(
@@ -2801,6 +2844,7 @@ function registerIpcHandlers(): void {
     return queryDaemon('/computer-use/sessions', ComputerUseSessionDtoSchema, {
       method: 'POST',
       body: parsed,
+      timeoutMs: BOT_BROWSER_MS,
     })
   })
 
@@ -2835,7 +2879,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/observe`,
       ComputerUseObservationDtoSchema,
-      { method: 'POST', body: tabId ? { tabId } : {} },
+      { method: 'POST', body: tabId ? { tabId } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2881,7 +2925,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/actions`,
       ExecuteComputerUseActionResultDtoSchema,
-      { method: 'POST', body },
+      { method: 'POST', body, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2903,7 +2947,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/close`,
       ComputerUseSessionDtoSchema,
-      { method: 'POST', body: {} },
+      { method: 'POST', body: {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2914,7 +2958,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/emergency-stop`,
       z.object({ session: ComputerUseSessionDtoSchema, confirmed: z.boolean() }),
-      { method: 'POST', body: reason ? { reason } : {} },
+      { method: 'POST', body: reason ? { reason } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2935,7 +2979,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(parsed.sessionId)}/test-fixture`,
       z.object({ baseUrl: z.string().url() }),
-      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 } },
+      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 }, timeoutMs: BOT_BROWSER_MS },
     )
   })
 }

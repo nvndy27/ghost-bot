@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { ListChecks, MessagesSquare, RefreshCw, SlidersHorizontal, UserPlus, Users } from 'lucide-react'
+import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed } from '../state/userText.ts'
 import { usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
-import { PanelProject, TerminalOverview } from './PanelParts.tsx'
+import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './PanelParts.tsx'
 import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberCard, type MemberProviders } from './TeamMemberCard.tsx'
@@ -15,6 +15,7 @@ export interface TeamRightPanelProps extends MemberProviders {
   mode?: PanelMode
   collapsed?: boolean
   onToggle?: () => void
+  filesInUse?: React.ReactNode
   width: number
   team: TeamRecordDto
   bots: WorkspaceBot[]
@@ -34,12 +35,14 @@ const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinit
 const asString = (value: unknown) => typeof value === 'string' ? value : ''
 
 export function TeamRightPanel({
-  mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
+  filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
-  const { terminals, terminal } = usePanelCell(team.projectId, mode)
+  const { terminals, all, terminal } = usePanelCell(team.projectId, mode)
+  const live = mode === 'chat' && terminal
+  const [reload, setReload] = useState(0)
   const [gitPath, setGitPath] = useState<string>()
   const openGit = window.ghostBot?.listWorkspaceRuntimes ? (path?: string) => { setGitPath(path); setSection('git') } : undefined
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
@@ -64,7 +67,8 @@ export function TeamRightPanel({
       chat={{ name: team.name, mark: <span className="gb-group-tile"><TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={18} /></span> }}>
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitPath : undefined} />)}
       {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible isMockMode={isMockMode} bots={bots.filter(bot => team.memberBotIds.includes(bot.id))} /></div>}
-      {section === 'preview' && <>
+      {section === 'preview' && live && <ChatTerminal terminal={terminal} />}
+      {section === 'preview' && !live && <>
         <section className="gb-panel-body" aria-label="Team activity panel">
           {terminal ? <TerminalOverview terminal={terminal} mode={mode} /> : <>
             <header className="gb-panel-title">
@@ -87,19 +91,21 @@ export function TeamRightPanel({
             </section>}
             <section className="gb-panel-members" aria-label="Members">
               <h2><Users size={13} aria-hidden="true" />Members<span>{team.memberBotIds.length}</span>
-                <IconButton label="Add member" onClick={onEditTeam}><UserPlus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
+                <IconButton label="Add member" onClick={onEditTeam}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
               {team.memberBotIds.map(memberId => <TeamMemberCard key={memberId} team={team} memberId={memberId} bot={bots.find(entry => entry.id === memberId)}
                 step={activeRun ? stepOf(memberId) : undefined}
                 open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
             </section>
           </>}
-          {projectId && <PanelProject projectId={projectId} otherWorktree={projectId !== team.projectId} refresh={done}
-            onOpenGit={openGit} name={terminal ? undefined : projectName} onOpenTerminal={onOpenTerminal} />}
+          {!terminal && filesInUse}
+          {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
+            onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
+          {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}
         </section>
-        <footer className="gb-panel-foot">
-          <IconButton label="Refresh group activity" title="Refresh" onClick={onRefresh}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
-          <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><SlidersHorizontal size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
-        </footer>
+        {!terminal && <footer className="gb-panel-foot">
+          <IconButton label="Refresh group activity" title="Refresh" onClick={() => { setReload(count => count + 1); onRefresh() }}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+          <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><Settings2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+        </footer>}
       </>}
     </PanelShell>
   )

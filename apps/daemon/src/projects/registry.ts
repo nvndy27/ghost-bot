@@ -3,16 +3,21 @@ import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
+import { groupProjectIsCurrent } from './group-writer.ts'
+import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
+import { inspectConflictStatus } from './conflict-status.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
-import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
+import { PullRequests, githubRepository } from './pull-requests.ts'
+import { inspectProjectStatus, originAddress, projectWorktreeInventory, resolveWorktree, withGit, type RegisteredRoot } from './git.ts'
 
 const rowSchema = directoryIdentity.extend({
   id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
@@ -23,6 +28,9 @@ const grantSchema = z.object({
   worktree_id: WorktreeId.nullable(), generation: z.uuid(),
   binding: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 }).strict()
+// Replacing .git does not replace the checkout folder. Bind both identities and the enrollment.
+const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
+  JSON.stringify([row.id, row.generation, row.device, row.inode, row.mount, row.birth, row.mountEpoch, repositoryId, worktreeId])
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
@@ -64,15 +72,20 @@ export class ProjectRegistry {
   private readonly active = new Set<AbortController>()
   private readonly db: DatabaseHandle
   private readonly now: () => number
+  private readonly pulls: PullRequests
+  private readonly releaseWriterScope: () => void
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now()) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
     this.db = db
+    this.pulls = pulls
     this.now = now
+    this.releaseWriterScope = fileConflicts(db).bindScopeReader((path, signal) => this.writerScope(path, signal))
   }
 
   stop() {
     this.stopped = true
+    this.releaseWriterScope()
     this.sessions.clear()
     this.challenges.clear()
     this.systemChallenges.clear()
@@ -382,15 +395,113 @@ export class ProjectRegistry {
     this.rotate(this.byId(id), 'revoked')
   }
 
+  /** For reads that give no authority: when the project's trust changed meanwhile, as when a permission is granted, read again. */
+  private async reread<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+    for (let tries = 0; ; tries += 1) {
+      try { return await read() } catch (error) {
+        if (signal.aborted || this.stopped || code(error) !== 'PROJECT_STALE' || tries >= 3) throw error
+      }
+    }
+  }
+
   inventory(id: string, caller?: AbortSignal) {
-    return this.bounded(async (signal) => {
+    return this.bounded((signal) => this.reread(signal, async () => {
       const row = this.byId(id)
       const inventory = await projectWorktreeInventory(this.root(row), this.lookup, signal)
       this.requireGeneration(id, row.generation)
       if (inventory.kind === 'git' && (await this.worktree(row, signal)) !== inventory.worktreeId) throw stale()
       this.requireGeneration(id, row.generation)
       return inventory
+    }), caller)
+  }
+
+  /** Internal evidence only. Never enroll a provider's cwd or walk its arbitrary Git pointers. */
+  writerScope(path: string, caller: AbortSignal): Promise<string | null> {
+    return this.bounded(async signal => {
+      const row = this.byPath(path)
+      if (!row) return null
+      const key = await withGit(this.root(row), this.lookup, signal, async layout => layout
+        ? writerKey(row, layout.repositoryId, layout.worktreeId) : null)
+      this.requireGeneration(row.id, row.generation)
+      return key
     }, caller)
+  }
+
+  /** Private, read-only. Never scan unenrolled folders or trust an arbitrary path from the caller. */
+  inspectFileConflicts(input: ProjectTarget, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const first = await this.target(input, signal)
+      const inventory = await projectWorktreeInventory(this.root(first), this.lookup, signal)
+      if (inventory.kind !== 'git' || inventory.worktreeId !== input.worktreeId) throw unavailable()
+      const enrolled = inventory.worktrees.filter(w => w.projectId && w.availability === 'available')
+        .sort((a,b) => Number(b.worktreeId === input.worktreeId) - Number(a.worktreeId === input.worktreeId))
+      const ledger = fileConflicts(this.db)
+      const watermark = ledger.watermark()
+      const trees: DirtyCheckout[] = []
+      const checked: Array<{ target: ProjectTarget; generation: string }> = []
+      let incomplete = Boolean(inventory.incomplete) || enrolled.length > 4 ||
+        inventory.worktrees.some(w => w.projectId && w.availability !== 'available')
+      for (const tree of enrolled.slice(0, 4)) {
+        const target = { projectId: tree.projectId!, worktreeId: tree.worktreeId }
+        const row = await this.target(target, signal)
+        try {
+          const status = await inspectConflictStatus(this.root(row), this.lookup, signal)
+          if (status.repositoryId !== inventory.repositoryId || status.worktreeId !== target.worktreeId) throw stale()
+          incomplete ||= status.incomplete
+          trees.push({ projectId: row.id, workspace: writerKey(row, status.repositoryId, status.worktreeId), ...status })
+          checked.push({ target, generation: row.generation })
+        } catch {
+          // An unsupported layout, a busy checkout or an incomplete Git snapshot is NOT a clean file.
+          signal.throwIfAborted()
+          incomplete = true
+        }
+      }
+      for (const { target, generation } of checked) {
+        await this.target(target, signal)
+        this.requireGeneration(target.projectId, generation)
+      }
+      this.requireGeneration(first.id, first.generation)
+      const result = ledger.inspect(trees, watermark)
+      return { ...result, incomplete: incomplete || result.incomplete }
+    }, caller, 12_000)
+  }
+
+  private assertGroupProject(projectId:string,group:{teamId:string;teamRunId:string}) {
+    if (!groupProjectIsCurrent(this.db.sqlite,projectId,group)) throw new DaemonError('GROUP_SCOPE_CHANGED','Group file activity is unavailable.',{statusCode:409})
+  }
+
+  async inspectConflictView(input: FileConflictQuery, signal:AbortSignal) {
+    const {projectId,worktreeId,audience}=input
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    const raw=await this.inspectFileConflicts({projectId,worktreeId},signal)
+    signal.throwIfAborted()
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    return publicConflictView(raw,audience)
+  }
+
+  async stopGroupFileWriter(input:GroupFileStop,cancel:(runId:string)=>boolean,signal:AbortSignal) {
+    this.assertGroupProject(input.projectId,input)
+    const snapshot=await this.inspectFileConflicts({projectId:input.projectId,worktreeId:input.worktreeId},signal)
+    signal.throwIfAborted()
+    this.assertGroupProject(input.projectId,input)
+    const file=snapshot.conflicts.find(f=>f.id===input.fileId)
+    if (!file || !fileConflicts(this.db).stopGroupWriter(file,input,input.runId,cancel)) {
+      throw new DaemonError('CONFLICT_CHANGED','This group conflict has changed.',{statusCode:409})
+    }
+    return {requested:true as const}
+  }
+
+  /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */
+  async pullRequests(id: string, refresh: boolean, caller?: AbortSignal) {
+    const address = await this.bounded(signal => this.reread(signal, async () => {
+      const row = this.byId(id)
+      const found = await originAddress(this.root(row), this.lookup, signal).catch(() => { signal.throwIfAborted(); return null })
+      this.requireGeneration(id, row.generation)
+      return found
+    }), caller)
+    const repository = address && githubRepository(address)
+    // Outside the inspection slots: a slow network must not hold up the changed files.
+    return repository ? await this.pulls.open(repository, refresh) : null
   }
 
   private inspectionKey(input: z.infer<typeof GitInspection>) {
@@ -405,19 +516,21 @@ export class ProjectRegistry {
     return this.bounded(async (deadline) => {
       this.inspections.set(key, controller)
       try {
-        const row = await this.target(input, deadline)
-        let result
-        try {
-          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
-        } catch (error) {
-          deadline.throwIfAborted()
-          result = code(error) === 'GIT_INSPECTION_BUDGET'
-            ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
-            : { kind: 'unavailable' as const }
-        }
-        await this.target(input, deadline)
-        this.requireGeneration(row.id, row.generation)
-        return result
+        return await this.reread(deadline, async () => {
+          const row = await this.target(input, deadline)
+          let result
+          try {
+            result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
+          } catch (error) {
+            deadline.throwIfAborted()
+            result = code(error) === 'GIT_INSPECTION_BUDGET'
+              ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
+              : { kind: 'unavailable' as const }
+          }
+          await this.target(input, deadline)
+          this.requireGeneration(row.id, row.generation)
+          return result
+        })
       } finally { this.inspections.delete(key) }
     }, signal)
   }

@@ -8,6 +8,10 @@ export type WorkspaceRequest =
   | { kind: 'worktree'; owner: string; projectId: string | null; worktreeId: string }
   /** The chat's right panel lends Terminal a place for its Git, Files or Sessions body; null takes it back. */
   | { kind: 'embed'; slot: HTMLElement | null; tab?: InspectorTabName; projectId?: string | null; focusPath?: string }
+  /** The chat's right panel shows this running terminal itself (Chat only); a null slot gives it back to Terminal. */
+  | { kind: 'dock'; slot: HTMLElement | null; id?: string }
+  /** A new shell in this project, without leaving the chat. */
+  | { kind: 'create'; projectId?: string | null }
   /** Adds text to the open bot chat's message box; done gets why it could not, or nothing when it did. */
   | { kind: 'draft'; text: string; done: (refused?: string) => void }
 

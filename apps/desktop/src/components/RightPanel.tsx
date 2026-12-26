@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
-import { Loader2, SlidersHorizontal } from 'lucide-react'
+import { Loader2, Settings2 } from 'lucide-react'
 import { openFileRefEvent } from '../state/fileRef.ts'
 import type { SessionStats } from '../state/sessionStats.ts'
 import type { ChatMessage, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { pickCell, usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
+import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
-import { PanelProject, TerminalOverview, WorkTimes } from './PanelParts.tsx'
+import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows, WorkTimes } from './PanelParts.tsx'
 import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
@@ -17,6 +18,7 @@ export interface RightPanelProps {
   onToggle?: () => void
   stats?: SessionStats
   onCompact?: () => void
+  filesInUse?: React.ReactNode
   width: number
   visible?: boolean
   bot: WorkspaceBot | null
@@ -53,12 +55,12 @@ function ContextRing({ stats }: { stats?: SessionStats | undefined }) {
 
 export function RightPanel({
   mode = 'chat', collapsed = false, onToggle = () => {}, width, visible = true, bot, projectName, conversationTitle,
-  activeTasks, delegatedTasks = [], messages = [], isMockMode, onSelectPrivateTask, onEditBot, onOpenTerminal, stats, onCompact,
+  filesInUse, activeTasks, delegatedTasks = [], messages = [], isMockMode, onSelectPrivateTask, onEditBot, onOpenTerminal, stats, onCompact,
   showBrowser, onBrowserShown,
 }: RightPanelProps) {
   // Kept across remounts: the panel moves between Chat and Split/Terminal.
   const [section, setSection] = usePanelSection()
-  const { terminals, terminal } = usePanelCell(bot?.projectId, mode)
+  const { terminals, all, terminal } = usePanelCell(bot?.projectId, mode)
   const [gitFocus, setGitFocus] = useState<{ path?: string }>({})
   const openGit = window.ghostBot?.listWorkspaceRuntimes ? (path?: string) => { setGitFocus({ path }); setSection('git') } : undefined
   // A file clicked in a reply opens in Files; Terminal's Files body does the opening. It belongs to the chat, not to a pane.
@@ -82,16 +84,21 @@ export function RightPanel({
   // The panel is about the folder of the pane it shows.
   const projectId = terminal?.projectId ?? bot?.projectId
   const folder = bot?.workspacePath.trim()
+  // In the chat, a picked terminal is shown itself and can be typed in; elsewhere it is in the centre already.
+  const live = mode === 'chat' && terminal
+  const newTerminal = window.ghostBot?.listWorkspaceRuntimes ? () => requestWorkspace({ kind: 'create', projectId: bot?.projectId }) : undefined
 
   return (
     <PanelShell label="Preview and browser panel" testId="chat-context-panel" width={width} collapsed={collapsed} onToggle={onToggle} mode={mode}
       section={section} onSelect={next => { setGitFocus({}); setSection(next) }} terminals={terminals} terminal={terminal}
       chat={{ name: bot?.name ?? 'Chat', mark: bot && <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} /> }}>
-      {section === 'preview' && <>
+      {section === 'preview' && live && <ChatTerminal terminal={terminal} />}
+      {section === 'preview' && !live && <>
         <div className="gb-panel-body">
           {terminal ? <TerminalOverview terminal={terminal} mode={mode} /> : bot && <>
             <header className="gb-panel-title"><h1 title={conversationTitle ?? bot.name}>{conversationTitle ?? bot.name}</h1>
               {reply && (ended || reply.streaming) ? <WorkTimes since={since} ended={ended} /> : null}</header>
+            {mode !== 'terminal' && <TerminalRows title="Terminals" terminals={all} mode={mode} onNew={newTerminal} />}
             {delegated.length + running.length > 0 && <section className="gb-panel-rows" aria-label="In progress">
               <h2>In progress<span>{delegated.length + running.length}</span></h2>
               {delegated.map(task => <button key={task.teamRunId} type="button" className="gb-list-row gb-list-row--sm" disabled={!onSelectPrivateTask}
@@ -101,13 +108,17 @@ export function RightPanel({
                 <Loader2 size={15} className="gb-spin" aria-hidden="true" /><span className="gb-grow">{task.label}</span></div>)}
             </section>}
           </>}
-          {(projectId || folder) && <PanelProject projectId={projectId} otherWorktree={projectId !== bot?.projectId} refresh={stats?.activity.filter(item => item.done).length ?? 0}
-            onOpenGit={openGit} name={terminal ? undefined : projectName ?? folder?.split('/').filter(Boolean).at(-1)} folder={folder} onOpenTerminal={onOpenTerminal && (() => onOpenTerminal())} />}
+          {!terminal && filesInUse}
+          {(projectId || folder) && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={stats?.activity.filter(item => item.done).length ?? 0}
+            onOpenGit={openGit} name={terminal ? terminal.place : projectName ?? folder?.split('/').filter(Boolean).at(-1)} folder={terminal ? undefined : folder} onOpenTerminal={onOpenTerminal && (() => onOpenTerminal())} />}
+          {/* Terminal lists its panes on the left; Split shows the others here. */}
+          {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} onNew={newTerminal} />}
         </div>
-        {bot && <footer className="gb-panel-foot">
+        {/* The context ring, Compact and Configure are the chat's, not a terminal's. */}
+        {bot && !terminal && <footer className="gb-panel-foot">
           <ContextRing stats={stats} />
           {onCompact && stats?.contextTokens ? <button type="button" className="gb-btn gb-btn-sm" onClick={onCompact}>Compact</button> : null}
-          {onEditBot && <IconButton className="gb-panel-configure" label="Configure bot" title="Configure" onClick={onEditBot}><SlidersHorizontal size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
+          {onEditBot && <IconButton className="gb-panel-configure" label="Configure bot" title="Configure" onClick={onEditBot}><Settings2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
         </footer>}
       </>}
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitFocus.path : undefined} />)}

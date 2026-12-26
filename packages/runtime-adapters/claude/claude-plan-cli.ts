@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, ApprovalDecision, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
-import { hostCliEnv, ownGroup, stopCli, stopOnAbort } from '../host-cli.ts'
+import { hostCliEnv, ownGroup, silenceLimit, silenceMs, silentFor, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 
@@ -61,6 +61,14 @@ export function inspectClaudeModels(value: unknown): ClaudeModel[] {
 }
 
 /** Real home, no app overrides: Claude Code keeps its login and its own install there. */
+/** Claude Code retrying the API itself (`system/api_retry`); null for any other message. */
+export function claudeApiRetry(msg: Record<string, unknown>): Extract<EventPayload, { type: 'run.reconnecting' }> | null {
+  if (msg.type !== 'system' || msg.subtype !== 'api_retry') return null
+  return { type: 'run.reconnecting', attempt: typeof msg.attempt === 'number' ? msg.attempt : 1,
+    maxAttempts: typeof msg.max_retries === 'number' ? msg.max_retries : null,
+    message: typeof msg.error_status === 'number' ? `Claude answered ${msg.error_status}` : 'Connection problem' }
+}
+
 export function claudeEnv(command: string, home: string): NodeJS.ProcessEnv {
   return { ...hostCliEnv(command, home), ...activeAccountEnv('claude'), DISABLE_AUTOUPDATER: '1' }
 }
@@ -286,8 +294,10 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       cwd, env: claudeEnv(this.command, this.home), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: ownGroup,
     })
     stopOnAbort(child, abort.signal)
+    if (child.pid) request.onProcess?.(child.pid)
     const asks = Boolean(permission && MODES[permission]!.ask)
-    const timer = setTimeout(() => abort.abort(), permission && permission !== 'read-only' ? 30 * 60_000 : 300_000)
+    const limitMs = permission && permission !== 'read-only' ? silenceMs.acting : silenceMs.reading
+    const silence = silenceLimit(limitMs, () => abort.abort())
     const send = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n')
     let stderr = ''
     child.stderr.on('data', (d: Buffer) => { if (stderr.length < 2000) stderr += d.toString() })
@@ -307,6 +317,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     const tools = new Map<string, string>()
     try {
       for await (const line of createInterface({ input: child.stdout, signal: abort.signal })) {
+        silence.touch()
         let msg: Record<string, unknown>
         try { msg = object(JSON.parse(line)) } catch { continue }
         if (msg.type === 'system' && msg.subtype === 'init' && msg.apiKeySource !== 'none') {
@@ -338,13 +349,21 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
             const target = String(input.command ?? input.file_path ?? input.url ?? input.query ?? JSON.stringify(input))
             yield emit({ type: 'approval.requested', approvalId, tool: String(ask.tool_name), argsHash,
               summary: `${String(ask.tool_name)}: ${target.slice(0, 1500)}`, expiresAt: new Date(Date.now() + APPROVAL_MS).toISOString() })
+            silence.pause() // the person deciding is not silence
             allow = await answered
+            silence.touch()
             clearTimeout(timeout)
             abort.signal.removeEventListener('abort', stop)
             this.approvals.delete(approvalId)
           }
           if (!abort.signal.aborted) send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id,
             response: allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not allow this.' } } })
+          continue
+        }
+        // The CLI retries on its own; the chat says so and Ghost Bot does not retry on top of it.
+        const retrying = claudeApiRetry(msg)
+        if (retrying) {
+          yield emit(retrying)
           continue
         }
         // Whole messages carry what the panel shows: the tools Claude ran and how full its context is.
@@ -416,11 +435,12 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
       const code = await (outcome ? Promise.race([exited, new Promise<null>(resolve => setTimeout(resolve, 5000, null).unref())]) : exited)
       missing = state.saved && !answer && stderr.includes('No conversation found')
       if (!outcome) {
-        outcome = abort.signal.aborted ? { type: 'run.cancelled' }
+        outcome = silence.fired() ? { type: 'run.failed', code: 'CLAUDE_PLAN_SILENT', message: silentFor('Claude', limitMs) }
+          : abort.signal.aborted ? { type: 'run.cancelled' }
           : { type: 'run.failed', code: 'CLAUDE_PLAN_TURN_FAILED', message: `Claude Code stopped (${code ?? 'signal'}). ${stderr.trim().slice(0, 200)}`.trim() }
       }
     } finally {
-      clearTimeout(timer)
+      silence.clear()
       stopCli(child)
       this.active.delete(request.runId)
       this.steers.delete(request.runId)

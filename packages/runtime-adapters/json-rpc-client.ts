@@ -94,6 +94,10 @@ export class JsonRpcStdioClient {
     this.options = options
   }
 
+  get pid(): number | undefined {
+    return this.child?.pid
+  }
+
   get isRunning(): boolean {
     return this.child !== null && this.exitInfo === null && !this.closed
   }

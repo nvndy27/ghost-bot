@@ -10,6 +10,7 @@ const vite = await createServer({ root: fileURLToPath(new URL('../apps/desktop',
   appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: 'automatic' } })
 after(() => vite.close())
 const { SafeMarkdown } = await vite.ssrLoadModule('/src/components/SafeMarkdown.tsx')
+const { setFileCheck } = await vite.ssrLoadModule('/src/state/fileRef.ts')
 const { createElement } = desktop('react')
 const { renderToStaticMarkup } = desktop('react-dom/server')
 const html = (text: string, trailingCursor = false): string => renderToStaticMarkup(createElement(SafeMarkdown, { text, trailingCursor }))
@@ -81,7 +82,14 @@ test('an image reads as its link, without a stray "!"', () => {
   assert.match(out, /href="https:\/\/example.com\/a.png"[^>]*>ảnh<\/a> Hay!/)
 })
 
+test('a file name the open project does not have stays text', () => {
+  setFileCheck(() => false)
+  assert.equal(html('[setup](GhostBot-Windows-0.2.56-x64-Setup.exe)'), '<p class="gb-md-p">setup</p>')
+  assert.doesNotMatch(html('see `src/a.ts:12`'), /gb-md-file/)
+})
+
 test('file links show their name on Windows too, open in Files, and links with brackets stay whole', () => {
+  setFileCheck(() => true)
   assert.match(html('[nhạc](C:\\out\\demo.wav)'), /<button type="button" class="gb-md-file" title="Open C:\\out\\demo.wav in Files">\s*nhạc/)
   assert.match(html('[x](out/demo (1).csv) end'), /title="Open out\/demo \(1\)\.csv in Files">\s*x\s*<\/button> end/)
   assert.match(html('![x](demo.mp4)'), /^<p class="gb-md-p"><button/)
