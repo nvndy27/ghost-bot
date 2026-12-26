@@ -130,27 +130,32 @@ export class SchedulerService {
     try{return this.scheduleSafety.canDispatch(this.queue.getTask(id,scope),this.clock.nowMs())}
     catch{return false}
   }
+  guardedScheduleTask(id:string){return Boolean(this.scheduleSafety.reservation(id))}
+  prepareMockScheduleSession(id:string,scope:RoutineScope){
+    return this.scheduleSafety.prepareSession(this.queue.getTask(id,scope),this.clock.nowMs())
+  }
+  bindMockScheduleRun(id:string,scope:RoutineScope,input:{runId:string;sessionId:string;agentId:string;idempotencyKey:string;runtimeId:string}){
+    this.scheduleSafety.bindNativeRun(this.queue.getTask(id,scope),input,this.clock.nowMs())
+  }
   authorizeScheduleApproval(runId:string){
-    const row=this.dbHandle.sqlite.prepare(`SELECT t.id,t.owner_id,t.bot_id,t.routine_id FROM scheduler_tasks t
-      JOIN scheduler_safety_policy p ON p.routine_id=t.routine_id
-      JOIN runs r ON r.id=?
-      WHERE t.daemon_run_id=r.id OR EXISTS(SELECT 1 FROM scheduler_execution_links l WHERE l.scheduler_task_id=t.id AND l.daemon_run_id=r.id)
-        OR (r.agent_id=t.bot_id AND r.idempotency_key='sched:'||t.id||':attempt:'||t.attempt)`).get(runId) as {id:string;owner_id:string;bot_id:string;routine_id:string}|undefined
-    if(!row){
-      // A governed reservation deliberately survives routine/task deletion. Do not
-      // mistake an orphaned guarded run for a legacy attended approval.
-      const reserved=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_safety_reservations q JOIN runs r ON r.id=?
-        WHERE r.idempotency_key='sched:'||q.task_id||':attempt:'||q.attempt`).get(runId)
-      return !reserved
+    const run=this.dbHandle.sqlite.prepare('SELECT id,session_id,agent_id,runtime_id,idempotency_key FROM runs WHERE id=?').get(runId)
+    if(!run)return false
+    const reservation=this.dbHandle.sqlite.prepare('SELECT task_id,owner_id,bot_id,routine_id,session_id,daemon_run_id,idempotency_key,attempt,revision,occurrence_key,state FROM scheduler_safety_reservations WHERE daemon_run_id=? OR idempotency_key=?').get(runId,run.idempotency_key)
+    if(!reservation){
+      const governed=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links l JOIN scheduler_safety_policy p ON p.routine_id=l.routine_id WHERE l.daemon_run_id=?`).get(runId)
+      const marker=this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.child-session:'+String(run.session_id))
+      return !governed&&!(typeof marker?.value_json==='string'&&marker.value_json.includes('"kind":"scheduler-safety"'))
     }
-    try{return this.scheduleSafety.canDispatch(this.queue.getTask(row.id,{ownerId:row.owner_id,botId:row.bot_id}),this.clock.nowMs(),true)}
-    catch{return false}
+    if(reservation.state!=='admitted'||reservation.daemon_run_id!==runId||reservation.session_id!==run.session_id||reservation.bot_id!==run.agent_id||run.runtime_id!=='mock-offline'||reservation.idempotency_key!==run.idempotency_key)return false
+    const link=this.dbHandle.sqlite.prepare(`SELECT 1 FROM scheduler_execution_links WHERE scheduler_task_id=? AND daemon_run_id=? AND session_id=? AND bot_id=? AND routine_id=? AND routine_revision=? AND occurrence_key=? AND attempt=? AND target_type='bot' AND runtime_id='mock-offline'`).get(reservation.task_id,runId,reservation.session_id,reservation.bot_id,reservation.routine_id,reservation.revision,reservation.occurrence_key,reservation.attempt)
+    if(!link)return false
+    try{return this.scheduleSafety.canDispatch(this.queue.getTask(String(reservation.task_id),{ownerId:String(reservation.owner_id),botId:String(reservation.bot_id)}),this.clock.nowMs(),true)}catch{return false}
   }
   async stopAllMockSchedules(ownerId:string){
     const tasks=this.scheduleSafety.stopAll(ownerId,this.clock.nowMs())
     const results=await Promise.all(tasks.map(async task=>{
       let confirmed=false
-      try{const result=await this.cancelTask(task.id,task.bot_id);confirmed=result.status==='cancelled'&&!result.uncertainExecution}catch{/* Keep uncertain, never claim success. */}
+      try{const result=await this.cancelTask(task.id,task.bot_id);confirmed=result.status==='cancelled'&&!result.uncertainExecution}catch{try{confirmed=(await this.dispatcher?.cancelTaskExecution(task.id,{ownerId,botId:task.bot_id}))?.confirmed===true}catch{/* Keep uncertain, never claim success. */}}
       this.scheduleSafety.recordStopOutcome(task.id,{ownerId,botId:task.bot_id},confirmed,this.clock.nowMs())
       return {id:task.id,confirmed}
     }))
@@ -320,6 +325,7 @@ export class SchedulerService {
     this.lastClockMs = nowMs
     this.cycleInFlight = true
     try {
+      this.scheduleSafety.reconcile(nowMs)
       this.approvals.expireAwaitingApprovals(nowMs)
       this.syncContinuedTasks(nowMs)
       const tick = this.engine.tick()
@@ -330,6 +336,7 @@ export class SchedulerService {
           const task = await this.engine.dispatchNext(this.dispatcher, 'daemon-scheduler')
           if (!task) break
           dispatched += 1
+          this.scheduleSafety.reconcile(this.clock.nowMs())
           try {
             const routine = this.repository.getById(task.routineId, {
               ownerId: task.ownerId,

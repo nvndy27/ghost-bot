@@ -490,6 +490,9 @@ export class GhostBotDaemon {
       teamsService: this.teamsService,
       approvalCoordinator: this.schedulerService.approvals,
       authorizeScheduleTask:(id,scope)=>this.schedulerService?.authorizeMockScheduleTask(id,scope)===true,
+      guardedScheduleTask:id=>this.schedulerService?.guardedScheduleTask(id)===true,
+      prepareMockScheduleSession:(id,scope)=>this.schedulerService!.prepareMockScheduleSession(id,scope),
+      bindMockScheduleRun:(id,scope,input)=>this.schedulerService!.bindMockScheduleRun(id,scope,input),
       getRuntimeState: () => ({
         runtimeMode: this.runtimeMode,
         codexVersion: this.options.codexVersion ?? null,
@@ -2067,6 +2070,7 @@ export class GhostBotDaemon {
               statusCode: 400,
             })
           }
+          this.schedulerService?.scheduleSafety.revokeBot(idCheck.data,Date.now())
           const update = async () => {
             const bot = await repo.updateBot(parsed.data)
             this.workspaceDiscovery?.abortForBot(idCheck.data)
@@ -2086,6 +2090,7 @@ export class GhostBotDaemon {
           return
         }
         if (req.method === 'DELETE') {
+          this.schedulerService?.scheduleSafety.revokeBot(idCheck.data,Date.now())
           let archivedMcpIds: string[] = []
           const remove = () => {
             const deleted = repo.deleteBot(idCheck.data, {

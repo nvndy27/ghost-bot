@@ -61,7 +61,7 @@ async function setupHarness(options: { runtimeMode?: 'mock' | 'codex'; nowMs?: n
   const bots = new BotRepository(db)
   const settingsRepo = new SettingsRepository(db)
   const sessionRepo = new SessionRepository(db)
-  const runtimeRegistry = new RuntimeRegistry(runtimeMode)
+  const runtimeRegistry = new RuntimeRegistry({runtimeMode})
   const policyBroker = new RuntimePolicyBroker()
   const orchestrator = new RunOrchestrator(db, {
     runtimeRegistry,
@@ -97,6 +97,9 @@ async function setupHarness(options: { runtimeMode?: 'mock' | 'codex'; nowMs?: n
     teamsService,
     approvalCoordinator: scheduler.approvals,
     authorizeScheduleTask:(id,scope)=>scheduler.authorizeMockScheduleTask(id,scope),
+    guardedScheduleTask:id=>scheduler.guardedScheduleTask(id),
+    prepareMockScheduleSession:(id,scope)=>scheduler.prepareMockScheduleSession(id,scope),
+    bindMockScheduleRun:(id,scope,input)=>scheduler.bindMockScheduleRun(id,scope,input),
     getRuntimeState: () => ({
       runtimeMode,
       codexVersion: null,
@@ -421,7 +424,7 @@ it('B4 real mock daemon dispatch waits at approval and denies stale continuation
     const task=scheduler.triggerManual(routine.id,botId,'approval-fixture').task
     await scheduler.runCycle()
     const paused=scheduler.getTask(task.id,botId)
-    assert.equal(paused.status,'awaiting_approval')
+    assert.equal(paused.status,'awaiting_approval',JSON.stringify(paused))
     const runId=paused.executionLink?.daemonRunId,approvalId=paused.approvalLink?.daemonApprovalId
     assert.ok(runId&&approvalId)
     assert.equal(scheduler.authorizeScheduleApproval(runId),true)
@@ -467,5 +470,48 @@ it('B4 awaiting Stop All service during native pre-insert barrier cannot create 
     assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n,0)
     assert.equal(db.sqlite.prepare('SELECT count(*) n FROM approvals').get()?.n,0)
     assert.notEqual(scheduler.getTask(task.id,botId).status,'completed')
+  }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
+})
+
+it('B4 guarded native session is not a personal title match; orphan run remains stoppable and ordinary retry is denied',async()=>{
+  const {db,scheduler,orchestrator,sessionRepo}=await setupHarness()
+  try{
+    const botId='developer',ownerId='local-user'
+    const routine=scheduler.createRoutine({name:'Guarded orphan',botId,trigger:{kind:'daily',hour:13,minute:0},timezone:'UTC',task:{prompt:'Test approval flow',idempotent:false},enabled:false,missedRunPolicy:'run-once'})
+    const impostor=sessionRepo.createSession({agentId:botId,title:`routine:${routine.id}:${botId}`,reuseEmpty:false})
+    scheduler.armMockSchedule({ownerId,botId,routineId:routine.id,dailyCap:1,globalCap:1,confirmed:true})
+    const task=scheduler.triggerManual(routine.id,botId,'orphan').task
+    await scheduler.runCycle()
+    const paused=scheduler.getTask(task.id,botId)
+    assert.equal(paused.status,'awaiting_approval',JSON.stringify(paused))
+    const runId=paused.executionLink?.daemonRunId;assert.ok(runId)
+    const run=orchestrator.getRun(runId)
+    assert.notEqual(run.sessionId,impostor.id)
+    assert.ok(db.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(impostor.id)===undefined,'old routine title is not an admitted native scope')
+    assert.equal(db.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(run.sessionId),undefined)
+    await assert.rejects(orchestrator.startRun({sessionId:run.sessionId,idempotencyKey:'manual-spoof',text:'Never run'}),/admission|scope/i)
+    await assert.rejects(orchestrator.startRun({sessionId:impostor.id,idempotencyKey:`sched:${task.id}:attempt:1`,text:'Never run'}),/admission|scope/i)
+    assert.equal(scheduler.authorizeScheduleApproval(runId),true)
+    db.sqlite.prepare('DELETE FROM scheduler_routines WHERE id=?').run(routine.id)
+    assert.equal(scheduler.authorizeScheduleApproval(runId),false)
+    assert.equal(db.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(run.sessionId),undefined,'durable marker survives cascade')
+    const result=await scheduler.stopAllMockSchedules(ownerId)
+    assert.ok(result.some(row=>row.id===task.id),'orphan included in Stop all')
+    for(let i=0;i<100&&!['completed','failed','cancelled'].includes(orchestrator.getRun(runId).status);i++)await new Promise(r=>setTimeout(r,20))
+    assert.equal(orchestrator.getRun(runId).status,'cancelled')
+    scheduler.scheduleSafety.reconcile(Date.now())
+    assert.equal(scheduler.scheduleSafety.reservation(task.id)?.state,'terminal')
+    assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n,1)
+  }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
+})
+
+it('B4 guarded mock arming rejects real MCP scenario without touching any configured tool',async()=>{
+  const {db,scheduler,orchestrator}=await setupHarness()
+  try{
+    const botId='developer',ownerId='local-user'
+    const routine=scheduler.createRoutine({name:'Guarded MCP',botId,trigger:{kind:'daily',hour:13,minute:0},timezone:'UTC',task:{prompt:'mcp-tool:fixture/read',idempotent:false},enabled:false,missedRunPolicy:'run-once'})
+    assert.throws(()=>scheduler.armMockSchedule({ownerId,botId,routineId:routine.id,dailyCap:1,globalCap:1,confirmed:true}),/unavailable/i)
+    assert.equal(scheduler.getRoutine(routine.id,botId).enabled,false)
+    assert.equal(db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n,0)
   }finally{await scheduler.stopTimer();await orchestrator.stop();db.close()}
 })
