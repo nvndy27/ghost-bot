@@ -1,5 +1,5 @@
 import { TeamMemberRoutingOverrideSchema, type TeamAppearance } from '@ghost-bot/shared-types/ipc'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { ProjectRegistry } from '../projects/registry.ts'
 import { clearTeamAppearance, readTeamAppearance, writeTeamAppearance } from './appearance.ts'
 import {
@@ -32,6 +32,7 @@ import { DaemonError } from '../errors.ts'
 import { GeneratedTeamPlans, mockPlannerReply, assertSafePlannerText } from './generated-plan.ts'
 import {PlannerAdmission,type PlannerReviewScope} from './planner-admission.ts'
 import {IsolatedTextTerminationUncertain} from '@ghost-bot/runtime-adapters/isolated-text'
+import {reserveIsolatedExecution} from './isolated-execution-admission.ts'
 import { LOCAL_USER_ID } from '../memory/service.ts'
 import type { TeamsExecutionBridge } from './execution-bridge.ts'
 
@@ -63,7 +64,9 @@ export class TeamsService {
   private readonly generatedPlans = new GeneratedTeamPlans()
   private readonly plannerAdmission=new PlannerAdmission()
   private readonly livePlannerPreviews=new Map<string,{scope:PlannerReviewScope;projectId:string;expiresAt:number;eligibleWorkerIds:string[];route:Awaited<ReturnType<TeamsExecutionBridge['resolvePlannerRoute']>>}>()
-  private readonly activePlanners=new Map<string,{teamId:string;abort:AbortController}>()
+  private readonly activePlanners=new Map<string,{teamId:string;abort:AbortController;done:Promise<void>}>()
+  private readonly metadataPlanners=new Map<string,{abort:AbortController;done:Promise<void>}>()
+  private isolatedStopping=false
   private readonly getProjectRegistry?: () => ProjectRegistry | null
 
   constructor(
@@ -384,38 +387,57 @@ export class TeamsService {
     } catch (err) { mapTeamError(err) }
   }
 
-  private async resolveLivePlannerRoute(teamId:string,botId:string,signal?:AbortSignal){
-    try{return await this.bridge.resolvePlannerRoute(teamId,botId,signal)}
-    catch(error){
-      if(error instanceof IsolatedTextTerminationUncertain)this.dbHandle.sqlite.prepare('INSERT OR IGNORE INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run('teams.isolated-planner.pending:metadata',JSON.stringify({teamId,version:1}),new Date().toISOString())
-      throw error
-    }
+  private async withPlannerMetadata<T>(teamId:string,external:AbortSignal|undefined,run:(signal:AbortSignal)=>Promise<T>){
+    if(this.isolatedStopping)throw new DaemonError('PLANNER_STOPPED','Isolated planner is stopping.',{statusCode:409})
+    const id=randomUUID(),abort=new AbortController()
+    const signals=[abort.signal,AbortSignal.timeout(60_000),...(external?[external]:[])]
+    const signal=AbortSignal.any(signals)
+    signal.throwIfAborted()
+    const lease=reserveIsolatedExecution(this.dbHandle,'teams.isolated-planner.pending:metadata:'+id,JSON.stringify({teamId,version:1}),()=>new DaemonError('PLANNER_QUARANTINED','A prior isolated execution is active or did not prove termination.',{statusCode:409}))
+    let settle=()=>{},uncertain=false
+    const done=new Promise<void>(resolve=>{settle=resolve})
+    this.metadataPlanners.set(id,{abort,done})
+    try{
+      const value=await run(signal)
+      signal.throwIfAborted()
+      return value
+    }catch(error){if(error instanceof IsolatedTextTerminationUncertain)uncertain=true;throw error}
+    finally{try{if(!uncertain)lease.release()}finally{this.metadataPlanners.delete(id);settle()}}
   }
 
-  async prepareLivePlan(teamId:string,rawGoal:string){
+  async stopIsolated(){
+    this.isolatedStopping=true
+    this.livePlannerPreviews.clear()
+    const pending=[...this.activePlanners.values(),...this.metadataPlanners.values()]
+    for(const entry of pending)entry.abort.abort()
+    await Promise.allSettled([...pending.map(entry=>entry.done),this.bridge.stopIsolated()])
+  }
+
+  async prepareLivePlan(teamId:string,rawGoal:string,external?:AbortSignal){
     if(this.bridge.isMockMode())throw new DaemonError('LIVE_PLANNER_GATED','No real planner is available in mock mode.',{statusCode:403})
     const team=this.repository.getTeam(teamId,LOCAL_USER_ID)
     const goal=this.generatedPlanGoal(rawGoal)
     const context=await this.generatedPlanContext(team)
     if(!context.snapshot)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','A registered code project is required. Use the local template.',{statusCode:403})
     if(team.bounds.maxTokens>0)throw new DaemonError('LIVE_PLANNER_GATED','This isolated provider cannot enforce the group token cap. Use the local template.',{statusCode:403})
-    if(this.dbHandle.sqlite.prepare("SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1").get())throw new DaemonError('PLANNER_QUARANTINED','A prior isolated execution did not prove termination.',{statusCode:409})
-    const route=await this.resolveLivePlannerRoute(teamId,team.leadBotId)
+    return this.withPlannerMetadata(teamId,external,async signal=>{
+    const route=await this.bridge.resolvePlannerRoute(teamId,team.leadBotId,signal)
     const eligibleWorkerIds:string[]=[]
     if(this.bridge.hasPinnedManualWorkerRoute())for(const id of team.memberBotIds){
       const bot=this.botRepo.getBot(id)
       if(bot?.permission!=='read-only')continue
-      try{if(id!==team.leadBotId)await this.resolveLivePlannerRoute(teamId,id);eligibleWorkerIds.push(id)}
+      try{if(id!==team.leadBotId)await this.bridge.resolvePlannerRoute(teamId,id,signal);eligibleWorkerIds.push(id)}
       catch(error){if(error instanceof IsolatedTextTerminationUncertain)throw error}
     }
     if(context.base!==this.generatedPlanRevision(this.repository.getTeam(teamId,LOCAL_USER_ID)))throw new DaemonError('PLAN_DRAFT_STALE','Group configuration changed; preview again.',{statusCode:409})
     const scope:PlannerReviewScope={ownerId:LOCAL_USER_ID,teamId,leadBotId:team.leadBotId,goal,teamRevision:context.base,projectRevision:context.snapshot.revision,eligibleWorkerDigest:createHash('sha256').update(JSON.stringify(eligibleWorkerIds)).digest('hex'),route:route.scope}
     for(const [id,entry] of this.livePlannerPreviews)if(entry.expiresAt<=Date.now())this.livePlannerPreviews.delete(id)
     if(this.livePlannerPreviews.size>=64)throw new DaemonError('PLANNER_BUSY','Too many planner previews.',{statusCode:429})
-    if(this.dbHandle.sqlite.prepare("SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1").get())throw new DaemonError('PLANNER_QUARANTINED','A prior planner did not prove termination. No new prompt is allowed.',{statusCode:409})
+    signal.throwIfAborted()
     const permit=this.plannerAdmission.prepare(scope)
     this.livePlannerPreviews.set(permit.consentId,{scope,projectId:context.snapshot.projectId,expiresAt:permit.expiresAt,route,eligibleWorkerIds})
     return {...permit,providerLabel:route.providerLabel,files:context.snapshot.files.map(f=>f.path),partial:context.snapshot.partial,workerReady:eligibleWorkerIds.includes(team.leadBotId),eligibleWorkers:eligibleWorkerIds.map(id=>this.botRepo.getBot(id)?.name??id)}
+    })
   }
 
   cancelLivePlan(teamId:string,consentId:string){
@@ -429,18 +451,17 @@ export class TeamsService {
   async runLivePlan(teamId:string,rawGoal:string,consentId:string){
     const pending=this.livePlannerPreviews.get(consentId)
     const goal=this.generatedPlanGoal(rawGoal)
-    if(!pending||pending.scope.teamId!==teamId||this.bridge.isMockMode())throw new DaemonError('PLANNER_CONSENT_STALE','Review the precise planner cost again.',{statusCode:409})
+    if(this.isolatedStopping||!pending||pending.scope.teamId!==teamId||this.bridge.isMockMode())throw new DaemonError('PLANNER_CONSENT_STALE','Review the precise planner cost again.',{statusCode:409})
     this.livePlannerPreviews.delete(consentId)
     const {scope,route,projectId,eligibleWorkerIds}=pending
     this.plannerAdmission.consume({...scope,goal},consentId) // claim before any await
     const abort=new AbortController()
     const journalKey='teams.isolated-planner.pending:'+route.binding.accountFingerprint
     const journalValue=JSON.stringify({consentId,teamId,version:1})
-    this.dbHandle.transaction(()=>{
-      if(this.dbHandle.sqlite.prepare("SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1").get())throw new DaemonError('PLANNER_QUARANTINED','A prior planner did not prove termination. No new prompt is allowed.',{statusCode:409})
-      this.dbHandle.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run(journalKey,journalValue,new Date().toISOString())
-    })
-    this.activePlanners.set(consentId,{teamId,abort})
+    const lease=reserveIsolatedExecution(this.dbHandle,journalKey,journalValue,()=>new DaemonError('PLANNER_QUARANTINED','A prior isolated execution is active or did not prove termination.',{statusCode:409}))
+    let settle=()=>{}
+    const done=new Promise<void>(resolve=>{settle=resolve})
+    this.activePlanners.set(consentId,{teamId,abort,done})
     let uncertain=false
     try{
       const team=this.repository.getTeam(teamId,LOCAL_USER_ID)
@@ -469,27 +490,27 @@ export class TeamsService {
       if(error instanceof IsolatedTextTerminationUncertain){uncertain=true;throw error}
       throw new DaemonError('PLANNER_STOPPED','Planner stopped or returned invalid output. No steps were started and no automatic retry was made. Review again or use template.',{statusCode:409})
     }finally{
-      this.activePlanners.delete(consentId)
-      if(!uncertain)this.dbHandle.sqlite.prepare('DELETE FROM settings WHERE key=? AND value_json=?').run(journalKey,journalValue)
+      try{if(!uncertain)lease.release()}finally{this.activePlanners.delete(consentId);settle()}
     }
   }
 
-  private async liveExecutionReview(team:TeamRecord,plan:TeamTaskPlan,context:Awaited<ReturnType<TeamsService['generatedPlanContext']>>){
+  private async liveExecutionReview(team:TeamRecord,plan:TeamTaskPlan,context:Awaited<ReturnType<TeamsService['generatedPlanContext']>>,external?:AbortSignal){
     if(this.bridge.isMockMode()||!context.snapshot||team.bounds.maxTokens>0)throw new DaemonError('PLAN_DRAFT_STALE','Planner runtime, project or supported budget changed.',{statusCode:409})
-    if(this.dbHandle.sqlite.prepare("SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1").get())throw new DaemonError('PLANNER_QUARANTINED','A prior isolated planner did not prove termination.',{statusCode:409})
-    const lead=await this.resolveLivePlannerRoute(team.id,team.leadBotId)
+    return this.withPlannerMetadata(team.id,external,async signal=>{
+    const lead=await this.bridge.resolvePlannerRoute(team.id,team.leadBotId,signal)
     const workers=[]
     for(const botId of [...new Set(plan.tasks.map(task=>task.assignedBotId))].sort()){
       const bot=this.botRepo.getBot(botId)
       if(!bot||bot.permission!=='read-only')throw new DaemonError('PLAN_WORKER_GATED','Manual generated Run currently supports configured read-only isolated workers only. Choose an eligible bot or use the local template.',{statusCode:403})
-      const route=await this.resolveLivePlannerRoute(team.id,botId)
+      const route=await this.bridge.resolvePlannerRoute(team.id,botId,signal)
       workers.push({botId,route:route.scope})
     }
     if(context.base!==this.generatedPlanRevision(this.repository.getTeam(team.id,LOCAL_USER_ID)))throw new DaemonError('PLAN_DRAFT_STALE','Group changed; preview again.',{statusCode:409})
     return {revision:JSON.stringify([context.base,context.snapshot.revision,lead.scope]),executionBinding:JSON.stringify(workers),workers}
+    })
   }
 
-  async reviewGeneratedPlan(teamId: string, rawGoal: string, draftId: string, plan: TeamTaskPlan) {
+  async reviewGeneratedPlan(teamId: string, rawGoal: string, draftId: string, plan: TeamTaskPlan, external?:AbortSignal) {
     try {
       const team = this.repository.getTeam(teamId, LOCAL_USER_ID)
       const goal = this.generatedPlanGoal(rawGoal)
@@ -497,7 +518,7 @@ export class TeamsService {
       this.generatedPlans.invalidateReview(team,draftId)
       if((source==='offline-mock')!==this.bridge.isMockMode())throw new DaemonError('PLAN_DRAFT_STALE','Planner runtime changed; review again.',{statusCode:409})
       const context = await this.generatedPlanContext(team)
-      const live=source==='manual-live'?await this.liveExecutionReview(team,plan,context):null
+      const live=source==='manual-live'?await this.liveExecutionReview(team,plan,context,external):null
       return {...this.generatedPlans.preview(team, goal, live?.revision??context.revision, draftId, plan,live?.executionBinding),workerReady:source==='offline-mock'||this.bridge.hasPinnedManualWorkerRoute()}
     } catch (err) { mapTeamError(err) }
   }

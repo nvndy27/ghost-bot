@@ -25,9 +25,11 @@ import type {ProjectRegistry} from '../projects/registry.ts'
 import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import type {PlannerRouteBinding} from './planner-admission.ts'
 import {assertSafePlannerText} from './generated-plan.ts'
+import {reserveIsolatedExecution} from './isolated-execution-admission.ts'
 
 export interface TeamsExecutionBridgeDeps {
   memberRouting?: TeamMemberRoutingService
+  isolatedMemberRouting?: TeamMemberRoutingService
   getRuntimeGeneration?: (runtimeId: string) => number
   getIsolatedTextRuntime?: (runtimeId:string)=>IsolatedTextRuntime|null
   getPlanningSource?: (projectId:string,revision:string,signal:AbortSignal)=>ReturnType<ProjectRegistry['readPlanningSource']>
@@ -62,10 +64,18 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
   private readonly inFlightDispatches = new Map<string, { cancelled: boolean; daemonRunId?: string }>()
   private readonly isolatedFlights=new Map<string,{abort:AbortController;done:Promise<boolean>;teamId:string;teamRunId:string|null}>()
   private isolatedTail:Promise<unknown>=Promise.resolve()
+  private isolatedStopping=false
   private readonly isolatedTerminations=new Map<string,{teamId:string;teamRunId:string|null;confirmed:boolean;expires:number}>()
 
   constructor(deps: TeamsExecutionBridgeDeps) {
     this.deps = deps
+  }
+
+  async stopIsolated(){
+    this.isolatedStopping=true
+    const flights=[...this.isolatedFlights.values()]
+    for(const flight of flights)flight.abort.abort()
+    await Promise.allSettled(flights.map(flight=>flight.done))
   }
 
   isMockMode(): boolean {
@@ -81,10 +91,10 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
     return provider?activeAccount(provider)?.id??null:null
   }
   async resolvePlannerRoute(teamId:string,botId:string,signal?:AbortSignal){
-    const member=this.deps.memberRouting
+    const member=this.deps.isolatedMemberRouting??this.deps.memberRouting
     const key={teamId,botId}
     const resolved=await member?.get(key)
-    if(this.isMockMode()||!member||!resolved?.supported||!resolved.effective.accountId||resolved.effective.runtimeId!=='antigravity-acp')throw new DaemonError('LIVE_PLANNER_GATED','This selected provider does not have a verified isolated planner. Use the local template.',{statusCode:403})
+    if(this.isolatedStopping||this.isMockMode()||!member||!resolved?.supported||resolved.effective.accountId!=='antigravity:personal'||resolved.effective.runtimeId!=='antigravity-acp'||resolved.override?.serviceTier)throw new DaemonError('LIVE_PLANNER_GATED','This selected provider does not have a verified isolated planner. Use the local template.',{statusCode:403})
     const {effective}=resolved
     const runtime=this.deps.getIsolatedTextRuntime?.(effective.runtimeId)
     const generation=this.deps.getRuntimeGeneration?.(effective.runtimeId)
@@ -229,6 +239,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
 
   private async dispatchPinnedReadOnly(ctx:TeamDispatchContext,generatedKey:string):Promise<TeamDispatchOutcome>{
     const key=`${ctx.taskId}:${ctx.attempt}`
+    if(this.isolatedStopping)return {status:'failed',code:'ISOLATED_STOPPING',message:'Isolated workers are stopping.',retryable:false}
     if(this.isolatedFlights.has(key))return {status:'uncertain',code:'ISOLATED_DUPLICATE_ATTEMPT',message:'An identical worker attempt is already active.'}
     const abort=new AbortController()
     let finish:(confirmed:boolean)=>void=()=>{}
@@ -241,7 +252,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
     this.isolatedTail=previous.then(()=>gate)
     const started=Date.now(),timeout=setTimeout(()=>abort.abort(),Math.max(1,ctx.remainingDurationMs))
     timeout.unref?.()
-    let journal:string|undefined,journalValue:string|undefined,journalAdmitted=false,uncertain=false
+    let lease:ReturnType<typeof reserveIsolatedExecution>|undefined,uncertain=false
     let outcome:TeamDispatchOutcome|undefined
     try{
       const cancelled=new Promise<void>(resolve=>abort.signal.addEventListener('abort',()=>resolve(),{once:true}))
@@ -264,14 +275,8 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
       assertTask()
       // The same active file-backed account is used only after the exact reviewed
       // group Run. A prior unknown planner/worker blocks every subsequent prompt.
-      journal='teams.isolated-worker.pending:'+key
-      journalValue=JSON.stringify({teamId:ctx.teamId,taskId:ctx.taskId,attempt:ctx.attempt,version:1})
-      this.deps.dbHandle.transaction(()=>{
-        assertTask()
-        if(this.deps.dbHandle.sqlite.prepare("SELECT 1 FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%' LIMIT 1").get())throw new IsolatedTextTerminationUncertain()
-        this.deps.dbHandle.sqlite.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES (?,?,?)').run(journal!,journalValue!,new Date().toISOString())
-      })
-      journalAdmitted=true
+      assertTask()
+      lease=reserveIsolatedExecution(this.deps.dbHandle,'teams.isolated-worker.pending:'+key,JSON.stringify({teamId:ctx.teamId,taskId:ctx.taskId,attempt:ctx.attempt,version:1}))
       const route=await this.resolvePlannerRoute(ctx.teamId,ctx.assignedBotId,abort.signal)
       const bindingMatches=(current:typeof route)=>JSON.stringify(current.scope)===JSON.stringify(expected.route)&&current.runtime===route.runtime
       if(!bindingMatches(route))throw Error('Worker route changed')
@@ -297,7 +302,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
       else outcome={status:'failed',code:'ISOLATED_WORKER_STOPPED',message:'The read-only worker stopped or its reviewed scope changed. No automatic retry was made.',retryable:false,durationMs:Math.max(1,Date.now()-started)}
     }finally{
       clearTimeout(timeout)
-      try{if(journalAdmitted&&journal&&journalValue&&!uncertain)this.deps.dbHandle.sqlite.prepare('DELETE FROM settings WHERE key=? AND value_json=?').run(journal,journalValue)}
+      try{if(!uncertain)lease?.release()}
       catch{uncertain=true}
       for(const [id,entry] of this.isolatedTerminations)if(entry.expires<=Date.now())this.isolatedTerminations.delete(id)
       if(this.isolatedTerminations.size>=64){const oldest=this.isolatedTerminations.keys().next().value;if(oldest)this.isolatedTerminations.delete(oldest)}

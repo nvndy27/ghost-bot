@@ -6,7 +6,6 @@
   "exports": {
     "./json-rpc-client": "./json-rpc-client.ts",
     "./isolated-text": "./isolated-text.ts",
-    "./isolated-text": "./isolated-text.ts",
     "./codex": "./codex/codex-app-server.ts",
     "./openclaw": "./openclaw/openclaw-gateway.ts",
     "./ollama": "./ollama/ollama-adapter.ts",

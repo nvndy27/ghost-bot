@@ -434,8 +434,14 @@ export class GhostBotDaemon {
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
     )
     this.teamMemberRouting = memberRouting
+    const isolatedMemberRouting=new TeamMemberRoutingService(dbHandle,this.botRepo,async()=>{
+      const adapter=this.runtimeRegistry.getPersistentAdapter<AntigravityAcpAdapter>('antigravity-acp')
+      if(!adapter||(await adapter.getAuthStatus()).status!=='connected')return []
+      return [{runtimeId:'antigravity-acp',accountId:'antigravity:personal',models:(await adapter.listModels()).map(({id,label,efforts})=>({id,label,efforts}))}]
+    })
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
+      isolatedMemberRouting,
       getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
       assertPlanningIdentity:facts=>{
         if(!this.projectRegistry)throw new DaemonError('PLAN_SCOPE_UNAVAILABLE','Registered project unavailable.',{statusCode:409})
@@ -1198,6 +1204,7 @@ export class GhostBotDaemon {
   }
 
   async stop(): Promise<void> {
+    await this.teamsService?.stopIsolated()
     await this.activityDemo?.stop()
     this.activityDemo = null
     await this.cliFixture?.stop()
@@ -3321,7 +3328,10 @@ export class GhostBotDaemon {
             const parsed=GenerateTeamPlanInputSchema.safeParse(body)
             if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner review request',{statusCode:400})
             const input=parsed.data
-            sendJson(res,200,await teamsService.prepareLivePlan(input.teamId,input.goal))
+            const abort=new AbortController()
+            const close=()=>{if(!res.writableEnded)abort.abort()}
+            res.once('close',close)
+            try{sendJson(res,200,await teamsService.prepareLivePlan(input.teamId,input.goal,abort.signal))}finally{res.removeListener('close',close)}
           }else if(url.pathname.endsWith('/run-live')){
             const parsed=RunLiveTeamPlanSchema.safeParse(body)
             if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid planner Run request',{statusCode:400})
@@ -3350,7 +3360,10 @@ export class GhostBotDaemon {
           } else {
             const input = ReviewGeneratedTeamPlanSchema.safeParse(body)
             if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid reviewed plan', { statusCode: 400 })
-            sendJson(res, 200, await teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan))
+            const abort=new AbortController()
+            const close=()=>{if(!res.writableEnded)abort.abort()}
+            res.once('close',close)
+            try{sendJson(res, 200, await teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan,abort.signal))}finally{res.removeListener('close',close)}
           }
           return
         }

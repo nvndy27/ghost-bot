@@ -12,9 +12,10 @@ import {RuntimePolicyBroker} from '../apps/daemon/src/runtime/policy-broker.ts'
 import {TeamMemberRoutingService} from '../apps/daemon/src/teams/member-routing.ts'
 import {TeamsExecutionBridge} from '../apps/daemon/src/teams/execution-bridge.ts'
 import {TeamsService} from '../apps/daemon/src/teams/service.ts'
+import {reserveIsolatedExecution} from '../apps/daemon/src/teams/isolated-execution-admission.ts'
 import {IsolatedTextTerminationUncertain,type IsolatedTextRuntime} from '../packages/runtime-adapters/isolated-text.ts'
 
-async function verifyManualFixture(unknownWorker:boolean){
+async function verifyManualFixture(unknownWorker:boolean,metadataOnly=false){
   const root=await mkdtemp(join(tmpdir(),'ghost-manual-planner-')),project=join(root,'project')
   await mkdir(project)
   await writeFile(join(project,'code.ts'),'export const safeFixture = 1\n')
@@ -27,9 +28,9 @@ async function verifyManualFixture(unknownWorker:boolean){
       VALUES (?,?,'','{}','','antigravity-acp','fixture-model','medium',?,'read-only',?,?,?)`
     ).run(bot,bot,project,now,now,projectId)
     const bots=new BotRepository(db)
-    let account='fixture-account',uncertain=false,modelCalls=0,payload='',mutateBeforeWorkerPrompt=false,holdWorker=false,secretWorker=false,workerEntered:()=>void=()=>{}
+    let account='fixture-account',uncertain=false,modelCalls=0,payload='',mutateBeforeWorkerPrompt=false,holdWorker=false,secretWorker=false,workerEntered:()=>void=()=>{},metadataHold:Promise<void>|null=null,metadataEntered:()=>void=()=>{},metadataUnknown=false
     const fake:IsolatedTextRuntime={
-      async prepareIsolatedText(modelId,effort){return {runtimeId:'antigravity-acp',accountFingerprint:account,modelId,effort,tier:'Fixture personal plan',policyVersion:'fixture-v1'}},
+      async prepareIsolatedText(modelId,effort,signal){if(metadataHold){metadataEntered();await metadataHold;signal?.throwIfAborted()}if(metadataUnknown)throw new IsolatedTextTerminationUncertain();return {runtimeId:'antigravity-acp',accountFingerprint:account,modelId,effort,tier:'Fixture personal plan',policyVersion:'fixture-v1'}},
       async runIsolatedText(binding,text,signal,revalidate){
         const envelope=JSON.parse(text) as {task?:string}
         if(envelope.task&&mutateBeforeWorkerPrompt)account='changed-before-native-prompt'
@@ -53,6 +54,32 @@ async function verifyManualFixture(unknownWorker:boolean){
     const capped=service.createTeam({name:'Finite token cap',leadBotId:'lead',memberBotIds:['lead','worker'],projectId,bounds:{maxTokens:1000}})
     await assert.rejects(service.prepareLivePlan(capped.id,'Never'),/cannot enforce the group token cap/i)
     assert.equal(modelCalls,0)
+    if(metadataOnly){
+      let release=()=>{}
+      metadataHold=new Promise<void>(resolve=>{release=resolve})
+      const entered=new Promise<void>(resolve=>{metadataEntered=resolve})
+      const first=service.prepareLivePlan(group.id,'Read source')
+      await entered
+      const markers=()=>db.sqlite.prepare("SELECT key FROM settings WHERE key LIKE 'teams.isolated-planner.pending:%' OR key LIKE 'teams.isolated-worker.pending:%'").all()
+      assert.equal(markers().length,1,'metadata has exact durable reservation before provider probe')
+      assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:fixture','{}'),IsolatedTextTerminationUncertain)
+      await assert.rejects(service.prepareLivePlan(group.id,'Other preview'),/prior isolated execution/i)
+      assert.equal(modelCalls,0)
+      metadataHold=null;release()
+      const preview=await first
+      assert.equal(markers().length,0)
+      service.cancelLivePlan(group.id,preview.consentId)
+      const decision=reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:fixture','{}')
+      await assert.rejects(service.prepareLivePlan(group.id,'Blocked by Decision'),/prior isolated execution/i)
+      decision.release()
+      metadataUnknown=true
+      await assert.rejects(service.prepareLivePlan(group.id,'Unknown metadata stop'),IsolatedTextTerminationUncertain)
+      assert.equal(markers().length,1)
+      await service.stopIsolated()
+      assert.equal(markers().length,1,'shutdown never removes unknown metadata marker')
+      assert.equal(modelCalls,0)
+      return
+    }
     const count=()=>db.sqlite.prepare('SELECT count(*) n FROM runs').get()?.n
     await assert.rejects(service.generatePlan(group.id,'Read source'),/live planning/i)
     const cancelled=await service.prepareLivePlan(group.id,'Read source')
@@ -147,3 +174,19 @@ async function verifyManualFixture(unknownWorker:boolean){
 }
 test('manual-live-style planner/worker uses only fake transport and quarantines unknown planner termination',()=>verifyManualFixture(false))
 test('manual-live-style worker with unknown stop retains durable quarantine and blocks any next prompt',()=>verifyManualFixture(true))
+
+test('A7 metadata preview holds global Decision-compatible reservation and retains unknown termination',()=>verifyManualFixture(false,true))
+
+test('isolated journal exact release mismatch quarantines rather than claiming success',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'ghost-isolated-journal-'))
+  const db=await openGhostBotDatabase(root)
+  try{
+    const key='teams.isolated-worker.pending:fixture'
+    const lease=reserveIsolatedExecution(db,key,'{"version":1}')
+    db.sqlite.prepare('UPDATE settings SET value_json=? WHERE key=?').run('{"version":2}',key)
+    assert.throws(()=>lease.release(),IsolatedTextTerminationUncertain)
+    assert.equal(db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get(key)?.value_json,'{"version":2}')
+    assert.equal(db.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'teams.isolated-planner.pending:journal-reconcile:%'").get()?.n,1)
+    assert.throws(()=>reserveIsolatedExecution(db,'teams.isolated-planner.pending:decision:other','{}'),IsolatedTextTerminationUncertain)
+  }finally{db.close();await rm(root,{recursive:true,force:true})}
+})
