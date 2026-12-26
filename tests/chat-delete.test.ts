@@ -66,7 +66,7 @@ test('every foreign key to sessions, runs and approvals is one the delete knows 
     .filter((key) => ['sessions', 'runs', 'approvals'].includes(key.table)).map((key) => `${name} > ${key.table} ${key.on_delete}`)).sort()
   // A new line here means deleteSessionsInTx or LINKED_SESSION in sessions/repository.ts has to handle that table too.
   assert.deepEqual(found, [
-    'approvals > runs RESTRICT', 'approvals > sessions RESTRICT', 'mcp_approval_bindings > approvals CASCADE', 'messages > sessions CASCADE',
+    'approvals > runs RESTRICT', 'approvals > sessions RESTRICT', 'chat_search_visible > sessions CASCADE', 'mcp_approval_bindings > approvals CASCADE', 'messages > sessions CASCADE',
     'run_events > runs RESTRICT', 'runs > sessions RESTRICT', 'scheduler_approval_links > approvals CASCADE', 'scheduler_approval_links > runs RESTRICT',
     'scheduler_execution_links > runs RESTRICT', 'scheduler_execution_links > sessions RESTRICT',
     'team_execution_links > runs CASCADE', 'team_execution_links > sessions RESTRICT', 'terminal_commands > runs RESTRICT',

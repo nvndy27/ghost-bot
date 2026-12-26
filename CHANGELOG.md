@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
+
+## 0.2.58
+
+- Search chat titles and messages locally from the sidebar, including archived conversations and groups; open a hit at its exact message. Migration 18 adds the local search index.
+
+- Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
+
+- Daily summary: a card in the first bot chat lists yesterday’s local work and pending approvals. Open a row to return to its chat; Continue on a personal chat prepares a draft without sending it. Dismiss hides the card for the local day. No model call or schedule.
+
+This version adds migration 18. Back up Ghost Bot data before updating; do not reopen upgraded data with 0.2.57.
+
 ## 0.2.57
 
 - Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.
