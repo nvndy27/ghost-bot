@@ -27,7 +27,7 @@ async function verifyManualFixture(unknownWorker:boolean){
       VALUES (?,?,'','{}','','antigravity-acp','fixture-model','medium',?,'read-only',?,?,?)`
     ).run(bot,bot,project,now,now,projectId)
     const bots=new BotRepository(db)
-    let account='fixture-account',uncertain=false,modelCalls=0,payload='',mutateBeforeWorkerPrompt=false,holdWorker=false,workerEntered:()=>void=()=>{}
+    let account='fixture-account',uncertain=false,modelCalls=0,payload='',mutateBeforeWorkerPrompt=false,holdWorker=false,secretWorker=false,workerEntered:()=>void=()=>{}
     const fake:IsolatedTextRuntime={
       async prepareIsolatedText(modelId,effort){return {runtimeId:'antigravity-acp',accountFingerprint:account,modelId,effort,tier:'Fixture personal plan',policyVersion:'fixture-v1'}},
       async runIsolatedText(binding,text,signal,revalidate){
@@ -38,6 +38,7 @@ async function verifyManualFixture(unknownWorker:boolean){
         modelCalls++;payload=text
         if(uncertain)throw new IsolatedTextTerminationUncertain()
         if(envelope.task&&holdWorker){workerEntered();await new Promise<void>(resolve=>{if(signal.aborted)resolve();else signal.addEventListener('abort',()=>resolve(),{once:true})});throw Error('Fixture cancelled')}
+        if(envelope.task&&secretWorker)return 'mật khẩu: fixture-sensitive-only'
         if(envelope.task)return 'Reviewed fixture result'
         return JSON.stringify({summary:'Fixture plan',tasks:[{planKey:'inspect',assignedBotId:'worker',prompt:'Inspect code'},{planKey:'lead_synthesis',assignedBotId:'lead',prompt:'Summarize',dependsOn:['inspect']}]})
       },
@@ -112,6 +113,17 @@ async function verifyManualFixture(unknownWorker:boolean){
     assert.equal(modelCalls,beforeCancel+1,'only the already admitted worker receives a prompt before Stop')
     assert.equal(service.getTeamRun(cancelRun.run.id).status,'cancelled')
     assert.equal(db.sqlite.prepare("SELECT count(*) n FROM settings WHERE key LIKE 'teams.isolated-worker.pending:%'").get()?.n,0,'confirmed worker stop clears its exact marker')
+    const secretPermit=await service.prepareLivePlan(group.id,'Redact result')
+    const secretDraft=await service.runLivePlan(group.id,'Redact result',secretPermit.consentId)
+    const secretReview=await service.reviewGeneratedPlan(group.id,'Redact result',secretDraft.draftId,secretDraft.plan)
+    const secretRun=await service.startTeamRun({teamId:group.id,goal:'Redact result',plan:secretDraft.plan,idempotencyKey:'secret-fixture',generatedConfirmation:{draftId:secretDraft.draftId,confirmationId:secretReview.confirmationId}})
+    const beforeSecret=modelCalls
+    secretWorker=true
+    await service.executeTeamRunToCompletion(secretRun.run.id)
+    secretWorker=false
+    assert.equal(modelCalls,beforeSecret+1,'unsafe worker output blocks its dependent lead')
+    assert.doesNotMatch(JSON.stringify(service.listRunTasks(secretRun.run.id)),/fixture-sensitive-only/)
+    assert.doesNotMatch(JSON.stringify(db.sqlite.prepare('SELECT * FROM team_messages').all()),/fixture-sensitive-only/)
     const last=await service.prepareLivePlan(group.id,'Read source')
     if(unknownWorker){
       const lastDraft=await service.runLivePlan(group.id,'Read source',last.consentId)
