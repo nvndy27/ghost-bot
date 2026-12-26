@@ -32,6 +32,10 @@ export interface ToolStep {
   detail?: string
   /** What it returned, or why it failed. */
   output?: string
+  /** How much of the reply's text came before this step; old replies have none of these three. */
+  at?: number
+  startedAt?: string
+  endedAt?: string
 }
 
 export interface PendingApproval {

@@ -148,28 +148,33 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string }
-type RunEventRow = { seq: number; type: string; payload_json: string }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; at?: number; startedAt?: string; endedAt?: string }
+type RunEventRow = { seq: number; type: string; payload_json: string; timestamp?: string }
 export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
 
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
 
-/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed. */
+/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed.
+ *  `at`: how much of the reply's text was written before the step began, and `startedAt`/`endedAt`, when the events carry times (every saved run does). */
 export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
   const steps = new Map<string, ToolStep>()
+  let written = 0
   for (const event of events) {
-    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown }
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; delta?: unknown }
+    if (event.type === 'message.delta') { if (typeof payload.delta === 'string') written += payload.delta.length; continue }
     const id = String(payload.toolCallId ?? `tool-${event.seq}`)
     if (event.type === 'tool.started') {
       const detail = text(payload.summary, 200)
-      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}) })
+      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}),
+        ...(event.timestamp ? { at: written, startedAt: event.timestamp } : {}) })
     } else if (event.type === 'tool.completed') {
       const step = steps.get(id)
       if (!step) continue
       const result = toolResult(payload)
       step.status = result.failed ? 'failed' : 'done'
       if (result.output) step.output = result.output
+      if (event.timestamp) step.endedAt = event.timestamp
     }
   }
   return [...steps.values()]
@@ -845,8 +850,8 @@ export class SessionRepository {
   /** `ended`: nothing runs any more, so a step that never reported back is `stopped`, not running. */
   private toolSteps(runId: string, ended: boolean): ToolStep[] {
     const events = this.dbHandle.sqlite
-      .prepare(`SELECT seq, type, payload_json FROM run_events
-                WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
+      .prepare(`SELECT seq, type, payload_json, timestamp FROM run_events
+                WHERE run_id = ? AND type IN ('message.delta', 'tool.started', 'tool.completed') ORDER BY seq`)
       .all(runId) as unknown as RunEventRow[]
     return foldToolSteps(events, ended)
   }
