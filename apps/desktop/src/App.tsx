@@ -3534,7 +3534,7 @@ export function App({
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
-              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+              onSaveNote={hasBridge && !chatSearch.active && window.ghostBot ? async (text) => {
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
             /></TerminalChat.Provider></ChatProject.Provider>

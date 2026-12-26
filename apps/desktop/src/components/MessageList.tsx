@@ -88,19 +88,23 @@ export function AssistantMessage({ text }: { text: string }) {
 }
 
 export function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'saved' | { error: string }>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'duplicate' | { error: string }>('idle')
   const save = () => {
     setState('busy')
     void onSave(text).then(() => setState('saved'))
-      .catch((error: unknown) => setState({ error: errorText(error, 'Could not save the note.') }))
+      .catch((error: unknown) => {
+        const message=errorText(error,'Could not save the note.')
+        setState(message.includes('An active memory with identical normalized content already exists in this scope')?'duplicate':{error:message})
+      })
   }
   const saved = state === 'saved'
   const Icon = saved ? BookmarkCheck : Bookmark
   return <>
-    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved} onClick={save}>
+    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved || state==='duplicate'} onClick={save}>
       <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
       {saved ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
     </button>
+    {state==='duplicate'&&<span role="status">Nothing new</span>}
     {typeof state === 'object' && <span role="alert">{state.error}</span>}
   </>
 }
@@ -433,7 +437,7 @@ export function MessageList({
                 {rememberSessionId && !msg.streaming && !msg.sending && !msg.error &&
                   shown[index-1]?.role==='user' && shown[index-1].text.length<=160 &&
                   /^(?:(?:please )?use .+ instead of .+|không dùng .+, hãy dùng .+)$/iu.test(shown[index-1].text.trim()) &&
-                  <RememberCorrection key={rememberSessionId+':'+msg.id} sessionId={rememberSessionId} replyId={msg.id} canUseProject={Boolean(bot.projectId)} />}
+                  <RememberCorrection key={rememberSessionId+':'+msg.id} sessionId={rememberSessionId} replyId={msg.id} projectIdentity={bot.projectId?bot.projectId+":"+bot.workspacePath:""} />}
                 {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
                   <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>}

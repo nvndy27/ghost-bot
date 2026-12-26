@@ -53,4 +53,4 @@ The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.
 
 - **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
 
-- A6 candidate (#271): local repeated corrections, opt-in only; see [Remember corrections](REMEMBER_CORRECTIONS.md). Native mock desktop screenshots and acceptance pending.
+- **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.

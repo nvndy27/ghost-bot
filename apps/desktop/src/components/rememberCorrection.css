@@ -7,3 +7,5 @@
 .gb-remember-card :focus-visible { outline:2px solid var(--gb-accent); outline-offset:2px; }
 .gb-remember-card p { margin:0; display:flex; gap:4px; align-items:center; color:var(--gb-muted); }
 .gb-remember-card p[role=alert] { color:var(--gb-danger); }
+.gb-remember-saved { display:flex; align-items:center; flex-wrap:wrap; padding:8px 12px; }
+.gb-remember-saved button { margin-left:auto; min-height:32px; color:var(--gb-accent); background:transparent; border:0; }
