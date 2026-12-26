@@ -48,7 +48,7 @@ async function withProject(fn: (ctx: { app: ElectronApplication; page: Page; che
 }
 
 // The same state also renders in the Changes tab, so scope to the Terminal panel.
-const stateHeading = (page: Page, name: string) => page.getByRole('tabpanel', { name: 'Terminal' }).getByRole('heading', { name, exact: true })
+const stateHeading = (page: Page, name: string) => page.getByRole('region', { name: 'Terminals' }).getByRole('heading', { name, exact: true })
 const refresh = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('ghost-workspace-projects-changed')))
 
 // Native dialogs are answered by the test: the folder chooser returns `folder` (or is cancelled), and
@@ -131,7 +131,7 @@ test('replaced folder is blocked, cancelled reconnect stays blocked, confirmed r
   })
 })
 
-test('a deleted folder reports "Folder not found" and offers to register a folder', async () => {
+test('a deleted folder reports "Folder not found" and offers to reconnect or register a folder', async () => {
   await withProject(async ({ page, checkout }) => {
     const before = await projectFacts(page)
     await rm(checkout, { recursive: true, force: true })
@@ -139,7 +139,8 @@ test('a deleted folder reports "Folder not found" and offers to register a folde
     await stateHeading(page, 'Folder not found').waitFor()
     assert.equal((await projectFacts(page)).availability, 'missing')
     await page.getByRole('button', { name: 'Add project', exact: true }).first().waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Reconnect this folder', exact: true }).count(), 0)
+    // A folder that moved can be reconnected where it is now (0.2.51).
+    await page.getByRole('region', { name: 'Terminals' }).getByRole('button', { name: 'Reconnect this folder', exact: true }).waitFor()
     assert.deepEqual(await filesAndGit(page, before.projectId, before.worktreeId!), blocked)
   })
 })
@@ -153,7 +154,8 @@ test('an unreadable folder reports "Permission denied" and offers to register a 
     await stateHeading(page, 'Permission denied').waitFor()
     assert.equal((await projectFacts(page)).availability, 'denied')
     await page.getByRole('button', { name: 'Add project', exact: true }).first().waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Reconnect this folder', exact: true }).count(), 0)
+    // Another view may still show the previous state for a moment; it must settle without Reconnect.
+    await page.getByRole('button', { name: 'Reconnect this folder', exact: true }).first().waitFor({ state: 'detached' })
     assert.deepEqual(await filesAndGit(page, before.projectId, before.worktreeId!), blocked)
   })
 })

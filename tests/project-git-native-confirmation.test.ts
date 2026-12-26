@@ -47,6 +47,34 @@ test('push consumes a daemon ticket only after native confirmation on the same n
   assert.deepEqual(calls, ['prepare-write', 'apply-write', 'cancel-write'])
 })
 
+test('staging or unstaging one file applies its ticket without the native box', async () => {
+  const handlers = new Map<string, (event: never, body: unknown) => Promise<unknown>>()
+  const calls: string[] = []
+  let asked = 0
+  registerProjectHandlers({
+    handle: (key, listener) => handlers.set(key, listener),
+    authorized: () => true, epoch: () => 0,
+    window: () => ({ isDestroyed: () => false, isFocused: () => true }) as never,
+    choose: async () => ({ canceled: true, filePaths: [] }),
+    consent: async () => ({ response: 0, checkboxChecked: false }),
+    confirmGitWrite: async () => { asked++; return { response: 0, checkboxChecked: false } },
+    query: async (path, schema, options) => {
+      const name = path.split('/').at(-1)!
+      calls.push(name)
+      const kind = (options.body as { action?: { kind: string } }).action?.kind ?? 'stage'
+      if (name === 'prepare-write') return schema.parse({ id: randomUUID(), folder: '/disposable', operation: kind, branch: null, head: null, description: 'One file' })
+      return schema.parse(name === 'apply-write' ? 'done' : null)
+    },
+  })
+  const call = (body: unknown) => handlers.get('ghost:project-registry:git:write')!(undefined as never, body)
+  const base = { projectId: randomUUID(), worktreeId: 'c'.repeat(64) }
+  for (const kind of ['stage', 'unstage']) {
+    assert.equal(await call({ ...base, action: { kind, path: 'src/a.ts', revision: 'd'.repeat(64) } }), 'done')
+  }
+  assert.equal(asked, 0)
+  assert.deepEqual(calls, ['prepare-write', 'apply-write', 'cancel-write', 'prepare-write', 'apply-write', 'cancel-write'])
+})
+
 test('add opens the chooser in the registered folder named by id, never a renderer path', async () => {
   const handlers = new Map<string, (event: never, body: unknown) => Promise<unknown>>()
   const projectId = randomUUID()
@@ -64,4 +92,33 @@ test('add opens the chooser in the registered folder named by id, never a render
   await add({})
   await assert.rejects(add({ path: '/etc' }))
   assert.deepEqual(opened, [['/disposable/parent', 'add'], [undefined, 'add']])
+})
+
+test('opening a worktree waits for a turn while panels are being read, and gives up on any other refusal', async () => {
+  const handlers = new Map<string, (event: never, body: unknown) => Promise<unknown>>()
+  const [projectId, opened, worktreeId] = [randomUUID(), randomUUID(), 'c'.repeat(64)]
+  const calls: string[] = []
+  let refusals = ['Project inspection is busy. Try again shortly.', 'Project inspection is busy. Try again shortly.']
+  registerProjectHandlers({
+    handle: (key, listener) => handlers.set(key, listener),
+    authorized: () => true, epoch: () => 0,
+    window: () => null,
+    choose: async () => ({ canceled: true, filePaths: [] }),
+    consent: async () => ({ response: 0, checkboxChecked: false }),
+    query: async (path, schema) => {
+      calls.push(path.split('/').at(-1)!)
+      const refusal = refusals.shift()
+      if (refusal) throw new Error(refusal)
+      return schema.parse(path.endsWith('worktrees')
+        ? { kind: 'git', repositoryId: 'd'.repeat(64), worktreeId, worktrees: [{ worktreeId, kind: 'linked', path: '/disposable', branch: 'main', detached: false, locked: false,
+          availability: 'not-registered', projectId: null }] }
+        : { projectId: opened, duplicate: false })
+    },
+  })
+  const open = () => handlers.get('ghost:project-registry:open-worktree')!(undefined as never, { projectId, worktreeId })
+  assert.deepEqual(await open(), { projectId: opened, duplicate: false })
+  assert.deepEqual(calls.splice(0), ['worktrees', 'worktrees', 'worktrees', 'register-selected'])
+  refusals = ['Project is not registered.']
+  await assert.rejects(open(), /not registered/)
+  assert.deepEqual(calls, ['worktrees'])
 })

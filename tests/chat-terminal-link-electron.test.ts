@@ -70,19 +70,19 @@ async function withLink(fn: (ctx: Ctx) => Promise<void>) {
 
 async function openTerminalFromChat(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
-  await inspector.getByRole('tab', { name: 'Details' }).click() // the Working folder value opens Ghost Terminal for every bot with a folder
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
+  await inspector.getByRole('tab', { name: 'Overview' }).click() // the folder row opens Ghost Terminal for every bot with a folder
   await page.getByRole('button', { name: 'Open in Ghost Terminal' }).first().click()
   await page.getByRole('button', { name: 'Toggle projects sidebar' }).waitFor() // the Terminal header is showing
 }
 
 // The daemon rate-limits project listings ("inspection is busy"); the app retries, so does the test.
-// The conversation the chat UI shows as open (Details tab, "Conversation" row).
+// The conversation the chat UI shows as open (the Overview's title).
 async function shownConversation(page: Page) {
   const inspector = page.getByTestId('chat-context-panel')
-  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
-  await inspector.getByRole('tab', { name: 'Details' }).click()
-  return (await inspector.locator('dt').filter({ hasText: /^Conversation$/ }).locator('xpath=following-sibling::dd').first().textContent())?.trim()
+  if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
+  await inspector.getByRole('tab', { name: 'Overview' }).click()
+  return (await inspector.getByRole('heading', { level: 1 }).textContent())?.trim()
 }
 
 const selectedProject = (page: Page) => page.evaluate(async () => {
@@ -192,7 +192,7 @@ test('a team bound to project A opens project A (not the selected bot\'s project
     assert.notEqual(projectA, projectB)
     await page.getByText('Link Team', { exact: true }).first().click()
     const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
-    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
     await teamPanel.waitFor()
     await page.evaluate(id => window.ghostBot!.selectProject(id), projectB)
     await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).click()
@@ -217,7 +217,7 @@ test('the team panel offers Ghost Terminal only when the team has a project', as
     await page.reload()
     await page.getByText('Link Team Loose', { exact: true }).first().click()
     const teamPanel = page.getByRole('region', { name: 'Team activity panel' })
-    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Toggle right panel' }).click()
+    if (!await teamPanel.isVisible()) await page.getByRole('button', { name: 'Open panel' }).click()
     await teamPanel.waitFor()
     assert.equal(await teamPanel.getByRole('button', { name: 'Open in Ghost Terminal' }).count(), 0)
   })
@@ -238,8 +238,9 @@ test('with 60-character bot and conversation names the Back arrow keeps its size
     const back = backButton(page)
     await back.waitFor()
     const arrow = await back.locator('svg').boundingBox()
-    assert.equal(arrow?.width, 14)
-    assert.equal(arrow?.height, 14)
+    // Rounded: a scaled display reports 14.000001.
+    assert.equal(Math.round(arrow?.width ?? 0), 14)
+    assert.equal(Math.round(arrow?.height ?? 0), 14)
     const box = (await back.boundingBox())!
     const controls = (await page.getByRole('button', { name: 'Minimize window' }).boundingBox())!
     assert.ok(box.x + box.width < controls.x, 'the button must end before the window controls')

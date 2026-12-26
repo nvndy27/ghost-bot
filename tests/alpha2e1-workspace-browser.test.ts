@@ -1,4 +1,4 @@
-import { openBrowserTab } from './helpers/ghost-terminal.ts'
+import { openBrowserTab, showFiles, terminalRegions } from './helpers/ghost-terminal.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { connect, createServer as createTcpServer } from 'node:net'
@@ -69,7 +69,7 @@ test('a page that drops its connection mid-download does not crash the browser p
   }
 })
 
-test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, screenshot, console redaction, and cleanup', async (t) => {
+test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, screenshot, console text, and cleanup', async (t) => {
   let blockedOriginRequests = 0
   const serverB = createServer((_req, res) => {
     blockedOriginRequests += 1
@@ -119,13 +119,13 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
-    const browserTab = page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Browser', exact: true })
+    const browserTab = terminalRegions(page).inspectorTabs.getByRole('tab', { name: 'Browser', exact: true })
     await openBrowserTab(page)
     await page.waitForSelector('[data-testid="workspace-browser-tab"]')
 
     // Navigate to local fixture A
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForFunction(() => {
       const tab = document.querySelector('[data-testid="browser-tab-0"]')
       return Boolean(tab?.textContent?.includes('Fixture Home'))
@@ -151,7 +151,7 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
 
     // Navigate to /page2, then Back and Forward
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/page2`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForFunction(() =>
       Boolean(document.querySelector('[data-testid="browser-tab-0"]')?.textContent?.includes('Fixture Page 2')),
     )
@@ -178,25 +178,24 @@ test('Alpha.2E.1 Electron E2E: isolated WebContentsView navigation, viewport, sc
       .getAttribute('src')
     assert.ok(shotSrc?.startsWith('data:image/jpeg;base64,'))
 
-    // Console redaction: severity/timestamp only, never raw secret string
+    // The console shows its text to the person at this computer; nothing hands it to a bot.
     await page.getByTestId('browser-console-btn').click()
     const consolePanel = page.getByTestId('browser-console-panel')
-    await consolePanel.getByText(/redacted untrusted output/).first().waitFor()
-    const consoleText = await consolePanel.innerText()
-    assert.equal(consoleText.includes('secret_token_should_never_appear'), false)
+    await consolePanel.getByText(/secret_token_should_never_appear/).first().waitFor()
+    assert.match(await consolePanel.innerText(), /warning/)
 
     // Unsafe scheme & cross-origin redirect blocked
     await page.getByTestId('browser-url-input').fill('file:///etc/passwd')
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.waitForSelector('[data-testid="browser-error-banner"]')
 
     await page.getByTestId('browser-url-input').fill(`http://127.0.0.1:${portA}/redirect-other`)
-    await page.getByTestId('browser-go-btn').click()
+    await page.getByTestId('browser-url-input').press('Enter')
     await page.getByTestId('browser-error-banner').getByText(/redirect|navigation|could not be loaded/i).waitFor()
     assert.equal(blockedOriginRequests, 0)
 
     // Hiding Browser must detach the overlay from the visible panel.
-    await page.getByRole('tablist', { name: 'Worktree tools' }).getByRole('tab', { name: 'Files', exact: true }).click()
+    await showFiles(page)
     let overlayVisible = true
     for (let attempt = 0; attempt < 25 && overlayVisible; attempt++) {
       overlayVisible = await app.evaluate(({ BrowserWindow }, id) => Boolean(

@@ -1,19 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { SessionRecord } from '@ghost-bot/shared-types/ipc'
-import { Archive, ArchiveRestore, Check, CheckCheck, ChevronDown, MessageSquare, Pencil, Search, Trash2, X } from 'lucide-react'
+import type { PersistedMessage, SessionRecord } from '@ghost-bot/shared-types/ipc'
+import { Archive, ArchiveRestore, Check, CheckCheck, ChevronDown, Pencil, Search, SquarePen, Trash2, X } from 'lucide-react'
+import { AskDialog, useTopLayer } from './AskDialog.tsx'
+import { useFloating } from './Menu.tsx'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
-import { foldSearch, friendlyError } from '../state/userText.ts'
+import { foldSearch, errorText, shortDate } from '../state/userText.ts'
+import type { ToolStep } from '../types/workspace.ts'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { AssistantMessage, ToolActivityCard, UserMessage } from './MessageList.tsx'
 
 export interface ConversationMenuProps {
+  /** The bot's name with its marks: pressing it opens the list. */
+  trigger: ReactNode
+  label: string
+  title: string
   botId: string
   sessions: SessionRecord[]
   /** Undefined until they have been read. */
   archivedSessions?: SessionRecord[]
   activeSessionId?: string | null
-  /** Each new number opens the menu on its Archived tab. */
-  archivedRequest?: number
+  /** True opens the menu on its Archived tab, once; `onArchivedShown` takes it back. */
+  archivedRequest?: boolean
+  onArchivedShown?: () => void
+  /** The menu opened: read both lists again. */
   onLoadArchived?: () => void
   onSelectSession: (sessionId: string) => void
   onNewChat?: () => void
@@ -23,61 +33,54 @@ export interface ConversationMenuProps {
   /** Rejects when the conversation could not be deleted; the dialog shows why. */
   onDeleteSession?: (sessionId: string) => Promise<void>
   onDeleteArchived?: () => Promise<void>
+  /** Stops a chat's running reply and resolves once it has stopped, before it is archived or deleted. */
+  onStopRun?: (runId: string) => Promise<void>
   onMarkSessionRead?: (sessionId: string) => Promise<void> | void
 }
 
-const icon = { size: 13, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
+const icon = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
 
-function shortDate(iso: string): string {
-  const date = new Date(iso)
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+/** What a chat's row says besides its name: a reply being written, a new one, or a stop. */
+function RunMark({ session }: { session: SessionRecord }) {
+  if (session.activeRunId) return <i className="pp-spin" role="img" title="Running" aria-label="Running" />
+  if (!session.unread) return null
+  if (session.lastCompletedRunStatus === 'failed') return <span className="gb-badge">Failed</span>
+  if (session.lastCompletedRunStatus === 'awaiting_approval') return <span className="gb-badge">Approval</span>
+  return <i className="gb-new-dot" role="img" title="New reply" aria-label="New reply" />
 }
 
-function formatRunIndicator(s: SessionRecord): string | null {
-  if (s.activeRunId) return 'Running'
-  if (s.unread) {
-    if (s.lastCompletedRunStatus === 'failed') return 'Failed'
-    if (s.lastCompletedRunStatus === 'awaiting_approval') return 'Approval'
-    if (s.lastCompletedRunStatus === 'completed') return 'Done'
-    return 'Unread'
-  }
-  return null
-}
-
-export function DeleteChatsDialog({ title, note, onDelete, onClose }: {
-  title: string
-  note?: string
-  onDelete: () => Promise<void>
-  onClose: () => void
-}) {
+/** An archived chat, read-only: its messages, no box. Restore it to write in it again. */
+function ArchivedChatView({ session, onRestore, onClose }: { session: SessionRecord; onRestore?: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [messages, setMessages] = useState<PersistedMessage[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useModalDialog(true, ref, () => { if (!busy) onClose() })
-  const confirm = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await onDelete()
-      onClose()
-    } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'The chat could not be deleted')
-      setBusy(false)
-    }
-  }
+  useTopLayer(ref)
+  useModalDialog(true, ref, onClose)
+  useEffect(() => {
+    let live = true
+    void window.ghostBot?.listMessages({ sessionId: session.id, limit: 200 })
+      .then((res) => { if (live) setMessages(res.messages) })
+      .catch((err: unknown) => { if (live) setError(errorText(err, 'The chat could not be opened.')) })
+    return () => { live = false }
+  }, [session.id])
   return (
-    <div className="gb-modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="gb-delete-title" aria-describedby="gb-delete-text">
-      <div ref={ref} tabIndex={-1} className="gb-modal gb-delete-dialog">
-        <strong id="gb-delete-title">{title}</strong>
-        <p id="gb-delete-text">You can't undo this. Files in the project are not touched.{note && ` ${note}`}</p>
-        {error && <p role="alert" className="gb-delete-error">{error}</p>}
-        <div className="gb-delete-actions">
-          <button type="button" className="gb-btn-outline" data-autofocus disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="gb-btn-outline gb-btn-danger" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Deleting…' : 'Delete'}
-          </button>
+    <div className="gb-modal-backdrop" popover="manual" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div ref={ref} tabIndex={-1} className="gb-modal gb-archived-view" role="dialog" aria-modal="true" aria-labelledby="gb-archived-title">
+        <div className="gb-modal-head">
+          <strong id="gb-archived-title">{session.title}</strong>
+          <span className="gb-badge">Archived · read-only</span>
+          {onRestore && <button type="button" className="gb-btn-outline gb-btn-sm" onClick={onRestore}>Restore to write</button>}
+          <IconButton label="Close" onClick={onClose}><X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>
+        </div>
+        <div className="gb-archived-messages">
+          {error ? <p role="alert">{error}</p> : !messages ? <p className="gb-muted">Loading…</p>
+            : !messages.length ? <p className="gb-muted">No messages.</p>
+            : messages.map((m) => m.role === 'user'
+              ? <UserMessage key={m.id} text={m.text} time={new Date(m.createdAt).toLocaleString()} />
+              : <div key={m.id} className="gb-archived-reply">
+                {Array.isArray(m.meta?.tools) && m.meta.tools.length > 0 && <ToolActivityCard tools={m.meta.tools as ToolStep[]} />}
+                <AssistantMessage text={m.text} />
+              </div>)}
         </div>
       </div>
     </div>
@@ -86,8 +89,8 @@ export function DeleteChatsDialog({ title, note, onDelete, onClose }: {
 
 /** The bot's conversations: switch, rename, archive, restore, delete. */
 export function ConversationMenu({
-  botId, sessions, archivedSessions, activeSessionId, archivedRequest = 0, onLoadArchived, onSelectSession, onNewChat,
-  onRenameSession, onArchiveSession, onRestoreSession, onDeleteSession, onDeleteArchived, onMarkSessionRead,
+  trigger, label, title, botId, sessions, archivedSessions, activeSessionId, archivedRequest = false, onArchivedShown, onLoadArchived, onSelectSession, onNewChat,
+  onRenameSession, onArchiveSession, onRestoreSession, onDeleteSession, onDeleteArchived, onMarkSessionRead, onStopRun,
 }: ConversationMenuProps) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'chats' | 'archived'>('chats')
@@ -95,9 +98,17 @@ export function ConversationMenu({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState<SessionRecord | 'archived' | null>(null)
+  const [asked, setDeleting] = useState<SessionRecord | 'archived' | null>(null)
+  // A reply may start or end while the question is open.
+  const deleting = asked && asked !== 'archived' ? sessions.find((s) => s.id === asked.id) ?? asked : asked
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [confirmArchive, setConfirmArchive] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<SessionRecord | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  useFloating(open, buttonRef, boxRef)
 
   const show = (next: 'chats' | 'archived') => {
     setTab(next)
@@ -113,6 +124,7 @@ export function ConversationMenu({
     if (!archivedRequest) return
     show('archived')
     setOpen(true)
+    onArchivedShown?.()
   }, [archivedRequest])
   useEffect(() => {
     if (open) onLoadArchived?.()
@@ -122,11 +134,11 @@ export function ConversationMenu({
   }, [open, tab])
 
   useEffect(() => {
-    if (!open || deleting) return
+    if (!open || deleting || viewing) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
       if (editingId) setEditingId(null)
-      else setOpen(false)
+      else { setOpen(false); buttonRef.current?.focus() }
     }
     const onPointerDown = (e: MouseEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
@@ -137,7 +149,7 @@ export function ConversationMenu({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousedown', onPointerDown)
     }
-  }, [open, deleting, editingId])
+  }, [open, deleting, editingId, viewing])
 
   const during = async (sessionId: string, work: () => Promise<void> | void) => {
     setBusyId(sessionId)
@@ -145,8 +157,15 @@ export function ConversationMenu({
   }
   const submitRename = async (sessionId: string) => {
     const title = editTitle.trim()
-    if (title && onRenameSession) await during(sessionId, () => onRenameSession(sessionId, title))
+    if (!title) { setRenameError('Give the chat a name.'); return }
+    if (onRenameSession) await during(sessionId, () => onRenameSession(sessionId, title))
     setEditingId(null)
+  }
+  const stopFirst = async (s: SessionRecord) => { if (s.activeRunId && onStopRun) await onStopRun(s.activeRunId) }
+  const archive = (s: SessionRecord) => {
+    if (s.activeRunId && confirmArchive !== s.id) { setConfirmArchive(s.id); return }
+    setConfirmArchive(null)
+    void during(s.id, async () => { await stopFirst(s); await onArchiveSession?.(s.id) })
   }
 
   const unread = sessions.filter((s) => s.unread && s.id !== activeSessionId).length
@@ -158,62 +177,26 @@ export function ConversationMenu({
 
   return (
     <div className="gb-conv-popover-wrap" ref={wrapRef}>
-      <IconButton
-        label="Manage conversations"
-        title="Chats"
-        pressed={open}
-        active={open}
-        onClick={() => {
-          show('chats')
-          setOpen(!open)
-        }}
-      >
-        <ChevronDown {...icon} />
-      </IconButton>
+      <button ref={buttonRef} type="button" className="gb-chat-switch" aria-label={label} title={title} aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => { show('chats'); setOpen(!open) }}>
+        {trigger}<ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /></button>
       {unread > 0 && (
         <span className="gb-unread-pill" aria-label={`${unread} unread conversation${unread === 1 ? '' : 's'}`}>{unread}</span>
       )}
       {open && (
-        <div className="gb-conv-popover" role="dialog" aria-label="Conversations">
+        <div ref={boxRef} popover="manual" className="gb-menu gb-menu--float gb-conv-popover" role="dialog" aria-label="Conversations">
           <div className="gb-conv-popover-head">
-            <div className="gb-context-tabs gb-conv-tabs" role="tablist" aria-label="Conversations">
-              <button type="button" role="tab" aria-selected={!archivedTab} className={`gb-context-tab${archivedTab ? '' : ' active'}`} onClick={() => show('chats')}>
-                Chats <span>{sessions.length}</span>
-              </button>
-              <button type="button" role="tab" aria-selected={archivedTab} className={`gb-context-tab${archivedTab ? ' active' : ''}`} onClick={() => show('archived')}>
-                Archived {archivedSessions && <span>{archivedSessions.length}</span>}
-              </button>
+            <div className="gb-seg" role="group" aria-label="Chats">
+              <button type="button" aria-pressed={!archivedTab} onClick={() => show('chats')}>Chats {sessions.length}</button>
+              <button type="button" aria-pressed={archivedTab} onClick={() => show('archived')}>Archived {archivedSessions?.length}</button>
             </div>
-            {onNewChat && (
-              <button
-                type="button"
-                className="gb-btn-outline gb-btn-sm"
-                onClick={() => {
-                  onNewChat()
-                  setOpen(false)
-                }}
-              >
-                <MessageSquare {...icon} />
-                New
-              </button>
-            )}
+            {onNewChat && <button type="button" className="gb-btn" onClick={() => { onNewChat(); setOpen(false) }}><SquarePen {...icon} />New chat</button>}
           </div>
-          <div className="gb-search-wrap gb-conv-search">
-            <Search size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-search-icon" aria-hidden="true" />
-            <input
-              ref={searchRef}
-              className="gb-search-input"
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name"
-              aria-label={archivedTab ? 'Search archived chats' : 'Search chats'}
-            />
-          </div>
+          <label className="gb-find gb-find--raised"><Search {...icon} />
+            <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" aria-label={archivedTab ? 'Search archived chats' : 'Search chats'} /></label>
           <div className="gb-conv-list" role="list">
             {shown.map((s) => {
               const isActive = !archivedTab && s.id === activeSessionId
-              const indicator = archivedTab ? null : formatRunIndicator(s)
               const isBusy = busyId === s.id
               if (editingId === s.id) {
                 return (
@@ -225,10 +208,13 @@ export function ConversationMenu({
                         void submitRename(s.id)
                       }}
                     >
-                      <input type="text" value={editTitle} maxLength={120} aria-label="Rename conversation" onChange={(e) => setEditTitle(e.target.value)} autoFocus />
+                      <input type="text" value={editTitle} maxLength={120} aria-label="Rename conversation" aria-invalid={Boolean(renameError)}
+                        onChange={(e) => { setEditTitle(e.target.value); setRenameError(null) }} autoFocus
+                        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditingId(null) } }} />
                       <IconButton label="Save title" type="submit" disabled={isBusy}><Check {...icon} /></IconButton>
                       <IconButton label="Cancel rename" onClick={() => setEditingId(null)} disabled={isBusy}><X {...icon} /></IconButton>
                     </form>
+                    {renameError && <p role="alert" className="gb-conv-error">{renameError}</p>}
                   </div>
                 )
               }
@@ -237,15 +223,21 @@ export function ConversationMenu({
                   <span className="gb-conv-title" title={s.title}>
                     {s.title}
                   </span>
-                  {indicator && <span className="gb-badge">{indicator}</span>}
+                  {!archivedTab && <RunMark session={s} />}
                   <time className="gb-muted" dateTime={s.archivedAt ?? s.updatedAt} title={s.archivedAt ? `Archived ${new Date(s.archivedAt).toLocaleString()}` : undefined}>
                     {shortDate(s.archivedAt ?? s.updatedAt)}
                   </time>
                 </>
               )
               return (
-                <div key={s.id} role="listitem" className={`gb-conv-item${isActive ? ' active' : ''}`} data-session-id={s.id}>
-                  {archivedTab ? <div className="gb-conv-select">{line}</div> : (
+                <div key={s.id} role="listitem" className={`gb-conv-item${isActive ? ' active' : ''}${archivedTab ? ' archived' : ''}`} data-session-id={s.id}>
+                  {archivedTab ? <button type="button" className="gb-conv-select" title="Open read-only" onClick={() => setViewing(s)}>{line}</button> : confirmArchive === s.id ? (
+                    <div className="gb-conv-select gb-conv-confirm" role="alert">
+                      <span>Stop the reply, then archive?</span>
+                      <button type="button" className="gb-btn-outline gb-btn-sm" disabled={isBusy} onClick={() => archive(s)}>Stop and archive</button>
+                      <button type="button" className="gb-btn-outline gb-btn-sm" onClick={() => setConfirmArchive(null)}>Cancel</button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
                       className="gb-conv-select"
@@ -278,13 +270,14 @@ export function ConversationMenu({
                             onClick={() => {
                               setEditingId(s.id)
                               setEditTitle(s.title)
+                              setRenameError(null)
                             }}
                           >
                             <Pencil {...icon} />
                           </IconButton>
                         )}
                         {onArchiveSession && (
-                          <IconButton label={`Archive ${s.title}`} title="Archive" disabled={isBusy} onClick={() => void during(s.id, () => onArchiveSession(s.id))}>
+                          <IconButton label={`Archive ${s.title}`} title={s.activeRunId ? 'Stop and archive' : 'Archive'} disabled={isBusy} onClick={() => archive(s)}>
                             <Archive {...icon} />
                           </IconButton>
                         )}
@@ -307,19 +300,22 @@ export function ConversationMenu({
           </div>
           {archivedTab && onDeleteArchived && deletable > 0 && (
             <div className="gb-conv-foot">
-              <button type="button" className="gb-btn-outline gb-btn-sm gb-btn-danger" onClick={() => setDeleting('archived')}>
-                <Trash2 {...icon} />
-                Delete all archived
-              </button>
+              <button type="button" className="gb-list-row danger" onClick={() => setDeleting('archived')}><Trash2 {...icon} />Delete all archived</button>
             </div>
           )}
         </div>
       )}
+      {viewing && createPortal(
+        <ArchivedChatView session={viewing} onClose={() => setViewing(null)}
+          onRestore={onRestoreSession && (() => { const id = viewing.id; setViewing(null); void during(id, () => onRestoreSession(id)) })} />, document.body)}
       {deleting && createPortal(
-        <DeleteChatsDialog
+        <AskDialog
           title={deleting === 'archived' ? `Delete ${deletable} archived ${deletable === 1 ? 'chat' : 'chats'}?` : `Delete "${deleting.title}"?`}
-          note={deleting === 'archived' && kept ? `${kept} more ${kept === 1 ? 'belongs' : 'belong'} to a group or a routine and will stay.` : undefined}
-          onDelete={async () => {
+          text="You can't undo this."
+          note={`Files in the project are not touched.${deleting === 'archived' && kept ? ` ${kept} more ${kept === 1 ? 'belongs' : 'belong'} to a group or a routine and will stay.` : ''}`}
+          confirm={deleting !== 'archived' && deleting.activeRunId ? 'Stop and delete' : 'Delete'} failed="The chat could not be deleted"
+          onConfirm={async () => {
+            if (deleting !== 'archived') await stopFirst(deleting)
             await (deleting === 'archived' ? onDeleteArchived?.() : onDeleteSession?.(deleting.id))
             // The button that opened the dialog is gone with its row.
             window.setTimeout(() => searchRef.current?.focus())

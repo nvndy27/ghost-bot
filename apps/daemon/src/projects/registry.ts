@@ -1,17 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import {
+  DIFFERENT_FOLDER,
   ProjectFilePath, projectFileLimit, ProjectId, ProjectName, WorktreeId, type GitInspection, type ProjectAvailability, type ProjectEntry,
-  type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
+  type FileConflictQuery, type GroupFileStop, type GitWriteRequest, GitWriteState, type GitWriteTicket, type ProjectTarget, type TrustMode, type TrustState,
 } from '@ghost-bot/shared-types/project-registry'
 import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
 import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
+import { groupProjectIsCurrent } from './group-writer.ts'
+import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
+import { inspectConflictStatus } from './conflict-status.ts'
 import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
-import { inspectProjectStatus, projectWorktreeInventory, resolveWorktree, type RegisteredRoot } from './git.ts'
+import { PullRequests, githubRepository } from './pull-requests.ts'
+import { inspectProjectStatus, originAddress, projectWorktreeInventory, resolveWorktree, withGit, type RegisteredRoot } from './git.ts'
 
 const rowSchema = directoryIdentity.extend({
   id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
@@ -22,13 +28,16 @@ const grantSchema = z.object({
   worktree_id: WorktreeId.nullable(), generation: z.uuid(),
   binding: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 }).strict()
+// Replacing .git does not replace the checkout folder. Bind both identities and the enrollment.
+const writerKey = (row: Row, repositoryId: string, worktreeId: string) =>
+  JSON.stringify([row.id, row.generation, row.device, row.inode, row.mount, row.birth, row.mountEpoch, repositoryId, worktreeId])
 type Grant = z.infer<typeof grantSchema>
 type Match = ProjectTarget & { generation: string }
 type Ticket = Match & { expires: number }
 const scope = 'human-shell' as const
 const denied = () => new DaemonError('PROJECT_AUTHORIZATION_DENIED', 'Project identity or authorization is no longer current.', { statusCode: 403 })
-/** Shell actions may use more slots than background reads, so a click is not refused while the tree loads. */
-const SHELL_SLOTS = 4
+/** What the person clicks may use more slots than background reads, so a click is not refused while a panel loads. */
+const CLICK_SLOTS = 4
 const busy = () => new DaemonError('PROJECT_BUSY', 'Project inspection is busy. Try again shortly.', { statusCode: 429 })
 const unavailable = () => new DaemonError('PROJECT_UNAVAILABLE', 'Project directory is unavailable or unsupported.', { statusCode: 422 })
 const stale = () => new DaemonError('PROJECT_STALE', 'Project operation is no longer current.', { statusCode: 409 })
@@ -63,15 +72,20 @@ export class ProjectRegistry {
   private readonly active = new Set<AbortController>()
   private readonly db: DatabaseHandle
   private readonly now: () => number
+  private readonly pulls: PullRequests
+  private readonly releaseWriterScope: () => void
   private stopped = false
 
-  constructor(db: DatabaseHandle, now = () => performance.now()) {
+  constructor(db: DatabaseHandle, now = () => performance.now(), pulls = new PullRequests()) {
     this.db = db
+    this.pulls = pulls
     this.now = now
+    this.releaseWriterScope = fileConflicts(db).bindScopeReader((path, signal) => this.writerScope(path, signal))
   }
 
   stop() {
     this.stopped = true
+    this.releaseWriterScope()
     this.sessions.clear()
     this.challenges.clear()
     this.systemChallenges.clear()
@@ -250,7 +264,40 @@ export class ProjectRegistry {
       })
       this.retire(id)
       return { projectId: id, duplicate: false }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
+  }
+
+  /** The project's folder was moved or renamed: point the project, and its bots' folders inside it, at the folder
+   *  the person chose. Trust is asked for again, as after any change of folder. */
+  relocate(projectId: string, path: string, caller?: AbortSignal, different = false) {
+    return this.bounded(async (signal) => {
+      const row = this.byId(projectId)
+      const canonical = directoryPath.parse(path)
+      const identity = await readDirectoryIdentity(canonical, signal).catch(() => {
+        signal.throwIfAborted()
+        throw unavailable()
+      })
+      signal.throwIfAborted()
+      const other = this.byPath(canonical)?.id ?? this.db.sqlite.prepare(
+        'SELECT id FROM workspace_projects WHERE device = ? AND inode = ? AND mount = ? AND birth = ? AND mountEpoch = ?',
+      ).get(identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch)?.id
+      if (other && other !== row.id) throw new DaemonError('PROJECT_ALREADY_REGISTERED', 'That folder is already another project.', { statusCode: 409 })
+      // A moved or renamed folder keeps its number and birth time on the disk. Any other one needs the person's word.
+      if (!different && !(identity.device === row.device && identity.inode === row.inode && identity.birth === row.birth)) {
+        throw new DaemonError('PROJECT_DIFFERENT_FOLDER', DIFFERENT_FOLDER, { statusCode: 409 })
+      }
+      const generation = randomUUID()
+      this.db.transaction(() => {
+        this.db.sqlite.prepare('UPDATE workspace_projects SET path = ?, device = ?, inode = ?, mount = ?, birth = ?, mountEpoch = ?, generation = ? WHERE id = ?')
+          .run(canonical, identity.device, identity.inode, identity.mount, identity.birth, identity.mountEpoch, generation, row.id)
+        this.writeGrant(row, generation, 'invalidated', null)
+        // A bot of this project that worked in the old folder, or in a folder inside it, follows it.
+        this.db.sqlite.prepare('UPDATE agents SET workspace_path = ? || substr(workspace_path, ?) WHERE project_id = ? AND (workspace_path = ? OR substr(workspace_path, 1, ?) = ?)')
+          .run(canonical, row.path.length + 1, row.id, row.path, row.path.length + 1, row.path + sep)
+      })
+      this.retire(row.id)
+      return { projectId: row.id, duplicate: false }
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   list(caller?: AbortSignal) {
@@ -267,15 +314,21 @@ export class ProjectRegistry {
         const current = this.byPath(row.data.path)
         if (!current || current.id !== row.data.id || !sameDirectory(row.data, current)) continue
         let snapshot = current
-        try {
-          if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
-          snapshot = this.byId(current.id)
-          const trust = await this.trustState(snapshot, availability, signal)
-          observed.push({ row: snapshot, availability, trust })
-        } catch (error) {
-          signal.throwIfAborted()
-          if (code(error) === 'PROJECT_STALE' || code(error) === 'PROJECT_NOT_FOUND') continue
-          observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+        for (let tries = 0; ; tries += 1) {
+          try {
+            if (availability === 'changed' && this.checkGrant(current)?.state !== 'invalidated') this.rotate(current, 'invalidated')
+            snapshot = this.byId(current.id)
+            const trust = await this.trustState(snapshot, availability, signal)
+            observed.push({ row: snapshot, availability, trust })
+            break
+          } catch (error) {
+            signal.throwIfAborted()
+            if (code(error) === 'PROJECT_NOT_FOUND') break
+            // Another request changed its trust meanwhile, as after a git init: read it again, never leave the project out.
+            if (code(error) === 'PROJECT_STALE' && tries < 3) continue
+            observed.push({ row: snapshot, availability, trust: 'revalidation-required' })
+            break
+          }
         }
       }
       signal.throwIfAborted()
@@ -342,15 +395,113 @@ export class ProjectRegistry {
     this.rotate(this.byId(id), 'revoked')
   }
 
+  /** For reads that give no authority: when the project's trust changed meanwhile, as when a permission is granted, read again. */
+  private async reread<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+    for (let tries = 0; ; tries += 1) {
+      try { return await read() } catch (error) {
+        if (signal.aborted || this.stopped || code(error) !== 'PROJECT_STALE' || tries >= 3) throw error
+      }
+    }
+  }
+
   inventory(id: string, caller?: AbortSignal) {
-    return this.bounded(async (signal) => {
+    return this.bounded((signal) => this.reread(signal, async () => {
       const row = this.byId(id)
       const inventory = await projectWorktreeInventory(this.root(row), this.lookup, signal)
       this.requireGeneration(id, row.generation)
       if (inventory.kind === 'git' && (await this.worktree(row, signal)) !== inventory.worktreeId) throw stale()
       this.requireGeneration(id, row.generation)
       return inventory
+    }), caller)
+  }
+
+  /** Internal evidence only. Never enroll a provider's cwd or walk its arbitrary Git pointers. */
+  writerScope(path: string, caller: AbortSignal): Promise<string | null> {
+    return this.bounded(async signal => {
+      const row = this.byPath(path)
+      if (!row) return null
+      const key = await withGit(this.root(row), this.lookup, signal, async layout => layout
+        ? writerKey(row, layout.repositoryId, layout.worktreeId) : null)
+      this.requireGeneration(row.id, row.generation)
+      return key
     }, caller)
+  }
+
+  /** Private, read-only. Never scan unenrolled folders or trust an arbitrary path from the caller. */
+  inspectFileConflicts(input: ProjectTarget, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const first = await this.target(input, signal)
+      const inventory = await projectWorktreeInventory(this.root(first), this.lookup, signal)
+      if (inventory.kind !== 'git' || inventory.worktreeId !== input.worktreeId) throw unavailable()
+      const enrolled = inventory.worktrees.filter(w => w.projectId && w.availability === 'available')
+        .sort((a,b) => Number(b.worktreeId === input.worktreeId) - Number(a.worktreeId === input.worktreeId))
+      const ledger = fileConflicts(this.db)
+      const watermark = ledger.watermark()
+      const trees: DirtyCheckout[] = []
+      const checked: Array<{ target: ProjectTarget; generation: string }> = []
+      let incomplete = Boolean(inventory.incomplete) || enrolled.length > 4 ||
+        inventory.worktrees.some(w => w.projectId && w.availability !== 'available')
+      for (const tree of enrolled.slice(0, 4)) {
+        const target = { projectId: tree.projectId!, worktreeId: tree.worktreeId }
+        const row = await this.target(target, signal)
+        try {
+          const status = await inspectConflictStatus(this.root(row), this.lookup, signal)
+          if (status.repositoryId !== inventory.repositoryId || status.worktreeId !== target.worktreeId) throw stale()
+          incomplete ||= status.incomplete
+          trees.push({ projectId: row.id, workspace: writerKey(row, status.repositoryId, status.worktreeId), ...status })
+          checked.push({ target, generation: row.generation })
+        } catch {
+          // An unsupported layout, a busy checkout or an incomplete Git snapshot is NOT a clean file.
+          signal.throwIfAborted()
+          incomplete = true
+        }
+      }
+      for (const { target, generation } of checked) {
+        await this.target(target, signal)
+        this.requireGeneration(target.projectId, generation)
+      }
+      this.requireGeneration(first.id, first.generation)
+      const result = ledger.inspect(trees, watermark)
+      return { ...result, incomplete: incomplete || result.incomplete }
+    }, caller, 12_000)
+  }
+
+  private assertGroupProject(projectId:string,group:{teamId:string;teamRunId:string}) {
+    if (!groupProjectIsCurrent(this.db.sqlite,projectId,group)) throw new DaemonError('GROUP_SCOPE_CHANGED','Group file activity is unavailable.',{statusCode:409})
+  }
+
+  async inspectConflictView(input: FileConflictQuery, signal:AbortSignal) {
+    const {projectId,worktreeId,audience}=input
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    const raw=await this.inspectFileConflicts({projectId,worktreeId},signal)
+    signal.throwIfAborted()
+    if (audience.kind==='group') this.assertGroupProject(projectId,audience)
+    return publicConflictView(raw,audience)
+  }
+
+  async stopGroupFileWriter(input:GroupFileStop,cancel:(runId:string)=>boolean,signal:AbortSignal) {
+    this.assertGroupProject(input.projectId,input)
+    const snapshot=await this.inspectFileConflicts({projectId:input.projectId,worktreeId:input.worktreeId},signal)
+    signal.throwIfAborted()
+    this.assertGroupProject(input.projectId,input)
+    const file=snapshot.conflicts.find(f=>f.id===input.fileId)
+    if (!file || !fileConflicts(this.db).stopGroupWriter(file,input,input.runId,cancel)) {
+      throw new DaemonError('CONFLICT_CHANGED','This group conflict has changed.',{statusCode:409})
+    }
+    return {requested:true as const}
+  }
+
+  /** Null covers every reason for having none to show: no GitHub origin, not signed in, offline. */
+  async pullRequests(id: string, refresh: boolean, caller?: AbortSignal) {
+    const address = await this.bounded(signal => this.reread(signal, async () => {
+      const row = this.byId(id)
+      const found = await originAddress(this.root(row), this.lookup, signal).catch(() => { signal.throwIfAborted(); return null })
+      this.requireGeneration(id, row.generation)
+      return found
+    }), caller)
+    const repository = address && githubRepository(address)
+    // Outside the inspection slots: a slow network must not hold up the changed files.
+    return repository ? await this.pulls.open(repository, refresh) : null
   }
 
   private inspectionKey(input: z.infer<typeof GitInspection>) {
@@ -365,19 +516,21 @@ export class ProjectRegistry {
     return this.bounded(async (deadline) => {
       this.inspections.set(key, controller)
       try {
-        const row = await this.target(input, deadline)
-        let result
-        try {
-          result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
-        } catch (error) {
-          deadline.throwIfAborted()
-          result = code(error) === 'GIT_INSPECTION_BUDGET'
-            ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
-            : { kind: 'unavailable' as const }
-        }
-        await this.target(input, deadline)
-        this.requireGeneration(row.id, row.generation)
-        return result
+        return await this.reread(deadline, async () => {
+          const row = await this.target(input, deadline)
+          let result
+          try {
+            result = await inspectProjectStatus(this.root(row), this.lookup, input.worktreeId, deadline, input.view)
+          } catch (error) {
+            deadline.throwIfAborted()
+            result = code(error) === 'GIT_INSPECTION_BUDGET'
+              ? { kind: 'unavailable' as const, reason: 'snapshot-budget' as const }
+              : { kind: 'unavailable' as const }
+          }
+          await this.target(input, deadline)
+          this.requireGeneration(row.id, row.generation)
+          return result
+        })
       } finally { this.inspections.delete(key) }
     }, signal)
   }
@@ -443,7 +596,7 @@ export class ProjectRegistry {
       this.gitWrites.set(id, { projectId: row.id, worktreeId: input.worktreeId, generation: row.generation,
         action, revision, expires: now + 90_000 })
       return { id, folder: row.path, operation: action.kind, ...preview }
-    }, caller, input.action.kind === 'push' ? 45_000 : 12_000)
+    }, caller, input.action.kind === 'push' ? 45_000 : 12_000, CLICK_SLOTS)
   }
 
   cancelGitWrite(id: string) {
@@ -467,7 +620,7 @@ export class ProjectRegistry {
         else await applyLocalGit(this.root(row), this.lookup, ticket.revision, ticket.action, deadline)
         return 'done' as const
       } finally { this.activeGitWrites.delete(row.id) }
-    }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000)
+    }, signal, ticket.action.kind === 'push' ? 65_000 : 20_000, CLICK_SLOTS)
   }
 
   private issue(tickets: Map<string, Ticket>, match: Match, lifetime: number) {
@@ -529,7 +682,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
         truncated: result.truncated }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   private async readProjectText(row: Row, relativePath: string, signal: AbortSignal) {
@@ -545,7 +698,7 @@ export class ProjectRegistry {
     return this.bounded(async signal => {
       const row = await this.knownSystemDirectory(projectId, signal)
       return this.readProjectText(row, relativePath, signal)
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   prepareFileSave(input: {
@@ -565,7 +718,7 @@ export class ProjectRegistry {
       const id = randomUUID()
       this.fileSaves.set(id, { ...input, relativePath: doc.relativePath, expires: now + 90_000 })
       return { id, root: row.path, relativePath: doc.relativePath }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelFileSave(id: string) {
@@ -602,7 +755,7 @@ export class ProjectRegistry {
       } finally {
         this.projectSaves.delete(pending.projectId)
       }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   beginSystemTerminal(projectId: string, caller?: AbortSignal) {
@@ -612,7 +765,7 @@ export class ProjectRegistry {
       // the selected directory in a separate human-operated system terminal.
       return { id: this.issue(this.systemChallenges, { projectId, worktreeId: null, generation: row.generation }, 90_000),
         path: row.path, name: row.name }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   consumeSystemTerminal(id: string, caller?: AbortSignal) {
@@ -624,7 +777,7 @@ export class ProjectRegistry {
       if (ticket.expires <= this.now()) throw denied()
       const { path, device, inode, mount, birth } = row
       return { path, device, inode, mount, birth }
-    }, caller)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelSystemTerminal(id: string) {
@@ -640,7 +793,7 @@ export class ProjectRegistry {
         id: this.issue(this.challenges, { ...input, generation: row.generation }, 120_000),
         path: row.path, name: row.name, scope,
       }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   cancelConsent(id: string) {
@@ -663,7 +816,7 @@ export class ProjectRegistry {
       })
       this.retire(row.id)
       if (mode === 'session') this.sessions.set(row.id, { projectId: row.id, worktreeId: ticket.worktreeId, generation })
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   private requireTrust(row: Row, input: ProjectTarget) {
@@ -682,7 +835,7 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       this.requireTrust(row, input)
       return this.issue(this.permits, { ...input, generation: row.generation }, 10_000)
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   inspectShellPolicy(id: string, input: ProjectTarget, caller?: AbortSignal) {
@@ -705,7 +858,7 @@ export class ProjectRegistry {
       this.requireTrust(row, input)
       if (ticket.expires <= this.now()) throw denied()
       return { ...input, version: 1, generation: ticket.generation, scope, canonicalPath: row.path, identity: this.root(row).identity, expires: ticket.expires }
-    }, caller, 5000, SHELL_SLOTS)
+    }, caller, 5000, CLICK_SLOTS)
   }
 
   assertShellPolicyCurrent(policy: ShellLaunchPolicy) {

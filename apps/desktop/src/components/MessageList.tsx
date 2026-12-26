@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -10,9 +10,10 @@ import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
+import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
-import { elapsed } from '../state/userText.ts'
+import { elapsed, errorText } from '../state/userText.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -86,20 +87,24 @@ export function AssistantMessage({ text }: { text: string }) {
   )
 }
 
-function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'saved' | { error: string }>('idle')
+export function SaveNote({ text, onSave }: { text: string; onSave: (text: string) => Promise<void> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'duplicate' | { error: string }>('idle')
   const save = () => {
     setState('busy')
     void onSave(text).then(() => setState('saved'))
-      .catch((error: unknown) => setState({ error: error instanceof Error ? error.message : 'Could not save the note.' }))
+      .catch((error: unknown) => {
+        const message=errorText(error,'Could not save the note.')
+        setState(message.includes('An active memory with identical normalized content already exists in this scope')?'duplicate':{error:message})
+      })
   }
   const saved = state === 'saved'
   const Icon = saved ? BookmarkCheck : Bookmark
   return <>
-    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved} onClick={save}>
+    <button type="button" className="gb-message-action" disabled={state === 'busy' || saved || state==='duplicate'} onClick={save}>
       <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
       {saved ? (text.length > 4000 ? 'Saved the first 4000 characters' : 'Saved to memory') : 'Save to memory'}
     </button>
+    {state==='duplicate'&&<span role="status">Nothing new</span>}
     {typeof state === 'object' && <span role="alert">{state.error}</span>}
   </>
 }
@@ -114,7 +119,7 @@ export function CopyMessage({ text }: { text: string }) {
 }
 
 function ToolRow({ step }: { step: ToolStep }) {
-  return <div className="gb-tool-row">
+  const head = <>
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
       {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
         : step.status === 'stopped' ? <Minus size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} />
@@ -122,9 +127,18 @@ function ToolRow({ step }: { step: ToolStep }) {
           : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
     </span>
     <span className="gb-tool-label" title={step.label}>{step.label}</span>
+    {step.detail && <code className="gb-tool-detail" title={step.detail}>{step.detail}</code>}
     {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
     {step.status === 'stopped' && <span className="gb-muted">no result</span>}
-  </div>
+    {step.output && <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-tool-open" aria-hidden="true" />}
+  </>
+  // A step that returned something opens to show it; a failure shows why.
+  return step.output
+    ? <details className="gb-tool-row gb-tool-row-open" open={step.status === 'failed' || undefined}>
+        <summary>{head}</summary>
+        <pre className="gb-tool-output">{step.output}</pre>
+      </details>
+    : <div className="gb-tool-row">{head}</div>
 }
 
 /** Counts the seconds since a moment. */
@@ -139,10 +153,10 @@ export function Timer({ since }: { since: string | undefined }) {
 }
 
 /** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-function RunProgress({ since, writing, tools, stopping, waitingFor }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined }) {
+export function RunProgress({ since, writing, tools, stopping, waitingFor, awaitingApproval, reconnecting, sending }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean; reconnecting?: string; sending?: boolean }) {
   const step = tools?.filter(item => item.status === 'running').at(-1)
   return <p className="gb-run-progress">
-    <span role="status">{stopping ? 'Stopping…' : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+    <span role="status">{stopping ? 'Stopping…' : sending ? 'Sending…' : awaitingApproval ? 'Waiting for approval' : reconnecting ? reconnecting : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
     <Timer since={since} />
   </p>
 }
@@ -294,6 +308,7 @@ export function EmptyConversation({
 }
 
 export interface MessageListProps {
+  searchFocused?: boolean
   bot: WorkspaceBot
   messages: ChatMessage[]
   isMockMode: boolean
@@ -301,13 +316,18 @@ export interface MessageListProps {
   onResolveApproval: (approvalId: string, decision: 'approved' | 'denied') => void
   onUsePrompt: (text: string) => void
   /** Keeps a message as a note this bot can reuse. */
+  rememberSessionId?: string
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
+  /** Independent local activity card; never stands in for a last-message recovery action. */
+  afterMessages?: ReactNode
   /** Stop was pressed and the reply has not ended yet. */
   stopping?: boolean
   /** The bot whose Antigravity reply has to end first. */
   waitingFor?: string
+  /** The run is paused on an approval: the progress line says so instead of Working. */
+  awaitingApproval?: boolean
 }
 
 /** A message added during a reply is shown above it, so the reply and its progress stay at the bottom. */
@@ -331,9 +351,12 @@ export function MessageList({
   onResolveApproval,
   onUsePrompt,
   onSaveNote,
+  rememberSessionId,
   footer,
+  afterMessages,
   stopping = false,
   waitingFor,
+  awaitingApproval, searchFocused = false,
 }: MessageListProps) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -341,7 +364,9 @@ export function MessageList({
   const follow = useRef(true)
   const lastTop = useRef(0)
   const [away, setAway] = useState(false)
+  const focused=useRef(searchFocused); focused.current=searchFocused
   const toEnd = () => {
+    if (focused.current) return
     follow.current = true
     setAway(false)
     if (box.current) box.current.scrollTop = box.current.scrollHeight
@@ -365,7 +390,7 @@ export function MessageList({
       setAway(!follow.current)
     }}>
       {messages.length === 0 ? (
-        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}</>
+        <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}{afterMessages}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
           {beforeReply(messages).map((msg, index, shown) => {
@@ -375,7 +400,7 @@ export function MessageList({
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
-              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn">
+              return <Fragment key={msg.id}>{heading}<div className="gb-user-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 {msg.steered && <small className="gb-muted">Added while working</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
@@ -383,7 +408,7 @@ export function MessageList({
               </div></Fragment>
             }
             return (
-              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn">
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 <div className="gb-assistant-author">
                   <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
                   <span>{bot.name}</span>
@@ -395,7 +420,7 @@ export function MessageList({
                   : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
                 {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
                 <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
-                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} />}
+                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} awaitingApproval={awaitingApproval} reconnecting={msg.reconnecting} sending={msg.sending} />}
                 {/* Under the last message the footer says it, with Retry. */}
                 {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
@@ -409,6 +434,10 @@ export function MessageList({
                     onResolve={onResolveApproval}
                   />
                 )}
+                {rememberSessionId && !msg.streaming && !msg.sending && !msg.error &&
+                  shown[index-1]?.role==='user' && shown[index-1].text.length<=160 &&
+                  /^(?:(?:please )?use .+ instead of .+|không dùng .+, hãy dùng .+)$/iu.test(shown[index-1].text.trim()) &&
+                  <RememberCorrection key={rememberSessionId+':'+msg.id} sessionId={rememberSessionId} replyId={msg.id} projectIdentity={bot.projectId?bot.projectId+":"+bot.workspacePath:""} />}
                 {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
                   <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
                 </div>}
@@ -416,6 +445,7 @@ export function MessageList({
             )
           })}
           {footer}
+          {afterMessages}
         </div>
       )}
       {away && messages.length > 0 && <button type="button" className="gb-jump-latest" onClick={toEnd}>Jump to latest</button>}

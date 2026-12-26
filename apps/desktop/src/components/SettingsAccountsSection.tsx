@@ -1,91 +1,66 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CopyButton } from './CopyButton.tsx'
+import { errorText } from '../state/userText.ts'
 import type { ReactNode } from 'react'
 import type {
   AccountIdentitiesDto,
   AccountProviderDto,
   AccountsStateDto,
+  AgentUsage,
   AntigravityStatusDto,
   ProviderSummary,
   RuntimeSnapshot,
 } from '@ghost-bot/shared-types/ipc'
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
-import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
+import { ChevronDown, ChevronRight, Plug } from 'lucide-react'
+import { accounts as accountMarks, UsageShort, UsageWindows, useUsage } from '../workspace/UsageMeter.tsx'
+import { SettingRow, StateDot } from './SettingsParts.tsx'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 import { AccountList, USUAL_LABEL } from './accounts/AccountList.tsx'
+import { CODEX_CHECK_NOTE, checkCodex, codexNotChecked } from '../state/providerCatalog.ts'
 
 
 export interface SettingsAccountsSectionProps {
-  /** The Usage entry in Settings: same data, without the account sub-tabs. */
   providers: ProviderSummary[]
   runtimeSnapshot: RuntimeSnapshot | null
-  refreshing: boolean
+  /** Goes up each time "Refresh all" is pressed. */
+  refreshes: number
   onRefresh: () => void
   onError: (msg: string | null) => void
 }
 
-interface AccordionProps {
-  testId: string
-  badgeTestId?: string
-  title: string
-  subtitle: string
-  badgeLabel: string
-  tone?: 'ok' | 'warn' | 'muted'
-  expanded: boolean
-  onToggle: () => void
-  children: ReactNode
+function ProviderRow({ testId, agent, title, subtitle, usage, state, expanded, onToggle, children }: {
+  testId: string; agent: AgentUsage['agent']; title: string; subtitle: string; usage: AgentUsage | undefined
+  /** What stands where the limits would: not connected, checking, or connected without a limit to report. */
+  state: { label: string; tone: 'ok' | 'warn' | 'muted' }
+  expanded: boolean; onToggle: () => void; children: ReactNode
+}) {
+  return <div className="gb-provider" data-testid={testId} data-setting={title}>
+    <button type="button" className="gb-provider-head" aria-expanded={expanded} onClick={onToggle}>
+      <span className="gb-usage-mark"><img src={accountMarks[agent].icon} alt="" data-agent={agent} width={16} height={16} /></span>
+      <span className="gb-set-label"><strong>{title}</strong><small>{subtitle}</small></span>
+      {usage && state.tone === 'ok' ? <UsageShort usage={usage} /> : <StateDot tone={state.tone}>{state.label}</StateDot>}
+      {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+    </button>
+    {expanded && <div className="gb-provider-body">{usage && <UsageWindows usage={usage} />}{children}</div>}
+  </div>
 }
 
-function ProviderAccordion({
-  testId,
-  badgeTestId,
-  title,
-  subtitle,
-  badgeLabel,
-  tone = 'muted',
-  expanded,
-  onToggle,
-  children,
-}: AccordionProps) {
-  return (
-    <div className="gb-provider-acc" data-testid={testId}>
-      <button
-        type="button"
-        className="gb-provider-acc-trigger"
-        aria-expanded={expanded}
-        onClick={onToggle}
-      >
-        <div className="gb-provider-acc-info">
-          <div className="gb-provider-acc-title">{title}</div>
-          <div className="gb-provider-acc-sub">{subtitle}</div>
-        </div>
-        <div className="gb-provider-acc-right">
-          <span className={`gb-status-pill gb-status-${tone}`} data-testid={badgeTestId}>
-            {badgeLabel}
-          </span>
-          {expanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
-        </div>
-      </button>
-      {expanded && <div className="gb-provider-acc-body">{children}</div>}
-    </div>
-  )
-}
-
-function authTone(status: string | undefined, available?: boolean): 'ok' | 'warn' | 'muted' {
+function authTone(status: string): 'ok' | 'warn' | 'muted' {
   if (status === 'connected' || status === 'available') return 'ok'
-  if (status === 'pending' || status === 'auth-required' || status === 'error') return 'warn'
-  if (available) return 'ok'
-  return 'muted'
+  return status === 'pending' || status === 'auth-required' || status === 'error' ? 'warn' : 'muted'
 }
 
 export function SettingsAccountsSection({
   providers,
   runtimeSnapshot,
-  refreshing,
+  refreshes,
   onRefresh,
   onError,
 }: SettingsAccountsSectionProps) {
-
+  const { usage, load: loadUsage } = useUsage(window.ghostBot)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [codexNote, setCodexNote] = useState('')
+  const [checkingCodex, setCheckingCodex] = useState(false)
   const [antigravityStatus, setAntigravityStatus] = useState<AntigravityStatusDto | null>(null)
   const [claudePlanStatus, setClaudePlanStatus] = useState<{ ready: boolean; tier: string | null } | null>(null)
   const [antigravityConnecting, setAntigravityConnecting] = useState(false)
@@ -116,15 +91,19 @@ export function SettingsAccountsSection({
     loadIdentities()
   }, [loadIdentities])
 
-  const handleRefreshAll = () => {
-    onRefresh()
+  useEffect(() => {
+    if (!refreshes) return
     loadOptionalProviders()
     loadIdentities()
-  }
+    void loadUsage()
+  }, [refreshes, loadOptionalProviders, loadIdentities, loadUsage])
 
   const accountsChanged = (next: AccountsStateDto) => {
     setAccounts(next)
-    handleRefreshAll()
+    onRefresh()
+    loadOptionalProviders()
+    loadIdentities()
+    void loadUsage()
   }
 
   /** Shown on the closed row, so the account in use is visible without opening it. */
@@ -133,7 +112,7 @@ export function SettingsAccountsSection({
     const { active, added } = accounts[provider]
     const name = active ? added.find(item => item.id === active)?.label
       : identities[provider]?.usual?.split(' · ')[0] ?? USUAL_LABEL
-    return ` · ${name}`
+    return name ?? ''
   }
 
   const accountList = (provider: AccountProviderDto) => (
@@ -145,65 +124,31 @@ export function SettingsAccountsSection({
     setExpandedId((prev) => (prev === id ? null : id))
   }
 
-  return (
-    <div className="gb-settings-pane">
-      <div className="gb-settings-pane-head">
-        <div>
-          <h2 className="gb-settings-heading">Accounts</h2>
-          <p className="gb-settings-subheading">
-            Sign in with your own plan.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="gb-btn gb-btn-sm"
-          disabled={refreshing}
-          onClick={handleRefreshAll}
-        >
-          <RefreshCw size={13} className={refreshing ? 'gb-spin' : undefined} aria-hidden="true" />
-          {refreshing ? 'Refreshing' : 'Refresh'}
-        </button>
-      </div>
+  const usageOf = (agent: AgentUsage['agent']) => usage.find(item => item.agent === agent)
+  const under = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ')
 
-      {(
-        <div className="gb-settings-stack">
-          {!runtimeSnapshot && providers.length > 0 && (
-            <div className="gb-settings-group-box">
-              {providers.map((p) => (
-                <div key={p.id} className="gb-setting-row gb-setting-row-padded">
-                  <div>
-                    <div className="gb-row-title">{p.label}</div>
-                    <div className="gb-row-desc">{p.detail}</div>
-                  </div>
-                  <span className={`gb-status-pill gb-status-${authTone(p.status)}`}>
-                    {p.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div>
-            <div className="gb-section-caption">Subscriptions</div>
-            {terminalTestProfile && <p className="gb-muted gb-provider-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
-            <div className="gb-provider-list">
-              {runtimeSnapshot && (
-                <ProviderAccordion
-                  testId="chatgpt-subscription-card"
-                  title={runtimeSnapshot.runtimeMode === 'mock' ? 'Local Mock Runtime' : 'ChatGPT subscription'}
-                  subtitle={runtimeSnapshot.runtimeMode === 'mock' ? runtimeSnapshot.detail
-                    : `${runtimeSnapshot.planType ? `Codex · ${runtimeSnapshot.planType} plan` : 'Codex'}${inUse('codex')}`}
-                  badgeLabel={runtimeSnapshot.status === 'available' ? 'Connected'
-                    : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : runtimeSnapshot.status}
-                  tone={authTone(runtimeSnapshot.status)}
-                  expanded={expandedId === 'chatgpt'}
-                  onToggle={() => toggleExpanded('chatgpt')}
-                >
+  const notChecked = codexNotChecked(runtimeSnapshot)
+  const chatgpt = runtimeSnapshot && (
+    <ProviderRow key="chatgpt" testId="chatgpt-subscription-card" agent="codex"
+      title={runtimeSnapshot.runtimeMode === 'mock' ? 'Local Mock Runtime' : 'ChatGPT'}
+      subtitle={runtimeSnapshot.runtimeMode === 'mock' ? runtimeSnapshot.detail : under('Codex', runtimeSnapshot.planType && `${runtimeSnapshot.planType} plan`, inUse('codex'))}
+      usage={usageOf('codex')}
+      state={{ tone: authTone(runtimeSnapshot.status), label: runtimeSnapshot.status === 'available' ? 'Connected'
+        : runtimeSnapshot.status === 'auth-required' ? 'Sign in required' : notChecked ? 'Not checked' : runtimeSnapshot.status }}
+      expanded={expandedId === 'chatgpt'} onToggle={() => toggleExpanded('chatgpt')}>
               {runtimeSnapshot.runtimeMode !== 'mock' && runtimeSnapshot.status !== 'available' && runtimeSnapshot.status !== 'auth-required' && (
                 <div className="gb-muted gb-provider-note">
+                  {notChecked ? <>
+                    <p>{CODEX_CHECK_NOTE} Sign in below first.</p>
+                    <button type="button" className="gb-btn-outline" disabled={checkingCodex}
+                      onClick={() => { setCheckingCodex(true); setCodexNote(''); void checkCodex().then(note => { setCodexNote(note); setCheckingCodex(false); onRefresh() }) }}>
+                      {checkingCodex ? 'Checking Codex…' : 'Check Codex'}</button>
+                    {codexNote && <p role="status">{codexNote}</p>}
+                  </> : <>
                   <p>Codex is not ready. {runtimeSnapshot.detail}</p>
-                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again.</p>
+                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again. <CopyButton text="npm install -g @openai/codex" label="Copy install command" /></p>
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
+                  </>}
                 </div>
               )}
               {runtimeSnapshot.runtimeMode === 'codex' && accountList('codex')}
@@ -214,47 +159,17 @@ export function SettingsAccountsSection({
                 </code>
               )}
 
-              {runtimeSnapshot.runtimeMode === 'codex' &&
-                runtimeSnapshot.usageWindows.length > 0 && (
-                  <div className="gb-hero-quota-grid">
-                    {runtimeSnapshot.usageWindows.filter((w) => w.usedPercent !== null).map((w) => {
-                      const pctUsed = w.usedPercent ?? 0
-                      const pctLeft =
-                        w.usedPercent !== null ? Math.max(0, 100 - w.usedPercent) : null
-                      return (
-                        <div key={w.label} className="gb-hero-quota-item">
-                          <div className="gb-hero-quota-label">
-                            <span>{formatUsageWindowLabel(w.label)}</span>
-                            <span className="gb-muted">
-                              {pctLeft !== null ? `${pctLeft}% left` : 'Unavailable'}
-                            </span>
-                          </div>
-                          <div className="gb-bar" aria-hidden="true">
-                            <div
-                              className="gb-bar-fill"
-                              style={{ width: `${Math.min(100, Math.max(0, pctUsed))}%` }}
-                            />
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                </ProviderAccordion>
-              )}
-              {[...subscriptionRoutes].reverse().map((route) => (
-                <ProviderAccordion
-                  key={route.id}
-                  testId={`${route.id}-subscription-card`}
-                  title={route.title}
-                  subtitle={`${route.id === 'google-antigravity'
-                    ? 'Antigravity in Ghost Chat' : 'Claude in Ghost Chat and Terminal'}${inUse(route.id === 'claude-code' ? 'claude' : 'antigravity')}`}
-                  badgeLabel={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'Connected' : (route.id === 'claude-code' ? claudePlanStatus : antigravityStatus) ? 'Not connected' : 'Checking…'}
-                  tone={(route.id === 'claude-code' ? claudePlanStatus : antigravityStatus)?.ready ? 'ok' : 'muted'}
-                  expanded={expandedId === route.id}
-                  onToggle={() => toggleExpanded(route.id)}
-                >
-                  {!terminalTestProfile && accountList(route.id === 'claude-code' ? 'claude' : 'antigravity')}
+    </ProviderRow>
+  )
+  const routes = subscriptionRoutes.map((route) => {
+    const provider = route.id === 'claude-code' ? 'claude' : 'antigravity'
+    const status = provider === 'claude' ? claudePlanStatus : antigravityStatus
+    return (
+    <ProviderRow key={route.id} testId={`${route.id}-subscription-card`} agent={provider} title={provider === 'claude' ? 'Claude' : 'Google AI'}
+      subtitle={under(provider === 'claude' ? null : 'Antigravity', inUse(provider))} usage={usageOf(provider)}
+      state={{ tone: status?.ready ? 'ok' : 'muted', label: status?.ready ? 'Connected' : status ? 'Not connected' : 'Checking…' }}
+      expanded={expandedId === route.id} onToggle={() => toggleExpanded(route.id)}>
+                  {!terminalTestProfile && accountList(provider)}
                   {route.id === 'google-antigravity' && (
                     <>
                       {!terminalTestProfile && window.ghostBot?.connectAntigravity && (
@@ -271,7 +186,7 @@ export function SettingsAccountsSection({
                                   setAntigravityNote(status.detail)
                                   if (status.ready) onRefresh()
                                 })
-                                .catch((error: unknown) => setAntigravityNote(error instanceof Error ? error.message : 'Could not connect Antigravity.'))
+                                .catch((error: unknown) => setAntigravityNote(errorText(error, 'Could not connect Antigravity.')))
                                 .finally(() => setAntigravityConnecting(false))
                             }}>
                             {antigravityConnecting ? 'Connecting…' : antigravityStatus?.ready ? 'Reconnect Antigravity' : 'Connect Antigravity'}
@@ -283,12 +198,12 @@ export function SettingsAccountsSection({
                       {antigravityNote && <p role="status">{antigravityNote}</p>}
                     </>
                   )}
-                  <details className="gb-provider-note gb-settings-help">
-                  <summary>{route.id === 'claude-code' ? 'Official CLI setup' : 'Sign-in help'}</summary>
+                  <details className="gb-set-details">
+                  <summary><Plug size={14} aria-hidden="true" /> CLI setup</summary>
                   <p className="gb-muted gb-provider-note">{route.detail}</p>
                   <p className="gb-muted gb-provider-note">
                     {route.id === 'google-antigravity'
-                      ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read Only is text-only. Workspace Auto requires permission for each bot’s folder; no shell, API fallback or extra AI credits.'
+                      ? 'Connect uses the account chosen above, and Ghost Bot checks it again on later launches. Read only is text-only. Accept edits needs permission for each bot’s folder; no shell, API fallback or extra AI credits.'
                       : 'Sign-in stays in Claude Code; Ghost Bot does not read your password or sign-in token. What you send in Ghost Chat is passed to Claude Code and saved on this computer.'}
                   </p>
                   {!terminalTestProfile && route.id === 'google-antigravity' && window.ghostBot?.openAntigravityTerminal && (
@@ -302,7 +217,7 @@ export function SettingsAccountsSection({
                               if (outcome === 'started') setAntigravityNote('Launch requested. Finish sign-in and check your account in the Antigravity terminal.')
                             })
                             .catch((error: unknown) => {
-                              setAntigravityNote(error instanceof Error ? error.message : 'Could not open Antigravity.')
+                              setAntigravityNote(errorText(error, 'Could not open Antigravity.'))
                             })
                             .finally(() => setAntigravityLaunching(false))
                         }}>
@@ -313,34 +228,18 @@ export function SettingsAccountsSection({
                   {([['Sign-in', route.signIn], ['Launch', route.launch]] as const).map(([label, command]) => (
                     <div className="gb-provider-actions" key={label}>
                       <code className="gb-code-hint">{command}</code>
-                      <button
-                        type="button"
-                        className="gb-btn gb-btn-sm"
-                        onClick={() => {
-                          onError(null)
-                          void (async () => {
-                            try {
-                              await navigator.clipboard.writeText(command)
-                            } catch {
-                              onError('Could not copy. Select the command and copy it manually.')
-                            }
-                          })()
-                        }}
-                      >
-                        Copy {label.toLowerCase()} command
-                      </button>
+                      <CopyButton text={command} label={`Copy ${label.toLowerCase()} command`} />
                     </div>
                   ))}
                   <small className="gb-muted">{route.verify}</small>
                   </details>
-                </ProviderAccordion>
-              ))}
-            </div>
-          </div>
+    </ProviderRow>
+    )
+  })
 
-        </div>
-      )}
-
-    </div>
-  )
+  return <div className="gb-provider-rows">
+    {terminalTestProfile && <p className="gb-set-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
+    {!runtimeSnapshot && providers.map(p => <SettingRow key={p.id} label={p.label} hint={p.detail}><StateDot tone={authTone(p.status)}>{p.status}</StateDot></SettingRow>)}
+    {routes[0]}{chatgpt}{routes[1]}
+  </div>
 }

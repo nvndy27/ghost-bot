@@ -1,17 +1,34 @@
+import { GroupRunIntent,resolveGroupRunSelection,type GroupRunIntentToken } from './state/groupRunSelection.ts'
+import { NavigationIntent } from './state/navigationIntent.ts'
+import { DailySummaryCard } from './components/DailySummaryCard.tsx'
+import { useDailySummary } from './hooks/useDailySummary.ts'
+import { prepareDiscussionOpen } from './state/keptText.ts'
+import { continuationDraft } from './state/dailySummary.ts'
+import type { DailySummaryRow } from '@ghost-bot/shared-types/ipc'
+
+import { HandoffDialog } from './components/HandoffDialog.tsx'
+import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
+import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
+import { shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { moveInMenu } from './state/menuKeys.ts'
+import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
+import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
 import { createPortal } from 'react-dom'
 import { TerminalChat } from './components/TerminalPromptCard.tsx'
 import { ChatProject } from './components/LinkedFile.tsx'
 import { TerminalQuestions } from './components/TerminalQuestionCard.tsx'
-import type { ChatFile } from './components/Attachments.tsx'
+import { attachFilesEvent, readChatFiles, type AttachRequest, type ChatFile } from './components/Attachments.tsx'
 import { armAuto, notifyFinished } from './workspace/terminalAgent.ts'
 import { TERMINAL_MARK, chatSeesTerminal, terminalContext, terminalReport } from './workspace/terminalLink.ts'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { appendDraft, draftKeyFor, migrateBotDraftToSession } from './state/chatDrafts.ts'
+import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
-import { friendlyError, slashCommand } from './state/userText.ts'
+import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { rightPanel, rightPanelState, rightPanelToggle } from './workspace/workspaceEvents.ts'
+import { publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { usePicked } from './workspace/panelCell.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -38,20 +55,30 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
 import { ChatComposer } from './components/ChatComposer.tsx'
+import { SearchControls, useChatSearch, useSearchHighlight } from './components/ChatSearch.tsx'
+import { isMessageHit } from './state/chatSearch.ts'
+import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
-import { ComputerUseLiveViewerModal } from './components/ComputerUseLiveViewerModal.tsx'
+import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
+import { setBrowserView } from './state/botBrowsers.ts'
+import { useFileConflicts } from './hooks/useFileConflicts.ts'
+import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
-import { LeftSidebar, orderSidebarItems } from './components/LeftSidebar.tsx'
+import { LeftSidebar } from './components/LeftSidebar.tsx'
+import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
+import { lastUsedBot, orderSidebarItems } from './state/sidebarOrder.ts'
 import { PrivateTaskChatView } from './components/PrivateTaskChatView.tsx'
 import { MessageList } from './components/MessageList.tsx'
 import { RightPanel } from './components/RightPanel.tsx'
 import { SettingsModal } from './components/SettingsModal.tsx'
 import { TeamEditorModal } from './components/TeamEditorModal.tsx'
 import { TeamRightPanel } from './components/TeamRightPanel.tsx'
+import { Inbox } from './components/HeaderTools.tsx'
 import { TeamWorkspaceView } from './components/TeamWorkspaceView.tsx'
 import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './workspace/projectRegistryEvents.ts'
 import type { ChatOrigin, ChatRestoreRequest } from './state/chatOrigin.ts'
@@ -65,7 +92,6 @@ import {
   EMPTY_PROVIDER_CATALOG,
   fetchLiveProviderCatalog,
   matchProviderModel,
-  providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
 } from './state/providerCatalog.ts'
@@ -75,6 +101,7 @@ import {
   enqueuePromptItem,
   getPromptQueueKey,
   removeQueuedPromptItem,
+  updateQueuedPromptItem,
   type BackgroundActivityItem,
   type BackgroundTerminalSummary,
   type QueuedPromptItem,
@@ -147,6 +174,18 @@ function formatMessageTime(iso: string): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
+/** A decided approval the daemon keeps with the reply, so its command stays after Approve or Deny. */
+function decidedApproval(raw: unknown): PendingApproval | undefined {
+  const value = raw as { id?: unknown; title?: unknown; command?: unknown; isMock?: unknown; decision?: unknown } | undefined
+  const decisions = ['approved', 'denied', 'expired', 'revoked', 'resolution_failed'] as const
+  const decision = decisions.find((item) => item === value?.decision)
+  if (!value || typeof value.id !== 'string' || !decision) return undefined
+  const command = typeof value.command === 'string' ? value.command : ''
+  const isMock = value.isMock !== false
+  return { id: value.id, title: typeof value.title === 'string' ? value.title : 'Approval', description: command, diffText: command,
+    diffTitle: isMock ? 'Simulated action preview' : 'Live action preview', isMock, decision }
+}
+
 function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | null): ChatMessage {
   const timestamp = formatMessageTime(msg.createdAt)
   if (msg.role === 'user') {
@@ -188,13 +227,16 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
           diffText: pendingApproval.command,
           decision: 'pending',
         }
-      : undefined,
+      : decidedApproval(msg.meta?.approval),
   }
 }
 
 
 export type WorkspaceSettingsSection = 'appearance' | 'security' | 'terminal'
 export type WorkspaceChatPanel = 'files' | 'browser' | 'output'
+
+/** Banners that report a choice, not a failure; they hide after a few seconds. */
+const NOTE_BANNER = /not changed\.$|^Nothing to compact/
 
 export function App({
   settingsRequest,
@@ -204,6 +246,7 @@ export function App({
   onOpenTerminal,
   restoreRequest,
   panelHost,
+  tight = false,
 }: {
   settingsRequest?: { section: WorkspaceSettingsSection; nonce?: number }
   panelRequest?: { tab: WorkspaceChatPanel }
@@ -214,14 +257,17 @@ export function App({
   restoreRequest?: ChatRestoreRequest
   /** In Split and Terminal the right panel is drawn here instead, so all modes share it. */
   panelHost?: HTMLElement | null
+  /** Split in a small window: the conversation list waits behind its button and opens over the chat. */
+  tight?: boolean
 } = {}) {
   const dock = (node: ReactNode) => panelHost ? createPortal(node, panelHost) : node
   // Inside the desktop shell the title bar holds the only right-panel button.
-  const shellPanelButton = panelHost !== undefined
-  const collapseRight = shellPanelButton ? undefined : () => updateAppearance({ rightCollapsed: true })
+  // Folded, the bot and group panels leave their icon column; a private task's has nothing to show there.
+  const rightPanelFrame = () => ({
+    mode: panelHost ? chatVisible ? 'split' as const : 'terminal' as const : 'chat' as const,
+    collapsed: prefs.rightCollapsed, onToggle: () => toggleRight.current(),
+  })
   const hasBridge = typeof window !== 'undefined' && Boolean(window.ghostBot)
-  const [liveViewerOpen, setLiveViewerOpen] = useState(false)
-  const [liveViewerSessionId, setLiveViewerSessionId] = useState<string | null>(null)
 
   const [settings, setSettings] = useState<AppSettings>(() => {
     if (hasBridge) return DEFAULT_APP_SETTINGS
@@ -231,17 +277,22 @@ export function App({
     }
   })
   const settingsWrites = useRef(Promise.resolve())
-  const freshStartRef = useRef<string | null>(null)
+  const freshStartRef = useRef<{bot:string;ticket:number}|null>(null)
   const [bots, setBots] = useState<WorkspaceBot[]>(() => (hasBridge ? [] : INITIAL_MOCK_BOTS))
   const [activeBotId, setActiveBotId] = useState<string | null>(() =>
     hasBridge ? null : 'chief',
   )
   const [botsLoaded, setBotsLoaded] = useState<boolean>(() => !hasBridge)
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [navHistory, setNavHistory] = useState<{
-    items: Array<{ kind: 'bot' | 'team'; id: string }>
-    index: number
-  }>(() => ({
+  const navigationIntent = useRef(new NavigationIntent()).current
+  const chatSearch = useChatSearch(searchQuery, () => { navigationIntent.begin(); setSearchQuery('') }, () => navigationIntent.begin())
+  const beginNavigation = () => { chatSearch.unselect(); return navigationIntent.begin() }
+  const picked = chatSearch.selected
+  const hit = picked && isMessageHit(picked.row) ? picked.row : undefined
+  const [searchWindow,setSearchWindow] = useState<{ticket:number;messages?:ChatMessage[];archive?:HistoryRow[]}>()
+  const windowForPick = searchWindow?.ticket===picked?.ticket ? searchWindow : undefined
+  useSearchHighlight(windowForPick ? hit : undefined,chatSearch.text,picked?.ticket)
+  const [navHistory, setNavHistory] = useState<NavHistory>(() => ({
     items: hasBridge ? [] : [{ kind: 'bot', id: 'chief' }],
     index: hasBridge ? -1 : 0,
   }))
@@ -252,6 +303,16 @@ export function App({
   const [activeSessionByBot, setActiveSessionByBot] = useState<Record<string, string | null>>({})
   const [messagesBySession, setMessagesBySession] = useState<Record<string, ChatMessage[]>>({})
   const [activeRunBySession, setActiveRunBySession] = useState<Record<string, RunRecord | null>>({})
+  /** Conversations (or `pending:<bot>` before one exists) whose message is on its way to the daemon. */
+  const [sendingKeys, setSendingKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const sendingKeysRef = useRef<ReadonlySet<string>>(sendingKeys)
+  const markSending = (key: string, on: boolean) => {
+    const next = new Set(sendingKeysRef.current)
+    if (on) next.add(key)
+    else next.delete(key)
+    sendingKeysRef.current = next
+    setSendingKeys(next)
+  }
   const [inspectionBySession, setInspectionBySession] = useState<
     Record<string, SessionInspectionResponse | null>
   >({})
@@ -261,6 +322,10 @@ export function App({
   useEffect(() => {
     try { localStorage.setItem('ghost-chat-drafts', JSON.stringify(Object.fromEntries(Object.entries(drafts).filter(([, text]) => text)))) } catch { /* storage full: the draft stays in memory */ }
   }, [drafts])
+  const [handoffLinks,setHandoffLinks]=useState<HandoffLink[]>(()=>{
+    try{return readHandoffLinks(JSON.parse(localStorage.getItem('ghost-handoff-links')??'[]'))}catch{return []}
+  })
+  useEffect(()=>{try{localStorage.setItem('ghost-handoff-links',JSON.stringify(handoffLinks))}catch{/* local-only links remain in memory */}},[handoffLinks])
   const [queuedPromptsByKey, setQueuedPromptsByKey] = useState<Record<string, QueuedPromptItem[]>>({})
   const [runningOutputs, setRunningOutputs] = useState<WorkspaceOutputEntry[]>([])
   const [streamingBotId, setStreamingBotId] = useState<string | null>(null)
@@ -274,6 +339,7 @@ export function App({
     mode: 'create' | 'edit'
     botId?: string | null
     initialProjectId?: string | null
+    focus?: 'project'
   }>({
     open: false,
     mode: 'create',
@@ -283,9 +349,15 @@ export function App({
   const [projects, setProjects] = useState<ProjectEntry[]>(() =>
     hasBridge ? [] : INITIAL_MOCK_PROJECTS,
   )
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [bannerError, setRawBannerError] = useState<string | null>(null)
-  const setBannerError = useCallback((message: string | null) => setRawBannerError(message && friendlyError(message)), [])
+  const [retrying, setRetrying] = useState(false)
+  const retryingRef = useRef(false)
+  const setBannerError = useCallback((message: string | null) => {
+    const text = message && friendlyError(message)
+    setRawBannerError(text)
+    // A note about something the person chose not to do clears itself; real errors stay until dismissed.
+    if (text && NOTE_BANNER.test(text)) window.setTimeout(() => setRawBannerError((current) => current === text ? null : current), 5000)
+  }, [])
   const [health, setHealth] = useState<DaemonHealthResponse | null>(null)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [runtimeSnapshot, setRuntimeSnapshot] = useState<RuntimeSnapshot | null>(null)
@@ -320,6 +392,7 @@ export function App({
   })
   const [teamRuns, setTeamRuns] = useState<Array<Record<string, unknown>>>([])
   const [activeTeamRunId, setActiveTeamRunId] = useState<string | null>(null)
+  const [summaryTeamOpen,setSummaryTeamOpen]=useState<{teamId:string;ticket:number;advanced:boolean}|null>(null)
   const [activeTeamRun, setActiveTeamRun] = useState<Record<string, unknown> | null>(null)
   const [teamTasks, setTeamTasks] = useState<Array<Record<string, unknown>>>([])
   const [teamApprovals, setTeamApprovals] = useState<Array<Record<string, unknown>>>([])
@@ -328,6 +401,8 @@ export function App({
   const [teamAggregateUsage, setTeamAggregateUsage] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreview, setTeamPlanPreview] = useState<Record<string, unknown> | null>(null)
   const [teamPlanPreviewError, setTeamPlanPreviewError] = useState<string | null>(null)
+  /** The plan shown in Preview plan, as the person edited it; Start uses it for the same goal. */
+  const [teamPlanDraft, setTeamPlanDraft] = useState<{ goal: string; plan: TeamPlan } | null>(null)
   const [teamRunError, setTeamRunError] = useState<string | null>(null)
   const [startingTeamRun, setStartingTeamRun] = useState(false)
   const [cancellingTeamRun, setCancellingTeamRun] = useState(false)
@@ -340,9 +415,16 @@ export function App({
     teamOrder: [],
   })
   const teamRequestSeqRef = useRef(0)
+  const teamRunIntent=useRef(new GroupRunIntent()).current
+  const renderedTeamIntent=teamRunIntent.capture()
   useEffect(() => notifyFinished(), [])
   const activeTeam = teams.find((t) => t.id === activeTeamId) ?? null
-  const activeBotSessions = activeBot ? (sessionsByBot[activeBot.id] ?? []) : []
+  // The list was read before the latest replies: what is running now comes from the runs this window follows.
+  const activeBotSessions = (activeBot ? sessionsByBot[activeBot.id] ?? [] : []).map((session) => {
+    const run = activeRunBySession[session.id]
+    const activeRunId = run === undefined || run === null ? session.activeRunId : TERMINAL_RUN_STATUSES.has(run.status) ? null : run.id
+    return activeRunId === session.activeRunId ? session : { ...session, activeRunId }
+  })
   const activeSessionId = activeBot ? (activeSessionByBot[activeBot.id] ?? null) : null
   const draftKey = draftKeyFor(activeBotId, activeSessionId)
   useEffect(() => { setRawBannerError(null) }, [activeBotId, activeSessionId])
@@ -351,6 +433,18 @@ export function App({
   const [filesByKey, setFilesByKey] = useState<Record<string, ChatFile[]>>({})
   const chatFiles = filesByKey[draftKey] ?? []
   const setChatFiles = (update: (files: ChatFile[]) => ChatFile[]) => setFilesByKey((previous) => ({ ...previous, [draftKey]: update(previous[draftKey] ?? []) }))
+  const attachRef = useRef(setChatFiles)
+  attachRef.current = setChatFiles
+  useEffect(() => {
+    const attach = (event: Event) => {
+      const { files, done } = (event as CustomEvent<AttachRequest>).detail
+      if (activeTeamIdRef.current || activePrivateTaskIdRef.current) return done('Open a bot chat to attach this.')
+      const add = attachRef.current
+      void readChatFiles(files).then((added) => { add((current) => [...current, ...added]); done() }, () => done('Could not attach the image.'))
+    }
+    window.addEventListener(attachFilesEvent, attach)
+    return () => window.removeEventListener(attachFilesEvent, attach)
+  }, [])
   const setDraft = (text: string) => setDrafts((previous) => ({ ...previous, [draftKey]: text }))
   useEffect(() => {
     if (activeBotId && activeSessionId) setDrafts((previous) => migrateBotDraftToSession(previous, activeBotId, activeSessionId))
@@ -377,6 +471,32 @@ export function App({
   const dispatchMockTurnRef = useRef<((botId: string, text: string) => void) | null>(null)
   activeBotIdRef.current = activeBotId
   activeSessionIdRef.current = activeSessionId
+  const draftsRef = useRef(drafts)
+  draftsRef.current = drafts
+  const [composerFocus, setComposerFocus] = useState(0)
+  // Terminal's diff notes go to the bot chat on screen (workspaceEvents.ts); group and task chats take none.
+  const chatOnScreen = activePrivateTaskId || activeTeamId || !activeBot ? null : activeBot
+  useEffect(() => {
+    publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null, Boolean(activePrivateTaskId))
+  }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId, activePrivateTaskId])
+  useEffect(() => () => publishChat(null), [])
+  useEffect(() => {
+    const take = (event: Event) => {
+      const request = (event as CustomEvent<WorkspaceRequest>).detail
+      if (request.kind !== 'draft') return
+      const bot = botsRef.current.find((b) => b.id === activeBotIdRef.current) ?? botsRef.current[0]
+      if (activeTeamIdRef.current || activePrivateTaskIdRef.current || !bot) return request.done('Open a bot chat to use these notes.')
+      const key = draftKeyFor(activeBotIdRef.current, activeSessionIdRef.current)
+      const current = draftsRef.current[key] ?? ''
+      if (current.trimStart().startsWith('/')) return request.done('The message box holds a command. Send or delete it first.')
+      if (appendDraft(current, request.text).length > DRAFT_LIMIT) return request.done('These notes are too long for one message. Shorten or delete some.')
+      setDrafts((previous) => ({ ...previous, [key]: appendDraft(previous[key] ?? '', request.text) }))
+      setComposerFocus((value) => value + 1)
+      request.done()
+    }
+    window.addEventListener(workspaceRequest, take)
+    return () => window.removeEventListener(workspaceRequest, take)
+  }, [])
   activeTeamIdRef.current = activeTeamId
   activePrivateTaskIdRef.current = activePrivateTaskId
   botsRef.current = bots
@@ -398,7 +518,8 @@ export function App({
   const activeSessionInspection = activeSessionId
     ? (inspectionBySession[activeSessionId] ?? null)
     : null
-  const activeSessionIsStreaming = Boolean(
+  const activeSessionSending = Boolean(activeBot && sendingKeys.has(activeSessionId ?? `pending:${activeBot.id}`))
+  const activeSessionIsStreaming = activeSessionSending || Boolean(
     activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status),
   )
   const activeMessages = hasBridge
@@ -427,6 +548,7 @@ export function App({
     const bridge = window.ghostBot
     if (!bridge) return
 
+    const bootTicket=navigationIntent.capture()
     const legacy = loadUiPreferences()
     void Promise.all([
       bridge.getDaemonHealth(),
@@ -454,8 +576,13 @@ export function App({
           loadedSettings.general.launchBehavior === 'restore'
             ? (botsRes.activeBotId ?? botsRes.bots[0]?.id ?? null)
             : (botsRes.bots[0]?.id ?? null)
-        freshStartRef.current = loadedSettings.general.launchBehavior === 'new-session' ? initialBotId : null
-        setActiveBotId(initialBotId)
+        if (navigationIntent.current(bootTicket)) {
+          freshStartRef.current = loadedSettings.general.launchBehavior === 'new-session' && initialBotId ? {bot:initialBotId,ticket:bootTicket} : null
+          setActiveBotId(initialBotId)
+        } else {
+          // Late boot settings must not arm a fresh chat for a later selection.
+          setActiveBotId(prev=>prev??initialBotId)
+        }
         if (initialBotId) {
           setNavHistory((prev) =>
             prev.items.length === 0
@@ -488,7 +615,7 @@ export function App({
             setTeamsLoaded(true)
           })
           .catch((err: unknown) => {
-            setTeamsError(err instanceof Error ? err.message : 'Failed to load teams')
+            setTeamsError(errorText(err, 'Failed to load teams'))
             setTeamsLoaded(true)
           })
         bridge
@@ -499,7 +626,7 @@ export function App({
           .catch(() => {})
       })
       .catch((err: unknown) => {
-        setBannerError(err instanceof Error ? err.message : 'Failed to load workspace state')
+        setBannerError(errorText(err, 'Failed to load workspace state'))
         setBotsLoaded(true)
         setTeamsLoaded(true)
       })
@@ -510,7 +637,6 @@ export function App({
       .then((res) => {
         if (!res) return
         setProjects(res.projects)
-        setSelectedProjectId(res.selectedProjectId ?? null)
       })
       .catch(() => {})
   }, [])
@@ -522,7 +648,12 @@ export function App({
       void refreshProjects(bridge, event)
         .then((res) => {
           setProjects(res.projects)
-          setSelectedProjectId(res.selectedProjectId ?? null)
+          // A reconnected project moved its bots to the new folder.
+          return bridge.listBots().then(({ bots: records }) => {
+            const folders = new Map(records.map((record) => [record.id, record.workspacePath]))
+            setBots((prev) => prev.some((bot) => folders.has(bot.id) && folders.get(bot.id) !== bot.workspacePath)
+              ? prev.map((bot) => folders.has(bot.id) ? { ...bot, workspacePath: folders.get(bot.id)! } : bot) : prev)
+          })
         })
         .catch(() => {})
     }
@@ -587,11 +718,19 @@ export function App({
       runPollTimersRef.current.set(run.id, timer)
     }
 
+    let failures = 0
+    const markSilent = (silent: boolean) => setMessagesBySession((prev) => {
+      const list = prev[sessionId]
+      if (!list?.some((m) => m.role === 'assistant' && m.streaming && (silent ? m.reconnecting !== DAEMON_SILENT : m.reconnecting === DAEMON_SILENT))) return prev
+      return { ...prev, [sessionId]: list.map((m) => m.role === 'assistant' && m.streaming
+        ? { ...m, reconnecting: silent ? DAEMON_SILENT : m.reconnecting === DAEMON_SILENT ? undefined : m.reconnecting } : m) }
+    })
+
     const pollOnce = async () => {
       if (!runSeqCursorRef.current.has(activeKey)) return
       try {
         const collectedEvents: Awaited<ReturnType<typeof bridge.getRunEvents>>['events'] = []
-        const fromStart = !runSeqCursorRef.current.has(run.id)
+        const fromStart = !runSeqCursorRef.current.get(run.id)
         let afterSeq = runSeqCursorRef.current.get(run.id) ?? 0
         let hasMore = true
         let pages = 0
@@ -606,6 +745,10 @@ export function App({
         }
         const latestRun = await bridge.getRun(run.id)
         if (!runSeqCursorRef.current.has(activeKey)) return
+        if (failures > 0) {
+          failures = 0
+          markSilent(false)
+        }
 
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
@@ -628,20 +771,26 @@ export function App({
             let nextText = fromStart && collectedEvents.some((evt) => evt.type === 'message.delta') ? '' : target.text
             let nextTools = target.tools ? [...target.tools] : []
             let nextApproval = target.approval
+            let nextReconnecting = target.reconnecting
 
             for (const evt of collectedEvents) {
-              if (evt.type === 'message.delta' && typeof evt.payload.delta === 'string') {
+              if (evt.type === 'message.delta' || evt.type === 'tool.started') nextReconnecting = undefined
+              if (evt.type === 'run.reconnecting') {
+                nextReconnecting = reconnectNotice(evt.payload)
+              } else if (evt.type === 'message.delta' && typeof evt.payload.delta === 'string') {
                 nextText += evt.payload.delta
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
+                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running' })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
+                const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: /^(failed|error)/i.test(String(evt.payload.summary ?? '')) ? 'failed' as const : 'done' as const } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -695,6 +844,7 @@ export function App({
               text: nextText,
               tools: nextTools.length > 0 ? nextTools : undefined,
               approval: nextApproval,
+              reconnecting: nextReconnecting,
               streaming: !TERMINAL_RUN_STATUSES.has(latestRun.status),
             }
             return { ...prev, [sessionId]: updated }
@@ -729,7 +879,8 @@ export function App({
             saveSessionStats(all)
             return all
           })
-          await refreshSessionMessages(sessionId, latestRun)
+          // The reply is over: what follows only refreshes the view and must never turn it into a failure.
+          await refreshSessionMessages(sessionId, latestRun).catch(() => undefined)
           const isCurrentlyViewed =
             !activeTeamIdRef.current &&
             !activePrivateTaskIdRef.current &&
@@ -739,11 +890,11 @@ export function App({
             await bridge.markSessionRead(sessionId).catch(() => undefined)
           }
           const [sessRes, insp] = await Promise.all([
-            listBotConversations(bridge, botId),
-            bridge.inspectSession(sessionId),
+            listBotConversations(bridge, botId).catch(() => null),
+            bridge.inspectSession(sessionId).catch(() => null),
           ])
-          setSessionsByBot((prev) => ({ ...prev, [botId]: sessRes.sessions }))
-          setInspectionBySession((prev) => ({ ...prev, [sessionId]: insp }))
+          if (sessRes) setSessionsByBot((prev) => ({ ...prev, [botId]: sessRes.sessions }))
+          if (insp) setInspectionBySession((prev) => ({ ...prev, [sessionId]: insp }))
           if (latestRun.runtimeId === 'codex') {
             void handleRefreshRuntime().catch(() => undefined)
           }
@@ -789,12 +940,11 @@ export function App({
         } else {
           scheduleNext(120)
         }
-      } catch (err) {
-        stopPollingRun(run.id)
-        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: { ...run, status: 'failed' } }))
-        setMessagesBySession((prev) => ({ ...prev, [sessionId]: (prev[sessionId] ?? []).map((m) => (m.role === 'assistant' && m.streaming ? { ...m, streaming: false } : m)) }))
-        setBots((prev) => prev.map((b) => (b.id === botId ? { ...b, statusLabel: 'Error', avatarStatus: 'idle' } : b)))
-        setBannerError(err instanceof Error ? err.message : 'Failed to poll run events')
+      } catch {
+        // Only the daemon says a run failed; until then a read that did not work is tried again.
+        failures += 1
+        if (failures === 2) markSilent(true)
+        scheduleNext(pollRetryDelay(failures))
       }
     }
 
@@ -807,13 +957,24 @@ export function App({
 
     let cancelled = false
     const syncSessions = async () => {
+      const ticket=navigationIntent.capture()
+      const current=()=>!cancelled&&navigationIntent.current(ticket)
+      await navigationIntent.settled()
+      if (!current()) return
+      const createEmpty=async()=>{
+        let created:Awaited<ReturnType<typeof bridge.createSession>>|undefined
+        const written=await navigationIntent.write(ticket,async()=>{
+          if(current())created=await bridge.createSession({agentId:activeBotId,title:'New conversation',reuseEmpty:true})
+        })
+        return written&&current()?created:undefined
+      }
       try {
         let listRes = await listBotConversations(bridge, activeBotId)
-        if (cancelled) return
+        if (!current()) return
 
         if (listRes.sessions.length === 0) {
-          const created = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
-          if (cancelled) return
+          const created = await createEmpty()
+          if (!created || !current()) return
           listRes = {
             sessions: [created],
             activeSessionId: created.id,
@@ -822,13 +983,16 @@ export function App({
         }
 
         let chosenSessionId = listRes.activeSessionId ?? listRes.sessions[0]?.id ?? null
-        if (freshStartRef.current === activeBotId) {
+        const fresh=freshStartRef.current
+        if (fresh && fresh.ticket!==ticket) freshStartRef.current=null
+        if (fresh?.bot===activeBotId && fresh.ticket===ticket) {
           freshStartRef.current = null
-          const unused = await bridge.createSession({ agentId: activeBotId, title: 'New conversation', reuseEmpty: true })
-          if (cancelled) return
+          const unused = await createEmpty()
+          if (!unused || !current()) return
           listRes = { ...listRes, sessions: [unused, ...listRes.sessions.filter((s) => s.id !== unused.id)] }
           chosenSessionId = unused.id
         }
+        if (!current()) return
         setSessionsByBot((prev) => ({ ...prev, [activeBotId]: listRes.sessions }))
         setActiveSessionByBot((prev) => ({ ...prev, [activeBotId]: chosenSessionId }))
 
@@ -837,7 +1001,7 @@ export function App({
           let activeRun: RunRecord | null = null
           if (chosenSession?.activeRunId) {
             activeRun = await bridge.getRun(chosenSession.activeRunId)
-            if (cancelled) return
+            if (!current()) return
             setActiveRunBySession((prev) => ({ ...prev, [chosenSessionId]: activeRun }))
           }
 
@@ -845,7 +1009,7 @@ export function App({
             bridge.listMessages({ sessionId: chosenSessionId, limit: 200 }),
             bridge.inspectSession(chosenSessionId),
           ])
-          if (cancelled) return
+          if (!current()) return
           setMessagesBySession((prev) => ({
             ...prev,
             [chosenSessionId]: keepStreamed(prev[chosenSessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
@@ -857,9 +1021,7 @@ export function App({
           }
         }
       } catch (err) {
-        if (!cancelled) {
-          setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
-        }
+        if (current()) setBannerError(errorText(err, 'Failed to load sessions'))
       }
     }
 
@@ -869,9 +1031,21 @@ export function App({
     }
   }, [activeBotId, botsLoaded])
 
+  /** Changes still being saved; an answer to an older one must not undo what a newer one already shows. */
+  const settingsPending = useRef(0)
   const queueSettingsWrite = (write: () => Promise<AppSettings>): Promise<void> => {
+    settingsPending.current += 1
     const written = settingsWrites.current.then(async () => {
-      setSettings(await write())
+      try {
+        const saved = await write()
+        if (settingsPending.current === 1) setSettings(saved)
+      } catch (err) {
+        // What was shown ahead of the save goes back to what is saved.
+        if (settingsPending.current === 1) await window.ghostBot?.getSettings().then(setSettings).catch(() => {})
+        throw err
+      } finally {
+        settingsPending.current -= 1
+      }
     })
     settingsWrites.current = written.catch(() => undefined)
     return written
@@ -927,20 +1101,47 @@ export function App({
     window.addEventListener(rightPanelToggle, toggle)
     return () => window.removeEventListener(rightPanelToggle, toggle)
   }, [])
-  useEffect(() => {
+  // In the same frame as the panel itself, so the button never says the opposite of what is on screen.
+  useLayoutEffect(() => {
     rightPanel.open = !prefs.rightCollapsed
-    window.dispatchEvent(new Event(rightPanelState))
   }, [prefs.rightCollapsed])
+  // A terminal shown in the chat's panel gets its own width (480 at first), kept apart from the other tabs'.
+  const [terminalWidth, setTerminalWidth] = useState(() => Number(localStorage.getItem('ghost-right-terminal-width')) || 480)
+  const showsTerminal = Boolean(usePicked()) && !panelHost
+  const rightWidth = showsTerminal ? terminalWidth : prefs.rightWidth
+  const setRightWidth = (width: number) => {
+    const next = Math.min(800, Math.max(240, width))
+    if (!showsTerminal) { updateAppearance({ rightWidth: next }); return }
+    setTerminalWidth(next)
+    localStorage.setItem('ghost-right-terminal-width', String(next))
+  }
   const updateAppearance = (patch: Partial<UiPreferences>) => {
+    // Shown at once: a held arrow key on a panel's edge counts from the width on screen.
+    setSettings((prev) => ({ ...prev, appearance: { ...prev.appearance, ...patch } }))
     void handleUpdateSettings({ appearance: patch }).catch((err: unknown) => {
-      setBannerError(err instanceof Error ? err.message : 'Failed to save appearance preference')
+      setBannerError(errorText(err, 'Failed to save appearance preference'))
     })
   }
+  const [listOver, setListOver] = useState(false)
+  useEffect(() => {
+    if (!listOver) return
+    const down = (event: MouseEvent) => {
+      const at = event.target as Element | null
+      // Menus and dialogs opened from the list are part of it.
+      if (at?.closest('.gb-center, .wt-workspace')) setListOver(false)
+    }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setListOver(false) }
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
+  }, [listOver])
+  const leftCollapsed = tight ? !listOver : prefs.leftCollapsed
+  const showLeft = (on: boolean) => tight ? setListOver(on) : updateAppearance({ leftCollapsed: !on })
 
   // A clicked link was opened in the in-app Browser: open the right panel on that tab.
   const [showBrowser, setShowBrowser] = useState(false)
   const browserShown = useCallback(() => setShowBrowser(false), [])
-  useEffect(() => window.ghostBot?.onShowWorkspaceBrowser?.(() => setShowBrowser(true)), [])
+  useEffect(() => window.ghostBot?.onShowWorkspaceBrowser?.(() => { setBrowserView('yours'); setShowBrowser(true) }), [])
   useEffect(() => {
     if (showBrowser && prefs.rightCollapsed) updateAppearance({ rightCollapsed: false })
   }, [showBrowser])
@@ -949,14 +1150,14 @@ export function App({
     (side: 'left' | 'right') => (e: ReactMouseEvent<HTMLDivElement>) => {
       e.preventDefault()
       const startX = e.clientX
-      const startWidth = side === 'left' ? prefs.leftWidth : prefs.rightWidth
+      const startWidth = side === 'left' ? prefs.leftWidth : rightWidth
 
       const onMove = (ev: MouseEvent) => {
         const delta = ev.clientX - startX
         if (side === 'left') {
-          updateAppearance({ leftWidth: Math.min(520, Math.max(180, startWidth + delta)) })
+          updateAppearance({ leftWidth: Math.min(380, Math.max(180, startWidth + delta)) })
         } else {
-          updateAppearance({ rightWidth: Math.min(800, Math.max(240, startWidth - delta)) })
+          setRightWidth(startWidth - delta)
         }
       }
       const onUp = () => {
@@ -973,9 +1174,9 @@ export function App({
       e.preventDefault()
       const step = e.key === 'ArrowRight' ? 16 : -16
       if (side === 'left') {
-        updateAppearance({ leftWidth: Math.min(520, Math.max(180, prefs.leftWidth + step)) })
+        updateAppearance({ leftWidth: Math.min(380, Math.max(180, prefs.leftWidth + step)) })
       } else {
-        updateAppearance({ rightWidth: Math.min(800, Math.max(240, prefs.rightWidth - step)) })
+        setRightWidth(rightWidth - step)
       }
     }
 
@@ -987,50 +1188,71 @@ export function App({
       setTeams(res.teams)
       setTeamsError(null)
     } catch (err) {
-      setTeamsError(err instanceof Error ? err.message : 'Failed to load teams')
+      setTeamsError(errorText(err, 'Failed to load teams'))
     }
   }
 
-  const loadTeamWorkspace = async (teamId: string, preferredRunId?: string | null) => {
+  const [archivedTeam, setArchivedTeam] = useState<{ id: string; name: string } | null>(null)
+  const loadArchivedTeams = async () => {
+    const bridge = window.ghostBot
+    if (!bridge) return []
+    return (await bridge.listTeams({ includeArchived: true, limit: 100 })).teams.filter((team) => team.archivedAt)
+  }
+  const handleRestoreTeam = async (teamId: string) => {
     const bridge = window.ghostBot
     if (!bridge) return
-    const reqSeq = ++teamRequestSeqRef.current
+    await bridge.restoreTeam(teamId)
+    setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
+    await refreshTeams()
+  }
+  const handleDeleteTeam = async (teamId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.deleteTeam(teamId)
+    setArchivedTeam((prev) => (prev?.id === teamId ? null : prev))
+  }
+
+  const loadTeamWorkspace = async (teamId:string, preferredRunId:string|null= null, explicit=false, expected:GroupRunIntentToken|null=renderedTeamIntent) => {
+    const bridge=window.ghostBot
+    if (!bridge) return
+    const selection=explicit ? teamRunIntent.select(teamId,preferredRunId) : expected
+    if (!teamRunIntent.current(selection) || !teamRunIntent.matches(selection,teamId,preferredRunId)) return
+    const reqSeq=++teamRequestSeqRef.current
+    const current=()=>teamRunIntent.current(selection)&&reqSeq===teamRequestSeqRef.current
+    if(explicit){
+      // Never keep another run's actionable data on screen during an exact selection.
+      setActiveTeamRunId(preferredRunId)
+      setActiveTeamRun(null);setTeamTasks([]);setTeamApprovals([]);setTeamMessages([])
+      setTeamDiagnostics(null);setTeamAggregateUsage(null);setTeamRunError(null)
+    }
     try {
-      const runsRes = await bridge.listTeamRuns(teamId)
-      if (reqSeq !== teamRequestSeqRef.current) return
-      const runs = runsRes.runs
-      setTeamRuns(runs)
-      const chosenRunId =
-        (preferredRunId && runs.some((r) => r.id === preferredRunId) ? preferredRunId : null) ??
-        (typeof runs[0]?.id === 'string' ? runs[0].id : null)
-      setActiveTeamRunId(chosenRunId)
-      if (!chosenRunId) {
-        setActiveTeamRun(null)
-        setTeamTasks([])
-        setTeamApprovals([])
-        setTeamMessages([])
-        setTeamDiagnostics(null)
-        setTeamAggregateUsage(null)
+      const runsRes=await bridge.listTeamRuns(teamId)
+      if(!current())return
+      const {runs,chosenRunId}=await resolveGroupRunSelection(teamId,runsRes.runs,preferredRunId,id=>bridge.getTeamRun(id))
+      if(!current())return
+      if(!chosenRunId){
+        if(!teamRunIntent.resolve(selection,null))return
+        setTeamRuns(runs);setActiveTeamRunId(null);setActiveTeamRun(null)
+        setTeamTasks([]);setTeamApprovals([]);setTeamMessages([]);setTeamDiagnostics(null);setTeamAggregateUsage(null)
         return
       }
-      const [runObj, tasksRes, approvalsRes, messagesRes, diagObj, usageObj] = await Promise.all([
+      const [runObj,tasksRes,approvalsRes,messagesRes,diagObj,usageObj]=await Promise.all([
         bridge.getTeamRun(chosenRunId),
         bridge.listTeamRunTasks(chosenRunId),
         bridge.listTeamRunApprovals(chosenRunId),
-        bridge.listTeamMessages({ teamId, teamRunId: chosenRunId, limit: 100 }),
-        bridge.getTeamDiagnostics(chosenRunId).catch(() => null),
-        bridge.getTeamAggregateUsage(chosenRunId).catch(() => null),
+        bridge.listTeamMessages({teamId,teamRunId:chosenRunId,limit:100}),
+        bridge.getTeamDiagnostics(chosenRunId).catch(()=>null),
+        bridge.getTeamAggregateUsage(chosenRunId).catch(()=>null),
       ])
-      if (reqSeq !== teamRequestSeqRef.current) return
-      setActiveTeamRun(runObj)
-      setTeamTasks(tasksRes.tasks)
-      setTeamApprovals(approvalsRes.approvals)
-      setTeamMessages(messagesRes.messages)
-      setTeamDiagnostics(diagObj)
-      setTeamAggregateUsage(usageObj)
-    } catch (err) {
-      if (reqSeq !== teamRequestSeqRef.current) return
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to load team workspace')
+      if(!current())return
+      if(runObj.id!==chosenRunId||runObj.teamId!==teamId)throw Error('Group run unavailable')
+      if(!teamRunIntent.resolve(selection,chosenRunId))return
+      // Commit coherent run, tasks, approvals and selector together after exact identity validation.
+      setTeamRuns(runs);setActiveTeamRunId(chosenRunId);setActiveTeamRun(runObj)
+      setTeamTasks(tasksRes.tasks);setTeamApprovals(approvalsRes.approvals);setTeamMessages(messagesRes.messages)
+      setTeamDiagnostics(diagObj);setTeamAggregateUsage(usageObj);setTeamRunError(null)
+    }catch(err){
+      if(current())setTeamRunError(errorText(err,'Failed to load team workspace'))
     }
   }
 
@@ -1045,43 +1267,10 @@ export function App({
       status === 'cancelling'
     if (!isActive) return
     const timer = window.setTimeout(() => {
-      void loadTeamWorkspace(activeTeamId, activeTeamRunId)
+      void loadTeamWorkspace(activeTeamId, activeTeamRunId,false,renderedTeamIntent)
     }, 800)
     return () => window.clearTimeout(timer)
   }, [activeTeamId, activeTeamRunId, activeTeamRun])
-
-  const buildDefaultTeamPlan = (team: TeamRecordDto, goal: string) => {
-    const workers = team.memberBotIds.filter((id) => id !== team.leadBotId)
-    if (workers.length === 0) {
-      return {
-        summary: `Single-lead plan for ${team.name}`,
-        tasks: [
-          {
-            planKey: 'lead_task',
-            assignedBotId: team.leadBotId,
-            prompt: goal,
-          },
-        ],
-      }
-    }
-    const firstWorker = workers[0]
-    return {
-      summary: `Coordinated plan for ${team.name}`,
-      tasks: [
-        {
-          planKey: 'worker_research',
-          assignedBotId: firstWorker,
-          prompt: `Investigate and prepare findings for: ${goal}`,
-        },
-        {
-          planKey: 'lead_synthesis',
-          assignedBotId: team.leadBotId,
-          prompt: `Synthesize worker findings into final response for: ${goal}`,
-          dependsOn: ['worker_research'],
-        },
-      ],
-    }
-  }
 
   // A task finishes in the daemon whichever chat is open, so the sidebar asks while any is unfinished.
   const hasUnfinishedTask = privateTasks.some((t) => ['queued', 'running', 'awaiting_approval', 'cancelling'].includes(t.status))
@@ -1094,6 +1283,7 @@ export function App({
   }, [hasUnfinishedTask])
 
   const clearTeamWorkspaceState = () => {
+    teamRunIntent.clear()
     teamRequestSeqRef.current += 1
     setTeamRuns([])
     setActiveTeamRunId(null)
@@ -1105,6 +1295,7 @@ export function App({
     setTeamAggregateUsage(null)
     setTeamPlanPreview(null)
     setTeamPlanPreviewError(null)
+    setTeamPlanDraft(null)
     setTeamRunError(null)
   }
 
@@ -1117,22 +1308,19 @@ export function App({
       .catch(() => {})
   }
 
-  const pushNavHistory = (kind: 'bot' | 'team', id: string) => {
-    setNavHistory((prev) => {
-      const current = prev.items[prev.index]
-      if (current && current.kind === kind && current.id === id) return prev
-      const truncated = prev.items.slice(0, prev.index + 1)
-      const next = [...truncated, { kind, id }].slice(-24)
-      return { items: next, index: next.length - 1 }
-    })
-  }
+  const pushNavHistory = (kind: 'bot' | 'team', id: string) => setNavHistory((prev) => recordVisit(prev, { kind, id }))
 
-  const handleSelectTeam = (teamId: string, recordHistory = true) => {
+  const handleSelectTeam = (teamId: string, recordHistory = true, fromSearch = false, intent?: number, summaryTarget?:{runId?:string;discussionId?:string|null}) => {
+    const ticket = intent ?? beginNavigation()
+    if (!navigationIntent.current(ticket)) return
+    if(!fromSearch)chatSearch.unselect()
+    if (summaryTarget && "discussionId" in summaryTarget) prepareDiscussionOpen(teamId,summaryTarget.discussionId??null)
+    setSummaryTeamOpen(summaryTarget?{teamId,ticket,advanced:Boolean(summaryTarget.runId)}:null)
     setActivePrivateTaskId(null)
     clearTeamWorkspaceState()
     setActiveTeamId(teamId)
     if (recordHistory) pushNavHistory('team', teamId)
-    void loadTeamWorkspace(teamId)
+    void loadTeamWorkspace(teamId,summaryTarget?.runId??null,true)
   }
 
   const handleAddProject = async () => {
@@ -1143,10 +1331,9 @@ export function App({
       if (!added) return
       const res = await bridge.listProjects()
       setProjects(res.projects)
-      setSelectedProjectId(added.projectId)
       window.dispatchEvent(new Event(projectsChanged))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to add project folder')
+      setBannerError(errorText(err, 'Failed to add project folder'))
     }
   }
 
@@ -1159,7 +1346,7 @@ export function App({
         setProjects(res.projects)
         window.dispatchEvent(new Event(projectsChanged))
       } catch (err) {
-        setBannerError(err instanceof Error ? err.message : 'Failed to rename project')
+        setBannerError(errorText(err, 'Failed to rename project'))
       }
       return
     }
@@ -1177,12 +1364,11 @@ export function App({
           bridge.listTeams(),
         ])
         setProjects(projRes.projects)
-        setSelectedProjectId(projRes.selectedProjectId ?? null)
         setBots(botsRes.bots.map(recordToWorkspaceBot))
         setTeams(teamsRes.teams)
         window.dispatchEvent(new Event(projectsChanged))
       } catch (err) {
-        setBannerError(err instanceof Error ? err.message : 'Failed to remove project')
+        setBannerError(errorText(err, 'Failed to remove project'))
       }
       return
     }
@@ -1214,7 +1400,6 @@ export function App({
     if (bridge && targetProjectId) {
       try {
         await bridge.selectProject(targetProjectId)
-        setSelectedProjectId(targetProjectId)
         window.dispatchEvent(new TerminalProjectSelectedEvent(targetProjectId, terminalId))
         onOpenTerminal?.(origin)
       } catch {
@@ -1227,22 +1412,24 @@ export function App({
 
   /** Back from Ghost Terminal: reopen the same bot/team and conversation, or stay in the ordinary chat if it is gone. */
   const restoreChatContext = async ({ origin }: ChatRestoreRequest) => {
+    const intent = beginNavigation()
     if (origin.kind === 'team') {
-      if (teams.some((team) => team.id === origin.id) && activeTeamId !== origin.id) handleSelectTeam(origin.id)
+      if (teams.some((team) => team.id === origin.id) && activeTeamId !== origin.id) handleSelectTeam(origin.id,true,false,intent)
       return
     }
     if (!bots.some((bot) => bot.id === origin.id)) return
-    if (activeTeamId || activeBotId !== origin.id) handleSelectBot(origin.id)
+    if (activeTeamId || activeBotId !== origin.id) handleSelectBot(origin.id,true,undefined,intent)
     const bridge = window.ghostBot
     if (!bridge) return
     try {
       const list = await listBotConversations(bridge, origin.id)
+      if (!navigationIntent.current(intent)) return
       const sessionId = list.sessions.some((session) => session.id === origin.sessionId)
         ? origin.sessionId
         : (list.activeSessionId ?? list.sessions[0]?.id ?? null)
       setSessionsByBot((prev) => ({ ...prev, [origin.id]: list.sessions }))
       if (!sessionId || sessionId === activeSessionByBot[origin.id]) return
-      await bridge.setActiveSession({ agentId: origin.id, sessionId })
+      if (!await navigationIntent.write(intent, () => bridge.setActiveSession({ agentId: origin.id, sessionId }))) return
       setActiveSessionByBot((prev) => ({ ...prev, [origin.id]: sessionId }))
       const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
       setMessagesBySession((prev) => ({
@@ -1293,10 +1480,10 @@ export function App({
   const handleEditTeam = async (input: UpdateTeamIpcInput) => {
     const bridge = window.ghostBot
     if (bridge) {
+      const selection=renderedTeamIntent
       const updated = await bridge.updateTeam(input)
       await refreshTeams()
-      setActiveTeamId(updated.id)
-      void loadTeamWorkspace(updated.id, activeTeamRunId)
+      if (teamRunIntent.current(selection) && selection.teamId===updated.id) void loadTeamWorkspace(updated.id,selection.runId,false,selection)
       return
     }
     setTeams((prev) =>
@@ -1321,9 +1508,11 @@ export function App({
   const handleArchiveTeam = async (teamId: string) => {
     const bridge = window.ghostBot
     if (bridge) {
-      await bridge.archiveTeam(teamId)
+      const archivedRecord = await bridge.archiveTeam(teamId)
+      setArchivedTeam({ id: archivedRecord.id, name: archivedRecord.name })
       await refreshTeams()
-      if (activeTeamId === teamId) {
+      if (teamRunIntent.capture()?.teamId===teamId) {
+        clearTeamWorkspaceState()
         setActiveTeamId(null)
       }
       return
@@ -1334,26 +1523,28 @@ export function App({
     }
   }
 
-  const handlePreviewTeamPlan = async (goal: string) => {
+  const handlePreviewTeamPlan = async (goal: string, edited?: TeamPlan) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
     setTeamPlanPreviewError(null)
+    const plan = edited ?? buildTeamPlan(activeTeam, goal)
+    setTeamPlanDraft({ goal, plan })
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
       const preview = await bridge.previewTeamPlan({ teamId: activeTeam.id, plan })
       setTeamPlanPreview(preview)
     } catch (err) {
-      setTeamPlanPreviewError(err instanceof Error ? err.message : 'Could not preview the plan')
+      setTeamPlanPreviewError(errorText(err, 'Could not preview the plan'))
     }
   }
 
   const handleStartTeamRun = async (goal: string) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam || startingTeamRun) return false
+    const selection=renderedTeamIntent
     setStartingTeamRun(true)
     setTeamRunError(null)
     try {
-      const plan = buildDefaultTeamPlan(activeTeam, goal)
+      const plan = teamPlanDraft?.goal === goal ? teamPlanDraft.plan : buildTeamPlan(activeTeam, goal)
       const started = await bridge.startTeamRun({
         teamId: activeTeam.id,
         goal,
@@ -1366,11 +1557,14 @@ export function App({
           ? (started.run as Record<string, unknown>)
           : started
       const runId = typeof runObj.id === 'string' ? runObj.id : null
-      setTeamPlanPreview(null)
-      await loadTeamWorkspace(activeTeam.id, runId)
+      if (teamRunIntent.current(selection)) {
+        setTeamPlanPreview(null)
+        setTeamPlanDraft(null)
+        await loadTeamWorkspace(activeTeam.id, runId,true)
+      }
       return true
     } catch (err) {
-      setTeamRunError(err instanceof Error ? friendlyError(err.message) : 'Failed to start team run')
+      setTeamRunError(errorText(err, 'Failed to start the group run'))
       return false
     } finally {
       setStartingTeamRun(false)
@@ -1380,13 +1574,15 @@ export function App({
   const handleCancelTeamRun = async (teamRunId: string) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam || cancellingTeamRun) return
+    const selection=renderedTeamIntent
+    if (!teamRunIntent.matches(selection,activeTeam.id,teamRunId)) return
     setCancellingTeamRun(true)
     setTeamRunError(null)
     try {
       await bridge.cancelTeamRun(teamRunId)
-      await loadTeamWorkspace(activeTeam.id, teamRunId)
+      await loadTeamWorkspace(activeTeam.id, teamRunId,false,selection)
     } catch (err) {
-      setTeamRunError(err instanceof Error ? err.message : 'Failed to cancel team run')
+      setTeamRunError(errorText(err, 'Failed to stop the group run'))
     } finally {
       setCancellingTeamRun(false)
     }
@@ -1399,11 +1595,16 @@ export function App({
   ) => {
     const bridge = window.ghostBot
     if (!bridge || !activeTeam) return
+    const selection=renderedTeamIntent
+    const selectedRunId=activeTeamRunId
+    if(!teamRunIntent.matches(selection,activeTeam.id,selectedRunId))return
     await bridge.resolveApproval({ runId, approvalId, decision })
-    await loadTeamWorkspace(activeTeam.id, activeTeamRunId)
+    await loadTeamWorkspace(activeTeam.id, selectedRunId,false,selection)
   }
 
-  const handleSelectBot = (id: string, recordHistory = true) => {
+  const handleSelectBot = (id: string, recordHistory = true, pickedSession?: string, intent?: number) => {
+    const ticket = intent ?? beginNavigation()
+    if (!navigationIntent.current(ticket)) return
     clearTeamWorkspaceState()
     setActivePrivateTaskId(null)
     setActiveTeamId(null)
@@ -1412,10 +1613,16 @@ export function App({
     const bridge = window.ghostBot
     if (!bridge) return
     void (async () => {
-      await bridge.setActiveBot(id)
-      const sessionId = activeSessionByBot[id] ?? (await bridge.listSessions({ agentId: id })).activeSessionId
-      if (!sessionId) return
+      const knownSession=pickedSession ?? activeSessionByBot[id]
+      if (!await navigationIntent.write(ticket, async()=>{
+        await bridge.setActiveBot(id)
+        if (intent===undefined && knownSession && navigationIntent.current(ticket)) await bridge.setActiveSession({agentId:id,sessionId:knownSession})
+      })) return
+      if (intent===undefined && knownSession) setActiveSessionByBot(prev=>({...prev,[id]:knownSession}))
+      const sessionId = knownSession ?? (await bridge.listSessions({ agentId: id })).activeSessionId
+      if (!sessionId || !navigationIntent.current(ticket)) return
       const { lastReadAt } = await bridge.markSessionRead(sessionId)
+      if (!navigationIntent.current(ticket)) return
       setSessionsByBot((prev) => ({
         ...prev,
         [id]: (prev[id] ?? []).map((session) =>
@@ -1423,7 +1630,7 @@ export function App({
         ),
       }))
     })().catch((err: unknown) => {
-      setBannerError(err instanceof Error ? err.message : 'Failed to open bot conversation')
+      if (navigationIntent.current(ticket)) setBannerError(errorText(err, 'Failed to open bot conversation'))
     })
   }
 
@@ -1468,7 +1675,7 @@ export function App({
                   }
                 : bot))
             }
-            setBannerError(err instanceof Error ? err.message : 'Failed to save bot setting')
+            setBannerError(errorText(err, 'Failed to save bot setting'))
           })
         pendingBotUpdateRef.current = updatePromise
         void updatePromise
@@ -1598,6 +1805,7 @@ export function App({
     const bridge = window.ghostBot
     if (bridge) {
       const res = await bridge.deleteBot(id)
+      setHandoffLinks(prev=>prev.filter(link=>link.sourceBotId!==res.deletedId&&link.targetBotId!==res.deletedId))
       setBots((prev) => prev.filter((b) => b.id !== res.deletedId))
       void refreshTeams()
       setActiveBotId(res.activeBotId)
@@ -1648,7 +1856,7 @@ export function App({
         setInspectionBySession((prev) => ({ ...prev, [activeSessionId]: insp }))
       }
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to reconnect runtime')
+      setBannerError(errorText(err, 'Failed to reconnect runtime'))
     }
   }
 
@@ -1656,7 +1864,10 @@ export function App({
 
   const handleRetryRun = async (runId: string, confirmSideEffects = false) => {
     const bridge = window.ghostBot
-    if (!bridge || !activeBot || !activeSessionId) return
+    if (!bridge || !activeBot || !activeSessionId || retryingRef.current) return
+    // One press starts one retry: the buttons stay off until it has started or failed.
+    retryingRef.current = true
+    setRetrying(true)
     try {
       const idempotencyKey =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -1674,11 +1885,125 @@ export function App({
       await refreshSessionMessages(activeSessionId, started.run)
       startPollingRun(activeBot.id, activeSessionId, started.run, started.assistantMessageId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to retry run')
+      setBannerError(errorText(err, 'Failed to retry run'))
+    } finally {
+      retryingRef.current = false
+      setRetrying(false)
     }
   }
 
+  const [handoffSource,setHandoffSource] = useState<{botId:string;sessionId:string;intent:number}|null>(null)
+  const handoffBot = bots.find(b=>b.id===handoffSource?.botId)
+  const handoffSession = handoffSource ? (sessionsByBot[handoffSource.botId]??[]).find(s=>s.id===handoffSource.sessionId) : undefined
+  const receiveHandoff = async (recipientId:string,text:string,revalidateGit:()=>Promise<boolean>) => {
+    const bridge=window.ghostBot,source=handoffSource
+    if(!bridge||!source||!botsRef.current.some(b=>b.id===recipientId)||recipientId===source.botId)throw new Error('Chat unavailable')
+    const current=()=>navigationIntent.current(source.intent)&&activeBotIdRef.current===source.botId&&activeSessionIdRef.current===source.sessionId&&!activeTeamIdRef.current&&!activePrivateTaskIdRef.current
+    const validateSource=async()=>{
+      const {session}=await bridge.listMessages({sessionId:source.sessionId,limit:1,searchVisibleOnly:true})
+      return session.id===source.sessionId&&session.agentId===source.botId&&!session.archivedAt
+    }
+    return acceptHandoffDraft({current,recipientId,validateSource,create:()=>bridge.createSession({agentId:recipientId,title:'Handoff',reuseEmpty:false,activate:false}),
+    validateBeforeStore:async created=>{
+      const [{session:target},sourceValid,gitValid]=await Promise.all([
+        bridge.listMessages({sessionId:created.id,limit:1,searchVisibleOnly:true}),validateSource(),revalidateGit()])
+      return sourceValid&&gitValid&&target.id===created.id&&target.agentId===recipientId&&!target.archivedAt
+    },onInvalidated:created=>{
+      setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
+      // Keep the edited card open; the dialog reports the inactive empty conversation and blocks a duplicate submit.
+    },store:created=>{
+      setSessionsByBot(prev=>({...prev,[recipientId]:[created,...(prev[recipientId]??[]).filter(s=>s.id!==created.id)]}))
+      setMessagesBySession(prev=>({...prev,[created.id]:[]}))
+      setDrafts(prev=>({...prev,[draftKeyFor(recipientId,created.id)]:text}))
+      setHandoffLinks(prev=>addHandoffLink(prev,{sourceBotId:source.botId,sourceSessionId:source.sessionId,targetBotId:recipientId,targetSessionId:created.id}))
+    },open:async created=>{
+      const ticket=beginNavigation()
+      // The recipient draft already exists. Failed or superseded preference writes must not invite a duplicate.
+      try {
+        if (!await navigationIntent.write(ticket,async()=>{
+          await bridge.setActiveSession({agentId:recipientId,sessionId:created.id})
+          if(navigationIntent.current(ticket))await bridge.setActiveBot(recipientId)
+        }))return
+        setActiveSessionByBot(prev=>({...prev,[recipientId]:created.id}))
+        clearTeamWorkspaceState();setActivePrivateTaskId(null);setActiveTeamId(null);setActiveBotId(recipientId)
+        pushNavHistory('bot',recipientId);setComposerFocus(v=>v+1)
+      } catch { if(navigationIntent.current(ticket))setBannerError('Handoff draft saved. Open the recipient chat to continue.') }
+    }})
+  }
+  const [visibleHandoffLinks,setVisibleHandoffLinks]=useState<HandoffLink[]>([])
+  useEffect(()=>{
+    let current=true
+    setVisibleHandoffLinks([])
+    const bridge=window.ghostBot
+    if(!bridge||!activeBotId||!activeSessionId||activeTeamId||activePrivateTaskId||chatSearch.active)return
+    const candidates=handoffLinks.filter(link=>link.sourceBotId===activeBotId&&link.sourceSessionId===activeSessionId&&bots.some(bot=>bot.id===link.targetBotId))
+    if(!candidates.length)return
+    void Promise.all(candidates.map(async link=>{
+      try{
+        const [{session:source},{session:target}]=await Promise.all([
+          bridge.listMessages({sessionId:link.sourceSessionId,limit:1,searchVisibleOnly:true}),
+          bridge.listMessages({sessionId:link.targetSessionId,limit:1,searchVisibleOnly:true})])
+        return source.id===link.sourceSessionId&&source.agentId===link.sourceBotId&&!source.archivedAt&&
+          target.id===link.targetSessionId&&target.agentId===link.targetBotId&&!target.archivedAt?link:null
+      }catch{return null}
+    })).then(results=>{if(current)setVisibleHandoffLinks(results.filter((link):link is HandoffLink=>link!==null))})
+    return()=>{current=false}
+  },[handoffLinks,activeBotId,activeSessionId,activeTeamId,activePrivateTaskId,chatSearch.active,bots,sessionsByBot])
+  const openHandoffLink=async(link:HandoffLink)=>{
+    const bridge=window.ghostBot
+    if(!bridge)return
+    const intent=beginNavigation()
+    try{
+      const [{session:source},{session:target}]=await Promise.all([
+        bridge.listMessages({sessionId:link.sourceSessionId,limit:1,searchVisibleOnly:true}),
+        bridge.listMessages({sessionId:link.targetSessionId,limit:1,searchVisibleOnly:true})])
+      if(!navigationIntent.current(intent))return
+      if(source.id!==link.sourceSessionId||source.agentId!==link.sourceBotId||source.archivedAt||
+        target.id!==link.targetSessionId||target.agentId!==link.targetBotId||target.archivedAt)throw Error('Chat unavailable')
+      if(!await handleSelectSession(target.id,target.agentId,intent,true)||!navigationIntent.current(intent))return
+      handleSelectBot(target.agentId,true,target.id,intent)
+    }catch{if(navigationIntent.current(intent))setBannerError('Handoff conversation is no longer available.')}
+  }
+  const generateHandoff = async (signal:AbortSignal):Promise<Handoff> => {
+    const bridge=window.ghostBot,source=handoffSource
+    if(!bridge||!source||signal.aborted||!navigationIntent.current(source.intent))throw new Error('Unavailable')
+    const bot=botsRef.current.find(b=>b.id===source.botId)
+    const session=sessionsByBotRef.current[source.botId]?.find(s=>s.id===source.sessionId)
+    // Never implicitly change provider, permissions or session. Only a source already read-only may write the draft.
+    if(!bot||bot.permission!=='read-only'||!['mock','mock-offline'].includes(bot.runtimeId??'')||!session||session.runtimeId!==bot.runtimeId||session.activeRunId)throw new Error('Unavailable')
+    const visible=await bridge.listMessages({sessionId:source.sessionId,limit:1,searchVisibleOnly:true})
+    if(signal.aborted||!navigationIntent.current(source.intent)||visible.session.id!==source.sessionId||visible.session.agentId!==source.botId||visible.session.archivedAt||visible.session.activeRunId)throw new Error('Unavailable')
+    const prompt='Prepare a handoff from this discussion. Reply only with a JSON object of strings: goal, done, blocked. Do not include secrets, file names, paths or credentials. Do not use tools or alter files.'
+    const {run:started}=await bridge.startRun({sessionId:source.sessionId,idempotencyKey:crypto.randomUUID(),text:prompt,handoffSource:{botId:bot.id,runtimeId:session.runtimeId}})
+    let run=started
+    const cancel=()=>{void bridge.cancelRun(started.id).catch(()=>{})}
+    signal.addEventListener('abort',cancel,{once:true})
+    try {
+      if(signal.aborted){cancel();throw new Error('Cancelled')}
+      for(let i=0;i<120&&!TERMINAL_RUN_STATUSES.has(run.status);i++){
+        if(signal.aborted)throw new Error('Cancelled')
+        await new Promise(resolve=>setTimeout(resolve,500))
+        run=await bridge.getRun(run.id)
+      }
+      if(run.status!=='completed'){cancel();throw new Error('Not completed')}
+      let output='',seq=0
+      for(let i=0;i<10;i++){
+        const page=await bridge.getRunEvents({runId:run.id,afterSeq:seq,limit:200})
+        for(const event of page.events)if(event.type==='message.delta'&&typeof event.payload.delta==='string')output+=event.payload.delta
+        if(output.length>20000)throw new Error('Too long')
+        if(!page.hasMore)break
+        seq=page.lastSeq
+      }
+      const result:unknown=JSON.parse(output)
+      if(!result||typeof result!=='object'||!('goal' in result)||!('done' in result)||!('blocked' in result)||
+        typeof result.goal!=='string'||typeof result.done!=='string'||typeof result.blocked!=='string')throw new Error('Invalid draft')
+      await reloadSessions(source.botId)
+      return {goal:result.goal,done:result.done,blocked:result.blocked}
+    }finally{signal.removeEventListener('abort',cancel)}
+  }
+
   const handleNewChat = async () => {
+    const ticket=beginNavigation()
     const bridge = window.ghostBot
     if (!activeBot) return
     if (!bridge) {
@@ -1687,22 +2012,30 @@ export function App({
     }
     try {
       // The daemon gives back the conversation without messages, if there is one, so this may already be in the list.
-      const created = await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })
+      let created: Awaited<ReturnType<typeof bridge.createSession>> | undefined
+      const accepted=await navigationIntent.write(ticket, async()=>{created=await bridge.createSession({ agentId: activeBot.id, title: 'New conversation', reuseEmpty: true })})
+      if (!created) return
+      const session=created
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: [created, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== created.id)],
+        [activeBot.id]: [session, ...(prev[activeBot.id] ?? []).filter((s) => s.id !== session.id)],
       }))
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: created.id }))
-      setMessagesBySession((prev) => ({ ...prev, [created.id]: prev[created.id] ?? [] }))
+      if (!accepted) return
+      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: session.id }))
+      setMessagesBySession((prev) => ({ ...prev, [session.id]: prev[session.id] ?? [] }))
+      setComposerFocus((value) => value + 1)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to create conversation')
+      setBannerError(errorText(err, 'Failed to create conversation'))
     }
   }
 
   const handleCompactSession = async () => {
     if (!activeBot) return
     const msgs = activeMessages
-    if (msgs.length === 0) return
+    if (msgs.length === 0) {
+      setBannerError('Nothing to compact yet: this conversation has no messages.')
+      return
+    }
     const bridge = window.ghostBot
     if (!bridge) {
       const summarySnippet = msgs
@@ -1770,41 +2103,151 @@ export function App({
       // Someone who has since opened another conversation is not pulled away from it.
       if (activeSessionIdRef.current === sessionId) setActiveSessionByBot((prev) => ({ ...prev, [botId]: created.id }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to compact session')
+      setBannerError(errorText(err, 'Failed to compact session'))
     } finally {
       compactingRef.current = false
     }
   }
 
-  const handleSelectSession = async (sessionId: string) => {
+  const handleSelectSession = async (sessionId: string, agentId = activeBot?.id, intent?:number, summaryVisibleOnly=false) => {
+    const ticket = intent ?? beginNavigation()
     const bridge = window.ghostBot
-    if (!activeBot || !bridge) return
+    if (!agentId || !bridge) return false
     try {
-      await bridge.setActiveSession({ agentId: activeBot.id, sessionId })
-      setActiveSessionByBot((prev) => ({ ...prev, [activeBot.id]: sessionId }))
+      const msgRes = await bridge.listMessages({ sessionId, limit: 200, ...(summaryVisibleOnly?{searchVisibleOnly:true}:{}) })
+      if (!navigationIntent.current(ticket)) return false
+      if (msgRes.session.id!==sessionId || msgRes.session.agentId!==agentId || msgRes.session.archivedAt) throw Error('Chat unavailable')
+      const activeRun = msgRes.session.activeRunId ? await bridge.getRun(msgRes.session.activeRunId) : null
+      if (!navigationIntent.current(ticket)) return false
+      if (!await navigationIntent.write(ticket, () => bridge.setActiveSession({agentId,sessionId}))) return false
+      setActiveRunBySession(prev=>({...prev,[sessionId]:activeRun}))
+      setActiveSessionByBot((prev) => ({ ...prev, [agentId]: sessionId }))
       setSessionsByBot((prev) => ({
         ...prev,
-        [activeBot.id]: (prev[activeBot.id] ?? []).map((s) =>
+        [agentId]: (prev[agentId] ?? []).map((s) =>
           s.id === sessionId ? { ...s, unread: false } : s,
         ),
       }))
-      const msgRes = await bridge.listMessages({ sessionId, limit: 200 })
-      const sess = (sessionsByBot[activeBot.id] ?? []).find((s) => s.id === sessionId)
-      let activeRun: RunRecord | null = null
-      if (sess?.activeRunId) {
-        activeRun = await bridge.getRun(sess.activeRunId)
-        setActiveRunBySession((prev) => ({ ...prev, [sessionId]: activeRun }))
-      }
       setMessagesBySession((prev) => ({
         ...prev,
         [sessionId]: keepStreamed(prev[sessionId], msgRes.messages.map((m) => persistedToChatMessage(m, activeRun))),
       }))
       if (activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status)) {
-        startPollingRun(activeBot.id, sessionId, activeRun)
+        startPollingRun(agentId, sessionId, activeRun)
       }
+      return true
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to switch conversation')
+      if (navigationIntent.current(ticket)) setBannerError(errorText(err, 'Failed to switch conversation'))
+      return false
     }
+  }
+
+  // Load the persisted target, not the last page or a workspace inferred from its title.
+  // A newer query/selection invalidates all pending reads before they can change the view.
+  useEffect(() => {
+    const bridge=window.ghostBot
+    if (!bridge || !picked) return
+    let current=true
+    const row=picked.row, ticket=picked.ticket, intent=picked.intent
+    const isCurrent = () => current && navigationIntent.current(intent)
+    void (async () => {
+      if (row.kind==='personal' && row.sessionId && row.agentId) {
+        const page=await bridge.listMessages({sessionId:row.sessionId,limit:80,searchVisibleOnly:true,...(isMessageHit(row)?{aroundMessageId:row.messageId}:{})})
+        if (!isCurrent()) return
+        if (page.session.agentId!==row.agentId || page.session.id!==row.sessionId) throw Error('Unavailable')
+        if (page.session.archivedAt) {
+          setSearchWindow({ticket,archive:page.messages.map(m=>({id:m.id,reply:null,user:m.role==='user',text:m.text,time:m.createdAt}))})
+        } else {
+          const sessionId=row.sessionId, agentId=row.agentId
+          const activeRun=page.session.activeRunId ? await bridge.getRun(page.session.activeRunId) : null
+          if(!isCurrent())return
+          // Serialize search-originated session changes so a slow prior IPC cannot win.
+          if (!isCurrent() || !await navigationIntent.write(intent, () => bridge.setActiveSession({agentId,sessionId}))) return
+          if (!isCurrent()) return
+          handleSelectBot(agentId,true,sessionId,intent)
+          setActiveSessionByBot(prev=>({...prev,[agentId]:sessionId}))
+          setActiveRunBySession(prev=>({...prev,[sessionId]:activeRun}))
+          setSearchWindow({ticket,messages:page.messages.map(m=>persistedToChatMessage(m,activeRun))})
+          void refreshSessionMessages(sessionId,activeRun).catch(()=>{})
+          if(activeRun && !TERMINAL_RUN_STATUSES.has(activeRun.status))startPollingRun(agentId,sessionId,activeRun)
+        }
+        return
+      }
+      if (!row.teamId) throw Error('Unavailable')
+      const teamId=row.teamId
+      if(row.archived || row.kind==='group-run') {
+        let archive: HistoryRow[]
+        if(isMessageHit(row) && row.kind==='group-run' && row.teamRunId) {
+          const page=await bridge.listTeamMessages({teamId,teamRunId:row.teamRunId,searchAnchorMessageId:row.messageId,limit:64})
+          archive=page.messages.map(m=>({id:String(m.id),reply:null,user:m.senderType==='user',text:String(m.content??''),time:String(m.createdAt)}))
+        } else {
+          const page=await bridge.listTeamDiscussion({teamId,...(isMessageHit(row)?{discussionId:row.discussionId??undefined,beforeSeq:row.seq+4}:{})})
+          archive=page.turns.flatMap(t=>[{id:t.id,reply:null as number|null,user:true,text:t.text,time:t.createdAt},
+            ...t.replies.map((r,i)=>({id:t.id,reply:i,user:false,text:r.text,time:t.createdAt}))])
+        }
+        if(isMessageHit(row) && !archive.some(r=>r.id===row.messageId && r.reply===row.replyIndex)) throw Error('Unavailable')
+        if(isCurrent())setSearchWindow({ticket,archive})
+        return
+      }
+      if (isMessageHit(row) && row.kind==='group') {
+        // Resolve the precise discussion/turn before exposing its live view.
+        const page=await bridge.listTeamDiscussion({teamId,discussionId:row.discussionId??undefined,beforeSeq:row.seq+4})
+        const turn=page.turns.find(t=>t.id===row.messageId)
+        if(!turn || (row.replyIndex!==null && !turn.replies[row.replyIndex]))throw Error('Unavailable')
+      }
+      if (!isCurrent()) return
+      handleSelectTeam(teamId,true,true,intent)
+      setSearchWindow({ticket})
+    })().catch(()=>{if(isCurrent())chatSearch.setOpenError('This chat is no longer available.')})
+    return ()=>{current=false}
+  },[picked])
+
+  const daily = useDailySummary(hasBridge && botsLoaded ? window.ghostBot : undefined)
+  const [summaryHost,setSummaryHost] = useState<{bot:string;session:string|null;day:string}|null>(null)
+  const summaryDay = daily.state.kind==='ready' ? daily.state.summary.displayDay : ''
+  useEffect(()=>{
+    if (summaryDay && activeBot && !activeTeamId && !activePrivateTaskId) {
+      setSummaryHost(prev=>prev?.day===summaryDay ? prev : {bot:activeBot.id,session:activeSessionId,day:summaryDay})
+    }
+  },[summaryDay,activeBot?.id,activeSessionId,activeTeamId,activePrivateTaskId])
+  const openSummaryTarget = async (row:DailySummaryRow, draftOnly:boolean) => {
+    const bridge=window.ghostBot
+    if (!bridge) return
+    const target=row.target
+    const intent=beginNavigation()
+    if (target.kind==='groupRun') {
+      const {summary}=await bridge.getDailySummary()
+      if (!navigationIntent.current(intent)) return
+      if (!summary?.rows.some(r=>r.target.kind==='groupRun'&&r.target.teamId===target.teamId&&r.target.teamRunId===target.teamRunId&&r.target.agentId===target.agentId))throw new Error('Group run unavailable')
+      handleSelectTeam(target.teamId,true,false,intent,{runId:target.teamRunId})
+      return
+    }
+    if (target.kind==='session') {
+      if (!bots.some(b=>b.id===target.agentId)) throw new Error('Chat unavailable')
+      const opened=await handleSelectSession(target.sessionId,target.agentId,intent,true)
+      if (!navigationIntent.current(intent)) return
+      if (!opened) throw new Error('Chat unavailable')
+      if (activeBot?.id!==target.agentId || activePrivateTaskId || activeTeamId) handleSelectBot(target.agentId,true,target.sessionId,intent)
+      if (draftOnly) {
+        const key=draftKeyFor(target.agentId,target.sessionId)
+        const text=continuationDraft(row)
+        setDrafts(prev=>({...prev,[key]:appendDraft(prev[key]??'',text)}))
+        setComposerFocus(v=>v+1)
+      }
+      return
+    }
+    if (target.kind==='discussion') {
+      if (!teams.some(t=>t.id===target.teamId)) throw new Error('Group unavailable')
+      handleSelectTeam(target.teamId,true,false,intent,{discussionId:target.discussionId})
+      return
+    }
+    const list=await bridge.listPrivateTaskChats({teamId:target.teamId})
+    if (!navigationIntent.current(intent)) return
+    const task=list.tasks.find(t=>t.teamRunId===target.teamRunId && t.taskId===target.taskId &&
+      t.teamId===target.teamId && t.sessionId===target.sessionId && t.assignedBotId===target.agentId)
+    if (!task) throw new Error('Task unavailable')
+    setPrivateTasks(prev=>[task,...prev.filter(t=>t.teamRunId!==task.teamRunId)])
+    clearTeamWorkspaceState();setActiveTeamId(null);setActivePrivateTaskId(task.teamRunId)
   }
 
   const handleRenameSession = async (sessionId: string, title: string) => {
@@ -1819,13 +2262,19 @@ export function App({
         ),
       }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to rename conversation')
+      setBannerError(errorText(err, 'Failed to rename conversation'))
     }
   }
 
   const [archived, setArchived] = useState<{ botId: string; sessionId: string } | null>(null)
+  // "Moved to Archived" with Undo stays a few seconds, then goes by itself.
+  useEffect(() => {
+    if (!archived) return
+    const timer = window.setTimeout(() => setArchived((current) => current === archived ? null : current), 8000)
+    return () => window.clearTimeout(timer)
+  }, [archived])
   const [archivedByBot, setArchivedByBot] = useState<Record<string, SessionRecord[]>>({})
-  const [archivedRequest, setArchivedRequest] = useState(0)
+  const [archivedRequest, setArchivedRequest] = useState(false)
   const loadArchived = async (botId: string) => {
     const bridge = window.ghostBot
     if (!bridge) return
@@ -1833,13 +2282,20 @@ export function App({
       const { sessions } = await listBotConversations(bridge, botId, true)
       setArchivedByBot((prev) => ({ ...prev, [botId]: sessions }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to load archived chats')
+      setBannerError(errorText(err, 'Failed to load archived chats'))
     }
+  }
+  const reloadSessions = async (botId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    // A failed refresh keeps the list as it is.
+    const list = await listBotConversations(bridge, botId).catch(() => null)
+    if (list) setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
   }
   const viewArchived = () => {
     if (!archived) return
     if (activeTeamId || activePrivateTaskId || activeBotId !== archived.botId) handleSelectBot(archived.botId)
-    setArchivedRequest((n) => n + 1)
+    setArchivedRequest(true)
     setArchived(null)
   }
   const undoArchive = async () => {
@@ -1853,7 +2309,7 @@ export function App({
       setArchived(null)
       await loadArchived(archived.botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+      setBannerError(errorText(err, 'Failed to restore conversation'))
     }
   }
 
@@ -1868,7 +2324,7 @@ export function App({
       setSessionsByBot((prev) => ({ ...prev, [botId]: list.sessions }))
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to restore conversation')
+      setBannerError(errorText(err, 'Failed to restore conversation'))
     }
   }
 
@@ -1890,7 +2346,7 @@ export function App({
       await showWhatIsLeft(bridge, botId, sessionId)
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to archive conversation')
+      setBannerError(errorText(err, 'Failed to archive conversation'))
     }
   }
 
@@ -1902,6 +2358,8 @@ export function App({
     setActiveRunBySession(keep)
     setInspectionBySession(keep)
     setDrafts(keep)
+    setHandoffLinks(prev=>prev.filter(link=>!ids.includes(link.sourceSessionId)&&!ids.includes(link.targetSessionId)))
+    setNavHistory((prev) => ids.reduce(forgetSession, prev))
     setFilesByKey(keep)
     updateQueuedPrompts(keep)
     setSessionStats((prev) => {
@@ -1923,7 +2381,7 @@ export function App({
       await showWhatIsLeft(bridge, botId, sessionId)
       await loadArchived(botId)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to load sessions')
+      setBannerError(errorText(err, 'Failed to load sessions'))
     }
     forgetSessions([sessionId])
   }
@@ -1934,6 +2392,48 @@ export function App({
     const { deletedIds } = await bridge.deleteArchivedSessions(activeBot.id)
     forgetSessions(deletedIds)
     await loadArchived(activeBot.id)
+  }
+
+  /** New chat with any bot: the one on screen gets it here, another one when it opens. */
+  const newChatWith = async (botId: string) => {
+    if (botId === activeBot?.id) {
+      if (activeTeamId || activePrivateTaskId) handleSelectBot(botId)
+      await handleNewChat()
+      return
+    }
+    const ticket=beginNavigation()
+    freshStartRef.current = {bot:botId,ticket}
+    handleSelectBot(botId,true,undefined,ticket)
+    setComposerFocus((value) => value + 1)
+  }
+
+  const archiveSource: ArchivedSource = {
+    chats: async (botIds) => {
+      const bridge = window.ghostBot
+      if (!bridge) return []
+      const lists = await Promise.all(botIds.map((id) => listBotConversations(bridge, id, true)))
+      return lists.flatMap((list) => list.sessions).sort((a, b) => (b.archivedAt ?? b.updatedAt).localeCompare(a.archivedAt ?? a.updatedAt))
+    },
+    groups: loadArchivedTeams,
+    restoreChat: async (session) => {
+      await window.ghostBot?.unarchiveSession(session.id)
+      setArchived((prev) => (prev?.sessionId === session.id ? null : prev))
+      await reloadSessions(session.agentId)
+    },
+    restoreGroup: handleRestoreTeam,
+  }
+  const deleteFromArchive = async (what: ArchivedDelete) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    if (what.kind === 'group') return handleDeleteTeam(what.team.id)
+    if (what.kind === 'chat') {
+      await bridge.deleteSession(what.session.id)
+      forgetSessions([what.session.id])
+      return
+    }
+    for (const botId of new Set(what.sessions.map((session) => session.agentId))) {
+      forgetSessions((await bridge.deleteArchivedSessions(botId)).deletedIds)
+    }
   }
 
   const handleMarkSessionRead = async (sessionId: string) => {
@@ -1948,7 +2448,7 @@ export function App({
         ),
       }))
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to mark conversation as read')
+      setBannerError(errorText(err, 'Failed to mark conversation as read'))
     }
   }
 
@@ -1960,7 +2460,7 @@ export function App({
       const saved = await bridge.updateSidebarOrganization(next)
       setSidebarOrg(saved)
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to save sidebar order')
+      setBannerError(errorText(err, 'Failed to save sidebar order'))
     }
   }
 
@@ -2035,6 +2535,18 @@ export function App({
     return () => window.removeEventListener('focus', onFocus)
   }, [])
 
+  /** Stops one chat's reply and waits (up to 10 s) until the daemon says it has stopped. */
+  const stopRunAndWait = async (runId: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    await bridge.cancelRun(runId)
+    for (let i = 0; i < 20; i += 1) {
+      const run = await bridge.getRun(runId)
+      if (TERMINAL_RUN_STATUSES.has(run.status)) return
+      await new Promise((done) => window.setTimeout(done, 500))
+    }
+  }
+
   const handleStopStream = () => {
     const bridge = window.ghostBot
     if (bridge && activeSessionRun && !TERMINAL_RUN_STATUSES.has(activeSessionRun.status)) {
@@ -2042,7 +2554,7 @@ export function App({
       setActiveRunBySession((prev) => ({ ...prev, [stopped.sessionId]: { ...stopped, status: 'cancelling' } }))
       void bridge.cancelRun(stopped.id).catch((err: unknown) => {
         sendAfterStopRef.current.delete(stopped.sessionId)
-        setBannerError(err instanceof Error ? err.message : 'Failed to cancel run')
+        setBannerError(errorText(err, 'Failed to cancel run'))
       })
       return
     }
@@ -2081,6 +2593,10 @@ export function App({
     if (!bridge) return
     const targetBot = botsRef.current.find((b) => b.id === botId)
     if (!targetBot) return
+    const sendKeys = [preferredSessionId ?? `pending:${botId}`]
+    markSending(sendKeys[0]!, true)
+    let shownIn: string | null = null
+    const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`
     try {
       if (pendingBotUpdateRef.current) {
         await pendingBotUpdateRef.current
@@ -2119,6 +2635,8 @@ export function App({
           agentId: botId,
         })
         targetSessionId = created.id
+        sendKeys.push(created.id)
+        markSending(created.id, true)
         setSessionsByBot((prev) => ({
           ...prev,
           [botId]: [created, ...(prev[botId] ?? [])],
@@ -2149,6 +2667,12 @@ export function App({
         Boolean(fastModeByBotRef.current[botId]) &&
         Boolean(activeModelMeta?.serviceTiers?.includes('fast'))
 
+      // The message and "Sending…" show at once; the stored ones replace them when the daemon answers.
+      const now = new Date().toISOString()
+      shownIn = targetSessionId
+      setMessagesBySession((prev) => ({ ...prev, [targetSessionId]: [...(prev[targetSessionId] ?? []),
+        { id: `${pendingId}-user`, role: 'user', text: text.split(TERMINAL_MARK)[0]!, timestamp: 'Just now', createdAt: now },
+        { id: `${pendingId}-reply`, role: 'assistant', text: '', streaming: true, sending: true, timestamp: 'Just now', createdAt: now }] }))
       const started = await bridge.startRun({
         sessionId: targetSessionId,
         idempotencyKey,
@@ -2168,12 +2692,26 @@ export function App({
       startPollingRun(botId, targetSessionId, started.run, started.assistantMessageId)
       return started
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Failed to start run')
-      // Give back what was typed, unless something new is already in the box.
+      setBannerError(errorText(err, 'Failed to start run'))
+      const failedIn = shownIn
+      if (failedIn) setMessagesBySession((prev) => ({ ...prev, [failedIn]: (prev[failedIn] ?? []).filter((m) => !m.id.startsWith(pendingId)) }))
+      // Give back what was typed, and what waited behind it, unless something new is already in the box.
       const key = draftKeyFor(botId, preferredSessionId)
-      const typed = text.split(TERMINAL_MARK)[0]!
-      if (restore) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
+      const waiting: string[] = []
+      for (const qKey of [`session:${failedIn ?? preferredSessionId}`, `pending:${botId}`]) {
+        for (;;) {
+          const { nextItem, nextQueues } = dequeueNextPromptItem(queuedPromptsByKeyRef.current, qKey)
+          if (!nextItem) break
+          waiting.push(nextItem.text)
+          queuedPromptsByKeyRef.current = nextQueues
+        }
+      }
+      if (waiting.length) setQueuedPromptsByKey(queuedPromptsByKeyRef.current)
+      const typed = [restore ? text.split(TERMINAL_MARK)[0]! : '', ...waiting].filter(Boolean).join('\n\n')
+      if (typed) setDrafts((previous) => (previous[key] ? previous : { ...previous, [key]: typed }))
       if (files.length) setFilesByKey((previous) => ({ ...previous, [key]: files }))
+    } finally {
+      for (const key of sendKeys) markSending(key, false)
     }
   }
   dispatchBridgePromptRef.current = dispatchBridgePrompt
@@ -2311,7 +2849,7 @@ export function App({
         const queue = () => updateQueuedPrompts((prev) => enqueuePromptItem(prev, qKey, text))
         const run = activeSessionRun
         // A typed message joins the running reply at once, unless others are already waiting their turn.
-        if (overrideText || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
+        if (overrideText || activeSessionSending || !run || !activeSessionId || queuedPromptsByKeyRef.current[qKey]?.length) {
           queue()
           return
         }
@@ -2322,7 +2860,11 @@ export function App({
           // The reply may have ended just now, after which nothing would empty the queue.
           else if (TERMINAL_RUN_STATUSES.has((await bridge.getRun(run.id)).status)) await dispatchBridgePrompt(botId, sessionId, text)
           else queue()
-        }).catch(queue)
+        }).catch((error: unknown) => {
+          queue()
+          // Still sent after the reply ends; say why it did not join this one.
+          setBannerError(`Could not add your message to the running reply, so it will be sent next. ${error instanceof Error ? friendlyError(error.message) : ''}`.trim())
+        })
         return
       }
       if (!overrideText) setDraft('')
@@ -2378,7 +2920,7 @@ export function App({
           setActiveRunBySession((prev) => ({ ...prev, [activeSessionId]: res.run }))
         })
         .catch((err: unknown) => {
-          setBannerError(err instanceof Error ? err.message : 'Failed to resolve approval')
+          setBannerError(errorText(err, 'Failed to resolve approval'))
           void refreshSessionMessages(activeSessionId)
         })
       return
@@ -2421,43 +2963,84 @@ export function App({
     if (count > 0) unreadCountByBot[bId] = count
   }
 
-  // Newest conversation per bot, for the second line of its sidebar row.
-  const lastByBot: Record<string, { text: string; at: string }> = {}
-  for (const [bId, sessList] of Object.entries(sessionsByBot)) {
-    const latest = sessList.filter(s => !s.archivedAt && s.lastMessagePreview)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    if (latest) lastByBot[bId] = { text: latest.lastMessagePreview!.split('\n\n[Ghost Terminal')[0]!.replace(/```\w*/g, '').trim(), at: latest.updatedAt }
-  }
-
   const activePrivateTask =
     privateTasks.find((t) => t.teamRunId === activePrivateTaskId) ?? null
 
-  const activeBotProjectName = activeBot?.projectId
-    ? (projects.find((p) => p.projectId === activeBot.projectId)?.name ?? null)
-    : null
-
+  const conflictProject = activeTeam ? activeTeam.projectId : activeBot?.projectId ??
+    projects.find(p => p.path === activeBot?.workspacePath)?.projectId
+  const conflictState = useFileConflicts(conflictProject ?? undefined, activeTeam ? (activeTeamRunId ? { kind: 'group', teamId:activeTeam.id, teamRunId:activeTeamRunId } : null) :
+    activeBot && activeSessionId ? { kind: 'chat', botId: activeBot.id, sessionId: activeSessionId } : null,
+    hasBridge && chatVisible && !activePrivateTaskId && !windowForPick?.archive && (activeTeam ? Boolean(activeTeamRun &&
+      ['running','queued','awaiting_approval','cancelling'].includes(String(activeTeamRun.status))) : activeSessionIsStreaming), chatSearch.navigationTicket)
+  const filesInUse = <FilesInUse state={conflictState} bots={bots}/>
   const canGoBack = navHistory.index > 0
   const canGoForward = navHistory.index >= 0 && navHistory.index < navHistory.items.length - 1
 
-  const handleGoBack = () => {
-    if (!canGoBack) return
-    const nextIndex = navHistory.index - 1
-    const target = navHistory.items[nextIndex]
-    if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+  // Ctrl+N, Ctrl+K, Ctrl+B, Ctrl+, and arrow keys in menus; a terminal keeps all of its keys.
+  const shortcutRef = useRef<(shortcut: Shortcut) => void>(() => undefined)
+  shortcutRef.current = (shortcut) => {
+    if (shortcut === 'new-chat') { if (activeBot && !activeTeamId) void handleNewChat() }
+    else if (shortcut === 'sidebar') showLeft(leftCollapsed)
+    else if (shortcut === 'settings') setSettingsOpen(true)
+    else {
+      if (leftCollapsed) showLeft(true)
+      // The sidebar may still be opening: try for a few frames until the box can take the focus.
+      const focusSearch = (tries: number) => {
+        const selector=chatVisible ? '.gb-left-sidebar [data-sidebar-search]' : '[data-sidebar-search][aria-label="Search projects and terminals"]'
+        const box = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).find((input) => input.offsetParent)
+        box?.focus()
+        if (document.activeElement !== box && tries > 0) requestAnimationFrame(() => focusSearch(tries - 1))
+      }
+      focusSearch(30)
+    }
   }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const shortcut = shortcutFor(event, Boolean(target?.closest('.xterm')))
+      if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
+      if (!event.defaultPrevented) moveInMenu(event)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-  const handleGoForward = () => {
-    if (!canGoForward) return
-    const nextIndex = navHistory.index + 1
-    const target = navHistory.items[nextIndex]
+  // The list that opens over a small Split goes away once a chat was picked in it.
+  useEffect(() => { setListOver(false) }, [tight, activeBot?.id, activeSessionId, activeTeamId])
+
+  // Every chat that comes on screen is a visit; going back or forward is not a new one.
+  const navigatingRef = useRef<NavEntry | null>(null)
+  useEffect(() => {
+    if (activeTeamId || !activeBot || !activeSessionId) return
+    const going = navigatingRef.current
+    if (going) {
+      if (going.kind === 'bot' && going.id === activeBot.id && (!going.sessionId || going.sessionId === activeSessionId)) navigatingRef.current = null
+      return
+    }
+    setNavHistory((prev) => recordVisit(prev, { kind: 'bot', id: activeBot.id, sessionId: activeSessionId }))
+  }, [activeBot?.id, activeSessionId, activeTeamId])
+
+  const goToVisit = async (index: number) => {
+    const target = navHistory.items[index]
     if (!target) return
-    setNavHistory((prev) => ({ ...prev, index: nextIndex }))
-    if (target.kind === 'bot') handleSelectBot(target.id, false)
-    else handleSelectTeam(target.id, false)
+    const intent = beginNavigation()
+    setNavHistory((prev) => ({ ...prev, index }))
+    if (target.kind === 'team') { handleSelectTeam(target.id, false, false, intent); return }
+    navigatingRef.current = target
+    // A visit that never comes on screen (the chat was removed elsewhere) must not stop new visits being kept.
+    window.setTimeout(() => { if (navigatingRef.current === target) navigatingRef.current = null }, 3000)
+    const bridge = window.ghostBot
+    if (target.sessionId && bridge) {
+      if (!activeTeamId && activeBot?.id === target.id) { await handleSelectSession(target.sessionId,target.id,intent); return }
+      // The bot opens on the chat the daemon has as active, so that is set first.
+      const selectedSession = target.sessionId
+      await navigationIntent.write(intent, () => bridge.setActiveSession({ agentId: target.id, sessionId: selectedSession })).catch(() => false)
+      if (!navigationIntent.current(intent)) return
+    }
+    handleSelectBot(target.id, false, target.sessionId ?? undefined, intent)
   }
+  const handleGoBack = () => { if (canGoBack) void goToVisit(navHistory.index - 1) }
+  const handleGoForward = () => { if (canGoForward) void goToVisit(navHistory.index + 1) }
 
   useEffect(() => {
     if (panelRequest) updateAppearance({ workspaceTab: panelRequest.tab, rightCollapsed: false })
@@ -2511,7 +3094,7 @@ export function App({
 
   const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
     if (item.kind === 'terminal') {
-      onOpenTerminal?.()
+      if (item.terminalId) requestWorkspace({ kind: 'terminal', id: item.terminalId })
       return
     }
     if (item.kind === 'command') {
@@ -2519,6 +3102,7 @@ export function App({
       return
     }
     if (item.kind === 'task' && item.teamRunId) {
+      beginNavigation()
       clearTeamWorkspaceState()
       setActiveTeamId(null)
       setActivePrivateTaskId(item.teamRunId)
@@ -2583,6 +3167,7 @@ export function App({
                         <button
                           type="button"
                           className="gb-btn-outline"
+                          disabled={retrying}
                           onClick={() =>
                             void handleRetryRun(activeSessionInspection.lastRun!.id, true)
                           }
@@ -2610,6 +3195,7 @@ export function App({
                     <button
                       type="button"
                       className="gb-btn-outline"
+                      disabled={retrying}
                       onClick={() => void handleRetryRun(activeSessionInspection.lastRun!.id)}
                     >
                       Retry prompt
@@ -2622,57 +3208,75 @@ export function App({
             </div>
           )
 
+  // Under the header of whatever is on screen: archiving one group often leaves another one open.
+  const archivedTeamBar = archivedTeam && (
+    <div role="status" className="gb-undo-bar">
+      <span>Archived {archivedTeam.name}</span>
+      <button type="button" className="gb-btn-outline"
+        onClick={() => void handleRestoreTeam(archivedTeam.id).catch((err) => setBannerError(friendlyError(err instanceof Error ? err.message : String(err))))}>
+        Undo
+      </button>
+      <IconButton label="Dismiss" onClick={() => setArchivedTeam(null)}>
+        <X size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      </IconButton>
+    </div>
+  )
+  const chatNav = { leftCollapsed, onToggleLeft: () => showLeft(leftCollapsed), canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }
+  const bell = <Inbox items={backgroundActivities} bots={bots} isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog}
+    onSelect={handleSelectBackgroundActivity} onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
+
   return (
-    <div className="gb-shell">
-      {!prefs.leftCollapsed && (
+    <div className="gb-shell" data-tight={tight || undefined}>
+      {!leftCollapsed && (
         <>
           <LeftSidebar
-          waitingBotIds={waitingBotIds}
+            waitingBotIds={waitingBotIds}
             width={prefs.leftWidth}
             bots={bots}
             activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)}
             teams={teams}
             activeTeamId={activePrivateTask ? null : (activeTeam?.id ?? null)}
             projects={projects}
-            selectedProjectId={selectedProjectId}
             privateTasks={privateTasks}
             activePrivateTaskId={activePrivateTask?.teamRunId ?? null}
             organization={sidebarOrg}
             unreadCountByBot={unreadCountByBot}
-            lastByBot={lastByBot}
             teamsLoading={hasBridge && !teamsLoaded}
             teamsError={teamsError}
+            chatSearch={chatSearch}
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(value) => { if (value.trim() !== searchQuery.trim()) navigationIntent.begin();setSearchQuery(value) }}
             onSelectBot={handleSelectBot}
             onSelectTeam={handleSelectTeam}
             onSelectPrivateTask={(task) => {
+              beginNavigation()
               clearTeamWorkspaceState()
               setActiveTeamId(null)
               setActivePrivateTaskId(task.teamRunId)
             }}
+            chatBotOf={(projectId) => lastUsedBot(bots, sessionsByBot, projectId)}
+            onNewChat={(botId) => void newChatWith(botId)}
             onTogglePinBot={handleTogglePinBot}
             onMoveBot={handleMoveBot}
             onEditBot={(botId) => setBotEditor({ open: true, mode: 'edit', botId })}
             onDuplicateBot={(botId) =>
               void handleDuplicateBot(botId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to duplicate bot'),
+                setBannerError(errorText(err, 'Failed to duplicate bot')),
               )
             }
             countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
-            onDeleteBot={(botId) =>
-              void handleDeleteBot(botId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to delete bot'),
-              )
-            }
+            onDeleteBot={handleDeleteBot}
             onTogglePinTeam={handleTogglePinTeam}
             onMoveTeam={handleMoveTeam}
             onEditTeam={(teamId) => setTeamEditor({ open: true, mode: 'edit', teamId })}
             onArchiveTeam={(teamId) =>
               void handleArchiveTeam(teamId).catch((err) =>
-                setBannerError(err instanceof Error ? err.message : 'Failed to archive team'),
+                setBannerError(errorText(err, 'Failed to archive group')),
               )
             }
+            archive={hasBridge ? archiveSource : undefined}
+            onDeleteArchived={deleteFromArchive}
+            onShowArchivedChats={(botId) => { handleSelectBot(botId); setArchivedRequest(true) }}
             onCreateBot={(projectId) =>
               setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
             }
@@ -2683,8 +3287,6 @@ export function App({
             onRenameProject={handleRenameProject}
             onRemoveProject={handleRemoveProject}
             onOpenSettings={() => setSettingsOpen(true)}
-            onCollapse={() => updateAppearance({ leftCollapsed: true })}
-            showSettingsButton
           />
           <div
             className="gb-resize-handle"
@@ -2698,15 +3300,16 @@ export function App({
         </>
       )}
 
-      {activePrivateTask || activeTeam ? (
+      {windowForPick?.archive && picked ? <ArchivedSearchTranscript archived={picked.row.archived} title={picked.row.title} rows={windowForPick.archive} nav={{...chatNav,canGoBack:true,onGoBack:beginNavigation}} tools={<SearchControls state={chatSearch}/>}/> : activePrivateTask || activeTeam ? (
         <>
           <main className="gb-center">
+            {archivedTeamBar}
             {activePrivateTask ? (
               <PrivateTaskChatView
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
-                leftCollapsed={prefs.leftCollapsed}
-                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
+                leftCollapsed={leftCollapsed}
+                rightCollapsed={prefs.rightCollapsed}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
                   setActivePrivateTaskId(null)
@@ -2717,13 +3320,18 @@ export function App({
                     prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
                   )
                 }}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
+                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
-            ) : activeTeam ? (
+            ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (
               <ChatProject.Provider value={activeTeam.projectId ?? undefined}><TeamWorkspaceView
-                key={activeTeam.id}
+                searchHit={windowForPick && hit?.teamId===activeTeam.id ? hit : undefined}
+                searchControls={picked && <SearchControls state={chatSearch}/>}
+                onLeaveSearch={beginNavigation}
+                key={summaryTeamOpen?.teamId===activeTeam.id?activeTeam.id+":"+summaryTeamOpen.ticket:activeTeam.id}
+                conflictBanner={<FileConflictCard state={conflictState} bots={bots}/>}
                 team={activeTeam}
+                openAdvanced={summaryTeamOpen?.teamId===activeTeam.id&&summaryTeamOpen.advanced}
                 bots={bots}
                 runs={teamRuns}
                 activeRun={activeTeamRun}
@@ -2733,34 +3341,42 @@ export function App({
                 diagnostics={teamDiagnostics}
                 planPreview={teamPlanPreview}
                 planPreviewError={teamPlanPreviewError}
+                planDraft={teamPlanDraft}
                 runError={teamRunError}
                 isMockMode={isMockMode}
                 startingRun={startingTeamRun}
                 cancellingRun={cancellingTeamRun}
-                leftCollapsed={prefs.leftCollapsed}
-                rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
-                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId)}
+                nav={chatNav}
+                bell={bell}
+                project={projects.find((project) => project.projectId === activeTeam.projectId)}
+                teams={teams.filter((team) => (team.projectId ?? null) === (activeTeam.projectId ?? null))}
+                onSelectTeam={handleSelectTeam}
+                onSelectBot={handleSelectBot}
+                onSaveNote={!isMockMode && window.ghostBot ? async (botId, text) => {
+                  await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId }, category: 'other', content: text.slice(0, 4000), tags: [] })
+                } : undefined}
+                onSelectRun={(teamRunId) => void loadTeamWorkspace(activeTeam.id, teamRunId,true)}
                 onPreviewPlan={handlePreviewTeamPlan}
                 onStartRun={handleStartTeamRun}
                 onCancelRun={handleCancelTeamRun}
                 onResolveApproval={handleResolveTeamApproval}
+                onApprovalAnswered={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId,false,renderedTeamIntent)}
                 onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
                 onOpenPrivateTask={(task) => {
+                  beginNavigation()
                   clearTeamWorkspaceState()
                   setActiveTeamId(null)
                   setPrivateTasks((prev) => [task, ...prev.filter((t) => t.teamRunId !== task.teamRunId)])
                   setActivePrivateTaskId(task.teamRunId)
                 }}
                 onTasksChanged={refreshPrivateTasks}
-                onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-                onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               /></ChatProject.Provider>
             ) : null}
           </main>
 
-          {!prefs.rightCollapsed && dock(
+          {!(prefs.rightCollapsed && activePrivateTaskId) && dock(
             <div className="gb-workspace-slot">
-              <div
+              {!prefs.rightCollapsed && <div
                 className="gb-resize-handle"
                 role="separator"
                 aria-orientation="vertical"
@@ -2768,18 +3384,20 @@ export function App({
                 tabIndex={0}
                 onMouseDown={startResize('right')}
                 onKeyDown={handleResizeKeyDown('right')}
-              />
+              />}
               {activePrivateTaskId ? (
                 <aside className="gb-right-panel" style={{ width: prefs.rightWidth }} aria-label="Private task workspace">
-                  {collapseRight && <IconButton label="Collapse context panel" onClick={collapseRight}>
+                  <IconButton label="Collapse panel" onClick={() => toggleRight.current()}>
                     <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </IconButton>}
+                  </IconButton>
                   <p className="gb-muted">Workspace access is unavailable in Private Task Chats.</p>
                 </aside>
               ) : activeTeam ? (
                 <TeamRightPanel
                   key={activeTeam.id}
-                  width={prefs.rightWidth}
+                  {...rightPanelFrame()}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
+                  width={rightWidth}
                   team={activeTeam}
                   bots={bots}
                   isMockMode={isMockMode}
@@ -2791,8 +3409,8 @@ export function App({
                   diagnostics={teamDiagnostics}
                   aggregateUsage={teamAggregateUsage}
                   onEditTeam={() => setTeamEditor({ open: true, mode: 'edit' })}
-                  onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId)}
-                  onCollapse={collapseRight}
+                  onRefresh={() => void loadTeamWorkspace(activeTeam.id, activeTeamRunId,false,renderedTeamIntent)}
+                  filesInUse={filesInUse}
                   projectName={projects.find((project) => project.projectId === activeTeam.projectId)?.name}
                   onOpenTerminal={activeTeam.projectId && onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined}
                 />
@@ -2803,26 +3421,12 @@ export function App({
       ) : (
         <>
           <main className="gb-center">
-            <ChatHeader
+            <ChatHeader searchControls={picked && <SearchControls state={chatSearch}/>}
               bot={activeBot}
-              projectName={activeBotProjectName}
-              leftCollapsed={prefs.leftCollapsed}
-              rightCollapsed={prefs.rightCollapsed && !shellPanelButton}
-              isMockMode={isMockMode}
-              runtimeSnapshot={runtimeSnapshot}
-              providerCatalog={providerCatalog}
-              appInfo={appInfo}
-              canGoBack={canGoBack}
-              canGoForward={canGoForward}
-              onGoBack={handleGoBack}
-              onGoForward={handleGoForward}
-              onCreateBot={(projectId) =>
-                setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })
-              }
-              onCreateTeam={(projectId) =>
-                setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })
-              }
-              onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined}
+              project={projects.find((project) => project.projectId === activeBot?.projectId)}
+              nav={chatNav}
+              bell={bell}
+              onHandoff={hasBridge&&activeBot&&activeSessionId?()=>setHandoffSource({botId:activeBot.id,sessionId:activeSessionId,intent:navigationIntent.capture()}):undefined}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
               onSelectSession={hasBridge ? (sid) => void handleSelectSession(sid) : undefined}
@@ -2833,21 +3437,13 @@ export function App({
               onArchiveSession={hasBridge ? (sid) => handleArchiveSession(sid) : undefined}
               archivedSessions={activeBot ? archivedByBot[activeBot.id] : undefined}
               archivedRequest={archivedRequest}
-              onLoadArchived={() => { if (activeBot) void loadArchived(activeBot.id) }}
+              onArchivedShown={() => setArchivedRequest(false)}
+              onLoadArchived={() => { if (activeBot) { void loadArchived(activeBot.id); void reloadSessions(activeBot.id) } }}
               onRestoreSession={handleRestoreSession}
               onDeleteSession={handleDeleteSession}
+              onStopRun={hasBridge ? stopRunAndWait : undefined}
               onDeleteArchived={handleDeleteArchived}
               onMarkSessionRead={hasBridge ? (sid) => handleMarkSessionRead(sid) : undefined}
-              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
-              onOpenAccountsSettings={() => {
-                setSettingsInitialSection('accounts')
-                setSettingsOpen(true)
-              }}
-              backgroundActivities={backgroundActivities}
-              onSelectBackgroundActivity={handleSelectBackgroundActivity}
-              onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
-              onToggleLeft={() => updateAppearance({ leftCollapsed: !prefs.leftCollapsed })}
-              onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
             />
             {archived && (
               <div role="status" className="gb-undo-bar">
@@ -2859,6 +3455,7 @@ export function App({
                 </IconButton>
               </div>
             )}
+            {archivedTeamBar}
             {bannerError && (
           <div
             role="alert"
@@ -2904,7 +3501,7 @@ export function App({
 
         {!botsLoaded ? (
           <div style={{ margin: 'auto', color: 'var(--gb-muted)' }}>Loading bots...</div>
-        ) : activeBot ? (
+        ) : activeBot && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeBot ? (
           <>
             <ChatProject.Provider value={activeBot.projectId ?? undefined}><TerminalChat.Provider value={hasBridge && activeSessionId ? {
               sessionId: activeSessionId,
@@ -2920,26 +3517,38 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
-              messages={activeMessages}
+              searchFocused={Boolean(hit)}
+              messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
+              afterMessages={!chatSearch.active && <>
+                {visibleHandoffLinks.filter(link=>link.sourceBotId===activeBot.id&&link.sourceSessionId===activeSessionId&&bots.some(bot=>bot.id===link.targetBotId)).map(link=>
+                  <div key={link.targetSessionId} role="note" className="gb-handoff-link"><span>Handoff prepared</span> <button type="button" className="gb-btn-outline" onClick={()=>void openHandoffLink(link)}>Open handoff with {bots.find(bot=>bot.id===link.targetBotId)?.name}</button></div>)}
+                {(daily.state.kind!=='ready' || (summaryHost?.day===summaryDay && summaryHost.bot===activeBot.id &&
+                (!summaryHost.session || summaryHost.session===activeSessionId))) && <DailySummaryCard key={summaryDay}
+                state={daily.state} onOpen={openSummaryTarget} onDismiss={daily.dismiss} onRetry={()=>void daily.refresh()}/>}
+              </>}
+              rememberSessionId={!chatSearch.active ? activeSessionId ?? undefined : undefined}
               stopping={activeSessionRun?.status === 'cancelling'}
               waitingFor={waitingFor}
               isMockMode={isMockMode}
               onReviewDiff={(app) => setDiffApproval(app)}
               onResolveApproval={handleResolveApproval}
               onUsePrompt={(text) => handleSendMock(text)}
-              onSaveNote={!isMockMode && window.ghostBot ? async (text) => {
+              onSaveNote={hasBridge && !chatSearch.active && window.ghostBot ? async (text) => {
                 await window.ghostBot!.createMemory({ scope: { kind: 'bot', botId: activeBot.id }, category: 'other', content: text.slice(0, 4000), tags: [] })
               } : undefined}
             /></TerminalChat.Provider></ChatProject.Provider>
             {hasBridge && activeBot.projectId && <TerminalQuestions projectId={activeBot.projectId}
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
+            <FileConflictCard state={conflictState} bots={bots}/>
             <ChatComposer
               bot={activeBot}
               draft={draft}
+              focusRequest={composerFocus}
               isStreaming={hasBridge ? activeSessionIsStreaming : streamingBotId !== null}
               isMockMode={isMockMode}
               runtimeSnapshot={runtimeSnapshot}
+              onRefreshProviders={hasBridge ? handleRefreshRuntime : undefined}
               providerCatalog={providerCatalog}
               fastMode={Boolean(fastModeByBot[activeBot.id])}
               queuedPrompts={activeQueuedPrompts}
@@ -2957,12 +3566,10 @@ export function App({
                 if (!activeQueueKey) return
                 updateQueuedPrompts((prev) => removeQueuedPromptItem(prev, activeQueueKey, id).nextQueues)
               }}
-              onEditQueuedPrompt={(id) => {
+              onEditQueuedPrompt={(id, text) => {
                 if (!activeQueueKey) return
-                const res = removeQueuedPromptItem(queuedPromptsByKeyRef.current, activeQueueKey, id)
-                if (!res.removed) return
-                updateQueuedPrompts(() => res.nextQueues)
-                setDraft(res.removed.text)
+                // Edited on its own row, so whatever is being typed in the box stays.
+                updateQueuedPrompts((prev) => updateQueuedPromptItem(prev, activeQueueKey, id, text))
               }}
               onClearQueue={() => {
                 if (!activeQueueKey) return
@@ -3006,12 +3613,11 @@ export function App({
               }
               onCompactSession={() => void handleCompactSession()}
               onNewChat={() => void handleNewChat()}
-              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit' })}
+              onOpenBotSettings={() => setBotEditor({ open: true, mode: 'edit', focus: 'project' })}
               onOpenAccountsSettings={() => {
                 setSettingsInitialSection('accounts')
                 setSettingsOpen(true)
               }}
-              onOpenContextPanel={() => updateAppearance({ rightCollapsed: false })}
               onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
               onSend={() => handleSendMock()}
               files={chatFiles}
@@ -3036,9 +3642,9 @@ export function App({
         )}
             </main>
 
-            {!prefs.rightCollapsed && dock(
+            {dock(
               <div className="gb-workspace-slot">
-                <div
+                {!prefs.rightCollapsed && <div
                   className="gb-resize-handle"
                   role="separator"
                   aria-orientation="vertical"
@@ -3046,14 +3652,15 @@ export function App({
                   tabIndex={0}
                   onMouseDown={startResize('right')}
                   onKeyDown={handleResizeKeyDown('right')}
-                />
+                />}
                 <RightPanel
+                  {...rightPanelFrame()}
+                  filesInUse={filesInUse}
+                  collapsed={prefs.rightCollapsed || Boolean(conflictState.diff)}
                   key={JSON.stringify([activeBot?.id, activeBot?.updatedAt, activeBot?.workspacePath, activeBot?.permission])}
-                  width={prefs.rightWidth}
+                  width={rightWidth}
                   visible={(chatVisible || Boolean(panelHost)) && !prefs.rightCollapsed}
                   bot={activeBot}
-                  modelLabel={activeBot && providerModelLabel(
-                    resolveProviderEntry(activeBot.runtimeId, isMockMode, runtimeSnapshot, providerCatalog), activeBot.modelId)}
                   activeTasks={latestTools}
                   showBrowser={showBrowser}
                   onBrowserShown={browserShown}
@@ -3064,23 +3671,14 @@ export function App({
                   stats={activeSessionId ? sessionStats[activeSessionId] : undefined}
                   onCompact={() => void handleCompactSession()}
                   conversationTitle={activeBot && sessionsByBot[activeBot.id]?.find((session) => session.id === activeSessionId)?.title}
-                  onOpenMemorySettings={() => {
-                    setSettingsInitialSection('memory')
-                    setSettingsOpen(true)
-                  }}
-                  onOpenKnowledgeSettings={() => {
-                    setSettingsInitialSection('knowledge')
-                    setSettingsOpen(true)
-                  }}
                   onSelectPrivateTask={(task) => {
+                    beginNavigation()
                     clearTeamWorkspaceState()
                     setActiveTeamId(null)
                     setActivePrivateTaskId(task.teamRunId)
                   }}
-                  onReviewDiff={(approval) => setDiffApproval(approval)}
                   onEditBot={() => setBotEditor({ open: true, mode: 'edit' })}
                   onOpenTerminal={onOpenTerminal ? handleOpenTerminalForContext : undefined}
-                  onCollapse={collapseRight}
                 />
               </div>
             )}
@@ -3088,6 +3686,9 @@ export function App({
       )}
 
       <DiffPreviewModal approval={diffApproval} onClose={() => setDiffApproval(null)} />
+      {handoffSource&&handoffBot&&window.ghostBot&&createPortal(<HandoffDialog bridge={window.ghostBot} source={handoffBot}
+        sessionId={handoffSource.sessionId} bots={bots} onHandOff={receiveHandoff} onClose={()=>setHandoffSource(null)}
+        generate={handoffBot.permission==='read-only'&&['mock','mock-offline'].includes(handoffBot.runtimeId??'')&&handoffSession?.runtimeId===handoffBot.runtimeId&&!handoffSession?.activeRunId?generateHandoff:undefined}/>,document.body)}
       {createPortal(<SettingsModal
         open={settingsOpen}
         settings={settings}
@@ -3103,20 +3704,16 @@ export function App({
         onRefreshRuntime={handleRefreshRuntime}
         onNavigateToBot={handleSelectBot}
         onNavigateToTeam={handleSelectTeam}
-        onOpenComputerUseLiveViewer={(sId) => {
-          setLiveViewerSessionId(sId ?? null)
-          setLiveViewerOpen(true)
-        }}
         onClose={() => {
           setSettingsOpen(false)
           setSettingsInitialSection('appearance')
         }}
       />, document.body)}
-      <ComputerUseLiveViewerModal
-        open={liveViewerOpen}
-        initialSessionId={liveViewerSessionId}
-        onClose={() => setLiveViewerOpen(false)}
-      />
+      <BotBrowserStatus bots={bots} onShow={(botId) => {
+        if (botId !== activeBotId || activeTeamId) handleSelectBot(botId)
+        setBrowserView('bot')
+        setShowBrowser(true)
+      }} />
       <BotEditorModal
         open={botEditor.open}
         mode={botEditor.mode}
@@ -3127,6 +3724,7 @@ export function App({
         }
         projects={projects}
         initialProjectId={botEditor.mode === 'create' ? (botEditor.initialProjectId ?? null) : null}
+        focus={botEditor.focus}
         isMockMode={isMockMode}
         runtimeSnapshot={runtimeSnapshot}
         providerCatalog={providerCatalog}
@@ -3137,6 +3735,8 @@ export function App({
         onSaveEdit={handleEditBot}
         onDuplicate={handleDuplicateBot}
         onDelete={handleDeleteBot}
+        countConversations={async (botId) => window.ghostBot ? (await listBotConversations(window.ghostBot, botId)).sessions.length : 0}
+        groupNames={teams.filter((team) => botEditor.mode === 'edit' && !team.archivedAt && team.memberBotIds.includes(botEditor.botId ?? activeBot?.id ?? '')).map((team) => team.name)}
         onImportSvg={handleImportSvg}
         onPickWorkspace={handlePickWorkspace}
         onClose={() => setBotEditor((prev) => ({ ...prev, open: false, botId: null }))}
@@ -3152,6 +3752,10 @@ export function App({
         projects={projects}
         initialProjectId={teamEditor.mode === 'create' ? (teamEditor.initialProjectId ?? null) : null}
         bots={bots}
+        isMockMode={isMockMode}
+        runtimeSnapshot={runtimeSnapshot}
+        providerCatalog={providerCatalog}
+        onPermissionChange={(id, permission) => handleEditBot({ id, patch: { permission } })}
         onSaveCreate={handleCreateTeam}
         onSaveEdit={handleEditTeam}
         onArchive={handleArchiveTeam}

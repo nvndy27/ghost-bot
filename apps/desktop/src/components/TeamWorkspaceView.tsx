@@ -1,20 +1,34 @@
+import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import { EmptyTeam, TeamAvatar } from './TeamAvatar.tsx'
+import { addPlanStep, partPrompt, planStepLimit, removePlanStep, stepNames, updatePlanStep, type TeamPlan } from '../state/teamPlan.ts'
+import { useKept } from '../state/keptText.ts'
+import { mentionNames } from '../state/mentions.ts'
+import { shortDate } from '../state/userText.ts'
 import { TeamDiscussionView } from './TeamDiscussionView.tsx'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PrivateTaskChatRecord, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { AlertCircle, Check, Circle, Loader2, PanelLeft, PanelRight, Pencil, ListTodo, MessageSquare, ShieldCheck } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { PrivateTaskChatRecord, TeamDiscussionPage, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import { AlertCircle, Check, ChevronDown, Circle, Loader2, MessageCircle, ListTodo, Settings2, ShieldCheck, SquarePen } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
-import { taskStatusLabel } from '../state/taskStatus.ts'
+import { plainRunNote, taskStatusLabel } from '../state/taskStatus.ts'
 import { BotAvatar } from './BotAvatar.tsx'
+import { PinnedApprovals } from './PinnedApprovals.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
+import { ChatBar, ProjectCrumb, type ChatNav } from './HeaderTools.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { MenuButton, MenuItem } from './Menu.tsx'
 import { AssistantMessage, CopyMessage, UserMessage } from './MessageList.tsx'
 
 export interface TeamWorkspaceViewProps {
+  searchHit?: ChatSearchHitDto
+  searchControls?: React.ReactNode
+  onLeaveSearch?: () => void
+  conflictBanner?: ReactNode
   team: TeamRecordDto
   bots: WorkspaceBot[]
   runs: Array<Record<string, unknown>>
+  /** Explicit initial view for a validated daily-summary Group run target. */
+  openAdvanced?: boolean
   activeRun: Record<string, unknown> | null
   tasks: Array<Record<string, unknown>>
   approvals: Array<Record<string, unknown>>
@@ -22,29 +36,76 @@ export interface TeamWorkspaceViewProps {
   diagnostics: Record<string, unknown> | null
   planPreview: Record<string, unknown> | null
   planPreviewError: string | null
+  /** The plan Preview plan shows, editable; Start runs it for the same goal. */
+  planDraft?: { goal: string; plan: TeamPlan } | null
   runError: string | null
   isMockMode: boolean
   startingRun: boolean
   cancellingRun: boolean
-  leftCollapsed: boolean
-  rightCollapsed: boolean
+  /** The bar's sidebar, Back and Forward buttons and its bell, the same as in a bot's chat. */
+  nav: ChatNav
+  bell?: ReactNode
+  project?: { projectId: string; name: string } | null
+  /** The groups of the same place, to switch between. */
+  teams: TeamRecordDto[]
+  onSelectTeam: (teamId: string) => void
+  onSelectBot: (botId: string) => void
+  onSaveNote?: (botId: string, text: string) => Promise<void>
   onSelectRun: (teamRunId: string) => void
-  onPreviewPlan: (goal: string) => Promise<void>
+  onPreviewPlan: (goal: string, plan?: TeamPlan) => Promise<void>
   onStartRun: (goal: string) => Promise<boolean>
   onCancelRun: (teamRunId: string) => Promise<void>
   onResolveApproval: (runId: string, approvalId: string, decision: 'approved' | 'denied') => Promise<void>
+  /** An approval was answered in the discussion: read the run on screen again. */
+  onApprovalAnswered?: () => void
   onEditTeam: () => void
   onOpenPrivateTask?: (task: PrivateTaskChatRecord) => void
   onTasksChanged?: () => void
-  onToggleLeft: () => void
-  onToggleRight: () => void
 }
 
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback
 }
 
-const stepName = (planKey: string) => planKey === '__root__' ? 'goal' : planKey.replaceAll('_', ' ')
+/** Preview plan's steps: who does each and what they are asked, with add and remove. Changes are checked again by the daemon. */
+function PlanEditor({ draft, team, bots, onChange }: {
+  draft: { goal: string; plan: TeamPlan }
+  team: TeamRecordDto
+  bots: WorkspaceBot[]
+  onChange: (plan: TeamPlan) => void
+}) {
+  const { plan } = draft
+  const stepName = stepNames(plan.tasks.map((task) => task.planKey))
+  const name = (id: string) => bots.find((bot) => bot.id === id)?.name ?? id
+  const full = plan.tasks.length + 1 >= planStepLimit(team.bounds)
+  const nextMember = team.memberBotIds.find((id) => id !== team.leadBotId && !plan.tasks.some((task) => task.assignedBotId === id))
+    ?? team.memberBotIds.find((id) => id !== team.leadBotId) ?? team.leadBotId
+  return <>
+    <ol className="gb-plan-steps">
+      {plan.tasks.map((task) => <li key={task.planKey} className="gb-plan-step">
+        <div className="gb-plan-step-head">
+          <select aria-label={`Who does ${stepName(task.planKey)}`} value={task.assignedBotId}
+            onChange={(event) => onChange(updatePlanStep(plan, task.planKey, { assignedBotId: event.target.value }))}>
+            {team.memberBotIds.map((id) => <option key={id} value={id}>{name(id)}{id === team.leadBotId ? ' (lead)' : ''}</option>)}
+          </select>
+          <span className="gb-plan-step-name">{stepName(task.planKey)}</span>
+          {task.dependsOn?.length ? <span className="gb-muted">after {task.dependsOn.length === plan.tasks.length - 1 && plan.tasks.length > 2 ? 'all parts' : task.dependsOn.map(stepName).join(', ')}</span> : null}
+          <button type="button" className="gb-btn-outline" disabled={plan.tasks.length <= 1}
+            aria-label={`Remove ${stepName(task.planKey)}`} onClick={() => onChange(removePlanStep(plan, task.planKey))}>Remove</button>
+        </div>
+        <textarea key={task.prompt} className="gb-input" aria-label={`What ${stepName(task.planKey)} asks`} rows={2} maxLength={16_384} defaultValue={task.prompt}
+          onBlur={(event) => {
+            const prompt = event.target.value.trim()
+            if (prompt && prompt !== task.prompt) onChange(updatePlanStep(plan, task.planKey, { prompt }))
+            else if (!prompt) event.target.value = task.prompt
+          }} />
+      </li>)}
+    </ol>
+    <button type="button" className="gb-btn-outline" disabled={full}
+      title={full ? `Steps per run is ${planStepLimit(team.bounds)}; raise it in the group's settings for more.` : 'Add a step before the summary'}
+      onClick={() => onChange(addPlanStep(plan, nextMember, partPrompt(draft.goal, 1, 1)))}>Add step</button>
+  </>
+}
 
 function StepIcon({ status }: { status: string }) {
   if (status === 'completed') return <Check size={ICON_SIZE.xs} strokeWidth={2.2} className="gb-tool-dot-done" aria-hidden="true" />
@@ -64,41 +125,91 @@ function isRunActive(status: string): boolean {
   )
 }
 
+const readDiscussions = async (teamId: string) => (await window.ghostBot!.listTeamDiscussion({ teamId })).discussions
+
+/** The group's discussions in the menu under its name, the last used first. */
+function DiscussionRows({ teamId, current, bots, onPick }: { teamId: string; current: string | null; bots: WorkspaceBot[]; onPick: (id: string | null) => void }) {
+  const [rows, setRows] = useState<TeamDiscussionPage['discussions']>([])
+  useEffect(() => {
+    let live = true
+    if (window.ghostBot) void readDiscussions(teamId).then((found) => { if (live) setRows(found) }, () => {})
+    return () => { live = false }
+  }, [teamId])
+  return rows.length > 0 && <><div role="group" aria-label="Discussions" className="gb-discussion-rows">
+    {rows.map((row) => <button key={row.id ?? 'first'} type="button" role="menuitemradio" aria-checked={row.id === current} aria-selected={row.id === current} className="gb-list-row"
+      title={mentionNames(row.title, bots)} onClick={() => onPick(row.id)}>
+      <span className="gb-grow">{mentionNames(row.title, bots)}</span>
+      {row.running ? <i className="pp-spin" role="img" title="Running" aria-label="Running" /> : <small>{shortDate(row.updatedAt)}</small>}</button>)}
+  </div><hr /></>
+}
+
 export function TeamWorkspaceView({
   team,
+  conflictBanner,
   bots,
   runs,
-  activeRun,
+  activeRun, searchHit, searchControls, onLeaveSearch,
+  openAdvanced=false,
   tasks,
   approvals,
   messages,
   diagnostics,
   planPreview,
   planPreviewError,
+  planDraft,
   runError,
   isMockMode,
   startingRun,
   cancellingRun,
-  leftCollapsed,
-  rightCollapsed,
+  nav,
+  bell,
+  project,
+  teams,
+  onSelectTeam,
+  onSelectBot,
+  onSaveNote,
   onSelectRun,
   onPreviewPlan,
   onStartRun,
   onCancelRun,
   onResolveApproval,
+  onApprovalAnswered,
   onEditTeam,
   onOpenPrivateTask,
   onTasksChanged,
-  onToggleLeft,
-  onToggleRight,
 }: TeamWorkspaceViewProps) {
-  const [goalInput, setGoalInput] = useState('')
-  const [advanced, setAdvanced] = useState(false)
+  const [goalInput, setGoalInput] = useKept('goal:' + team.id, '')
+  const [advanced, setAdvanced] = useState(openAdvanced)
+  /** The discussion on screen: null is the group's first, undefined until the last used one is known. */
+  const [discussion, setDiscussion] = useKept<string | null | undefined>('discussion:' + team.id, undefined)
+  // A validated exact search result owns the discussion identity immediately,
+  // including null (the first discussion). Never render its anchor in the last
+  // used discussion while waiting for a state-changing effect.
+  const searchDiscussion=searchHit?.kind==='group'&&searchHit.teamId===team.id?searchHit.discussionId??null:undefined
+  const effectiveDiscussion=searchDiscussion!==undefined?searchDiscussion:discussion
+  const viewAdvanced=searchDiscussion===undefined&&advanced
+  const exactRef=useRef(searchDiscussion);exactRef.current=searchDiscussion
+  useEffect(() => {
+    if (discussion !== undefined || searchDiscussion!==undefined || !window.ghostBot) return
+    let live = true
+    void readDiscussions(team.id).then((found) => { if (live&&exactRef.current===undefined) setDiscussion(found[0]?.id ?? null) }, () => { if (live&&exactRef.current===undefined) setDiscussion(null) })
+    return () => { live = false }
+  }, [team.id, discussion,searchDiscussion])
+  useEffect(()=>{
+    if (searchDiscussion===undefined)return
+    setAdvanced(false)
+    setDiscussion(searchDiscussion)
+  },[searchDiscussion,setDiscussion])
+  const newDiscussion = async () => {
+    onLeaveSearch?.()
+    setAdvanced(false)
+    // An unused discussion is as good as a new one, and may hold a draft.
+    const found = await readDiscussions(team.id).catch(() => [])
+    if (found.some((row) => row.id === discussion)) setDiscussion(crypto.randomUUID())
+  }
   const textareaRef = useComposerTextareaHeight(goalInput)
   const listRef = useRef<HTMLDivElement>(null)
   const [resolvingIds, setResolvingIds] = useState<Record<string, boolean>>({})
-
-  useEffect(() => { setAdvanced(false); setGoalInput('') }, [team.id])
 
   const botById = new Map(bots.map((b) => [b.id, b]))
   const leadBot = botById.get(team.leadBotId)
@@ -132,8 +243,12 @@ export function TeamWorkspaceView({
 
   const lastMessageId = asString(messages.at(-1)?.id)
   useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    if (!searchHit && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [advanced, activeRunId, lastMessageId, approvals.length])
+
+  const stepName = stepNames([...tasks].map((task) => asString(task.planKey)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
+  // The run's own first step is bookkeeping: it is listed only when it went wrong.
+  const steps = tasks.filter((task) => task.planKey !== '__root__' || !['completed', 'running'].includes(asString(task.status)))
 
   const nothingYet = runs.length === 0 && messages.length === 0 && tasks.length === 0 && !planPreview && !planPreviewError && !runError
 
@@ -141,64 +256,63 @@ export function TeamWorkspaceView({
     ? (planPreview.layers as Array<Record<string, unknown>>)
     : []
 
+  // Pinned right above the box in both views, so an answer is never a scroll or a tab away.
+  const approvalCards = <PinnedApprovals approvals={approvals} bots={bots} busy={resolvingIds} onResolve={handleApproval} />
+
   return (
     <>
-      <header className="gb-chat-header gb-team-chat-header">
-        <div className="gb-chat-header-title">
-          <IconButton label={leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} onClick={onToggleLeft} pressed={!leftCollapsed}>
-            <PanelLeft size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-          <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={34} />
-          <div className="gb-team-header-label">
-            <strong title={team.name}>{team.name}</strong>
-            <small className="gb-muted">
-              {team.memberBotIds.length} {team.memberBotIds.length === 1 ? 'member' : 'members'} · {isMockMode ? 'Offline mock' : 'Your plans'}
-              {runIsActive ? ' · Task running' : ''}
-            </small>
-          </div>
+      <ChatBar nav={nav} tools={searchControls ?? <>
+        {window.ghostBot && <IconButton label="New discussion" onClick={() => void newDiscussion()}><SquarePen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>}
+        {bell}
+      </>}>
+        <MenuButton label={`${team.name}: switch bot or group`} title="Switch discussion, bot or group" className="gb-chat-switch" width={300} icon={<>
+          <ProjectCrumb project={project} />
+          <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={20} />
+          <strong className="gb-chat-header-title">{team.name}</strong>
+          <ChevronDown size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </>}>{(close) => <>
+          <DiscussionRows teamId={team.id} current={effectiveDiscussion ?? null} bots={bots} onPick={(id) => { close(); onLeaveSearch?.(); setAdvanced(false); setDiscussion(id) }} />
+          {teams.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === team.id} aria-selected={item.id === team.id} className="gb-list-row"
+            onClick={() => { close(); if (item.id !== team.id) onSelectTeam(item.id) }}>
+            <TeamAvatar appearance={item.appearance} memberIds={item.memberBotIds} bots={bots} size={20} /><span className="gb-grow">{item.name}</span></button>)}
+          {bots.filter((bot) => (bot.projectId ?? null) === (team.projectId ?? null)).map((bot) => <button key={bot.id} type="button" role="menuitemradio" aria-checked={false} className="gb-list-row"
+            onClick={() => { close(); onSelectBot(bot.id) }}><BotAvatar config={bot.avatar} status="idle" size={20} /><span className="gb-grow">{bot.name}</span></button>)}
+          <hr />
+          <MenuItem icon={Settings2} label="Edit group" onSelect={() => { close(); onEditTeam() }} />
+        </>}</MenuButton>
+        <div className="gb-seg gb-team-modes" role="group" aria-label="Group view">
+          <button type="button" aria-pressed={!viewAdvanced} onClick={() => {onLeaveSearch?.();setAdvanced(false)}}><MessageCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />Discussion</button>
+          <button type="button" aria-pressed={viewAdvanced} title={runIsActive ? 'Group run: running' : 'Group run'} onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
+            {runIsActive ? <i className="pp-spin" aria-hidden="true" /> : <ListTodo size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}Group run</button>
         </div>
-        <div className="gb-context-tabs gb-team-modes" role="tablist" aria-label="Group view">
-          <button type="button" role="tab" aria-selected={!advanced} title="Discussion" className={`gb-context-tab${advanced ? '' : ' active'}`} onClick={() => setAdvanced(false)}>
-            <MessageSquare size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Discussion</span>
-          </button>
-          <button type="button" role="tab" aria-selected={advanced} title="Team run" className={`gb-context-tab${advanced ? ' active' : ''}`} onClick={() => setAdvanced(true)}>
-            <ListTodo size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /><span>Team run</span>
-          </button>
-        </div>
-        <div className="gb-team-header-actions">
-          {/* The panel has its own Edit button. */}
-          {rightCollapsed && <>
-            <IconButton label="Edit team" onClick={onEditTeam}>
-              <Pencil size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-            <IconButton label="Show team panel" onClick={onToggleRight} pressed={false}>
-              <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-          </>}
-        </div>
-      </header>
+      </ChatBar>
 
-      {!advanced && (approvals.length > 0 || hasUncertain) && <button type="button"
-        className="gb-btn-outline gb-team-attention" onClick={() => setAdvanced(true)}>
-        {approvals.length > 0 ? `${approvals.length} worker approval${approvals.length === 1 ? '' : 's'} pending` : 'Uncertain task outcome'}
+      {!viewAdvanced && hasUncertain && <button type="button"
+        className="gb-btn-outline gb-team-attention" onClick={() => {onLeaveSearch?.();setAdvanced(true)}}>
+        Uncertain task outcome
       </button>}
-      {!advanced ? (
-        <TeamDiscussionView
-          key={team.id}
+      {!viewAdvanced && effectiveDiscussion === undefined && window.ghostBot ? <div className="gb-messages" /> : !viewAdvanced ? (
+        <TeamDiscussionView searchHit={searchHit?.kind==='group' && searchHit.teamId===team.id && (searchHit.discussionId??null)===effectiveDiscussion?searchHit:undefined}
+          key={`${team.id}:${effectiveDiscussion ?? ''}`}
+          discussionId={effectiveDiscussion ?? undefined}
           team={team}
           bots={bots}
           isMockMode={isMockMode}
           onOpenPrivateTask={onOpenPrivateTask}
           onTasksChanged={onTasksChanged}
+          conflictBanner={conflictBanner}
+          onSaveNote={onSaveNote}
+          runApprovals={approvals}
+          onApprovalAnswered={onApprovalAnswered}
         />
       ) : (
         <>
-      <div className="gb-messages" role="log" aria-label={`${team.name} team run`} ref={listRef}>
+      <div className="gb-messages" role="log" aria-label={`${team.name} group run`} ref={listRef}>
         {nothingYet ? <EmptyTeam team={team} bots={bots}
           text={`Give the group a goal. ${leadBot?.name ?? 'The lead'} splits it into steps and hands them to the members.${isMockMode ? '' : ' Each bot works with its own permission and uses your plan limits.'}`} /> :
         <div className="gb-messages-inner">
           {runs.length > 1 && (
-            <select className="gb-team-run-select" aria-label="Select team run" value={activeRunId} onChange={(e) => onSelectRun(e.target.value)}>
+            <select className="gb-team-run-select" aria-label="Select group run" value={activeRunId} onChange={(e) => {onLeaveSearch?.();onSelectRun(e.target.value)}}>
               {runs.map((run) => {
                 const id = asString(run.id)
                 return <option key={id} value={id}>{asString(run.goal, id).slice(0, 60)} ({taskStatusLabel(asString(run.status, 'unknown'))})</option>
@@ -207,18 +321,21 @@ export function TeamWorkspaceView({
           )}
 
           {messages.map((msg, idx) => {
-            const text = asString(msg.content)
+            const bot = botById.get(asString(msg.authorBotId))
+            const target = botById.get(asString(msg.targetBotId))?.name
+            const text = msg.messageType === 'worker_result' && !/^Completed \[/.test(asString(msg.content)) ? asString(msg.content) : plainRunNote(asString(msg.content), stepName, target)
+            const at = new Date(asString(msg.createdAt))
             const role = asString(msg.senderType, 'worker')
             const key = asString(msg.id, String(idx))
-            if (role === 'user') return <UserMessage key={key} text={text} />
-            const bot = botById.get(asString(msg.authorBotId))
+            if (role === 'user') return <div key={key} data-search-message-id={key} data-search-reply-index=""><UserMessage text={asString(msg.content)} time={at.toLocaleString()} /></div>
             return (
-              <div key={key} className="gb-assistant-turn">
+              <div key={key} className="gb-assistant-turn" data-search-message-id={key} data-search-reply-index="">
                 <div className="gb-assistant-author">
                   {bot && <BotAvatar config={bot.avatar} status="idle" size={24} />}
                   <span>{bot?.name ?? (asString(msg.authorBotId) || role.replaceAll('_', ' '))}</span>
                   {role === 'chief_of_staff' && <small className="gb-muted">Lead</small>}
                   {msg.untrusted === true && <small className="gb-muted" title="Written by a worker bot. Check it before relying on it.">Unverified</small>}
+                  <time className="gb-muted" dateTime={asString(msg.createdAt)} title={at.toLocaleString()}>{at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                   {text.trim() && <CopyMessage text={text.trim()} />}
                 </div>
                 <AssistantMessage text={text} />
@@ -226,10 +343,10 @@ export function TeamWorkspaceView({
             )
           })}
 
-          {tasks.length > 0 && (
+          {steps.length > 0 && (
             <details className="gb-card gb-team-plan" aria-label="Plan steps" open>
-              <summary><strong>Plan</strong><span className="gb-muted">{tasks.filter((task) => task.status === 'completed').length} of {tasks.length} done</span></summary>
-              {tasks.map((task) => {
+              <summary><strong>Plan</strong><span className="gb-muted">{steps.filter((task) => task.status === 'completed').length} of {steps.length} done</span></summary>
+              {steps.map((task) => {
                 const taskId = asString(task.id)
                 const status = asString(task.status, 'pending')
                 const botId = asString(task.assignedBotId)
@@ -239,7 +356,7 @@ export function TeamWorkspaceView({
                     <StepIcon status={status} />
                     <span className="gb-team-step-name">{stepName(asString(task.planKey, taskId))}</span>
                     <span className="gb-muted">{botById.get(botId)?.name ?? botId}</span>
-                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{typeof task.tokensUsed === 'number' ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
+                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{typeof task.tokensUsed === 'number' && task.tokensUsed > 0 ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
                     {failureReason && <p className="gb-team-problem">{failureReason}</p>}
                   </div>
                 )
@@ -249,15 +366,16 @@ export function TeamWorkspaceView({
 
           {planPreviewError && <div role="alert" className="gb-card gb-team-problem">{planPreviewError}</div>}
 
-          {planPreview && (
+          {(planPreview || planDraft) && (
             <section className="gb-card gb-team-plan" aria-label="Plan preview">
               <div className="gb-card-head"><strong>Plan preview</strong>
-                {typeof planPreview.estimatedTotalTokens === 'number' && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
-              {previewLayers.length === 0 && <p className="gb-muted">The plan is valid.</p>}
-              <ol>
+                {typeof planPreview?.estimatedTotalTokens === 'number' && planPreview.estimatedTotalTokens > 0 && <span className="gb-muted">about {planPreview.estimatedTotalTokens.toLocaleString()} tokens</span>}</div>
+              {planDraft ? <PlanEditor draft={planDraft} team={team} bots={bots} onChange={(plan) => void onPreviewPlan(planDraft.goal, plan)} />
+                : <ol>
                 {previewLayers.map((layer, idx) => <li key={idx}>
-                  {(Array.isArray(layer.planKeys) ? layer.planKeys as string[] : []).map(stepName).join(', ')}</li>)}
-              </ol>
+                  {(Array.isArray(layer.planKeys) ? layer.planKeys as string[] : []).map(stepNames(previewLayers.flatMap((entry) => Array.isArray(entry.planKeys) ? entry.planKeys as string[] : []))).join(', ')}</li>)}
+              </ol>}
+              {planDraft && planDraft.goal !== goalInput.trim() && <p className="gb-muted">This plan is for the goal you previewed. Preview again after changing the goal.</p>}
             </section>
           )}
 
@@ -286,7 +404,7 @@ export function TeamWorkspaceView({
                   ? 'The result is unclear and needs your review'
                   : activeRunStatus === 'cancelling'
                     ? 'Stopping the bots that are still working…'
-                    : 'Team run cancelled'}
+                    : 'Group run cancelled'}
               </strong>
               <span className="gb-muted" style={{ fontSize: 12 }}>
                 {hasUncertain
@@ -296,64 +414,13 @@ export function TeamWorkspaceView({
             </div>
           )}
 
-          {approvals.length > 0 && (
-            <section aria-label="Pending worker approvals" style={{ display: 'grid', gap: 8 }}>
-              <div className="gb-section-label" style={{ margin: 0 }}>
-                Waiting for your approval ({approvals.length})
-              </div>
-              {approvals.map((approval) => {
-                const approvalId = asString(approval.approvalId ?? approval.id)
-                const daemonRunId = asString(approval.daemonRunId ?? approval.runId)
-                const botId = asString(approval.workerBotId ?? approval.botId)
-                const botName = botById.get(botId)?.name ?? botId
-                const title = asString(approval.title, 'Worker action approval')
-                const command = asString(approval.command)
-                const scope = asString(approval.permissionMode ?? approval.scope, 'single-action')
-                const busy = Boolean(resolvingIds[approvalId])
-                return (
-                  <div key={approvalId} className="gb-card" style={{ display: 'grid', gap: 8 }}>
-                    <div className="gb-approval-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span>
-                        Worker <strong>{botName}</strong> · {title}
-                      </span>
-                      <span className="gb-badge">{scope}</span>
-                    </div>
-                    {command && (
-                      <div style={{ fontSize: 12 }}>
-                        <code>{command}</code>
-                      </div>
-                    )}
-                    <div className="gb-muted" style={{ fontSize: 11 }}>
-                      Allows this one action only.
-                    </div>
-                    <div className="gb-approval-actions">
-                      <button
-                        type="button"
-                        className="gb-btn-accent"
-                        disabled={busy || !daemonRunId || !approvalId}
-                        onClick={() => void handleApproval(daemonRunId, approvalId, 'approved')}
-                      >
-                        {busy ? 'Submitting...' : 'Approve once'}
-                      </button>
-                      <button
-                        type="button"
-                        className="gb-btn-outline"
-                        disabled={busy || !daemonRunId || !approvalId}
-                        onClick={() => void handleApproval(daemonRunId, approvalId, 'denied')}
-                      >
-                        Deny
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </section>
-          )}
 
         </div>}
       </div>
 
+      {conflictBanner}
       <div className="gb-composer-wrap">
+        {approvalCards}
         <form className="gb-composer gb-composer--floating" onSubmit={(event) => { event.preventDefault(); void handleSubmitGoal() }}>
           <textarea
             ref={textareaRef}
@@ -368,7 +435,7 @@ export function TeamWorkspaceView({
               }
             }}
             placeholder="Give the group a goal"
-            aria-label="Team goal input"
+            aria-label="Group goal input"
           />
           <div className="gb-composer-footer">
             <button type="button" className="gb-composer-menu-trigger gb-composer-menu-trigger--chip" disabled={!goalInput.trim()}
@@ -378,9 +445,9 @@ export function TeamWorkspaceView({
               canQueue={!startingRun && Boolean(goalInput.trim())}
               stopping={runIsActive}
               onStop={() => { if (!cancellingRun) void onCancelRun(activeRunId) }}
-              sendLabel="Start team run"
-              queueLabel="Start another team run"
-              stopLabel={cancellingRun ? 'Stopping team run' : 'Stop team run'}
+              sendLabel="Start group run"
+              queueLabel="Start another group run"
+              stopLabel={cancellingRun ? 'Stopping group run' : 'Stop group run'}
               disabledTitle={startingRun ? 'Starting…' : 'Type a goal to start'}
             />
           </div>

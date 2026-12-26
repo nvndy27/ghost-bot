@@ -1,0 +1,54 @@
+/* The bar above a chat, its list of chats and the bell (HeaderTools.tsx, ConversationMenu.tsx). */
+.gb-chat-bar { display: flex; flex: none; align-items: center; gap: 2px; min-height: 48px; padding: 0 var(--gb-space-2); border-bottom: 1px solid var(--gb-border); background: var(--gb-panel); font-size: var(--gb-text-sm); }
+.gb-chat-bar > .gb-menu-anchor, .gb-chat-bar > .gb-conv-popover-wrap { min-width: 0; flex: 0 1 auto; }
+.gb-conv-popover-wrap { display: inline-flex; align-items: center; gap: var(--gb-space-1); }
+.gb-chat-switch { display: flex; align-items: center; gap: var(--gb-space-2); min-width: 0; height: 32px; padding: 0 var(--gb-space-2); border: 0; border-radius: 8px; background: none; color: var(--gb-text); font-size: var(--gb-text-sm); }
+button.gb-chat-switch:is(:hover, [aria-expanded='true']) { background: var(--gb-surface-hover); }
+.gb-chat-switch > svg { flex: none; }
+.gb-chat-bar-project { display: flex; flex: none; }
+.gb-chat-bar-project > .wt-project-icon { border-radius: 6px; font-size: var(--gb-text-2xs); }
+.gb-chat-bar-slash { color: var(--gb-muted); }
+.gb-seg.gb-team-modes { flex: none; margin-left: var(--gb-space-1); background: var(--gb-canvas); }
+@container gb-center (max-width: 560px) {
+  .gb-chat-bar:has(.gb-team-modes) { flex-wrap: wrap; row-gap: 0; padding-block: var(--gb-space-2); }
+  .gb-seg.gb-team-modes { order: 9; width: 100%; margin: var(--gb-space-1) 0 0; }
+  .gb-team-modes > button { flex: 1; }
+}
+@container gb-center (max-width: 420px) { .gb-chat-bar-nav, .gb-chat-bar-project, .gb-chat-bar-slash { display: none; } }
+
+.gb-conv-popover.gb-menu { display: flex; flex-direction: column; gap: var(--gb-space-2); width: min(360px, calc(100vw - 16px)); padding: var(--gb-space-3) var(--gb-space-3) var(--gb-space-2); overflow: hidden; }
+.gb-conv-popover-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gb-space-2); }
+.gb-conv-list { display: flex; flex-direction: column; gap: 2px; max-height: min(420px, 60vh); min-height: 0; overflow-y: auto; }
+.gb-conv-item { position: relative; display: flex; flex: none; align-items: center; gap: var(--gb-space-1); min-height: 36px; padding-left: var(--gb-space-2); border-radius: 8px; }
+.gb-conv-item:is(:hover, :focus-within, .active) { background: var(--gb-surface-active); }
+.gb-conv-select { display: flex; flex: 1; align-items: center; gap: var(--gb-space-2); min-width: 0; min-height: 36px; padding: 0 var(--gb-space-2) 0 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.gb-conv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-conv-item.active .gb-conv-title { font-weight: 600; }
+.gb-conv-select > time { flex: none; font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-conv-select > :is(.gb-badge, i) { flex: none; }
+/* A row's buttons take the place of its time; Tab still reaches them. An archived row shows both. */
+.gb-conv-actions { display: flex; flex: none; }
+.gb-conv-item:not(.archived) > .gb-conv-actions { position: absolute; right: 2px; border-radius: 8px; background: var(--gb-surface-active); opacity: 0; pointer-events: none; }
+.gb-conv-item:is(:hover, :focus-within) > .gb-conv-actions { opacity: 1; pointer-events: auto; }
+.gb-new-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
+.gb-conv-rename { display: flex; flex: 1; gap: var(--gb-space-1); min-width: 0; }
+.gb-conv-rename > input { flex: 1; min-width: 0; padding: 0 var(--gb-space-2); }
+.gb-conv-item:has(.gb-conv-error) { flex-wrap: wrap; }
+.gb-conv-error { flex-basis: 100%; margin: 2px 0; color: var(--gb-danger); font-size: var(--gb-text-xs); }
+.gb-conv-confirm { gap: var(--gb-space-1); font-size: var(--gb-text-xs); }
+.gb-conv-confirm > span { flex: 1; min-width: 0; }
+.gb-conv-empty { margin: 0; padding: 20px 8px; text-align: center; }
+.gb-conv-foot { flex: none; padding-top: var(--gb-space-2); border-top: 1px solid var(--gb-border); }
+
+.gb-bell { position: relative; }
+.gb-bell-dot { position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
+.gb-menu--float[role='dialog']:has(> .gb-inbox) { padding: var(--gb-space-2); }
+.gb-inbox { display: flex; flex-direction: column; gap: var(--gb-space-2); }
+.gb-inbox-head { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 600; }
+.gb-inbox-head > span { flex: 1; }
+.gb-inbox-row { min-height: 48px; }
+.gb-inbox-row > .gb-grow > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-inbox-row small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-inbox-row small[data-needs], .gb-inbox-needs { color: var(--gb-warning); }
+.gb-inbox-running { color: var(--gb-success); }
+.gb-inbox-provider:hover { background: none; }

@@ -129,7 +129,7 @@ test('Migration 0003 upgrades Phase 1D database cleanly and preserves existing d
       const versionRow = dbHandle.sqlite
         .prepare('SELECT MAX(version) AS v FROM schema_migrations')
         .get() as { v: number }
-      assert.equal(Number(versionRow.v), 16)
+      assert.equal(Number(versionRow.v), 18)
 
       const sessionRepo = new SessionRepository(dbHandle)
       const list = sessionRepo.listSessions('chief')
@@ -276,6 +276,18 @@ test('RunOrchestrator enforces concurrency, idempotency, approval, cancel, failu
     orchestrator.resolveApproval(appStart.run.id, awaiting.pendingApproval.approvalId, 'approved')
     const appDone = await waitForRunTerminal(orchestrator, appStart.run.id)
     assert.equal(appDone.status, 'completed')
+
+    // Denied: the run ends as cancelled, not as a failure of its own
+    const deniedSession = sessionRepo.createSession({ agentId: 'chief', title: 'Denied' })
+    const denied = await orchestrator.startRun({ sessionId: deniedSession.id, idempotencyKey: 'idem-denied', text: 'Test approval flow' })
+    let asked = orchestrator.getRun(denied.run.id)
+    for (let i = 0; asked.status !== 'awaiting_approval' && i < 150; i += 1) {
+      await new Promise((r) => setTimeout(r, 20))
+      asked = orchestrator.getRun(denied.run.id)
+    }
+    orchestrator.resolveApproval(denied.run.id, asked.pendingApproval!.approvalId, 'denied')
+    const deniedDone = await waitForRunTerminal(orchestrator, denied.run.id)
+    assert.deepEqual([deniedDone.status, deniedDone.error ?? null], ['cancelled', null])
 
     // 4. Failure flow
     const s4 = sessionRepo.createSession({ agentId: 'chief', title: 'Fail' })

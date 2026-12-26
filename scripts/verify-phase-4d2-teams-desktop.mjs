@@ -44,12 +44,12 @@ try {
     await page.waitForSelector('text=Budget vs Actual Usage', { timeout: 5000 })
 
     // 3. Preview DAG Plan
-    await page.getByLabel('Team goal input').fill('Audit local repository documentation')
+    await page.getByLabel('Group goal input').fill('Audit local repository documentation')
     await page.getByRole('button', { name: 'Preview plan' }).click()
     await page.waitForSelector('text=Plan preview', { timeout: 5000 })
 
     // 4. Start Team Run and wait for completion
-    await page.getByRole('button', { name: 'Start team run' }).click()
+    await page.getByRole('button', { name: 'Start group run' }).click()
     await page.waitForSelector('text=worker_research', { timeout: 5000 })
     await page.waitForSelector('text=lead_synthesis', { timeout: 5000 })
 
@@ -68,8 +68,8 @@ try {
     await page.waitForTimeout(200)
     await page.screenshot({ path: join(screenshotDir, 'team-workspace-light.png') })
 
-    // 5. Edit team modal check
-    await page.getByRole('button', { name: 'Edit team' }).click()
+    // 5. Edit group modal check
+    await page.getByRole('button', { name: 'Edit group' }).click()
     await page.waitForSelector('text=Edit Team · Phase 4D.2 Squad', { timeout: 5000 })
     await page.getByLabel('Description').fill('Updated squad description')
     await page.getByRole('button', { name: 'Save Team' }).click()

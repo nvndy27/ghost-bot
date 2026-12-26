@@ -402,7 +402,7 @@ export class DelegationEngine {
         .prepare(
           `SELECT * FROM team_tasks
            WHERE team_id = ? AND owner_id = ? AND status = 'queued' ${runFilter}
-           ORDER BY depth ASC, created_at ASC`,
+           ORDER BY depth ASC, created_at ASC, rowid ASC`,
         )
         .all(...params) as unknown as RawTaskRow[]
 

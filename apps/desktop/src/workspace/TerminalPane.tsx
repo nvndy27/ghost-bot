@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
-import { GripVertical, Maximize, Minimize, Ellipsis, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
+import { ClipboardPaste, Columns2, Copy, Ellipsis, GripVertical, Maximize, Minimize, SquarePen, RotateCw, Rows2, X, type LucideIcon } from 'lucide-react'
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
+import { pickCell } from './panelCell.ts'
 import { markTerminalUsed, registerTerminal } from './terminalLink.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
-import type { TerminalPreferences } from './terminalPreferences.ts'
+import { onWindows, type TerminalPreferences } from './terminalPreferences.ts'
+import { WorkspaceState } from '../components/WorkspaceState.tsx'
+
+const SHELLS = { powershell: 'PowerShell', cmd: 'Command Prompt', bash: 'Bash', fish: 'Fish' } as const
 
 const dragType = 'application/x-ghost-terminal-pane'
 
@@ -19,11 +23,13 @@ function zoneFor(event: DragEvent<HTMLElement>): Drop {
   return closest === x ? 'left' : closest === 1 - x ? 'right' : closest === y ? 'up' : 'down'
 }
 
-export function TerminalPane({ bridge, session, rect, active, maximized, dark, prefs, pending, canSplit, relaunch, focus, split,
+export function TerminalPane({ bridge, session, rect, dock, active, maximized, dark, prefs, pending, canSplit, relaunch, focus, split,
   close, toggleMaximize, move, report }: {
   bridge: WorkspaceTerminalBridge
   session: TerminalSession
   rect?: Rect
+  /** The chat's right panel shows this pane: it moves there, the same terminal, and comes back after. */
+  dock?: HTMLElement | undefined
   active: boolean
   maximized: boolean
   dark: boolean
@@ -44,7 +50,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
   const [drop, setDrop] = useState<Drop | null>(null)
   const menuTrigger = useRef<HTMLButtonElement>(null)
   const menuBox = useRef<HTMLDivElement>(null)
-  const { host, attachment, inputStatus, terminal, send } = useTerminalSurface(bridge, session.id, Boolean(rect) && session.state === 'live',
+  const { host, attachment, inputStatus, terminal, send } = useTerminalSurface(bridge, session.id, Boolean(rect || dock) && session.state === 'live',
     { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
   const name = session.title
   const agent = Boolean(relaunch)
@@ -54,12 +60,29 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
       send: data => send.current?.(data) ?? Promise.reject(new Error('Not attached')) })
   }, [session.id, session.state, session.target.projectId, name, agent, terminal, send])
   useEffect(() => { if (active) markTerminalUsed(session.id) }, [active, session.id])
+  // The section is the only child of its home, so React never places a sibling against it while it is away.
+  // A layout effect, so it is back before React removes the home on close.
+  const home = useRef<HTMLDivElement>(null)
+  const pane = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = pane.current
+    if (!dock || !element) return
+    dock.append(element)
+    return () => { home.current?.append(element) }
+  }, [dock])
+  // Starting, could not start, ended: said over the terminal, which keeps its output underneath.
+  const [outputShown, setOutputShown] = useState(false)
+  const ended = session.state === 'exited' || attachment === 'Exited'
+  const said = session.state === 'live' && attachment === 'Attaching' ? { kind: 'loading' as const, title: `Starting ${SHELLS[session.profile]}`, text: '' }
+    : session.state === 'disconnected' ? { kind: 'error' as const, title: `${name} disconnected`, text: session.detail ?? 'Ghost Bot lost this terminal. Your files are not affected.' }
+    : session.state === 'live' && attachment === 'Attachment unavailable' ? { kind: 'error' as const, title: `${name} did not start`, text: 'Ghost Bot could not connect to it. Your files are not affected.' }
+    : ended && !outputShown ? { kind: 'empty' as const, title: 'This terminal ended', text: 'The command finished and closed the shell. Its output stays until you close the tab.' } : undefined
   const sizeLabel = maximized ? 'Restore pane' : 'Maximize pane'
   const status = session.detail ?? (session.state === 'live' ? inputStatus || attachment : session.state)
 
   function openMenu(x: number, y: number) {
     focus()
-    setMenu({ x: Math.max(4, Math.min(x, innerWidth - 190)), y: Math.max(4, Math.min(y, innerHeight - 185)) })
+    setMenu({ x: Math.max(4, Math.min(x, innerWidth - 248)), y: Math.max(4, Math.min(y, innerHeight - (relaunch ? 348 : 312))) })
   }
   // Right button belongs to this menu, not to xterm: xterm would focus its hidden input under the pointer (stealing the
   // focus from the menu, and a paste can follow) and report the click to the program, e.g. Claude Code. Native capture
@@ -102,6 +125,9 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     document.addEventListener('keydown', escape, true)
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true) }
   }, [menu, terminal])
+  const item = (Icon: LucideIcon, label: string, run: () => void, more: { keys?: string; disabled?: boolean; danger?: boolean; autoFocus?: boolean } = {}) =>
+    <button type="button" role="menuitem" className={`gb-list-row${more.danger ? ' danger' : ''}`} autoFocus={more.autoFocus} disabled={more.disabled} onClick={() => { setMenu(null); run() }}>
+      <Icon size={16} aria-hidden="true" /><span className="gb-grow">{label}</span>{more.keys && <small>{more.keys}</small>}</button>
   function rename(form: HTMLFormElement) {
     const title = String(new FormData(form).get('title') ?? '').trim()
     if (title && title !== name) void bridge.rename(session.id, title).catch(() => report('Could not rename terminal.'))
@@ -109,8 +135,9 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
     terminal.current?.focus()
   }
 
-  return <section className="wt-pane" hidden={!rect} style={rect && rectStyle(rect)} data-session={session.id}
-    data-focused={active} data-drop={drop ?? undefined} aria-label={name} onFocusCapture={focus}
+  return <div ref={home} className="wt-pane-home"><section ref={pane} className="wt-pane" hidden={!rect && !dock} style={rect && !dock ? rectStyle(rect) : undefined}
+    data-session={session.id} data-docked={dock ? true : undefined}
+    data-focused={active} data-drop={drop ?? undefined} aria-label={name} onFocusCapture={() => { focus(); pickCell(session.id) }}
     onDragOver={event => {
       if (event.dataTransfer.types.includes(dragType)) {
         event.preventDefault()
@@ -124,7 +151,7 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
       setDrop(null)
       if (from) { event.preventDefault(); move(from, zoneFor(event)) }
     }}>
-    <div className="wt-caption">
+    <div className="wt-caption" onAuxClick={event => { if (event.button === 1 && !pending) { event.preventDefault(); close() } }}>
       <span className="wt-grip" aria-hidden="true" draggable onDragStart={event => {
         event.dataTransfer.setData(dragType, session.id)
         event.dataTransfer.effectAllowed = 'move'
@@ -158,20 +185,25 @@ export function TerminalPane({ bridge, session, rect, active, maximized, dark, p
         openMenu(bounds.left + 12, bounds.top + 12)
       }
     }} />
-    {menu && rect && <div className="wt-menu" ref={menuBox} aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
+    {said && <div className="wt-pane-state"><WorkspaceState compact kind={said.kind} title={said.title} description={said.text}
+      action={said.kind !== 'loading' && <>{ended && <button type="button" className="gb-btn" onClick={() => setOutputShown(true)}>Show output</button>}
+        <button type="button" className="gb-btn" disabled={pending} onClick={close}>Close tab</button></>} /></div>}
+    {menu && (rect || dock) && <div className="gb-menu wt-menu" role="menu" ref={menuBox} aria-label="Terminal context menu" style={{ left: menu.x, top: menu.y }}
       onBlur={event => {
         // Tabbing to another control closes it; focus returning to the terminal itself does not (see the effect above).
         const next = event.relatedTarget as Node | null
         if (next && !event.currentTarget.contains(next) && !host.current?.contains(next)) setMenu(null)
       }}>
-      <button autoFocus onClick={() => { setMenu(null); setEditing(true) }}>Rename</button>
-      <button disabled={!terminal.current?.hasSelection()} onClick={() => { void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''); setMenu(null) }}>Copy</button>
-      <button onClick={() => { setMenu(null); void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }) }}>Paste</button>
-      {relaunch && <button disabled={!canSplit} onClick={() => { setMenu(null); relaunch.run() }}>{relaunch.label}</button>}
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('right') }}>Split Right</button>
-      <button disabled={!canSplit} onClick={() => { setMenu(null); split('down') }}>Split Down</button>
-      <button onClick={() => { setMenu(null); toggleMaximize() }}>{sizeLabel}</button>
-      <button disabled={pending} onClick={() => { setMenu(null); close() }}>Close terminal</button>
+      {item(SquarePen, 'Rename', () => setEditing(true), { autoFocus: true })}
+      {item(Copy, 'Copy', () => void navigator.clipboard.writeText(terminal.current?.getSelection() ?? ''), { disabled: !terminal.current?.hasSelection(), keys: 'Ctrl Shift C' })}
+      {item(ClipboardPaste, 'Paste', () => void navigator.clipboard.readText().then(text => { terminal.current?.paste(text); terminal.current?.focus() }), { keys: onWindows ? 'Ctrl V' : 'Ctrl Shift V' })}
+      <hr />
+      {relaunch && item(RotateCw, relaunch.label, relaunch.run, { disabled: !canSplit })}
+      {item(Columns2, 'Split right', () => split('right'), { disabled: !canSplit })}
+      {item(Rows2, 'Split down', () => split('down'), { disabled: !canSplit })}
+      {item(maximized ? Minimize : Maximize, maximized ? 'Restore' : 'Maximize', toggleMaximize)}
+      <hr />
+      {item(X, 'Close terminal', close, { disabled: pending, danger: true })}
     </div>}
-  </section>
+  </section></div>
 }

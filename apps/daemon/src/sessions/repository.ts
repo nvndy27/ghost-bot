@@ -1,7 +1,9 @@
+import { TEAM_SESSION_SETTING_PREFIX, SESSION_RUNS, personalSessionSql as PERSONAL_SESSION, linkedSessionSql as LINKED_SESSION } from '../db/session-visibility-v1.ts'
 import { randomUUID } from 'node:crypto'
 import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
+import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
 import type { RunStatus } from '../execution/state-machine.ts'
 
@@ -107,7 +109,6 @@ function rowToSession(row: RawSessionRow): SessionRecord {
   }
 }
 
-const toolFailed = (summary: unknown) => /^(failed|error)/i.test(String(summary ?? ''))
 
 function rowToMessage(row: RawMessageRow): PersistedMessage {
   const content = parseMessageContent(row.content_json)
@@ -145,22 +146,56 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
   return JSON.stringify(payload)
 }
 
-export const TEAM_SESSION_SETTING_PREFIX = 'teams.child-session:'
-const PERSONAL_SESSION = "NOT EXISTS (SELECT 1 FROM settings WHERE key = 'teams.child-session:' || sessions.id)"
-const SESSION_RUNS = '(SELECT id FROM runs WHERE session_id = sessions.id)'
-/** Work of a group or a routine, which still points at the conversation. The titles cover one that has not run yet. */
-const LINKED_SESSION = `(
-  NOT ${PERSONAL_SESSION}
-  OR EXISTS (SELECT 1 FROM team_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})
-  OR EXISTS (SELECT 1 FROM scheduler_execution_links WHERE session_id = sessions.id OR daemon_run_id IN ${SESSION_RUNS})
-  OR EXISTS (SELECT 1 FROM scheduler_approval_links WHERE daemon_run_id IN ${SESSION_RUNS})
-  OR EXISTS (SELECT 1 FROM scheduler_tasks WHERE daemon_run_id IN ${SESSION_RUNS})
-  OR EXISTS (SELECT 1 FROM scheduler_routines WHERE sessions.title = 'routine:' || id || ':' || sessions.agent_id)
-  OR EXISTS (SELECT 1 FROM team_runs WHERE sessions.title = 'team:' || id || ':' || sessions.agent_id)
-  OR sessions.title = 'team:standalone:' || sessions.agent_id
-)`
+export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped' }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string }
+type RunEventRow = { seq: number; type: string; payload_json: string }
+export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
+
+/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed. */
+export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
+  const steps = new Map<string, ToolStep>()
+  for (const event of events) {
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown }
+    const id = String(payload.toolCallId ?? `tool-${event.seq}`)
+    if (event.type === 'tool.started') {
+      const detail = text(payload.summary, 200)
+      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}) })
+    } else if (event.type === 'tool.completed') {
+      const step = steps.get(id)
+      if (!step) continue
+      const result = toolResult(payload)
+      step.status = result.failed ? 'failed' : 'done'
+      if (result.output) step.output = result.output
+    }
+  }
+  return [...steps.values()]
+}
+
+/** The last approval of a reply once it was decided, so its command stays readable after Approve or Deny. */
+export function foldApproval(events: readonly RunEventRow[]): DecidedApproval | undefined {
+  let approval: DecidedApproval | undefined
+  let pending: Omit<DecidedApproval, 'decision'> | undefined
+  for (const event of events) {
+    const payload = JSON.parse(event.payload_json) as { approvalId?: unknown; title?: unknown; command?: unknown; decision?: unknown; isMock?: unknown }
+    if (event.type === 'approval.requested') {
+      pending = { id: String(payload.approvalId ?? 'approval'), title: text(payload.title, 200) ?? 'Approval required', command: text(payload.command, 4000) ?? '', isMock: payload.isMock !== false }
+      approval = undefined
+      continue
+    }
+    if (!pending) continue
+    const decision = event.type === 'approval.resolved' ? (payload.decision === 'approved' ? 'approved' : 'denied')
+      : event.type === 'approval.denied' ? 'denied'
+        : event.type === 'approval.expired' ? 'expired'
+          : event.type === 'approval.revoked' ? 'revoked'
+            : event.type === 'approval.resolution_failed' ? 'resolution_failed' : undefined
+    if (decision) approval = { ...pending, decision }
+  }
+  return approval
+}
 
 export class SessionRepository {
   private readonly dbHandle: DatabaseHandle
@@ -434,7 +469,7 @@ export class SessionRepository {
   }
 
   /** `reuseEmpty`: give back the bot's conversation without messages, if there is one, instead of adding another. */
-  createSession(input: { agentId: string; title?: string; reuseEmpty?: boolean }): SessionRecord {
+  createSession(input: { agentId: string; title?: string; reuseEmpty?: boolean; activate?: boolean }): SessionRecord {
     const bot = this.assertActiveBot(input.agentId)
     const rawTitle = (input.title ?? '').trim()
     const title = (rawTitle.length > 0 ? rawTitle : 'New conversation').slice(0, 120)
@@ -451,7 +486,7 @@ export class SessionRepository {
         // The bot may have changed provider since; nothing was said yet, so the conversation can follow.
         this.dbHandle.sqlite.prepare(`UPDATE sessions SET account_id = 'local', runtime_id = ?, external_session_id = NULL, updated_at = ? WHERE id = ?`)
           .run(bot.runtimeId, now, empty.id)
-        this.writeActiveSessionMap({ ...this.readActiveSessionMap(), [bot.id]: empty.id })
+        if(input.activate!==false)this.writeActiveSessionMap({ ...this.readActiveSessionMap(), [bot.id]: empty.id })
         this.writeSessionReadAtMap({ ...this.readSessionReadAtMap(), [empty.id]: now }, now)
         return this.getSession(empty.id)
       }
@@ -463,9 +498,11 @@ export class SessionRepository {
         )
         .run(id, bot.id, 'local', bot.runtimeId, title, now, now)
 
-      const map = this.readActiveSessionMap()
-      map[bot.id] = id
-      this.writeActiveSessionMap(map)
+      if(input.activate!==false){
+        const map = this.readActiveSessionMap()
+        map[bot.id] = id
+        this.writeActiveSessionMap(map)
+      }
       const readAtMap = this.readSessionReadAtMap()
       readAtMap[id] = now
       this.writeSessionReadAtMap(readAtMap, now)
@@ -717,14 +754,35 @@ export class SessionRepository {
     })
   }
 
-  getSessionMessages(
+  getSessionMessages(sessionId:string,options?:{limit?:number;offset?:number;aroundMessageId?:string;searchVisibleOnly?:boolean}) {
+    if (!options?.searchVisibleOnly && !options?.aroundMessageId) return this.readSessionMessages(sessionId,options)
+    // Pin the canonical visibility decision and the transcript to one read snapshot.
+    const db=this.dbHandle.sqlite
+    db.exec('SAVEPOINT chat_search_open')
+    try {
+      if(!db.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(sessionId))
+        throw new DaemonError('MESSAGE_NOT_FOUND','That search result is no longer available',{statusCode:404})
+      return this.readSessionMessages(sessionId,options)
+    } finally { db.exec('RELEASE chat_search_open') }
+  }
+
+  private readSessionMessages(
     sessionId: string,
-    options?: { limit?: number; offset?: number },
+    options?: { limit?: number; offset?: number; aroundMessageId?: string },
   ): { session: SessionRecord; messages: PersistedMessage[]; total: number; hasMore: boolean } {
     const session = this.getSession(sessionId)
     const limit = Math.min(500, Math.max(1, Math.floor(options?.limit ?? 200)))
-    const offset = Math.max(0, Math.floor(options?.offset ?? 0))
+    let offset = Math.max(0, Math.floor(options?.offset ?? 0))
 
+    if (options?.aroundMessageId) {
+      const anchor = this.dbHandle.sqlite.prepare(`SELECT m.seq_order seq,m.created_at at,m.rowid rowNum FROM messages m
+        JOIN chat_search_docs d ON d.kind='personal' AND d.message_id=m.id AND d.chat_id=m.session_id
+        JOIN chat_search_allowed v ON v.id=m.session_id WHERE m.session_id=? AND m.id=?`).get(sessionId,options.aroundMessageId)
+      if (!anchor) throw new DaemonError('MESSAGE_NOT_FOUND','That search result is no longer available',{statusCode:404})
+      const idx = this.dbHandle.sqlite.prepare(`SELECT count(*) n FROM messages WHERE session_id=?
+        AND (seq_order,created_at,rowid)<(?,?,?)`).get(sessionId,anchor.seq,anchor.at,anchor.rowNum)
+      offset = Math.max(0,Number(idx?.n ?? 0)-Math.floor(limit/2))
+    }
     const countRow = this.dbHandle.sqlite
       .prepare('SELECT COUNT(*) AS cnt FROM messages WHERE session_id = ?')
       .get(sessionId) as { cnt: number } | undefined
@@ -735,7 +793,7 @@ export class SessionRepository {
         `SELECT id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id
          FROM messages
          WHERE session_id = ?
-         ORDER BY seq_order ASC, created_at ASC
+         ORDER BY seq_order ASC, created_at ASC, rowid ASC
          LIMIT ? OFFSET ?`,
       )
       .all(sessionId, limit, offset) as unknown as RawMessageRow[]
@@ -745,8 +803,9 @@ export class SessionRepository {
       const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
       const { endedAt, error } = this.runEnd(message.runId)
-      return tools.length || references || error || endedAt
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}) } }
+      const approval = this.decidedApproval(message.runId)
+      return tools.length || references || error || endedAt || approval
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}), ...(approval ? { approval } : {}) } }
         : message
     })
     return {
@@ -788,17 +847,14 @@ export class SessionRepository {
     const events = this.dbHandle.sqlite
       .prepare(`SELECT seq, type, payload_json FROM run_events
                 WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
-      .all(runId) as unknown as { seq: number; type: string; payload_json: string }[]
-    const steps = new Map<string, ToolStep>()
-    for (const event of events) {
-      const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown }
-      const id = String(payload.toolCallId ?? `tool-${event.seq}`)
-      if (event.type === 'tool.started') steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running' })
-      else {
-        const step = steps.get(id)
-        if (step) step.status = toolFailed(payload.summary) ? 'failed' : 'done'
-      }
-    }
-    return [...steps.values()]
+      .all(runId) as unknown as RunEventRow[]
+    return foldToolSteps(events, ended)
+  }
+
+  private decidedApproval(runId: string): DecidedApproval | undefined {
+    const events = this.dbHandle.sqlite
+      .prepare(`SELECT seq, type, payload_json FROM run_events WHERE run_id = ? AND type LIKE 'approval.%' ORDER BY seq`)
+      .all(runId) as unknown as RunEventRow[]
+    return foldApproval(events)
   }
 }

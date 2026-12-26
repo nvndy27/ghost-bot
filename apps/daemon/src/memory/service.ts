@@ -300,7 +300,7 @@ export class MemoryService {
     }
   }
 
-  async createMemory(rawInput: CreateMemoryIpcInput): Promise<MemoryRecordDto> {
+  async createMemory(rawInput: CreateMemoryIpcInput, expectedWorkspaceId?: string, beforeInsert?:()=>void): Promise<MemoryRecordDto> {
     this.assertOpen()
     if (!this.settingsRepo.getSettings().memory.enabled) {
       throw new DaemonError('MEMORY_DISABLED', 'Memory storage is disabled in Settings.', {
@@ -348,6 +348,9 @@ export class MemoryService {
           { statusCode: 409 },
         )
       }
+      if (expectedWorkspaceId !== undefined && expectedWorkspaceId !== resolved.workspaceId) {
+        throw new DaemonError('MEMORY_SCOPE_UNAVAILABLE', 'Bot workspace changed since preview', {statusCode:409})
+      }
       scope = { kind: 'workspace', userId: LOCAL_USER_ID, workspaceId: resolved.workspaceId }
       auth = {
         actorId: DAEMON_MEMORY_ACTOR_ID,
@@ -368,7 +371,11 @@ export class MemoryService {
         tags: input.tags,
         expiresAt: input.expiresAt ?? null,
         sourceRefs: [{ kind: 'user_input', refId: 'settings_memory' }],
-      })
+      },beforeInsert?()=>{
+        this.assertOpen()
+        if(!this.settingsRepo.getSettings().memory.enabled)throw new DaemonError('MEMORY_DISABLED','Memory storage is disabled in Settings.',{statusCode:409})
+        beforeInsert()
+      }:undefined)
       this.writeAudit('memory.create', created.id, 'ok', {
         scopeKind: created.scope.kind,
         category: created.category,
@@ -483,6 +490,18 @@ export class MemoryService {
         scopeKind: archived.scope.kind,
       })
       return toMemoryDto(archived)
+    } catch (err) {
+      throw mapMemoryError(err)
+    }
+  }
+
+  async restoreMemory(id: string): Promise<MemoryRecordDto> {
+    this.assertOpen()
+    const auth = await this.resolveRecordWriteAuth(id, false)
+    try {
+      const restored = this.repo.restore(auth, id)
+      this.writeAudit('memory.restore', restored.id, 'ok', { scopeKind: restored.scope.kind })
+      return toMemoryDto(restored)
     } catch (err) {
       throw mapMemoryError(err)
     }

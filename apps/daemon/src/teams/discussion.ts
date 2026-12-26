@@ -25,6 +25,8 @@ interface DiscussionRow {
 }
 
 interface ActiveDiscussionState {
+  teamId: string
+  discussionId: string | null
   startedAt: string
   operationId: string
   text: string
@@ -50,6 +52,8 @@ const DEFAULT_DURATION_MS = 30_000
 const MAX_DURATION_MS = 120_000
 // Real models answer in turns of two; a whole group can take minutes.
 export const LIVE_DURATION_MS = 10 * 60_000
+
+const discussionKey = (input: { teamId: string; discussionId?: string | undefined }) => `${input.teamId}:${input.discussionId ?? ''}`
 
 function toTurn(row: DiscussionRow): TeamDiscussionTurn {
   return {
@@ -100,6 +104,7 @@ export class TeamDiscussion {
   private readonly routing: TeamMemberRoutingService
   private readonly runtime: RuntimeRegistry
   private readonly live?: LiveDiscussion
+  /** One turn at a time in each discussion. */
   private readonly activeTurns = new Map<string, ActiveDiscussionState>()
 
   constructor(db: DatabaseHandle, teams: TeamsService, routing: TeamMemberRoutingService, runtime: RuntimeRegistry, live?: LiveDiscussion) {
@@ -114,8 +119,8 @@ export class TeamDiscussion {
     this.teams.getTeam(input.teamId)
     const rows = this.db.sqlite.prepare(`
       SELECT id, seq, prompt, replies_json, created_at FROM team_discussion_turns
-      WHERE team_id = ? AND seq < ? ORDER BY seq DESC LIMIT 21
-    `).all(input.teamId, input.beforeSeq ?? Number.MAX_SAFE_INTEGER) as unknown as DiscussionRow[]
+      WHERE team_id = ? AND discussion_id IS ? AND seq < ? ORDER BY seq DESC LIMIT 21
+    `).all(input.teamId, input.discussionId ?? null, input.beforeSeq ?? Number.MAX_SAFE_INTEGER) as unknown as DiscussionRow[]
     const turns = rows.slice(0, 20).map((row) => {
       const turn = toTurn(row)
       const metaRow = this.db.sqlite
@@ -133,23 +138,38 @@ export class TeamDiscussion {
       }
       return turn
     }).reverse()
-    const running = this.activeTurns.get(input.teamId)
+    const running = this.activeTurns.get(discussionKey(input))
     return {
       turns,
       nextBeforeSeq: rows.length > 20 ? turns[0].seq : null,
+      discussions: this.discussions(input.teamId),
       active: running ? { operationId: running.operationId, text: running.text, botIds: running.botIds, startedAt: running.startedAt, writing: running.writing } : null,
     }
   }
 
+  private discussions(teamId: string): TeamDiscussionPage['discussions'] {
+    const running = [...this.activeTurns.values()].filter((turn) => turn.teamId === teamId)
+    const rows = this.db.sqlite.prepare(`
+      SELECT g.discussion_id, t.prompt, g.updated_at FROM (
+        SELECT discussion_id, MIN(seq) AS first_seq, MAX(created_at) AS updated_at FROM team_discussion_turns
+        WHERE team_id = ? GROUP BY discussion_id
+      ) g JOIN team_discussion_turns t ON t.seq = g.first_seq ORDER BY g.updated_at DESC LIMIT 190
+    `).all(teamId) as unknown as { discussion_id: string | null; prompt: string; updated_at: string }[]
+    const unsaved = running.filter((turn) => !rows.some((row) => row.discussion_id === turn.discussionId))
+    return [
+      ...unsaved.map((turn) => ({ id: turn.discussionId, title: turn.text.slice(0, 200), updatedAt: turn.startedAt, running: true })),
+      ...rows.map((row) => ({ id: row.discussion_id, title: row.prompt.replace(/^Task Summary: /, '').slice(0, 200), updatedAt: row.updated_at,
+        running: running.some((turn) => turn.discussionId === row.discussion_id) })),
+    ]
+  }
+
   async cancel(input: TeamDiscussionCancel): Promise<TeamDiscussionCancelResponse> {
     this.teams.getTeam(input.teamId)
-    const active = this.activeTurns.get(input.teamId)
-    if (!active || (input.operationId && active.operationId !== input.operationId)) {
-      return { teamId: input.teamId, cancelled: false }
-    }
-    active.controller.abort(new Error('cancelled'))
-    await this.stopRuns(active)
-    return { teamId: input.teamId, cancelled: true }
+    const stopping = [...this.activeTurns.values()].filter((turn) =>
+      turn.teamId === input.teamId && (!input.operationId || turn.operationId === input.operationId))
+    for (const active of stopping) active.controller.abort(new Error('cancelled'))
+    await Promise.all(stopping.map((active) => this.stopRuns(active)))
+    return { teamId: input.teamId, cancelled: stopping.length > 0 }
   }
 
   async abortAll(): Promise<void> {
@@ -166,8 +186,8 @@ export class TeamDiscussion {
   }
 
   /** Earlier turns, so each member answers as part of one conversation. */
-  private transcript(teamId: string): string {
-    const rows = this.list({ teamId }).turns.slice(-6)
+  private transcript(input: TeamDiscussionList): string {
+    const rows = this.list(input).turns.slice(-6)
     return rows.map((turn) => [
       turn.taskSummary ? '' : `User: ${turn.text.slice(0, 600)}`,
       ...turn.replies.filter((r) => !r.failed).map((r) => `${this.live?.bot(r.botId)?.name ?? r.botId}: ${r.text.slice(0, 600)}`),
@@ -191,23 +211,24 @@ export class TeamDiscussion {
       ? team.memberBotIds : team.memberBotIds.filter((id) => mentions.has(id))
     const rounds = input.rounds === 2 && targets.length > 1 ? 2 : 1
 
+    const key = discussionKey(input)
     const existing = this.db.sqlite.prepare(`
-      SELECT id, seq, prompt, replies_json, created_at
+      SELECT id, seq, prompt, replies_json, created_at, discussion_id
       FROM team_discussion_turns WHERE team_id = ? AND operation_id = ?
-    `).get(team.id, input.operationId) as unknown as DiscussionRow | undefined
+    `).get(team.id, input.operationId) as unknown as (DiscussionRow & { discussion_id: string | null }) | undefined
     if (existing) {
       const parsedExisting = toTurn(existing)
       const existingRounds = parsedExisting.replies.some((r) => r.round === 2) ? 2 : 1
-      if (existing.prompt !== input.text || existingRounds !== rounds) {
+      if (existing.prompt !== input.text || existingRounds !== rounds || existing.discussion_id !== (input.discussionId ?? null)) {
         throw new DaemonError(
           'IDEMPOTENCY_CONFLICT',
-          'The discussion operation already has different text or round count',
+          'The discussion operation already has different text or round count, or another discussion',
           { statusCode: 409 },
         )
       }
       return parsedExisting
     }
-    if (this.activeTurns.has(team.id) || this.activeTurns.size >= MAX_ACTIVE_DISCUSSIONS) {
+    if (this.activeTurns.has(key) || this.activeTurns.size >= MAX_ACTIVE_DISCUSSIONS) {
       throw new DaemonError('TEAM_DISCUSSION_BUSY', 'Wait for the current discussion turn to finish', { statusCode: 409 })
     }
 
@@ -216,9 +237,13 @@ export class TeamDiscussion {
     // Bounded character output cap across all member replies in this turn (not exact provider token accounting).
     const totalCharBudget = Math.max(MAX_REPLY_CHARS, Math.min(MAX_TURN_TOTAL_CHARS, team.bounds.maxTokens ? team.bounds.maxTokens * 4 : MAX_TURN_TOTAL_CHARS))
 
-    const generation = this.runtime.getGeneration()
+    // Codex reconnecting never cuts the other members' replies; a Codex member checks its own generation.
+    const generation = this.runtime.getGenerationFor('shared')
+    const codexGeneration = this.runtime.getGenerationFor('codex')
     const controller = new AbortController()
     const state: ActiveDiscussionState = {
+      teamId: team.id,
+      discussionId: input.discussionId ?? null,
       operationId: input.operationId,
       text: input.text,
       botIds: targets,
@@ -227,8 +252,8 @@ export class TeamDiscussion {
       activeRuns: new Map(),
       writing: [],
     }
-    const history = live ? this.transcript(team.id) : ''
-    this.activeTurns.set(team.id, state)
+    const history = live ? this.transcript({ teamId: team.id, discussionId: input.discussionId }) : ''
+    this.activeTurns.set(key, state)
 
     let timedOut = false
     const timer = setTimeout(() => {
@@ -273,7 +298,8 @@ export class TeamDiscussion {
       ): Promise<TeamDiscussionTurn['replies'][number]> => {
         assertNotAborted()
         const started = Date.now()
-        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+        if (generation !== this.runtime.getGenerationFor('shared') || (mock && !this.runtime.getOfflineDiscussionRuntime()) ||
+          (target.choice.effective.runtimeId === 'codex' && codexGeneration !== this.runtime.getGenerationFor('codex'))) {
           throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed during discussion', { statusCode: 409 })
         }
         const { supported, effective } = target.choice
@@ -349,7 +375,7 @@ export class TeamDiscussion {
           state.activeRuns.delete(runId)
         }
         if (!completed || !text.trim()) {
-          throw new DaemonError('TEAM_DISCUSSION_INCOMPLETE', 'Offline discussion did not complete', { statusCode: 502 })
+          throw new DaemonError('TEAM_DISCUSSION_INCOMPLETE', completed ? 'Finished without writing a reply.' : 'The reply was cut off before it finished.', { statusCode: 502 })
         }
         return {
           botId: target.key.botId,
@@ -412,20 +438,20 @@ export class TeamDiscussion {
       return this.db.transaction(() => {
         assertNotAborted()
         for (const { key, choice } of resolved) if (choice.supported) this.routing.revalidate(key, choice)
-        if (generation !== this.runtime.getGeneration() || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
+        if (generation !== this.runtime.getGenerationFor('shared') || (mock && !this.runtime.getOfflineDiscussionRuntime())) {
           throw new DaemonError('TEAM_ROUTING_CHANGED', 'The runtime changed before saving discussion', { statusCode: 409 })
         }
         const id = randomUUID()
         const createdAt = new Date().toISOString()
         const row = this.db.sqlite.prepare(`
-          INSERT INTO team_discussion_turns(id, team_id, operation_id, prompt, replies_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?) RETURNING seq
-        `).get(id, team.id, input.operationId, input.text, JSON.stringify(replies), createdAt) as { seq: number }
+          INSERT INTO team_discussion_turns(id, team_id, operation_id, prompt, replies_json, created_at, discussion_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING seq
+        `).get(id, team.id, input.operationId, input.text, JSON.stringify(replies), createdAt, input.discussionId ?? null) as { seq: number }
         return { id, seq: row.seq, text: input.text, replies, createdAt }
       })
     } finally {
       clearTimeout(timer)
-      this.activeTurns.delete(team.id)
+      this.activeTurns.delete(key)
     }
   }
 }

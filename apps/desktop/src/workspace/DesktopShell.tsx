@@ -1,15 +1,17 @@
 import { FirstRunPermissions } from './Permissions.tsx'
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2, PanelRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
+import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
 import type { ChatOrigin, ChatRestoreRequest } from '../state/chatOrigin.ts'
 import logo from './ghost-bot-logo.svg'
 import { Workspace } from './Workspace.tsx'
-import { UpdateNotice } from './UpdateNotice.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
-import { rightPanel, rightPanelState, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
+import { readAgentPanes } from './agentPanes.ts'
+import { paneQuestion, questionLine } from './terminalAgent.ts'
+import { busyTerminals, commandRunning, paneTitles, runningAgent, settledOutput, watchBusy } from './terminalLink.ts'
+import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
 type Mode = 'chat' | 'split' | 'terminal'
@@ -20,6 +22,11 @@ function initialMode(): Mode {
   } catch { /* initial default */ }
   return window.terminalFixture ? 'terminal' : 'chat'
 }
+
+const AGENT_RUNTIMES = { claude: 'claude-plan', codex: 'codex', antigravity: 'antigravity-acp' } as const
+
+/** Below this window width Split shows chat and terminal without the right panel. */
+const SPLIT_ROOM = 1280
 
 export function DesktopShell() {
   const [mode, setMode] = useState(initialMode)
@@ -36,18 +43,34 @@ export function DesktopShell() {
   const [chatOrigin, setChatOrigin] = useState<ChatOrigin | null>(null)
   const [restoreRequest, setRestoreRequest] = useState<ChatRestoreRequest>()
   const bridge = window.ghostBot
+  // The switch says what the terminals are doing: yellow when one needs you, green while one works.
+  const busy = useSyncExternalStore(watchBusy, busyTerminals)
+  const settled = useSyncExternalStore(watchBusy, settledOutput)
+  const titles = useSyncExternalStore(watchBusy, paneTitles)
   const backgroundTerminals: BackgroundTerminalSummary[] = useMemo(
     () =>
       terminalSessions
         .filter((s) => s.state === 'live')
-        .map((s) => ({
-          id: s.id,
-          label: s.title || `Terminal (${s.profile})`,
-          detail: s.detail ? `${s.profile} · ${s.detail}` : `${s.profile} PTY running`,
-          state: s.state,
-        })),
-    [terminalSessions],
+        .map((s) => {
+          const question = busy.has(s.id) ? null : paneQuestion(s.id)
+          const name = s.title || `Terminal (${s.profile})`
+          const title = titles.get(s.id)
+          const agent = readAgentPanes().find(item => item.terminal === s.id)?.agent ?? runningAgent(s.id)
+          return {
+            id: s.id,
+            label: title || name,
+            detail: question ? questionLine(question) : title && title !== name ? name : 'Running a command',
+            state: s.state,
+            ...(agent ? { runtimeId: AGENT_RUNTIMES[agent] } : {}),
+            activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
+          }
+        }),
+    [terminalSessions, busy, settled, titles],
   )
+  const needing = backgroundTerminals.filter((item) => item.activity === 'needs you').length
+  const working = backgroundTerminals.filter((item) => item.activity === 'running').length
+  const switchNote = backgroundTerminals.length > 0
+    ? `${backgroundTerminals.length} terminal${backgroundTerminals.length > 1 ? 's' : ''}, ${needing ? `${needing} need${needing > 1 ? '' : 's'} you` : working ? `${working} running` : 'idle'}` : undefined
   useEffect(() => {
     if (!bridge) return
     let active = true
@@ -57,13 +80,26 @@ export function DesktopShell() {
   }, [bridge])
   // Split: the chat's share of the width, kept between runs. Drag or arrow keys move it; a double click halves it.
   const [rightHost, setRightHost] = useState<HTMLDivElement | null>(null)
-  const [panelOpen, setPanelOpen] = useState(rightPanel.open)
+  // Split in a small window has no room for the right panel as well: it folds once on the way in, and can be opened again.
+  const [narrow, setNarrow] = useState(() => window.innerWidth < SPLIT_ROOM)
   useEffect(() => {
-    const sync = () => setPanelOpen(rightPanel.open)
-    window.addEventListener(rightPanelState, sync)
-    sync() // the chat may have announced its state before this listener existed
-    return () => window.removeEventListener(rightPanelState, sync)
+    const measure = () => setNarrow(window.innerWidth < SPLIT_ROOM)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
   }, [])
+  const foldedForSplit = useRef(false)
+  useEffect(() => {
+    const squeezed = mode === 'split' && narrow
+    if (squeezed && rightPanel.open) { foldedForSplit.current = true; window.dispatchEvent(new Event(rightPanelToggle)) }
+    // Leaving the squeeze gives back a panel this folded, never one the person closed.
+    else if (!squeezed && foldedForSplit.current) { foldedForSplit.current = false; if (!rightPanel.open) window.dispatchEvent(new Event(rightPanelToggle)) }
+  }, [mode, narrow])
+  /** A diff was opened: in a small Split it takes the room of the panel it was picked in. */
+  function makeRoom() {
+    if (mode !== 'split' || !narrow || !rightPanel.open) return
+    foldedForSplit.current = true
+    window.dispatchEvent(new Event(rightPanelToggle))
+  }
   const [chatShare, setChatShare] = useState(() => {
     const saved = Number(localStorage.getItem('ghost-split-chat-share'))
     return saved >= 20 && saved <= 80 ? saved : 50
@@ -78,7 +114,9 @@ export function DesktopShell() {
     const box = stage.current?.getBoundingClientRect()
     if (!box) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) => share((moved.clientX - box.left) / box.width * 100)
+    // In a small window the two share what the right panel leaves; else the chat's share is of the whole stage.
+    const width = box.width - (narrow ? rightHost?.offsetWidth ?? 0 : 0)
+    const move = (moved: PointerEvent) => share((moved.clientX - box.left) / width * 100)
     const handle = event.currentTarget
     const end = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', end) }
     handle.addEventListener('pointermove', move)
@@ -90,7 +128,8 @@ export function DesktopShell() {
   }
   useEffect(() => {
     const show = (event: Event) => {
-      if ((event as CustomEvent<{ kind: string }>).detail.kind === 'embed') return
+      // These keep the chat where it is.
+      if (['embed', 'dock', 'create'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
       setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)
@@ -134,7 +173,7 @@ export function DesktopShell() {
     </div>
   )
 
-  return <div className="wt-desktop" data-workspace-mode={mode}>
+  return <div className="wt-desktop" data-workspace-mode={mode} data-tight={(mode === 'split' && narrow) || undefined}>
     <FirstRunPermissions />
     <header className="wt-top">
       <div className="wt-top-start">
@@ -156,22 +195,19 @@ export function DesktopShell() {
         <button type="button" aria-label="Chat and terminal side by side" title="Chat and terminal side by side" aria-pressed={mode === 'split'}
           onClick={() => choose('split')}><Columns2 size={15} aria-hidden="true" />Split</button>
         <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
-          title={backgroundTerminals.length > 0 ? `Ghost Terminal (${backgroundTerminals.length} running)` : 'Ghost Terminal'}>
+          title={['Ghost Terminal', switchNote].filter(Boolean).join(': ')} aria-description={switchNote}>
           <SquareTerminal size={15} aria-hidden="true" />Terminal
-          {backgroundTerminals.length > 0 && <span className="wt-nav-dot" aria-hidden="true" />}
+          {backgroundTerminals.length > 0 && <span className="wt-nav-count">{backgroundTerminals.length}
+            {(needing > 0 || working > 0) && <span className="wt-nav-dot" data-needs={needing > 0 || undefined} aria-hidden="true" />}</span>}
         </button>
       </nav>
       <div className="wt-top-end">
         {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
         <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode === 'chat'} />
-        <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle right panel" title="Toggle right panel"
-          aria-expanded={panelOpen} onClick={() => window.dispatchEvent(new Event(rightPanelToggle))}>
-          <PanelRight size={16} aria-hidden="true" /></button>
-        <UpdateNotice />
         {windowControls}
       </div>
     </header>
-    <div className="wt-stage" ref={stage} style={{ '--split-chat-share': `${chatShare}%` } as CSSProperties}>
+    <div className="wt-stage" ref={stage} style={{ '--split-chat-share': `${chatShare}%`, '--split-chat': chatShare, '--split-terminal': 100 - chatShare } as CSSProperties}>
       <div className="wt-chat" hidden={mode === 'terminal'}>
         <App
           chatVisible={mode !== 'terminal'}
@@ -180,6 +216,7 @@ export function DesktopShell() {
           onOpenTerminal={openTerminalFromChat}
           restoreRequest={restoreRequest}
           panelHost={mode === 'chat' ? null : rightHost}
+          tight={mode === 'split' && narrow}
         />
       </div>
       {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
@@ -188,7 +225,7 @@ export function DesktopShell() {
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
-        openSettings={section => setSettings({ section, nonce: Date.now() })} sharedPanel />
+        openSettings={section => setSettings({ section, nonce: Date.now() })} makeRoom={makeRoom} sharedPanel />
       {/* The chat's right panel moves here in Split and Terminal, so every mode has the same one. */}
       <div className="wt-right-host" ref={setRightHost} hidden={mode === 'chat'} />
     </div>
@@ -196,12 +233,6 @@ export function DesktopShell() {
       <div id="wt-globalbar-slot" className="wt-globalbar-slot" />
       <div className="wt-globalbar-end">
         <UsageMeter bridge={bridge} />
-        <button type="button" className="wt-globalbar-terms" aria-pressed={mode === 'split'}
-          title={mode === 'split' ? 'Close the terminal beside the chat' : 'Show terminals beside the chat'}
-          onClick={() => choose(mode === 'split' ? 'chat' : 'split')}>
-          <span className="wt-globalbar-dot" data-live={backgroundTerminals.length > 0 || undefined} aria-hidden="true" />
-          {backgroundTerminals.length} {backgroundTerminals.length === 1 ? 'terminal' : 'terminals'}
-        </button>
       </div>
     </footer>
   </div>

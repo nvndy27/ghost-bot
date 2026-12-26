@@ -11,7 +11,7 @@ Direction confirmed 2026-12-03. [Orca](https://github.com/stablyai/orca) is a re
 | Ghost Chat | Personal or group conversations, bot instructions, selecting provider/model, asking for work, reviewing answers and approvals | No second terminal manager, PTY owner, worktree lifecycle or agent runtime launcher. Existing context views may show evidence and jump to Terminal. |
 | Ghost Terminal | Human shell panes, project/worktree context, manual CLI sessions, live output, and execution navigation | No second Chat composer, bot/team roster, conversation history, provider-login UI, or scheduler. Reuse existing file/Git/approval services rather than creating a second source of truth. |
 
-**Handoff:** Chat's existing “Open Ghost Terminal” navigates to the execution workspace. The next handoff binds only project/worktree/session identity; it does not paste the conversation, execute a command, or share credentials. Terminal links back to the originating chat/task when there is one. Provider and model configuration remains in Settings. No agent should own the same execution twice.
+**Handoff:** Chat's existing “Open Ghost Terminal” navigates to the execution workspace. The next handoff binds only project/worktree/session identity; it does not paste the conversation, execute a command, or share credentials. One exception (#219): on the person's click, text they wrote as diff notes and the diff lines they chose, with keys masked, go from Terminal into the open bot chat's draft; nothing is sent. Terminal links back to the originating chat/task when there is one. Provider and model configuration remains in Settings. No agent should own the same execution twice.
 
 1. **Tested · Disposable human PTY.** Open the development preview, authorize the disposable checkout, create a terminal, split, use input/resize, then close and confirm cleanup. The preview keeps a real PTY inside Ghost Terminal, not inside Ghost Chat. No production project, account, or prompt enters the preview.
 2. **Implemented · Human PTY for registered real projects.** Enabled in the installed Linux RPM since 0.2.2 by the maintainer’s decision, with folder permission, shell checksum, root-owned installation and cleanup checks; on Windows since 0.2.40. No independent security review has taken place (#72, R6-16 and R6-26 stay open). Developer builds, extracted RPMs and AppImages do not expose it on Linux.
@@ -36,9 +36,21 @@ First slice complete; #68 is closed. The statements below record its scope and l
 - **Tested · Guarded Push.** Verified against a disposable bare repository, anonymous read-only GitHub HTTPS, and one authenticated push to a private disposable GitHub repository (2026-12-21, development build). Separate push from commit. Preview the explicit GitHub remote, branch, commit SHA and expected remote state. Require a fresh native confirmation per push, use supported Git credentials without exposing them to the renderer, and fail closed if branch/remote changed or histories diverge. No force push, deletes, implicit pull/merge, tags or default-branch publication in the first slice. Verify success or uncertainty by checking the exact remote ref; never retry an uncertain push automatically. First qualify against a disposable bare remote, then an explicitly approved test GitHub repository.
 - **Boundary:** Git mutation controls belong to Ghost Terminal. Ghost Chat can link to a commit or worktree; it does not gain a credential bridge or can-push tool. Publishing Ghost Bot development changes via the separate maintainer workflow does not enable Git mutation in the app.
 
+### Overnight foundation (#259)
+
+- **Verified** — Local chat search (#261), migration 18 backend projection/FTS, sidebar and anchored transcript accepted in main. Cumulative A3 regression remains pending.
+
+- **Verified** — File-conflict evidence (#260): read-only conflict observations without locking; A1 notification/Stop/diff accepted in main. Cumulative A3 regression remains pending.
+
+- **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
+
 ## Later
 
 - **Not Started** — v0.3 Advanced collaboration: Ghost Council, Bridge, Verify and shared project memory, evidence-driven cross-provider handoff and verification.
 - **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
 
 The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/ROADMAP.md).
+
+- **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
+
+- **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.

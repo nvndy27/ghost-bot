@@ -162,6 +162,26 @@ export class TeamRepository {
     })
   }
 
+  restoreTeam(teamId: string, ownerId: string, nowMs = Date.now()): TeamRecord {
+    const nowIso = new Date(nowMs).toISOString()
+    return this.db.transaction(() => {
+      this.getTeam(teamId, ownerId)
+      this.db.sqlite.prepare(`UPDATE teams SET archived_at = NULL, updated_at = ? WHERE id = ?`).run(nowIso, teamId)
+      return this.getTeam(teamId, ownerId)
+    })
+  }
+
+  /** Only an archived team can be deleted; its runs, tasks and messages go with it. */
+  deleteArchivedTeam(teamId: string, ownerId: string): void {
+    this.db.transaction(() => {
+      const team = this.getTeam(teamId, ownerId)
+      if (team.archivedAt === null) {
+        throw new TeamError('TEAM_NOT_ARCHIVED', 'Archive the group before deleting it')
+      }
+      this.db.sqlite.prepare(`DELETE FROM teams WHERE id = ?`).run(team.id)
+    })
+  }
+
   updateTeamMembers(
     teamId: string,
     ownerId: string,
@@ -362,6 +382,7 @@ export class TeamRepository {
       teamRunId?: string
       conversationId?: string
       viewerBotId?: string
+      searchAnchorMessageId?: string
     } = {},
   ): TeamMessageRecord[] {
     const team = this.getTeam(teamId, ownerId)
@@ -369,6 +390,22 @@ export class TeamRepository {
       throw new TeamError('NON_MEMBER_BOT', `Viewer "${options.viewerBotId}" is not a team member`)
     }
     const limit = Math.min(Math.max(1, options.limit ?? 50), 200)
+    if(options.searchAnchorMessageId!==undefined){
+      if(!options.teamRunId||options.viewerBotId!==undefined||options.afterSeq!==undefined||options.conversationId!==undefined)
+        throw new TeamError('INVALID_INPUT','Search anchor requires an exact group run.')
+      // Read both the anchor and surrounding rows from one SQLite snapshot. The
+      // search projection's canonical visibility predicate is applied BEFORE LIMIT.
+      return this.db.transaction(()=>{
+        const visible="EXISTS(SELECT 1 FROM chat_search_run v WHERE v.message_id=m.id AND v.chat_id=m.team_id AND v.body IS NOT NULL AND v.body<>'')"
+        const where='m.team_id=? AND m.owner_id=? AND m.team_run_id=? AND '+visible
+        const args=[teamId,ownerId,options.teamRunId!]
+        const anchor=this.db.sqlite.prepare(`SELECT m.* FROM team_messages m WHERE ${where} AND m.id=?`).get(...args,options.searchAnchorMessageId!) as unknown as RawMessageRow|undefined
+        if(!anchor)throw new TeamError('MESSAGE_NOT_FOUND','That search result is no longer available.')
+        const before=this.db.sqlite.prepare(`SELECT m.* FROM team_messages m WHERE ${where} AND (m.seq,m.id)<(?,?) ORDER BY m.seq DESC,m.id DESC LIMIT ?`).all(...args,anchor.seq,anchor.id,Math.floor((limit-1)/2)) as unknown as RawMessageRow[]
+        const after=this.db.sqlite.prepare(`SELECT m.* FROM team_messages m WHERE ${where} AND (m.seq,m.id)>(?,?) ORDER BY m.seq ASC,m.id ASC LIMIT ?`).all(...args,anchor.seq,anchor.id,limit-1-before.length) as unknown as RawMessageRow[]
+        return [...before.reverse(),anchor,...after].map(r=>this.rowToMessage(r))
+      })
+    }
     const afterSeq = Math.max(0, options.afterSeq ?? 0)
     const clauses = ['team_id = ?', 'owner_id = ?', 'seq > ?']
     const params: Array<string | number> = [teamId, ownerId, afterSeq]

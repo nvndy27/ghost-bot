@@ -49,8 +49,8 @@ try {
   await page.getByRole('button', { name: 'Send to group' }).click()
   await page.getByText('Round 2', { exact: true }).first().waitFor()
 
-  await page.getByRole('tab', { name: 'Team run' }).click()
-  await page.getByLabel('Team goal input').waitFor()
+  await page.getByRole('tab', { name: 'Group run' }).click()
+  await page.getByLabel('Group goal input').waitFor()
   await app.close()
 
   app = await launch()

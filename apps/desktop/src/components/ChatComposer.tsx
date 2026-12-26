@@ -1,24 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { permissionName } from '../state/permissionNames.ts'
 import {
-  BrainCircuit,
-  CornerDownRight,
-  FolderGit2,
+  Columns2,
+  Cpu,
+  Folder,
   Minimize2,
-  PanelRight,
   Paperclip,
-  Pencil,
+  RefreshCw,
+  Settings2,
   Plus,
   ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
   SquarePen,
-  Terminal,
-  X,
-  Zap,
   SquareTerminal,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react'
 import { CHAT_VIEW, readChatView, setChatView, type ChatViewKey } from '../state/chatView.ts'
 import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts'
@@ -29,13 +25,16 @@ import {
   providerModelLabel,
   resolveProviderEntry,
   type LiveProviderCatalog,
+  providerSetup,
 } from '../state/providerCatalog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { ComposerMenuSelect, type ComposerMenuOption } from './ComposerMenuSelect.tsx'
-import { ModelPicker } from './ModelPicker.tsx'
+import { PermissionMenu } from './EditorParts.tsx'
+import { MenuButton, MenuItem } from './Menu.tsx'
+import { ModelPicker, type ComposerMenuOption } from './ModelPicker.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
 import { attachmentProblem } from '@ghost-bot/shared-types/attachments'
 import { AttachmentList, readChatFiles, type ChatFile } from './Attachments.tsx'
+import { QueuedMessages } from './QueuedMessages.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 import { chatModel } from '../workspace/workspaceEvents.ts'
 import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setChatSeesTerminal, terminalContext } from '../workspace/terminalLink.ts'
@@ -43,6 +42,8 @@ import { chatSeesTerminal, listTerminals, maskSecrets, readTerminalOutput, setCh
 export interface ChatComposerProps {
   bot: WorkspaceBot
   draft: string
+  /** Each new value puts the cursor at the end of the message box, once it is on screen. */
+  focusRequest?: number
   isStreaming: boolean
   isMockMode: boolean
   runtimeSnapshot: RuntimeSnapshot | null
@@ -54,7 +55,8 @@ export interface ChatComposerProps {
   onSendQueuedNow?: (id: string) => void
   /** Stop was pressed and the reply has not ended yet. */
   stopping?: boolean
-  onEditQueuedPrompt?: (id: string) => void
+  /** Saves a queued message edited on its own row. */
+  onEditQueuedPrompt?: (id: string, text: string) => void
   onClearQueue?: () => void
   onDraftChange: (value: string) => void
   onProviderChange?: (runtimeId: string) => void
@@ -66,7 +68,8 @@ export interface ChatComposerProps {
   onNewChat?: () => void
   onOpenBotSettings?: () => void
   onOpenAccountsSettings?: () => void
-  onOpenContextPanel?: () => void
+  /** Asks the providers again, after the person installed or signed in. */
+  onRefreshProviders?: () => Promise<void> | void
   onOpenTerminal?: () => void
   /** The official Claude Code CLI is installed and can be opened from Ghost Terminal. */
   onSend: () => void
@@ -78,26 +81,26 @@ export interface ChatComposerProps {
 function ChatViewChoice({ view }: { view: ChatViewKey }) {
   const [value, setValue] = useState(() => readChatView(view))
   const { label, options } = CHAT_VIEW[view]
-  return <div className="gb-view-choice" role="group" aria-label={label}>
+  return <div className="gb-view-choice">
     <span>{label}</span>
-    <div>{options.map(([id, name]) => <button key={name} type="button" role="menuitemradio" aria-checked={value === id}
+    <div className="gb-seg" role="group" aria-label={label}>{options.map(([id, name]) => <button key={name} type="button" role="menuitemradio" aria-checked={value === id}
       onClick={() => { setChatView(view, id); setValue(id) }}>{name}</button>)}</div>
   </div>
 }
 
 const COMPOSER_PROVIDERS: readonly { id: string; label: string; subtitle: string }[] = [
-  { id: 'codex', label: 'Codex', subtitle: 'ChatGPT subscription' },
-  { id: 'claude-plan', label: 'Claude', subtitle: 'Your Claude plan, via Claude Code' },
-  { id: 'claude-api', label: 'Claude API', subtitle: 'Anthropic API key, billed separately' },
+  { id: 'codex', label: 'ChatGPT', subtitle: 'Codex' },
+  { id: 'claude-plan', label: 'Claude', subtitle: 'Claude Code' },
+  { id: 'claude-api', label: 'Claude API', subtitle: 'API key, billed separately' },
   { id: 'gemini-api', label: 'Gemini', subtitle: 'API key, not AI Pro/Ultra' },
-  { id: 'antigravity-acp', label: 'Antigravity', subtitle: 'Google AI subscription' },
+  { id: 'antigravity-acp', label: 'Google AI', subtitle: 'Antigravity' },
 ]
 
 function formatProviderBadge(statusText: string, ready: boolean): {
   badge: string
   dotState: 'ready' | 'pending' | 'off'
 } {
-  if (ready) return { badge: 'Ready', dotState: 'ready' }
+  if (ready) return { badge: '', dotState: 'ready' }
   if (/opt-in/i.test(statusText)) return { badge: 'Opt-in', dotState: 'pending' }
   return { badge: 'Offline', dotState: 'off' }
 }
@@ -108,6 +111,25 @@ function formatEffortRange(efforts: readonly string[]): string | undefined {
   return `${formatEffortLabel(efforts[0])} – ${formatEffortLabel(efforts[efforts.length - 1])}`
 }
 
+/** Each provider keeps the names its own tool uses. */
+const PERMISSION_NAMES: Record<string, Partial<Record<PermissionMode, [string, string]>>> = {
+  'claude-plan': {
+    'read-only': ['Plan', 'Reads the project and plans'], 'ask-approval': ['Ask', 'Asks you before edits and commands'],
+    workspace: ['Accept edits', 'Edits project files · no commands'], auto: ['Auto', 'Runs commands · anywhere on this computer'],
+    'full-access': ['Bypass', 'No checks · anywhere on this computer'],
+  },
+  codex: { 'read-only': ['Read only', 'No changes'], 'ask-approval': ['Ask', 'Asks before changes and commands'], workspace: ['Workspace', 'Works inside the project'] },
+  'antigravity-acp': { 'read-only': ['Read only', 'No changes'], workspace: ['Accept edits', 'Edits project files · shared folders hidden'],
+    auto: ['Auto', 'Runs commands · anywhere on this computer'], 'full-access': ['Skip permissions', 'No checks · anywhere on this computer'] },
+}
+const DEFAULT_PERMISSION_NAMES: Record<PermissionMode, [string, string]> = {
+  'read-only': ['Read Only', 'Read-only inspection'], 'ask-approval': ['Ask Approval', 'Review tool actions'],
+  workspace: ['Workspace Auto', 'Scoped to workspace'], auto: ['Auto', 'Runs commands'], 'full-access': ['Full Access', 'Full host access'],
+}
+/** The modes in the order every list shows them: the chat menu and the default in Settings. */
+export const PERMISSION_ORDER: readonly PermissionMode[] = ['read-only', 'ask-approval', 'workspace', 'auto', 'full-access']
+export const permissionName = (mode: PermissionMode, runtimeId?: string) =>
+  PERMISSION_NAMES[runtimeId ?? '']?.[mode] ?? DEFAULT_PERMISSION_NAMES[mode] ?? DEFAULT_PERMISSION_NAMES['ask-approval']
 
 export function formatEffortLabel(effort: string): string {
   switch (effort.toLowerCase()) {
@@ -140,7 +162,7 @@ interface SlashOption {
   id: string
   label: string
   detail: string
-  kind: 'command' | 'model' | 'permission' | 'effort'
+  icon: LucideIcon
   onSelect: () => void
 }
 
@@ -168,15 +190,30 @@ export function ChatComposer({
   onNewChat,
   onOpenBotSettings,
   onOpenAccountsSettings,
-  onOpenContextPanel,
+  onRefreshProviders,
   onOpenTerminal,
   onSend,
   onStop,
   files = [],
   onFilesChange,
+  focusRequest,
 }: ChatComposerProps) {
   const textareaRef = useComposerTextareaHeight(draft)
-  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    if (!focusRequest) return
+    let frame = 0, tries = 0
+    // Coming from Terminal, the chat is still hidden for a frame or two.
+    const place = () => {
+      const box = textareaRef.current
+      if (box && box.offsetParent !== null) {
+        box.focus()
+        box.setSelectionRange(box.value.length, box.value.length)
+        box.scrollTop = box.scrollHeight
+      } else if (++tries < 60) frame = requestAnimationFrame(place)
+    }
+    place()
+    return () => cancelAnimationFrame(frame)
+  }, [focusRequest])
   const [slashDismissed, setSlashDismissed] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
@@ -204,7 +241,6 @@ export function ChatComposer({
   })
   const [seesTerminal, setSeesTerminal] = useState(chatSeesTerminal)
   const [slashIndex, setSlashIndex] = useState(0)
-  const menuRef = useRef<HTMLDivElement | null>(null)
 
   const providerEntry = resolveProviderEntry(
     bot.runtimeId,
@@ -255,7 +291,7 @@ export function ChatComposer({
           id: `model:${m.id}`,
           label: cleanModelLabel(m.label),
           detail: m.id === bot.modelId ? 'Current' : m.id,
-          kind: 'model',
+          icon: Cpu,
           onSelect: () => {
             onModelChange(m.id)
             onDraftChange('')
@@ -275,7 +311,7 @@ export function ChatComposer({
           id: `perm:${p.id}`,
           label: p.label,
           detail: p.id === bot.permission ? `${p.detail} · Active` : p.detail,
-          kind: 'permission',
+          icon: ShieldCheck,
           onSelect: () => {
             onPermissionChange(p.id)
             onDraftChange('')
@@ -290,7 +326,7 @@ export function ChatComposer({
           id: `effort:${eff}`,
           label: formatEffortLabel(eff),
           detail: eff === bot.effort ? 'Current' : 'Reasoning effort',
-          kind: 'effort',
+          icon: Settings2,
           onSelect: () => {
             onEffortChange(eff)
             onDraftChange('')
@@ -298,127 +334,29 @@ export function ChatComposer({
         }))
     }
 
+    const pick = (action: () => void) => () => { onDraftChange(''); action() }
+    const terminals = listTerminals()
     const base: SlashOption[] = [
+      ...(onModelChange ? [{ id: 'cmd-model', label: '/model', icon: Cpu, onSelect: () => onDraftChange('/model '),
+        detail: matchedModel ? cleanModelLabel(matchedModel.label) : providerEntry.statusText }] : []),
+      ...(onEffortChange && activeModel.efforts.length > 0 ? [{ id: 'cmd-effort', label: '/effort', icon: Settings2, onSelect: () => onDraftChange('/effort '),
+        detail: formatEffortLabel(bot.effort) }] : []),
+      { id: 'cmd-permissions', label: '/permissions', icon: ShieldCheck, detail: permissionName(bot.permission, bot.runtimeId)[0], onSelect: () => onDraftChange('/permissions ') },
+      ...(supportsFast && onToggleFastMode ? [{ id: 'cmd-fast', label: '/fast', icon: Zap, detail: fastMode ? 'On' : 'Off', onSelect: pick(onToggleFastMode) }] : []),
+      ...(onCompactSession ? [{ id: 'cmd-compact', label: '/compact', icon: Minimize2, detail: 'Summarize this chat', onSelect: pick(onCompactSession) }] : []),
+      ...(onNewChat ? [{ id: 'cmd-new', label: '/new', icon: SquarePen, detail: 'Start a new chat', onSelect: pick(onNewChat) },
+        { id: 'cmd-clear', label: '/clear', icon: RefreshCw, detail: 'Old chat stays in history', onSelect: pick(onNewChat) }] : []),
       // One entry per open terminal; the output lands in the draft so it can be checked before sending.
       // Listed even with no terminal, so typing /output never sends it to the model as a message.
-      ...(listTerminals().length ? [] : [{
-        id: 'output:none',
-        label: '/output',
-        detail: 'Open a terminal first, then attach its output',
-        kind: 'command' as const,
-        onSelect: () => onDraftChange(''),
-      }]),
-      ...listTerminals().map((pane) => ({
-        id: `output:${pane.id}`,
-        label: '/output',
-        detail: `Attach recent output of ${pane.label}`,
-        kind: 'command' as const,
+      ...(terminals.length ? [] : [{ id: 'output:none', label: '/output', icon: SquareTerminal, detail: 'Open a terminal first', onSelect: () => onDraftChange('') }]),
+      ...terminals.map((pane) => ({
+        id: `output:${pane.id}`, label: '/output', icon: SquareTerminal, detail: terminals.length > 1 ? `Attach output of ${pane.label}` : 'Attach terminal output',
         onSelect: () => {
           const output = maskSecrets(readTerminalOutput(pane.id)).replace(/```/g, "'''")
           onDraftChange(output ? `Terminal "${pane.label}" output:\n\`\`\`\n${output}\n\`\`\`\n` : '')
         },
       })),
-      ...(onModelChange
-        ? [
-            {
-              id: 'cmd-model',
-              label: '/model',
-              detail: matchedModel
-                ? `Switch model (${cleanModelLabel(matchedModel.label)})`
-                : providerEntry.statusText,
-              kind: 'command' as const,
-              onSelect: () => onDraftChange('/model '),
-            },
-          ]
-        : []),
-      {
-        id: 'cmd-permissions',
-        label: '/permissions',
-        detail: `Change permission mode (${bot.permission})`,
-        kind: 'command',
-        onSelect: () => onDraftChange('/permissions '),
-      },
-      ...(onEffortChange && activeModel.efforts.length > 0
-        ? [
-            {
-              id: 'cmd-effort',
-              label: '/effort',
-              detail: `Set reasoning effort (${bot.effort})`,
-              kind: 'command' as const,
-              onSelect: () => onDraftChange('/effort '),
-            },
-          ]
-        : []),
-      ...(supportsFast && onToggleFastMode
-        ? [
-            {
-              id: 'cmd-fast',
-              label: '/fast',
-              detail: fastMode ? 'Disable ChatGPT Fast tier' : 'Enable ChatGPT Fast tier',
-              kind: 'command' as const,
-              onSelect: () => {
-                onToggleFastMode()
-                onDraftChange('')
-              },
-            },
-          ]
-        : []),
-      ...(onCompactSession
-        ? [
-            {
-              id: 'cmd-compact',
-              label: '/compact',
-              detail: 'Compact conversation into summarized session',
-              kind: 'command' as const,
-              onSelect: () => {
-                onDraftChange('')
-                onCompactSession()
-              },
-            },
-          ]
-        : []),
-      ...(onNewChat
-        ? [
-            {
-              id: 'cmd-new',
-              label: '/new',
-              detail: 'Start a fresh conversation',
-              kind: 'command' as const,
-              onSelect: () => {
-                onDraftChange('')
-                onNewChat()
-              },
-            },
-          ]
-        : []),
-      ...(onNewChat
-        ? [
-            {
-              id: 'cmd-clear',
-              label: '/clear',
-              detail: 'Clear the chat (the old one stays in history)',
-              kind: 'command' as const,
-              onSelect: () => {
-                onDraftChange('')
-                onNewChat()
-              },
-            },
-          ]
-        : []),
-      ...(onOpenTerminal
-        ? [
-            {
-              id: 'cmd-terminal',
-              label: '/terminal',
-              detail: 'Switch to Ghost Terminal workspace',
-              kind: 'command' as const,
-              onSelect: () => {
-                onDraftChange('')
-                onOpenTerminal()
-              },
-            },
-          ]
-        : []),
+      ...(onOpenTerminal ? [{ id: 'cmd-terminal', label: '/terminal', icon: Columns2, detail: 'Go to Terminal', onSelect: pick(onOpenTerminal) }] : []),
     ]
 
     return base.filter((item) => item.label.slice(1).includes(cmdPrefix))
@@ -444,24 +382,6 @@ export function ChatComposer({
     slashDismissed,
     supportsFast,
   ])
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false)
-      }
-    }
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
-    }
-    window.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [menuOpen])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -499,9 +419,7 @@ export function ChatComposer({
     }
   }
 
-  const hasMenuActions = Boolean(
-    onOpenBotSettings || onOpenContextPanel || onOpenTerminal || onCompactSession || onNewChat,
-  )
+  const hasMenuActions = Boolean(onOpenBotSettings || onOpenTerminal || onCompactSession || onNewChat)
 
   const activeRuntimeId = bot.runtimeId ?? 'mock-offline'
   const showLocalOption =
@@ -555,52 +473,15 @@ export function ChatComposer({
     ...(eff === matchedModel?.defaultEffort ? { detail: 'Provider default' } : {}),
   }))
 
-  // Only what this provider can really enforce is listed.
-  const permissionOptions: ComposerMenuOption[] = allowedPermissions.map(value => {
-    const [label, detail] = permissionName(value, bot.runtimeId)
-    return { value, label, detail }
-  })
-
   return (
     <div className="gb-composer-wrap" ref={wrap}>
       <div className="gb-composer-shell">
         {slashOptions.length > 0 && (
-          <div className="gb-slash-palette" role="listbox" aria-label="Slash commands">
-            {slashOptions.map((opt, idx) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="option"
-                aria-selected={idx === slashIndex}
-                className={`gb-slash-item${idx === slashIndex ? ' active' : ''}`}
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  opt.onSelect()
-                }}
-              >
-                <span className="gb-slash-item-main">
-                  {opt.kind === 'model' ? (
-                    <Sparkles size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.kind === 'permission' ? (
-                    <ShieldCheck size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.kind === 'effort' ? (
-                    <BrainCircuit size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.id === 'cmd-fast' ? (
-                    <Zap size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.id === 'cmd-compact' ? (
-                    <Minimize2 size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.id === 'cmd-new' || opt.id === 'cmd-clear' ? (
-                    <SquarePen size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : opt.id === 'cmd-terminal' ? (
-                    <Terminal size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  ) : (
-                    <Sparkles size={13} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  )}
-                  <strong>{opt.label}</strong>
-                </span>
-                <span className="gb-muted gb-slash-detail">{opt.detail}</span>
-              </button>
-            ))}
+          <div className="gb-menu gb-slash-palette" role="listbox" aria-label="Slash commands">
+            {slashOptions.map((opt, idx) => <button key={opt.id} type="button" role="option" aria-selected={idx === slashIndex} className="gb-list-row"
+              ref={idx === slashIndex ? (row) => row?.scrollIntoView({ block: 'nearest' }) : undefined}
+              onMouseDown={(e) => { e.preventDefault(); opt.onSelect() }}>
+              <opt.icon size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-grow">{opt.label}</span><small title={opt.detail}>{opt.detail}</small></button>)}
           </div>
         )}
 
@@ -613,60 +494,9 @@ export function ChatComposer({
         >
           {files.length > 0 && <AttachmentList files={files} onRemove={(id) => onFilesChange?.(current => current.filter(file => file.id !== id))} />}
           {fileProblem && <p className="gb-composer-limit over" role="alert">{fileProblem}</p>}
-          {queuedPrompts.length > 0 && (
-            <div className="gb-composer-queue" aria-label="Queued follow-up prompts">
-              <div className="gb-composer-queue-head">
-                <span>Queued ({queuedPrompts.length}), sent when this reply ends</span>
-                {onClearQueue && (
-                  <button
-                    type="button"
-                    className="gb-composer-queue-clear"
-                    onClick={onClearQueue}
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-              <div className="gb-composer-queue-list">
-                {queuedPrompts.map((item) => (
-                  <div key={item.id} className="gb-composer-queue-item" title={item.text}>
-                    <CornerDownRight size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    <span className="gb-composer-queue-text">{item.text}</span>
-                    {onSendQueuedNow && !stopping && (
-                      <button type="button" className="gb-composer-queue-clear gb-composer-send-now" title="Stop this reply and send the message now" onClick={() => onSendQueuedNow(item.id)}>
-                        Stop and send
-                      </button>
-                    )}
-                    {onEditQueuedPrompt && (
-                      <button
-                        type="button"
-                        className="gb-composer-queue-action"
-                        aria-label="Edit queued prompt"
-                        title="Move back to input"
-                        onClick={() => {
-                          onEditQueuedPrompt(item.id)
-                          textareaRef.current?.focus()
-                        }}
-                      >
-                        <Pencil size={11} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                    )}
-                    {onRemoveQueuedPrompt && (
-                      <button
-                        type="button"
-                        className="gb-composer-queue-action"
-                        aria-label="Remove queued prompt"
-                        title="Remove from queue"
-                        onClick={() => onRemoveQueuedPrompt(item.id)}
-                      >
-                        <X size={12} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <QueuedMessages label="Queued follow-up prompts" note={`Queued (${queuedPrompts.length}), sent when this reply ends`} items={queuedPrompts}
+            onClear={onClearQueue} onEdit={onEditQueuedPrompt} onRemove={onRemoveQueuedPrompt} onSendNow={stopping ? undefined : onSendQueuedNow}
+            onEditLeft={(text) => onDraftChange(draft.trim() ? `${draft.trimEnd()}\n${text}` : text)} />
 
           <textarea
             ref={textareaRef}
@@ -697,87 +527,16 @@ export function ChatComposer({
                 </IconButton>
               </>}
               {hasMenuActions && (
-                <div className="gb-composer-plus-wrap" ref={menuRef}>
-                  <IconButton
-                    label="Open composer actions"
-                    title="Actions"
-                    pressed={menuOpen}
-                    onClick={() => setMenuOpen((prev) => !prev)}
-                  >
-                    <Plus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </IconButton>
-                  {menuOpen && (
-                    <div className="gb-popover-menu gb-popover-menu--up" role="menu" aria-label="Composer actions">
-                      {onOpenBotSettings && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            onOpenBotSettings()
-                          }}
-                        >
-                          <FolderGit2 size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>{bot.workspacePath ? 'Change linked project' : 'Link project workspace'}</span>
-                        </button>
-                      )}
-                      {onOpenContextPanel && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            onOpenContextPanel()
-                          }}
-                        >
-                          <PanelRight size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>Open Preview &amp; Browser</span>
-                        </button>
-                      )}
-                      {onCompactSession && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            onCompactSession()
-                          }}
-                        >
-                          <Minimize2 size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>Compact conversation (/compact)</span>
-                        </button>
-                      )}
-                      {onOpenBotSettings && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            onOpenBotSettings()
-                          }}
-                        >
-                          <SlidersHorizontal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>Bot instructions &amp; identity</span>
-                        </button>
-                      )}
-                      {onOpenTerminal && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            onOpenTerminal()
-                          }}
-                        >
-                          <Terminal size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          <span>Open Ghost Terminal</span>
-                        </button>
-                      )}
-                      <div className="gb-popover-sep" role="separator" />
-                      {(Object.keys(CHAT_VIEW) as ChatViewKey[]).map((key) => <ChatViewChoice key={key} view={key} />)}
-                    </div>
-                  )}
-                </div>
+                <MenuButton label="Open composer actions" title="Actions" width={300} icon={<Plus size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}>
+                  {(close) => <>
+                    {onOpenBotSettings && <MenuItem icon={Folder} label={bot.workspacePath ? 'Change project' : 'Link a project'} note={bot.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1)}
+                      onSelect={() => { close(); onOpenBotSettings() }} />}
+                    {onCompactSession && <MenuItem icon={Minimize2} label="Compact conversation" note="/compact" onSelect={() => { close(); onCompactSession() }} />}
+                    {onOpenTerminal && <MenuItem icon={SquareTerminal} label="Open Terminal" note="/terminal" onSelect={() => { close(); onOpenTerminal() }} />}
+                    <hr />
+                    {(Object.keys(CHAT_VIEW) as ChatViewKey[]).map((key) => <ChatViewChoice key={key} view={key} />)}
+                  </>}
+                </MenuButton>
               )}
 
               {hasMenuActions && <span className="gb-composer-divider" aria-hidden="true" />}
@@ -785,11 +544,12 @@ export function ChatComposer({
               {(onProviderChange || (onModelChange && onEffortChange)) ? (
                 <ModelPicker
                   provider={{ value: activeRuntimeId, label: currentProviderLabel, options: providerOptions, onChange: onProviderChange }}
-                  model={{ value: currentModelValue, label: matchedModel ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
+                  model={{ value: currentModelValue, label: matchedModel || !providerEntry.ready ? currentModelLabel : '', options: modelOptions, emptyMessage: providerEntry.detail, onChange: onModelChange }}
                   effort={{ value: currentEffort, label: formatEffortLabel(currentEffort), options: effortOptions, defaultValue: matchedModel?.defaultEffort, onChange: onEffortChange }}
                   fast={supportsFast && onToggleFastMode ? { on: Boolean(fastMode), onToggle: onToggleFastMode } : undefined}
                   disabled={isStreaming}
                   onOpenAccounts={onOpenAccountsSettings}
+                  setup={isMockMode || providerEntry.ready ? undefined : providerSetup(providerEntry, onOpenAccountsSettings, onRefreshProviders)}
                 />
               ) : (
                 <span className="gb-composer-provider-name">{providerEntry.label}</span>
@@ -808,20 +568,7 @@ export function ChatComposer({
                   setChatSeesTerminal(!seesTerminal); setSeesTerminal(!seesTerminal)
                 }}>
                 <SquareTerminal size={13} aria-hidden="true" /> Terminal</button>}
-              <ComposerMenuSelect
-                ariaLabel="Permission mode"
-                title={`Permission modes for ${providerEntry.label}`}
-                headerLabel="Permission mode"
-                searchable={false}
-                value={bot.permission}
-                displayLabel={permissionName(bot.permission, bot.runtimeId)[0]}
-                options={permissionOptions}
-                disabled={isStreaming}
-                align="right"
-                variant="pill"
-                prefix={<ShieldCheck size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-                onChange={(val) => onPermissionChange(val as PermissionMode)}
-              />
+              <PermissionMenu name={bot.name} runtimeId={bot.runtimeId} value={bot.permission} modes={allowedPermissions} disabled={isStreaming} onChange={onPermissionChange} />
               <ComposerSendButton
                 canSend={canSend}
                 canQueue={canQueue}
@@ -846,5 +593,3 @@ export function ChatComposer({
     </div>
   )
 }
-
-export { permissionName }

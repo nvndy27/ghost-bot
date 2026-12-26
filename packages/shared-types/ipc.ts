@@ -4,6 +4,8 @@ import {
 } from '@ghost-bot/shared-types/workspace-discovery'
 export * from '@ghost-bot/shared-types/workspace-discovery'
 import { z } from 'zod'
+import type { DailySummary } from '@ghost-bot/shared-types/daily-summary'
+export * from '@ghost-bot/shared-types/daily-summary'
 import type { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { AgentCli, type ProjectRegistryBridge } from '@ghost-bot/shared-types/project-registry'
 import type { WorkspaceBrowserBounds, WorkspaceBrowserCommand, WorkspaceBrowserState } from '@ghost-bot/shared-types/workspace-browser'
@@ -52,6 +54,8 @@ export const IPC_CHANNELS = {
   WORKSPACE_BROWSER_SCREENSHOT: 'ghost:workspace:browser-screenshot',
   WORKSPACE_GIT_INSPECT: 'ghost:workspace:git-inspect',
   WORKSPACE_GIT_CANCEL: 'ghost:workspace:git-cancel',
+  DAILY_SUMMARY_GET: 'ghost:daily-summary:get',
+  DAILY_SUMMARY_DISMISS: 'ghost:daily-summary:dismiss',
   SETTINGS_GET: 'ghost:settings:get',
   SETTINGS_UPDATE: 'ghost:settings:update',
   SETTINGS_RESET: 'ghost:settings:reset',
@@ -69,6 +73,7 @@ export const IPC_CHANNELS = {
   SIDEBAR_GET_ORGANIZATION: 'ghost:sidebar:get-organization',
   SIDEBAR_UPDATE_ORGANIZATION: 'ghost:sidebar:update-organization',
   MESSAGES_LIST: 'ghost:messages:list',
+  CHAT_SEARCH: 'ghost:chat:search',
   RUNS_START: 'ghost:runs:start',
   RUNS_GET: 'ghost:runs:get',
   RUNS_CANCEL: 'ghost:runs:cancel',
@@ -76,6 +81,7 @@ export const IPC_CHANNELS = {
   RUNS_EVENTS: 'ghost:runs:events',
   RUNS_RESOLVE_APPROVAL: 'ghost:runs:resolve-approval',
   RUNTIME_RECONNECT: 'ghost:runtime:reconnect',
+  RUNTIME_VERIFY_CODEX: 'ghost:runtime:verify-codex',
   SESSIONS_INSPECT: 'ghost:sessions:inspect',
   RUNS_RETRY: 'ghost:runs:retry',
   MEMORY_LIST: 'ghost:memory:list',
@@ -83,6 +89,7 @@ export const IPC_CHANNELS = {
   MEMORY_CREATE: 'ghost:memory:create',
   MEMORY_UPDATE: 'ghost:memory:update',
   MEMORY_ARCHIVE: 'ghost:memory:archive',
+  MEMORY_RESTORE: 'ghost:memory:restore',
   MEMORY_DELETE: 'ghost:memory:delete',
   KNOWLEDGE_COLLECTIONS_LIST: 'ghost:knowledge:collections:list',
   KNOWLEDGE_COLLECTIONS_CREATE: 'ghost:knowledge:collections:create',
@@ -93,6 +100,8 @@ export const IPC_CHANNELS = {
   KNOWLEDGE_DOCS_UPDATE: 'ghost:knowledge:docs:update',
   KNOWLEDGE_DOCS_REPLACE_TEXT: 'ghost:knowledge:docs:replace-text',
   KNOWLEDGE_DOCS_ARCHIVE: 'ghost:knowledge:docs:archive',
+  KNOWLEDGE_DOCS_RESTORE: 'ghost:knowledge:docs:restore',
+  KNOWLEDGE_DOCS_TEXT: 'ghost:knowledge:docs:text',
   KNOWLEDGE_DOCS_DELETE: 'ghost:knowledge:docs:delete',
   KNOWLEDGE_CITATIONS_RESOLVE: 'ghost:knowledge:citations:resolve',
   MCP_SERVERS_LIST: 'ghost:mcp:servers:list',
@@ -146,6 +155,8 @@ export const IPC_CHANNELS = {
   TEAMS_UPDATE: 'ghost:teams:update',
   TEAMS_UPDATE_MEMBERS: 'ghost:teams:update-members',
   TEAMS_ARCHIVE: 'ghost:teams:archive',
+  TEAMS_RESTORE: 'ghost:teams:restore',
+  TEAMS_DELETE: 'ghost:teams:delete',
   TEAMS_PREVIEW_PLAN: 'ghost:teams:preview-plan',
   TEAMS_RUN_START: 'ghost:teams:runs:start',
   TEAMS_RUN_LIST: 'ghost:teams:runs:list',
@@ -163,6 +174,7 @@ export const IPC_CHANNELS = {
   ROUTINES_ENABLE: 'ghost:routines:enable',
   ROUTINES_DISABLE: 'ghost:routines:disable',
   ROUTINES_ARCHIVE: 'ghost:routines:archive',
+  ROUTINES_RESTORE: 'ghost:routines:restore',
   ROUTINES_TRIGGER: 'ghost:routines:trigger',
   ROUTINES_TASK_GET: 'ghost:routines:tasks:get',
   ROUTINES_TASK_CANCEL: 'ghost:routines:tasks:cancel',
@@ -417,8 +429,8 @@ export const PersonalizationSettingsSchema = z.object({
 })
 
 export const PermissionsSettingsSchema = z.object({
-  // A new bot never starts in a mode that runs commands.
-  defaultPermissionMode: z.enum(['read-only', 'ask-approval', 'workspace']).default('ask-approval'),
+  // Auto runs commands: choosing it here, and creating a bot with it, both pass the native confirm box first.
+  defaultPermissionMode: z.enum(['read-only', 'ask-approval', 'workspace', 'auto']).default('ask-approval'),
 })
 
 export const PrivacySettingsSchema = z.object({
@@ -483,13 +495,30 @@ export const AppSettingsSchema = z.object({
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
 
+// Not `.partial()`: that keeps each default, so a patch of one field would reset the others.
+const GeneralSettingsPatchSchema = z.object({
+  launchBehavior: GeneralSettingsSchema.shape.launchBehavior.unwrap().optional(),
+  diagnosticsOptIn: GeneralSettingsSchema.shape.diagnosticsOptIn.unwrap().optional(),
+})
+const PersonalizationSettingsPatchSchema = z.object({
+  defaultInstructions: PersonalizationSettingsSchema.shape.defaultInstructions.unwrap().optional(),
+  responseStyle: PersonalizationSettingsSchema.shape.responseStyle.unwrap().optional(),
+})
+const PermissionsSettingsPatchSchema = z.object({
+  defaultPermissionMode: PermissionsSettingsSchema.shape.defaultPermissionMode.unwrap().optional(),
+})
+const PrivacySettingsPatchSchema = z.object({
+  redactLogs: PrivacySettingsSchema.shape.redactLogs.unwrap().optional(),
+  retentionDays: PrivacySettingsSchema.shape.retentionDays.unwrap().optional(),
+})
+
 export const AppSettingsPatchSchema = z
   .object({
-    general: GeneralSettingsSchema.partial().optional(),
+    general: GeneralSettingsPatchSchema.optional(),
     appearance: AppearanceSettingsPatchSchema.optional(),
-    personalization: PersonalizationSettingsSchema.partial().optional(),
-    permissions: PermissionsSettingsSchema.partial().optional(),
-    privacy: PrivacySettingsSchema.partial().optional(),
+    personalization: PersonalizationSettingsPatchSchema.optional(),
+    permissions: PermissionsSettingsPatchSchema.optional(),
+    privacy: PrivacySettingsPatchSchema.optional(),
     memory: MemorySettingsPatchSchema.optional(),
     knowledge: KnowledgeSettingsPatchSchema.optional(),
     mcp: McpSettingsPatchSchema.optional(),
@@ -557,6 +586,10 @@ export const RuntimeSnapshotSchema = z.object({
 })
 
 export type RuntimeSnapshot = z.infer<typeof RuntimeSnapshotSchema>
+
+/** What the in-app Codex check found: `failed` names the first probe that did not hold, or is null. */
+export const CodexVerifyResultSchema = z.object({ version: z.string(), failed: z.string().nullable(), snapshot: RuntimeSnapshotSchema })
+export type CodexVerifyResult = z.infer<typeof CodexVerifyResultSchema>
 
 export const RuntimeSnapshotParamsSchema = z
   .object({ refresh: z.boolean().optional() })
@@ -651,6 +684,8 @@ export const CreateSessionInputSchema = z
     title: z.string().trim().max(120).optional(),
     /** Open the bot's conversation without messages, if there is one, instead of adding another. */
     reuseEmpty: z.boolean().optional(),
+    /** Create without changing the bot’s selected conversation. */
+    activate: z.boolean().optional(),
   })
   .strict()
 
@@ -704,10 +739,31 @@ export const PersistedMessageSchema = z.object({
 
 export type PersistedMessage = z.infer<typeof PersistedMessageSchema>
 
+export const ChatSearchRequestSchema = z.strictObject({
+  query: z.string().trim().min(2).max(256), projectId: z.uuid().nullable().optional(),
+  limit: z.number().int().min(1).max(40).optional(), includeTitles: z.boolean().optional(),
+})
+const SearchKey = z.string().min(1).max(512)
+export const ChatSearchHitSchema = z.object({
+  kind: z.enum(['personal','group','group-run']), messageId: SearchKey, agentId: SearchKey.nullable(),
+  sessionId: SearchKey.nullable(), teamId: SearchKey.nullable(), teamRunId: SearchKey.nullable(),
+  discussionId: SearchKey.nullable(), replyIndex: z.number().int().nonnegative().nullable(), seq: z.number().int().nonnegative(),
+  archived: z.boolean(), excerpt: z.string().max(220), title: z.string().max(200), createdAt: z.string().max(100),
+})
+export const ChatSearchTitleSchema = z.object({
+  kind:z.enum(['personal','group']), title:z.string().max(200), agentId:SearchKey.nullable(), sessionId:SearchKey.nullable(),
+  teamId:SearchKey.nullable(), archived:z.boolean(), updatedAt:z.string().max(100),
+})
+export const ChatSearchResponseSchema = z.object({results:z.array(ChatSearchHitSchema).max(40), titles:z.array(ChatSearchTitleSchema).max(40).optional()})
+export type ChatSearchHitDto = z.infer<typeof ChatSearchHitSchema>
+export type ChatSearchTitleDto = z.infer<typeof ChatSearchTitleSchema>
+
 export const ListMessagesParamsSchema = z
   .object({
     sessionId: SessionIdSchema,
     limit: z.number().int().min(1).max(500).optional(),
+    aroundMessageId: SearchKey.optional(),
+    searchVisibleOnly:z.boolean().optional(),
     offset: z.number().int().min(0).optional(),
   })
   .strict()
@@ -770,6 +826,7 @@ export const StartRunInputSchema = z
     idempotencyKey: z.string().trim().min(1).max(128),
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
+    handoffSource: z.object({botId:BotIdSchema,runtimeId:z.string().min(1).max(64)}).strict().optional(),
     attachments: z.array(z.object({
       name: z.string().min(1).max(200),
       mime: z.string().max(100),
@@ -896,6 +953,14 @@ export const MemoryScopeInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bot'), botId: BotIdSchema }).strict(),
   z.object({ kind: z.literal('workspace'), botId: BotIdSchema }).strict(),
 ])
+
+export const RememberCorrectionInputSchema = z.object({sessionId:SessionIdSchema, replyId:z.string().min(1).max(128)}).strict()
+export const RememberCorrectionDecisionSchema = z.discriminatedUnion('action', [
+  RememberCorrectionInputSchema.extend({action:z.literal('no')}),
+  RememberCorrectionInputSchema.extend({action:z.literal('undo')}),
+  RememberCorrectionInputSchema.extend({action:z.literal('yes'),content:z.string().max(160),scope:z.enum(['bot','workspace','user']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional(),workspaceRevision:z.string().regex(/^[a-f0-9]{64}$/).optional()}),
+])
+export const RememberCorrectionResponseSchema = z.object({text:z.string().max(160),state:z.enum(['pending','saved']),workspaceId:z.string().regex(/^ws_[a-f0-9]{24}$/).optional(),workspaceRevision:z.string().regex(/^[a-f0-9]{64}$/).optional()}).nullable()
 
 export const MemoryRecordDtoSchema = z.object({
   id: MemoryIpcIdSchema,
@@ -1566,10 +1631,14 @@ export type TeamMemberRoutingKey = z.infer<typeof TeamMemberRoutingKeySchema>
 export type SetTeamMemberRouting = z.infer<typeof SetTeamMemberRoutingSchema>
 export type TeamMemberRoutingDto = z.infer<typeof TeamMemberRoutingDtoSchema>
 
+/** Without one, the group's first discussion. */
+const DiscussionIdSchema = z.uuid().optional()
 export const TeamDiscussionListSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   beforeSeq: z.number().int().positive().optional(),
 })
 export const TeamDiscussionSendSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   operationId: z.uuid(),
   text: z.string().trim().min(1).max(4000),
   rounds: z.number().int().min(1).max(2).optional(),
@@ -1628,6 +1697,8 @@ export const TeamDiscussionTurnSchema = z.object({
 export const TeamDiscussionPageSchema = z.object({
   turns: z.array(TeamDiscussionTurnSchema).max(20),
   nextBeforeSeq: z.number().int().positive().nullable(),
+  /** The group's discussions, the last used first; null is the first one. The title is its first message. */
+  discussions: z.array(z.object({ id: z.uuid().nullable(), title: z.string().max(200), updatedAt: z.string(), running: z.boolean() })).max(200),
   active: z.object({ operationId: z.uuid(), text: z.string(), botIds: z.array(BotIdSchema), startedAt: z.string().optional(),
     /** What each member has written so far. */
     writing: z.array(z.object({ botId: BotIdSchema, round: z.number(), text: z.string() })).optional() }).nullable().optional(),
@@ -1638,6 +1709,7 @@ export type TeamDiscussionCancel = z.infer<typeof TeamDiscussionCancelSchema>
 export type TeamDiscussionCancelResponse = z.infer<typeof TeamDiscussionCancelResponseSchema>
 
 export const DelegateTeamTaskInputSchema = TeamIdParamSchema.extend({
+  discussionId: DiscussionIdSchema,
   assignedBotId: BotIdSchema,
   objective: z.string().trim().min(1).max(2000),
   operationId: z.uuid(),
@@ -1651,6 +1723,8 @@ export const PrivateTaskChatRecordSchema = z.object({
   teamId: TeamIpcIdSchema,
   teamName: z.string(),
   assignedBotId: BotIdSchema,
+  /** The discussion its summary is written to. */
+  discussionId: DiscussionIdSchema,
   objective: z.string(),
   sessionId: SessionIdSchema.nullable(),
   daemonRunId: RunIdSchema.nullable(),
@@ -1734,10 +1808,12 @@ export const ListTeamMessagesIpcInputSchema = z
     teamId: TeamIpcIdSchema,
     teamRunId: TeamIpcIdSchema.optional(),
     viewerBotId: BotIdSchema.optional(),
+    searchAnchorMessageId:SearchKey.optional(),
     afterSeq: z.number().int().min(0).optional(),
     limit: z.number().int().min(1).max(200).optional(),
   })
   .strict()
+  .refine(v=>v.searchAnchorMessageId===undefined||(v.teamRunId!==undefined&&v.viewerBotId===undefined&&v.afterSeq===undefined),{message:"Search anchor requires an exact group run."})
 
 export const TeamRecordDtoSchema = z.object({
   appearance: TeamAppearanceSchema.optional(),
@@ -2687,6 +2763,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   cancelWorkspaceOutput(input: WorkspaceOutputCancelInput): Promise<WorkspaceOutputCancelResponse>
   inspectWorkspaceGit(params: WorkspaceGitInspect): Promise<WorkspaceGitResponse>
   cancelWorkspaceGit(params: WorkspaceGitOperation): Promise<boolean>
+  getDailySummary(): Promise<{summary: DailySummary | null}>
+  dismissDailySummary(displayDay: string): Promise<{dismissed: boolean}>
   getSettings(): Promise<AppSettings>
   updateSettings(patch: AppSettingsPatch): Promise<AppSettings>
   resetSettings(): Promise<AppSettings>
@@ -2703,7 +2781,8 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   markSessionRead(sessionId: string): Promise<MarkSessionReadResponse>
   getSidebarOrganization(): Promise<SidebarOrganization>
   updateSidebarOrganization(input: UpdateSidebarOrganizationInput): Promise<SidebarOrganization>
-  listMessages(params: { sessionId: string; limit?: number; offset?: number }): Promise<MessagesListResponse>
+  searchChatMessages(input: z.infer<typeof ChatSearchRequestSchema>): Promise<z.infer<typeof ChatSearchResponseSchema>>
+  listMessages(params: { sessionId: string; limit?: number; offset?: number; aroundMessageId?:string; searchVisibleOnly?:boolean }): Promise<MessagesListResponse>
   startRun(input: StartRunInput): Promise<StartRunResponse>
   getRun(runId: string): Promise<RunRecord>
   cancelRun(runId: string): Promise<CancelRunResponse>
@@ -2712,13 +2791,18 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   getRunEvents(params: { runId: string; afterSeq?: number; limit?: number }): Promise<RunEventsResponse>
   resolveApproval(input: ResolveApprovalInput): Promise<ResolveApprovalResponse>
   reconnectRuntime(): Promise<RuntimeSnapshot>
+  /** Checks the installed Codex's sandbox and approvals here and allows that version if they hold. Uses a little ChatGPT plan quota. */
+  verifyCodex(): Promise<CodexVerifyResult>
   inspectSession(sessionId: string): Promise<SessionInspectionResponse>
   retryRun(input: RetryRunInput): Promise<StartRunResponse>
   listMemories(input?: Partial<ListMemoriesIpcInput>): Promise<ListMemoriesResponse>
   searchMemories(input: SearchMemoriesIpcInput): Promise<SearchMemoriesResponse>
+  getRememberCorrection(input:z.infer<typeof RememberCorrectionInputSchema>):Promise<z.infer<typeof RememberCorrectionResponseSchema>>
+  decideRememberCorrection(input:z.infer<typeof RememberCorrectionDecisionSchema>):Promise<{ok:boolean}>
   createMemory(input: CreateMemoryIpcInput): Promise<MemoryRecordDto>
   updateMemory(input: UpdateMemoryIpcInput): Promise<MemoryRecordDto>
   archiveMemory(id: string): Promise<MemoryRecordDto>
+  restoreMemory(id: string): Promise<MemoryRecordDto>
   deleteMemory(id: string): Promise<{ deletedId: string }>
   listKnowledgeCollections(input?: Partial<ListKnowledgeCollectionsInput>): Promise<{ collections: KnowledgeCollectionDto[] }>
   createKnowledgeCollection(input: CreateKnowledgeCollectionInput): Promise<KnowledgeCollectionDto>
@@ -2729,6 +2813,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   updateKnowledgeDocument(input: UpdateKnowledgeDocInput): Promise<KnowledgeDocumentDto>
   replaceKnowledgeDocumentText(input: ReplaceKnowledgeDocTextInput): Promise<KnowledgeDocumentDto>
   archiveKnowledgeDocument(id: string): Promise<KnowledgeDocumentDto>
+  restoreKnowledgeDocument(id: string): Promise<KnowledgeDocumentDto>
+  /** The current text of a document, archived ones included. */
+  readKnowledgeDocumentText(id: string): Promise<{ text: string; truncated: boolean }>
   deleteKnowledgeDocument(id: string): Promise<{ deletedId: string }>
   resolveKnowledgeCitation(input: ResolveKnowledgeCitationInput): Promise<ResolveKnowledgeCitationResponse>
   listMcpServers(input?: Partial<ListMcpServersInput>): Promise<ListMcpServersResponse>
@@ -2796,6 +2883,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   updateTeam(input: UpdateTeamIpcInput): Promise<TeamRecordDto>
   updateTeamMembers(input: UpdateTeamMembersIpcInput): Promise<TeamRecordDto>
   archiveTeam(teamId: string): Promise<TeamRecordDto>
+  restoreTeam(teamId: string): Promise<TeamRecordDto>
+  /** Only an archived group; its runs and messages go with it. */
+  deleteTeam(teamId: string): Promise<{ deletedId: string }>
   previewTeamPlan(input: PreviewTeamPlanIpcInput): Promise<Record<string, unknown>>
   startTeamRun(input: StartTeamRunIpcInput): Promise<Record<string, unknown>>
   listTeamRuns(teamId: string): Promise<{ runs: Array<Record<string, unknown>> }>
@@ -2813,6 +2903,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   enableRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   disableRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   archiveRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
+  restoreRoutine(input: z.infer<typeof RoutineScopeParamSchema>): Promise<Record<string, unknown>>
   triggerRoutine(input: z.infer<typeof TriggerRoutineIpcInputSchema>): Promise<Record<string, unknown>>
   getRoutineTask(input: z.infer<typeof RoutineTaskParamSchema>): Promise<Record<string, unknown>>
   cancelRoutineTask(input: z.infer<typeof RoutineTaskParamSchema>): Promise<Record<string, unknown>>

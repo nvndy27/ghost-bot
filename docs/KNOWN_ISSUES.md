@@ -1,6 +1,42 @@
+## Local chat search (#261)
+
+- Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.
+
+## File-conflict evidence (#260)
+
+- A1 warnings, View diff and Stop are wired on the branch; group reports name and stop only verified ordinary workers for the currently selected group run. Account/routing ambiguity suppresses attribution. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. A1+A2 Linux/Windows CI and mock app flows passed on the prior accepted checkpoint; the A3 integrated head needs fresh cumulative tests.
+
+## Daily summary backend (#262)
+
+- The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
+
+## Chat replies (#251)
+
+- After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.
+- "Sending…" shows only until the daemon has taken the message, often under a second.
+
+## RPM self-update (#233)
+
+- Fedora asks for the administrator password (polkit) on each update: the app is installed in `/opt`. Cancelling it leaves the downloaded update; clicking Update again asks again.
+- Releases up to 0.2.53 open the release page: the first release with this change is installed by hand once. A release without `latest-linux.yml` also falls back to the page.
+- The UI waits while dnf runs.
+
+## Diff notes (#219)
+
+- Notes live in memory only: closing or reloading the app loses them. Closing asks first.
+- A file that is both staged and changed again has two diffs, each with its own notes. After staging or unstaging, a note follows its lines to the other diff once that diff was opened.
+- Group chats, task chats, diffs of old commits and the approval diff take no notes.
+- Typing a note with Unikey has not been tried with real keys.
+
+## Output of tool steps
+
+- Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
+- A group keeps one discussion, so its header has no New chat.
+
 ## Local Electron E2E failures on a shared desktop
 
 - `pnpm test` on a GNOME Wayland desktop can report a changing set of Electron `TimeoutError` failures. These are not start-up timeouts: native consent requires a focused window (`An active application window is required for workspace authorization`), and parallel test windows or the desktop take that focus. The guard is intentional. Run the Electron files with `--test-concurrency=1` on a private X11 display, as CI does with `xvfb-run`.
+- `terminal-context-menu-electron.test.ts` presses the mouse through XTEST, which a Wayland compositor refuses. On Fedora run it on `Xwayland :77 -geometry 1600x1000` inside a headless Weston. After a build with `tsc -p tsconfig.electron.json` alone the fixture preload does not load; use `pnpm --filter @ghost-bot/desktop build:portable`.
 
 ## Windows x64 (#96)
 
@@ -17,7 +53,7 @@ The [installed verification entry point](NATIVE_TERMINAL_ACTIVATION.md#installed
 
 ## Windows Codex pilot (#122)
 
-Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked live in every permission mode. The account-only preflight is not proof of login persistence. NSIS needs Wine on Linux, so installers are built and accepted on the Windows runner.
+Codex in Ghost Chat stays off on Windows until its Windows sandbox is checked live in every permission mode, on that computer: Check Codex in Settings or the model picker does it (#255). The account-only preflight is not proof of login persistence. NSIS needs Wine on Linux, so installers are built and accepted on the Windows runner.
 
 ## Ghost Terminal Browser (#87)
 
@@ -142,8 +178,17 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 
 - **#93 Browser boundaries:** this is a local isolated manual browser, not an import of an existing Chrome profile. Automatic popups, downloads, unsupported protocols, private-network navigation and general site-login/media parity were not enabled. Public sites with slow or unsupported features can still fail; use the system browser for those workflows. The optional public test accepts one site per isolated run so one slow website does not imply the others fail.
 
+- **#238 groups:** a discussion cannot be renamed, archived or deleted by itself; deleting the group deletes them all. Ctrl+N starts a new chat with a bot, not a new discussion. A version from before #238 does not open the database once this one has (schema 17).
+- **#238 pull requests:** listed only for a github.com `origin` and a signed-in `gh`; when they cannot be read nothing is shown and nothing says why. The list is kept for a minute.
+- **#236 right panel:** In Split and Terminal, Changes and Files show the project selected in Terminal; the chat's own project is shown there only when it is the selected one. A terminal in another worktree of the bot's project is listed among the panel's panes only while it is the one in use. Find a file reads at most 600 folders or 10,000 files, and says so when it stops.
+- **#236 Settings:** an MCP row does not say how many tools the server has, because they are known only while it is connected; More > Show what it offers lists them. A routine's one-time run and end date are still typed as ISO UTC.
+
 ## Design system gaps
 - Raw px sizes, radii and black `rgba` shadows remain in older `tokens.css` rules; only hex colours are enforced.
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
 
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
+
+- A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
+
+- A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.

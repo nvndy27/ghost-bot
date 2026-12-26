@@ -44,11 +44,16 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       const page = await app.firstWindow()
       page.setDefaultTimeout(7000)
       const resizeWindow = async (width: number, height: number) => {
-        await app.evaluate(({ BrowserWindow }, size) => {
-          BrowserWindow.getAllWindows()[0].setSize(size.width, size.height)
-        }, { width, height })
-        await page.waitForFunction((size) =>
-          Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, { width, height })
+        // The desktop may ignore a size set while the window is still opening, so it is set until it holds.
+        for (let left = 10; ; left -= 1) {
+          await app.evaluate(({ BrowserWindow }, size) => {
+            BrowserWindow.getAllWindows()[0].setSize(size.width, size.height)
+          }, { width, height })
+          const held = await page.waitForFunction((size) =>
+            Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, { width, height }, { timeout: 1000 })
+            .then(() => true, (error: unknown) => { if (left <= 1) throw error; return false })
+          if (held) return
+        }
       }
       await resizeWindow(1440, 900)
 
@@ -74,7 +79,8 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       const { sidebar, explorer, editor, inspector } = terminalRegions(page)
       const source = editor.getByRole('textbox', { name: 'File contents' })
       const entry = (name: string) => explorer.getByRole('button', { name, exact: true })
-      const inspectorHandle = page.getByRole('separator', { name: 'Resize worktree inspector' })
+      // Since 0.2.50 Files lives in the right panel Terminal shares with the chat.
+      const inspectorHandle = page.getByRole('separator', { name: 'Resize right context panel' })
       await entry('src').click()
       await entry('api').click()
       await entry('dashboard.ts').click()
@@ -107,10 +113,10 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       await inspectorHandle.focus()
       await inspectorHandle.press('ArrowLeft')
       await page.waitForFunction((width) =>
-        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, first.inspectorBox.width + 16)
+        document.querySelector('[data-testid="chat-context-panel"]')?.getBoundingClientRect().width === width, first.inspectorBox.width + 16)
       await inspectorHandle.press('ArrowRight')
       await page.waitForFunction((width) =>
-        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, first.inspectorBox.width)
+        document.querySelector('[data-testid="chat-context-panel"]')?.getBoundingClientRect().width === width, first.inspectorBox.width)
       const handle = await box(inspectorHandle)
       await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
       await page.mouse.down()
@@ -127,12 +133,12 @@ test('Ghost Terminal keeps projects, file explorer, editor and inspector side by
       assert.equal(await source.inputValue(), draft)
       await page.getByRole('button', { name: 'Toggle projects sidebar', exact: true }).click()
       const beforeInspector = (await box(editor)).width
-      await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()
+      await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
       await inspector.waitFor({ state: 'hidden' })
       await explorer.waitFor({ state: 'detached' })
       assert.ok((await box(editor)).width > beforeInspector)
       assert.equal(await source.inputValue(), draft)
-      await page.getByRole('button', { name: 'Toggle worktree inspector', exact: true }).click()
+      await page.getByRole('button', { name: 'Open panel', exact: true }).click()
       await inspector.waitFor()
 
       // Switching to Ghost Chat and back keeps both the chat draft and the file draft.

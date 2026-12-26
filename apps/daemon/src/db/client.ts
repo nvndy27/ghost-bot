@@ -74,6 +74,8 @@ export async function openGhostBotDatabase(dataDir?: string): Promise<DatabaseHa
     sqlite = new DatabaseSync(dbPath)
     sqlite.exec('PRAGMA foreign_keys = ON;')
     sqlite.exec('PRAGMA journal_mode = WAL;')
+    // With WAL, NORMAL keeps the database consistent after a crash and skips a disk sync per commit.
+    sqlite.exec('PRAGMA synchronous = NORMAL;')
     sqlite.exec('PRAGMA busy_timeout = 5000;')
     runMigrations(sqlite)
     await assertSafeRegularFileIfExists(dbPath)

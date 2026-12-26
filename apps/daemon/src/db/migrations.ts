@@ -1,3 +1,4 @@
+import { chatSearchSchema, installChatSearchFts, reconcileChatSearchFts } from './chat-search-migration.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
 export interface Migration {
@@ -963,6 +964,13 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_teams_project ON teams(project_id);
     `,
   },
+  {
+    version: 17,
+    name: '0017_group_discussions',
+    // NULL is the group's first discussion, which holds every message from before there were several.
+    sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
+  },
+  { version: 18, name: '0018_chat_message_search', sql: chatSearchSchema },
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {
@@ -997,6 +1005,7 @@ export function runMigrations(sqlite: DatabaseSync): number {
     sqlite.exec('BEGIN IMMEDIATE')
     try {
       sqlite.exec(migration.sql)
+      if (migration.version === 18) installChatSearchFts(sqlite)
       sqlite
         .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')
         .run(migration.version, migration.name, new Date().toISOString())
@@ -1022,5 +1031,6 @@ export function runMigrations(sqlite: DatabaseSync): number {
     }
   }
 
+  if (applied.has(18)) reconcileChatSearchFts(sqlite)
   return count
 }

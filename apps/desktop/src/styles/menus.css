@@ -1,0 +1,38 @@
+/* Menus of the message box: +, "/", model picker, members, reply rounds (docs/DESIGN_SYSTEM.md). The surface and rows are in ui.css. */
+.gb-seg > button[aria-checked='true'] { background: var(--gb-surface-active); color: var(--gb-text); }
+.gb-view-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 8px; }
+
+.gb-slash-palette { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 25; width: min(340px, 100%); max-height: min(342px, 45vh); overflow-y: auto; }
+.gb-slash-palette > [aria-selected='true'] { background: var(--gb-surface-active); font-weight: 400; }
+.gb-slash-palette small { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gb-model-popover { position: fixed; inset: auto; /* placed by ModelPicker.tsx */ display: flex; width: 560px; max-width: calc(100vw - 16px); margin: 0; padding: 0; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-panel); color: var(--gb-text); box-shadow: var(--gb-shadow-md); overflow: hidden auto; font-size: var(--gb-text-sm); }
+.gb-model-popover:not(:has(.gb-model-col--providers)) { width: 348px; }
+.gb-model-col { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 8px; }
+.gb-model-col--providers { flex: none; width: 210px; border-right: 1px solid var(--gb-border); }
+.gb-model-col--providers > .gb-list-row { margin-top: auto; }
+.gb-model-popover .gb-list-row[aria-selected='true'] { background: var(--gb-surface-active); font-weight: 400; }
+.gb-model-provider { min-height: 48px; }
+.gb-model-provider > .gb-grow > * { display: block; overflow: hidden; text-overflow: ellipsis; }
+.gb-model-provider > .gb-grow > small, .gb-model-toggle small, .gb-model-caption, .gb-rounds small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-model-tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--gb-surface-active); }
+.gb-model-list { max-height: 252px; overflow-y: auto; }
+.gb-model-empty { margin: 0; padding: 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-model-caption { padding: 12px 8px 8px; }
+.gb-effort { display: flex; margin: 0 8px; }
+.gb-effort > button { flex: 1; min-width: 0; padding: 0 4px; font-size: var(--gb-text-xs); }
+.gb-model-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 8px 4px; cursor: pointer; }
+.gb-model-toggle small, .gb-rounds small { display: block; }
+
+.gb-menu-search { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 8px; padding: 0 8px; border-radius: 8px; background: var(--gb-surface-active); color: var(--gb-muted); }
+.gb-menu-search:focus-within { outline: 1.5px solid var(--gb-accent); }
+.gb-menu-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--gb-text); font-size: var(--gb-text-sm); }
+.gb-mention-members { max-height: min(240px, 40vh); overflow-y: auto; }
+.gb-mention-members > .gb-list-row { min-height: 40px; }
+.gb-mention-members > p { margin: 0; padding: 8px; font-size: var(--gb-text-xs); }
+.gb-rounds { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 720px) {
+  .gb-model-popover { flex-direction: column; width: 300px; }
+  .gb-model-col--providers { width: auto; border-right: 0; border-bottom: 1px solid var(--gb-border); }
+}

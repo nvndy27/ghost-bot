@@ -6,7 +6,7 @@ import type { RuntimePermissionEvidence } from '@ghost-bot/shared-types/permissi
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
 
 // Add a version only after checking all three modes live against it (see docs/SECURITY.md). Others can be checked
-// on the person's own computer with `pnpm verify:codex`.
+// on the person's own computer with Check Codex in Settings, or `pnpm verify:codex`.
 export const VERIFIED_CODEX_VERSIONS = new Set(['0.172.0', '0.179.0'])
 
 export function resolveCodexVerifiedEvidence(
@@ -166,7 +166,7 @@ export class RuntimePolicyBroker {
       }
       return connected && input.requestedPermission === 'read-only'
         ? { allowed: true, reason: 'Personal Antigravity text-only preview', verifiedModes: ['read-only'] }
-        : { allowed: false, reason: 'Connect Antigravity, then authorize this bot by selecting Workspace Auto again, or select Read Only.', verifiedModes: [] }
+        : { allowed: false, reason: 'Connect Antigravity, then choose Accept edits for this bot again, or choose Read only.', verifiedModes: [] }
     }
     if (input.runtimeMode === 'gemini-api') {
       return this.authorizeGeminiApiExecution({

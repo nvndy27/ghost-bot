@@ -424,6 +424,17 @@ export class RoutineRepository {
     })
   }
 
+  /** Back from the archive, but off: it runs again only once it is enabled. */
+  restore(id: string, scope: RoutineScope, nowMs = Date.now()): RoutineRecord {
+    return this.db.transaction(() => {
+      this.getById(id, scope)
+      this.db.sqlite
+        .prepare(`UPDATE scheduler_routines SET archived_at = NULL, enabled = 0, next_run_at = NULL, updated_at = ? WHERE id = ?`)
+        .run(new Date(nowMs).toISOString(), id)
+      return this.getById(id, scope)
+    })
+  }
+
   delete(id: string, scope: RoutineScope): void {
     this.db.transaction(() => {
       this.getById(id, scope)

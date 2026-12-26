@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel, type PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { ChevronRight } from 'lucide-react'
+import { CircleAlert, Clock, Crown, Loader2 } from 'lucide-react'
 import type { RuntimeSnapshot, TeamMemberRoutingDto } from '@ghost-bot/shared-types/ipc'
 import type { LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { resolveProviderEntry } from '../state/providerCatalog.ts'
-import { friendlyError } from '../state/userText.ts'
+import { errorText } from '../state/userText.ts'
+import { stepLabel, taskStatusLabel } from '../state/taskStatus.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { formatEffortLabel, permissionName } from './ChatComposer.tsx'
-import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { routedModel, TeamMemberRouting } from './TeamMemberRouting.tsx'
 
 export interface MemberProviders {
@@ -20,10 +20,12 @@ export interface MemberProviders {
 }
 
 /** One member; pressing it opens what can be changed for them. */
-export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers }: {
+export function TeamMemberCard({ team, memberId, bot, step, open, onToggle, providers }: {
   team: TeamRecordDto
   memberId: string
   bot: WorkspaceBot | undefined
+  /** Their step while a run is on: shown instead of the model and the permission. */
+  step?: Record<string, unknown> | undefined
   open: boolean
   onToggle: () => void
   providers: MemberProviders
@@ -48,6 +50,8 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
   const entry = bot && resolveProviderEntry(bot.runtimeId, providers.isMockMode, providers.runtimeSnapshot, providers.providerCatalog)
   // A provider that is not ready lists no real modes: the bot's own stays shown.
   const modes = bot && entry ? [...new Set([...entry.allowedPermissions, bot.permission])] : []
+  const status = typeof step?.status === 'string' ? step.status : undefined
+  const doing = status === 'running' ? stepLabel(String(step?.planKey ?? '')) : status === 'awaiting_approval' ? 'Needs you' : status && taskStatusLabel(status)
   const risky = bot?.permission === 'auto' || bot?.permission === 'full-access'
 
   async function change(permission: PermissionMode) {
@@ -56,7 +60,7 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
     try {
       await providers.onPermissionChange(memberId, permission)
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err.message) : 'Permission could not be saved')
+      setError(errorText(err, 'Permission could not be saved'))
     } finally {
       setSaving(false)
     }
@@ -65,13 +69,14 @@ export function TeamMemberCard({ team, memberId, bot, open, onToggle, providers 
   return (
     <div className="gb-team-member" data-open={open || undefined}>
       <button type="button" className="gb-overview-member gb-team-member-row" aria-expanded={open} disabled={!bot} onClick={onToggle}>
-        {bot && <BotAvatar config={bot.avatar} status="idle" size={26} />}
+        {bot && <BotAvatar config={bot.avatar} status="idle" size={28} />}
         <span className="gb-overview-member-label">
-          <span title={name}>{name}{memberId === team.leadBotId && <small className="gb-muted"> · Lead</small>}</span>
-          <small className="gb-muted" title={metadata}>{metadata}</small>
+          <span title={name}><span>{name}</span>{memberId === team.leadBotId && <span role="img" aria-label="Lead" title="Lead"><Crown size={13} aria-hidden="true" /></span>}</span>
+          <small data-status={status} title={doing ?? metadata}>{doing ?? metadata}</small>
         </span>
-        {bot && <span className="gb-badge" data-risky={risky || undefined} title="What this bot may do">{permissionName(bot.permission, bot.runtimeId)[0]}</span>}
-        {bot && <ChevronRight className="gb-team-member-chevron" size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+        {status ? <span className="gb-member-state" data-status={status} aria-hidden="true">
+          {status === 'running' ? <Loader2 size={16} className="gb-spin" /> : status === 'awaiting_approval' ? <CircleAlert size={16} /> : <Clock size={16} />}</span>
+          : bot && <span className="gb-member-state" data-risky={risky || undefined} title={`Permission: ${permissionName(bot.permission, bot.runtimeId)[0]}`}>{permissionName(bot.permission, bot.runtimeId)[0]}</span>}
       </button>
       {open && bot && (
         <div className="gb-team-member-settings">

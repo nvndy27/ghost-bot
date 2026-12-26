@@ -23,7 +23,7 @@ import type { SessionRepository } from '../sessions/repository.ts'
 
 export interface TeamsExecutionBridgeDeps {
   memberRouting?: TeamMemberRoutingService
-  getRuntimeGeneration?: () => number
+  getRuntimeGeneration?: (runtimeId: string) => number
   dbHandle: DatabaseHandle
   botRepo: BotRepository
   sessionRepo: SessionRepository
@@ -250,9 +250,9 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
     let serviceTier: string | undefined
     if (memberRouting) {
       const key = { teamId: ctx.teamId, botId: ctx.assignedBotId }
-      const generation = this.deps.getRuntimeGeneration?.()
       const resolved = await memberRouting.get(key)
       const { effective, revision } = resolved
+      const generation = this.deps.getRuntimeGeneration?.(effective.runtimeId)
       serviceTier = resolved.override?.serviceTier
       const live = this.deps.getRuntimeState().runtimeMode !== 'mock'
       const runnable = live ? LIVE_TEAM_RUNTIMES.has(effective.runtimeId) : ['mock', 'mock-offline'].includes(effective.runtimeId)
@@ -268,7 +268,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
         ...effective, live, accountId: effective.accountId,
         teamId: ctx.teamId, teamRunId: ctx.teamRunId, botId: ctx.assignedBotId, revision, identity,
         revalidate: () => {
-          if (this.deps.getRuntimeGeneration?.() !== generation) {
+          if (this.deps.getRuntimeGeneration?.(effective.runtimeId) !== generation) {
             throw new DaemonError('TEAM_ROUTING_CHANGED', 'Runtime generation changed before dispatch', { statusCode: 409 })
           }
           if (approved && readPrivateTaskMeta(this.deps.dbHandle, approved.teamRunId)?.revision !== approved.revision) {
@@ -397,7 +397,7 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
           return {
             status: 'failed',
             code: latest.error?.code ?? 'RUN_FAILED',
-            message: redactSecrets(latest.error?.message ?? `Child run ${latest.status}`),
+            message: redactSecrets(latest.error?.message ?? (latest.status === 'cancelled' ? 'It was stopped before it finished.' : 'It ended without saying why.')),
             retryable: false,
             durationMs: Math.max(1, Date.now() - startMs),
           }

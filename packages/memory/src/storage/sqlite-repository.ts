@@ -194,7 +194,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
       .run(now, now, scopeKey, contentHash, now)
   }
 
-  create(rawAuth: MemoryAuthContext, rawInput: CreateMemoryInput): MemoryRecord {
+  create(rawAuth: MemoryAuthContext, rawInput: CreateMemoryInput, beforeInsert?:()=>void): MemoryRecord {
     this.assertOpen()
     const auth = validateAuthContext(rawAuth)
     const parsed = CreateMemoryInputSchema.safeParse(rawInput)
@@ -253,8 +253,12 @@ export class SqliteMemoryRepository implements MemoryRepository {
       expiresAt: input.expiresAt,
     })
 
+    // Daemon-only admission guard: no caller data can create this callback.
+    // Preserve its domain rejection rather than reclassifying it as storage failure.
+    let admissionRejected=false,admissionError:unknown
     try {
       this.handle.transaction(() => {
+        try{beforeInsert?.()}catch(error){admissionRejected=true;admissionError=error;throw error}
         const existingId = this.handle.sqlite
           .prepare('SELECT id FROM memories WHERE id = ?')
           .get(record.id) as { id?: string } | undefined
@@ -301,6 +305,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
         }
       })
     } catch (err) {
+      if(admissionRejected)throw admissionError
       if (err instanceof MemoryError) throw err
       if (isUniqueConstraintError(err)) {
         throw new MemoryDuplicateError()
@@ -628,6 +633,34 @@ export class SqliteMemoryRepository implements MemoryRepository {
     } catch (err) {
       if (err instanceof MemoryError) throw err
       throw new MemoryStorageError(`Failed to archive memory: ${sanitizeErrorMessage(err)}`)
+    }
+  }
+
+  restore(rawAuth: MemoryAuthContext, id: string): MemoryRecord {
+    this.assertOpen()
+    const auth = validateAuthContext(rawAuth)
+    if (!MemoryIdSchema.safeParse(id).success) {
+      throw new MemoryValidationError('Invalid memory ID')
+    }
+    const now = this.nowIso()
+    try {
+      return this.handle.transaction(() => {
+        const row = this.handle.sqlite.prepare('SELECT * FROM memories WHERE id = ?').get(id) as RawMemoryRow | undefined
+        if (!row) throw new MemoryNotFoundError()
+        const existing = decodeMemoryRow(row)
+        if (!isAuthorizedToWriteRecord(auth, existing)) throw new MemoryNotFoundError()
+        if (existing.status === 'active') return existing
+        const restored = MemoryRecordSchema.parse({ ...existing, status: 'active', archivedAt: null, updatedAt: now })
+        this.handle.sqlite
+          .prepare("UPDATE memories SET status = 'active', archived_at = NULL, updated_at = ? WHERE id = ?")
+          .run(now, id)
+        return restored
+      })
+    } catch (err) {
+      if (err instanceof MemoryError) throw err
+      // The same note is active again in this scope.
+      if (isUniqueConstraintError(err)) throw new MemoryDuplicateError()
+      throw new MemoryStorageError(`Failed to restore memory: ${sanitizeErrorMessage(err)}`)
     }
   }
 

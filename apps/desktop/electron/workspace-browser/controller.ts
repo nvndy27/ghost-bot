@@ -10,7 +10,7 @@ type Tab = WorkspaceBrowserState['tabs'][number] & {
   scope?: BrowserScope
   timer?: NodeJS.Timeout
   redirects: number
-  nextConsoleAt: number
+  consoleTimer?: ReturnType<typeof setTimeout>
   epoch: number
 }
 
@@ -129,7 +129,7 @@ export class WorkspaceBrowserController {
     if (this.tabs.size >= 4) throw new Error('Close a tab before opening another.')
     const tab: Tab = {
       id: randomUUID(), url: '', title: '', loading: false, back: false, forward: false,
-      error: null, preset: 'desktop', console: [], redirects: 0, nextConsoleAt: 0, epoch: 0,
+      error: null, preset: 'desktop', console: [], redirects: 0, epoch: 0,
     }
     this.tabs.set(tab.id, tab)
     this.active = tab.id
@@ -150,9 +150,26 @@ export class WorkspaceBrowserController {
     }
     web.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     if (web.getWebRTCIPHandlingPolicy() !== 'disable_non_proxied_udp') throw new Error('Browser network isolation unavailable.')
-    web.setWindowOpenHandler(() => ({ action: 'deny' }))
     const foreground = () => current() && this.active === tab.id && view.getVisible() &&
       !this.window.isDestroyed() && this.window.isFocused()
+    let lastOpen = 0
+    // A link that opens a new tab (target=_blank) never gets a real window. It opens as an isolated tab, in scope only,
+    // while this tab is in front, at most once a second; with four tabs open it replaces this page instead.
+    web.setWindowOpenHandler(({ url }) => {
+      const now = Date.now()
+      if (!foreground() || !allowed(url) || now - lastOpen < 1000) return { action: 'deny' }
+      lastOpen = now
+      const next = this.tabs.size < 4 ? this.createTab() : tab
+      this.layout()
+      this.emit()
+      void this.navigate(next, url).then(() => this.emit(), () => {
+        if (!this.tabs.has(next.id)) return
+        next.error = 'The link could not be opened in the isolated browser.'
+        next.loading = false
+        this.emit()
+      })
+      return { action: 'deny' }
+    })
     web.on('before-input-event', (event, input) => {
       if (!foreground() || input.type !== 'keyDown' || input.isAutoRepeat || input.alt || input.shift) return
       const key = input.key.toLowerCase()
@@ -174,8 +191,7 @@ export class WorkspaceBrowserController {
         items.push({
           label: 'Open link in new tab', enabled: this.tabs.size < 4,
           click: () => {
-            // Only a user selection from this native menu may open a linked tab.
-            // Never re-use this for window.open, and keep the existing scope guard.
+            // A user selection from this native menu; window.open has its own guarded path above.
             if (!stillHere() || !allowed(url) || this.tabs.size >= 4) return
             const next = this.createTab()
             this.layout()
@@ -271,12 +287,10 @@ export class WorkspaceBrowserController {
     })
     web.on('console-message', (event) => {
       if (!current()) return
-      const time = Date.now()
-      if (time < tab.nextConsoleAt) return
-      tab.nextConsoleAt = time + 250
-      // Arbitrary console strings can include credentials in any format. Keep severity only.
-      tab.console = [...tab.console, { level: event.level, time }].slice(-40)
-      this.emit()
+      // Shown to the person at this computer only; nothing sends console text to a bot.
+      tab.console = [...tab.console, { level: event.level, time: Date.now(), text: String(event.message ?? '').slice(0, 500) }].slice(-40)
+      // A page can log in a loop: every line is kept, the window hears of them a few times a second.
+      tab.consoleTimer ??= setTimeout(() => { tab.consoleTimer = undefined; if (this.tabs.has(tab.id)) this.emit() }, 250)
     })
   }
 

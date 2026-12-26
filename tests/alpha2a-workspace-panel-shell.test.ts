@@ -51,7 +51,7 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     page.on('pageerror', (err) => consoleErrors.push(err.message))
 
     // 1. Sidebar Bot Identity UI contract: avatar + bot name + provider label only (no model/effort)
-    const botOptions = page.getByRole('listbox', { name: 'Personal bots' }).getByRole('option')
+    const botOptions = page.getByRole('region', { name: 'Personal' }).locator('.gb-side-row')
     await botOptions.first().waitFor()
     assert.ok(await botOptions.count() >= 2, 'Expected at least 2 seeded bots in sidebar')
     const firstBotText = (await botOptions.first().innerText()).trim()
@@ -62,39 +62,41 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     const { workArea, inspector, inspectorTabs } = terminalRegions(page)
     const focusedId = () => page.evaluate(() => document.activeElement?.id)
     const selected = async (list: typeof workArea) =>
-      list.getByRole('tab', { selected: true }).innerText()
+      list.getByRole('tab', { selected: true }).evaluate(tab => tab.getAttribute('aria-label') ?? (tab as HTMLElement).innerText)
     await page.screenshot({ path: join(screenshotDir, 'alpha2a-terminal-dark-1440x900.png') })
 
-    // Files open as closable tabs beside Terminal; the browser lives in the right panel.
+    // Files open as closable tabs in their own pane beside the terminals; the browser lives in the right panel.
     await showFiles(page)
     await inspector.getByRole('button', { name: 'notes.txt', exact: true }).click()
-    await page.getByRole('tabpanel', { name: 'Editor', exact: true }).waitFor()
+    await page.getByRole('region', { name: 'Files', exact: true }).waitFor()
     await openBrowserTab(page)
     await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
-    await workArea.getByRole('tab', { selected: true }).focus()
+    assert.equal(await selected(workArea), 'notes.txt')
+    await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).focus()
     await page.keyboard.press('Home')
-    assert.equal(await selected(workArea), 'Terminal')
-    assert.equal(await focusedId(), 'wt-center-tab-Terminal')
-    await page.keyboard.press('ArrowRight')
     assert.equal(await selected(workArea), 'notes.txt')
-    await page.keyboard.press('End')
-    assert.equal(await selected(workArea), 'notes.txt')
+    assert.equal(await focusedId(), 'wt-file-tab-notes.txt')
     await workArea.getByRole('tab', { name: 'notes.txt', exact: true }).click()
-    await inspectorTabs.getByRole('tab', { name: 'Git', exact: true }).click()
-
-    assert.equal(await selected(inspectorTabs), 'Git')
+    // Since 0.2.50 the tools are tabs of the right panel Terminal shares with the chat:
+    // Overview, Browser, Changes, Files and Sessions, moved through with the arrow keys.
+    await inspectorTabs.getByRole('tab', { name: 'Changes', exact: true }).click()
+    assert.equal(await selected(inspectorTabs), 'Changes')
+    await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
     await inspectorTabs.getByRole('tab', { selected: true }).focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await selected(inspectorTabs), 'Files')
-    assert.equal(await focusedId(), 'wt-inspector-tab-Files')
+    assert.equal(await focusedId(), 'gb-panel-tab-files')
     await page.keyboard.press('End')
-    assert.equal(await selected(inspectorTabs), 'Browser')
-    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
+    assert.equal(await selected(inspectorTabs), 'Sessions')
     await page.keyboard.press('Home')
-    assert.equal(await selected(inspectorTabs), 'Git')
-    await inspector.getByText('This folder is not a Git repository. Add the repository folder inside it (the one with .git) to use Git.', { exact: true }).waitFor()
+    assert.equal(await selected(inspectorTabs), 'Overview')
     await page.keyboard.press('ArrowLeft')
+    assert.equal(await selected(inspectorTabs), 'Sessions')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
     assert.equal(await selected(inspectorTabs), 'Browser')
+    assert.equal(await focusedId(), 'gb-panel-tab-browser')
+    await page.getByTestId('workspace-browser-tab').filter({ visible: true }).waitFor()
 
     // 3. The selected tools persist while switching between Ghost Chat and Ghost Terminal.
     await page.getByRole('button', { name: 'Ghost Chat', exact: true }).click()
@@ -104,42 +106,41 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     assert.equal(await selected(inspectorTabs), 'Browser')
     assert.equal(await selected(workArea), 'notes.txt')
 
-    // 4. Inspector resizing via keyboard, clamped to its limits
+    // 4. Panel resizing via keyboard, clamped to its limits
     const inspectorWidth = () => inspector.evaluate((el) => el.getBoundingClientRect().width)
+    const requestedWidth = () => inspector.evaluate((el) => (el as HTMLElement).style.width)
+    const widthIs = (width: string) => page.waitForFunction((expected) =>
+      (document.querySelector('[data-testid="chat-context-panel"]') as HTMLElement | null)?.style.width === expected, width)
     const initialWidth = await inspectorWidth()
-    const resizeHandle = page.getByRole('separator', { name: 'Resize worktree inspector' })
+    const initialRequested = parseInt(await requestedWidth(), 10)
+    const resizeHandle = page.getByRole('separator', { name: 'Resize right context panel' })
     await resizeHandle.focus()
     for (const steps of [1, 2]) {
       await resizeHandle.press('ArrowLeft')
-      await page.waitForFunction((width) =>
-        document.querySelector('#wt-inspector')?.getBoundingClientRect().width === width, initialWidth + 16 * steps)
+      await widthIs(`${initialRequested + 16 * steps}px`)
     }
-    // The requested width is clamped to 248..580 px; the layout may show less on a narrow window.
-    const requestedWidth = () => inspector.evaluate((el) => (el as HTMLElement).style.width)
-    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowLeft')
-    assert.equal(await requestedWidth(), '580px')
+    // The requested width is clamped to 240..800 px; the layout may show less on a narrow window.
+    for (let i = 0; i < 40; i++) await resizeHandle.press('ArrowLeft')
+    await widthIs('800px')
     assert.ok(await inspectorWidth() > initialWidth + 32)
-    for (let i = 0; i < 30; i++) await resizeHandle.press('ArrowRight')
-    assert.equal(await requestedWidth(), '248px')
-    assert.equal(await inspectorWidth(), 248)
+    for (let i = 0; i < 40; i++) await resizeHandle.press('ArrowRight')
+    await widthIs('240px')
+    assert.equal(await inspectorWidth(), 240)
 
     // 5. Collapse and restore
-    const toggle = page.getByRole('button', { name: 'Toggle worktree inspector', exact: true })
-    await toggle.click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     await inspector.waitFor({ state: 'hidden' })
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    await toggle.click()
+    await page.getByRole('button', { name: 'Open panel', exact: true }).click()
     await inspector.waitFor()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
-    assert.equal(await requestedWidth(), '248px')
+    assert.equal(await requestedWidth(), '240px')
 
     // 6. Themes apply to Ghost Terminal from Settings
     for (const theme of ['dark', 'light', 'system'] as const) {
-      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Settings' }).click()
+      await page.locator('#wt-projects-sidebar').getByRole('button', { name: 'Open Settings' }).click()
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       // The project sidebar opens Terminal settings; Theme lives under General.
-      await settings.getByRole('button', { name: 'General' }).or(settings.getByRole('tab', { name: 'General' })).click()
-      await settings.getByLabel('Theme').selectOption(theme)
+      await settings.getByRole('button', { name: 'General' }).click()
+      await settings.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme, exact: false }).click()
       await page.waitForFunction((expected) => {
         const current = document.documentElement.dataset.theme
         return expected === 'system' ? current === 'dark' || current === 'light' : current === expected
@@ -168,15 +169,14 @@ test('Alpha.2A Electron E2E: Ghost Terminal tabs, keyboard, resize, collapse, th
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()) })
     page.on('pageerror', (err) => consoleErrors.push(err.message))
     const botId = await page.evaluate(async () => (await window.ghostBot!.listBots()).activeBotId!)
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
-    }, dataDir)
-    const wrongFolder = await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id)
-      .then((granted) => String(granted), (error: unknown) => String(error)), botId)
-    assert.match(wrongFolder, /^false$|configured bot workspace/i)
-    await app.evaluate(({ dialog }, chosen) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] })
-    }, workspace)
+    // The bot's own folder is never chosen again; outside a project the system box asks Cancel (0) or Allow (1).
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+    })
+    assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), false)
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    })
     assert.equal(await page.evaluate((id) => window.ghostBot!.authorizeWorkspaceRead(id), botId), true)
 
     const original = await page.evaluate(async (botId) => {

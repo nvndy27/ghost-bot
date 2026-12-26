@@ -3,7 +3,7 @@ import { access, chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ClaudePlanCliAdapter, claudePrintArgs, inspectClaudeAuth, inspectClaudeModels, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
+import { ClaudePlanCliAdapter, claudeApiRetry, claudePrintArgs, inspectClaudeAuth, inspectClaudeModels, projectFolder } from '../packages/runtime-adapters/claude/claude-plan-cli.ts'
 import { RuntimePolicyBroker } from '../apps/daemon/src/runtime/policy-broker.ts'
 
 test('Only a Claude.ai plan login counts', () => {
@@ -130,6 +130,15 @@ test('Outside a project, a chosen mode runs with its tools in the bot folder and
   }
 })
 
+test('A step passes on what it returned, or why it failed', async () => {
+  const use = (id: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: id } }] } })
+  const result = (id: string, more: object) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, ...more }] } })
+  const { runs } = await turn([init(), use('a'), result('a', { content: 'line one' }), use('b'), result('b', { is_error: true, content: [{ type: 'text', text: 'File does not exist.' }] }),
+    { type: 'result', subtype: 'success', result: 'ok' }])
+  assert.deepEqual(runs[0]!.flatMap(e => e.type === 'tool.completed' ? [[e.callId, e.summary, e.output]] : []),
+    [['a', 'ok', 'line one'], ['b', 'failed', 'File does not exist.']])
+})
+
 test('Refuses API-key billing and tool use', async () => {
   const key = await turn([init('ANTHROPIC_API_KEY'), text('x'), { type: 'result', subtype: 'success', result: 'x' }])
   assert.equal(key.runs[0].at(-1)?.type, 'run.failed')
@@ -154,4 +163,18 @@ test('tools exist only inside a project and only for the chosen mode', () => {
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'ask-approval'), '--permission-prompts'), 'host')
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'auto'), '--permission-mode'), 'auto')
   assert.equal(value(claudePrintArgs('sonnet', 'low', 'full-access'), '--permission-mode'), 'bypassPermissions')
+})
+
+test('Claude Code retrying the API is a reconnect, not silence', () => {
+  assert.deepEqual(claudeApiRetry({ type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, error_status: 529, retry_delay_ms: 2000 }),
+    { type: 'run.reconnecting', attempt: 2, maxAttempts: 10, message: 'Claude answered 529' })
+  assert.deepEqual(claudeApiRetry({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, error_status: null }),
+    { type: 'run.reconnecting', attempt: 1, maxAttempts: 10, message: 'Connection problem' })
+  assert.equal(claudeApiRetry({ type: 'system', subtype: 'init' }), null)
+})
+
+test('Each API retry reaches the chat, then the reply', async () => {
+  const retry = (attempt: number) => ({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, error_status: 529 })
+  const { runs } = await turn([init(), retry(1), retry(2), retry(3), retry(4), retry(5), text('Hello'), { type: 'result', subtype: 'success', result: 'Hello' }])
+  assert.deepEqual(runs[0].map(e => e.type), [...Array(5).fill('run.reconnecting'), 'message.delta', 'run.completed'])
 })

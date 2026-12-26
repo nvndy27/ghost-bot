@@ -18,7 +18,13 @@ async function thumbnail(file: File): Promise<string | undefined> {
   } catch { return undefined }
 }
 
+/** Other parts of the app (a browser screenshot) add files to the open bot chat's message box with this event. */
+export const attachFilesEvent = 'ghost-attach-files'
+/** done gets why they could not be added, or nothing once they are in the box. */
+export type AttachRequest = { files: File[]; done: (refused?: string) => void }
+
 /** Reads only the files the person picked, dropped or pasted. Oversized ones are listed but not read. */
+
 export async function readChatFiles(files: File[]): Promise<ChatFile[]> {
   return Promise.all(files.slice(0, ATTACHMENT_LIMITS.files + 1).map(async file => {
     const kind = attachmentKind(file.name, file.type)

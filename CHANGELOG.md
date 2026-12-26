@@ -1,5 +1,103 @@
 # Changelog
 
+## Unreleased
+
+- Candidate (unreleased, #271): conservative local repeated-correction suggestions with explicit memory confirmation and Undo; no model calls.
+
+## 0.2.58
+
+- Search chat titles and messages locally from the sidebar, including archived conversations and groups; open a hit at its exact message. Migration 18 adds the local search index.
+
+- Show overlapping confirmed file writes in participating chats with View diff, Keep both and an explicit writer Stop menu. The warning does not lock or revert files.
+
+- Daily summary: a card in the first bot chat lists yesterday’s local work and pending approvals. Open a row to return to its chat; Continue on a personal chat prepares a draft without sending it. Dismiss hides the card for the local day. No model call or schedule.
+
+This version adds migration 18. Back up Ghost Bot data before updating; do not reopen upgraded data with 0.2.57.
+
+## 0.2.57
+
+- Terminal: the left panel has one line per project, branch and terminal. A project shows its main branch, the branch you are in and branches with terminals; the main branch opens a worktree picker. Hover a terminal for × to close it.
+- Terminal: tabs are in the panes. Open files sit beside the terminals, split by a divider you can drag. A file that is not text says so, with Show in folder.
+- Right panel: Overview lists the project's terminals, and Chat shows the one that is running.
+- Codex: an installed app can now check and allow a new Codex version itself (Check Codex in the model picker and Settings). An unchecked version reads Not checked, not "not installed".
+- Chat (#251): every message ends with a reply or with why it failed and Retry. Sending shows your message and "Sending…" at once; Codex plan checks and a slow `codex --version` no longer hold it up or cut Claude and Antigravity.
+- When Claude Code or Codex retries its connection, the reply says "Connection problem, trying again (2 of 10)" until text arrives.
+- Antigravity: a slow or failed start is opened again once (never after the prompt is sent) and reconnects by itself with longer waits; when agy quits, what it printed is the reason.
+- Time limits count silence, not total time: a long reply that keeps writing is not cut, and waiting for approval does not count.
+- A crash no longer leaves a chat locked when its CLI is gone; a CLI still running is stopped first.
+- In a group, a bot whose reply failed has Retry, which asks only that bot again.
+
+## 0.2.56
+
+- Groups: **New discussion** starts another topic with the same bots. Press the group's name to go back to an earlier one. Each keeps its own messages, draft and queue, and two can reply at the same time. Messages you already have stay in the first discussion.
+- Right panel: Overview lists the project's open pull requests on GitHub, when `gh` is signed in. Press one to open it in your browser.
+- The bell shows who it is about: the bot's face or the provider's mark.
+- Icons, spacing and small texts in the menus, New bot, New group, Settings, the Browser tab and the panels now match the design.
+- A project's menu says how many archived chats and groups it has.
+- Fixed: on a slow computer a bot's browser gave "Daemon request timed out", and could stay open without a Stop button in sight.
+- Fixed: a project's changed files, branch and worktrees could stay empty when they were read while its terminal permission was being granted.
+
+This version changes the database. After opening it, 0.2.55 and older no longer start with the same data.
+
+## 0.2.55
+
+A new layout for the whole app (#236). The left panel is where you are, the right panel is what is in it.
+
+- Left panel in Chat: Projects and Personal instead of three sections. A project holds its branch, bots and groups. Search has a filter (All, GitHub, Local), and + makes a bot, a group or a project.
+- Left panel in Terminal: **Running terminals** lists every open terminal with its name and state, those that wait for you first. The Terminal button has a dot while one works or waits.
+- The bar over a chat is the same for bots and groups. Press the name for the bot's chats, or to change group. The bell shows what waits for you, what runs, and who is signed out.
+- Right panel: a column of icons that stays when the panel is folded. In Split and Terminal it follows the terminal you use, and says what it asks.
+- New bot and New group are one wide window with the look on the left. Drag members to change who answers first. A member's permission can be changed there, and applies to that bot everywhere.
+- Settings has eight pages and a search box. One window adds a project from a folder, from GitHub, as a new one or as a worktree.
+- Message box: new + and / menus, model picker and permission menu.
+- Ghost Bot asks about Auto, Skip permissions and removing a project or worktree in its own window, with Cancel chosen first.
+- Fixed: changing Response style erased Default instructions, and the other way round.
+- Fixed: with both side panels wide, the right one left the window in Split.
+
+## 0.2.54
+
+- Update on Fedora installs the new RPM from the app, as the installed Windows app already did: it downloads it, checks it against the release, asks before restarting and asks for the administrator password. Install 0.2.54 by hand once; updates after it come from the app.
+- The downloaded installer is deleted at the next start, on Windows and Fedora.
+
+## 0.2.53
+
+Fixes from testing 0.2.51. There is no 0.2.52 release: its number was used by test builds, and all of it is here.
+
+- Terminal: **Close idle** no longer closes a terminal that has a command running, even one that prints nothing. It lists what it will close and asks first.
+- Notes on diff lines: a note you are still typing stays when Git refreshes, when you change tabs or open another file, and after staging. Deleting a note has Undo. Notes on a file with no changes left are listed instead of disappearing.
+- A file name in Details opens its diff, also from Chat. The open diff stays when the panel is folded or shows another tab.
+- Reconnect asks before a project takes a folder that is not the one it had, and the Git tab offers Reconnect too. The branch and folder on screen follow at once.
+- Steps in a reply open to what they printed, or why they failed, with Claude and Codex, and with Antigravity where it reports it. Keys and tokens are hidden.
+- Groups: the header has the + menu, what runs in the background and the providers' bell. Approvals a private task waits on are pinned over the box. Queued messages can be edited. Runs show times and plain words, and the parts of a plan renumber when you add or remove one.
+- Undo after archiving a group shows wherever you are, and archived groups list their date and members.
+- Chats: Stop and archive, and Stop and delete, follow a reply that starts or ends while the menu is open. Archived chats show their steps.
+- Split in a small window keeps room for the chat and the terminal: the conversation list opens over the chat, and an open diff folds the side panel. The model picker is no longer cut off.
+- Menus and pick lists move with the arrow keys, Ctrl+N puts the cursor in the new chat, and holding an arrow key on a panel's edge resizes it steadily.
+- Browser: screenshots can be attached and copied again, and the console keeps every message. MCP servers can be deleted.
+- "N changed" counts a file once, and a failed memory list no longer also says there are none.
+- A message added while a bot is writing no longer makes words of the reply show twice.
+- Stage, Commit and other Git clicks right after the Git tab opens are no longer refused as "busy", and a note you are still typing follows its file when you stage it.
+- Groups: a draft, queued messages and a half-typed goal stay when you open another chat. Run limits say their range and keep to it, so 0 minutes no longer stops a run after one second. Steps are listed in plan order.
+- The Fedora RPM can be built again: since 0.2.50 its spec still said 0.2.49.
+- Claude and Codex terminals of a folder that is not a Git repository reopen after a restart, also when `git init` was run there since. The notice about terminals that did not reopen has a button that goes to them.
+- A project no longer disappears from the list, and its terminals keep their place, after a `git init`. The file list drops its change marks when a folder is no longer a repository.
+- The bot editor names the permissions as each provider does and lists only what it offers. Messages about Antigravity say "Accept edits", like its menu.
+
+## 0.2.51
+
+Fixes from testing 0.2.50 (#221, #222, #223), and notes on diff lines (#220).
+
+- Notes on diff lines: in the Git tab, press + beside a line of an uncommitted file (or pick several lines) and write a note. Notes stay while you move between files, tabs and worktrees and after staging. **Add to chat** puts them all, with file, lines and the quoted code, after the open bot chat's draft. Nothing is sent until you press Send.
+- A removed line that starts with `-- ` (an SQL or Lua comment) or an added line that starts with `++ ` no longer disappears from the diff, and the line numbers after it are right.
+- Groups: a double-click on Archive no longer loses the group, archived groups can be restored or deleted, and Delete in Edit bot asks first and names the groups the bot leaves.
+- Chat: a running chat stops before it is archived or deleted; archived chats open read-only; file names in replies open in Files at their line; Retry and Send into this reply act once.
+- Steps in a reply show the file or command and open to their output. Editing a queued message no longer replaces what you are typing.
+- New chat has its own button, Back and Forward go through the chats you opened, and Ctrl+N, Ctrl+K, Ctrl+B and Ctrl+, work outside the terminal.
+- Errors read as plain sentences instead of "Error invoking remote method".
+- Settings: default instructions keep the caret, Auto is a default permission, copy buttons say Copied, cancelling a sign-in shows no error.
+- Terminal: Close idle at the 9-terminal limit, live branch-name check in New worktree, the real reason when New project fails, a faint button and install hint for a missing agent, and no box for staging or unstaging one file.
+- Group replies have the time, Copy and Save to memory; names are shown instead of bot ids, and task states read as plain words.
+
 ## 0.2.50
 
 - New layout: Chat, Split and Terminal in the title bar. Split shows the chat and a terminal side by side, with a handle to resize them. Plan limits are in one status bar at the bottom.

@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
-import { PanelRight, Pencil, RefreshCw } from 'lucide-react'
-import { PanelTabs, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './RightPanel.tsx'
-import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
+import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
-import { taskStatusLabel } from '../state/taskStatus.ts'
-import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
-import { PanelFold } from './PanelFold.tsx'
+import { elapsed } from '../state/userText.ts'
+import { usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
+import { ICON_SIZE, IconButton } from './IconButton.tsx'
+import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './PanelParts.tsx'
+import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberCard, type MemberProviders } from './TeamMemberCard.tsx'
+import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
 export interface TeamRightPanelProps extends MemberProviders {
+  mode?: PanelMode
+  collapsed?: boolean
+  onToggle?: () => void
+  filesInUse?: React.ReactNode
   width: number
   team: TeamRecordDto
   bots: WorkspaceBot[]
@@ -21,7 +26,6 @@ export interface TeamRightPanelProps extends MemberProviders {
   aggregateUsage: Record<string, unknown> | null
   onEditTeam: () => void
   onRefresh: () => void
-  onCollapse?: () => void
   /** Only given when the team has a registered project. */
   projectName?: string
   onOpenTerminal?: () => void
@@ -31,113 +35,78 @@ const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinit
 const asString = (value: unknown) => typeof value === 'string' ? value : ''
 
 export function TeamRightPanel({
-  width,
-  team,
-  bots,
-  isMockMode,
-  activeRun,
-  tasks,
-  diagnostics,
-  aggregateUsage,
-  onEditTeam,
-  onRefresh,
-  onCollapse,
-  projectName,
-  onOpenTerminal,
-  runtimeSnapshot,
-  providerCatalog,
-  onPermissionChange,
+  filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
+  onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()
+  const { terminals, all, terminal } = usePanelCell(team.projectId, mode)
+  const live = mode === 'chat' && terminal
+  const [reload, setReload] = useState(0)
+  const [gitPath, setGitPath] = useState<string>()
+  const openGit = window.ghostBot?.listWorkspaceRuntimes ? (path?: string) => { setGitPath(path); setSection('git') } : undefined
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
-  const count = (...statuses: string[]) => tasks.filter((task) => statuses.includes(asString(task.status))).length
-  const done = count('completed')
-  const uncertain = count('uncertain')
-  // Only what is happening is listed; a row of zeros says nothing.
-  const progress = ([
-    ['Working', count('running')],
-    ['Waiting for approval', count('awaiting_approval')],
-    ['Queued', count('pending', 'queued')],
-    ['Failed or blocked', count('blocked', 'failed', 'denied')],
-  ] as const).filter(([, value]) => value > 0)
-
-  const reportedTokens = asNumber(aggregateUsage?.totalTokens) ?? 0
-  const reportedDurationMs = asNumber(aggregateUsage?.totalDurationMs) ?? 0
+  // The run's own first step is bookkeeping, not one of the plan's steps.
+  const steps = tasks.filter(task => task.planKey !== '__root__')
+  const done = steps.filter(task => task.status === 'completed').length
+  const uncertain = steps.filter(task => task.status === 'uncertain').length
+  const spent = elapsed(new Date(0).toISOString(), asNumber(aggregateUsage?.totalDurationMs) ?? 0)
+  const tokens = asNumber(aggregateUsage?.totalTokens) ?? 0
   const quarantineReason = asString(diagnostics?.quarantineReason)
   const cancellationState = asString(diagnostics?.cancellationState)
-  const members = `${team.memberBotIds.length} ${team.memberBotIds.length === 1 ? 'member' : 'members'}`
+  const projectId = terminal?.projectId ?? team.projectId
+  /** What a member does in the run: the step that needs someone first, then the one at work, then the last. */
+  const stepOf = (botId: string) => {
+    const own = steps.filter(task => task.assignedBotId === botId)
+    return own.find(task => task.status === 'awaiting_approval') ?? own.find(task => task.status === 'running') ?? own.find(task => task.status !== 'completed') ?? own.at(-1)
+  }
 
   return (
-    <aside
-      className="gb-right-panel gb-context-panel"
-      style={{ width: `${width}px` }}
-      aria-label="Team context panel"
-      data-testid="team-context-panel"
-    >
-      <div className="gb-right-panel-topbar">
-        <PanelTabs section={section} onSelect={setSection} />
-        {onCollapse && <IconButton label="Close context panel" title="Hide panel" onClick={onCollapse}>
-          <PanelRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        </IconButton>}
-      </div>
-      {TERMINAL_SECTIONS.map(item => section === item.id && <div key={item.id} className="gb-context-body gb-context-body--flush"><TerminalSection tab={item.tab} projectId={team.projectId} /></div>)}
-      {section === 'browser' && <div className="gb-context-body gb-context-body--flush"><div className="gb-browser-drawer-wrap">
-        <WorkspaceBrowserTab visible isMockMode={isMockMode} /></div></div>}
-      {section === 'preview' && <div className="gb-context-body">
-        <section className="gb-context-section" aria-label="Team activity panel">
-          <div className="gb-context-card gb-overview-member">
-            <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={36} />
-            <div className="gb-overview-member-label">
-              <strong title={team.name}>{team.name}</strong>
-              <small className="gb-muted" title={team.description || undefined}>{team.description || members}</small>
-            </div>
-            <IconButton label="Refresh team activity" onClick={onRefresh}>
-              <RefreshCw size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </IconButton>
-            <button type="button" className="gb-btn-outline gb-icon-inline gb-team-panel-edit" aria-label="Edit team" onClick={onEditTeam}>
-              <Pencil size={12} strokeWidth={ICON_STROKE} aria-hidden="true" /> Configure
-            </button>
-          </div>
-
-          {(quarantineReason || cancellationState || uncertain > 0) && (
-            <section className="gb-context-card gb-team-panel-alert" aria-label="Needs review">
+    <PanelShell label="Group context panel" testId="team-context-panel" width={width} collapsed={collapsed} onToggle={onToggle} mode={mode}
+      section={section} onSelect={next => { setGitPath(undefined); setSection(next) }} terminals={terminals} terminal={terminal}
+      chat={{ name: team.name, mark: <span className="gb-group-tile"><TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={18} /></span> }}>
+      {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitPath : undefined} />)}
+      {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible isMockMode={isMockMode} bots={bots.filter(bot => team.memberBotIds.includes(bot.id))} /></div>}
+      {section === 'preview' && live && <ChatTerminal terminal={terminal} />}
+      {section === 'preview' && !live && <>
+        <section className="gb-panel-body" aria-label="Team activity panel">
+          {terminal ? <TerminalOverview terminal={terminal} mode={mode} /> : <>
+            <header className="gb-panel-title">
+              <h1 title={team.name}>{team.name}</h1>
+              {steps.length ? <>
+                <p className="gb-panel-meta">
+                  <span title="Steps done"><ListChecks size={13} aria-hidden="true" />{done}/{steps.length}</span>
+                  {spent && <span title="Time spent">{spent}</span>}
+                  {tokens > 0 && <span>{tokens.toLocaleString()} tokens</span>}
+                </p>
+                <div className="gb-panel-steps" role="img" aria-label={`${done} of ${steps.length} tasks done`}>
+                  {steps.map((task, at) => <i key={asString(task.id) || at} data-status={asString(task.status)} />)}</div>
+              </> : <p className="gb-panel-meta"><span><MessagesSquare size={13} aria-hidden="true" />Discussion</span></p>}
+            </header>
+            {(quarantineReason || cancellationState || uncertain > 0) && <section className="gb-panel-review" aria-label="Needs review">
               <strong>Needs review</strong>
               {cancellationState && <p>Cancellation: {cancellationState}</p>}
               {quarantineReason && <p>Quarantine: {quarantineReason}</p>}
               {uncertain > 0 && <p>{uncertain} {uncertain === 1 ? 'task' : 'tasks'} ended without a clear result and will not be run again automatically.</p>}
+            </section>}
+            <section className="gb-panel-members" aria-label="Members">
+              <h2><Users size={13} aria-hidden="true" />Members<span>{team.memberBotIds.length}</span>
+                <IconButton label="Add member" onClick={onEditTeam}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></h2>
+              {team.memberBotIds.map(memberId => <TeamMemberCard key={memberId} team={team} memberId={memberId} bot={bots.find(entry => entry.id === memberId)}
+                step={activeRun ? stepOf(memberId) : undefined}
+                open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)} providers={providers} />)}
             </section>
-          )}
-
-          {(activeRun || tasks.length > 0) && (
-            <PanelFold id="gb.teamPanel.run" title="Team run" startsOpen hint={activeRun ? taskStatusLabel(asString(activeRun.status) || 'unknown') : undefined}>
-              <dl className="gb-context-details">
-                <div><dt>Done</dt><dd>{done} of {tasks.length}</dd></div>
-                {progress.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-                {reportedTokens > 0 && <div><dt>Tokens used</dt><dd>{reportedTokens.toLocaleString()}</dd></div>}
-                {reportedDurationMs > 0 && <div><dt>Time spent</dt><dd>{(reportedDurationMs / 1000).toFixed(1)}s</dd></div>}
-              </dl>
-            </PanelFold>
-          )}
-
-          <PanelFold id="gb.teamPanel.members" title="Members" startsOpen hint={String(team.memberBotIds.length)}>
-            <div className="gb-team-panel-members">
-              {team.memberBotIds.map((memberId) => (
-                <TeamMemberCard key={memberId} team={team} memberId={memberId} bot={bots.find((entry) => entry.id === memberId)}
-                  open={openMember === memberId} onToggle={() => setOpenMember(openMember === memberId ? null : memberId)}
-                  providers={providers} />
-              ))}
-            </div>
-          </PanelFold>
-
-          {projectName && <dl className="gb-context-details gb-team-project">
-            <div><dt>Project</dt><dd title={projectName}>{onOpenTerminal
-              ? <button type="button" className="gb-fact-link" aria-label="Open in Ghost Terminal" title={`${projectName}\nOpen in Ghost Terminal`} onClick={onOpenTerminal}>{projectName}</button>
-              : projectName}</dd></div>
-          </dl>}
-
+          </>}
+          {!terminal && filesInUse}
+          {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
+            onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
+          {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}
         </section>
-      </div>}
-    </aside>
+        {!terminal && <footer className="gb-panel-foot">
+          <IconButton label="Refresh group activity" title="Refresh" onClick={() => { setReload(count => count + 1); onRefresh() }}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+          <IconButton className="gb-panel-configure" label="Edit group" title="Configure" onClick={onEditTeam}><Settings2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+        </footer>}
+      </>}
+    </PanelShell>
   )
 }

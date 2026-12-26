@@ -27,8 +27,13 @@ export function useBrowserViewport(
       if (owner !== token) return
       const modal = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')]
         .some(node => node.getClientRects().length > 0)
-      if (document.hidden || modal || !el.isConnected) { send(null); return }
       const rect = el.getBoundingClientRect()
+      // The page is a native view over the window: a menu that reaches it would open behind it.
+      const covered = [...document.querySelectorAll(':popover-open')].some(node => {
+        const box = node.getBoundingClientRect()
+        return box.width > 0 && box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top
+      })
+      if (document.hidden || modal || covered || !el.isConnected) { send(null); return }
       let left = Math.max(0, rect.left)
       let top = Math.max(0, rect.top)
       let right = Math.min(window.innerWidth, rect.right)

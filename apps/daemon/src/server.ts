@@ -21,6 +21,7 @@ import {
   CreateComputerUseSessionInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateRoutineIpcInputSchema,
   CreateSessionInputSchema,
   CreateTeamIpcInputSchema,
@@ -128,11 +129,15 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
+import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
 import { DaemonRoutineDispatcher } from './scheduler/execution-bridge.ts'
 import { SchedulerService } from './scheduler/service.ts'
 import { SessionRepository } from './sessions/repository.ts'
+import { searchChatMessages, searchChatTitles } from './sessions/chat-search.ts'
+
+import { dismissDailySummary, getDailySummary } from './sessions/daily-summary.ts'
 import { SettingsRepository } from './settings/repository.ts'
 import { SidebarOrganizationRepository } from './sidebar/repository.ts'
 import { TeamDiscussion } from './teams/discussion.ts'
@@ -420,13 +425,14 @@ export class GhostBotDaemon {
         this.buildProviderPolicyInput(runtimeId, permission, canonicalWorkspace, agentId),
     })
     this.runOrchestrator.reconcileOnStartup()
+    void this.runOrchestrator.releaseStopsAfterRestart().catch(() => undefined)
     const memberRouting = new TeamMemberRoutingService(
       dbHandle, this.botRepo, () => this.runtimeRegistry.getTeamRoutingCatalogs(),
     )
     this.teamMemberRouting = memberRouting
     const teamsBridge = new TeamsExecutionBridge({
       memberRouting,
-      getRuntimeGeneration: () => this.runtimeRegistry.getGeneration(),
+      getRuntimeGeneration: (runtimeId) => this.runtimeRegistry.getGenerationFor(runtimeId),
       dbHandle,
       botRepo: this.botRepo,
       sessionRepo: this.sessionRepo,
@@ -1312,7 +1318,41 @@ export class GhostBotDaemon {
         return
       }
       if (this.options.socketPath && this.projectRegistry &&
-          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson)) return
+          await handleProjectRequest(this.projectRegistry, req, res, url.pathname, readJsonBody, sendJson, id => {
+            const orchestrator=this.runOrchestrator
+            return Boolean(orchestrator && !orchestrator.cancelRun(id).alreadyTerminal)
+          })) return
+      // Local message search is exposed to the Main socket only, never to TCP or a provider.
+      if (this.options.socketPath && this.dbHandle && req.method === 'POST' && url.pathname === '/chat/search') {
+        const input = z.strictObject({
+          includeTitles: z.boolean().optional(), query: z.string().max(256), projectId: z.uuid().nullable().optional(), limit: z.number().int().min(1).max(40).optional(),
+        }).safeParse(await readJsonBody(req, 4096))
+        if (!input.success || url.search) throw new DaemonError('VALIDATION_ERROR', 'Invalid chat search.', { statusCode: 400 })
+        const controller = new AbortController()
+        const close = () => controller.abort()
+        res.once('close', close)
+        try {
+          const results = await searchChatMessages(this.dbHandle.sqlite, input.data, controller.signal)
+          if (!controller.signal.aborted) sendJson(res, 200, { results, ...(input.data.includeTitles ? { titles: searchChatTitles(this.dbHandle.sqlite, input.data) } : {}) })
+        } catch (error) {
+          if (!controller.signal.aborted) throw error
+        } finally { res.off('close', close) }
+        return
+      }
+      // Local history is a Main-only surface, never exposed on the TCP test listener.
+      if (this.options.socketPath && this.dbHandle) {
+        if (req.method === 'GET' && url.pathname === '/daily-summary') {
+          if (url.search) throw new DaemonError('VALIDATION_ERROR', 'Unexpected summary query.', { statusCode: 400 })
+          sendJson(res, 200, { summary: getDailySummary(this.dbHandle) })
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/daily-summary/dismiss') {
+          const parsed = z.strictObject({ displayDay: z.iso.date() }).safeParse(await readJsonBody(req, 1024))
+          if (!parsed.success || url.search) throw new DaemonError('VALIDATION_ERROR', 'Invalid summary dismissal.', { statusCode: 400 })
+          sendJson(res, 200, { dismissed: dismissDailySummary(this.dbHandle, parsed.data.displayDay) })
+          return
+        }
+      }
       if (this.options.socketPath && req.method === 'GET' && url.pathname === '/workspace/runtime-catalog') {
         sendJson(res, 200, await discoverWorkspaceRuntimes())
         return
@@ -1932,6 +1972,13 @@ export class GhostBotDaemon {
         return
       }
 
+      if (req.method === 'POST' && url.pathname === '/runtime/verify-codex') {
+        const result = await this.runtimeRegistry.verifyCodex()
+        if (!result.failed && this.runOrchestrator) await this.runOrchestrator.reconnectRuntime()
+        sendJson(res, 200, result)
+        return
+      }
+
       if (req.method === 'POST' && url.pathname === '/runtime/reconnect') {
         const snap = await this.runtimeRegistry.reconnect()
         if (this.runOrchestrator) {
@@ -2458,7 +2505,14 @@ export class GhostBotDaemon {
           const offsetRaw = url.searchParams.get('offset')
           const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined
           const offset = offsetRaw ? Number.parseInt(offsetRaw, 10) : undefined
-          sendJson(res, 200, sessionRepo.getSessionMessages(idCheck.data, { limit, offset }))
+          const searchVisibleOnly=url.searchParams.get('searchVisibleOnly')==='1'
+          if (url.searchParams.has('searchVisibleOnly') && (!this.options.socketPath || !searchVisibleOnly))
+            throw new DaemonError('VALIDATION_ERROR','Invalid search scope',{statusCode:400})
+          const aroundMessageId = url.searchParams.get('around') ?? undefined
+          if (aroundMessageId !== undefined && (!this.options.socketPath || !aroundMessageId || aroundMessageId.length > 512 || offset !== undefined)) {
+            throw new DaemonError('VALIDATION_ERROR','Invalid message anchor',{statusCode:400})
+          }
+          sendJson(res, 200, sessionRepo.getSessionMessages(idCheck.data, { limit, offset, aroundMessageId, searchVisibleOnly }))
           return
         }
 
@@ -2575,6 +2629,7 @@ export class GhostBotDaemon {
               { statusCode: 400 },
             )
           }
+          if(parsed.data.handoffSource&&!this.options.socketPath)throw new DaemonError('HANDOFF_LOCAL_ONLY','Handoff summaries require the desktop connection.',{statusCode:403})
           sendJson(res, 201, await orchestrator.startRun(parsed.data))
           return
         }
@@ -2662,6 +2717,22 @@ export class GhostBotDaemon {
 
       if (this.memoryService) {
         const memoryService = this.memoryService
+        if (this.options.socketPath && this.dbHandle && req.method === 'POST' &&
+          (url.pathname === '/memory-correction/get' || url.pathname === '/memory-correction/decide')) {
+          const service = new RememberCorrectionService(this.dbHandle,memoryService)
+          const body = await readJsonBody(req,2048)
+          if (url.pathname.endsWith('/get')) {
+            const result = RememberCorrectionInputSchema.safeParse(body)
+            if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction request',{statusCode:400})
+            sendJson(res,200,RememberCorrectionResponseSchema.parse(await service.get(result.data)))
+          } else {
+            const result = RememberCorrectionDecisionSchema.safeParse(body)
+            if (!result.success) throw new DaemonError('VALIDATION_ERROR','Invalid correction decision',{statusCode:400})
+            await service.decide(result.data)
+            sendJson(res,200,{ok:true})
+          }
+          return
+        }
 
         if (req.method === 'GET' && url.pathname === '/memories') {
           const botId = url.searchParams.get('botId') ?? undefined
@@ -2719,7 +2790,7 @@ export class GhostBotDaemon {
           return
         }
 
-        const memoryArchiveMatch = /^\/memories\/([^/]+)\/archive$/.exec(url.pathname)
+        const memoryArchiveMatch = /^\/memories\/([^/]+)\/(archive|restore)$/.exec(url.pathname)
         if (req.method === 'POST' && memoryArchiveMatch) {
           const idCheck = MemoryIdParamSchema.safeParse({
             id: decodeURIComponent(memoryArchiveMatch[1]),
@@ -2727,7 +2798,9 @@ export class GhostBotDaemon {
           if (!idCheck.success) {
             throw new DaemonError('VALIDATION_ERROR', 'Invalid memory identifier', { statusCode: 400 })
           }
-          sendJson(res, 200, await memoryService.archiveMemory(idCheck.data.id))
+          sendJson(res, 200, memoryArchiveMatch[2] === 'restore'
+            ? await memoryService.restoreMemory(idCheck.data.id)
+            : await memoryService.archiveMemory(idCheck.data.id))
           return
         }
 
@@ -2919,6 +2992,18 @@ export class GhostBotDaemon {
             )
           }
           sendJson(res, 200, await knowledgeService.replaceDocumentText(parsed.data))
+          return
+        }
+
+        const docTextMatch = /^\/knowledge\/documents\/([^/]+)\/(restore|text)$/.exec(url.pathname)
+        if (docTextMatch && (docTextMatch[2] === 'restore' ? req.method === 'POST' : req.method === 'GET')) {
+          const idCheck = KnowledgeIdParamSchema.safeParse({ id: decodeURIComponent(docTextMatch[1]) })
+          if (!idCheck.success) {
+            throw new DaemonError('VALIDATION_ERROR', 'Invalid document identifier', { statusCode: 400 })
+          }
+          sendJson(res, 200, docTextMatch[2] === 'restore'
+            ? await knowledgeService.restoreDocument(idCheck.data.id)
+            : await knowledgeService.readDocumentText(idCheck.data.id))
           return
         }
 
@@ -3242,7 +3327,7 @@ export class GhostBotDaemon {
           return
         }
 
-        const teamSubMatch = /^\/teams\/([^/]+)\/(members|archive|preview|runs|messages)$/.exec(url.pathname)
+        const teamSubMatch = /^\/teams\/([^/]+)\/(members|archive|restore|delete|preview|runs|messages)$/.exec(url.pathname)
         if (teamSubMatch && teamSubMatch[1] !== 'runs') {
           const idCheck = TeamIdParamSchema.safeParse({ teamId: decodeURIComponent(teamSubMatch[1]) })
           if (!idCheck.success) {
@@ -3267,6 +3352,14 @@ export class GhostBotDaemon {
             const archived = teamsService.archiveTeam(idCheck.data.teamId)
             this.sidebarRepo?.pruneTeam(idCheck.data.teamId)
             sendJson(res, 200, archived)
+            return
+          }
+          if (action === 'restore' && req.method === 'POST') {
+            sendJson(res, 200, teamsService.restoreTeam(idCheck.data.teamId))
+            return
+          }
+          if (action === 'delete' && req.method === 'POST') {
+            sendJson(res, 200, teamsService.deleteTeam(idCheck.data.teamId))
             return
           }
           if (action === 'preview' && req.method === 'POST') {
@@ -3302,10 +3395,13 @@ export class GhostBotDaemon {
             return
           }
           if (action === 'messages' && req.method === 'GET') {
+            if(url.searchParams.has('searchAnchorMessageId')&&!this.options.socketPath)
+              throw new DaemonError('VALIDATION_ERROR','Search context requires the desktop socket.',{statusCode:400})
             const parsed = ListTeamMessagesIpcInputSchema.safeParse({
               teamId: idCheck.data.teamId,
               ...(url.searchParams.has('teamRunId') ? { teamRunId: url.searchParams.get('teamRunId') ?? undefined } : {}),
               ...(url.searchParams.has('viewerBotId') ? { viewerBotId: url.searchParams.get('viewerBotId') ?? undefined } : {}),
+              ...(url.searchParams.has('searchAnchorMessageId') ? {searchAnchorMessageId:url.searchParams.get('searchAnchorMessageId')??undefined}:{}),
               ...(url.searchParams.has('afterSeq') ? { afterSeq: Number(url.searchParams.get('afterSeq')) } : {}),
               ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
             })
@@ -3480,13 +3576,13 @@ export class GhostBotDaemon {
           return
         }
 
-        const routineActionMatch = /^\/routines\/([^/]+)\/(enable|disable|archive|trigger|preview|diagnose|simulate|stats|history)$/.exec(
+        const routineActionMatch = /^\/routines\/([^/]+)\/(enable|disable|archive|restore|trigger|preview|diagnose|simulate|stats|history)$/.exec(
           url.pathname,
         )
         if (routineActionMatch) {
           const routineId = decodeURIComponent(routineActionMatch[1])
           const action = routineActionMatch[2]
-          if (req.method === 'POST' && (action === 'enable' || action === 'disable' || action === 'archive')) {
+          if (req.method === 'POST' && (action === 'enable' || action === 'disable' || action === 'archive' || action === 'restore')) {
             const body = await readJsonBody(req)
             const parsed = RoutineScopeParamSchema.safeParse({
               routineId,
@@ -3500,7 +3596,9 @@ export class GhostBotDaemon {
                 ? schedulerService.enableRoutine(parsed.data.routineId, parsed.data.botId)
                 : action === 'disable'
                   ? schedulerService.disableRoutine(parsed.data.routineId, parsed.data.botId)
-                  : schedulerService.archiveRoutine(parsed.data.routineId, parsed.data.botId)
+                  : action === 'restore'
+                    ? schedulerService.restoreRoutine(parsed.data.routineId, parsed.data.botId)
+                    : schedulerService.archiveRoutine(parsed.data.routineId, parsed.data.botId)
             sendJson(res, 200, updated)
             return
           }

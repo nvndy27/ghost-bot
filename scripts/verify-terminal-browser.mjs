@@ -49,7 +49,7 @@ try {
   const chrome = name => browser().getByTestId(name)
   const open = async url => {
     await chrome('browser-url-input').fill(url)
-    await chrome('browser-go-btn').click()
+    await chrome('browser-url-input').press('Enter')
   }
   const tab = () => chrome('browser-tab-0').getByRole('tab')
   const view = () => app.evaluate(({ BrowserWindow }) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draftKeyFor, migrateBotDraftToSession } from '../apps/desktop/src/state/chatDrafts.ts'
+import { appendDraft, draftKeyFor, migrateBotDraftToSession } from '../apps/desktop/src/state/chatDrafts.ts'
 
 test('draft keys follow the session once there is one', () => {
   assert.equal(draftKeyFor('bot-1', null), 'bot:bot-1')
@@ -30,4 +30,12 @@ test('a draft for a different bot is left alone when a session is assigned', () 
   const after = migrateBotDraftToSession(drafts, 'bot-1', 'sess-9')
   assert.equal(after['bot:bot-2'], 'two')
   assert.equal(after['session:sess-9'], 'one')
+})
+
+test('notes are added after an existing draft with one blank line, never in place of it', () => {
+  assert.equal(appendDraft('', 'notes'), 'notes')
+  assert.equal(appendDraft('  \n', 'notes'), 'notes')
+  assert.equal(appendDraft('Fix the cart', 'notes'), 'Fix the cart\n\nnotes')
+  assert.equal(appendDraft('Fix the cart\n', 'notes'), 'Fix the cart\n\nnotes')
+  assert.equal(appendDraft('Fix the cart\n\n', 'notes'), 'Fix the cart\n\nnotes')
 })

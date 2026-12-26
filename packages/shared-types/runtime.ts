@@ -22,15 +22,20 @@ export interface AgentRequest {
   referenceContext?: string
   /** Trusted daemon-internal callback invoked immediately before transport dispatch. Never exposed to IPC. */
   prepareReferenceContext?: () => Promise<string | undefined>
+  /** Trusted daemon-internal callback: the pid of the provider CLI this run uses, so a crash can be cleaned up. Never exposed to IPC. */
+  onProcess?: (pid: number) => void
 }
 export interface ApprovalDecision { approvalId: string; runId: string; argsHash: string; decision: 'allow-once' | 'deny' }
 export type EventPayload =
   | { type: 'message.delta'; text: string }
-  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string }
+  /** A finished step says how it ended in `summary`; `output` is what it printed, or why it failed. */
+  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string; output?: string; writtenPaths?: string[] }
   | { type: 'approval.requested'; approvalId: string; tool: string; argsHash: string; summary: string; expiresAt: string; turnId?: string }
   | { type: 'usage.updated'; usage: UsageSnapshot }
   | { type: 'artifact.created'; artifactId: string; name: string }
   | { type: 'run.completed' | 'run.cancelled' }
+  /** The provider lost its connection and tries again itself; the run goes on. `maxAttempts` is null when it does not say. */
+  | { type: 'run.reconnecting'; attempt: number; maxAttempts: number | null; message: string }
   | { type: 'run.failed'; code: string; message: string };
 export type AgentEvent = EventPayload & { runId: string; seq: number; timestamp: string };
 export interface AgentRuntime {

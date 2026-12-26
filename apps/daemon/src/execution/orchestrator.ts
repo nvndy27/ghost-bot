@@ -6,6 +6,8 @@ import type {
   Session,
   SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { fileConflicts } from '../projects/file-conflicts.ts'
+import { groupWriterIsCurrent } from '../projects/group-writer.ts'
 import { validateAndCanonicalizeWorkspace } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
@@ -25,6 +27,7 @@ import {
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
+import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
   ACTIVE_RUN_STATUSES,
   assertLegalTransition,
@@ -76,6 +79,7 @@ export interface StartRunInput {
   idempotencyKey: string
   text: string
   serviceTier?: string
+  handoffSource?: {botId:string;runtimeId:string}
   attachments?: IncomingAttachment[]
 }
 
@@ -226,6 +230,11 @@ const UNIFIED_PROVIDER_RUNTIMES = new Set([
 const CROSS_PROVIDER_CHAT_RUNTIMES = new Set(['codex', 'claude-api', 'claude-plan', 'gemini-api', 'antigravity-acp'])
 
 const QUARANTINE_SETTINGS_KEY = 'execution.quarantinedSessions.v1'
+/** runId → the provider CLI it started, kept until the run ends so a crash can be cleaned up at the next start. */
+const RUN_PROCESSES_KEY = 'execution.runProcesses.v1'
+const STOPPED_ITSELF = 'The bot stopped before finishing its reply. Retry to ask again.'
+const CUT_OFF = 'The reply was cut off before it finished. Retry to ask again.'
+const EMPTY_REPLY = { code: 'EMPTY_REPLY', message: 'The bot finished without writing a reply. Retry to ask again.', retryable: true }
 
 export class RunOrchestrator {
   readonly eventStore: RunEventStore
@@ -395,6 +404,82 @@ export class RunOrchestrator {
          ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
       )
       .run(QUARANTINE_SETTINGS_KEY, JSON.stringify(obj), new Date().toISOString())
+  }
+
+  private readRunProcesses(): Record<string, RunProcess & { sessionId: string }> {
+    const row = this.dbHandle.sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get(RUN_PROCESSES_KEY) as { value_json: string } | undefined
+    const parsed = row ? parseJsonObject(row.value_json) : {}
+    const out: Record<string, RunProcess & { sessionId: string }> = {}
+    for (const [runId, value] of Object.entries(parsed)) {
+      const v = value as Record<string, unknown> | null
+      if (v && typeof v.sessionId === 'string' && Number.isInteger(v.pid) && typeof v.startedAtMs === 'number') {
+        out[runId] = { sessionId: v.sessionId, pid: v.pid as number, startedAtMs: v.startedAtMs }
+      }
+    }
+    return out
+  }
+
+  private writeRunProcesses(records: Record<string, RunProcess & { sessionId: string }>): void {
+    this.dbHandle.sqlite
+      .prepare(`INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`)
+      .run(RUN_PROCESSES_KEY, JSON.stringify(records), new Date().toISOString())
+  }
+
+  private recordRunProcess(runId: string, sessionId: string, pid: number): void {
+    const records = this.readRunProcesses()
+    records[runId] = { sessionId, pid, startedAtMs: Date.now() }
+    this.writeRunProcesses(records)
+  }
+
+  private forgetRunProcess(runId: string): void {
+    const records = this.readRunProcesses()
+    if (!(runId in records)) return
+    delete records[runId]
+    this.writeRunProcesses(records)
+  }
+
+  /**
+   * After a crash, a chat stays locked until the CLI its last run started is known to be gone. Each recorded process
+   * that no longer runs unlocks its chat; one that still runs (same pid and start time) is ended first. When the
+   * system cannot tell, the lock and its button stay.
+   */
+  async releaseStopsAfterRestart(): Promise<string[]> {
+    const records = this.readRunProcesses()
+    const results = await Promise.all(Object.entries(records).map(async ([runId, record]) =>
+      ({ runId, sessionId: record.sessionId, outcome: await settleRunProcess(record) })))
+    const unsure = new Set(results.filter(r => r.outcome === 'unsure').map(r => r.sessionId))
+    const released: string[] = []
+    for (const { runId, sessionId, outcome } of results) {
+      if (outcome === 'unsure') continue
+      delete records[runId]
+      if (!unsure.has(sessionId) && this.sessionsWithUnconfirmedStop.has(sessionId) && !this.activeRunForSession(sessionId)) {
+        this.clearQuarantineForSession(sessionId)
+        released.push(sessionId)
+      }
+    }
+    this.writeRunProcesses(records)
+    return released
+  }
+
+  private isEmptyReply(runId: string, text: string): boolean {
+    if (text.trim()) return false
+    return !this.dbHandle.sqlite
+      .prepare(`SELECT 1 FROM run_events WHERE run_id = ? AND type IN ('tool.started', 'approval.requested', 'file.changed') LIMIT 1`)
+      .get(runId)
+  }
+
+  private stopWasAsked(runId: string): boolean {
+    const row = this.dbHandle.sqlite.prepare('SELECT status FROM runs WHERE id = ?').get(runId) as { status: string } | undefined
+    return row?.status === 'cancelling' || this.stopping
+  }
+
+  private activeRunForSession(sessionId: string): boolean {
+    for (const runId of this.activeControls.keys()) {
+      const row = this.dbHandle.sqlite.prepare('SELECT session_id FROM runs WHERE id = ?').get(runId) as { session_id: string } | undefined
+      if (row?.session_id === sessionId) return true
+    }
+    return false
   }
 
   private addQuarantine(sessionId: string): void {
@@ -716,6 +801,13 @@ export class RunOrchestrator {
       })
     }
 
+    if (input.handoffSource && (team || preBot.id !== input.handoffSource.botId ||
+      preBot.permission_mode !== 'read-only' || !['mock','mock-offline'].includes(preBot.runtime_id) ||
+      preBot.runtime_id !== input.handoffSource.runtimeId || preSession.runtime_id !== input.handoffSource.runtimeId ||
+      Boolean(input.attachments?.length) || !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(input.sessionId))) {
+      throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff requires the selected read-only source conversation.', {statusCode:409})
+    }
+
     if ((preBot.permission_mode === 'full-access' || preBot.permission_mode === 'auto') && preBot.runtime_id !== 'claude-plan' && preBot.runtime_id !== 'antigravity-acp') {
       throw new DaemonError(
         'PERMISSION_MODE_DISABLED',
@@ -1007,6 +1099,11 @@ export class RunOrchestrator {
           statusCode: 404,
         })
       }
+      if (input.handoffSource && (session.agent_id !== input.handoffSource.botId ||
+        this.dbHandle.sqlite.prepare('SELECT runtime_id FROM sessions WHERE id=?').get(session.id)?.runtime_id !== input.handoffSource.runtimeId ||
+        !this.dbHandle.sqlite.prepare('SELECT 1 FROM chat_search_allowed WHERE id=?').get(session.id))) {
+        throw new DaemonError('HANDOFF_SOURCE_CHANGED', 'Handoff source conversation changed.', {statusCode:409})
+      }
       if (session.archived_at !== null) {
         throw new DaemonError('SESSION_ARCHIVED', 'Cannot start a run in an archived session', {
           statusCode: 409,
@@ -1193,6 +1290,7 @@ export class RunOrchestrator {
           bot.workspace_path,
         codexVersion: codexPreflight?.codexVersion ?? null,
         isMock: isMockRuntime,
+        ...(input.handoffSource?{handoffSummary:true}:{}),
         ...(team ? { teamRouting: {
           teamId: team.teamId, teamRunId: team.teamRunId, botId: team.botId,
           accountId: team.accountId, revision: team.revision,
@@ -1311,6 +1409,8 @@ export class RunOrchestrator {
         const steer = preflight.adapter.steer?.bind(preflight.adapter)
         if (steer) control.liveSteer = steer
         control.donePromise = this.executeCodexRun({
+          trackWrites: !team || Boolean(team.live && team.teamRunId),
+          ...(team ? { groupDispatch: team } : {}),
           runId: txResult.run.id,
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
@@ -1357,6 +1457,7 @@ export class RunOrchestrator {
           prompt: trimmedText,
           botName: txResult.botName,
           workspacePath: txResult.workspacePath,
+          handoffSummary:Boolean(input.handoffSource),
           control,
         }).finally(() => {
           this.activeControls.delete(txResult.run.id)
@@ -2141,6 +2242,8 @@ export class RunOrchestrator {
         timestamp: now,
       })
     })
+    // A stop that was not confirmed keeps the record: the next start checks that process.
+    if (!this.sessionsWithUnconfirmedStop.has(params.sessionId)) this.forgetRunProcess(params.runId)
     this.onRunTerminated?.(params.runId, `run_${params.terminalStatus}`)
   }
 
@@ -2169,11 +2272,14 @@ export class RunOrchestrator {
     prompt: string
     botName: string
     workspacePath: string
+    handoffSummary?: boolean
     control: ActiveRunControl
   }): Promise<void> {
     const { runId, sessionId, assistantMessageId, prompt, botName, workspacePath, control } = params
     const signal = control.abortController.signal
-    const plan = buildMockScenarioPlan(prompt, botName, workspacePath)
+    // Dedicated mock response: no provider, tools, approvals, or file access. It never claims completed work.
+    const plan = params.handoffSummary ? {kind:'default' as const,initialPauseMs:1500,chunkDelayMs:20,
+      chunks:[JSON.stringify({goal:'',done:'',blocked:'Mock summary: review the source chat; completion not verified.'})]} : buildMockScenarioPlan(prompt, botName, workspacePath)
 
     let accumulatedText = ''
     let pendingChunks = 0
@@ -2670,6 +2776,11 @@ export class RunOrchestrator {
         }
 
         if (decision === 'denied') {
+          this.transitionRun(runId, 'cancelling', {
+            eventKey: `run.cancelling:approval_denied:${mockApprovalId}`,
+            type: 'run.cancelling',
+            payload: { reason: 'approval_denied', approvalId: mockApprovalId },
+          })
           accumulatedText += '\n\n[Simulated action denied by user]'
           this.finalizeRun({
             runId,
@@ -2765,6 +2876,8 @@ export class RunOrchestrator {
   }
 
   private async executeCodexRun(params: {
+    trackWrites: boolean
+    groupDispatch?: OfflineTeamDispatch
     runId: string
     sessionId: string
     agentId: string
@@ -2802,6 +2915,20 @@ export class RunOrchestrator {
     const signal = control.abortController.signal
     const { adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } = preflight
 
+    // Standalone chats or authoritatively bound ordinary group workers only. Private tasks never qualify.
+    const ledger = fileConflicts(this.dbHandle)
+    const currentScope = () => ledger.resolveScope(canonicalWorkspace, signal)
+    const scope = params.trackWrites && permission !== 'read-only' ? await currentScope() : null
+    const dispatch = params.groupDispatch
+    const group = dispatch?.teamRunId ? { teamId: dispatch.teamId, teamRunId: dispatch.teamRunId, current: () => {
+      try {
+        if (signal.aborted || !dispatch.live || dispatch.runtimeId !== 'codex' || dispatch.accountId !== accountKey) return false
+        dispatch.revalidate()
+        return groupWriterIsCurrent(this.dbHandle.sqlite, { teamId:dispatch.teamId, teamRunId:dispatch.teamRunId!, botId:agentId,
+          runId,sessionId,accountId:dispatch.accountId,revision:dispatch.revision,identity:dispatch.identity })
+      } catch { return false }
+    } } : undefined
+    const writer = scope && (!dispatch || group) && { botId: agentId, runId, sessionId, workspace: scope, ...(group ? {group} : {}) }
     let accumulatedText = ''
     let pendingChunks = 0
     let lastFlushAt = Date.now()
@@ -3012,6 +3139,7 @@ export class RunOrchestrator {
           steerable: true,
         runId,
         session: providerSession,
+        onProcess: (pid) => this.recordRunProcess(runId, sessionId, pid),
         text: effectivePrompt,
         ...(params.images ? { attachments: params.images } : {}),
         ...(serviceTier ? { serviceTier } : {}),
@@ -3070,13 +3198,15 @@ export class RunOrchestrator {
         if (ev.type === 'message.delta') {
           accumulatedText += ev.text
           pendingChunks += 1
+          this.eventStore.appendDelta(runId, `codex.evt:${ev.seq}`, ev.text, ev.timestamp)
+          flushCodexBuffer(false)
+        } else if (ev.type === 'run.reconnecting') {
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
-            type: 'message.delta',
-            payload: { delta: ev.text },
+            type: 'run.reconnecting',
+            payload: { attempt: ev.attempt, maxAttempts: ev.maxAttempts, message: redactSecrets(ev.message).slice(0, 300) },
             timestamp: ev.timestamp,
           })
-          flushCodexBuffer(false)
         } else if (ev.type === 'tool.started') {
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
@@ -3089,6 +3219,10 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
+          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
+              await currentScope() === writer.workspace) {
+            fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
+          }
           this.eventStore.appendEvent(runId, {
             eventKey: `codex.evt:${ev.seq}`,
             type: 'tool.completed',
@@ -3096,6 +3230,7 @@ export class RunOrchestrator {
               toolCallId: ev.callId,
               toolName: ev.tool,
               summary: ev.summary,
+              ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
             },
             timestamp: ev.timestamp,
           })
@@ -3216,16 +3351,36 @@ export class RunOrchestrator {
           sawTerminal = true
           this.clearQuarantineForSession(sessionId)
           flushCodexBuffer(true)
+          // "Done" with no text and no step would show an empty "No reply.": say why and offer Retry instead.
+          const empty = this.isEmptyReply(runId, accumulatedText)
           this.finalizeRun({
             runId,
             sessionId,
             assistantMessageId,
-            terminalStatus: 'completed',
-            messageStatus: 'complete',
+            terminalStatus: empty ? 'failed' : 'completed',
+            messageStatus: empty ? 'failed' : 'complete',
             accumulatedText,
-            eventKey: 'run.completed',
-            eventType: 'run.completed',
-            eventPayload: { assistantMessageId, isMock: false },
+            ...(empty ? { error: EMPTY_REPLY } : {}),
+            eventKey: empty ? 'run.failed' : 'run.completed',
+            eventType: empty ? 'run.failed' : 'run.completed',
+            eventPayload: empty ? { code: EMPTY_REPLY.code, message: EMPTY_REPLY.message } : { assistantMessageId, isMock: false },
+          })
+          break
+        } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
+          // Nobody pressed Stop, so the bot ended the reply itself: a failure with a reason, never a cancel from running.
+          sawTerminal = true
+          flushCodexBuffer(true)
+          this.finalizeRun({
+            runId,
+            sessionId,
+            assistantMessageId,
+            terminalStatus: 'failed',
+            messageStatus: 'failed',
+            accumulatedText,
+            error: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF, retryable: true },
+            eventKey: 'run.failed',
+            eventType: 'run.failed',
+            eventPayload: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF },
           })
           break
         } else if (ev.type === 'run.cancelled') {
@@ -3283,7 +3438,7 @@ export class RunOrchestrator {
           accumulatedText,
           error: {
             code: 'RUNTIME_DISCONNECTED',
-            message: 'Codex runtime stream ended before reporting a terminal event.',
+            message: CUT_OFF,
             retryable: true,
           },
           eventKey: 'run.failed:stream_eof',
@@ -3312,6 +3467,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      fileConflicts(this.dbHandle).finish(runId)
       if (this.runtimeRegistry && !this.stopping) {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }
@@ -3444,7 +3600,7 @@ export class RunOrchestrator {
         return
       }
 
-      if (this.runtimeRegistry && this.runtimeRegistry.getGeneration() !== generation) {
+      if (this.runtimeRegistry && this.runtimeRegistry.getGenerationFor(runtimeId) !== generation) {
         throw new DaemonError(
           'RUNTIME_GENERATION_CHANGED',
           `Runtime "${runtimeId}" generation changed before session setup; please retry.`,
@@ -3549,7 +3705,9 @@ export class RunOrchestrator {
       const claudeBehind = runtimeId === 'claude-plan' && Boolean(previous && previous.runtime_id !== 'claude-plan')
 
       if (preflight.externalSessionId && sameOwnerRuntime && !claudeBehind) {
-        if (this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
+        // An adapter that made room for newer conversations no longer has this one: it is seeded again below.
+        const kept = (adapter as { hasSession?: (externalId: string) => boolean }).hasSession?.(preflight.externalSessionId) !== false
+        if (kept && this.activeUnifiedProcessSessions.has(sessionId) && (!isCrossProviderSession || prevConfigMatch)) {
           if (typeof maybeResumable.resumeSession === 'function') {
             providerSession = await maybeResumable.resumeSession(
               preflight.externalSessionId,
@@ -3693,6 +3851,7 @@ export class RunOrchestrator {
           steerable: true,
           runId,
           session: activeSession,
+          onProcess: (pid) => this.recordRunProcess(runId, sessionId, pid),
           text: prompt,
           ...(params.images ? { attachments: params.images } : {}),
           ...(serviceTier ? { serviceTier } : {}),
@@ -3700,7 +3859,7 @@ export class RunOrchestrator {
         })) {
           if (
             this.runtimeRegistry &&
-            this.runtimeRegistry.getGeneration() !== generation
+            this.runtimeRegistry.getGenerationFor(runtimeId) !== generation
           ) {
             throw new DaemonError(
               'RUNTIME_GENERATION_CHANGED',
@@ -3712,13 +3871,15 @@ export class RunOrchestrator {
           if (ev.type === 'message.delta') {
             accumulatedText += ev.text
             pendingChunks += 1
+            this.eventStore.appendDelta(runId, `${runtimeId}.evt:${ev.seq}`, ev.text, ev.timestamp)
+            flushBuffer(false)
+          } else if (ev.type === 'run.reconnecting') {
             this.eventStore.appendEvent(runId, {
               eventKey: `${runtimeId}.evt:${ev.seq}`,
-              type: 'message.delta',
-              payload: { delta: ev.text },
+              type: 'run.reconnecting',
+              payload: { attempt: ev.attempt, maxAttempts: ev.maxAttempts, message: redactSecrets(ev.message).slice(0, 300) },
               timestamp: ev.timestamp,
             })
-            flushBuffer(false)
           } else if (ev.type === 'tool.started') {
             this.eventStore.appendEvent(runId, {
               eventKey: `${runtimeId}.evt:${ev.seq}`,
@@ -3738,6 +3899,7 @@ export class RunOrchestrator {
                 toolCallId: ev.callId,
                 toolName: ev.tool,
                 summary: ev.summary,
+                ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
               },
               timestamp: ev.timestamp,
             })
@@ -3784,16 +3946,36 @@ export class RunOrchestrator {
             sawTerminal = true
             this.clearQuarantineForSession(sessionId)
             flushBuffer(true)
+            // "Done" with no text and no step would show an empty "No reply.": say why and offer Retry instead.
+            const empty = this.isEmptyReply(runId, accumulatedText)
             this.finalizeRun({
               runId,
               sessionId,
               assistantMessageId,
-              terminalStatus: 'completed',
-              messageStatus: 'complete',
+              terminalStatus: empty ? 'failed' : 'completed',
+              messageStatus: empty ? 'failed' : 'complete',
               accumulatedText,
-              eventKey: 'run.completed',
-              eventType: 'run.completed',
-              eventPayload: { assistantMessageId, isMock: false },
+              ...(empty ? { error: EMPTY_REPLY } : {}),
+              eventKey: empty ? 'run.failed' : 'run.completed',
+              eventType: empty ? 'run.failed' : 'run.completed',
+              eventPayload: empty ? { code: EMPTY_REPLY.code, message: EMPTY_REPLY.message } : { assistantMessageId, isMock: false },
+            })
+            break
+          } else if (ev.type === 'run.cancelled' && !this.stopWasAsked(runId)) {
+            // Nobody pressed Stop, so the bot ended the reply itself: a failure with a reason, never a cancel from running.
+            sawTerminal = true
+            flushBuffer(true)
+            this.finalizeRun({
+              runId,
+              sessionId,
+              assistantMessageId,
+              terminalStatus: 'failed',
+              messageStatus: 'failed',
+              accumulatedText,
+              error: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF, retryable: true },
+              eventKey: 'run.failed',
+              eventType: 'run.failed',
+              eventPayload: { code: 'PROVIDER_STOPPED', message: STOPPED_ITSELF },
             })
             break
           } else if (ev.type === 'run.cancelled') {
@@ -3858,7 +4040,7 @@ export class RunOrchestrator {
           accumulatedText,
           error: {
             code: 'RUNTIME_DISCONNECTED',
-            message: `Runtime "${runtimeId}" stream ended before reporting a terminal event.`,
+            message: CUT_OFF,
             retryable: true,
           },
           eventKey: 'run.failed:stream_eof',
@@ -3920,5 +4102,6 @@ export class RunOrchestrator {
         new Promise((resolve) => setTimeout(resolve, 2000)),
       ])
     }
+    this.eventStore.flushAllDeltas()
   }
 }

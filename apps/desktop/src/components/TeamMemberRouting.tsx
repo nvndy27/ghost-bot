@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../state/userText.ts'
 import type { TeamMemberRoutingDto, TeamMemberRoutingOverride, TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
 import { formatEffortLabel } from './ChatComposer.tsx'
@@ -24,7 +25,7 @@ export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRo
       setRouting(result)
       setOverride(result.override ?? {})
     }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? err.message : 'Member routing unavailable')
+      if (active) setError(errorText(err, 'Member routing unavailable'))
     })
     return () => { active = false }
   }, [bridge, team.id, team.updatedAt, botId])
@@ -44,7 +45,7 @@ export function TeamMemberRouting({ team, botId, onSaved }: { team: TeamMemberRo
       setOverride(result.override ?? {})
       onSaved?.(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Member routing could not be saved')
+      setError(errorText(err, 'Member routing could not be saved'))
     } finally {
       setSaving(false)
     }

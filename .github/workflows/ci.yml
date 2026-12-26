@@ -11,6 +11,10 @@ on:
         type: choice
         options: [linux, windows, packages]
         default: linux
+      release_upgrade:
+        description: 'Additionally migrate a disposable synthetic 0.2.57 profile using packaged 0.2.58'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -81,12 +85,108 @@ jobs:
         env:
           GHOST_BOT_REQUIRE_GIT_SANDBOX: '1'
           GHOST_BOT_REQUIRE_PDF_SANDBOX: '1'
+          GHOST_SHOTS: ${{ runner.temp }}/ghost-bot-shots
         timeout-minutes: 12
-        run: xvfb-run -a dbus-run-session -- timeout --kill-after=10s 10m node --test --test-timeout=120000 --test-concurrency=1 --test-reporter=tap tests/*.test.ts
+        run: |
+          mkdir -p "$GHOST_SHOTS"
+          xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- timeout --kill-after=10s 10m node --test --test-timeout=120000 --test-concurrency=1 --test-reporter=tap tests/*.test.ts
       - name: Workspace offline tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12
         run: xvfb-run -a dbus-run-session -- timeout --kill-after=10s 10m pnpm -r --no-bail --workspace-concurrency=2 --if-present test
+      - name: Verify actual desktop fixture screenshot manifest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          GHOST_SHOTS: ${{ runner.temp }}/ghost-bot-shots
+          FEATURE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re, struct, subprocess, zlib
+          from pathlib import Path
+          root = Path(os.environ["GHOST_SHOTS"])
+          expected = {'A1': ['A1-ConflictMain-1440x900-dark.png', 'A1-ConflictMain-960x640-dark.png', 'A1-ConflictMain-1440x900-light.png', 'A1-ConflictMain-960x640-light.png', 'A1-GroupConflictMain-1440x900-dark.png', 'A1-GroupConflictMain-960x640-dark.png', 'A1-GroupConflictMain-1440x900-light.png', 'A1-GroupConflictMain-960x640-light.png'], 'A2': ['A2-main-1440x900-dark.png', 'A2-main-960x640-dark.png', 'A2-main-1440x900-light.png', 'A2-main-960x640-light.png'], 'A3': ['A3-DailyMain-1440x900-dark.png', 'A3-DailyMain-960x640-dark.png', 'A3-DailyMain-1440x900-light.png', 'A3-DailyMain-960x640-light.png'], 'A4': ['A4-HandoffMain-1440x900-dark.png', 'A4-HandoffMain-960x640-dark.png', 'A4-HandoffMain-1440x900-light.png', 'A4-HandoffMain-960x640-light.png', 'A4-HandoffEmpty-1440x900-dark.png', 'A4-HandoffRunning-1440x900-dark.png', 'A4-HandoffError-1440x900-dark.png'], 'A6': ['A6-RememberMain-1440x900-dark.png', 'A6-RememberMain-960x640-dark.png', 'A6-RememberMain-1440x900-light.png', 'A6-RememberMain-960x640-light.png', 'A6-RememberEmpty-1440x900-dark.png', 'A6-RememberRunning-1440x900-dark.png', 'A6-RememberError-1440x900-dark.png']}
+          tested_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          def verify_png(file):
+              data = file.read_bytes()
+              if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+                  raise ValueError(f"Invalid PNG: {file.name}")
+              offset, has_idat, has_end = 8, False, False
+              while offset + 12 <= len(data):
+                  length = struct.unpack(">I", data[offset:offset+4])[0]
+                  end = offset + 12 + length
+                  if end > len(data):
+                      raise ValueError(f"Truncated PNG: {file.name}")
+                  kind = data[offset+4:offset+8]
+                  if zlib.crc32(data[offset+4:end-4]) != struct.unpack(">I", data[end-4:end])[0]:
+                      raise ValueError(f"PNG checksum mismatch: {file.name}")
+                  has_idat |= kind == b"IDAT"
+                  offset = end
+                  if kind == b"IEND":
+                      has_end = length == 0 and offset == len(data)
+                      break
+              if not (has_idat and has_end):
+                  raise ValueError(f"PNG missing complete image data: {file.name}")
+              return struct.unpack(">II", data[16:24])
+          for feature, images in expected.items():
+              present = []
+              for name in images:
+                  width, height = verify_png(root / name)
+                  match = re.search(r"-(\d+)x(\d+)-(dark|light)\.png$", name)
+                  if not match or (width, height) != tuple(map(int, match.groups()[:2])):
+                      raise ValueError((name, width, height))
+                  present.append({"file": name, "width": width, "height": height, "theme": match.group(3)})
+              if sorted(p.name for p in root.glob(feature + "-*.png")) != sorted(images):
+                  raise ValueError("Unexpected or missing feature screenshots: " + feature)
+              facts = {
+                  "feature": feature,
+                  "tested_sha": tested_sha,
+                  "feature_head": os.environ["FEATURE_HEAD"],
+                  "images": present,
+              }
+              (root / (feature + "-manifest.json")).write_text(json.dumps(facts, indent=2) + "\n")
+          PYTHON
+      - name: Publish desktop fixture screenshots (A1A2A3A4A6)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ghost-bot-ui-A1A2A3A4A6-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-ConflictMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-GroupConflictMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A1-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/A2-main-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A2-main-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A2-main-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A2-main-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A2-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/A3-DailyMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A3-DailyMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A3-DailyMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A3-DailyMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A3-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffEmpty-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffRunning-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-HandoffError-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A4-manifest.json
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-960x640-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-1440x900-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberMain-960x640-light.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberEmpty-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberRunning-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-RememberError-1440x900-dark.png
+            ${{ runner.temp }}/ghost-bot-shots/A6-manifest.json
+          if-no-files-found: error
   windows-daemon:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
@@ -107,11 +207,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'packages'
     # An older glibc than any current Fedora, so the native PTY built here also loads there.
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -130,21 +231,59 @@ jobs:
               ! ldd "$file" | grep "not found"
             done
             ELECTRON_RUN_AS_NODE=1 "$app/ghost-bot-v02-dev" -e "require(process.argv[1])" "$app/resources/native-pty/pty-linux.node"
+            # The in-app update installs RPMs only when both files are there.
+            test "$(cat "$app/resources/package-type")" = rpm
+            grep -q "^updaterCacheDirName: " "$app/resources/app-update.yml"
           '
+      - name: Verify packaged 0.2.58 AppImage upgrades a synthetic 0.2.57 database
+        if: ${{ inputs.release_upgrade }}
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./apps/desktop/package.json').version")" = "0.2.58"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 libgtk-3-0 libnss3 libasound2 libgbm1
+          mkdir -p "$RUNNER_TEMP/ghost-upgrade-linux"
+          shopt -s nullglob
+          images=(apps/desktop/release/v02-development/*.AppImage)
+          test "${#images[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 1600x1200x24' dbus-run-session -- node scripts/verify-installed-upgrade.mjs "${images[0]}" "$RUNNER_TEMP/ghost-upgrade-linux/upgrade-0257.json"
+      - name: Publish Linux installed upgrade proof (not a release asset)
+        if: ${{ !cancelled() && inputs.release_upgrade }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upgrade-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/ghost-upgrade-linux
+          if-no-files-found: error
+      - name: Hash exact packaged Linux artifacts
+        run: |
+          set -euo pipefail
+          cd apps/desktop/release/v02-development
+          shopt -s nullglob
+          rpms=(*.rpm)
+          images=(*.AppImage)
+          test "${#rpms[@]}" -eq 1
+          test "${#images[@]}" -eq 1
+          sha256sum "${rpms[0]}" "${images[0]}" latest-linux.yml > SHA256SUMS.release.txt
+          sha256sum --check --strict SHA256SUMS.release.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ghost-bot-linux-x64
           path: |
             apps/desktop/release/v02-development/*.rpm
+            apps/desktop/release/v02-development/latest-linux.yml
             apps/desktop/release/v02-development/*.AppImage
+            apps/desktop/release/v02-development/SHA256SUMS.release.txt
+          if-no-files-found: error
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -162,21 +301,44 @@ jobs:
         timeout-minutes: 4
         run: irm https://claude.ai/install.ps1 | iex
       - name: Verify the installer and the installed app
-        timeout-minutes: 8
+        timeout-minutes: 14
+        env:
+          GHOST_RELEASE_UPGRADE: ${{ inputs.release_upgrade }}
         shell: pwsh
         run: |
           $folder = 'apps/desktop/release/v02-windows'
           $setups = @(Get-ChildItem $folder -File -Filter '*-x64-Setup.exe')
           if ($setups.Length -ne 1) { throw 'Expected exactly one Windows x64 installer' }
-          ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots"
+          if ($env:GHOST_RELEASE_UPGRADE -eq 'true') {
+            $version = node -p "require('./apps/desktop/package.json').version"
+            if ($version -ne '0.2.58') { throw 'Upgrade fixture requires version 0.2.58' }
+            ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots" -VerifyUpgrade -UpgradeEvidence "$env:RUNNER_TEMP/ghost-upgrade-windows"
+          } else {
+            ./scripts/verify-windows-app.ps1 -Installer $setups[0].FullName -Screenshots "$PWD/windows-screenshots"
+          }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setups[0].FullName).Hash.ToLowerInvariant()
           "$hash  $($setups[0].Name)" | Set-Content -Path "$folder/SHA256SUMS.txt" -Encoding ascii
+          $releaseFiles = @($setups[0].Name, ($setups[0].Name + '.blockmap'), 'latest.yml')
+          $releaseSums = foreach ($file in $releaseFiles) {
+            $item = Join-Path $folder $file
+            if (-not (Test-Path -LiteralPath $item -PathType Leaf)) { throw ('Missing file ' + $file) }
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $item).Hash.ToLowerInvariant()
+            "$digest  $file"
+          }
+          $releaseSums | Set-Content -Path "$folder/SHA256SUMS.release.txt" -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: windows-screenshots
           path: windows-screenshots
           retention-days: 7
+      - name: Publish Windows installed upgrade proof (not a release asset)
+        if: ${{ !cancelled() && inputs.release_upgrade }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upgrade-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/ghost-upgrade-windows
+          if-no-files-found: error
       - name: Keep tested installer as a workflow artifact (no release)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -186,5 +348,6 @@ jobs:
             apps/desktop/release/v02-windows/*-x64-Setup.exe.blockmap
             apps/desktop/release/v02-windows/latest.yml
             apps/desktop/release/v02-windows/SHA256SUMS.txt
+            apps/desktop/release/v02-windows/SHA256SUMS.release.txt
           if-no-files-found: error
           retention-days: 7

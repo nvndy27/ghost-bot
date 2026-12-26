@@ -12,20 +12,21 @@ import { randomBytes } from 'node:crypto'
 import { chmod, constants as fsConstants, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, net } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
+import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
-import { pickUpdate, RELEASES_API, type AvailableUpdate } from './update-check.js'
+import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
 import { ProjectList } from '@ghost-bot/shared-types/project-registry'
-import { CONFIRM_URL, modeConfirmHtml, type CommandMode } from './mode-confirm.js'
-import { newlyAllowed, PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, writePermissions } from './permissions.js'
+import { CONFIRM_URL, MODE_QUESTIONS, questionBackground, questionHtml, removeProjectQuestion, removeWorktreeQuestion, type CommandMode, type Question } from './mode-confirm.js'
+import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
 import { readFilePreview } from './file-preview.js'
@@ -47,12 +48,13 @@ import {
   BotRecordSchema,
   BotsListResponseSchema,
   CancelRunResponseSchema,
-  SteerRunBodySchema,
   SteerRunResponseSchema,
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
+  DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
   AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
@@ -203,7 +205,7 @@ import {
   ListMcpServersResponseSchema,
   ListMemoriesIpcInputSchema,
   ListMemoriesResponseSchema,
-  ListMessagesParamsSchema,
+  ListMessagesParamsSchema, ChatSearchRequestSchema, ChatSearchResponseSchema,
   ListRunEventsParamsSchema,
   AgentIdParamsSchema,
   DeleteArchivedSessionsResponseSchema,
@@ -237,6 +239,7 @@ import {
   SetMcpServerEnabledInputSchema,
   UpdateMcpServerIpcInputSchema,
   RuntimeSnapshotSchema,
+  CodexVerifyResultSchema,
   SearchKnowledgeDocsInputSchema,
   SearchKnowledgeDocsResponseSchema,
   SearchMemoriesIpcInputSchema,
@@ -528,13 +531,16 @@ async function stopDaemon(): Promise<void> {
   }
 }
 
+/** A bot's browser: starting its worker, its session and its first tab may take 15 s each. Giving up sooner leaves one open that the window does not know. */
+const BOT_BROWSER_MS = 60_000
+
 function queryDaemon<T>(
   path: string,
   schema: z.ZodType<T>,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; timeoutMs?: number },
 ): Promise<T> {
   return new Promise((resolveReq, rejectReq) => {
-    const payload = options?.body !== undefined ? JSON.stringify(options.body) : undefined
+    const payload = encodeDaemonBody(options?.body)
     const req = httpRequest(
       {
         socketPath: daemonSocketPath,
@@ -580,7 +586,7 @@ function queryDaemon<T>(
     )
     req.on('error', rejectReq)
     req.on('timeout', () => {
-      req.destroy(new Error('Daemon request timed out'))
+      req.destroy(new Error(DAEMON_TIMEOUT))
     })
     if (payload !== undefined) req.write(payload)
     req.end()
@@ -596,6 +602,29 @@ function systemTerminalAvailable() {
 const permissionsFile = () => join(app.getPath('userData'), 'permissions.json')
 const allowed = () => readPermissions(permissionsFile())
 const preApproved = (response: number) => Promise.resolve({ response, checkboxChecked: false })
+
+/** Asks in a window of Main's own: the page that asked for the action can never answer. */
+async function askInOwnWindow(parent: BrowserWindow, question: Question) {
+  // Only picks the colours; any other answer from the page means dark.
+  const light = await parent.webContents.executeJavaScript('document.documentElement.dataset.theme').catch(() => '') === 'light'
+  const [width, height] = question.size
+  const box = new BrowserWindow({
+    parent, modal: true, show: false, frame: false, width, height, useContentSize: true,
+    resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    backgroundColor: questionBackground(light),
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  return new Promise<boolean>(resolve => {
+    let accepted = false
+    box.on('closed', () => resolve(accepted))
+    box.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    box.webContents.on('will-navigate', (event, url) => { event.preventDefault(); accepted = url === CONFIRM_URL; box.close() })
+    box.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') box.close() })
+    box.once('ready-to-show', () => box.show())
+    void box.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(questionHtml(question, light))).catch(() => box.destroy())
+  })
+}
+const asked = async (parent: BrowserWindow, question: Question) => ({ response: await askInOwnWindow(parent, question) ? 1 : 0, checkboxChecked: false })
 
 function registerIpcHandlers(): void {
   ipcMain.handle('ghost:workspace:agent-usage', event => {
@@ -621,7 +650,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('ghost:permissions:set', async (event, params) => {
     if (!isAuthorizedSender(event) || quitting || !mainWindow) throw new Error('Permission request unauthorized')
     const next = Permissions.parse(params)
-    const added = newlyAllowed(allowed(), next)
+    const added = toConfirm(allowed(), next)
     if (added.length) {
       const answer = await dialog.showMessageBox(mainWindow, {
         type: 'warning', title: 'Allow without asking?', message: 'Stop asking before these actions?',
@@ -658,6 +687,7 @@ function registerIpcHandlers(): void {
     },
     git: gitCreate,
     preview: readFilePreview,
+    reveal: path => shell.showItemInFolder(path),
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -666,24 +696,20 @@ function registerIpcHandlers(): void {
       const body = Buffer.from(await response.arrayBuffer())
       return body.length > 100_000 ? null : `data:${type.split(';')[0]};base64,${body.toString('base64')}`
     },
+    openLink: async (url) => { const link = webLink(url); if (link) await shell.openExternal(link) },
     confirmWorktree: (window, folder, branch) => allowed()?.commit ? preApproved(1) : dialog.showMessageBox(window, {
       type: 'question', title: 'Create worktree?', message: `Create a worktree for ${branch}?`,
       detail: `New folder: ${folder}\n\nRepository hooks are not run.`,
       buttons: ['Cancel', 'Create worktree'], defaultId: 1, cancelId: 0, noLink: true,
     }),
-    confirmWorktreeRemoval: (window, folder) => dialog.showMessageBox(window, {
-      type: 'warning', title: 'Remove worktree?', message: 'Delete this worktree folder?',
-      detail: `${folder}\n\nThe folder is deleted, including ignored files such as .env and node_modules. The branch and its commits are kept. Its terminals close.`,
-      buttons: ['Cancel', 'Remove worktree'], defaultId: 0, cancelId: 0, noLink: true,
+    confirmWorktreeRemoval: (window, folder) => asked(window, removeWorktreeQuestion(folder)),
+    confirmOtherFolder: (window, before, after) => dialog.showMessageBox(window, {
+      type: 'warning', title: 'Use a different folder?', message: 'This is not the folder the project had. Use it anyway?',
+      detail: `Before: ${before}\nChosen: ${after}\n\nChoose it only if it is the same project, for example a copy on another disk or a new clone. The project's terminals, Git, files and bots will use this folder.`,
+      buttons: ['Cancel', 'Use this folder'], defaultId: 0, cancelId: 0, noLink: true,
     }),
     removal: {
-      confirm: (window, path) => dialog.showMessageBox(window, {
-        type: 'warning',
-        title: 'Remove project from Ghost?',
-        message: 'Remove this project from Ghost?',
-        detail: path + '\nEmbedded terminals for this project will close and terminal trust will be removed. Files, Git worktrees, chat history, and external terminal windows will not be deleted.',
-        buttons: ['Cancel', 'Remove project'], defaultId: 0, cancelId: 0, noLink: true,
-      }),
+      confirm: (window, path) => asked(window, removeProjectQuestion(path)),
       stopSessions: (projectId, remove) => terminalFixture
         ? terminalFixture.withProjectClosed(projectId, remove)
         : remove(),
@@ -841,14 +867,14 @@ function registerIpcHandlers(): void {
     EmptyParamsSchema.parse(params)
     const update = availableUpdate
     if (!update) return
-    // Only the installed Windows app can replace itself; the portable file and Linux download by hand.
-    if (process.platform !== 'win32' || process.env.PORTABLE_EXECUTABLE_DIR) return void await shell.openExternal(update.url)
+    // The installed Windows app and the Fedora RPM replace themselves; anything else opens the release page.
+    if (update.url === update.page || !canSelfUpdate(process.platform, process.resourcesPath, process.env)) return void await shell.openExternal(update.page)
     try {
       const { autoUpdater } = (await import('electron-updater')).default
       autoUpdater.autoDownload = false
       autoUpdater.autoInstallOnAppQuit = false
       if (downloadedUpdate !== update.version) {
-        // latest.yml sits beside the installer and carries the checksum the download is checked against.
+        // latest.yml (latest-linux.yml for the RPM) sits beside the installer and carries the checksum the download is checked against.
         autoUpdater.setFeedURL({ provider: 'generic', url: new URL('.', update.url).href })
         await autoUpdater.checkForUpdates()
         await autoUpdater.downloadUpdate()
@@ -863,7 +889,7 @@ function registerIpcHandlers(): void {
       return 'ready' as const
     } catch (error) {
       console.error('Automatic update failed:', error instanceof Error ? error.message : error)
-      await shell.openExternal(update.url)
+      await shell.openExternal(update.page)
     }
   })
 
@@ -885,32 +911,12 @@ function registerIpcHandlers(): void {
     return queryDaemon('/bots', BotsListResponseSchema)
   })
 
-  async function askCommandMode(parent: BrowserWindow, mode: CommandMode) {
-    // Only picks the colours; any other answer from the page means dark.
-    const light = await parent.webContents.executeJavaScript('document.documentElement.dataset.theme').catch(() => '') === 'light'
-    const box = new BrowserWindow({
-      parent, modal: true, show: false, frame: false, width: 460, height: 340, useContentSize: true,
-      resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      backgroundColor: light ? '#eef0f3' : '#232327',
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    })
-    return new Promise<boolean>(resolve => {
-      let accepted = false
-      box.on('closed', () => resolve(accepted))
-      box.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      box.webContents.on('will-navigate', (event, url) => { event.preventDefault(); accepted = url === CONFIRM_URL; box.close() })
-      box.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') box.close() })
-      box.once('ready-to-show', () => box.show())
-      void box.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(modeConfirmHtml(mode, light))).catch(() => box.destroy())
-    })
-  }
-
   // Auto is asked once and remembered; Skip permissions is asked every time it is turned on.
   async function confirmCommandMode(event: Electron.IpcMainInvokeEvent, mode: CommandMode) {
     if (mode === 'auto' && allowed()?.auto) return
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before choosing this permission mode.')
-    if (!await askCommandMode(win, mode) || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
+    if (!await askInOwnWindow(win, MODE_QUESTIONS[mode]) || !isAuthorizedSender(event)) throw new Error('Permission mode not changed.')
     const current = allowed()
     if (mode === 'auto' && current) writePermissions(permissionsFile(), { ...current, auto: true })
   }
@@ -937,7 +943,7 @@ function registerIpcHandlers(): void {
       }
       if (targetRuntime === 'antigravity-acp' && targetPermission === 'workspace') {
         const workspace = patch.workspacePath ?? previous?.workspacePath
-        if (!workspace) throw new Error('Set a project folder before enabling Workspace Auto.')
+        if (!workspace) throw new Error('Set a project folder before choosing Accept edits.')
         const resolved = await realpath(workspace.startsWith('~/') ? join(hostHome, workspace.slice(2)) : workspace)
         const grant = { botId: id, workspace: resolved }
         const alreadyAllowed = await queryDaemon('/antigravity/check-workspace', z.boolean(), {
@@ -945,20 +951,20 @@ function registerIpcHandlers(): void {
         })
         if (!alreadyAllowed) {
           const win = BrowserWindow.fromWebContents(event.sender)
-          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before granting Workspace Auto.')
+          if (!win || !win.isFocused()) throw new Error('Focus Ghost Bot before allowing Accept edits.')
           const answer = await dialog.showMessageBox(win, {
             type: 'warning',
-            title: 'Authorize Antigravity Workspace Auto',
+            title: 'Antigravity: Accept edits',
             message: `Allow automatic file edits in ${resolved}?`,
             detail: 'Antigravity can read, create, overwrite or remove ordinary files in this checkout without a prompt for each edit. Shell commands, web tools and MCP stay disabled. Use a version-controlled or backed-up folder. The grant lasts only for this Ghost Bot session.',
             buttons: ['Allow edits in this folder', 'Cancel'],
             defaultId: 1, cancelId: 1,
           })
-          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Workspace Auto was not authorized.')
+          if (answer.response !== 0 || !isAuthorizedSender(event)) throw new Error('Accept edits was not allowed.')
           const authorized = await queryDaemon('/antigravity/authorize-workspace', z.boolean(), {
             method: 'POST', body: grant, timeoutMs: 35_000,
           })
-          if (!authorized) throw new Error('Workspace Auto sandbox is unavailable. Reconnect Antigravity or use Read Only.')
+          if (!authorized) throw new Error('The Accept edits sandbox is unavailable. Reconnect Antigravity or use Read only.')
         }
       } else if (previous?.runtimeId === 'antigravity-acp') {
         await queryDaemon('/antigravity/revoke-workspace', z.literal(true), {
@@ -1037,17 +1043,33 @@ function registerIpcHandlers(): void {
       throw new Error(context.reason ?? 'Configure a bot workspace before authorizing access')
     }
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Allow read access to the bot workspace',
-      defaultPath: context.canonicalRoot,
-      properties: ['openDirectory'],
-      buttonLabel: 'Allow read access',
+    // A folder inside a project the person added (chosen in the system dialog then) is not chosen again;
+    // any other folder still needs a yes in a system box the window cannot answer for itself.
+    const root = context.canonicalRoot
+    // The registry answers "busy" while its few read slots are taken; wait a moment and ask again.
+    let projects: z.infer<typeof ProjectList>['projects'] = []
+    for (let attempt = 0; ; attempt++) {
+      try { projects = (await queryDaemon('/project-registry/list', ProjectList, { method: 'POST', body: {} })).projects; break }
+      catch (error) {
+        if (attempt >= 20 || !(error instanceof Error) || !error.message.includes('busy')) throw error
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    }
+    const inProject = projects.some(project => {
+      const inside = relative(project.path, root)
+      return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))
     })
-    if (result.canceled || !result.filePaths[0]) return false
+    if (!inProject) {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'question', title: 'Allow read access?', message: 'Let this bot read its folder?',
+        detail: root, buttons: ['Cancel', 'Allow read access'], defaultId: 1, cancelId: 0, noLink: true,
+      })
+      if (answer.response !== 1) return false
+    }
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/workspace/authorize-read', z.literal(true), {
       method: 'POST',
-      body: { botId, workspaceId: context.workspaceId, selectedRoot: result.filePaths[0] },
+      body: { botId, workspaceId: context.workspaceId, selectedRoot: root },
     })
   })
 
@@ -1226,6 +1248,17 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_GET, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    return queryDaemon('/daily-summary', DailySummaryResponseSchema)
+  })
+  ipcMain.handle(IPC_CHANNELS.DAILY_SUMMARY_DISMISS, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const body = DailySummaryDismissSchema.parse(params)
+    return queryDaemon('/daily-summary/dismiss', DailySummaryDismissedSchema, { method: 'POST', body })
+  })
+
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     EmptyParamsSchema.parse(params)
@@ -1235,6 +1268,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const patch = AppSettingsPatchSchema.parse(params)
+    if (patch.permissions?.defaultPermissionMode === 'auto') await confirmCommandMode(event, 'auto')
     return queryDaemon('/settings', AppSettingsSchema, { method: 'PATCH', body: patch })
   })
 
@@ -1352,12 +1386,19 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.CHAT_SEARCH, async (event, input) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/chat/search', ChatSearchResponseSchema, { method: 'POST', body: ChatSearchRequestSchema.parse(input) })
+  })
+
   ipcMain.handle(IPC_CHANNELS.MESSAGES_LIST, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = ListMessagesParamsSchema.parse(params)
     const qs = new URLSearchParams()
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     if (parsed.offset !== undefined) qs.set('offset', String(parsed.offset))
+    if (parsed.aroundMessageId) qs.set('around', parsed.aroundMessageId)
+    if (parsed.searchVisibleOnly) qs.set('searchVisibleOnly','1')
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return queryDaemon(
       `/sessions/${encodeURIComponent(parsed.sessionId)}/messages${suffix}`,
@@ -1368,7 +1409,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.RUNS_START, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = StartRunInputSchema.parse(params)
-    return queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed })
+    return askAgainOnTimeout(() => queryDaemon('/runs', StartRunResponseSchema, { method: 'POST', body: parsed, timeoutMs: RUN_REQUEST_MS }))
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_GET, async (event, params) => {
@@ -1379,12 +1420,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.RUNS_STEER, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    const { runId, text } = (params ?? {}) as { runId?: unknown; text?: unknown }
-    const id = RunIdParamsSchema.parse({ runId }).runId
-    return queryDaemon(`/runs/${encodeURIComponent(id)}/steer`, SteerRunResponseSchema, {
-      method: 'POST',
-      body: JSON.stringify(SteerRunBodySchema.parse({ text })),
-    })
+    const { path, options } = steerRequest(params)
+    return queryDaemon(path, SteerRunResponseSchema, options)
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_CANCEL, async (event, params) => {
@@ -1434,24 +1471,32 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.RUNTIME_VERIFY_CODEX, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    EmptyParamsSchema.parse(params)
+    // Five short Codex turns, one after another.
+    return queryDaemon('/runtime/verify-codex', CodexVerifyResultSchema, { method: 'POST', timeoutMs: 300_000 })
+  })
+
   ipcMain.handle(IPC_CHANNELS.SESSIONS_INSPECT, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const { sessionId } = SessionIdParamsSchema.parse(params)
     return queryDaemon(
       `/sessions/${encodeURIComponent(sessionId)}/inspect`,
       SessionInspectionResponseSchema,
-      { timeoutMs: 25_000 },
+      { timeoutMs: RUN_REQUEST_MS },
     )
   })
 
   ipcMain.handle(IPC_CHANNELS.RUNS_RETRY, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     const parsed = RetryRunInputSchema.parse(params)
-    return queryDaemon(
+    return askAgainOnTimeout(() => queryDaemon(
       `/runs/${encodeURIComponent(parsed.runId)}/retry`,
       StartRunResponseSchema,
       {
         method: 'POST',
+        timeoutMs: RUN_REQUEST_MS,
         body: {
           idempotencyKey: parsed.idempotencyKey,
           ...(parsed.confirmSideEffects !== undefined
@@ -1459,7 +1504,7 @@ function registerIpcHandlers(): void {
             : {}),
         },
       },
-    )
+    ))
   })
 
   function assertBoundedMemoryIpcPayload(raw: unknown): void {
@@ -1503,6 +1548,14 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})
+  })
+  ipcMain.handle('ghost:memory:correction-decide', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/decide', z.object({ok:z.boolean()}),{method:'POST',body:RememberCorrectionDecisionSchema.parse(params)})
+  })
   ipcMain.handle(IPC_CHANNELS.MEMORY_CREATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedMemoryIpcPayload(params)
@@ -1530,6 +1583,12 @@ function registerIpcHandlers(): void {
     return queryDaemon(`/memories/${encodeURIComponent(id)}/archive`, MemoryRecordDtoSchema, {
       method: 'POST',
     })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.MEMORY_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = MemoryIdParamSchema.parse(params)
+    return queryDaemon(`/memories/${encodeURIComponent(id)}/restore`, MemoryRecordDtoSchema, { method: 'POST' })
   })
 
   ipcMain.handle(IPC_CHANNELS.MEMORY_DELETE, async (event, params) => {
@@ -1697,6 +1756,18 @@ function registerIpcHandlers(): void {
       KnowledgeDocumentDtoSchema,
       { method: 'POST' },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/restore`, KnowledgeDocumentDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_TEXT, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    const { id } = KnowledgeIdParamSchema.parse(params)
+    return queryDaemon(`/knowledge/documents/${encodeURIComponent(id)}/text`, z.object({ text: z.string(), truncated: z.boolean() }))
   })
 
   ipcMain.handle(IPC_CHANNELS.KNOWLEDGE_DOCS_DELETE, async (event, params) => {
@@ -2034,11 +2105,11 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle('ghost:antigravity:status', async (event) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/status', AntigravityStatusSchema, { timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   ipcMain.handle('ghost:antigravity:connect', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
-    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: 52_000 })
+    return queryDaemon('/antigravity/connect', AntigravityStatusSchema, { method: 'POST', timeoutMs: ANTIGRAVITY_CONNECT_MS })
   })
   const AccountRef = z.strictObject({ provider: AccountProviderSchema, id: AccountIdSchema })
   const accountHandler = <T>(channel: string, schema: z.ZodType<T>, run: (root: string, input: T, owner: BrowserWindow) => Promise<AccountsState>) =>
@@ -2372,6 +2443,20 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.TEAMS_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/restore`, TeamRecordDtoSchema, { method: 'POST' })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.TEAMS_DELETE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedTeamsIpcPayload(params)
+    const { teamId } = TeamIdParamSchema.parse(params)
+    return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
+  })
+
   ipcMain.handle(IPC_CHANNELS.TEAMS_PREVIEW_PLAN, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)
@@ -2467,6 +2552,7 @@ function registerIpcHandlers(): void {
     const qs = new URLSearchParams()
     if (parsed.teamRunId) qs.set('teamRunId', parsed.teamRunId)
     if (parsed.viewerBotId) qs.set('viewerBotId', parsed.viewerBotId)
+    if(parsed.searchAnchorMessageId)qs.set('searchAnchorMessageId',parsed.searchAnchorMessageId)
     if (parsed.afterSeq !== undefined) qs.set('afterSeq', String(parsed.afterSeq))
     if (parsed.limit !== undefined) qs.set('limit', String(parsed.limit))
     return queryDaemon(
@@ -2554,6 +2640,13 @@ function registerIpcHandlers(): void {
       RoutineRecordDtoSchema,
       { method: 'POST', body: { botId } },
     )
+  })
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_RESTORE, async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    assertBoundedRoutinesIpcPayload(params)
+    const { routineId, botId } = RoutineScopeParamSchema.parse(params)
+    return queryDaemon(`/routines/${encodeURIComponent(routineId)}/restore`, RoutineRecordDtoSchema, { method: 'POST', body: { botId } })
   })
 
   ipcMain.handle(IPC_CHANNELS.ROUTINES_ARCHIVE, async (event, params) => {
@@ -2744,6 +2837,7 @@ function registerIpcHandlers(): void {
     return queryDaemon('/computer-use/sessions', ComputerUseSessionDtoSchema, {
       method: 'POST',
       body: parsed,
+      timeoutMs: BOT_BROWSER_MS,
     })
   })
 
@@ -2778,7 +2872,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/observe`,
       ComputerUseObservationDtoSchema,
-      { method: 'POST', body: tabId ? { tabId } : {} },
+      { method: 'POST', body: tabId ? { tabId } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2824,7 +2918,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/actions`,
       ExecuteComputerUseActionResultDtoSchema,
-      { method: 'POST', body },
+      { method: 'POST', body, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2846,7 +2940,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/close`,
       ComputerUseSessionDtoSchema,
-      { method: 'POST', body: {} },
+      { method: 'POST', body: {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2857,7 +2951,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(sessionId)}/emergency-stop`,
       z.object({ session: ComputerUseSessionDtoSchema, confirmed: z.boolean() }),
-      { method: 'POST', body: reason ? { reason } : {} },
+      { method: 'POST', body: reason ? { reason } : {}, timeoutMs: BOT_BROWSER_MS },
     )
   })
 
@@ -2878,7 +2972,7 @@ function registerIpcHandlers(): void {
     return queryDaemon(
       `/computer-use/sessions/${encodeURIComponent(parsed.sessionId)}/test-fixture`,
       z.object({ baseUrl: z.string().url() }),
-      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 } },
+      { method: 'POST', body: { routes: parsed.routes, port: parsed.port ?? 0 }, timeoutMs: BOT_BROWSER_MS },
     )
   })
 }
@@ -2939,7 +3033,7 @@ function createMainWindow(): BrowserWindow {
     if (installingUpdate) return event.preventDefault() // Already confirmed.
     const answer = dialog.showMessageBoxSync(win, {
       type: 'warning', buttons: ['Close', 'Cancel'], defaultId: 1, cancelId: 1,
-      message: 'Close Ghost Bot?', detail: 'Terminals are still open or files are not saved. Closing stops the terminals and loses the unsaved changes.',
+      message: 'Close Ghost Bot?', detail: 'Terminals are still open, files are not saved, or diff notes are not in a chat yet. Closing stops the terminals and loses the unsaved changes and notes.',
     })
     if (answer === 0) event.preventDefault()
     else quitting = false
@@ -3013,6 +3107,10 @@ app.whenReady().then(async () => {
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []), { role: 'editMenu' },
   ]))
   if (!ownsDesktopProfile) return
+  // The downloaded installer is not kept: installed, or declined and fetched again on the next update.
+  // On Windows the installer may still be closing; what it holds is removed at the next start.
+  const pendingUpdate = app.isPackaged ? updaterPendingDir(process.platform, process.resourcesPath, process.env, homedir()) : null
+  if (pendingUpdate) void rm(pendingUpdate, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {

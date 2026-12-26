@@ -1,15 +1,15 @@
-import { SendStatus } from './SendStatus.tsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText } from '../state/userText.ts'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, FileUp, SquarePen, Plus, Replace, Search, Trash2 } from 'lucide-react'
 import type {
-  AppSettings,
-  AppSettingsPatch,
   KnowledgeCitationDto,
   KnowledgeCollectionDto,
   KnowledgeDocumentDto,
 } from '@ghost-bot/shared-types/ipc'
-import type { WorkspaceBot } from '../types/workspace.ts'
+import { ICON_SIZE, IconButton } from './IconButton.tsx'
+import type { Owner } from './MemoryPage.tsx'
+import { ConfirmInline } from './SettingsParts.tsx'
 
-type KnowledgeScopeFilter = 'bot' | 'user' | 'workspace'
 type KnowledgeSourceFormat = 'direct_text' | 'markdown'
 
 function parseTagInput(raw: string): string[] {
@@ -20,40 +20,22 @@ function parseTagInput(raw: string): string[] {
     .slice(0, 16)
 }
 
-export interface KnowledgeSettingsSectionProps {
-  settings: AppSettings
-  bots: WorkspaceBot[]
-  activeBotId?: string | null
-  onUpdateSettings: (patch: AppSettingsPatch) => Promise<void>
-}
-
 interface SearchHit {
   document: KnowledgeDocumentDto
   citation: KnowledgeCitationDto
   score: number
 }
 
-export function KnowledgeSettingsSection({
-  settings,
-  bots,
-  activeBotId,
-  onUpdateSettings,
-}: KnowledgeSettingsSectionProps) {
-  const defaultBotId =
-    activeBotId && bots.some((b) => b.id === activeBotId)
-      ? activeBotId
-      : (bots[0]?.id ?? '')
-
-  const [selectedBotId, setSelectedBotId] = useState<string>(defaultBotId)
-  const [scopeFilter, setScopeFilter] = useState<KnowledgeScopeFilter>(
-    defaultBotId ? 'bot' : 'user',
-  )
+/** The documents of one owner. `picker` goes first in the toolbar. */
+export function KnowledgeSettingsSection({ enabled, owner, picker }: { enabled: boolean; owner: Owner; picker: ReactNode }) {
+  const { kind: scopeFilter, botId: selectedBotId } = owner
+  const [adding, setAdding] = useState(false)
+  const [searching, setSearching] = useState(false)
   const [collections, setCollections] = useState<KnowledgeCollectionDto[]>([])
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('')
   const [newCollectionName, setNewCollectionName] = useState('')
   const [includeArchived, setIncludeArchived] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [isComposing, setIsComposing] = useState(false)
 
   const [documents, setDocuments] = useState<KnowledgeDocumentDto[]>([])
   const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null)
@@ -75,21 +57,8 @@ export function KnowledgeSettingsSection({
   const [replaceFormat, setReplaceFormat] = useState<KnowledgeSourceFormat>('markdown')
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<{ id: string; text: string | null; truncated: boolean } | null>(null)
   const loadSeqRef = useRef(0)
-
-  useEffect(() => {
-    if (!selectedBotId && defaultBotId) {
-      setSelectedBotId(defaultBotId)
-    }
-  }, [defaultBotId, selectedBotId])
-
-  useEffect(() => {
-    setSelectedCollectionId('')
-    setEditingId(null)
-    setReplacingId(null)
-    setConfirmDeleteId(null)
-    setError(null)
-  }, [scopeFilter, selectedBotId])
 
   const buildScope = useCallback(() => {
     if (scopeFilter === 'user') return { kind: 'user' } as const
@@ -148,7 +117,11 @@ export function KnowledgeSettingsSection({
       }
     } catch (err) {
       if (seq !== loadSeqRef.current) return
-      setError(err instanceof Error ? err.message : 'Failed to load knowledge documents')
+      // Never leave the previous scope's documents on screen under the new scope.
+      setCollections([])
+      setDocuments([])
+      setSearchHits(null)
+      setError(errorText(err, 'Failed to load knowledge documents'))
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false)
@@ -174,7 +147,7 @@ export function KnowledgeSettingsSection({
       setSelectedCollectionId(created.id)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create collection')
+      setError(errorText(err, 'Failed to create collection'))
     }
   }
 
@@ -195,9 +168,10 @@ export function KnowledgeSettingsSection({
       setNewTitle('')
       setNewTags('')
       setNewText('')
+      setAdding(false)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to ingest document')
+      setError(errorText(err, 'Failed to ingest document'))
     } finally {
       setIngesting(false)
     }
@@ -215,10 +189,11 @@ export function KnowledgeSettingsSection({
         tags: parseTagInput(newTags),
       })
       if (!res.canceled) {
+        setAdding(false)
         await loadKnowledge()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import file')
+      setError(errorText(err, 'Failed to import file'))
     } finally {
       setIngesting(false)
     }
@@ -237,7 +212,7 @@ export function KnowledgeSettingsSection({
       setEditingId(null)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update document')
+      setError(errorText(err, 'Failed to update document'))
     }
   }
 
@@ -255,7 +230,7 @@ export function KnowledgeSettingsSection({
       setReplaceText('')
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to replace document')
+      setError(errorText(err, 'Failed to replace document'))
     }
   }
 
@@ -267,7 +242,33 @@ export function KnowledgeSettingsSection({
       await bridge.archiveKnowledgeDocument(id)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to archive document')
+      setError(errorText(err, 'Failed to archive document'))
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    setError(null)
+    try {
+      await bridge.restoreKnowledgeDocument(id)
+      await loadKnowledge()
+    } catch (err) {
+      setError(errorText(err, 'Failed to restore document'))
+    }
+  }
+
+  const toggleView = async (id: string) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    if (viewing?.id === id) { setViewing(null); return }
+    setViewing({ id, text: null, truncated: false })
+    try {
+      const res = await bridge.readKnowledgeDocumentText(id)
+      setViewing((prev) => (prev?.id === id ? { id, text: res.text, truncated: res.truncated } : prev))
+    } catch (err) {
+      setViewing(null)
+      setError(errorText(err, 'Failed to read document'))
     }
   }
 
@@ -280,486 +281,65 @@ export function KnowledgeSettingsSection({
       setConfirmDeleteId(null)
       await loadKnowledge()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete document')
+      setError(errorText(err, 'Failed to delete document'))
     }
   }
 
-  return (
-    <div>
-      <h2 style={{ margin: '0 0 12px', fontSize: '17px' }}>Knowledge</h2>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Enable knowledge storage</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Allow ingesting and managing local UTF-8 TXT and Markdown documents.
+  const formats = <><option value="markdown">Markdown</option><option value="direct_text">Plain text</option></>
+  return <section className="gb-set-group" aria-label="Documents">
+    <div className="gb-set-toolbar">{picker}
+      <IconButton label="Search documents" pressed={searching} onClick={() => { setSearching(!searching); setSearchQuery('') }}><Search size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+      <IconButton label="Show archived" pressed={includeArchived} onClick={() => setIncludeArchived(!includeArchived)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+      <button type="button" className="gb-btn" disabled={!enabled} title={enabled ? undefined : 'Turn on Store on this computer first'} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} aria-hidden="true" />Add document</button></div>
+    {searching && <input type="text" className="gb-input" autoFocus aria-label="Search documents" placeholder="Search documents" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />}
+    {collections.length > 0 && <label className="gb-set-owner"><span>Collection</span>
+      <select className="gb-select" value={selectedCollectionId} onChange={(e) => setSelectedCollectionId(e.target.value)}>
+        <option value="">All collections</option>{collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+    {adding && <form className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleIngestText() }}>
+      <div><input type="text" className="gb-input" aria-label="Document title" autoFocus placeholder="Title" value={newTitle} disabled={!enabled || ingesting} onChange={(e) => setNewTitle(e.target.value)} />
+        <select className="gb-select" aria-label="Document format" value={newFormat} onChange={(e) => setNewFormat(e.target.value as KnowledgeSourceFormat)}>{formats}</select>
+        <button type="button" className="gb-btn" disabled={!enabled || ingesting} onClick={() => void handlePickAndIngestFile()}><FileUp size={16} aria-hidden="true" />Import TXT or MD file</button></div>
+      <textarea className="gb-input" aria-label="Document text" rows={4} placeholder="Paste the text. No passwords or keys." value={newText} disabled={!enabled || ingesting} onChange={(e) => setNewText(e.target.value)} />
+      <div><input type="text" className="gb-input" aria-label="Document tags" placeholder="Tags, separated by commas" value={newTags} onChange={(e) => setNewTags(e.target.value)} />
+        <button type="button" className="gb-btn" onClick={() => setAdding(false)}>Cancel</button>
+        <button type="submit" className="gb-btn gb-btn-primary" disabled={!enabled || ingesting || !newTitle.trim() || !newText.trim()}>{ingesting ? 'Saving…' : 'Save document'}</button></div>
+      <div><input type="text" className="gb-input" aria-label="New collection name" placeholder="New collection" value={newCollectionName} disabled={!enabled} onChange={(e) => setNewCollectionName(e.target.value)} />
+        <button type="button" className="gb-btn" disabled={!enabled || !newCollectionName.trim()} onClick={() => void handleCreateCollection()}>Create collection</button></div>
+    </form>}
+    {error && <div role="alert" className="gb-settings-alert">{error}</div>}
+    {loading && documents.length === 0 ? <p className="gb-set-note" role="status">Loading documents…</p>
+      : documents.length === 0 ? !error && <p className="gb-set-note">{searchQuery.trim() ? 'No document matches.' : 'No documents yet.'}</p>
+      : searchHits ? searchHits.map((hit) => <div key={hit.citation.chunkId} className="gb-set-item">
+        <div className="gb-set-row"><span className="gb-set-label"><span>{hit.document.title}</span></span>
+          <small>{[...hit.citation.sectionPath.slice(-1), `lines ${hit.citation.startLine}-${hit.citation.endLine}`].join(' · ')}</small></div>
+        <div className="gb-set-more-text"><p>{hit.citation.excerpt}</p></div></div>)
+      : documents.map((doc) => {
+        if (editingId === doc.id) return <form key={doc.id} className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleSaveMetadata(doc.id) }}>
+          <div><input type="text" className="gb-input" aria-label="Edit document title" autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+            <input type="text" className="gb-input" aria-label="Edit document tags" value={editTags} onChange={(e) => setEditTags(e.target.value)} />
+            <button type="button" className="gb-btn" onClick={() => setEditingId(null)}>Cancel</button>
+            <button type="submit" className="gb-btn gb-btn-primary" disabled={!editTitle.trim()}>Save</button></div></form>
+        if (replacingId === doc.id) return <form key={doc.id} className="gb-set-form" onSubmit={event => { event.preventDefault(); void handleReplaceText(doc.id) }}>
+          <textarea className="gb-input" aria-label={`New text of ${doc.title}`} rows={4} autoFocus placeholder={`New text of ${doc.title}`} value={replaceText} onChange={(e) => setReplaceText(e.target.value)} />
+          <div><select className="gb-select" aria-label="Replace document format" value={replaceFormat} onChange={(e) => setReplaceFormat(e.target.value as KnowledgeSourceFormat)}>{formats}</select>
+            <button type="button" className="gb-btn" onClick={() => setReplacingId(null)}>Cancel</button>
+            <button type="submit" className="gb-btn gb-btn-primary" disabled={!replaceText.trim()}>Replace text</button></div></form>
+        const open = viewing?.id === doc.id
+        return <div key={doc.id} className="gb-set-item">
+          <div className="gb-set-row">
+            <button type="button" className="gb-set-open" aria-expanded={open} onClick={() => void toggleView(doc.id)}>
+              {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}<span>{doc.title}</span></button>
+            {confirmDeleteId === doc.id ? <ConfirmInline question="Delete for good?" action="Delete" onConfirm={() => void handleDelete(doc.id)} onCancel={() => setConfirmDeleteId(null)} /> : <>
+              <small>{doc.status === 'ready' ? doc.tags.map(tag => `#${tag}`).join(' ') : doc.status === 'archived' ? 'Archived' : doc.status}</small>
+              {doc.status === 'archived' && <IconButton label={`Restore ${doc.title}`} title="Restore" onClick={() => void handleRestore(doc.id)}><ArchiveRestore size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>}
+              {doc.status === 'ready' && <>
+                <IconButton label={`Edit ${doc.title}`} title="Edit title and tags" onClick={() => { setEditingId(doc.id); setEditTitle(doc.title); setEditTags(doc.tags.join(', ')); setReplacingId(null) }}><SquarePen size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                <IconButton label={`Replace the text of ${doc.title}`} title="Replace text" onClick={() => { setReplacingId(doc.id); setReplaceText(''); setReplaceFormat(doc.sourceType === 'markdown' ? 'markdown' : 'direct_text'); setEditingId(null) }}><Replace size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+                <IconButton label={`Archive ${doc.title}`} title="Archive" onClick={() => void handleArchive(doc.id)}><Archive size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
+              <IconButton label={`Delete ${doc.title}`} title="Delete" onClick={() => setConfirmDeleteId(doc.id)}><Trash2 size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></>}
           </div>
+          {open && <pre className="gb-knowledge-view" aria-label={`Text of ${doc.title}`}>{viewing.text === null ? 'Loading…' : viewing.text || '(empty)'}{viewing.truncated && '\n\n... shown up to 200,000 characters'}</pre>}
         </div>
-        <input
-          type="checkbox"
-          aria-label="Enable knowledge storage"
-          checked={settings.knowledge.enabled}
-          onChange={(e) => void onUpdateSettings({ knowledge: { enabled: e.target.checked } })}
-        />
-      </div>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Automatic document retrieval</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Add relevant document passages to new replies.
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Automatic document retrieval"
-          checked={settings.knowledge.automaticRetrieval}
-          disabled={!settings.knowledge.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ knowledge: { automaticRetrieval: e.target.checked } })
-          }
-        />
-      </div>
-
-      <SendStatus what="document passages" switches={[
-        ['Enable knowledge storage', settings.knowledge.enabled],
-        ['Automatic document retrieval', settings.knowledge.automaticRetrieval],
-        ['Send documents to external providers', settings.knowledge.externalProviderConsent],
-      ]} />
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Include user-wide documents</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Allow bot runs to search explicit user-wide documents alongside bot/workspace scopes.
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Include user-wide documents"
-          checked={settings.knowledge.includeUserWide}
-          disabled={!settings.knowledge.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ knowledge: { includeUserWide: e.target.checked } })
-          }
-        />
-      </div>
-
-      <div className="gb-setting-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>Send documents to external providers</div>
-          <div className="gb-muted" style={{ fontSize: '12px' }}>
-            Independent consent required before attaching document excerpts to external
-            providers. Deleting local documents cannot remove data already sent; start a New chat
-            to avoid reusing an existing provider thread.
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          aria-label="Send documents to external providers"
-          checked={settings.knowledge.externalProviderConsent}
-          disabled={!settings.knowledge.enabled}
-          onChange={(e) =>
-            void onUpdateSettings({ knowledge: { externalProviderConsent: e.target.checked } })
-          }
-        />
-      </div>
-
-      <div
-        style={{
-          marginTop: '14px',
-          paddingTop: '14px',
-          borderTop: '1px solid var(--gb-border)',
-          display: 'grid',
-          gap: '12px',
-        }}
-      >
-        <div className="gb-settings-card" style={{ display: 'grid', gap: '10px' }}>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <select
-              className="gb-select"
-              aria-label="Knowledge scope"
-              value={scopeFilter}
-              onChange={(e) => setScopeFilter(e.target.value as KnowledgeScopeFilter)}
-            >
-              <option value="bot">Bot scope</option>
-              <option value="workspace">Workspace scope</option>
-              <option value="user">User-wide scope</option>
-            </select>
-
-            {(scopeFilter === 'bot' || scopeFilter === 'workspace') && (
-              <select
-                className="gb-select"
-                aria-label="Knowledge bot"
-                value={selectedBotId}
-                onChange={(e) => setSelectedBotId(e.target.value)}
-              >
-                {bots.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <select
-              className="gb-select"
-              aria-label="Knowledge collection"
-              value={selectedCollectionId}
-              onChange={(e) => setSelectedCollectionId(e.target.value)}
-            >
-              <option value="">All collections</option>
-              {collections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '12.5px',
-                marginLeft: 'auto',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={includeArchived}
-                onChange={(e) => setIncludeArchived(e.target.checked)}
-              />
-              Archived
-            </label>
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
-              type="text"
-              className="gb-input"
-              aria-label="New collection name"
-              placeholder="New collection name..."
-              value={newCollectionName}
-              disabled={!settings.knowledge.enabled}
-              onChange={(e) => setNewCollectionName(e.target.value)}
-              style={{ width: '190px' }}
-            />
-            <button
-              type="button"
-              className="gb-btn"
-              disabled={!settings.knowledge.enabled || !newCollectionName.trim()}
-              onClick={() => void handleCreateCollection()}
-            >
-              Create collection
-            </button>
-
-            <input
-              type="text"
-              className="gb-input"
-              aria-label="Search documents"
-              placeholder="Search documents..."
-              value={searchQuery}
-              onCompositionStart={() => setIsComposing(true)}
-              onCompositionEnd={() => setIsComposing(false)}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !isComposing) {
-                  void loadKnowledge()
-                }
-              }}
-              style={{ flex: 1, minWidth: '160px' }}
-            />
-            {searchQuery && (
-              <button type="button" className="gb-btn" onClick={() => setSearchQuery('')}>
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="gb-settings-card" style={{ display: 'grid', gap: '8px' }}>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
-              type="text"
-              className="gb-input"
-              aria-label="Document title"
-              placeholder="Document title..."
-              value={newTitle}
-              disabled={!settings.knowledge.enabled || ingesting}
-              onChange={(e) => setNewTitle(e.target.value)}
-              style={{ flex: 1, minWidth: '160px' }}
-            />
-            <select
-              className="gb-select"
-              aria-label="Document format"
-              value={newFormat}
-              onChange={(e) => setNewFormat(e.target.value as KnowledgeSourceFormat)}
-            >
-              <option value="markdown">Markdown</option>
-              <option value="direct_text">Plain Text</option>
-            </select>
-            <button
-              type="button"
-              className="gb-btn"
-              disabled={!settings.knowledge.enabled || ingesting}
-              onClick={() => void handlePickAndIngestFile()}
-            >
-              Import TXT / MD file
-            </button>
-          </div>
-          <textarea
-            className="gb-input"
-            aria-label="Document content"
-            rows={3}
-            placeholder="Paste UTF-8 text or Markdown content (no credentials or secrets)..."
-            value={newText}
-            disabled={!settings.knowledge.enabled || ingesting}
-            onChange={(e) => setNewText(e.target.value)}
-          />
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
-              type="text"
-              className="gb-input"
-              aria-label="Document tags"
-              placeholder="Tags (comma-separated)"
-              value={newTags}
-              onChange={(e) => setNewTags(e.target.value)}
-              style={{ flex: 1, minWidth: '140px' }}
-            />
-            <button
-              type="button"
-              className="gb-btn gb-btn-primary"
-              disabled={
-                !settings.knowledge.enabled || ingesting || !newTitle.trim() || !newText.trim()
-              }
-              onClick={() => void handleIngestText()}
-            >
-              {ingesting ? 'Ingesting...' : 'Save document'}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div role="alert" style={{ color: 'var(--gb-danger)', fontSize: '12px' }}>
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="gb-muted" style={{ fontSize: '13px' }}>
-            Loading documents...
-          </div>
-        ) : documents.length === 0 ? (
-          <div className="gb-muted" style={{ fontSize: '13px' }}>
-            No documents found for this scope.
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gap: '8px' }}>
-            {searchHits
-              ? searchHits.map((hit) => (
-                  <div
-                    key={hit.citation.chunkId}
-                    style={{
-                      border: '1px solid var(--gb-border)',
-                      borderRadius: '8px',
-                      padding: '10px',
-                      display: 'grid',
-                      gap: '6px',
-                    }}
-                  >
-                    <div
-                      style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
-                    >
-                      <span style={{ fontWeight: 600, fontSize: '13px' }}>
-                        {hit.document.title}
-                      </span>
-                      <span className="gb-badge">{hit.document.scopeKind}</span>
-                      <span className="gb-badge">
-                        lines {hit.citation.startLine}-{hit.citation.endLine}
-                      </span>
-                      {hit.citation.sectionPath.length > 0 && (
-                        <span className="gb-badge">{hit.citation.sectionPath.join(' › ')}</span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '12px', whiteSpace: 'pre-wrap' }}>
-                      {hit.citation.excerpt}
-                    </div>
-                  </div>
-                ))
-              : documents.map((doc) => (
-                  <div
-                    key={doc.id}
-                    style={{
-                      border: '1px solid var(--gb-border)',
-                      borderRadius: '8px',
-                      padding: '10px',
-                      display: 'grid',
-                      gap: '6px',
-                    }}
-                  >
-                    <div
-                      style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
-                    >
-                      <span style={{ fontWeight: 600, fontSize: '13px' }}>{doc.title}</span>
-                      <span className="gb-badge">{doc.scopeKind}</span>
-                      <span className="gb-badge">{doc.sourceType}</span>
-                      {doc.status === 'archived' && <span className="gb-badge">archived</span>}
-                      {doc.tags.map((tag) => (
-                        <span key={tag} className="gb-badge">
-                          #{tag}
-                        </span>
-                      ))}
-                      <span className="gb-muted" style={{ fontSize: '11px', marginLeft: 'auto' }}>
-                        rev {doc.currentRevisionId.slice(0, 12)}
-                      </span>
-                    </div>
-
-                    {editingId === doc.id ? (
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          className="gb-input"
-                          aria-label="Edit document title"
-                          value={editTitle}
-                          onChange={(e) => setEditTitle(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <input
-                          type="text"
-                          className="gb-input"
-                          aria-label="Edit document tags"
-                          value={editTags}
-                          onChange={(e) => setEditTags(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <button
-                          type="button"
-                          className="gb-btn gb-btn-primary"
-                          onClick={() => void handleSaveMetadata(doc.id)}
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          className="gb-btn"
-                          onClick={() => setEditingId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : replacingId === doc.id ? (
-                      <div style={{ display: 'grid', gap: '6px' }}>
-                        <textarea
-                          className="gb-input"
-                          aria-label="Replace document content"
-                          rows={3}
-                          value={replaceText}
-                          onChange={(e) => setReplaceText(e.target.value)}
-                        />
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                          <select
-                            className="gb-select"
-                            aria-label="Replace document format"
-                            value={replaceFormat}
-                            onChange={(e) =>
-                              setReplaceFormat(e.target.value as KnowledgeSourceFormat)
-                            }
-                          >
-                            <option value="markdown">Markdown</option>
-                            <option value="direct_text">Plain Text</option>
-                          </select>
-                          <button
-                            type="button"
-                            className="gb-btn gb-btn-primary"
-                            onClick={() => void handleReplaceText(doc.id)}
-                          >
-                            Confirm replace
-                          </button>
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            onClick={() => setReplacingId(null)}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                        {doc.status === 'ready' && (
-                          <>
-                            <button
-                              type="button"
-                              className="gb-btn"
-                              onClick={() => {
-                                setEditingId(doc.id)
-                                setEditTitle(doc.title)
-                                setEditTags(doc.tags.join(', '))
-                                setReplacingId(null)
-                                setConfirmDeleteId(null)
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="gb-btn"
-                              onClick={() => {
-                                setReplacingId(doc.id)
-                                setReplaceText('')
-                                setReplaceFormat(
-                                  doc.sourceType === 'markdown' ? 'markdown' : 'direct_text',
-                                )
-                                setEditingId(null)
-                                setConfirmDeleteId(null)
-                              }}
-                            >
-                              Replace
-                            </button>
-                            <button
-                              type="button"
-                              className="gb-btn"
-                              onClick={() => void handleArchive(doc.id)}
-                            >
-                              Archive
-                            </button>
-                          </>
-                        )}
-                        {confirmDeleteId === doc.id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="gb-btn gb-btn-danger"
-                              onClick={() => void handleDelete(doc.id)}
-                            >
-                              Confirm delete
-                            </button>
-                            <button
-                              type="button"
-                              className="gb-btn"
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="gb-btn"
-                            onClick={() => setConfirmDeleteId(doc.id)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
+      })}
+  </section>
 }

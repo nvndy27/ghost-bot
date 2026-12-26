@@ -1,20 +1,24 @@
-import { formatModelDisplayName } from '../state/modelDisplayName.ts'
+import { errorText } from '../state/userText.ts'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { EMPTY_PROVIDER_CATALOG, editorPermissionChoices, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
+import { EMPTY_PROVIDER_CATALOG, carryChoices, matchProviderModel, projectForFolder, providerModelLabel, providerSetup, resolveProviderEntry, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { ChangeEvent } from 'react'
 import { AVATAR_COLOR_PALETTE, avatarPresets } from '@ghost-bot/avatar/presets'
 import type { AvatarConfig, AvatarEyeStyle, PresetAvatarConfig } from '@ghost-bot/avatar/presets'
 import type { CreateBotInput, RuntimeSnapshot, UpdateBotInput } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
-import { X } from 'lucide-react'
-import '../styles/editors.css'
+import { Cpu, Dices, Folder, FolderOpen, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import { MOCK_MODELS } from '../data/mockWorkspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { BotAvatar } from './BotAvatar.tsx'
-import { permissionName } from './ChatComposer.tsx'
+import { PERMISSION_ORDER, formatEffortLabel, permissionName } from './ChatComposer.tsx'
+import { DeleteBotAsk, DiscardAsk, EditorFrame, EditorRow, FacePicker, ProjectPick, Unattended } from './EditorParts.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
+import { ModelPicker } from './ModelPicker.tsx'
+
+const icon = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
+const EYES: readonly AvatarEyeStyle[] = ['classic', 'round', 'happy', 'sleepy']
 
 const DEFAULT_PRESET_AVATAR: PresetAvatarConfig = {
   kind: 'preset',
@@ -38,10 +42,16 @@ export interface BotEditorModalProps {
   canImportSvg: boolean
   /** The default from Settings, used for a new bot. */
   defaultPermission?: PermissionMode
+  /** Opens with this part of the form shown and focused. */
+  focus?: 'project'
   onSaveCreate: (input: CreateBotInput) => Promise<void>
   onSaveEdit: (input: UpdateBotInput) => Promise<void>
   onDuplicate?: (id: string) => Promise<void>
   onDelete?: (id: string) => Promise<void>
+  /** How many conversations deleting the bot loses; asked when Delete is pressed. */
+  countConversations?: (id: string) => Promise<number>
+  /** Groups the bot is a member of, named in the delete warning. */
+  groupNames?: string[]
   onImportSvg: (rawSvg: string, label?: string) => Promise<{ svgDataUrl: string; label?: string }>
   onPickWorkspace: () => Promise<string | null>
   onClose: () => void
@@ -81,28 +91,21 @@ const PROJECT_BOT_TEMPLATES: readonly {
   },
 ]
 
-function formatEffortOptionLabel(effort: string): string {
-  switch (effort.toLowerCase()) {
-    case 'none':
-      return 'None'
-    case 'minimal':
-      return 'Minimal'
-    case 'low':
-      return 'Low'
-    case 'medium':
-      return 'Medium'
-    case 'high':
-      return 'High'
-    case 'xhigh':
-      return 'XHigh'
-    case 'max':
-      return 'Max'
-    case 'ultra':
-      return 'Ultra'
-    default:
-      return effort.charAt(0).toUpperCase() + effort.slice(1)
-  }
-}
+/** What a new bot can run on; a retired one is listed only for a bot that still uses it. */
+const RUNTIMES: readonly { id: CreateBotInput['runtimeId']; label: string; detail: string; retired?: true }[] = [
+  { id: 'mock-offline', label: 'Local Sandbox', detail: 'Offline demo' },
+  { id: 'codex', label: 'Codex', detail: 'ChatGPT subscription' },
+  { id: 'claude-plan', label: 'Claude', detail: 'Your Claude plan, via Claude Code' },
+  { id: 'antigravity-acp', label: 'Antigravity', detail: 'Google AI subscription' },
+  { id: 'openclaw', label: 'OpenClaw Gateway', detail: 'Local gateway', retired: true },
+  { id: 'ollama', label: 'Ollama', detail: 'Local', retired: true },
+  { id: 'claude-api', label: 'Claude API', detail: 'Anthropic API key, billed separately', retired: true },
+  { id: 'gemini-api', label: 'Gemini API', detail: 'Google API key', retired: true },
+  { id: 'kimi-acp', label: 'Kimi Code', detail: 'Kimi Code ACP', retired: true },
+  { id: 'lmstudio', label: 'LM Studio', detail: 'Local', retired: true },
+  { id: 'llamacpp', label: 'llama.cpp Server', detail: 'Local', retired: true },
+  { id: 'openrouter', label: 'OpenRouter API', detail: 'API key, billed separately', retired: true },
+]
 
 export function BotEditorModal({
   open,
@@ -116,42 +119,24 @@ export function BotEditorModal({
   canPickWorkspace,
   canImportSvg,
   defaultPermission = 'ask-approval',
+  focus,
   onSaveCreate,
   onSaveEdit,
   onDuplicate,
   onDelete,
+  countConversations,
+  groupNames = [],
   onImportSvg,
   onPickWorkspace,
   onClose,
 }: BotEditorModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null)
+  const svgInput = useRef<HTMLInputElement | null>(null)
   const initKeyRef = useRef<string | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [instructions, setInstructions] = useState('')
-  const [runtimeId, setRuntimeId] = useState<
-    | 'mock-offline'
-    | 'codex'
-    | 'openclaw'
-    | 'ollama'
-    | 'claude-api'
-    | 'claude-plan'
-    | 'gemini-api'
-    | 'antigravity-acp'
-    | 'kimi-acp'
-    | 'lmstudio'
-    | 'llamacpp'
-    | 'openrouter'
-  >('mock-offline')
-  const [ollamaStatus, setOllamaStatus] = useState<
-    import('@ghost-bot/shared-types/ipc').OllamaStatusDto | null
-  >(null)
-  const [claudeStatus, setClaudeStatus] = useState<
-    import('@ghost-bot/shared-types/ipc').ClaudeStatusDto | null
-  >(null)
-  const [geminiStatus, setGeminiStatus] = useState<
-    import('@ghost-bot/shared-types/ipc').GeminiStatusDto | null
-  >(null)
+  const [runtimeId, setRuntimeId] = useState<CreateBotInput['runtimeId']>('mock-offline')
   const [modelId, setModelId] = useState<string>(MOCK_MODELS[0].id)
   const [effort, setEffort] = useState<string>('medium')
   const [permission, setPermission] = useState<PermissionMode>(
@@ -160,12 +145,11 @@ export function BotEditorModal({
   const [workspacePath, setWorkspacePath] = useState('~')
   const [projectId, setProjectId] = useState<string | null>(null)
   const [avatar, setAvatar] = useState<AvatarConfig>(DEFAULT_PRESET_AVATAR)
-  const [avatarCustomizeOpen, setAvatarCustomizeOpen] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
-  const [folderError, setFolderError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [lostChats, setLostChats] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -178,43 +162,11 @@ export function BotEditorModal({
     if (initKeyRef.current === nextInitKey) return
     initKeyRef.current = nextInitKey
 
-    if (window.ghostBot?.getOllamaStatus) {
-      void window.ghostBot
-        .getOllamaStatus()
-        .then(setOllamaStatus)
-        .catch(() => setOllamaStatus(null))
-    }
-    if (window.ghostBot?.getClaudeStatus) {
-      void window.ghostBot
-        .getClaudeStatus()
-        .then(setClaudeStatus)
-        .catch(() => setClaudeStatus(null))
-    }
-    if (window.ghostBot?.getGeminiStatus) {
-      void window.ghostBot
-        .getGeminiStatus()
-        .then(setGeminiStatus)
-        .catch(() => setGeminiStatus(null))
-    }
     if (mode === 'edit' && initialBot) {
       setName(initialBot.name)
       setDescription(initialBot.description ?? '')
       setInstructions(initialBot.instructions)
-      setRuntimeId(
-        initialBot.runtimeId === 'codex' ||
-          initialBot.runtimeId === 'openclaw' ||
-          initialBot.runtimeId === 'ollama' ||
-          initialBot.runtimeId === 'claude-api' ||
-          initialBot.runtimeId === 'claude-plan' ||
-          initialBot.runtimeId === 'gemini-api' ||
-          initialBot.runtimeId === 'antigravity-acp' ||
-          initialBot.runtimeId === 'kimi-acp' ||
-          initialBot.runtimeId === 'lmstudio' ||
-          initialBot.runtimeId === 'llamacpp' ||
-          initialBot.runtimeId === 'openrouter'
-          ? initialBot.runtimeId
-          : 'mock-offline',
-      )
+      setRuntimeId(RUNTIMES.find((item) => item.id === initialBot.runtimeId)?.id ?? 'mock-offline')
       setModelId(initialBot.modelId)
       setEffort(initialBot.effort?.trim() || 'medium')
       setPermission(initialBot.permission)
@@ -241,12 +193,11 @@ export function BotEditorModal({
       setWorkspacePath(targetProject?.path ?? '~')
       setAvatar(DEFAULT_PRESET_AVATAR)
     }
-    setAvatarCustomizeOpen(false)
     setNameError(null)
-    setFolderError(null)
       setDirty(false)
       setConfirmDiscard(false)
       setConfirmDelete(false)
+      setLostChats(null)
       setSubmitting(false)
       setErrorMsg(null)
     }, [open, mode, initialBot, initialProjectId])
@@ -261,6 +212,16 @@ export function BotEditorModal({
   }
 
   useModalDialog(open, modalRef, attemptClose)
+  useEffect(() => {
+    if (!open || focus !== 'project') return
+    // After the dialog has put the focus on its first field.
+    const timer = window.setTimeout(() => {
+      const row = modalRef.current?.querySelector<HTMLElement>('.gb-editor-project button')
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.focus()
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [open, focus])
 
   if (!open) return null
 
@@ -308,545 +269,188 @@ export function BotEditorModal({
       setDirty(true)
       setAvatar({ kind: 'custom', svgDataUrl: res.svgDataUrl, label: res.label })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Custom SVG import failed')
+      setErrorMsg(errorText(err, 'Custom SVG import failed'))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const antigravityModels = providerCatalog.antigravity?.models ?? []
-  const antigravityModel = antigravityModels.find(m => m.id === modelId || m.efforts.some(level => modelId === `${m.id}-${level}`)) ?? antigravityModels[0]
-  const providerEntry = resolveProviderEntry(runtimeId, Boolean(isMockMode), runtimeSnapshot ?? null, providerCatalog)
-  const { shown: shownPermission, choices: permissionChoices } = editorPermissionChoices(providerEntry, mode, permission)
+  const entryFor = (id: string) => resolveProviderEntry(id, isMockMode, runtimeSnapshot, providerCatalog)
+  const entry = entryFor(runtimeId)
+  // Antigravity bots can hold an id it no longer offers; they move to its first model, others keep theirs until another is picked.
+  const model = matchProviderModel(entry, modelId) ?? (runtimeId === 'antigravity-acp' ? entry.models[0] : undefined)
+  const efforts = model?.efforts ?? []
+  const shownEffort = !efforts.length || efforts.includes(effort) ? effort : model?.defaultEffort ?? (efforts.includes('medium') ? 'medium' : efforts[0]!)
+  const allowedPermissions = mode === 'create' && runtimeId === 'antigravity-acp'
+    ? entry.allowedPermissions.filter(p => p !== 'workspace')
+    : entry.allowedPermissions
+  // An unavailable provider reports no modes at all: keep the bot's own instead of showing (and saving) Read Only.
+  const shownPermission = !allowedPermissions.length || allowedPermissions.includes(permission) ? permission : 'read-only'
+  // Bypass only shows for a bot that already has it.
+  const permissionModes = PERMISSION_ORDER.filter(value => value === 'full-access'
+    ? permission === 'full-access' || (initialBot?.permission === 'full-access' && allowedPermissions.includes(value))
+    : value === 'read-only' || value === shownPermission || allowedPermissions.includes(value))
+  const runtimes = RUNTIMES.filter(({ id, retired }) => id === runtimeId || id === initialBot?.runtimeId
+    || (!retired && (isMockMode ? id === 'mock-offline' || id === 'codex' : id !== 'mock-offline')))
+  const touch = () => { setDirty(true); setConfirmDiscard(false) }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
+  const changeRuntime = (value: string) => {
+    const next = RUNTIMES.find((item) => item.id === value)?.id
+    if (!next) return
+    touch()
+    setRuntimeId(next)
+    const kept = carryChoices(entryFor(next), { modelId, effort, permission }, next === 'claude-plan' ? 'sonnet' : undefined,
+      // Codex never offers these two, also while it cannot say what it offers.
+      next === 'codex' ? ['auto', 'full-access'] : mode === 'create' && next === 'antigravity-acp' ? ['workspace'] : [])
+    setModelId(kept.modelId)
+    setEffort(kept.effort)
+    setPermission(kept.permission)
+  }
+
+  const applyTemplate = (tpl: typeof PROJECT_BOT_TEMPLATES[number]) => {
+    setNameError(null)
+    const keep = (field: 'name' | 'description' | 'instructions') => (typed: string) =>
+      !typed.trim() || PROJECT_BOT_TEMPLATES.some((other) => other[field] === typed) ? tpl[field] : typed
+    setName(keep('name'))
+    setDescription(keep('description'))
+    setInstructions(keep('instructions'))
+    updatePreset({ shape: tpl.shape, color: tpl.color })
+  }
+
+  const handleSubmit = async () => {
     const trimmedName = name.trim()
     setNameError(trimmedName ? null : 'Give the bot a name.')
-    setFolderError(workspacePath.trim() ? null : 'Choose a folder for this bot to work in.')
-    if (!trimmedName || !workspacePath.trim()) {
-      const field = modalRef.current?.querySelector<HTMLInputElement>(trimmedName ? '[name="bot-folder"]' : '[name="bot-name"]')
-      field?.closest('details')?.setAttribute('open', '')
-      field?.focus()
+    if (!trimmedName) {
+      modalRef.current?.querySelector<HTMLInputElement>('[name="bot-name"]')?.focus()
       return
     }
-    if (runtimeId === 'antigravity-acp' && !antigravityModel) {
+    if (runtimeId === 'antigravity-acp' && !model) {
       setErrorMsg('Connect Antigravity in Settings before saving this runtime.')
       return
     }
-    const effectiveModel = runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId
-    const chosen = runtimeId === 'antigravity-acp' || runtimeId === 'claude-plan' ? providerEntry.models.find(m => m.id === effectiveModel) : undefined
-    const effectiveEffort = chosen?.efforts.length && !chosen.efforts.includes(effort) ? chosen.defaultEffort ?? chosen.efforts[0] : effort
-    const effectivePermission = shownPermission
+    const fields = {
+      name: trimmedName, description: description.trim(), instructions: instructions.trim(), avatar, runtimeId,
+      modelId: model?.id ?? modelId, effort: shownEffort, permission: shownPermission,
+    }
     setSubmitting(true)
     setErrorMsg(null)
     try {
-      if (mode === 'create') {
-        await onSaveCreate({
-          name: trimmedName,
-          description: description.trim(),
-          instructions: instructions.trim(),
-          avatar,
-          runtimeId,
-          modelId: effectiveModel,
-          effort: effectiveEffort,
-          workspacePath: workspacePath.trim(),
-          projectId,
-          permission: effectivePermission,
-        })
-      } else if (initialBot) {
+      if (mode === 'create') await onSaveCreate({ ...fields, workspacePath, projectId })
+      else if (initialBot) {
         await onSaveEdit({
           id: initialBot.id,
           patch: {
-            name: trimmedName,
-            description: description.trim(),
-            instructions: instructions.trim(),
-            avatar,
-            runtimeId,
-            modelId: effectiveModel,
-            effort: effectiveEffort,
-            ...(workspacePath.trim() === initialBot.workspacePath
-              ? {}
-              : { workspacePath: workspacePath.trim() }),
+            ...fields,
+            ...(workspacePath === initialBot.workspacePath ? {} : { workspacePath }),
             ...(projectId === (initialBot.projectId ?? null) ? {} : { projectId }),
-            permission: effectivePermission,
           },
         })
       }
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save bot')
+      setErrorMsg(errorText(err, 'Failed to save bot'))
     } finally {
       setSubmitting(false)
     }
   }
 
-  return (
-    <div className="gb-modal-backdrop" role="dialog" aria-modal="true" aria-label={mode === 'create' ? 'Create bot' : 'Edit bot'}>
-      <div ref={modalRef} tabIndex={-1} className="gb-modal gb-editor">
-        <div className="gb-modal-head">
-          <strong>{mode === 'create' ? 'Create bot' : `Edit ${initialBot?.name ?? 'bot'}`}</strong>
-          <IconButton label="Close bot editor" onClick={attemptClose}>
-            <X size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-        </div>
+  const duplicate = () => {
+    if (!initialBot || !onDuplicate) return
+    setSubmitting(true)
+    void onDuplicate(initialBot.id).then(() => onClose())
+      .catch((err) => setErrorMsg(errorText(err, 'Duplicate failed'))).finally(() => setSubmitting(false))
+  }
 
-        <form className="gb-editor-form" noValidate onSubmit={(e) => void handleSubmit(e)}>
-          <div className="gb-editor-body">
-            <div className="gb-editor-identity">
-              <button type="button" className="gb-editor-avatar" aria-label="Change look"
-                aria-expanded={avatarCustomizeOpen} onClick={() => setAvatarCustomizeOpen((previous) => !previous)}>
-                <span className="gb-editor-face">
-                  <BotAvatar config={avatar} status="idle" size={56} label="Bot avatar live preview" />
-                </span>
-                Change look
-              </button>
-              <div className="gb-editor-identity-fields">
-                <label className="gb-editor-field">
-                  Name
-                  <input type="text" name="bot-name" data-autofocus maxLength={60} value={name} aria-invalid={Boolean(nameError)}
-                    placeholder="e.g. Security Auditor"
-                    onChange={(e) => { setDirty(true); setName(e.target.value); setNameError(null) }} />
-                </label>
-                {nameError && <p role="alert" className="gb-editor-error">{nameError}</p>}
-                <label className="gb-editor-field">
-                  Role in one line
-                  <input type="text" maxLength={160} value={description} placeholder="e.g. Reviews code for security problems"
-                    onChange={(e) => { setDirty(true); setDescription(e.target.value) }} />
-                </label>
-                {mode === 'create' && (
-                  <div className="gb-editor-chips">
-                    <span className="gb-editor-hint">Start from</span>
-                    {PROJECT_BOT_TEMPLATES.map((tpl) => (
-                      <button key={tpl.label} type="button" className="gb-btn-outline" title={tpl.description}
-                        onClick={() => {
-                          setDirty(true)
-                          setNameError(null)
-                          const keep = (field: 'name' | 'description' | 'instructions') => (typed: string) =>
-                            !typed.trim() || PROJECT_BOT_TEMPLATES.some((other) => other[field] === typed) ? tpl[field] : typed
-                          setName(keep('name'))
-                          setDescription(keep('description'))
-                          setInstructions(keep('instructions'))
-                          updatePreset({ shape: tpl.shape, color: tpl.color })
-                        }}>
-                        {tpl.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+  const folder = workspacePath === '~' ? 'your home folder' : workspacePath.split(/[\\/]/).filter(Boolean).at(-1) ?? workspacePath
+  const picked = avatar.kind === 'custom' ? null : presetAvatar
 
-            {avatarCustomizeOpen && (
-              <div className="gb-editor-section-body">
-                <div className="gb-editor-chips">
-                  <button type="button" className="gb-btn-outline" onClick={handleRandomize}>Surprise me</button>
-                  <label className="gb-btn-outline">
-                    Import SVG
-                    <input type="file" accept=".svg,image/svg+xml" hidden disabled={!canImportSvg}
-                      onChange={(e) => void handleSvgFileChange(e)} aria-label="Import custom SVG avatar" />
-                  </label>
-                  <button type="button" className="gb-btn-outline" onClick={handleResetAvatar}>Reset</button>
-                </div>
-                <div className="gb-editor-shapes" role="group" aria-label="Avatar shape">
-                  {avatarPresets.map((p) => (
-                    <button key={p.id} type="button" aria-label={`Shape ${p.name}`} title={p.name}
-                      aria-pressed={avatar.kind !== 'custom' && presetAvatar.shape === p.id} onClick={() => updatePreset({ shape: p.id })}>
-                      <BotAvatar config={{ ...presetAvatar, shape: p.id, animation: false }} size={28} />
-                    </button>
-                  ))}
-                </div>
-                <div className="gb-editor-swatches" role="group" aria-label="Avatar color">
-                  {AVATAR_COLOR_PALETTE.map((hex) => (
-                    <button key={hex} type="button" aria-label={`Color ${hex}`} style={{ background: hex }}
-                      aria-pressed={avatar.kind !== 'custom' && presetAvatar.color.toLowerCase() === hex.toLowerCase()}
-                      onClick={() => updatePreset({ color: hex })} />
-                  ))}
-                </div>
-                <div className="gb-editor-grid">
-                  <label className="gb-editor-field">
-                    Eyes
-                    <select aria-label="Avatar eyes" value={presetAvatar.eyes}
-                      onChange={(e) => updatePreset({ eyes: e.target.value as AvatarEyeStyle })}>
-                      <option value="classic">Classic</option>
-                      <option value="round">Round</option>
-                      <option value="happy">Happy</option>
-                      <option value="sleepy">Sleepy</option>
-                    </select>
-                  </label>
-                  <label className="gb-editor-field">
-                    Tilt ({presetAvatar.rotation}°)
-                    <input type="range" aria-label="Avatar rotation" min={-20} max={20} value={presetAvatar.rotation}
-                      onChange={(e) => updatePreset({ rotation: Number(e.target.value) })} />
-                  </label>
-                </div>
-                <label className="gb-editor-check">
-                  <input type="checkbox" checked={presetAvatar.animation} onChange={(e) => updatePreset({ animation: e.target.checked })} />
-                  Animate
-                </label>
-              </div>
-            )}
-
-            <label className="gb-editor-field">
-              How it should work
-              <textarea rows={3} maxLength={4000} value={instructions}
-                placeholder="e.g. Check the code before answering, keep changes small, say what you did not test."
-                onChange={(e) => { setDirty(true); setInstructions(e.target.value) }} />
-            </label>
-
-            <div>
-              <div className="gb-editor-grid">
-                <label className="gb-editor-field">
-              Runs on
-              <select
-                data-testid="bot-runtime-select"
-                value={runtimeId}
-                onChange={(e) => {
-                  const next = e.target.value as
-                    | 'mock-offline'
-                    | 'codex'
-                    | 'openclaw'
-                    | 'ollama'
-                    | 'claude-api'
-                    | 'claude-plan'
-                    | 'gemini-api'
-                    | 'antigravity-acp'
-                    | 'kimi-acp'
-                    | 'lmstudio'
-                    | 'llamacpp'
-                    | 'openrouter'
-                  setDirty(true)
-                  setRuntimeId(next)
-                  if (next === 'codex') {
-                    if (
-                      runtimeSnapshot?.models.length &&
-                      !runtimeSnapshot.models.some((m) => m.id === modelId)
-                    ) {
-                      setModelId(runtimeSnapshot.models[0].id)
-                    }
-                  } else if (next === 'ollama') {
-                    setPermission('read-only')
-                    if (ollamaStatus && ollamaStatus.models.length > 0) {
-                      setModelId(ollamaStatus.models[0].id)
-                    }
-                  } else if (next === 'claude-api') {
-                    setPermission('read-only')
-                    if (claudeStatus && claudeStatus.models.length > 0) {
-                      setModelId(claudeStatus.models[0].id)
-                    }
-                  } else if (next === 'claude-plan') {
-                    setPermission('read-only')
-                    const plan = providerCatalog.claudePlan?.models ?? []
-                    setModelId((plan.find(m => m.id === 'sonnet') ?? plan[0])?.id ?? 'sonnet')
-                    setEffort('medium')
-                  } else if (next === 'antigravity-acp') {
-                    setPermission('read-only')
-                    if (antigravityModel) {
-                      setModelId(antigravityModel.id)
-                      if (antigravityModel.defaultEffort) setEffort(antigravityModel.defaultEffort)
-                    }
-                  } else if (next === 'gemini-api') {
-                    setPermission('read-only')
-                    if (geminiStatus && geminiStatus.models.length > 0) {
-                      setModelId(geminiStatus.models[0].id)
-                    }
-                  } else if (
-                    next === 'kimi-acp' ||
-                    next === 'lmstudio' ||
-                    next === 'llamacpp' ||
-                    next === 'openrouter'
-                  ) {
-                    setPermission('read-only')
-                  }
-                }}
-              >
-                {(isMockMode || initialBot?.runtimeId === 'mock-offline') && <option value="mock-offline">Local Sandbox (Offline)</option>}
-                <option value="codex">Codex (ChatGPT)</option>
-                {initialBot?.runtimeId === 'openclaw' && <option value="openclaw">OpenClaw Gateway</option>}
-                {initialBot?.runtimeId === 'ollama' && <option value="ollama">Ollama Local</option>}
-                {!isMockMode && <option value="claude-plan">Claude (your Claude plan, via Claude Code)</option>}
-                {initialBot?.runtimeId === 'claude-api' && <option value="claude-api">Anthropic Claude API (API-key billed)</option>}
-                {initialBot?.runtimeId === 'gemini-api' && <option value="gemini-api">Google Gemini API (API key)</option>}
-                {!isMockMode && <option value="antigravity-acp">Antigravity (Google AI subscription)</option>}
-                {initialBot?.runtimeId === 'kimi-acp' && <option value="kimi-acp">Kimi Code ACP</option>}
-                {initialBot?.runtimeId === 'lmstudio' && <option value="lmstudio">LM Studio (Local)</option>}
-                {initialBot?.runtimeId === 'llamacpp' && <option value="llamacpp">llama.cpp Server (Local)</option>}
-                {initialBot?.runtimeId === 'openrouter' && <option value="openrouter">OpenRouter API (API-key billed)</option>}
-              </select>
-                </label>
-                <label className="gb-editor-field">
-              Model
-              <select
-                data-testid="bot-model-select"
-                value={runtimeId === 'antigravity-acp' ? antigravityModel?.id ?? modelId : modelId}
-                onChange={(e) => {
-                  setDirty(true)
-                  setModelId(e.target.value)
-                }}
-              >
-                {runtimeId === 'codex' ? (
-                  runtimeSnapshot?.runtimeMode === 'codex' && runtimeSnapshot.models.length > 0 ? (
-                    runtimeSnapshot.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatModelDisplayName(m.id, m.label)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value={modelId}>
-                      {runtimeSnapshot?.detail ?? 'Connect ChatGPT subscription in Settings'}
-                    </option>
-                  )
-                ) : runtimeId === 'ollama' ? (
-                  ollamaStatus && ollamaStatus.models.length > 0 ? (
-                    ollamaStatus.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatModelDisplayName(m.id, m.label)}
-                        {m.parameterSize ? ` (${m.parameterSize})` : ''}
-                      </option>
-                    ))
-                  ) : (
-                    <option value={modelId}>
-                      {ollamaStatus?.available
-                        ? 'No local Ollama models installed'
-                        : 'Ollama unavailable (127.0.0.1:11434)'}
-                    </option>
-                  )
-                ) : runtimeId === 'claude-api' ? (
-                  claudeStatus && claudeStatus.models.length > 0 ? (
-                    claudeStatus.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatModelDisplayName(m.id, m.label)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value={modelId}>
-                      {claudeStatus?.credentialConfigured
-                        ? 'API-billed model discovery requires explicit opt-in'
-                        : 'Configure Anthropic API key in Settings'}
-                    </option>
-                  )
-                ) : runtimeId === 'antigravity-acp' ? (
-                  antigravityModels.length > 0
-                    ? antigravityModels.map(m => <option key={m.id} value={m.id}>{formatModelDisplayName(m.id, m.label)}</option>)
-                    : <option value={modelId}>Connect Antigravity in Settings</option>
-                ) : runtimeId === 'gemini-api' ? (
-                  geminiStatus && geminiStatus.models.length > 0 ? (
-                    geminiStatus.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatModelDisplayName(m.id, m.label)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value={modelId}>
-                      {geminiStatus?.credentialConfigured
-                        ? 'API model discovery requires explicit opt-in'
-                        : 'Configure Gemini API key in Settings'}
-                    </option>
-                  )
-                ) : (
-                  <>
-                    {!providerEntry.models.some(m => m.id === modelId) && <option value={modelId}>
-                      {providerEntry.models.length > 0 ? `${modelId} (not offered now)` : providerEntry.statusText}</option>}
-                    {providerEntry.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </>
-                )}
-              </select>
-                </label>
-                <label className="gb-editor-field">
-              Effort
-              {(() => {
-                const supportedEfforts: string[] =
-                  runtimeId === 'antigravity-acp' ? antigravityModel?.efforts ?? [] : runtimeId === 'codex'
-                    ? [
-                        ...(runtimeSnapshot?.models.find((m) => m.id === modelId)?.efforts ??
-                          runtimeSnapshot?.models[0]?.efforts ??
-                          []),
-                      ]
-                    : runtimeId === 'mock-offline'
-                      ? [
-                          ...(MOCK_MODELS.find((m) => m.id === modelId)?.efforts ?? [
-                            'low',
-                            'medium',
-                            'high',
-                          ]),
-                        ]
-                      : [...(providerEntry.models.find((m) => m.id === modelId)?.efforts ?? [])]
-                const effortDisabled = supportedEfforts.length === 0
-                const selectedEffort =
-                  supportedEfforts.length === 0 || supportedEfforts.includes(effort)
-                    ? effort
-                    : runtimeId === 'antigravity-acp' && antigravityModel
-                      ? antigravityModel.defaultEffort
-                      : supportedEfforts.includes('medium')
-                      ? 'medium'
-                      : supportedEfforts[0]
-                return (
-                  <select
-                    data-testid="bot-effort-select"
-                    value={selectedEffort}
-                    disabled={effortDisabled}
-                    title={
-                      effortDisabled
-                        ? 'Effort selection is not supported by this provider'
-                        : undefined
-                    }
-                    onChange={(e) => {
-                      setDirty(true)
-                      setEffort(e.target.value)
-                    }}
-                  >
-                    {effortDisabled ? (
-                      <option value={effort}>Not supported by provider</option>
-                    ) : (
-                      supportedEfforts.map((eff) => (
-                        <option key={eff} value={eff}>
-                          {formatEffortOptionLabel(eff)}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                )
-              })()}
-                </label>
-                <label className="gb-editor-field">
-              Permission
-              <select
-                value={shownPermission}
-                onChange={(e) => {
-                  setDirty(true)
-                  setPermission(e.target.value as PermissionMode)
-                }}
-              >
-                {permissionChoices.map((mode) => <option key={mode} value={mode}>{permissionName(mode, runtimeId)[0]}</option>)}
-              </select>
-              <small className="gb-muted">{permissionName(shownPermission, runtimeId)[1]}</small>
-                </label>
-              </div>
-              {(shownPermission === 'auto' || shownPermission === 'full-access') && (
-                <p className="gb-editor-error" style={{ color: 'var(--gb-warning)', marginTop: 'var(--gb-space-2)' }}>
-                  This bot acts on its own, without asking you, anywhere on this computer.
-                </p>
-              )}
-            </div>
-
-            <details className="gb-editor-section">
-              <summary>Folder and project <span title={workspacePath}>{workspacePath === '~' ? 'Home folder' : workspacePath.split(/[\\/]/).filter(Boolean).at(-1) ?? workspacePath}</span></summary>
-              <div className="gb-editor-section-body">
-                {projects.length > 0 && (
-                  <label className="gb-editor-field">
-                    Project
-                    <select value={projectId ?? ''}
-                      onChange={(e) => {
-                        const nextId = e.target.value || null
-                        setDirty(true)
-                        setProjectId(nextId)
-                        const target = projects.find((p) => p.projectId === nextId)
-                        if (target) setWorkspacePath(target.path)
-                      }}>
-                      <option value="">No project</option>
-                      {projects.map((proj) => <option key={proj.projectId} value={proj.projectId}>{proj.name}</option>)}
-                    </select>
-                  </label>
-                )}
-                <div className="gb-editor-field">
-                  Folder it works in
-                  <div className="gb-editor-path">
-                    <input type="text" name="bot-folder" aria-label="Folder it works in" value={workspacePath} aria-invalid={Boolean(folderError)}
-                      onChange={(e) => { setDirty(true); setWorkspacePath(e.target.value); setFolderError(null) }} />
-                    {canPickWorkspace && (
-                      <button type="button" className="gb-btn-outline"
-                        onClick={() => {
-                          void onPickWorkspace().then((chosen) => {
-                            if (chosen) {
-                              setDirty(true)
-                              setWorkspacePath(chosen)
-                              setFolderError(null)
-                            }
-                          })
-                        }}>
-                        Choose
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {folderError && <p role="alert" className="gb-editor-error">{folderError}</p>}
-              </div>
-            </details>
-          </div>
-
-          <div className="gb-editor-foot">
-            {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
-            {confirmDiscard ? (
-              <div role="alert" className="gb-editor-discard">
-                <span>Discard unsaved changes?</span>
-                <div className="gb-editor-chips">
-                  <button type="button" className="gb-btn-outline" onClick={() => setConfirmDiscard(false)}>Keep editing</button>
-                  <button type="button" className="gb-btn-outline gb-btn-danger" onClick={onClose}>Discard</button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="gb-editor-foot-start">
-              {mode === 'edit' && initialBot && onDuplicate && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  disabled={submitting}
-                  onClick={() => {
-                    setSubmitting(true)
-                    void onDuplicate(initialBot.id)
-                      .then(() => onClose())
-                      .catch((err) =>
-                        setErrorMsg(err instanceof Error ? err.message : 'Duplicate failed'),
-                      )
-                      .finally(() => setSubmitting(false))
-                  }}
-                >
-                  Duplicate
-                </button>
-              )}
-              {mode === 'edit' && initialBot && onDelete && !confirmDelete && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ color: 'var(--gb-danger)' }}
-                  disabled={submitting}
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  Delete
-                </button>
-              )}
-              {mode === 'edit' && initialBot && onDelete && confirmDelete && (
-                <button
-                  type="button"
-                  className="gb-btn-outline"
-                  style={{ borderColor: 'var(--gb-danger)', color: 'var(--gb-danger)' }}
-                  disabled={submitting}
-                  onClick={() => {
-                    setSubmitting(true)
-                    void onDelete(initialBot.id)
-                      .then(() => onClose())
-                      .catch((err) =>
-                        setErrorMsg(err instanceof Error ? err.message : 'Delete failed'),
-                      )
-                      .finally(() => setSubmitting(false))
-                  }}
-                >
-                  Confirm delete
-                </button>
-              )}
-                </div>
-                <button type="button" className="gb-btn-outline" onClick={attemptClose}>
-                  Cancel
-                </button>
-                <button type="submit" className="gb-btn-accent" disabled={submitting}>
-                  {submitting ? 'Saving...' : mode === 'create' ? 'Create bot' : 'Save changes'}
-                </button>
-              </>
-            )}
-          </div>
-        </form>
+  return <EditorFrame title={mode === 'create' ? 'New bot' : 'Edit bot'} label={mode === 'create' ? 'New bot' : 'Edit bot'}
+    modalRef={modalRef} busy={submitting} onClose={attemptClose} onSubmit={() => void handleSubmit()}
+    look={<>
+      <div className="gb-editor-preview">
+        <BotAvatar config={avatar} status="idle" size={92} label="Bot avatar live preview" />
+        <span>
+          <IconButton label="Surprise me" onClick={handleRandomize}><Dices {...icon} /></IconButton>
+          <IconButton label="Import SVG" disabled={!canImportSvg} onClick={() => svgInput.current?.click()}><Upload {...icon} /></IconButton>
+          <IconButton label="Reset look" onClick={handleResetAvatar}><RefreshCw {...icon} /></IconButton>
+        </span>
+        <input ref={svgInput} type="file" accept=".svg,image/svg+xml" hidden aria-label="Import custom SVG avatar" onChange={(e) => void handleSvgFileChange(e)} />
+      </div>
+      <FacePicker base={presetAvatar} picked={picked} onPick={updatePreset} />
+      <div className="gb-seg gb-editor-eyes" role="group" aria-label="Eyes">
+        {EYES.map((eyes) => <button key={eyes} type="button" aria-label={`Eyes: ${eyes}`} title={eyes[0]!.toUpperCase() + eyes.slice(1)}
+          aria-pressed={picked?.eyes === eyes} onClick={() => updatePreset({ eyes })}>
+          <BotAvatar config={{ ...presetAvatar, eyes, rotation: 0, animation: false }} size={48} /></button>)}
+      </div>
+      <label className="gb-editor-tilt">Tilt<input type="range" min={-20} max={20} value={presetAvatar.rotation} title={`${presetAvatar.rotation}°`}
+        onChange={(e) => updatePreset({ rotation: Number(e.target.value) })} /></label>
+      <label className="gb-editor-toggle">Animate<input type="checkbox" role="switch" checked={presetAvatar.animation} onChange={(e) => updatePreset({ animation: e.target.checked })} /></label>
+    </>}
+    starts={mode === 'create' && PROJECT_BOT_TEMPLATES.map((tpl) => <button key={tpl.label} type="button" className="gb-chip" title={tpl.description} onClick={() => applyTemplate(tpl)}>
+      <BotAvatar config={{ ...DEFAULT_PRESET_AVATAR, shape: tpl.shape, color: tpl.color, animation: false }} size={18} />{tpl.label}</button>)}
+    foot={<>
+      {errorMsg && <p role="alert" className="gb-editor-error">{errorMsg}</p>}
+      {confirmDiscard ? <DiscardAsk onKeep={() => setConfirmDiscard(false)} onDiscard={onClose} /> : <>
+        <span className="gb-editor-foot-start">
+          {mode === 'edit' && initialBot && onDuplicate && <button type="button" className="gb-btn-quiet" disabled={submitting} onClick={duplicate}>Duplicate</button>}
+          {mode === 'edit' && initialBot && onDelete && <button type="button" className="gb-btn-quiet danger" disabled={submitting} onClick={() => {
+            setConfirmDelete(true)
+            setLostChats(null)
+            void countConversations?.(initialBot.id).then(setLostChats).catch(() => {})
+          }}>Delete</button>}
+        </span>
+        <button type="button" className="gb-btn-quiet" onClick={attemptClose}>Cancel</button>
+        <button type="submit" className="gb-btn-accent" disabled={submitting}>{submitting ? 'Saving…' : mode === 'create' ? 'Create bot' : 'Save changes'}</button>
+      </>}
+    </>}
+    dialogs={confirmDelete && initialBot && onDelete && <DeleteBotAsk name={initialBot.name} conversations={lostChats} groups={groupNames}
+      onDelete={async () => { await onDelete(initialBot.id); onClose() }} onClose={() => setConfirmDelete(false)} />}>
+    <label className="gb-editor-field">Name
+      <input type="text" name="bot-name" data-autofocus maxLength={60} value={name} aria-invalid={Boolean(nameError)} placeholder="e.g. Security Auditor"
+        onChange={(e) => { touch(); setName(e.target.value); setNameError(null) }} />
+      {nameError && <span role="alert" className="gb-editor-error">{nameError}</span>}
+    </label>
+    <label className="gb-editor-field">Role in one line
+      <input type="text" maxLength={160} value={description} placeholder="e.g. Reviews code for security problems" onChange={(e) => { touch(); setDescription(e.target.value) }} />
+    </label>
+    <label className="gb-editor-field">How it should work
+      <textarea rows={4} maxLength={4000} value={instructions} placeholder="e.g. Check the code before answering, keep changes small, say what you did not test."
+        onChange={(e) => { touch(); setInstructions(e.target.value) }} />
+    </label>
+    <div className="gb-editor-rows">
+      <EditorRow icon={Cpu} title="Model" note={RUNTIMES.find((item) => item.id === runtimeId)?.label} noteTitle={entry.detail}>
+        <ModelPicker
+          provider={{ value: runtimeId, label: entry.label, onChange: changeRuntime, options: runtimes.map(({ id, label, detail }) => {
+            const { ready } = entryFor(id)
+            return { value: id, label, detail, badge: ready ? 'Ready' : 'Offline', dotState: ready ? 'ready' : 'off' }
+          }) }}
+          model={{ value: model?.id ?? '', label: model?.label ?? (entry.models.length ? `${modelId} (not offered now)` : providerModelLabel(entry, modelId)),
+            options: entry.models.map((item) => ({ value: item.id, label: item.label })), emptyMessage: entry.detail, onChange: (value) => { touch(); setModelId(value) } }}
+          effort={{ value: shownEffort, label: formatEffortLabel(shownEffort), defaultValue: model?.defaultEffort,
+            options: efforts.map((value) => ({ value, label: formatEffortLabel(value) })), onChange: (value) => { touch(); setEffort(value) } }}
+          setup={isMockMode || entry.ready ? undefined : providerSetup(entry)} />
+      </EditorRow>
+      <EditorRow icon={ShieldCheck} title="Permission" note={permissionName(shownPermission, runtimeId)[1]} noteTitle={permissionName(shownPermission, runtimeId)[1]}>
+        <span className="gb-seg" role="group" aria-label="Permission">{permissionModes.map((value) => <button key={value} type="button" title={permissionName(value, runtimeId)[1]}
+          aria-pressed={value === shownPermission} onClick={() => { touch(); setPermission(value) }}>{permissionName(value, runtimeId)[0]}</button>)}</span>
+      </EditorRow>
+      {(shownPermission === 'auto' || shownPermission === 'full-access') && <Unattended>This bot acts on its own, without asking you, anywhere on this computer.</Unattended>}
+      <div className="gb-editor-project">
+        <EditorRow icon={Folder} title="Project" note={`Works in ${folder}`} noteTitle={workspacePath}>
+          <ProjectPick projects={projects} value={projectId} none="No project" onChange={(id) => {
+            touch()
+            setProjectId(id)
+            const target = projects.find((project) => project.projectId === id)
+            if (target) setWorkspacePath(target.path)
+          }} />
+          {canPickWorkspace && <IconButton label="Choose another folder" onClick={() => void onPickWorkspace().then((chosen) => {
+            if (!chosen) return
+            touch()
+            setWorkspacePath(chosen)
+            setProjectId(projectForFolder(projects, chosen, projectId))
+          }).catch((err) => setErrorMsg(errorText(err, 'The folder could not be opened')))}><FolderOpen {...icon} /></IconButton>}
+        </EditorRow>
       </div>
     </div>
-  )
+  </EditorFrame>
 }
