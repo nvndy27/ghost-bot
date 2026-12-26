@@ -120,13 +120,26 @@ test('A6 real desktop: local corrected replies, explicit scope, saving/error/emp
     await scope.focus();await scope.press('ArrowRight');assert.equal(await scope.inputValue(),'workspace')
     await scope.press('ArrowRight');assert.equal(await scope.inputValue(),'user')
     await scope.press('ArrowLeft');assert.equal(await scope.inputValue(),'workspace')
-    await scope.press('ArrowLeft');assert.equal(await scope.inputValue(),'bot')
+    // The actual native association changes while a project preview is selected.
+    // No implicit new scope or note is allowed; user must choose again.
+    await page.evaluate(async()=>{
+      const api=window.ghostBot!,{activeBotId}=await api.listBots()
+      if(!activeBotId)throw Error('Missing fixture bot')
+      await api.updateBot({id:activeBotId,patch:{projectId:null}})
+    })
+    await card().getByRole('button',{name:'Remember',exact:true}).click()
+    await card().getByRole('alert').filter({hasText:'Project changed. Choose a memory scope again.'}).waitFor()
+    assert.equal(await scope.inputValue(),'')
+    assert.equal(await card().getByRole('button',{name:'Remember',exact:true}).isDisabled(),true)
+    assert.equal((await memory()).length,1)
+    await scope.selectOption('bot')
+    assert.equal(await scope.inputValue(),'bot')
     const setMemoryEnabled=async(enabled:boolean)=>{
       await page.keyboard.press('Control+,')
       const settings=page.getByRole('dialog',{name:'Settings',exact:true})
       await settings.getByRole('navigation',{name:'Settings pages'}).getByRole('button',{name:'Memory & documents',exact:true}).click()
       const toggle=settings.getByRole('switch',{name:'Store on this computer: notes',exact:true})
-      if((await toggle.getAttribute('aria-checked'))!==String(enabled))await toggle.click()
+      if((await toggle.isChecked())!==enabled)await toggle.click()
       await poll(()=>page.evaluate(async()=>(await window.ghostBot!.getSettings()).memory.enabled),v=>v===enabled,'actual memory setting')
       await page.keyboard.press('Escape');await settings.waitFor({state:'detached'})
     }
