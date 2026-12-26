@@ -60,6 +60,8 @@ export const WorkspaceGitResponseSchema = WorkspaceGitOperationSchema.extend({
       /** Where the work left main; null when no main branch is found. */
       base: commitId.nullable(),
       files: z.array(z.object({ path, patch: z.string().max(131072) })).max(500),
+      /** Files in the work that were not read: binary, empty, over the budget or cut off. */
+      skipped: z.array(path).max(500),
       truncated: z.boolean(),
     }),
   ]),

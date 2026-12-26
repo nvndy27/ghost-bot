@@ -11,7 +11,8 @@ import './cheat-flags.css'
 export type CheatFlagsState =
   | { kind: 'running' }
   | { kind: 'error' }
-  | { kind: 'done'; files: ChangedFile[] }
+  /** skipped: files in the work that could not be read (binary, empty, over the budget); never called safe. */
+  | { kind: 'done'; files: ChangedFile[]; skipped: string[] }
 
 export interface CheatFlagsViewProps {
   botId: string
@@ -59,6 +60,8 @@ function count(rows: DiffRow[], kind: 'add' | 'del') { return rows.filter(row =>
 export function CheatFlagsView(props: CheatFlagsViewProps) {
   const { botId, botName, avatar, branch, state, commands, onBack, onCheckAgain, onStop, onAskToFix } = props
   const files = useMemo(() => state.kind === 'done' ? state.files : [], [state])
+  const skipped = state.kind === 'done' ? state.skipped : []
+  const total = files.length + skipped.length
   const parsed = useMemo(() => files.map(file => ({ file, rows: numberedRows(file.diff) })), [files])
   const [fine, setFine] = useState(() => readFine(botId))
   useEffect(() => setFine(readFine(botId)), [botId])
@@ -122,7 +125,8 @@ export function CheatFlagsView(props: CheatFlagsViewProps) {
   const heading = state.kind === 'running' ? '0 flags so far'
     : state.kind === 'error' ? 'Not checked'
       : flags.length ? `${flags.length} ${flags.length === 1 ? 'flag' : 'flags'}` : 'No flags'
-  const checked = state.kind === 'done' ? `${files.length} ${files.length === 1 ? 'file' : 'files'} checked` : '0 files checked'
+  const checked = state.kind !== 'done' ? '0 files checked'
+    : skipped.length ? `${files.length} of ${total} files checked` : `${files.length} ${files.length === 1 ? 'file' : 'files'} checked`
 
   return (
     <div className="gb-flags" onKeyDown={onRootKey}>
@@ -133,7 +137,7 @@ export function CheatFlagsView(props: CheatFlagsViewProps) {
         {branch && <span className="gb-flags-branch"><GitBranch size={13} aria-hidden="true" />{branch}</span>}
         <span className="gb-flags-grow" />
         {state.kind === 'done' && <>
-          <span className="gb-flags-m">{files.length} {files.length === 1 ? 'file' : 'files'}</span>
+          <span className="gb-flags-m">{total} {total === 1 ? 'file' : 'files'}</span>
           <span className="gb-flags-mono"><span className="gb-flags-add">+{added}</span> <span className="gb-flags-del">−{removed}</span></span>
         </>}
         {state.kind === 'running' && <button type="button" className="gb-btn" onClick={onStop}><Square size={14} aria-hidden="true" />Stop</button>}
@@ -156,7 +160,7 @@ export function CheatFlagsView(props: CheatFlagsViewProps) {
             {state.kind === 'running' && (
               <div className="gb-flags-option" role="status"><LoaderCircle size={15} className="gb-flags-spin" aria-hidden="true" />Checking changes</div>
             )}
-            {state.kind === 'done' && !flags.length && (
+            {state.kind === 'done' && !flags.length && !skipped.length && (
               <div className="gb-flags-empty"><CircleCheck size={20} aria-hidden="true" /><strong>Nothing looks off</strong>
                 <span className="gb-flags-m">No test was removed or skipped, and every check still runs.</span></div>
             )}
@@ -171,6 +175,11 @@ export function CheatFlagsView(props: CheatFlagsViewProps) {
             <div className="gb-flags-empty gb-flags-empty-wide"><FileCode size={20} aria-hidden="true" /><strong>No diff to show</strong>
               <span className="gb-flags-m">Changes show here after main is fetched.</span></div>
           )}
+          {skipped.map(path => (
+            <section key={'skipped:' + path} aria-label={path}>
+              {header(<FileCode size={16} aria-hidden="true" />, path, <span className="gb-flags-m">Not checked</span>)}
+            </section>
+          ))}
           {parsed.map(({ file, rows }) => {
             const own = flags.filter(flag => flag.path === file.path)
             const lined = own.filter(flag => flag.line !== undefined)
