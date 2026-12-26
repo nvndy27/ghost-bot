@@ -162,6 +162,22 @@ function toBase64Utf8(text: string): string {
  * Strictly validates and sanitizes untrusted SVG markup into an inert
  * `data:image/svg+xml;base64,...` URL suitable for `<img>` rendering only.
  */
+/** What follows each tag's name up to its `>`, as `/<\s*[a-zA-Z0-9:_-]+([^>]*)>/g` gave, read in one pass (that pattern backtracked on long names). */
+export function* rawTagAttributes(input: string): Generator<string> {
+  let at = 0
+  while ((at = input.indexOf('<', at)) !== -1) {
+    let end = at + 1
+    while (end < input.length && /\s/.test(input[end]!)) end++
+    const name = end
+    while (end < input.length && /[a-zA-Z0-9:_-]/.test(input[end]!)) end++
+    if (end === name) { at++; continue }
+    const close = input.indexOf('>', end)
+    if (close === -1) return // no later tag can close either
+    yield input.slice(end, close)
+    at = close + 1
+  }
+}
+
 export function sanitizeCustomSvg(rawInput: string): SvgSanitizeResult {
   if (typeof rawInput !== 'string' || !rawInput.trim()) {
     return { ok: false, reason: 'SVG input is empty' }
@@ -191,11 +207,7 @@ export function sanitizeCustomSvg(rawInput: string): SvgSanitizeResult {
   }
 
   // Reject duplicate attributes on rawInput to prevent parser-differential tricks.
-  // The attributes start with a space or a slash, neither of which can be in a tag name, so this stays linear.
-  const rawTagPattern = /<\s*[a-zA-Z0-9:_-]+((?:[\s/][^>]*)?)>/g
-  let rawTagMatch: RegExpExecArray | null
-  while ((rawTagMatch = rawTagPattern.exec(rawInput)) !== null) {
-    const rawAttrs = rawTagMatch[1] ?? ''
+  for (const rawAttrs of rawTagAttributes(rawInput)) {
     const seen = new Set<string>()
     const rawAttrPattern = /\s([a-zA-Z0-9:_-]+)\s*=/g
     let m: RegExpExecArray | null

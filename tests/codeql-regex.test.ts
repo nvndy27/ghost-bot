@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test, { after } from 'node:test'
 import { headingTitle } from '../packages/knowledge/src/chunking/chunker.ts'
-import { sanitizeCustomSvg } from '../packages/avatar/svg-sanitizer.ts'
+import { rawTagAttributes, sanitizeCustomSvg } from '../packages/avatar/svg-sanitizer.ts'
 
 // The old heading pattern: the new one must give the same title, without its slow backtracking.
 const OLD_HEADING = /^(#{1,6})\s+(.+?)\s*#*$/
@@ -26,6 +26,12 @@ test('long runs that made the old patterns backtrack are read at once', () => {
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started}ms`)
 })
 
+test('tags are read the same as the old tag pattern', () => {
+  const OLD_TAG = /<\s*[a-zA-Z0-9:_-]+([^>]*)>/g
+  for (const input of ['<svg a="1"><circle r="1"/></svg>', '< g>x</g>', '<a"b">', '<>', '<<a>', '<a <b c>', '<a', 'a > b <c d="<">', '<x\ny=1>'])
+    assert.deepEqual([...rawTagAttributes(input)], [...input.matchAll(OLD_TAG)].map(match => match[1]), input)
+})
+
 test('duplicate attributes are still refused, also after a slash', () => {
   const svg = (attrs: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle ${attrs}/></svg>`
   assert.equal(sanitizeCustomSvg(svg('r="1" r="2"')).ok, false)
@@ -42,8 +48,14 @@ Object.assign(globalThis, { window: {}, localStorage: { getItem: () => null, set
 const { pictureSource } = await vite.ssrLoadModule('/src/workspace/ProjectIcon.tsx')
 
 test('a stored project picture is used only when it is a PNG or JPEG data address', () => {
-  assert.equal(pictureSource('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=')
-  assert.equal(pictureSource('data:image/jpeg;base64,/9j/4AAQ'), 'data:image/jpeg;base64,/9j/4AAQ')
+  assert.equal(pictureSource('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo%3D')
+  assert.equal(pictureSource('data:image/jpeg;base64,/9j/4AAQ'), 'data:image/jpeg;base64,%2F9j%2F4AAQ')
   for (const bad of ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,abc"onerror="x', 'data:text/html;base64,PGI+', ''])
     assert.equal(pictureSource(bad), undefined, bad)
+})
+
+test('the encoded picture holds the same bytes', async () => {
+  const bytes = async (url: string) => Buffer.from(await (await fetch(url)).arrayBuffer())
+  const stored = 'data:image/png;base64,iVBORw0KGgo+/A=='
+  assert.deepEqual(await bytes(pictureSource(stored)!), await bytes(stored))
 })

@@ -16,7 +16,8 @@ export const isGitHubProject = (projectId: string) => Boolean(localStorage.getIt
 /** A stored picture, only when it is a PNG or JPEG data address; anything else in storage is never put in the page. */
 export function pictureSource(stored: string): string | undefined {
   const match = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]{1,200000}={0,2})$/.exec(stored)
-  return match ? `data:image/${match[1] === 'png' ? 'png' : 'jpeg'};base64,${match[2]}` : undefined
+  // Percent-encoding is undone before base64 in a data address, so the picture is unchanged.
+  return match ? `data:image/${match[1] === 'png' ? 'png' : 'jpeg'};base64,${encodeURIComponent(match[2]!)}` : undefined
 }
 
 /** The repository owner's picture, as Orca shows it; a lettered tile when there is none. */
