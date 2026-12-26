@@ -52,6 +52,7 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
@@ -1554,6 +1555,14 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})
+  })
+  ipcMain.handle('ghost:memory:correction-decide', async (event, params) => {
+    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
+    return queryDaemon('/memory-correction/decide', z.object({ok:z.boolean()}),{method:'POST',body:RememberCorrectionDecisionSchema.parse(params)})
+  })
   ipcMain.handle(IPC_CHANNELS.MEMORY_CREATE, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedMemoryIpcPayload(params)
