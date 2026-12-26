@@ -1,9 +1,10 @@
 ## Open an agent and send (#296)
 
-- Ready is read from the screen. Codex's matches the real 0.180.0 on Linux, and on Windows in a bare terminal; it is not checked on Windows in the app. Claude's is checked against Claude Code 2.1.358 in a bare Windows terminal. Antigravity's is unknown, so an Antigravity card is refused instead of guessed.
+- Ready is read from the screen. Codex's matches the real 0.180.0 on Linux, and on Windows in a bare terminal; in the app on Windows it was seen only up to its trust question. Claude's is checked against Claude Code 2.1.358 in a bare Windows terminal. Antigravity's is unknown, so an Antigravity card is refused instead of guessed.
 - Codex 0.180.0 shows its input box first and asks about the folder or its hooks 0.6 to 3.1 s later, so ready has to last 6 s. A question that comes later than that is caught before Enter, but the prompt's text has then already been typed at it.
-- A very long one-line prompt (1,443 characters) had not appeared in Codex's box after 3 s in one try on Windows. Enter is then not pressed and the text stays in the terminal.
-- Nothing calls `openAndSend()` yet: the button and its states wait for the design.
+- Codex's input box scrolls when a prompt is taller than it: only the end shows, with an arrow on the first row. Enter is pressed then only if the box was seen empty right before the paste and what shows is exactly the end of the prompt.
+- Signed out is read from the words found in Claude Code 2.1.358 and Codex 0.180.0; it was not tried with a signed-out account.
+- One agent opens at a time in a project; a second card pressed meanwhile says so and keeps its prompt.
 
 ## Local chat search (#261)
 

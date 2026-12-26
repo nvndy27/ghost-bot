@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Open an agent and send from chat, the card (#296, handoff 4 D2), 2026-12-26
+
+- On top of `feat/d1-background-steps` (`e96fc63`). The card has the five states; `openAndSend()` now waits a question out, can be cancelled and reuses the terminal it opened. `openAgent()` in `Workspace.tsx` opens it in the chat's project without selecting that project.
+- Thirty lines in Codex: the box scrolls, so the whole prompt was never found and Enter never pressed. Seen with real Codex 0.180.0 on Windows at 80x24, 130x40 and panel size (typed, not sent); fixed, with tests from those screens.
+- `terminal-open-send` 26 pass; `terminal-link` 14, `terminal-question` 10, `duet-security` 5; lint and `corepack pnpm -r --if-present typecheck` 0.
+- Real app on Windows (this build in a test `GhostBot.exe`, throwaway profile, bot on the offline runtime), folder `ghost-test`: a double click on Open Claude and on Open Codex opened one terminal each, both asked to trust the folder, nothing was sent, Trust was not pressed, Cancel left both running.
+- Same app with a stand-in `claude` that draws the real screens: question for 9 s, then the prompt went once, 6 s after the answer, as one paste and one Enter. Full access opened nothing by itself. Antigravity and a 2,400-character prompt opened no terminal. Pictures: `design/current/prompt-card-*.png`.
+- Not tried: a send answered by the real Claude or Codex (both wait for the maintainer to trust the folder), Linux, a signed-out agent.
+
 ## Open an agent and send from chat, background only (#296), 2026-12-26
 
 - Base `22d2b7e`. No button or interface change yet; the card does not call this.

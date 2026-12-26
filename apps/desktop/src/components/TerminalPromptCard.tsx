@@ -187,7 +187,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
     </>}
     {/* Buttons only while there is something to do. A prompt is never sent from a folded old card. */}
     {(expanded || running || waiting || (phase === 'ready' && reply.latest)) && <footer>
-      {waiting && <button ref={cancel} type="button" className="gb-btn gb-btn-outline" onClick={() => stopPrompt(key)}>Cancel</button>}
+      {/* It appears where the pressed button was: the second click of a double click is not a Cancel. */}
+      {waiting && <button ref={cancel} type="button" className="gb-btn gb-btn-outline" onClick={event => { if (event.detail < 2) stopPrompt(key) }}>Cancel</button>}
       {signin && <button type="button" className="gb-btn gb-btn-primary" onClick={shows}>Sign in</button>}
       {fix && <button type="button" className={`gb-btn ${signin ? 'gb-btn-outline' : 'gb-btn-primary'}`} onClick={fix.run}>{fix.label}</button>}
       {opens && state?.reason !== 'long' && others.map(item => <OpenButton key={item} cli={item} missing={installed.length > 0 && !installed.includes(item)} onClick={() => send(item)} />)}
@@ -200,14 +201,14 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   </section>
 }
 
-type Tone = 'wait' | 'error' | 'done' | undefined
+type Tone = 'wait' | 'asked' | 'error' | 'done' | undefined
 /** The state on the right of the head: an icon with its words, never colour alone. */
 function headState(phase: AgentState['phase'], opens: boolean, latest: boolean, cli?: AgentCli): [typeof Check, string, Tone] {
   const name = cli ? agentName(cli) : ''
   switch (phase) {
     case 'ready': return opens ? [TriangleAlert, 'No terminal open', latest ? 'wait' : undefined] : latest ? [TriangleAlert, 'Waiting for you', 'wait'] : [Circle, 'Not sent', undefined]
     case 'opening': return [Loader2, `Opening ${name}`, undefined]
-    case 'asking': return [TriangleAlert, `${name} is asking you`, 'wait']
+    case 'asking': return [TriangleAlert, `${name} is asking you`, 'asked']
     case 'working': return [Loader2, 'Working…', undefined]
     case 'password': return [TriangleAlert, 'Needs a password', 'wait']
     case 'question': return [TriangleAlert, 'Asking you', 'wait']
