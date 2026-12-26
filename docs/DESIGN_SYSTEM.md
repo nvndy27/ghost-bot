@@ -29,6 +29,7 @@ Dark theme pictures at 1440×900 are in `design/current/`. Sizes are in pixels a
 | Group chat | `group.png` | `TeamDiscussionView.tsx`, `TeamWorkspaceView.tsx`, `TeamRightPanel.tsx` |
 | Terminal | `terminal.png` | `Workspace.tsx`, `ProjectPanel.tsx`, `ProjectGitPanel.tsx`, `workspace.css`, `projectPanel.css` |
 | Settings | `settings.png` | `SettingsModal.tsx` |
+| Real-app check | `real-app-check.png` | `RealAppCheck.tsx`, `real-app-check.css` |
 | New bot, new group, Add project | `new-bot.png`, `new-group.png` | `EditorParts.tsx`, `BotEditorModal.tsx`, `TeamEditorModal.tsx`, `NewDialog.tsx`, `editors.css` |
 
 ### Shell
