@@ -29,6 +29,7 @@ export function useFileConflicts(projectId: string | undefined, audience: Confli
     const scope: ConflictAudience = kind === 'group' ? { kind,teamId:teamId!,teamRunId:teamRunId! } : { kind, botId: bot!, sessionId: session! }
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    let failures = 0
     async function poll() {
       if (!document.hidden) try {
         const inventory = await retryInspection(() => bridge!.listProjectWorktrees(projectId!), abort.signal)
@@ -38,9 +39,11 @@ export function useFileConflicts(projectId: string | undefined, audience: Confli
         }
         const query: FileConflictQuery = { projectId: projectId!, worktreeId: inventory.worktreeId, audience: scope }
         const data = await retryInspection(() => bridge!.listProjectConflicts!(query), abort.signal)
-        if (!abort.signal.aborted) { setRead({ key, data, query }); setFailedKey(undefined) }
+        if (!abort.signal.aborted) { failures = 0; setRead({ key, data, query }); setFailedKey(undefined) }
       } catch {
-        if (!abort.signal.aborted) { setRead(undefined); setFailedKey(key) }
+        // While two bots write, a read can fail once and work again. The last one stays for a short while, so the card does
+        // not come and go; Stop always checks again before it stops anyone.
+        if (!abort.signal.aborted && ++failures >= 3) { setRead(undefined); setFailedKey(key) }
       }
       if (!abort.signal.aborted) timer = setTimeout(() => void poll(), 2500)
     }

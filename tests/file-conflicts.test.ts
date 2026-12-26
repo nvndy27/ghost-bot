@@ -49,6 +49,17 @@ test('inspecting a clean snapshot cannot discard later writes that arrived durin
   assert.equal(ledger.inspect([main]).conflicts.length, 1)
 })
 
+test('a writer that saves again during inspection stays in the conflict, and only a clean read clears it', () => {
+  const ledger = new FileConflictLedger(); const main = tree('main', ['a'])
+  ledger.record(actor('a', main.workspace), ['a']); ledger.record(actor('b', main.workspace), ['a'])
+  const watermark = ledger.watermark()
+  ledger.record(actor('b', main.workspace), ['a'])
+  assert.deepEqual(ledger.inspect([main], watermark).conflicts[0]?.writers.map(w => w.botId), ['a', 'b'])
+  // Clean before the second save: nobody is reported now, but that save still counts at the next read.
+  ledger.inspect([{ ...main, dirty: [] }], watermark)
+  assert.deepEqual(ledger.inspect([main]).inUse[0]?.writers.map(w => w.botId), ['b'])
+})
+
 test('non-native Windows drive, parent traversal, alternate streams, private metadata, and ambiguous rename destinations are not evidence', () => {
   const read = (name: string) => completedFileWrites(apply(name), 'C:\\project', pathApi.win32)
   assert.deepEqual(read('c:\\PROJECT\\src\\App.ts'), ['src/App.ts'])
