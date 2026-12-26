@@ -1,3 +1,4 @@
+import { chatSearchSchema, installChatSearchFts, reconcileChatSearchFts } from './chat-search-migration.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
 export interface Migration {
@@ -969,6 +970,7 @@ export const MIGRATIONS: readonly Migration[] = [
     // NULL is the group's first discussion, which holds every message from before there were several.
     sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
   },
+  { version: 18, name: '0018_chat_message_search', sql: chatSearchSchema },
   {version:19,name:'0019_schedule_safety',sql:`
 CREATE TABLE scheduler_safety_owner(owner_id TEXT PRIMARY KEY, timezone TEXT NOT NULL, global_cap INTEGER NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, day_watermark TEXT NOT NULL);
 CREATE TABLE scheduler_safety_policy(routine_id TEXT PRIMARY KEY REFERENCES scheduler_routines(id) ON DELETE CASCADE, owner_id TEXT NOT NULL, bot_id TEXT NOT NULL, revision INTEGER NOT NULL, fingerprint TEXT NOT NULL, daily_cap INTEGER NOT NULL, epoch INTEGER NOT NULL, enabled INTEGER NOT NULL);
@@ -1010,6 +1012,7 @@ export function runMigrations(sqlite: DatabaseSync): number {
     sqlite.exec('BEGIN IMMEDIATE')
     try {
       sqlite.exec(migration.sql)
+      if (migration.version === 18) installChatSearchFts(sqlite)
       sqlite
         .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')
         .run(migration.version, migration.name, new Date().toISOString())
@@ -1035,5 +1038,6 @@ export function runMigrations(sqlite: DatabaseSync): number {
     }
   }
 
+  if (applied.has(18)) reconcileChatSearchFts(sqlite)
   return count
 }

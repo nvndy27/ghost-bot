@@ -138,7 +138,7 @@ test('B4 concurrent SQLite worker claims cannot double-reserve',async t=>{
   assert.equal(ids.length,1)
   assert.equal(db.sqlite.prepare('SELECT count(*) n FROM scheduler_safety_reservations').get()?.n,1)
 })
-test('B4 migration 17→19 preserves existing legacy mock routines and starts with no opt-in policies',async t=>{
+test('B4 migration 17→18→19 preserves existing legacy mock routines and starts with no opt-in policies',async t=>{
   const {DatabaseSync}=await import('node:sqlite')
   const {MIGRATIONS}=await import('../apps/daemon/src/db/migrations.ts')
   const root=await mkdtemp(join(tmpdir(),'ghost-b4-migrate-'))
@@ -159,7 +159,7 @@ test('B4 migration 17→19 preserves existing legacy mock routines and starts wi
   raw.close()
   const upgraded=await openGhostBotDatabase(root)
   try{
-    assert.deepEqual(upgraded.sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(v=>v.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19])
+    assert.deepEqual(upgraded.sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(v=>v.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19])
     assert.equal(upgraded.sqlite.prepare("SELECT value_json FROM settings WHERE key='legacy-setting'").get()?.value_json,'{}')
     const reopened=new RoutineRepository(createBorrowedSchedulerDatabaseHandle(upgraded.sqlite,upgraded.transaction,upgraded.dbPath))
     assert.equal(reopened.getById(routine.id,scope).task.prompt,'Legacy data')

@@ -14,7 +14,7 @@ test('0014 preserves an existing version 13 roster and adds idempotent discussio
     }
     db.exec("INSERT INTO agents (id, name, description, avatar_json, instructions, runtime_id, model_id, effort, workspace_path, permission_mode, created_at, updated_at) VALUES ('chief', 'Existing bot', '', '{}', '', 'mock-offline', 'mock-model', 'low', '.', 'read-only', 'now', 'now')")
     db.exec("INSERT INTO teams (id, name, leader_agent_id, lead_bot_id, member_bot_ids_json) VALUES ('existing', 'Legacy group', 'chief', 'chief', '[\"chief\"]')")
-    assert.equal(runMigrations(db), 4)
+    assert.equal(runMigrations(db), MIGRATIONS.filter((m) => m.version > 13).length)
     assert.equal(runMigrations(db), 0)
     assert.equal(db.prepare("SELECT name FROM teams WHERE id = 'existing'").get()?.name, 'Legacy group')
     const insert = db.prepare('INSERT INTO team_discussion_turns (id, team_id, operation_id, prompt, replies_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -37,7 +37,7 @@ test('0017 keeps every message a group already had, in its first discussion', ()
     db.exec("INSERT INTO agents (id, name, description, avatar_json, instructions, runtime_id, model_id, effort, workspace_path, permission_mode, created_at, updated_at) VALUES ('chief', 'Bot', '', '{}', '', 'mock-offline', 'mock-model', 'low', '.', 'read-only', 'now', 'now')")
     db.exec("INSERT INTO teams (id, name, leader_agent_id, lead_bot_id, member_bot_ids_json) VALUES ('g', 'Group', 'chief', 'chief', '[\"chief\"]')")
     for (const id of ['a', 'b']) db.prepare('INSERT INTO team_discussion_turns (id, team_id, operation_id, prompt, replies_json, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, 'g', id, `Tin ${id}`, '[]', 'now')
-    assert.equal(runMigrations(db), 1)
+    assert.equal(runMigrations(db), MIGRATIONS.filter((m) => m.version > 16).length)
     assert.deepEqual(db.prepare('SELECT id, prompt, discussion_id FROM team_discussion_turns ORDER BY seq').all().map((row) => ({ ...row })),
       [{ id: 'a', prompt: 'Tin a', discussion_id: null }, { id: 'b', prompt: 'Tin b', discussion_id: null }])
   } finally {
