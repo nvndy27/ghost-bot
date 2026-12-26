@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 2026-12-26: A8 group decision, offline candidate (#276)
+
+- Exact written question, active registered project and group roster bind a one-use N+1 consent. A bounded independent offline mock runner receives only each bot identity and question; the lead mock summary receives settled outcomes. Non-mock members are missing without invoking their provider. The user alone chooses. Raw unchosen offers remain volatile; only the chosen outcome is stored in the existing explicit project memory, with a durable minimal receipt and eight-second exact Undo.
+- Socket-only strict IPC and B2 Discussion card with keyboard choices and right-panel confirmed Decisions. Focused native SQLite, consent, scope, replay, privacy and regression tests passed. Actual desktop fixture and strict cumulative screenshots are defined; until hosted evidence is available, no claim of UI acceptance or full CI. Real independent live-provider replies and delivery to each member are not implemented.
+
 ## 2026-12-26: cumulative A1+A2+A3 integration (#259, #262)
 
 - Accepted A1+A2 baseline main a8e500ba; standalone A3 ca954d53 passed Linux (626/640 root tests with 14 pre-existing environment-gated skips, 93 workspace tests) and Windows installed smoke, four actual manifest-bound light/dark viewport images, exact ordinary group/private click and dismissal. These are previous-head results, not cumulative acceptance.
@@ -34,15 +39,6 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Added a daemon Main-socket-only read/dismiss route. No renderer bridge, card, navigation UI or new design: the design handoff is outstanding, so the feature is not complete.
 - Checked by the independent tester on the initial backend: 13 focused/neighboring tests, 7 timezone probes (including DST and international date line). The follow-up hardening and route are a newer head; CI/review must check that exact head.
 - Local positive Unix-socket test cannot start in the cloud (EPERM, including an approved retry). TCP negative test passes. Actual built-app interaction/screenshots and full regression have not been verified; do not merge until the required gates pass.
-
-## 2026-12-26: generated group plan slice (#275)
-
-- Offline deterministic fixture only: strict JSON schema, member/DAG/order/bounds and immutable final lead summary checks. Expiring, one-use draft review binds exact edited plan, goal, group and routing state; explicit discard or restart invalidates the capability. Private Main-socket routes and generated mock dispatch refuse live mode. No model, project file read, tool approval or worker dispatch during generation/review.
-- Real migrated SQLite service probe observes zero team runs, tasks and worker runs before Run; altered, revoked and replayed confirmations rejected. Exact explicit Run creates one parent, not an implicit worker. Focused validator/editor and adjacent tests passed (14 total at implementation checkpoint; final targeted 5 passed after credential and revocation hardening). Full lint passed at checkpoint. Complete exact-head lint/type/build/full suite, independent review, installed-app validation and screenshot evidence remain merge gates. A native mock-profile test is defined, but its existence is not evidence of a successful run.
-- Full checkpoint a464bab: frozen install, lint and typecheck passed; root suite 634 tests, 532 passed, 90 failed, 12 existing skips; recursive suite failed in computer-use isolation. Initial full build failed at Electron native-header DNS download after portable build passed. Built Electron launch failed at the Chromium singleton socket (EPERM); no images were produced. Independent mock service probe confirmed both successful offline worker completion and a mode change to live refusing every worker/approval row. Follow-up credential-pattern test first failed then passed after reuse of the memory package recognizer; focused/adjacent 14/14. Exact final build and full regression still pending. Do not classify all failures as environmental.
-- Live lead code-reading is not implemented: no proven strict provider-specific no-approval/read-only planner boundary here. Keep it gated. B1 editable per-step reply ceiling, drag/Undo and exact visual acceptance remain outstanding; no release or merge claimed.
-
-- A7 integration checkpoint on accepted A1–A4+A6 main: bounded native registered-root read-only source facts, exclusion of credential-bearing/hidden/external or large/binary source, exact project and roster binding, snapshot digest rechecked before Generate/Review/Run, final synchronous project mount verification. No raw source text in plan, no live provider, no tasks before explicit Run. 7 focused tests pass including real registered source and stale-file review; daemon/renderer scoped TS and lint pass. Offline frozen install failed (missing pnpm store), local checks used dependency copy from an identical lockfile. Step name, drag, exact Undo and Ctrl Enter wired; no claim of actual UI evidence before hosted runs. Per-step soft reply ceiling and actual AI lead planning remain blocked.
 
 ## Prompt stalls (#251), 2026-12-25
 

@@ -4,6 +4,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Now
 
+- #276 B2: verify the actual mock Decision card and exact project memory/Undo in Linux and installed Windows CI; require independent review. Full live group decision and explicit peer notification remain blocked.
+
 | Order | Work | Done when | Needs the maintainer |
 |---|---|---|---|
 | 1 | Try 0.2.56 on Windows and Fedora with real accounts: two discussions in one group, the pull requests in Overview, every Settings page, New bot and New group, Split in a small window, Close idle with a command running, images in every permission mode, terminals after a restart, a note on a diff line typed with Unikey and in a CRLF file. | Results in [progress](PROGRESS.md); bugs fixed on a branch from `main`. | Installed app, signed-in CLIs |
@@ -14,8 +16,6 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 ## Overnight track (#259)
 
 - [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
-
-- [#275](https://github.com/nvndy27/ghost-bot/issues/275): preserve the local offline generated-plan slice; prove native lead read-only execution without any approvals/MCP, then qualify B1 editing, explicit Run, four viewport/theme captures plus Empty/Writing/Running/Error, per-step editable soft reply ceilings, and full regression. Do not enable live planner before those gates.
 
 ## Later
 

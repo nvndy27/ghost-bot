@@ -50,7 +50,6 @@ export const LIVE_TEAM_RUNTIMES = new Set(['codex', 'claude-plan', 'antigravity-
 
 export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskDispatcher {
   private readonly deps: TeamsExecutionBridgeDeps
-  private generatedPlanCheck: ((teamId:string)=>string)|null=null
   private readonly inFlightDispatches = new Map<string, { cancelled: boolean; daemonRunId?: string }>()
 
   constructor(deps: TeamsExecutionBridgeDeps) {
@@ -59,17 +58,6 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
 
   isMockMode(): boolean {
     return this.deps.getRuntimeState().runtimeMode === 'mock'
-  }
-
-  bindGeneratedPlanCheck(check:(teamId:string)=>string) { this.generatedPlanCheck=check }
-  plannerRuntimeGeneration(runtimeId:string) { return this.deps.getRuntimeGeneration?.(runtimeId) ?? null }
-
-  private assertGeneratedPlanBinding(teamId:string,key:string) {
-    if(!this.isMockMode())throw new DaemonError('LIVE_PLANNER_GATED','Generated mock plans cannot dispatch live workers',{statusCode:403})
-    const hash=/^generated-plan:[A-Za-z0-9_-]{22}:([A-Za-z0-9_-]{16})$/.exec(key)?.[1]
-    try {
-      if(!hash || this.generatedPlanCheck?.(teamId)!==hash)throw Error('stale')
-    } catch { throw new DaemonError('PLAN_BINDING_CHANGED','Group or routing changed after Run. Review a new plan.',{statusCode:409}) }
   }
 
   async revalidateWorkerPolicy(
@@ -196,14 +184,6 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
   }
 
   async dispatch(ctx: TeamDispatchContext): Promise<TeamDispatchOutcome> {
-    const parent = this.deps.dbHandle.sqlite.prepare('SELECT idempotency_key FROM team_runs WHERE id = ?')
-      .get(ctx.teamRunId) as { idempotency_key: string } | undefined
-    const generatedPlan = parent?.idempotency_key.startsWith('generated-plan:')
-    if(generatedPlan){
-      try{this.assertGeneratedPlanBinding(ctx.teamId,parent!.idempotency_key)}
-      catch(error){const e=error as DaemonError;return {status:'failed',code:e.code,message:e.message,retryable:false}}
-      if(!this.deps.memberRouting)return {status:'failed',code:'TEAM_ROUTING_UNAVAILABLE',message:'Generated plans require verified offline member routing.',retryable:false}
-    }
     // Revalidate team membership & non-archived status immediately before dispatch
     const teamRow = this.deps.dbHandle.sqlite
       .prepare(`SELECT member_bot_ids_json, archived_at FROM teams WHERE id = ?`)
@@ -257,6 +237,8 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
       }
     }
 
+    const parent = this.deps.dbHandle.sqlite.prepare('SELECT idempotency_key FROM team_runs WHERE id = ?')
+      .get(ctx.teamRunId) as { idempotency_key: string } | undefined
     const privateTask = parent?.idempotency_key.startsWith('private-task:')
     const approved = privateTask && ctx.teamRunId ? readPrivateTaskMeta(this.deps.dbHandle, ctx.teamRunId) : null
     if (privateTask && (!approved?.revision || approved.taskId !== ctx.taskId ||
@@ -286,7 +268,6 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
         ...effective, live, accountId: effective.accountId,
         teamId: ctx.teamId, teamRunId: ctx.teamRunId, botId: ctx.assignedBotId, revision, identity,
         revalidate: () => {
-          if(generatedPlan)this.assertGeneratedPlanBinding(ctx.teamId,parent!.idempotency_key)
           if (this.deps.getRuntimeGeneration?.(effective.runtimeId) !== generation) {
             throw new DaemonError('TEAM_ROUTING_CHANGED', 'Runtime generation changed before dispatch', { statusCode: 409 })
           }
@@ -296,9 +277,6 @@ export class TeamsExecutionBridge implements DaemonTeamBridgeContract, TeamTaskD
           memberRouting.revalidate(key, resolved)
         },
       }
-    }
-    if (generatedPlan && (!this.isMockMode() || (!routing && !['mock', 'mock-offline'].includes(bot.runtimeId)))) {
-      return { status: 'failed', code: 'LIVE_PLANNER_GATED', message: 'Generated mock plans require an offline worker', retryable: false }
     }
     const sessionId = approved?.sessionId ?? (routing
       ? this.deps.sessionRepo.getOrCreateTeamSession({

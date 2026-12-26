@@ -7,6 +7,7 @@ import { useComposerTextareaHeight } from '../hooks/useComposerTextareaHeight.ts
 import { PinnedApprovals } from './PinnedApprovals.tsx'
 import { QueuedMessages } from './QueuedMessages.tsx'
 import { ComposerSendButton } from './ComposerSendButton.tsx'
+import { GroupDecisionCard } from './GroupDecisionCard.tsx'
 import { GroupComposerControls } from './GroupComposerControls.tsx'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed, errorText } from '../state/userText.ts'
@@ -74,6 +75,7 @@ export function TeamDiscussionView({
   const settled = useRef<{ id: string; writing: typeof writing } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [decisionOpen,setDecisionOpen]=useState(false)
   const [delegateOpen, setDelegateOpen] = useState(false)
   const [delegateBotId, setDelegateBotId] = useState<string>(team.memberBotIds[0] ?? team.leadBotId)
   const [delegateObjective, setDelegateObjective] = useState('')
@@ -346,7 +348,7 @@ export function TeamDiscussionView({
   return (
     <>
       <div className="gb-messages" role="log" aria-label={`${team.name} conversation`}>
-        {loaded && turns.length === 0 && !pending && !error && shownTasks.length === 0 && <EmptyTeam team={team} bots={bots}
+        {!decisionOpen && loaded && turns.length === 0 && !pending && !error && shownTasks.length === 0 && <EmptyTeam team={team} bots={bots}
           text={`Everyone replies unless you mention someone with @.${isMockMode ? '' : ' Replies are text only; a private task works with that bot’s own permission. Both use your plan limits.'}`} />}
         <div className="gb-messages-inner">
           {shownTasks.length > 0 && (
@@ -482,6 +484,7 @@ export function TeamDiscussionView({
             </p>
           </>}
           {error && <div role="alert" className="gb-card gb-team-problem">{error}</div>}
+          {decisionOpen&&<GroupDecisionCard key={JSON.stringify([team.id,team.projectId,team.leadBotId,team.memberBotIds])} team={team} discussionId={discussionId??null} bots={bots} isMockMode={isMockMode} onClose={()=>setDecisionOpen(false)} />}
           <div ref={endRef} />
         </div>
       </div>
@@ -614,6 +617,7 @@ export function TeamDiscussionView({
                 })
                 textareaRef.current?.focus()
               }} />
+            <button type="button" className="gb-btn-outline" disabled={!available||!team.projectId||busy||team.memberBotIds.length<2||team.memberBotIds.length>8} aria-pressed={decisionOpen} onClick={()=>setDecisionOpen(true)}>Decision</button>
             <ComposerSendButton canSend={available && !busy && Boolean(draft.trim())} stopping={busy}
               canQueue={available && Boolean(draft.trim())} queueLabel="Queue for when the group is done"
               onStop={() => void cancelDiscussion()} sendLabel="Send to group" stopLabel="Stop"

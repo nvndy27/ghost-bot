@@ -21,6 +21,7 @@ import {
   CreateComputerUseSessionInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateRoutineIpcInputSchema,
   CreateSessionInputSchema,
@@ -84,9 +85,6 @@ import {
   StartRunInputSchema,
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
-  GenerateTeamPlanInputSchema,
-  ReviewGeneratedTeamPlanSchema,
-  DiscardGeneratedTeamPlanSchema,
   TeamMemberRoutingKeySchema,
   CancelPrivateTaskInputSchema,
   DelegateTeamTaskInputSchema,
@@ -132,6 +130,9 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
+import { GroupDecisionService,DecisionLedger,decisionGroupDigest } from './teams/group-decision.ts'
+import { durableDecisionJournal,confirmedDecisionMemory } from './teams/decision-journal.ts'
+import { RegisteredDecisionAuthority,registeredOfflineDecisionRunner } from './teams/decision-authority.ts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
 import { RuntimeRegistry } from './runtime/registry.ts'
@@ -261,6 +262,7 @@ export class GhostBotDaemon {
   private teamMemberRouting: TeamMemberRoutingService | null = null
   private sidebarRepo: SidebarOrganizationRepository | null = null
   private memoryService: MemoryService | null = null
+  private groupDecision:GroupDecisionService|null=null
   private knowledgeService: KnowledgeService | null = null
   private mcpService: McpService | null = null
   private teamsService: TeamsService | null = null
@@ -410,6 +412,7 @@ export class GhostBotDaemon {
     this.sessionRepo.retitleFromPrompts()
     this.sidebarRepo = new SidebarOrganizationRepository(dbHandle)
     this.memoryService = new MemoryService(dbHandle, this.settingsRepo)
+    if(this.options.socketPath)this.groupDecision=new GroupDecisionService(new RegisteredDecisionAuthority(dbHandle,this.memoryService,()=>this.runtimeMode==='mock'),new DecisionLedger(durableDecisionJournal(dbHandle)),registeredOfflineDecisionRunner(dbHandle))
     this.knowledgeService = new KnowledgeService(dbHandle, this.settingsRepo)
     this.mcpService = new McpService({
       db: dbHandle,
@@ -448,7 +451,7 @@ export class GhostBotDaemon {
         accountId: null,
       }),
     })
-    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge, () => this.projectRegistry)
+    this.teamsService = new TeamsService(dbHandle, this.botRepo, teamsBridge)
     this.teamsService.reconcileOnStartup()
     dbHandle.transaction(() => pruneArchivedTeamMembers(dbHandle)) // repairs groups broken before deletion removed members
     liftTeamLimits(dbHandle)
@@ -1241,6 +1244,7 @@ export class GhostBotDaemon {
     if (this.memoryService) {
       this.memoryService.close()
       this.memoryService = null
+      this.groupDecision = null
     }
     if (this.knowledgeService) {
       this.knowledgeService.close()
@@ -2718,6 +2722,34 @@ export class GhostBotDaemon {
         }
       }
 
+      if(req.method==='POST'&&url.pathname==='/group-decision'&&this.options.socketPath&&this.groupDecision){
+        const parsed=GroupDecisionCommandSchema.safeParse(await readJsonBody(req,16384))
+        if(!parsed.success)throw new DaemonError('VALIDATION_ERROR','Invalid group decision request',{statusCode:400})
+        const input=parsed.data,service=this.groupDecision
+        try{
+          let result:unknown
+          switch(input.action){
+            case 'list':{
+              if(!this.dbHandle||!this.memoryService)throw Error('Decision unavailable')
+              const scope=await new RegisteredDecisionAuthority(this.dbHandle,this.memoryService,()=>this.runtimeMode==='mock').resolve(input.teamId,input.discussionId)
+              result={action:input.action,decisions:confirmedDecisionMemory(this.dbHandle,decisionGroupDigest(scope),scope.workspaceId)};break
+            }
+            case 'prepare':result={action:input.action,...await service.prepare(input)};break
+            case 'collect':result={action:input.action,...await service.collect(input)};break
+            case 'cancel':service.cancel(input);result={action:input.action,ok:true};break
+            case 'discard':result={action:input.action,ok:await service.discard(input)};break
+            case 'choose':result={action:input.action,receipt:await service.choose(input)??null};break
+            case 'undo':result={action:input.action,ok:await service.undo(input)===true};break
+          }
+          sendJson(res,200,GroupDecisionResponseSchema.parse(result))
+        }catch(error){
+          if(error instanceof DaemonError)throw error
+          // Never include raw question, candidate, provider or disk errors in a response.
+          throw new DaemonError('DECISION_UNAVAILABLE','Decision request unavailable, cancelled or not confirmed',{statusCode:409})
+        }
+        return
+      }
+
       if (this.memoryService) {
         const memoryService = this.memoryService
         if (this.options.socketPath && this.dbHandle && req.method === 'POST' &&
@@ -3301,25 +3333,6 @@ export class GhostBotDaemon {
           return
         }
 
-        if (req.method === 'POST' && (url.pathname === '/teams/plan/generate' || url.pathname === '/teams/plan/review' || url.pathname === '/teams/plan/discard')) {
-          if (!this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Plan editing requires the private desktop connection', { statusCode: 403 })
-          const body = await readJsonBody(req)
-          if (url.pathname.endsWith('/discard')) {
-            const input = DiscardGeneratedTeamPlanSchema.safeParse(body)
-            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid plan discard request', { statusCode: 400 })
-            sendJson(res, 200, teamsService.discardGeneratedPlan(input.data.teamId, input.data.draftId))
-          } else if (url.pathname.endsWith('/generate')) {
-            const input = GenerateTeamPlanInputSchema.safeParse(body)
-            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid planner request', { statusCode: 400 })
-            sendJson(res, 200, await teamsService.generatePlan(input.data.teamId, input.data.goal))
-          } else {
-            const input = ReviewGeneratedTeamPlanSchema.safeParse(body)
-            if (!input.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid reviewed plan', { statusCode: 400 })
-            sendJson(res, 200, await teamsService.reviewGeneratedPlan(input.data.teamId, input.data.goal, input.data.draftId, input.data.plan))
-          }
-          return
-        }
-
         if (req.method === 'GET' && url.pathname === '/teams') {
           const parsed = ListTeamsInputSchema.safeParse({
             ...(url.searchParams.has('limit') ? { limit: Number(url.searchParams.get('limit')) } : {}),
@@ -3413,7 +3426,6 @@ export class GhostBotDaemon {
                 statusCode: 400,
               })
             }
-            if (parsed.data.generatedConfirmation && !this.options.socketPath) throw new DaemonError('MAIN_SOCKET_REQUIRED', 'Generated plan execution requires the private desktop connection', { statusCode: 403 })
             sendJson(res, 201, await teamsService.startTeamRun(parsed.data))
             return
           }

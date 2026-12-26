@@ -52,6 +52,7 @@ import {
   CreateBotInputSchema,
   CreateKnowledgeCollectionInputSchema,
   CreateMemoryIpcInputSchema,
+  GroupDecisionCommandSchema, GroupDecisionResponseSchema,
   RememberCorrectionInputSchema, RememberCorrectionDecisionSchema, RememberCorrectionResponseSchema,
   CreateSessionInputSchema,
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
@@ -66,11 +67,6 @@ import {
   ListTeamMessagesIpcInputSchema,
   ListTeamsInputSchema,
   PreviewTeamPlanIpcInputSchema,
-  GenerateTeamPlanInputSchema,
-  ReviewGeneratedTeamPlanSchema,
-  DiscardGeneratedTeamPlanSchema,
-  GeneratedTeamPlanDtoSchema,
-  GeneratedTeamPlanReviewDtoSchema,
   StartTeamRunIpcInputSchema,
   TeamIdParamSchema,
   TeamAvatarPickResponseSchema,
@@ -1560,6 +1556,13 @@ function registerIpcHandlers(): void {
     })
   })
 
+  ipcMain.handle('ghost:teams:decision',async(event,params)=>{
+    if(!isAuthorizedSender(event))throw new Error('Unauthorized IPC sender')
+    const input=GroupDecisionCommandSchema.parse(params)
+    const result=await queryDaemon('/group-decision',GroupDecisionResponseSchema,{method:'POST',body:input})
+    if(result.action!==input.action)throw new Error('Unexpected decision response')
+    return result
+  })
   ipcMain.handle('ghost:memory:correction-get', async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     return queryDaemon('/memory-correction/get', RememberCorrectionResponseSchema,{method:'POST',body:RememberCorrectionInputSchema.parse(params)})
@@ -2469,29 +2472,6 @@ function registerIpcHandlers(): void {
     return queryDaemon(`/teams/${encodeURIComponent(teamId)}/delete`, z.object({ deletedId: z.string() }), { method: 'POST' })
   })
 
-  ipcMain.handle(IPC_CHANNELS.TEAMS_DISCARD_GENERATED_PLAN, async (event, params) => {
-    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    return queryDaemon('/teams/plan/discard', z.object({ discarded: z.boolean() }), {
-      method: 'POST', body: DiscardGeneratedTeamPlanSchema.parse(params),
-    })
-  })
-
-  ipcMain.handle(IPC_CHANNELS.TEAMS_GENERATE_PLAN, async (event, params) => {
-    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    assertBoundedTeamsIpcPayload(params)
-    return queryDaemon('/teams/plan/generate', GeneratedTeamPlanDtoSchema, {
-      method: 'POST', body: GenerateTeamPlanInputSchema.parse(params),
-    })
-  })
-
-  ipcMain.handle(IPC_CHANNELS.TEAMS_REVIEW_GENERATED_PLAN, async (event, params) => {
-    if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
-    assertBoundedTeamsIpcPayload(params)
-    return queryDaemon('/teams/plan/review', GeneratedTeamPlanReviewDtoSchema, {
-      method: 'POST', body: ReviewGeneratedTeamPlanSchema.parse(params),
-    })
-  })
-
   ipcMain.handle(IPC_CHANNELS.TEAMS_PREVIEW_PLAN, async (event, params) => {
     if (!isAuthorizedSender(event)) throw new Error('Unauthorized IPC sender')
     assertBoundedTeamsIpcPayload(params)
@@ -2514,7 +2494,6 @@ function registerIpcHandlers(): void {
         idempotencyKey: parsed.idempotencyKey,
         plan: parsed.plan,
         autoExecute: parsed.autoExecute,
-        generatedConfirmation: parsed.generatedConfirmation,
       },
     })
   })
