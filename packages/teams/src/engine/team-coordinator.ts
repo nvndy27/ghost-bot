@@ -254,7 +254,6 @@ export class TeamCoordinator {
             idempotencyKey: `${idempotencyKey}:plan:${planned.planKey}`,
             tokenBudget: limited ? planned.tokenBudget ?? defaultPerTaskTokens : 0,
             durationBudgetMs: planned.durationBudgetMs ?? team.bounds.maxDurationMs,
-            replyBudget: planned.replyBudget,
             teamRunId,
             planKey: planned.planKey,
             depthOverride: planned.depth,
