@@ -418,7 +418,7 @@ export function TeamWorkspaceView({
                     <StepIcon status={status} />
                     <span className="gb-team-step-name">{stepName(asString(task.planKey, taskId))}</span>
                     <span className="gb-muted">{botById.get(botId)?.name ?? botId}</span>
-                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{typeof task.tokensUsed === 'number' && task.tokensUsed > 0 ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
+                    <span className="gb-muted gb-team-step-status">{taskStatusLabel(status)}{task.replyLimitReached===true? ` · Reply limit reached (${task.maxAttempts})`:''}{typeof task.tokensUsed === 'number' && task.tokensUsed > 0 ? ` · ${task.tokensUsed.toLocaleString()} tokens` : ''}</span>
                     {failureReason && <p className="gb-team-problem">{failureReason}</p>}
                   </div>
                 )

@@ -180,3 +180,9 @@ test('A7 preview displays exact initial and maximum reply attempts; changing a c
   assert.throws(()=>parseGeneratedPlan(json({...plan,tasks:[{...plan.tasks[0]!,replyBudget:3},plan.tasks[1]!]}),team))
   assert.deepEqual(drafts.consume(team,goal,'scope',proposed.draftId,reviewed.confirmationId,plan),plan)
 })
+
+test('A7 native task DTO preserves reviewed attempt maximum for the actual renderer',async()=>{
+  const {TeamTaskDtoSchema}=await import('../packages/shared-types/ipc.ts')
+  const task=TeamTaskDtoSchema.parse({id:'native-task',teamRunId:'run',planKey:'Review_tests',assignedBotId:'worker',status:'failed',attempt:2,maxAttempts:2,replyLimitReached:true})
+  assert.deepEqual([task.attempt,task.maxAttempts,task.replyLimitReached],[2,2,true])
+})

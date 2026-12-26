@@ -1920,6 +1920,9 @@ export const TeamTaskDtoSchema = z.object({
   status: z.string(),
   dependencyState: z.string().optional(),
   sanitizedFailureReason: z.string().nullable().optional(),
+  attempt:z.number().int().nonnegative().optional(),
+  maxAttempts:z.number().int().positive().optional(),
+  replyLimitReached:z.boolean().optional(),
   tokensUsed: z.number().optional(),
   durationUsedMs: z.number().optional(),
 })

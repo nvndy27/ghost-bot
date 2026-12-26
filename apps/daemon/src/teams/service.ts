@@ -731,9 +731,9 @@ export class TeamsService {
     }
   }
 
-  listRunTasks(teamRunId: string): TeamTaskRecord[] {
+  listRunTasks(teamRunId: string): Array<TeamTaskRecord&{replyLimitReached:boolean}> {
     try {
-      return this.coordinator.listRunTasks(teamRunId, LOCAL_USER_ID)
+      return this.coordinator.listRunTasks(teamRunId, LOCAL_USER_ID).map(task=>({...task,replyLimitReached:task.attempt>=task.maxAttempts&&task.errorMessage?.startsWith('Reply attempt limit reached (')===true}))
     } catch (err) {
       mapTeamError(err)
     }
