@@ -1,10 +1,9 @@
-import { closeSync,constants,fstatSync,openSync,readFileSync,readlinkSync,realpathSync,statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { containsCredentialPattern } from '@ghost-bot/memory'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
-import { readDirectoryIdentity,sameDirectory,type DirectoryIdentity } from '../projects/directory.ts'
-import { deriveWorkspaceId, type MemoryService } from './service.ts'
+import type { MemoryService } from './service.ts'
+import {readRegisteredMemoryScope,verifyRegisteredMemoryScope,type ProjectScope} from './project-scope.ts'
 
 // Deliberately tiny vocabulary: no inferred instructions, quoted text, pasted credentials,
 // arbitrary identifiers or free-form tool output. False negatives are preferable.
@@ -40,7 +39,6 @@ export function repeatedCorrection(messages: readonly {id:string;text:string}[],
 type Input = { sessionId:string; replyId:string }
 type Decision = Input & ({action:'no'} | {action:'undo'} | {action:'yes'; content:string; scope:'bot'|'workspace'|'user';workspaceId?:string;workspaceRevision?:string})
 type RecordState = {state:'no'|'saving'|'saved'|'undoing'|'undone'; memoryId?:string; replyId?:string}
-type ProjectScope = DirectoryIdentity & {projectId:string;path:string;generation:string;workspaceId:string;workspaceRevision:string}
 type Candidate = {botId:string;text:string;key:string;project?:ProjectScope}
 const unavailable=()=>new DaemonError('CORRECTION_UNAVAILABLE','Correction is no longer available',{statusCode:409})
 const changedProject=()=>new DaemonError('MEMORY_SCOPE_UNAVAILABLE','Bot workspace changed since preview',{statusCode:409})
@@ -51,37 +49,8 @@ export class RememberCorrectionService {
 
   // This project scope is intentionally only the exact registered checkout,
   // not a home workspace, unregistered path or loosely inferred subfolder.
-  private projectScope(projectId:string|null,workspacePath:string):ProjectScope|undefined {
-    if(!projectId)return
-    const row=this.db.sqlite.prepare('SELECT id AS projectId,path,generation,device,inode,mount,birth,mountEpoch FROM workspace_projects WHERE id=?').get(projectId) as (DirectoryIdentity&{projectId:string;path:string;generation:string})|undefined
-    if(!row||row.path!==workspacePath)return
-    try{
-      if(realpathSync(workspacePath)!==row.path)return
-      const stat=statSync(row.path,{bigint:true})
-      if(!stat.isDirectory()||String(stat.dev)!==row.device||String(stat.ino)!==row.inode||String(stat.birthtimeNs)!==row.birth)return
-      // The final SQLite admission is synchronous. Re-prove native mount
-      // identity too, not only the inode/path (a bind remount can keep both).
-      if(process.platform==='linux'){
-        const fd=openSync(row.path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
-        try{
-          const pinned=fstatSync(fd,{bigint:true})
-          const mount=/^mnt_id:\s+(\d+)$/m.exec(readFileSync('/proc/self/fdinfo/'+fd,'utf8'))?.[1]
-          const epoch=readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim()+':'+statSync('/proc/self/ns/mnt',{bigint:true}).ino
-          if(!pinned.isDirectory()||String(pinned.dev)!==row.device||String(pinned.ino)!==row.inode||String(pinned.birthtimeNs)!==row.birth||
-            mount!==row.mount||epoch!==row.mountEpoch||readlinkSync('/proc/self/fd/'+fd)!==row.path)return
-        }finally{closeSync(fd)}
-      }else if(process.platform==='win32'){
-        if(row.mount!==String(stat.dev)||row.mountEpoch!=='00000000-0000-0000-0000-000000000000:1')return
-      }else return
-    }catch{return}
-    const workspaceId=deriveWorkspaceId(row.path)
-    const workspaceRevision=createHash('sha256').update(JSON.stringify([row.projectId,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
-    return {...row,workspaceId,workspaceRevision}
-  }
-  private async verifiedProject(project:ProjectScope|undefined) {
-    if(!project)return undefined
-    try{return sameDirectory(project,await readDirectoryIdentity(project.path,AbortSignal.timeout(5000)))?project:undefined}catch{return undefined}
-  }
+  private projectScope(projectId:string|null,workspacePath:string) { return readRegisteredMemoryScope(this.db,projectId,workspacePath) }
+  private verifiedProject(project:ProjectScope|undefined) { return verifyRegisteredMemoryScope(project) }
   private candidate(input:Input):Candidate|null {
     // Reuse the live canonical A2 visibility view (including binding/private
     // metadata, all linked routes, malformed config and archived bots).
