@@ -47,3 +47,20 @@ test('Antigravity steps pass on their output and their error', async () => {
     assert.deepEqual(seen, [['ok', 'built in 2s'], ['failed', 'command not found'], ['ok', undefined]])
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5 }) }
 })
+
+test('Antigravity text written after a step starts a new paragraph, never at the start of the answer', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ghost-paragraph-'))
+  const script = join(dir, 'agy.cjs')
+  const line = (value: object) => `console.log(${JSON.stringify(JSON.stringify(value))});`
+  const say = (text: string) => line({ event: 'step_update', step_update: { step_index: 0, step_type: 'agent_response', text_delta: text } })
+  const tool = (index: number, state: string) => line({ event: 'step_update', step_update: { step_index: index, step_type: 'tool', tool_name: 'run_command', state } })
+  await writeFile(script, tool(1, 'RUNNING') + tool(1, 'DONE') + say('Mình xem') + say(' file.') + tool(2, 'RUNNING') + tool(2, 'DONE') + say('Xong.')
+    + say('\n') + tool(3, 'RUNNING') + tool(3, 'DONE') + say('Hết.') + line({ event: 'result', result: { status: 'SUCCESS' } }))
+  try {
+    let text = ''
+    for await (const event of runAntigravityCli({ command: process.execPath, home: dir, cwd: dir, args: [script], prompt: 'x', signal: new AbortController().signal })) {
+      if (event.type === 'message.delta') text += event.text
+    }
+    assert.equal(text, 'Mình xem file.\n\nXong.\nHết.')
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5 }) }
+})

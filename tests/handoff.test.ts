@@ -178,3 +178,22 @@ test('handoff Git retries only known native contention with refreshed grant and 
  assert.equal((await gitFor(bridge as never,'bot')).branch,'main');assert.equal(contexts,2);assert.equal(new Set(operations).size,2)
  let denied=0;await assert.rejects(()=>gitFor({...bridge,inspectWorkspaceGit:async()=>{denied++;throw Error('Workspace authorization changed')}} as never,'bot'),/authorization changed/);assert.equal(denied,1)
 })
+
+test('a project bot whose folder was never allowed in the file panel still gets its branch and changed files',async()=>{
+ const {gitFor}=await import('../apps/desktop/src/state/handoffGit.ts')
+ const context={authorized:true,workspaceId:'ws',authGeneration:'grant-1',canonicalRoot:'C:\\p',ownerKind:'bot',ownerId:'bot'}
+ const tree={projectId:'p',path:'C:\\p',availability:'available',kind:'primary',branch:'main',worktreeId:'t'}
+ const refusal="Error invoking remote method 'ghost:workspace:git-inspect': Error: Workspace authorization changed or read access has not been granted"
+ const status={kind:'ready',branch:'main',head:null,revision:'r'.repeat(16),files:[{path:'src/a.ts',staged:false,unstaged:true},{path:'.env',staged:false,unstaged:true}]}
+ const bridge={resolveWorkspaceContext:async()=>context,inspectWorkspaceGit:async()=>{throw Error(refusal)},
+  listProjects:async()=>({projects:[{projectId:'p',path:'C:\\p',availability:'available'}]}),
+  listProjectWorktrees:async()=>({kind:'git',repositoryId:'repo',worktreeId:'t',worktrees:[tree]}),inspectProjectGitWrite:async()=>status}
+ const git=await gitFor(bridge as never,'bot')
+ assert.equal(git.branch,'main');assert.deepEqual(git.files,['src/a.ts'],'credential paths stay out');assert.equal(git.available,true)
+ const other=await gitFor({...bridge,listProjects:async()=>({projects:[{projectId:'p',path:'C:\\other',availability:'available'}]})} as never,'bot')
+ assert.equal(other.branch,'Unknown','a folder that is not a project the person added stays unread')
+ const moved=await gitFor({...bridge,inspectProjectGitWrite:async()=>({...status,branch:'topic'})} as never,'bot')
+ assert.deepEqual(moved.files,[]);assert.equal(moved.available,false,'files of another branch are not listed')
+ let count=0;const revoked=await gitFor({...bridge,resolveWorkspaceContext:async()=>++count===1?context:{...context,authGeneration:'grant-2'}} as never,'bot')
+ assert.equal(revoked.branch,'Unknown')
+})

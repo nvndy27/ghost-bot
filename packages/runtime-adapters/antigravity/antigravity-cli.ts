@@ -44,6 +44,9 @@ export async function* runAntigravityCli(input: {
   child.stdin.end(JSON.stringify({ event: 'user', message: { role: 'user', content: input.prompt } }) + '\n')
   let finished = false
   let wrote = false
+  // Text so far, and whether a step ran since it: new text then starts a paragraph, as claude-plan-cli does.
+  let answer = ''
+  let afterStep = false
   let contextTokens = 0
   const tools = new Set<string>()
   try {
@@ -56,6 +59,12 @@ export async function* runAntigravityCli(input: {
       const step = message.step_update
       if (message.event === 'step_update' && step?.step_type === 'agent_response' && typeof step.text_delta === 'string') {
         if (step.text_delta) wrote = true
+        if (step.text_delta && afterStep && answer && !answer.endsWith('\n')) {
+          answer += '\n\n'
+          yield { type: 'message.delta', text: '\n\n' }
+        }
+        if (step.text_delta) afterStep = false
+        answer += step.text_delta
         yield { type: 'message.delta', text: step.text_delta }
       }
       if (message.event === 'step_update' && step) {
@@ -68,6 +77,7 @@ export async function* runAntigravityCli(input: {
           const input = step.tool_info?.parameters ?? {}
           if (!tools.has(callId)) {
             tools.add(callId)
+            afterStep = true
             yield { type: 'tool.started', tool, callId, summary: String(input.CommandLine ?? input.TargetFile ?? input.AbsolutePath ?? input.Query ?? '').slice(0, 200) }
           }
           // agy names what a step returned in more than one way; the first one that holds text is kept.

@@ -316,6 +316,8 @@ test('a real group answers in text only and a member that reaches for a tool los
             const base = { runId: req.runId, seq: 1, timestamp: new Date().toISOString() }
             prompts.push(req.text)
             if (req.session.id === 'developer') yield { ...base, type: 'tool.started', tool: 'shell', callId: 'c', summary: 'x' }
+            // A lost connection the provider repairs itself is not a tool either.
+            yield { ...base, type: 'run.reconnecting', attempt: 1, message: 'stream disconnected' }
             yield { ...base, type: 'message.delta', text: 'hello' }
             yield { ...base, type: 'run.completed' }
           },

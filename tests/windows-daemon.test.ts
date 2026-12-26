@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import { inspectGitPush, applyGitPush, createLocalPushFixture } from '../apps/daemon/src/projects/git-push.ts'
 import { WindowsSecretStore } from '../apps/daemon/src/secrets/windows-store.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
+import { windowsCodexEnv } from '../packages/runtime-adapters/codex/codex-app-server.ts'
 
 // The real daemon, NTFS, Git for Windows and DPAPI. Nothing here can run on another system.
 const skip = process.platform !== 'win32' && 'Windows only'
@@ -132,4 +133,20 @@ test('credentials are readable again but never stored as text', { skip }, t => {
   assert.equal(stored.includes('123'), false)
   assert.equal(store.deleteProviderSecret(coord), true)
   assert.throws(() => store.resolveProviderSecret(coord))
+})
+
+test('a PowerShell command Codex runs leaves no module cache in the project', { skip }, t => {
+  const root = temporary('ghost-win-cache-')
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+  const run = (name: string, extra: NodeJS.ProcessEnv) => {
+    const project = join(root, name), profile = join(root, name + '-profile')
+    mkdirSync(project); mkdirSync(profile)
+    // The cache is written in the background some seconds after a module loads.
+    execFileSync(join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', 'Get-Command Get-FileHash | Out-Null; Get-FileHash $PSHOME\\powershell.exe | Out-Null; Start-Sleep 15'],
+      { cwd: project, env: { ...windowsCodexEnv(profile), PATH: process.env.PATH, ...extra }, timeout: 60_000 })
+    return existsSync(join(project, 'Microsoft'))
+  }
+  t.diagnostic('without the setting the cache lands in the project: ' + run('before', { PSModuleAnalysisCachePath: undefined }))
+  assert.equal(run('after', {}), false)
 })

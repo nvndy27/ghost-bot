@@ -11,6 +11,15 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Follow-up, same day: the maintainer saw real Codex 0.180.0 on Linux look ready for 0.7 to 1.4 s and then ask to trust the folder. The same happens on Windows in a bare terminal (trust after 0.6 to 3.0 s, hooks review after 3.1 s). Ready must now last 6 s, and Enter needs the input box to hold exactly the prompt, because Codex hides its hint once text is typed. Sending again after a failed start no longer types into the shell left behind.
 - `terminal-open-send` 14 pass (8 red before the fix), related tests, lint and typecheck as above. Real CLIs were only opened and typed into: Enter was never pressed, so a full send is still untried.
 
+## Fixes from the real-app check of 0.2.59 (#297), 2026-12-26
+
+- Found by hand on the installed 0.2.59 on Windows with real Claude, Codex and Antigravity plans, in a throwaway project.
+- Codex: codex-cli 0.180.0 with a local fake model (no account, no quota) sends `userMessage` and `reasoning` items in a text-only turn, and a command item between two deltas of one message. 0.2.59 turned these into tool events and a paragraph break; the fixed adapter reports only the command and keeps the message whole. New `tests/codex-item-events.test.ts` failed before the fix. An unknown item kind still counts as a tool.
+- The same false tool events made the Codex sandbox check count a try that never happened, and kept an empty Codex reply from being seen as empty. Both now look at real steps only.
+- Hand off called the bot Git route, which needs a read grant given by hand in the file panel; the electron test granted it first, so it passed. A registered project that is exactly the bot's folder is now read through the project registry.
+- File conflicts: a second save during a Git read hid that writer. One failed read removed the card.
+- Not run: the fixed build on a real account, and the branch label and Shared rules default in the running app.
+
 ## Release 0.2.59 (#259), 2026-12-26
 
 - `main` at a4be758 (before the version change): Linux CI, CodeQL, the Windows installer and installed-app check, and the Fedora package check passed.
