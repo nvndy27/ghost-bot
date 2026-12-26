@@ -958,6 +958,7 @@ const DecisionPlaceSchema=z.object({teamId:z.string().regex(/^team_[a-f0-9-]{36}
 const DecisionConsentSchema=DecisionPlaceSchema.extend({question:z.string().min(1).max(2000)})
 const DecisionOfferSchema=DecisionPlaceSchema.extend({scope:z.string().regex(/^[a-f0-9]{64}$/),ticket:z.uuid()})
 export const GroupDecisionCommandSchema=z.discriminatedUnion('action',[
+  DecisionPlaceSchema.extend({action:z.literal('list')}),
   DecisionConsentSchema.extend({action:z.literal('prepare')}),
   DecisionConsentSchema.extend({action:z.literal('collect'),token:z.uuid(),approvedReplies:z.number().int().min(3).max(9)}),
   DecisionPlaceSchema.extend({action:z.literal('cancel'),token:z.uuid()}),
@@ -966,6 +967,7 @@ export const GroupDecisionCommandSchema=z.discriminatedUnion('action',[
   DecisionOfferSchema.extend({action:z.literal('undo')}),
 ])
 export const GroupDecisionResponseSchema=z.discriminatedUnion('action',[
+  z.object({action:z.literal('list'),decisions:z.array(z.object({memoryId:z.string().max(256),content:z.string().max(4000),createdAt:z.string()}).strict()).max(256)}).strict(),
   z.object({action:z.literal('prepare'),token:z.uuid().nullable(),scope:z.string(),members:z.array(BotIdSchema).min(2).max(8),leader:BotIdSchema,replies:z.number().int().min(3).max(9),available:z.boolean()}).strict(),
   z.object({action:z.literal('collect'),scope:z.string(),ticket:z.uuid().nullable(),result:z.object({outcomes:z.array(z.object({botId:BotIdSchema,choice:z.string().max(1200),reason:z.string().max(1200)}).strict()).max(8),missing:z.array(BotIdSchema).max(8),summary:z.string().max(2400).nullable()}).strict()}).strict(),
   z.object({action:z.literal('cancel'),ok:z.boolean()}).strict(),

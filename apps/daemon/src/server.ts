@@ -130,8 +130,8 @@ import { RunOrchestrator } from './execution/orchestrator.ts'
 import { KnowledgeService } from './knowledge/service.ts'
 import { McpService, type McpSecretResolver } from './mcp/service.ts'
 import { MemoryService } from './memory/service.ts'
-import { GroupDecisionService,DecisionLedger } from './teams/group-decision.ts'
-import { durableDecisionJournal } from './teams/decision-journal.ts'
+import { GroupDecisionService,DecisionLedger,decisionGroupDigest } from './teams/group-decision.ts'
+import { durableDecisionJournal,confirmedDecisionMemory } from './teams/decision-journal.ts'
 import { RegisteredDecisionAuthority,offlineDecisionRunner } from './teams/decision-authority.ts'
 import { RememberCorrectionService } from './memory/remember-correction.ts'
 import { RuntimePolicyBroker } from './runtime/policy-broker.ts'
@@ -2729,6 +2729,11 @@ export class GhostBotDaemon {
         try{
           let result:unknown
           switch(input.action){
+            case 'list':{
+              if(!this.dbHandle||!this.memoryService)throw Error('Decision unavailable')
+              const scope=await new RegisteredDecisionAuthority(this.dbHandle,this.memoryService,()=>this.runtimeMode==='mock').resolve(input.teamId,input.discussionId)
+              result={action:input.action,decisions:confirmedDecisionMemory(this.dbHandle,decisionGroupDigest(scope),scope.workspaceId)};break
+            }
             case 'prepare':result={action:input.action,...await service.prepare(input)};break
             case 'collect':result={action:input.action,...await service.collect(input)};break
             case 'cancel':service.cancel(input);result={action:input.action,ok:true};break

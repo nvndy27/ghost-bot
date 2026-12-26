@@ -9,8 +9,8 @@ import {SettingsRepository} from '../apps/daemon/src/settings/repository.ts'
 import {MemoryService,deriveWorkspaceId} from '../apps/daemon/src/memory/service.ts'
 import {BotRepository} from '../apps/daemon/src/bots/repository.ts'
 import {TeamsService} from '../apps/daemon/src/teams/service.ts'
-import {GroupDecisionService,DecisionLedger} from '../apps/daemon/src/teams/group-decision.ts'
-import {durableDecisionJournal} from '../apps/daemon/src/teams/decision-journal.ts'
+import {GroupDecisionService,DecisionLedger,decisionGroupDigest} from '../apps/daemon/src/teams/group-decision.ts'
+import {durableDecisionJournal,confirmedDecisionMemory} from '../apps/daemon/src/teams/decision-journal.ts'
 import {RegisteredDecisionAuthority,offlineDecisionRunner} from '../apps/daemon/src/teams/decision-authority.ts'
 
 test('A8 real registered project memory: explicit decision only, exact Undo, outsider denied and stale scope rejected',async()=>{
@@ -31,6 +31,9 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     const service=new GroupDecisionService(authority,new DecisionLedger(durableDecisionJournal(db)),offlineDecisionRunner)
     const query={teamId:team.id,discussionId:null,question:'Choose a practical approach'}
     const counts=()=>['memories','team_runs','team_tasks','runs','messages'].map(table=>Number(db.sqlite.prepare('SELECT count(*) n FROM '+table).get()!.n))
+    const scope=await authority.resolve(team.id,null)
+    const visible=()=>confirmedDecisionMemory(db,decisionGroupDigest(scope),scope.workspaceId)
+    assert.deepEqual(visible(),[])
     const prep=await service.prepare(query)
     assert.equal(prep.replies,4)
     assert.deepEqual(counts(),[0,0,0,0,0])
@@ -41,6 +44,7 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     await assert.rejects(service.choose({...query,scope:offered.scope,ticket:offered.ticket!,botId:'outsider'}),/choice/i)
     const selected=await service.choose({...query,scope:offered.scope,ticket:offered.ticket!,botId:'worker'})
     assert.ok(selected?.memoryId)
+    assert.deepEqual(visible().map(row=>row.memoryId),[selected.memoryId])
     const peer=(await memory.listMemories({botId:'other',scopeKind:'workspace',limit:20,offset:0})).records
     assert.equal(peer.length,1)
     assert.equal(peer[0]!.id,selected.memoryId)
@@ -53,6 +57,15 @@ test('A8 real registered project memory: explicit decision only, exact Undo, out
     await service.undo({...query,scope:offered.scope,ticket:offered.ticket!})
     assert.equal(db.sqlite.prepare('SELECT status FROM memories WHERE id=?').get(selected.memoryId)?.status,'archived')
     assert.equal(db.sqlite.prepare('SELECT status FROM memories WHERE id=?').get(unrelated.id)?.status,'active')
+    assert.deepEqual(visible(),[])
+    const deniedQuery={...query,question:'Another safe question'}
+    const deniedPrep=await service.prepare(deniedQuery)
+    const deniedOffer=await service.collect({...deniedQuery,token:deniedPrep.token!,approvedReplies:4})
+    settings.updateSettings({memory:{enabled:false}})
+    await assert.rejects(service.choose({...deniedQuery,scope:deniedOffer.scope,ticket:deniedOffer.ticket!,botId:'lead'}),/disabled/i)
+    assert.equal(counts()[0],2)
+    settings.updateSettings({memory:{enabled:true}})
+    assert.deepEqual(visible(),[])
     const prep2=await service.prepare(query)
     const another=await service.collect({...query,token:prep2.token!,approvedReplies:4})
     db.sqlite.prepare('UPDATE agents SET workspace_path=? WHERE id=?').run(outside,'worker')

@@ -39,7 +39,7 @@ export class RegisteredDecisionAuthority implements DecisionAuthority {
       const override=this.db.sqlite.prepare('SELECT value_json FROM settings WHERE key=?').get('teams.member-routing:'+teamId+':'+id)
       return [row,override?routing.parse(JSON.parse(String(override.value_json))):null]
     })
-    const scope:DecisionScope={teamId,discussionId,projectId:team.project_id,workspaceId:project.workspaceId,leader:team.lead_bot_id,members,generation:digest([project.workspaceRevision,team.updated_at,botRows])}
+    const scope:DecisionScope={teamId,discussionId,projectId:team.project_id,workspaceId:project.workspaceId,projectRevision:project.workspaceRevision,leader:team.lead_bot_id,members,generation:digest([project.workspaceRevision,team.updated_at,botRows])}
     return {scope,project}
   }
   async resolve(teamId:string,discussionId:string|null){

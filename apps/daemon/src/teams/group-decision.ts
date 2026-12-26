@@ -91,8 +91,8 @@ export async function collectDecision(request:DecisionRequest,runner:DecisionRun
   return {outcomes,missing,summary}
 }
 
-type DecisionOffer={scope:string;question:string;result:DecisionResult;expiresAt:number}
-export type DecisionRecord={scope:string;state:'saving'|'saved'|'undoing'|'undone';reservedAt:number;memoryId?:string;contentDigest?:string;undoUntil?:number}
+type DecisionOffer={scope:string;group?:string;question:string;result:DecisionResult;expiresAt:number}
+export type DecisionRecord={scope:string;group?:string;state:'saving'|'saved'|'undoing'|'undone';reservedAt:number;memoryId?:string;contentDigest?:string;undoUntil?:number}
 export interface DecisionJournal {
   read(id:string):DecisionRecord|undefined
   write(id:string,record:DecisionRecord):void
@@ -114,7 +114,7 @@ export class DecisionLedger {
     const records=new Map<string,DecisionRecord>()
     this.journal=journal??{read:id=>records.get(id),write:(id,row)=>{records.set(id,row)}}
   }
-  offer(scope:string,question:string,result:DecisionResult){
+  offer(scope:string,question:string,result:DecisionResult,group?:string){
     if(!scope||scope.length>256||!result.outcomes.length||Object.keys(result).sort().join(',')!=='missing,outcomes,summary')throw Error('Decision unavailable')
     const identities=[...result.outcomes.map(row=>row.botId),...result.missing]
     if(identities.length<2||identities.length>MAX_MEMBERS||new Set(identities).size!==identities.length||
@@ -124,7 +124,7 @@ export class DecisionLedger {
     for(const [id,offer] of this.offers)if(offer.expiresAt<=this.now())this.offers.delete(id)
     if(this.offers.size>=MAX_OFFERS)throw Error('Too many open decisions')
     const id=randomUUID()
-    this.offers.set(id,{scope,question:safeText(question,MAX_QUESTION),result:structuredClone(result),expiresAt:this.now()+OFFER_TTL})
+    this.offers.set(id,{scope,...(group?{group}:{}),question:safeText(question,MAX_QUESTION),result:structuredClone(result),expiresAt:this.now()+OFFER_TTL})
     return id
   }
   discard(id:string,scope:string){
@@ -160,7 +160,7 @@ export class DecisionLedger {
     if(!outcome)throw Error('Decision choice unavailable')
     const content='Question: '+row.question+'\nChosen: '+outcome.choice+'\nReason: '+outcome.reason+'\nDate: '+new Date().toISOString()
     if(content.length>CONTENT_MAX)throw Error('Selected decision exceeds memory length')
-    const reservation:DecisionRecord={scope,state:'saving',reservedAt:this.now()}
+    const reservation:DecisionRecord={scope,...(row.group?{group:row.group}:{}),state:'saving',reservedAt:this.now()}
     if(!this.reserve(id,reservation))return
     this.offers.delete(id)
     // An uncertain memory response leaves a durable reservation, never a replay.
@@ -189,8 +189,9 @@ export class DecisionLedger {
 }
 
 /** Native scope resolver attests the owner, active group/members, exact discussion and registered project generation. */
-export type DecisionScope={teamId:string;discussionId:string|null;projectId:string;workspaceId:string;generation:string;leader:string;members:string[]}
-export const decisionScopeDigest=(scope:DecisionScope)=>createHash('sha256').update(JSON.stringify([scope.teamId,scope.discussionId,scope.projectId,scope.workspaceId,scope.generation,scope.leader,scope.members])).digest('hex')
+export type DecisionScope={teamId:string;discussionId:string|null;projectId:string;workspaceId:string;projectRevision?:string;generation:string;leader:string;members:string[]}
+export const decisionScopeDigest=(scope:DecisionScope)=>createHash('sha256').update(JSON.stringify([scope.teamId,scope.discussionId,scope.projectId,scope.workspaceId,scope.projectRevision,scope.generation,scope.leader,scope.members])).digest('hex')
+export const decisionGroupDigest=(scope:DecisionScope)=>createHash('sha256').update(JSON.stringify([scope.teamId,scope.projectId,scope.workspaceId,scope.projectRevision])).digest('hex')
 export interface DecisionAuthority {
   resolve(teamId:string,discussionId:string|null):Promise<DecisionScope>
   /** Use the existing MemoryService and guard the exact reservation inside the actual insertion transaction. */
@@ -258,7 +259,7 @@ export class GroupDecisionService {
       }
       const result=await collectDecision({question,members:[...scope.members],leader:scope.leader,approvedReplies:input.approvedReplies},isolated,combined)
       await verify()
-      return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result):null}
+      return {result,scope:prepared.scope,ticket:result.outcomes.length?this.ledger.offer(prepared.scope,question,result,decisionGroupDigest(scope)):null}
     }catch(error){
       if(error instanceof DecisionCallUnsettled)this.quarantined.add(place)
       throw error
