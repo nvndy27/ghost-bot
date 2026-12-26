@@ -38,6 +38,12 @@ First slice complete; #68 is closed. The statements below record its scope and l
 
 ### Overnight foundation (#259)
 
+- **Verified** — Local chat search (#261), migration 18 backend projection/FTS, sidebar and anchored transcript accepted in main. Cumulative A3 regression remains pending.
+
+- **Verified** — File-conflict evidence (#260): read-only conflict observations without locking; A1 notification/Stop/diff accepted in main. Cumulative A3 regression remains pending.
+
+- **Tested** — Daily summary (#262): standalone ca954d53 passed hosted Linux and Windows gates; integrated candidate needs fresh cumulative validation of prior-day projection, draft-only navigation and dismissal.
+
 - **Blocked** — Generated group plan (#275), approved ahead of v0.3: local offline draft/strict preview/explicit Run candidate only. Native read-only code reading, complete B1 acceptance and exact-head CI pending.
 
 ## Later
@@ -46,3 +52,7 @@ First slice complete; #68 is closed. The statements below record its scope and l
 - **Not Started** — v0.4+ Companion and optimization: Dots-inspired event-driven goals, explicit consent/budgets and background lifecycle; advanced routing, remote workspace, cloud computer, mobile and marketplace only after community demand and separate design/security acceptance. Commercial plans are deferred until meaningful adoption; no paywalls in the first alpha.
 
 The finished v0.1 plan and Phases 0–6 are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/ROADMAP.md).
+
+- **In Progress** — Handoff (#269): local draft, Git evidence, local navigation backlink and optional tool-free mock summary; live summary remains disabled pending native permission evidence. Hosted UI and independent acceptance pending.
+
+- **In Progress** — Remember this? (#271): conservative local repeated corrections, explicit save/Undo, durable refusals and canonical scope. Focused native tests pass; integrated Electron and cumulative CI pending.

@@ -13,6 +13,8 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Overnight track (#259)
 
+- [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.
+
 - [#275](https://github.com/nvndy27/ghost-bot/issues/275): preserve the local offline generated-plan slice; prove native lead read-only execution without any approvals/MCP, then qualify B1 editing, explicit Run, four viewport/theme captures and full regression. Do not enable live planner before those gates.
 
 ## Later
@@ -23,3 +25,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 - [#4](https://github.com/nvndy27/ghost-bot/issues/4): live Teams, Scheduler, Computer Use and other gated features.
 - Full automation of terminal questions, stopping only for passwords and high-impact actions.
 - Windows first: no Linux or macOS packages until a Windows version is stable.
+
+- #269 A4: verify exact-head actual Hand off fixture (cancel, scoped worktrees, offline distinct-provider draft, no target run, reload/backlink, seven A4 screenshots and all prior gates); keep live source summary disabled until native no-tools policy proven. Finish independent review and all CI gates before merge.
+
+- #271 A6: require exact cumulative Linux/Windows CI, all 30 PNGs and independent actual mock smoke (first/second/third, disabled save, three refusals, scope, exact Undo and relaunch), then verify real-app combined regression. A5 remains draft Blocked.

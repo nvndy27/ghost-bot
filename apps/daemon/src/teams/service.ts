@@ -35,7 +35,7 @@ function mapTeamError(err: unknown): never {
   if (err instanceof DaemonError) throw err
   if (err instanceof TeamError) {
     const status =
-      err.code === 'TEAM_NOT_FOUND' || err.code === 'TEAM_RUN_NOT_FOUND' || err.code === 'TASK_NOT_FOUND'
+      err.code === 'TEAM_NOT_FOUND' || err.code === 'TEAM_RUN_NOT_FOUND' || err.code === 'TASK_NOT_FOUND' || err.code === 'MESSAGE_NOT_FOUND'
         ? 404
         : err.code === 'SCOPE_FORBIDDEN' || err.code === 'NON_MEMBER_BOT'
           ? 403
@@ -603,7 +603,7 @@ export class TeamsService {
 
   listMessages(
     teamId: string,
-    options?: { limit?: number; afterSeq?: number; teamRunId?: string; viewerBotId?: string },
+    options?: { limit?: number; afterSeq?: number; teamRunId?: string; viewerBotId?: string; searchAnchorMessageId?:string },
   ): TeamMessageRecord[] {
     try {
       if (options?.viewerBotId) {

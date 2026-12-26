@@ -1,3 +1,15 @@
+## Local chat search (#261)
+
+- Sidebar and message highlighting follow handoff A2. A1+A2 were accepted on main; A3 combined candidate still requires fresh cumulative gates. The fallback is scoped to search; a full clean installation on SQLite without FTS5 is not qualified because existing historical memory/knowledge migrations still require it. The integrated A1+A2 CI passed, but the A3 candidate requires cumulative verification. Installed-package migration remains a separate gate.
+
+## File-conflict evidence (#260)
+
+- A1 warnings, View diff and Stop are wired on the branch; group reports name and stop only verified ordinary workers for the currently selected group run. Account/routing ambiguity suppresses attribution. Only reliably attributed structured writes are named; arbitrary terminal edits are anonymous. Incomplete Git inspections cannot prove a path clean. A1+A2 Linux/Windows CI and mock app flows passed on the prior accepted checkpoint; the A3 integrated head needs fresh cumulative tests.
+
+## Daily summary backend (#262)
+
+- The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
+
 ## Generated group plan (#275)
 
 - The local B1 candidate produces a deterministic offline mock draft, not a model/code-reading plan. Real read-only planner capability is blocked for all live providers: existing worker bridge uses the bot's own permission, and a prompt alone is not a native read-only grant. The generated mock plan cannot dispatch live workers. Use the existing template for live groups. Per-step editable reply ceilings, drag/Undo and production UI acceptance/screenshots remain pending. No merge or release.
@@ -180,3 +192,7 @@ The bounded PTY input probe verified safe saturation and queue disposal. Long-du
 - Electron E2E for `alpha2a` also times out on the Wayland dev machine (see PROGRESS); confirm on CI.
 
 - **#74 · denied folders:** `denied` is shown for EACCES/EPERM only. Network or removable drives that fail otherwise still appear as unavailable. The Git inspector shows "Permission denied" without a reason line.
+
+- A4 Handoff (#269): only current working-tree Git changes are listed, not historical commit attribution. Missing Git access or truncated status is labeled incomplete. The bot Git route intentionally rejects redirected Git metadata; a separately registered and exactly matched linked checkout can disclose its verified branch only, not a changed-file list. Unregistered/invalid linked checkouts remain Unknown. Local fallback leaves unverified Done blank. Live model generation remains disabled; only the mock-offline read-only source can request a deterministic, tool-free placeholder summary. Users complete fields manually. Existing built app and cross-provider UI acceptance not yet verified.
+
+- A6 (#271): intentionally recognizes only a small explicitly supported wording vocabulary; after 500 eligible turns fails closed rather than guessing. Project scope is offered only for an exact registered workspace. Native mock desktop screenshots and cumulative CI pending.
