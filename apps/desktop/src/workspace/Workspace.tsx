@@ -18,7 +18,7 @@ import { ActivityMascot } from './ActivityMascot.tsx'
 import { ProjectFilesPanel } from './ProjectFilesPanel.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { trustLabel } from './ProjectSettings.tsx'
-import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent } from './projectRegistryEvents.ts'
+import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent, watchWorktrees } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
 import { onWindows, readTerminalPreferences, terminalPreferencesChanged, windowsShells } from './terminalPreferences.ts'
@@ -95,6 +95,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [focusPath, setFocusPath] = useState<string>()
   const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
   const inspecting = (visible && inspectorOpen && !sharedPanel) || embedded
+  // Terminal can stay mounted while Chat shows; its worktree list is only re-read while it is on screen.
+  const shown = useRef(false)
+  shown.current = visible || embedded
   // Opening a file or a diff needs the centre: from the chat, that means Split.
   const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -248,14 +251,20 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     if (!projectId) return
     const request = new AbortController()
     const { signal } = request
+    let stopWatching = () => {}
     void retryInspection(() => bridge.listProjectWorktrees(projectId), signal).then(value => {
       if (signal.aborted) return
       setInventory({ projectId, value })
       setMessage(message => message === 'Worktree inventory unavailable.' ? '' : message)
+      // A branch switched while the window keeps focus (an embedded terminal) has no focus event to reload on;
+      // a change reloads the projects, which reads this list again and the chat's project rows too.
+      stopWatching = watchWorktrees(() => bridge.listProjectWorktrees(projectId), value,
+        () => window.dispatchEvent(new Event(projectsChanged)),
+        undefined, () => document.visibilityState === 'visible' && shown.current)
     }).catch(() => {
       if (!signal.aborted) { setInventory({ projectId }); setMessage('Worktree inventory unavailable.') }
     })
-    return () => { request.abort() }
+    return () => { request.abort(); stopWatching() }
   }, [bridge, projectId, projects])
 
   useEffect(() => {
