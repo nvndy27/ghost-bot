@@ -44,3 +44,17 @@ test('the worktree list is read again while the window shows, and only a change 
   await tick()
   assert.equal(reads, 4)
 })
+
+test('a read still running when the watch stops reports nothing', async (t) => {
+  const { watchWorktrees } = await import('../apps/desktop/src/workspace/projectRegistryEvents.ts')
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let finish: (value: { branch: string }) => void = () => {}
+  const seen: string[] = []
+  const stop = watchWorktrees(() => new Promise<{ branch: string }>(resolve => { finish = resolve }), { branch: 'main' },
+    value => seen.push(value.branch), 10_000, () => true)
+  t.mock.timers.tick(10_000)
+  stop()
+  finish({ branch: 'old-project-branch' })
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  assert.deepEqual(seen, [])
+})

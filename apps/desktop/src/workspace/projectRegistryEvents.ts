@@ -55,13 +55,15 @@ export function watchWorktrees<T>(read: () => Promise<T>, current: T, onChange: 
   every = 10_000, visible = () => document.visibilityState === 'visible') {
   let last = JSON.stringify(current)
   let reading = false
+  let stopped = false
   const timer = setInterval(() => {
-    if (reading || !visible()) return
+    if (stopped || reading || !visible()) return
     reading = true
     read().then(value => {
       const text = JSON.stringify(value)
-      if (text !== last) { last = text; onChange(value) }
+      // A read that ends after the watch stopped belongs to a project or window that is gone.
+      if (!stopped && text !== last) { last = text; onChange(value) }
     }, () => undefined).finally(() => { reading = false })
   }, every)
-  return () => clearInterval(timer)
+  return () => { stopped = true; clearInterval(timer) }
 }

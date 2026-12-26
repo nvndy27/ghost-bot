@@ -95,6 +95,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   const [focusPath, setFocusPath] = useState<string>()
   const embedded = (sharedPanel || !visible) && Boolean(embedSlot)
   const inspecting = (visible && inspectorOpen && !sharedPanel) || embedded
+  // Terminal can stay mounted while Chat shows; its worktree list is only re-read while it is on screen.
+  const shown = useRef(false)
+  shown.current = visible || embedded
   // Opening a file or a diff needs the centre: from the chat, that means Split.
   const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
@@ -256,7 +259,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       // A branch switched while the window keeps focus (an embedded terminal) has no focus event to reload on;
       // a change reloads the projects, which reads this list again and the chat's project rows too.
       stopWatching = watchWorktrees(() => bridge.listProjectWorktrees(projectId), value,
-        () => window.dispatchEvent(new Event(projectsChanged)))
+        () => window.dispatchEvent(new Event(projectsChanged)),
+        undefined, () => document.visibilityState === 'visible' && shown.current)
     }).catch(() => {
       if (!signal.aborted) { setInventory({ projectId }); setMessage('Worktree inventory unavailable.') }
     })
