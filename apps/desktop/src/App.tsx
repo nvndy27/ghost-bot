@@ -202,7 +202,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
   const pendingApproval = isThisRun ? activeRun?.pendingApproval : null
   const displayText =
-    msg.status === 'interrupted' && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
+    msg.status === 'interrupted' && !msg.meta?.ended && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
       ? `${msg.text}${msg.text ? '\n\n' : ''}[Interrupted — daemon restarted]`
       : msg.text
 
@@ -215,6 +215,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
     endedAt: typeof msg.meta?.endedAt === 'string' ? msg.meta.endedAt : undefined,
+    ended: msg.meta?.ended as Extract<ChatMessage, { role: 'assistant' }>['ended'],
     error: typeof msg.meta?.error === 'string' ? friendlyError(msg.meta.error) : undefined,
     references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
@@ -785,13 +786,13 @@ export function App({
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
                 const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}), at: nextText.length, startedAt: evt.timestamp })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
                 const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -3521,6 +3522,7 @@ export function App({
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
+              onContinue={hasBridge && activeSessionId ? text => void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, text) : undefined}
               searchFocused={Boolean(hit)}
               messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               afterMessages={!chatSearch.active && <>

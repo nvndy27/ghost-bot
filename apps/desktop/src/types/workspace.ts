@@ -32,6 +32,10 @@ export interface ToolStep {
   detail?: string
   /** What it returned, or why it failed. */
   output?: string
+  /** How much of the reply's text came before this step; old replies have none of these three. */
+  at?: number
+  startedAt?: string
+  endedAt?: string
 }
 
 export interface PendingApproval {
@@ -80,6 +84,8 @@ export type ChatMessage =
       endedAt?: string
       /** Why the reply failed. */
       error?: string
+      /** Why it stopped short, from saved data only: Stop, the app closed, every reconnect try used, or no reason given. */
+      ended?: 'you' | 'closed' | 'none' | { lost: number }
       /** The provider is reconnecting; cleared by the next text or step. */
       reconnecting?: string
       /** Shown at once while the message is on its way to the daemon. */

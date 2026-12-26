@@ -148,31 +148,49 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string }
-type RunEventRow = { seq: number; type: string; payload_json: string }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; at?: number; startedAt?: string; endedAt?: string }
+type RunEventRow = { seq: number; type: string; payload_json: string; timestamp?: string }
 export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
 
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
 
-/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed. */
+/** Steps of a reply with what each one touched (file, command) and what it returned or why it failed.
+ *  `at`: how much of the reply's text was written before the step began, and `startedAt`/`endedAt`, when the events carry times (every saved run does). */
 export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
   const steps = new Map<string, ToolStep>()
+  let written = 0
   for (const event of events) {
-    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown }
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; delta?: unknown }
+    if (event.type === 'message.delta') { if (typeof payload.delta === 'string') written += payload.delta.length; continue }
     const id = String(payload.toolCallId ?? `tool-${event.seq}`)
     if (event.type === 'tool.started') {
       const detail = text(payload.summary, 200)
-      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}) })
+      steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}),
+        ...(event.timestamp ? { at: written, startedAt: event.timestamp } : {}) })
     } else if (event.type === 'tool.completed') {
       const step = steps.get(id)
       if (!step) continue
       const result = toolResult(payload)
       step.status = result.failed ? 'failed' : 'done'
       if (result.output) step.output = result.output
+      if (event.timestamp) step.endedAt = event.timestamp
     }
   }
   return [...steps.values()]
+}
+
+export type EndReason = 'you' | 'closed' | 'none' | { lost: number }
+
+/** Why a reply ended without finishing, from what was saved only: Stop, the app closing, or every reconnect try used up; anything else gives no reason. */
+export function endReason(status: string, code: string | undefined, events: readonly RunEventRow[]): EndReason | undefined {
+  if (status === 'cancelled') return 'you'
+  if (status !== 'failed' && status !== 'interrupted' && !(status === 'completed' && code)) return undefined
+  if (code === 'DAEMON_RESTARTED') return 'closed'
+  const last = [...events].reverse().find(event => event.type === 'run.reconnecting')
+  const tries = last && JSON.parse(last.payload_json) as { attempt?: unknown; maxAttempts?: unknown }
+  if (code === 'RUNTIME_DISCONNECTED' && tries && typeof tries.maxAttempts === 'number' && typeof tries.attempt === 'number' && tries.attempt >= tries.maxAttempts) return { lost: tries.maxAttempts }
+  return 'none'
 }
 
 /** The last approval of a reply once it was decided, so its command stays readable after Approve or Deny. */
@@ -802,10 +820,10 @@ export class SessionRepository {
       if (message.role !== 'assistant' || !message.runId) return message
       const tools = this.toolSteps(message.runId, message.status !== 'streaming')
       const references = this.referencesUsed(message.runId)
-      const { endedAt, error } = this.runEnd(message.runId)
+      const { endedAt, error, ended } = this.runEnd(message.runId)
       const approval = this.decidedApproval(message.runId)
-      return tools.length || references || error || endedAt || approval
-        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}), ...(approval ? { approval } : {}) } }
+      return tools.length || references || error || endedAt || approval || ended
+        ? { ...message, meta: { ...message.meta, ...(tools.length ? { tools } : {}), ...(references ? { references } : {}), ...(error ? { error } : {}), ...(endedAt ? { endedAt } : {}), ...(approval ? { approval } : {}), ...(ended ? { ended } : {}) } }
         : message
     })
     return {
@@ -834,19 +852,23 @@ export class SessionRepository {
     return undefined
   }
 
-  /** When the reply ended and, if it failed, why. */
-  private runEnd(runId: string): { endedAt?: string; error?: string } {
+  /** When the reply ended and, if it failed, why; `ended` is the reason it stopped short, when the run says. */
+  private runEnd(runId: string): { endedAt?: string; error?: string; ended?: EndReason } {
     const row = this.dbHandle.sqlite.prepare('SELECT status, ended_at, error_json FROM runs WHERE id = ?')
       .get(runId) as { status: string; ended_at: string | null; error_json: string | null } | undefined
-    const message = row?.status === 'failed' && row.error_json ? (JSON.parse(row.error_json) as { message?: unknown }).message : undefined
-    return { ...(row?.ended_at ? { endedAt: row.ended_at } : {}), ...(typeof message === 'string' ? { error: message } : {}) }
+    const saved = row?.error_json ? JSON.parse(row.error_json) as { message?: unknown; code?: unknown } : undefined
+    const message = row?.status === 'failed' ? saved?.message : undefined
+    const reconnects = this.dbHandle.sqlite.prepare(`SELECT seq, type, payload_json FROM run_events WHERE run_id = ? AND type = 'run.reconnecting' ORDER BY seq`)
+      .all(runId) as unknown as RunEventRow[]
+    const ended = row ? endReason(row.status, typeof saved?.code === 'string' ? saved.code : undefined, reconnects) : undefined
+    return { ...(row?.ended_at ? { endedAt: row.ended_at } : {}), ...(typeof message === 'string' ? { error: message } : {}), ...(ended ? { ended } : {}) }
   }
 
   /** `ended`: nothing runs any more, so a step that never reported back is `stopped`, not running. */
   private toolSteps(runId: string, ended: boolean): ToolStep[] {
     const events = this.dbHandle.sqlite
-      .prepare(`SELECT seq, type, payload_json FROM run_events
-                WHERE run_id = ? AND type IN ('tool.started', 'tool.completed') ORDER BY seq`)
+      .prepare(`SELECT seq, type, payload_json, timestamp FROM run_events
+                WHERE run_id = ? AND type IN ('message.delta', 'tool.started', 'tool.completed') ORDER BY seq`)
       .all(runId) as unknown as RunEventRow[]
     return foldToolSteps(events, ended)
   }
