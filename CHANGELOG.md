@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Codex version check: a terminated probe or temporary host resource failure keeps a known version instead of reporting the CLI missing. The check timeout is unchanged.
+
 - Group run draft (#275): bounded registered source facts, strict editable offline mock plan preview, one-use confirmation, step rename/reorder/Undo and explicit Run. Includes per-step reply attempt ceilings and a manually confirmed initial isolated read-only Linux Antigravity candidate (fake transport test only); other provider/platform/ordinary workspace paths remain gated.
 
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.
