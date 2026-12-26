@@ -29,6 +29,9 @@ test('A7 rejects malformed, over-budget, unknown and nonmember planning output',
     json({ ...valid, summary: 'xoxb-' + 'A'.repeat(16) }),
     json({ ...valid, summary: 'ｍật ｋhẩu： example' }),
     json({ ...valid, summary: 'hidden\u200bformat' }),
+    json({ ...valid, summary: 'mật khẩu là example' }),
+    json({ ...valid, summary: 'password is example' }),
+    json({ ...valid, summary: 'access token example' }),
     json({ ...valid, tasks: [{ ...valid.tasks[0], write: true }, valid.tasks[1]] }),
     json({ ...valid, tasks: [{ ...valid.tasks[0], assignedBotId: 'other' }, valid.tasks[1]] }),
     json({ ...valid, tasks: [{ ...valid.tasks[0], dependsOn: ['lead_synthesis'] }, valid.tasks[1]] }),
@@ -131,7 +134,7 @@ test('A7 real service/migrated DB: mock draft creates zero tasks; only exact one
 })
 
 test('A7 B1 editor: summary is immutable; move respects dependencies; last worker cannot disappear', async () => {
-  const { addPlanStep, movePlanStep, removePlanStep, updatePlanStep } = await import('../apps/desktop/src/state/teamPlan.ts')
+  const { addPlanStep, movePlanStep, movePlanStepTo, removePlanStep, updatePlanStep } = await import('../apps/desktop/src/state/teamPlan.ts')
   let plan = addPlanStep(valid, 'worker', 'Independent check')
   assert.equal(updatePlanStep(plan, 'lead_synthesis', { assignedBotId: 'worker', prompt: 'Changed' }), plan)
   assert.equal(removePlanStep(plan, 'lead_synthesis'), plan)
@@ -142,4 +145,9 @@ test('A7 B1 editor: summary is immutable; move respects dependencies; last worke
   assert.equal(movePlanStep(plan, 'lead_synthesis', -1), plan)
   const dependent = { ...plan, tasks: [{ ...plan.tasks[0] }, { ...plan.tasks[1], dependsOn: [added] }, plan.tasks[2]] }
   assert.equal(movePlanStep(dependent, added, 1), dependent)
+  assert.equal(movePlanStepTo(dependent, added, dependent.tasks[1].planKey), dependent)
+  assert.equal(movePlanStepTo(plan, added, 'lead_synthesis'), plan)
+  const dragged=movePlanStepTo(plan, added, plan.tasks[1].planKey)
+  assert.equal(dragged.tasks[1].planKey, added)
+  assert.equal(dragged.tasks.at(-1)?.planKey, 'lead_synthesis')
 })

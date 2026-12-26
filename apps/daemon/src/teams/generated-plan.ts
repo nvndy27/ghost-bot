@@ -16,7 +16,7 @@ function invalid(message: string): never {
 /** Reject known credential forms and invisible formatting before a draft stores or displays text. */
 export function assertSafePlannerText(text: string): string {
   const normalized = text.normalize('NFKC')
-  const credentialLabel = /(?:password|passphrase|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|authorization|secret|cookie|private[ _-]?key|mật[ _-]?khẩu|mã[ _-]?bí[ _-]?mật|khóa[ _-]?api)\s*[:=]/iu
+  const credentialLabel = /(?:^|[^\p{L}\p{N}_])(?:password|passphrase|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|authorization|secret|cookie|private[ _-]?key|mật[ _-]?khẩu|mã[ _-]?bí[ _-]?mật|khóa[ _-]?api)(?:\s*[:=]|\s+\S)/iu
   if (containsCredentialPattern(text) || containsCredentialPattern(normalized) || redactSecrets(normalized) !== normalized || credentialLabel.test(normalized) ||
       /\p{Cf}/u.test(text) || Array.from(text).some(c => /\p{Cc}/u.test(c) && !['\n','\t','\r'].includes(c))) {
     invalid('Remove credentials or hidden formatting from the planning text')

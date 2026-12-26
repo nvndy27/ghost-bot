@@ -83,19 +83,28 @@ export function removePlanStep(plan: TeamPlan, planKey: string): TeamPlan {
 }
 
 
-/** Keyboard/drag reorder may move independent steps, but not a dependency or the lead's summary. */
-export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): TeamPlan {
+/** Move one step to the target's position, retaining the original dependency order or refusing.
+ * Dropping on the immutable summary never moves either side. */
+export function movePlanStepTo(plan: TeamPlan, planKey: string, targetKey: string): TeamPlan {
   const at = plan.tasks.findIndex(task => task.planKey === planKey)
-  const to = at + delta
-  if (at < 0 || to < 0 || to >= plan.tasks.length || planKey === SYNTHESIS || plan.tasks[to].planKey === SYNTHESIS) return plan
+  const to = plan.tasks.findIndex(task => task.planKey === targetKey)
+  if (at < 0 || to < 0 || at === to || planKey === SYNTHESIS || targetKey === SYNTHESIS) return plan
   const tasks = [...plan.tasks]
-  ;[tasks[at], tasks[to]] = [tasks[to], tasks[at]]
+  const [step] = tasks.splice(at, 1)
+  tasks.splice(to, 0, step!)
   const earlier = new Set<string>()
   for (const task of tasks) {
     if (task.dependsOn?.some(key => !earlier.has(key))) return plan
     earlier.add(task.planKey)
   }
   return renumber({ ...plan, tasks })
+}
+
+/** Keyboard reorder uses the same exact dependency and immutable summary check as dragging. */
+export function movePlanStep(plan: TeamPlan, planKey: string, delta: -1 | 1): TeamPlan {
+  const at = plan.tasks.findIndex(task => task.planKey === planKey)
+  const target = at >= 0 ? plan.tasks[at + delta] : undefined
+  return target ? movePlanStepTo(plan, planKey, target.planKey) : plan
 }
 
 export type TeamPlanDraft = {
