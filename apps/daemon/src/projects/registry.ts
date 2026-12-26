@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { closeSync, constants, fstatSync, openSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import {
   DIFFERENT_FOLDER,
@@ -9,7 +10,7 @@ import { z } from 'zod'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError } from '../errors.ts'
 import { code, directoryIdentity, directoryPath, identify, isOpenedAt, mountId, readDirectoryIdentity, sameDirectory, windows } from './directory.ts'
-import { listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
+import { isSensitiveSegment, listContainedDirectory, readContainedTextFile, saveContainedTextFile, type WorkspaceDescriptorCheck } from '../workspace/containment.ts'
 import { publicConflictView } from '@ghost-bot/shared-types/file-conflict-view'
 import { groupProjectIsCurrent } from './group-writer.ts'
 import { fileConflicts, type DirtyCheckout } from './file-conflicts.ts'
@@ -18,6 +19,7 @@ import { inspectLocalGit, applyLocalGit } from './git-local-write.ts'
 import { inspectGitPush, applyGitPush } from './git-push.ts'
 import { PullRequests, githubRepository } from './pull-requests.ts'
 import { inspectProjectStatus, originAddress, projectWorktreeInventory, resolveWorktree, withGit, type RegisteredRoot } from './git.ts'
+import { assertSafePlannerText } from '../teams/generated-plan.ts'
 
 const rowSchema = directoryIdentity.extend({
   id: ProjectId, path: directoryPath, name: ProjectName, generation: z.uuid(),
@@ -682,6 +684,87 @@ export class ProjectRegistry {
       this.requireGeneration(row.id, row.generation)
       return { entries: result.entries.filter(item => ProjectFilePath.safeParse(item.relativePath).success),
         truncated: result.truncated }
+    }, caller, 5000, CLICK_SLOTS)
+  }
+
+  /** Re-prove registered root identity at the synchronous run admission boundary. */
+  assertPlanningIdentity(projectId: string, path: string, generation: string, expected: string) {
+    const row = this.byId(projectId)
+    this.requireGeneration(projectId, generation)
+    const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
+    if (row.path !== path || identity !== expected) throw stale()
+    try {
+      if (realpathSync(row.path) !== row.path) throw stale()
+      const stat = statSync(row.path,{bigint:true})
+      if (!stat.isDirectory() || String(stat.dev)!==row.device || String(stat.ino)!==row.inode || String(stat.birthtimeNs)!==row.birth) throw stale()
+      if (process.platform==='linux') {
+        const fd=openSync(row.path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW)
+        try {
+          const pinned=fstatSync(fd,{bigint:true})
+          const mount=/^mnt_id:\s+(\d+)$/m.exec(readFileSync('/proc/self/fdinfo/'+fd,'utf8'))?.[1]
+          const epoch=readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim()+':'+statSync('/proc/self/ns/mnt',{bigint:true}).ino
+          if (!pinned.isDirectory() || String(pinned.dev)!==row.device || String(pinned.ino)!==row.inode || String(pinned.birthtimeNs)!==row.birth ||
+              mount!==row.mount || epoch!==row.mountEpoch || readlinkSync('/proc/self/fd/'+fd)!==row.path) throw stale()
+        } finally { closeSync(fd) }
+      } else if (process.platform==='win32') {
+        if (row.mount!==String(stat.dev) || row.mountEpoch!=='00000000-0000-0000-0000-000000000000:1') throw stale()
+      } else throw stale()
+    } catch { throw new DaemonError('PLAN_DRAFT_STALE','Project identity changed; preview a new plan.',{statusCode:409}) }
+  }
+
+  /** Internal, read-only bounded facts for the offline group planner. Never return source text. */
+  readPlanningSnapshot(projectId: string, caller?: AbortSignal) {
+    return this.bounded(async signal => {
+      const row = this.byId(projectId)
+      if (!sameDirectory(row, await readDirectoryIdentity(row.path, signal))) throw denied()
+      this.requireGeneration(row.id, row.generation)
+      const descriptor = this.fileDescriptorCheck(row, signal)
+      const device = this.fileDevice(row)
+      const dirs = [{path: '', depth: 0}]
+      const files: Array<{path: string; lines: number; revision: string}> = []
+      let visited = 0, bytes = 0, partial = false
+      const excluded = new Set(['node_modules','vendor','dist','build','coverage','target','__pycache__'])
+      const safePath = (p: string) => /^[A-Za-z0-9_./-]{1,200}$/.test(p) &&
+        p.split('/').every(segment => segment && !segment.startsWith('.') && !isSensitiveSegment(segment) &&
+          !excluded.has(segment.toLowerCase()) && !/(?:secret|credential|password|passwd|passphrase|(?:^|[_-])token|^id_(?:rsa|ed25519)|^auth(?:[._-]|$))/i.test(segment))
+      const safeText = (value: string) => { try { assertSafePlannerText(value); return true } catch { return false } }
+      while (dirs.length && visited < 8 && files.length < 8 && bytes < 24 * 1024) {
+        const d = dirs.shift()!
+        visited++
+        const listing = await listContainedDirectory(row.path, ...device, d.path, { maxScan: 128, shouldStop: () => signal.aborted }, descriptor)
+        if (listing.truncated) partial = true
+        for (const entry of listing.entries.sort((a,b) => a.relativePath.localeCompare(b.relativePath))) {
+          signal.throwIfAborted()
+          if (!safePath(entry.relativePath) || !safeText(entry.relativePath)) { partial = true; continue }
+          if (entry.kind === 'directory') {
+            if (d.depth < 2 && dirs.length + visited < 8) dirs.push({path: entry.relativePath, depth: d.depth + 1})
+            else partial = true
+            continue
+          }
+          if (!/\.(?:tsx?|jsx?|py|rs|go|java|kt|rb|cs|cpp|c|h|php|swift|vue|svelte)$/i.test(entry.relativePath)) continue
+          const remaining = Math.min(4096, 24 * 1024 - bytes)
+          if (files.length >= 8 || remaining <= 0 || entry.sizeBytes === null || entry.sizeBytes > remaining) { partial = true; continue }
+          try {
+            const doc = await readContainedTextFile(row.path, ...device, entry.relativePath, remaining, descriptor)
+            bytes += Buffer.byteLength(doc.content)
+            if (!safeText(doc.content)) { partial = true; continue }
+            files.push({path: doc.normalizedRelativePath, lines: doc.content.split('\n').length, revision: doc.revision})
+          } catch (error) {
+            if (error instanceof DaemonError && ['FILE_TOO_LARGE','UNSUPPORTED_BINARY_FILE'].includes(error.code)) {partial = true; continue}
+            throw new DaemonError('PLAN_SNAPSHOT_UNAVAILABLE', 'Project source changed or could not be safely read; preview again.', {statusCode: 409})
+          }
+        }
+      }
+      if (dirs.length) partial = true
+      signal.throwIfAborted()
+      this.requireGeneration(row.id, row.generation)
+      if (!sameDirectory(row, await readDirectoryIdentity(row.path, signal))) throw denied()
+      this.requireGeneration(row.id, row.generation)
+      if (!files.length) throw new DaemonError('PLAN_SNAPSHOT_EMPTY', 'No safe readable source files. Use the local template.', {statusCode: 409})
+      files.sort((a,b) => a.path.localeCompare(b.path))
+      const identity = createHash('sha256').update(JSON.stringify([row.id,row.path,row.generation,row.device,row.inode,row.mount,row.birth,row.mountEpoch])).digest('hex')
+      return {projectId: row.id, path: row.path, generation: row.generation, identity,
+        revision: createHash('sha256').update(JSON.stringify([identity,files,partial])).digest('hex'),files,partial}
     }, caller, 5000, CLICK_SLOTS)
   }
 

@@ -158,6 +158,9 @@ export const IPC_CHANNELS = {
   TEAMS_RESTORE: 'ghost:teams:restore',
   TEAMS_DELETE: 'ghost:teams:delete',
   TEAMS_PREVIEW_PLAN: 'ghost:teams:preview-plan',
+  TEAMS_GENERATE_PLAN: 'ghost:teams:plan:generate',
+  TEAMS_REVIEW_GENERATED_PLAN: 'ghost:teams:plan:review',
+  TEAMS_DISCARD_GENERATED_PLAN: 'ghost:teams:plan:discard',
   TEAMS_RUN_START: 'ghost:teams:runs:start',
   TEAMS_RUN_LIST: 'ghost:teams:runs:list',
   TEAMS_RUN_GET: 'ghost:teams:runs:get',
@@ -1793,6 +1796,31 @@ export const PreviewTeamPlanIpcInputSchema = z
   })
   .strict()
 
+export const GenerateTeamPlanInputSchema = z.object({
+  teamId: TeamIpcIdSchema,
+  goal: z.string().trim().min(1).max(16_384),
+}).strict()
+export const ReviewGeneratedTeamPlanSchema = GenerateTeamPlanInputSchema.extend({
+  draftId: z.uuid(),
+  plan: TeamPlanInputSchema,
+}).strict()
+export const GeneratedTeamPlanDtoSchema = z.object({
+  draftId: z.uuid(),
+  plan: TeamPlanInputSchema,
+  estimatedReplies: z.number().int().positive(),
+  source: z.literal('offline-mock'),
+}).strict()
+export const GeneratedTeamPlanReviewDtoSchema = z.object({
+  confirmationId: z.uuid(),
+  estimatedReplies: z.number().int().positive(),
+  plan: TeamPlanInputSchema,
+}).strict()
+export const DiscardGeneratedTeamPlanSchema = TeamIdParamSchema.extend({ draftId: z.uuid() }).strict()
+export const GeneratedPlanConfirmationSchema = z.object({
+  draftId: z.uuid(),
+  confirmationId: z.uuid(),
+}).strict()
+
 export const StartTeamRunIpcInputSchema = z
   .object({
     teamId: TeamIpcIdSchema,
@@ -1800,6 +1828,7 @@ export const StartTeamRunIpcInputSchema = z
     idempotencyKey: z.string().min(1).max(128),
     plan: TeamPlanInputSchema.optional(),
     autoExecute: z.boolean().optional(),
+    generatedConfirmation: GeneratedPlanConfirmationSchema.optional(),
   })
   .strict()
 
@@ -2887,6 +2916,9 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   restoreTeam(teamId: string): Promise<TeamRecordDto>
   /** Only an archived group; its runs and messages go with it. */
   deleteTeam(teamId: string): Promise<{ deletedId: string }>
+  discardGeneratedTeamPlan(input: z.infer<typeof DiscardGeneratedTeamPlanSchema>): Promise<{ discarded: boolean }>
+  generateTeamPlan(input: z.infer<typeof GenerateTeamPlanInputSchema>): Promise<z.infer<typeof GeneratedTeamPlanDtoSchema>>
+  reviewGeneratedTeamPlan(input: z.infer<typeof ReviewGeneratedTeamPlanSchema>): Promise<z.infer<typeof GeneratedTeamPlanReviewDtoSchema>>
   previewTeamPlan(input: PreviewTeamPlanIpcInput): Promise<Record<string, unknown>>
   startTeamRun(input: StartTeamRunIpcInput): Promise<Record<string, unknown>>
   listTeamRuns(teamId: string): Promise<{ runs: Array<Record<string, unknown>> }>

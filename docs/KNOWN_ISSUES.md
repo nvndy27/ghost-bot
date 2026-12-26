@@ -10,6 +10,10 @@
 
 - The desktop card and click-through are implemented on the feature branch. Group/private rows support navigation but not a continuation draft. Terminal/unknown process writes are not inferred; the file list can omit writes without reliable stored evidence. The bounded summary reports truncation where applicable; SQL date filtering still lacks global date indexes. Standalone A3 ca954d53 hosted Electron/Windows gates passed with all four required images; the combined exact A1+A2+A3 candidate still needs cumulative hosted CI and regression.
 
+## Generated group plan (#275)
+
+- The local B1 candidate produces a deterministic offline mock draft using bounded, read-only source filename/line facts from an exact enrolled project, not semantic AI code comprehension. Real read-only planner capability is blocked for all live providers: existing worker bridge uses the bot's own permission, and a prompt alone is not a native read-only grant. The generated mock plan cannot dispatch live workers. Use the existing template for live groups. Step name/drag/Undo and explicit keyboard Run are wired but not yet visually qualified. Per-step editable reply ceilings remain unsupported; the current total is first-attempt advisory only. Production UI acceptance/screenshots remain pending. No merge or release.
+
 ## Chat replies (#251)
 
 - After a crash, a chat stays locked (with Reconnect) when the system cannot tell whether the old CLI still runs.

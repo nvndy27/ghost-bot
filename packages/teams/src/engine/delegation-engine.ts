@@ -497,6 +497,32 @@ export class DelegationEngine {
           continue
         }
 
+        // A reviewed generated plan may retain two independent steps for the
+        // same member. The desktop uses one child session per run/member/routing,
+        // so claim only one of that member's steps at a time. Different members
+        // can still fill the parallel slots. The bookkeeping root is not a child.
+        if (row.team_run_id && row.parent_task_id) {
+          const sameMember = db.sqlite.prepare(
+            `SELECT active.status FROM team_runs r
+              JOIN team_tasks active ON active.team_run_id = r.id
+              WHERE r.id = ? AND r.idempotency_key GLOB 'generated-plan:*'
+                AND active.assigned_bot_id = ? AND active.id <> ?
+                AND active.parent_task_id IS NOT NULL
+                AND (active.status IN ('running','awaiting_approval','cancelling')
+                  OR (active.status = 'uncertain' AND active.termination_confirmed = 0))
+              ORDER BY CASE WHEN active.status = 'uncertain' THEN 0 ELSE 1 END
+              LIMIT 1`,
+          ).get(row.team_run_id,row.assigned_bot_id,row.id) as {status:TeamTaskStatus}|undefined
+          if (sameMember?.status==='uncertain') {
+            db.sqlite.prepare(`UPDATE team_tasks SET status='blocked', error_code='SAME_MEMBER_UNCERTAIN',
+              error_message='Another step for this bot ended without confirmed termination.',
+              reserved_tokens=0, reserved_duration_ms=0, ended_at=?, updated_at=?
+              WHERE id=? AND status='queued'`).run(nowIso,nowIso,row.id)
+            continue
+          }
+          if (sameMember) continue
+        }
+
         // Atomic budget reservation (tree-wide tokens and shared wall-clock deadline) before dispatch
         const treeCommittedRow = db.sqlite
           .prepare(
