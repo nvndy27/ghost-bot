@@ -9,7 +9,7 @@ import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './Pa
 import { PanelShell, TERMINAL_SECTIONS, TerminalSection, usePanelSection } from './PanelShell.tsx'
 import { TeamAvatar } from './TeamAvatar.tsx'
 import { TeamMemberCard, type MemberProviders } from './TeamMemberCard.tsx'
-import {groupDecisionsChanged} from './GroupDecisionCard.tsx'
+import {groupDecisionsChanged} from '../state/groupDecisionEvents.ts'
 import { WorkspaceBrowserTab } from './workspace/WorkspaceBrowserTab.tsx'
 
 export interface TeamRightPanelProps extends MemberProviders {
@@ -39,7 +39,7 @@ export function TeamRightPanel({
   filesInUse, mode = 'chat', collapsed = false, onToggle = () => {}, width, team, bots, isMockMode, activeRun, tasks, diagnostics, aggregateUsage,
   onEditTeam, onRefresh, projectName, onOpenTerminal, runtimeSnapshot, providerCatalog, onPermissionChange,
 }: TeamRightPanelProps) {
-  const decisionKey=JSON.stringify([team.id,team.projectId,team.memberBotIds,team.leadBotId,isMockMode])
+  const decisionKey=JSON.stringify([team.id,team.projectId,team.updatedAt,team.memberBotIds,team.leadBotId,isMockMode,team.memberBotIds.map(id=>{const bot=bots.find(row=>row.id===id);return [bot?.id,bot?.projectId,bot?.workspacePath,bot?.updatedAt]})])
   const [decisionState,setDecisionState]=useState<{key:string;rows:{memoryId:string;choice:string;createdAt:string;recipientBotIds?:string[]}[]}>({key:'',rows:[]})
   const decisions=decisionState.key===decisionKey?decisionState.rows:[]
   useEffect(()=>{
@@ -47,12 +47,13 @@ export function TeamRightPanel({
     let active=true,serial=0
     const refresh=()=>{
       const request=++serial
+      setDecisionState({key:decisionKey,rows:[]})
       void window.ghostBot!.groupDecision({action:'list',teamId:team.id,discussionId:null}).then(result=>{
         if(active&&serial===request&&result.action==='list')setDecisionState({key:decisionKey,rows:result.decisions})
       }).catch(()=>{if(active&&serial===request)setDecisionState({key:decisionKey,rows:[]})})
     }
-    refresh();window.addEventListener(groupDecisionsChanged,refresh)
-    return ()=>{active=false;window.removeEventListener(groupDecisionsChanged,refresh)}
+    refresh();window.addEventListener(groupDecisionsChanged,refresh);window.addEventListener('focus',refresh)
+    return ()=>{active=false;window.removeEventListener(groupDecisionsChanged,refresh);window.removeEventListener('focus',refresh)}
   },[decisionKey])
   const [openMember, setOpenMember] = useState<string | null>(null)
   const [section, setSection] = usePanelSection()

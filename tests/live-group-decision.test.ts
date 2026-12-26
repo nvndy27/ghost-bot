@@ -53,7 +53,10 @@ async function fixture(){
 test('A8 fake live transports require exact native N+1, serial independent context, actual lead output and scoped local notices',async()=>{
   const f=await fixture()
   try{
-    const service=f.service(),prep=await service.prepare(f.query)
+    const service=f.service()
+    await assert.rejects(service.prepare({...f.query,question:'q'.repeat(1800)}),/question too long/)
+    assert.equal(f.state.metadata,0)
+    const prep=await service.prepare(f.query)
     assert.equal(prep.replies,4)
     assert.equal(prep.routes?.filter(x=>x.label).length,2)
     assert.equal(f.calls.length,0)

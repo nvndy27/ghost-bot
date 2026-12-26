@@ -236,6 +236,7 @@ export class GroupDecisionService {
   }
   async prepare(input:PrepareInput,signal?:AbortSignal){
     const question=safeText(input.question,MAX_QUESTION)
+    if(this.live?.enabled()&&JSON.stringify(question).length>1750)throw Error('Decision question too long to save exact reply')
     const place=placeOf(input.teamId,input.discussionId)
     if(this.stopping||this.quarantined.has(place)||this.active.has(place)||this.previews.has(place))throw Error('Decision already active or previous termination unconfirmed')
     const controller=new AbortController(),combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal
