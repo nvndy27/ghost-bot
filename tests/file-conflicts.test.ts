@@ -26,7 +26,9 @@ test('two writers get one stable, symmetric conflict, cleared on finish or clean
   const result = ledger.inspect([main]); assert.deepEqual(result, ledger.inspect([main]))
   assert.equal(result.conflicts.length, 1); assert.equal(result.conflicts[0]?.differentWorktrees, false)
   assert.deepEqual(result.conflicts[0]?.writers.map(x => [x.botId, x.sessionId, x.runId]), [['a','chat-a','run-a'],['b','chat-b','run-b']])
-  ledger.finish(b.runId); assert.equal(ledger.inspect([main]).conflicts.length, 0)
+  ledger.finish(b.runId, false, 1000)
+  assert.deepEqual(ledger.inspect([main], undefined, 60_000).conflicts[0]?.writers.map(x => [x.botId, x.finished]), [['a',undefined],['b',true]], 'still said for a minute')
+  assert.equal(ledger.inspect([main], undefined, 62_000).conflicts.length, 0)
   ledger.record(b, ['src/app.ts']); assert.equal(ledger.inspect([{ ...main, dirty: [] }]).conflicts.length, 0)
   assert.equal(ledger.inspect([main]).conflicts.length, 0, 'a later unrelated edit must not revive cleared claims')
 })
@@ -145,4 +147,22 @@ test('transient typed inspection contention retries writer identity, but abort, 
   finishOld('retired')
   assert.equal(await oldRead, null)
   assert.equal(await ledger.resolveScope('/registered', new AbortController().signal), 'replacement')
+})
+
+test('a finished bot counts only beside one that wrote the file while it worked', () => {
+  const ledger = new FileConflictLedger(); const main = tree('main', ['a']); const a = actor('a', main.workspace); const b = actor('b', main.workspace)
+  ledger.record(a, ['a']); ledger.finish(a.runId, false, 0)
+  assert.deepEqual(ledger.inspect([main], undefined, 1).inUse, [], 'nobody works on it any more')
+  assert.equal(ledger.inspect([main], undefined, 1).unattributed.length, 1)
+  ledger.record(b, ['a'])
+  assert.equal(ledger.inspect([main], undefined, 2).conflicts.length, 0, 'work taken over is no conflict')
+  // Both at once, both done: nothing left to stop or warn about.
+  const c = actor('c', main.workspace); ledger.record(c, ['a']); ledger.finish(b.runId, false, 3)
+  assert.deepEqual(ledger.inspect([main], undefined, 4).conflicts[0]?.writers.map(x => x.botId), ['b', 'c'])
+  ledger.finish(c.runId, false, 5); assert.equal(ledger.inspect([main], undefined, 6).conflicts.length, 0)
+  const e = actor('e', main.workspace); const f = actor('f', main.workspace); ledger.record(e, ['a']); ledger.record(f, ['a']); ledger.finish(e.runId, true, 6)
+  assert.equal(ledger.inspect([main], undefined, 6).conflicts.length, 0, 'stopped by the person: settled'); ledger.finish(f.runId, true, 6)
+  // The same bot again in a new run is named once.
+  ledger.record({ ...b, runId: 'run-b2' }, ['a']); ledger.record(actor('d', main.workspace), ['a'])
+  assert.deepEqual(ledger.inspect([main], undefined, 7).conflicts[0]?.writers.map(x => x.botId).sort(), ['b', 'd'])
 })

@@ -139,6 +139,14 @@ test('A step passes on what it returned, or why it failed', async () => {
     [['a', 'ok', 'line one'], ['b', 'failed', 'File does not exist.']])
 })
 
+test('a saved file is named for the conflict check, only when it worked and only inside the project', async () => {
+  const use = (id: string, name: string, file_path: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input: { file_path } }] } })
+  const result = (id: string, is_error = false) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } })
+  const { runs } = await turn([init(), use('a', 'Edit', '/tmp/shop/a.ts'), result('a'), use('b', 'Write', '/tmp/shop/b.ts'), result('b', true), use('c', 'Write', '/etc/passwd'), result('c'),
+    use('d', 'Read', '/tmp/shop/d.ts'), result('d'), { type: 'result', subtype: 'success', result: 'ok' }])
+  assert.deepEqual(runs[0]!.flatMap(e => e.type === 'tool.completed' ? [[e.callId, e.writtenPaths]] : []), [['a', ['shop/a.ts']], ['b', undefined], ['c', undefined], ['d', undefined]])
+})
+
 test('Refuses API-key billing and tool use', async () => {
   const key = await turn([init('ANTHROPIC_API_KEY'), text('x'), { type: 'result', subtype: 'success', result: 'x' }])
   assert.equal(key.runs[0].at(-1)?.type, 'run.failed')

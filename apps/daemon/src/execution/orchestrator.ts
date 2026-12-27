@@ -3219,7 +3219,7 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
-          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
+          if (writer && ['fileChange', 'Edit', 'Write'].includes(ev.tool) && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
               await currentScope() === writer.workspace) {
             fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
           }
@@ -3467,7 +3467,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
-      fileConflicts(this.dbHandle).finish(runId)
+      fileConflicts(this.dbHandle).finish(runId, signal.aborted)
       if (this.runtimeRegistry && !this.stopping) {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }

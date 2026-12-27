@@ -167,7 +167,9 @@ export const ConflictAudience = z.discriminatedUnion('kind', [
 export const GroupFileStop = GitWriteTarget.extend({ teamId:actorId, teamRunId:actorId, fileId:z.string().min(1).max(2048), runId:actorId }).strict()
 export type GroupFileStop = z.infer<typeof GroupFileStop>
 export const FileConflictQuery = GitWriteTarget.extend({ audience: ConflictAudience })
-const conflictWriter = GitWriteTarget.extend({ botId: actorId, sessionId: actorId, runId: actorId, group: z.strictObject({ teamId:actorId, teamRunId:actorId }).optional() })
+const conflictWriter = GitWriteTarget.extend({ botId: actorId, sessionId: actorId, runId: actorId, group: z.strictObject({ teamId:actorId, teamRunId:actorId }).optional(),
+  /** Its run is over; it wrote this file while the other bot did. */
+  finished: z.literal(true).optional() })
 const conflictFile = z.strictObject({ id: z.string().min(1).max(2048), repositoryId: WorktreeId,
   path: gitWritePath, differentWorktrees: z.boolean(), writers: z.array(conflictWriter).min(1).max(128) })
 export const FileConflictResult = z.strictObject({ conflicts: z.array(conflictFile).max(2000), inUse: z.array(conflictFile).max(2000),

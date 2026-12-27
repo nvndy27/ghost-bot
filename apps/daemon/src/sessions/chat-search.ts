@@ -50,7 +50,12 @@ function result(row: Row, terms: readonly string[]): ChatSearchHit {
     }
     if (run === terms.length) break
   }
-  return { ...identity, title:redactSecrets(identity.title).slice(0,200), archived: !!archived, excerpt: safe.slice(offset, offset + 220) }
+  // Not from the middle of a word, unless that word is the match.
+  if (offset && /[^\s]/.test(safe[offset - 1]!)) {
+    const space = safe.slice(offset, offset + 12).search(/\s/)
+    if (space >= 0) offset += space + 1
+  }
+  return { ...identity, title:redactSecrets(identity.title).slice(0,200), archived: !!archived, excerpt: (offset ? '…' : '') + safe.slice(offset, offset + 220) }
 }
 
 /** Local-only daemon service; call it only on the authenticated desktop's database. */

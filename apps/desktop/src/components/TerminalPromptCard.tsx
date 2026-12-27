@@ -4,7 +4,7 @@ import { AlertCircle, Check, ChevronDown, ChevronRight, Circle, Loader2, Square,
 import { AGENT_INSTALL } from '../workspace/agentPanes.ts'
 import { projectNames } from '../workspace/panelCell.ts'
 import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
-import { agentName, agentState, cannotOpen, idleAgent, openAndSend, parsePrompt, resetPrompt, runPrompt, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent } from '../workspace/terminalAgent.ts'
+import { agentName, agentState, answerIn, cannotOpen, idleAgent, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent } from '../workspace/terminalAgent.ts'
 import { findTerminal, paneById } from '../workspace/terminalLink.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -152,6 +152,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
     : state?.reason === 'denied' ? { label: 'Allow terminals', run: () => send(cli) }
     : { label: 'Try again', run: () => send(cli) }
   const signin = state?.reason === 'signin' && shows
+  const question = phase === 'asking' || phase === 'question' ? paneQuestion(state?.pane ?? findTerminal(parsed.to, projectId)?.id ?? '') : null
+  const where = question && answerIn(question) === 'chat' ? 'Answer above the message box or in the terminal' : 'Answer in the terminal'
 
   return <section ref={card} className="gb-terminal-card gb-prompt-card" data-phase={phase} data-tone={tone} aria-label="Terminal prompt" onKeyDown={fold}>
     <button ref={toggle} type="button" className="gb-terminal-toggle" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
@@ -181,9 +183,9 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {phase === 'error' && state?.reason === 'missing' && cli && AGENT_INSTALL[cli] && <p className="gb-prompt-install"><code>{AGENT_INSTALL[cli]}</code><CopyButton text={AGENT_INSTALL[cli]} /></p>}
       {opens && phase === 'ready' && projectId && projectNames.get(projectId) && <small>Opens in {projectNames.get(projectId)}{branch ? `, on ${branch}` : ''}.</small>}
       {phase === 'opening' && cli && <small>Sent as soon as {agentName(cli)} is ready.</small>}
-      {phase === 'asking' && <small>Not sent yet. Answer above the message box or in the terminal, then it goes by itself.</small>}
+      {phase === 'asking' && <small>Not sent yet. {where}, then it goes by itself.</small>}
       {phase === 'password' && <small>Answer in the terminal. Chat continues afterwards.</small>}
-      {phase === 'question' && <small>Answer above the message box or in the terminal. Chat continues afterwards.</small>}
+      {phase === 'question' && <small>{where}. Chat continues afterwards.</small>}
     </>}
     {/* Buttons only while there is something to do. A prompt is never sent from a folded old card. */}
     {(expanded || running || waiting || (phase === 'ready' && reply.latest)) && <footer>

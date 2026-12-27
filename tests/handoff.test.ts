@@ -181,11 +181,11 @@ test('handoff Git retries only known native contention with refreshed grant and 
 
 test('a project bot whose folder was never allowed in the file panel still gets its branch and changed files',async()=>{
  const {gitFor}=await import('../apps/desktop/src/state/handoffGit.ts')
- const context={authorized:true,workspaceId:'ws',authGeneration:'grant-1',canonicalRoot:'C:\\p',ownerKind:'bot',ownerId:'bot'}
+ // The answer of the built app for such a bot.
+ const context={authorized:false,workspaceId:'ws',authGeneration:null,canonicalRoot:'C:\\p',ownerKind:'bot',ownerId:'bot',reason:'Allow read access to this bot workspace'}
  const tree={projectId:'p',path:'C:\\p',availability:'available',kind:'primary',branch:'main',worktreeId:'t'}
- const refusal="Error invoking remote method 'ghost:workspace:git-inspect': Error: Workspace authorization changed or read access has not been granted"
  const status={kind:'ready',branch:'main',head:null,revision:'r'.repeat(16),files:[{path:'src/a.ts',staged:false,unstaged:true},{path:'.env',staged:false,unstaged:true}]}
- const bridge={resolveWorkspaceContext:async()=>context,inspectWorkspaceGit:async()=>{throw Error(refusal)},
+ const bridge={resolveWorkspaceContext:async()=>context,inspectWorkspaceGit:async()=>{throw Error('not asked without a grant')},
   listProjects:async()=>({projects:[{projectId:'p',path:'C:\\p',availability:'available'}]}),
   listProjectWorktrees:async()=>({kind:'git',repositoryId:'repo',worktreeId:'t',worktrees:[tree]}),inspectProjectGitWrite:async()=>status}
  const git=await gitFor(bridge as never,'bot')
@@ -194,7 +194,7 @@ test('a project bot whose folder was never allowed in the file panel still gets 
  assert.equal(other.branch,'Unknown','a folder that is not a project the person added stays unread')
  const moved=await gitFor({...bridge,inspectProjectGitWrite:async()=>({...status,branch:'topic'})} as never,'bot')
  assert.deepEqual(moved.files,[]);assert.equal(moved.available,false,'files of another branch are not listed')
- let count=0;const revoked=await gitFor({...bridge,resolveWorkspaceContext:async()=>++count===1?context:{...context,authGeneration:'grant-2'}} as never,'bot')
+ let count=0;const revoked=await gitFor({...bridge,resolveWorkspaceContext:async()=>++count===1?context:{...context,canonicalRoot:'C:\\moved'}} as never,'bot')
  assert.equal(revoked.branch,'Unknown')
 })
 test('the goal is the latest request, with the first one under it',()=>{

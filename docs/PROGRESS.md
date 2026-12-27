@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.60 and fixes (#311), 2026-12-27
+
+- The 0.2.60 draft was installed on Windows over 0.2.59 and used with real Claude, Codex and Antigravity plans in a throwaway project. Data, chats and three terminals came back.
+- Passed: four bots answer in a group; steps as one line; first message after launch; the conflict card in under 8 s and steady, View diff, Keep both; search opens at the phrase; Ultra and Persist; version; Shared rules opens on the current project; the prompt card opens Codex and waits while it asks to trust the folder.
+- Found and fixed here: a split pane hid Codex's trust question from the app; Hand off still read no Git; a bot sent its own work to the terminal; an old question kept Needs you; small text faults.
+- `tests/handoff-daemon.test.ts` runs Hand off against the real service, because the earlier test used an answer the service never gives.
+- Not run: a prompt answered after the folder is trusted, the icon after changing agents (both wait for the maintainer to trust the folder), a lost network, a killed app.
+- One untracked 126 MB file had turned off Changes, Hand off's file list and conflict cards; a file over 24 MB is now left out alone. Conflicts also count Claude's Edit and Write, and a bot that has just finished. Antigravity's edits and shell commands are still not attributed.
+
 ## Release 0.2.60 (#296, #300, #302, #306, #308), 2026-12-27
 
 - Five pull requests merged on one branch: #299, #301, #303, #307, #309. The only conflicts were in `CHANGELOG.md`.

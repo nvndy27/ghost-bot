@@ -5,14 +5,18 @@ const SECRET = /(password|passphrase|mật khẩu|verification code|one-time cod
 /** What the last lines are waiting for. */
 export function waitingFor(output: string): 'password' | 'question' | null {
   const lines = output.split('\n').filter(line => line.trim())
+  // Back at the shell: a question above is an old one. Not ❯, which an agent draws too.
+  if (/^PS .*>\s*$|^[A-Za-z]:\\[^<>]*>\s*$|^[\w.-]+@[\w.-]+\S*.*[$#>]\s*$|^\$\s*$/.test(lines.at(-1) ?? '')) return null
   if (SECRET.test(lines.slice(-2).join('\n'))) return 'password'
   return hasBox(output) || /\(y\/n\)|\[y\/n\]|\(yes\/no[^)]*\)|do you want to\b|❯\s*1\.|press enter to (continue|confirm)|trust (this|the files)/i
     .test(lines.slice(-8).join('\n')) ? 'question' : null
 }
 
-/** An agent's box ends with its keys; while it is open there is no input line, and Enter would answer it. */
-export const hasBox = (output: string) =>
-  /\b(esc to cancel|enter to confirm)$/i.test(output.split('\n').filter(line => line.trim()).slice(-3).join(' ').replace(/\s+/g, ' ').trim())
+/** An agent's box ends with its keys; while it is open there is no input line, and Enter would answer it.
+ *  Claude: esc to cancel, enter to confirm. Codex 0.180.0: enter continue · esc back · ctrl+c quit. Read without spaces, since
+ *  a narrow pane breaks these lines, and the question itself may be too far up to be seen. */
+export const hasBox = (output: string) => BOX_KEYS.test(output.split('\n').filter(line => line.trim()).slice(-6).join('').replace(/\s+/g, ''))
+const BOX_KEYS = /(esc(to)?cancel|enter(to)?(confirm|continue|select)|esc(to)?back|(ctrl\+|\^)cquit)\W*$/i
 
 export type Choice = {
   /** The same question with the same options has the same key, whichever option is marked. */
