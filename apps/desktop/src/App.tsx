@@ -2878,7 +2878,7 @@ export function App({
       }
       if (!overrideText) setDraft('')
       // What the terminal shows goes along with a typed message, unless it was attached by hand or switched off.
-      const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext(3000, activeBot.projectId ?? undefined) : ''
+      const seen = !overrideText && chatSeesTerminal() && !text.startsWith('/') && !text.includes('Terminal "') ? terminalContext(text, activeBot.projectId ?? undefined) : ''
       if (!overrideText && activeSessionId) armAuto(activeSessionId, true)
       if (files.length) setChatFiles(() => [])
       void dispatchBridgePrompt(activeBot.id, activeSessionId, text.length + seen.length < 30_000 ? text + seen : text, true, files)

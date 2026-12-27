@@ -561,7 +561,7 @@ export function ChatComposer({
                 title={seesTerminal ? 'Recent terminal output is sent with your message. Click to stop.' : 'Terminal output is not sent. Click to include it.'}
                 onClick={() => {
                   if (!seesTerminal && !localStorage.getItem('ghost-chat-terminal-explained')) {
-                    const preview = terminalContext(600).trim() || '(the terminals have no output yet)'
+                    const preview = terminalContext('', undefined, 600).trim() || '(the terminals have no output yet)'
                     if (!window.confirm(`Recent terminal output will go to the model with each message. Text that looks like a key is hidden.\n\nThis would be sent now:\n\n${preview.slice(-1500)}`)) return
                     localStorage.setItem('ghost-chat-terminal-explained', '1')
                   }

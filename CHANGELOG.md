@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-## 0.2.63
+## 0.2.64
+
+- "Open Codex and send" works on Windows. The prompt was put into Codex's box, but the app did not recognize the box and stopped with "did not show the prompt in its input box".
+
+- Terminal button on: the app looks at each message to see whether it names a terminal or an agent, and tells the bot. 0.2.63 left that to the bot, which still handed over its own work.
+
+No database change since 0.2.59.
+
+## 0.2.63 (not published)
 
 - Terminal button on: a bot keeps its own work also right after it sent a prompt to a terminal, and it passes on "send this prompt to Codex" instead of answering it.
 

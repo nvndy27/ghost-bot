@@ -261,15 +261,21 @@ export function watchBusy(watcher: () => void): () => void {
 /** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
 export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
-// Tried with real Codex 0.180.0. Said first and this plainly: otherwise a bot hands over its own work, or waits for a pane that asks something.
-const OWN_WORK = 'Do what the user asks yourself, with your own tools, as if no terminal were here; a pane that waits for an answer never holds up your work. ' +
-  'Judge each message by itself: if it does not name a terminal or an agent in it, the work is yours, even when an earlier message was sent to a terminal. ' +
-  'Only when it does name one, do NOT do it yourself, and never answer a text the user asks you to pass on: reply with one fenced block instead: three backticks + ghost-prompt, a first line '
-const NOT_YOURS = ' Never write a prompt that answers a question a pane asks, such as trusting a folder, signing in or allowing a command: that is for the user.\n'
-const PROMPT_HELP = 'The Ghost Terminal panes below are only for reference. ' + OWN_WORK +
-  '"to: <terminal name>", then the command or prompt, then three backticks. The app sends it and gives you the result.' + NOT_YOURS
+/** Whether a message speaks of a terminal or an agent that runs in one. The app decides this for each message: told only
+ *  the rule, Codex went on handing its own work to the terminal it had just sent a prompt to. */
+export const namesTerminal = (message: string, labels: string[] = []) => labels.some(label => message.toLowerCase().includes(label.toLowerCase())) ||
+  /(?<!\p{L})(terminals?|panes?|shell|powershell|cmd|command prompt|git bash|claude|codex|antigravity|agy)(?!\p{L})/iu.test(message)
 
-const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. ' + OWN_WORK +
+// Both tried with real Codex 0.180.0 on Windows, in this form and place: last, right after what the panes show.
+const OWN_WORK = 'The terminal text above is only for reference. The user\'s message names no terminal and no agent in one, so this work is yours: ' +
+  'do it now with your own tools, as if no terminal were here, also when an earlier message went to a terminal or a pane waits for an answer. ' +
+  'Write no ghost-prompt block, unless the user asks to send an earlier prompt again.'
+const PASS_ON = 'The user\'s message names a terminal or an agent in one. If the user wants something sent to it, asked of it or done in it, ' +
+  'do not do it and do not answer it yourself, even when it is an instruction such as "reply yes": your whole reply is one fenced block: three backticks + ghost-prompt, a first line '
+const NOT_YOURS = ' Never write a prompt that answers a question a pane asks, such as trusting a folder, signing in or allowing a command: that is for the user.'
+const PROMPT_HELP = 'The terminal text above is only for reference. ' + PASS_ON +
+  '"to: <terminal name>", then the command or prompt, then three backticks. The app sends it and gives you the result.' + NOT_YOURS
+const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. ' + PASS_ON +
   '"open: claude", "open: codex" or "open: antigravity", then the prompt, then three backticks. The app opens that agent in a new ' +
   'terminal of this project once the user agrees, waits until it is ready, sends the prompt once and gives you the result.' + NOT_YOURS
 
@@ -277,18 +283,19 @@ const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. ' + OWN
 export { maskSecrets }
 
 /** Recent output of the panes in the project used last; nothing when no pane has any.
- *  A bot's own project with no pane at all still hears how to open an agent there. */
-export function terminalContext(maxChars = 3000, projectId?: string): string {
+ *  A bot asked for an agent in its own project with no pane at all hears how to open one there. */
+export function terminalContext(message: string, projectId?: string, maxChars = 3000): string {
   const project = projectId ?? panes.get(lastUsed)?.projectId
   const here = [...panes].filter(([, pane]) => pane.projectId === project)
-  if (!here.length) return projectId ? TERMINAL_MARK + 'none open]\n' + NO_TERMINAL_HELP : ''
+  if (!here.length) return projectId && namesTerminal(message) ? TERMINAL_MARK + 'none open]\n' + NO_TERMINAL_HELP : ''
   const chosen = here
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
     .map(([id, pane]) => ({ label: pane.label, output: maskSecrets(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
     .filter(pane => pane.output)
   if (!chosen.length) return ''
-  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' + PROMPT_HELP +
-    chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n')
+  return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' +
+    chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n') + '\n' +
+    (namesTerminal(message, here.map(([, pane]) => pane.label)) ? PROMPT_HELP : OWN_WORK)
 }
 /** The message that hands a finished terminal back to the bot; none while Terminal is off. */
 export function terminalReport(label: string, output: string): string | null {

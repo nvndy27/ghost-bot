@@ -96,17 +96,19 @@ test('after a change of width the question is read from the rows, not from lines
   assert.equal(paneQuestion('resized')!.text.split('\n')[0]!.trim(), 'Trust this folder? Codex can')
   release()
 })
-test('a bot is told first to do its own work and never to answer a pane for the user', () => {
+test('the app tells the bot for each message whose work it is, last of all', () => {
   const { release } = pane('told', half)
-  const text = terminalContext(3000, 'p')
-  assert.match(text, /only for reference\. Do what the user asks yourself/)
-  assert.match(text, /never holds up your work/)
-  assert.match(text, /Judge each message by itself/)
-  assert.match(text, /never answer a text the user asks you to pass on/)
-  assert.match(text, /Never write a prompt that answers a question/)
+  const own = terminalContext('Làm 3 bước: git status, đọc file, đếm dòng', 'p')
+  assert.match(own, /```\nThe terminal text above is only for reference\. .*names no terminal .*this work is yours/)
+  assert.doesNotMatch(own, /to: <terminal name>/)
+  for (const message of ['Gửi prompt này cho Codex trong terminal: Reply OK only', 'nhờ claude xem giúp', 'ask CODEX 4', 'chạy trong PowerShell']) {
+    const text = terminalContext(message, 'p')
+    assert.match(text, /do not answer it yourself.*"to: <terminal name>"/, message)
+    assert.match(text, /Never write a prompt that answers a question/, message)
+  }
+  for (const message of ['fix the panel', 'determinals', 'sửa claudeCode.ts']) assert.match(terminalContext(message, 'p'), /this work is yours/, message)
   release()
 })
-
 // Codex 0.180.0 on Windows right after Enter, for up to a minute.
 const starting = '>_ OpenAI Codex (v0.180.0)\n   ~\\shop\n\n› Count the lines of shared.txt\n\n  Waiting for startup  · esc cancel'
 test('Codex that is still starting asks nothing, and gets no second prompt', async () => {

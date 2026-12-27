@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.63 and fixes (#315), 2026-12-27
+
+- Installed on Windows over 0.2.62; three Claude terminals came back. Passed: the icon changed to Claude while it asked for trust, and back to Codex.
+- Found and fixed: "Open Codex and send" pasted the prompt but never pressed Enter, because Codex 0.180.0 draws its box without rules there; the third wording of the bot's instructions still failed in the real chat, so the app now decides for each message.
+- The new texts were tried with real Codex on Windows in the form and place the app gives them, in the chat that had failed: own work, a prompt to pass on, own work after it.
+
 ## Real-app check of 0.2.62 and fixes (#315), 2026-12-27
 
 - Installed on Windows over 0.2.61. Passed with real plans: the File conflict card for Codex and Claude in one file, with "(finished)" once one ended; Codex's trust question in a pane at full width; after the folder was trusted, a prompt sent from its card ran in Codex and its answer came back to the chat.
