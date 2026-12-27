@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Hand off: the goal starts with your latest request, and the locked Mock summary button is gone.
+
+- Chat search: opens at the matching line of a long message, and marks the phrase you typed instead of every similar word.
+
+- Settings: System shows the version. Shared rules has one title.
+
 - Codex version check: a terminated probe or temporary host resource failure keeps a known version instead of reporting the CLI missing. The check timeout is unchanged.
 
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.

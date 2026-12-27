@@ -73,7 +73,6 @@ export function SharedRulesPage({current,dirty}:{current?:string|undefined;dirty
   return <section data-setting="Shared rules" className="gb-shared-rules" onKeyDown={e=>{
     if(e.ctrlKey&&e.key==='Enter'&&preview?.files[tab]?.canWrite&&!busy){e.preventDefault();void write()}
   }}>
-    <h2>Shared rules</h2>
     <label>Project<select className="gb-input" value={projectId} disabled={Boolean(busy)} onChange={e=>changeProject(e.target.value)}>
       {!projects.length?<option value="">No project</option>:!projectId&&<option value="">Choose a project</option>}{projects.map(p=><option key={p.projectId} value={p.projectId}>{p.name}</option>)}
     </select></label>
