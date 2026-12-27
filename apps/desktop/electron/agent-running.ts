@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { activeAccount } from '@ghost-bot/shared-types/accounts'
+import { terminalCliHome } from '@ghost-bot/shared-types/accounts'
 
 export type ClaudeProcess = { pid: number; sessionId: string; cwd: string }
 export type ProcessInfo = { parent: number; name: string }
@@ -49,10 +49,10 @@ export async function claudeProcesses(home = homedir()): Promise<ClaudeProcess[]
   return found
 }
 
-/** Whether `claude --resume` will find it under the account in use now. */
+/** Whether `claude --resume` will find it. */
 export async function claudeSaved(sessionId: string, home = homedir()): Promise<boolean> {
   if (!ID.test(sessionId)) return false
-  const projects = join(activeAccount('claude')?.home ?? join(home, '.claude'), 'projects')
+  const projects = join(terminalCliHome('claude', home), 'projects')
   for (const folder of await names(projects)) if ((await names(join(projects, folder))).includes(sessionId + '.jsonl')) return true
   return false
 }

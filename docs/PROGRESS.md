@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.65 and fixes (#315), 2026-12-28
+
+- Installed on Windows over 0.2.64 with five agent terminals open. The three Claude ones came back; of the two Codex ones, one said its project was busy and one that its conversation was not found. After Try again the one with a conversation opened empty.
+- Cause, confirmed in Settings on that computer: "Account 2" was chosen for Codex. Agents typed into a shell use the usual sign-in, but the list of sessions was read under the added account.
+- Open question for the maintainer: whether terminals should use the added account as well. Not changed, since it decides which plan is used.
+
 ## Real-app check of 0.2.64 and fixes (#315), 2026-12-27
 
 - Installed on Windows over 0.2.63. Passed with real Codex: a prompt that is itself an order ("Reply OK only") became a card; Open Codex and send opened it, waited through "Waiting for startup", sent once and brought the answer back; right after it the bot did three steps of its own work itself; a second prompt to the open Codex; closing an ended agent without a question.

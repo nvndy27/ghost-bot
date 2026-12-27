@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-## 0.2.65
+## 0.2.66
+
+- With an account added for Codex or Claude, terminals come back on their own conversation after a restart, and the Sessions tab lists the terminal's sessions. The app looked under the added account, while agents in Ghost Terminal use this computer's usual sign-in.
+
+- Several terminals reopening at once wait for each other instead of failing with "Project inspection is busy".
+
+No database change since 0.2.59.
+
+## 0.2.65 (not published)
 
 - After a restart a Codex terminal is no longer opened on a bot's own chat from the same folder ("No saved session found"). One in which nothing was asked starts a new Codex. Bots' chats are also gone from the Sessions tab.
 

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { listAgentSessions } from '../apps/desktop/electron/agent-sessions.ts'
+import { claudeSaved } from '../apps/desktop/electron/agent-running.ts'
+import { writeAccounts } from '../packages/shared-types/accounts.ts'
 
 test('lists only the sessions that ran inside the project folder', async () => {
   const home = await mkdtemp(join(tmpdir(), 'ghost-sessions-'))
@@ -36,4 +38,28 @@ test('a bot\'s own Codex chat in the folder is not one of the terminal\'s sessio
     await write('2', 'codex-tui')
     assert.deepEqual((await listAgentSessions('/p/shop', home)).map(item => [item.id[0], item.title]), [['2', 'count the lines']])
   } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test('sessions are looked for where a terminal writes them, whichever account the bots use', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ghost-accounts-'))
+  const accounts = join(home, 'accounts'), added = '0a1b2c3d', before = process.env.GHOST_BOT_ACCOUNTS_DIR
+  const id = (digit: string) => `${digit.repeat(8)}-2222-4333-8444-555555555555`
+  const write = async (folder: string, name: string, text: string) => { await mkdir(folder, { recursive: true }); await writeFile(join(folder, name), text) }
+  const codex = '{"type":"session_meta","payload":{"cwd":"/p/shop","originator":"codex-tui"}}\n'
+  const claude = '{"cwd":"/p/shop"}\n{"type":"ai-title","aiTitle":"Fix the cart"}\n'
+  try {
+    writeAccounts(accounts, { codex: { active: added, added: [{ id: added, label: 'Second' }] }, claude: { active: added, added: [{ id: added, label: 'Second' }] }, antigravity: { active: null, added: [] } })
+    process.env.GHOST_BOT_ACCOUNTS_DIR = accounts
+    // `codex` and `claude` typed into a Ghost Terminal shell run on this computer's usual sign-in.
+    await write(join(home, '.codex/sessions/2026/12/28'), `rollout-1-${id('1')}.jsonl`, codex)
+    await write(join(accounts, 'codex', added, 'sessions/2026/12/28'), `rollout-1-${id('2')}.jsonl`, codex)
+    await write(join(home, '.claude/projects/-p-shop'), id('3') + '.jsonl', claude)
+    await write(join(accounts, 'claude', added, 'projects/-p-shop'), id('4') + '.jsonl', claude)
+    assert.deepEqual((await listAgentSessions('/p/shop', home)).map(item => item.id[0]).sort(), ['1', '3'])
+    assert.deepEqual([await claudeSaved(id('3'), home), await claudeSaved(id('4'), home)], [true, false])
+  } finally {
+    if (before === undefined) delete process.env.GHOST_BOT_ACCOUNTS_DIR
+    else process.env.GHOST_BOT_ACCOUNTS_DIR = before
+    await rm(home, { recursive: true, force: true })
+  }
 })

@@ -575,13 +575,14 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         const owner = projects?.find(item => item.projectId === pane.projectId)
         if (owner?.availability !== 'available') return fail('Its folder is not available in Ghost Terminal.')
         // Without the list nothing is known: the saved id is used, and without one the pane says it was not found.
-        const sessions = pane.agent === 'codex' ? await bridge.listAgentSessions?.(pane.projectId).catch(() => undefined) : undefined
+        const list = bridge.listAgentSessions
+        const sessions = pane.agent === 'codex' && list ? await retryInspection(() => list(pane.projectId), new AbortController().signal) : undefined
         const { sessionId, unused } = sessions ? codexToReopen(pane, sessions, readAgentPanes()) : { sessionId: pane.sessionId, unused: false }
         if (unused) fresh = true
         if (!fresh) {
           if (pane.agent === 'antigravity') return fail('Ghost Bot cannot reopen an Antigravity conversation.')
           if (!sessionId) return fail('Its conversation could not be found.')
-          if (pane.agent === 'claude' && terminal.saved && !await terminal.saved(sessionId)) return fail('Nothing was saved for this conversation in the Claude account in use.')
+          if (pane.agent === 'claude' && terminal.saved && !await terminal.saved(sessionId)) return fail('Nothing was saved for this conversation on this computer.')
         }
         // The folder as it is now, not as saved: a git init since then, or a .git taken away, changes its worktree.
         const now = await retryInspection(() => bridge.listProjectWorktrees(pane.projectId), new AbortController().signal)
@@ -607,10 +608,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
           await refreshProjects(bridge, event).catch(() => undefined)
         }
       } catch (error) {
-        // The app starts a shell only for the window in front: losing it is a wait, not a failure.
+        // The app starts a shell only for the window in front, and looks into one or two projects at a time: at a start with
+        // several panes both are a wait, not a failure.
         const tries = (attempts.current.get(pane.key) ?? 0) + 1
         attempts.current.set(pane.key, tries)
-        if (tries < 3 && error instanceof Error && error.message.includes('unauthorized')) return
+        if (tries < 3 && error instanceof Error && /unauthorized|inspection is busy/.test(error.message)) return
         fail(errorText(error, 'The terminal could not start.').slice(0, 200))
       }
     })
