@@ -30,6 +30,10 @@ button.gb-chat-switch:is(:hover, [aria-expanded='true']) { background: var(--gb-
 .gb-conv-actions { display: flex; flex: none; }
 .gb-conv-item:not(.archived) > .gb-conv-actions { position: absolute; right: 2px; border-radius: 8px; background: var(--gb-surface-active); opacity: 0; pointer-events: none; }
 .gb-conv-item:is(:hover, :focus-within) > .gb-conv-actions { opacity: 1; pointer-events: auto; }
+/* Their background is see-through: the time and status leave, and a long name ends before the buttons. */
+.gb-conv-item:not(.archived):is(:hover, :focus-within) > button.gb-conv-select { padding-right: calc(3 * var(--gb-icon-btn-size) + var(--gb-space-2)); }
+.gb-conv-item:not(.archived):is(:hover, :focus-within):has(> .gb-conv-actions > :nth-child(4)) > button.gb-conv-select { padding-right: calc(4 * var(--gb-icon-btn-size) + var(--gb-space-2)); }
+.gb-conv-item:not(.archived):is(:hover, :focus-within) > button.gb-conv-select > :is(time, .gb-badge, i) { display: none; }
 .gb-new-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
 .gb-conv-rename { display: flex; flex: 1; gap: var(--gb-space-1); min-width: 0; }
 .gb-conv-rename > input { flex: 1; min-width: 0; padding: 0 var(--gb-space-2); }

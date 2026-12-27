@@ -68,3 +68,20 @@ test('each shell gets the claude it started, not one that claude started itself'
   const claude = (pid: number) => ({ pid, sessionId: String(pid), cwd: '/p' })
   assert.deepEqual([...claudeByShell([10, 20], [claude(13), claude(11), claude(21), claude(99)], table)], [[10, claude(11)]])
 })
+
+test('a pane where Claude ended and Codex was started is recorded as Codex, and back', () => {
+  stored.clear()
+  const t4 = '4'.repeat(32), terminals = [{ id: t4, target: { projectId: 'p', worktreeId: 'w1' } }]
+  const claude = [{ terminal: t4, sessionId: id, cwd: '/p' }]
+  noteRunningAgents(claude, terminals)
+  // Claude is still there: whatever the screen looks like, it stays Claude.
+  assert.equal(noteRunningAgents(claude, terminals, () => 'codex'), false)
+  // Nothing certain on the screen, such as a menu or a shell: the last known agent is kept.
+  assert.equal(noteRunningAgents([], terminals, () => undefined), false)
+  assert.equal(noteRunningAgents([], terminals, () => 'codex'), true)
+  // Not the old conversation: after a restart it would have opened Claude again.
+  assert.deepEqual(readAgentPanes().map(item => [item.agent, item.sessionId, item.cwd]), [['codex', undefined, '/p']])
+  assert.equal(noteRunningAgents([], terminals, () => 'codex'), false)
+  assert.equal(noteRunningAgents(claude, terminals, () => 'claude'), true)
+  assert.deepEqual(readAgentPanes().map(item => [item.agent, item.sessionId]), [['claude', id]])
+})

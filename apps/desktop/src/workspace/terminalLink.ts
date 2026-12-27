@@ -25,12 +25,21 @@ export function projectTerminals(projectId: string): { id: string; label: string
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
     { id, label: pane.label, title: titles.get(id) ?? '' }))
 }
-/** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
- *  Only for what the pane looks like; nothing is sent to it on the strength of this.
- *  shortcut: Claude only, and not before it shows a mode line; add Codex and agy when theirs are confirmed. */
-export function runningAgent(id: string): 'claude' | undefined {
-  const bottom = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).slice(-4).join('\n')
-  return /shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(bottom) ? 'claude' : undefined
+/** An agent started by hand in a shell, told by the bottom of its screen: Claude's mode line, or Codex's › input line with
+ *  the model and folder under it. Only for what the pane looks like; nothing is sent to it on the strength of this.
+ *  shortcut: not before that line is drawn, nor while a menu covers it; add agy when its screen is confirmed. */
+export function runningAgent(id: string): 'claude' | 'codex' | undefined {
+  const lines = readTerminalOutput(id, 80).split('\n').filter(line => line.trim())
+  if (/shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(lines.slice(-4).join('\n'))) return 'claude'
+  const input = lines.map(line => /^\s*›/.test(line)).lastIndexOf(true)
+  // The two lines right under the input: a shell prompt or other text there means Codex has left.
+  return input >= 0 && lines.length - input <= 4 && /\S · (~|\/|[A-Za-z]:\\)/.test(lines[input + 1] ?? '') && looksRunning(lines.join('\n')) ? 'codex' : undefined
+}
+/** The agent whose icon a pane gets: the one it is known to have, until a shell prompt is all that is left. */
+export function shownAgent<T extends string>(id: string, known: T | undefined): T | 'claude' | 'codex' | undefined {
+  const last = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).at(-1)
+  // ❯ alone is also Claude's own input line.
+  return last && !last.includes('❯') && atPrompt(last) ? undefined : known ?? runningAgent(id)
 }
 /** What an agent draws around its work: the mode line, the input line, tips and timers. */
 const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
@@ -74,12 +83,14 @@ export function cleanOutput(text: string): string {
   return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** The longest text a terminal is given at once. */
+export const PASTE_MAX = 1900
 /** Bytes to paste so that nothing runs until the user presses Enter; null when that cannot be guaranteed. */
 export function pasteData(command: string, bracketed: boolean): string | null {
   // Control characters are dropped so the text cannot press Enter or close the paste bracket itself.
   // eslint-disable-next-line no-control-regex
   const clean = command.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').replace(/\n+$/, '')
-  if (!clean || clean.length > 1900) return null
+  if (!clean || clean.length > PASTE_MAX) return null
   // One line is typed as it is: there is nothing to bracket.
   if (bracketed && clean.includes('\n')) return `\x1b[200~${clean.replace(/\n/g, '\r')}\x1b[201~`
   return clean.includes('\n') ? null : clean.replace(/\t/g, ' ')
@@ -240,13 +251,21 @@ const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. 
   'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
   'The app sends it and gives you the result.\n'
 
+const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. If the user asks to send a prompt to an agent in the terminal, ' +
+  'do NOT run it with your own tools. Reply with one fenced block instead: three backticks + ghost-prompt, a first line ' +
+  '"open: claude", "open: codex" or "open: antigravity", then the prompt, then three backticks. The app opens that agent in a new ' +
+  'terminal of this project once the user agrees, waits until it is ready, sends the prompt once and gives you the result.\n'
+
 /** Keys and passwords that were printed to a terminal stay on this computer. */
 export { maskSecrets }
 
-/** Recent output of the panes in the project used last; nothing when no pane has any. */
+/** Recent output of the panes in the project used last; nothing when no pane has any.
+ *  A bot's own project with no pane at all still hears how to open an agent there. */
 export function terminalContext(maxChars = 3000, projectId?: string): string {
   const project = projectId ?? panes.get(lastUsed)?.projectId
-  const chosen = [...panes].filter(([, pane]) => pane.projectId === project)
+  const here = [...panes].filter(([, pane]) => pane.projectId === project)
+  if (!here.length) return projectId ? TERMINAL_MARK + 'none open]\n' + NO_TERMINAL_HELP : ''
+  const chosen = here
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
     .map(([id, pane]) => ({ label: pane.label, output: maskSecrets(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
     .filter(pane => pane.output)

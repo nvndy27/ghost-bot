@@ -27,9 +27,10 @@ import { projectListState, terminalSurfaceState, type WorkspaceActionId } from '
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
+import type { OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames } from './panelCell.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent } from './terminalLink.ts'
-import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
+import { AGENT_INSTALL, agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -39,7 +40,6 @@ import antigravityMark from './runtime/antigravity.svg'
 
 const agentMarks: Record<AgentCli, string> = { claude: claudeMark, codex: codexMark, antigravity: antigravityMark }
 /** How to install an agent that is not on this computer; its button stays, faint, and says this. */
-const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 
 const ActivityDemoPanel = lazy(() => import('./ActivityDemoPanel.tsx').then(module => ({ default: module.ActivityDemoPanel })))
 const TerminalPane = lazy(() => import('./TerminalPane.tsx').then(module => ({ default: module.TerminalPane })))
@@ -59,6 +59,21 @@ function getStored(key: string, fixture = true) {
 }
 function store(key: string, value: string, fixture = true) {
   try { (fixture ? sessionStorage : localStorage).setItem(key, value) } catch { /* presentation can continue without storage */ }
+}
+
+/** Why an action failed, in words the person can use. */
+function failureText(error: unknown): string {
+  const message = errorText(error, '')
+  if (message.includes('Select the original folder')) return 'Select the original folder to reconnect. If it moved, register the new folder.'
+  if (message.includes('directory changed') || message.includes('is no longer current')) return 'The project folder changed. Reconnect it before opening a terminal.'
+  if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) return `Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`
+  if (message.includes('system terminal is not available')) return 'The system terminal is not available. Install Ptyxis, Ghostty or kitty.'
+  if (message.includes('Could not confirm embedded terminal cleanup')) return 'Could not confirm that the embedded terminals stopped. The project is still registered.'
+  if (/uncommitted changes|not a worktree|worktree remove/.test(message)) return errorText(message, 'Could not remove the worktree.').slice(0, 300)
+  if (message.includes('This shell is not installed')) return 'That shell is not installed. Git Bash comes with Git for Windows.'
+  if (message.includes('Close a terminal before opening another')) return limitNote
+  if (/supervisor|native PTY|launch denied/i.test(message)) return 'The terminal could not start. Try again; the cause is in terminal-supervisor.log in the app’s logs folder.'
+  return 'Workspace action could not be completed. Check availability and trust.'
 }
 
 export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed, openSettings, onTerminalSessionsChange, makeRoom, sharedPanel = false }: {
@@ -348,17 +363,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     setMessage('')
     try { await operation() }
     catch (error) {
-      const message = errorText(error, '')
-      if (message.includes('Select the original folder')) setMessage('Select the original folder to reconnect. If it moved, register the new folder.')
-      else if (message.includes('directory changed') || message.includes('is no longer current')) setMessage('The project folder changed. Reconnect it before opening a terminal.')
-      else if (/Could not start (Ptyxis|Ghostty|kitty)\./.test(message)) setMessage(`Could not start ${/Could not start (Ptyxis|Ghostty|kitty)\./.exec(message)![1]}. Check that the terminal is installed and available.`)
-      else if (message.includes('system terminal is not available')) setMessage('The system terminal is not available. Install Ptyxis, Ghostty or kitty.')
-      else if (message.includes('Could not confirm embedded terminal cleanup')) setMessage('Could not confirm that the embedded terminals stopped. The project is still registered.')
-      else if (/uncommitted changes|not a worktree|worktree remove/.test(message)) setMessage(errorText(message, 'Could not remove the worktree.').slice(0, 300))
-      else if (message.includes('This shell is not installed')) setMessage('That shell is not installed. Git Bash comes with Git for Windows.')
-      else if (message.includes('Close a terminal before opening another')) setMessage(limitNote)
-      else if (/supervisor|native PTY|launch denied/i.test(message)) setMessage('The terminal could not start. Try again; the cause is in terminal-supervisor.log in the app’s logs folder.')
-      else setMessage('Workspace action could not be completed. Check availability and trust.')
+      setMessage(failureText(error))
       window.dispatchEvent(new Event(projectsChanged))
     } finally { busyRef.current = false; setBusy(false) }
   }
@@ -475,6 +480,42 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
     })
   }
+  /** An agent for a prompt in the chat, in that chat's own project and worktree. What Terminal has selected stays as it is. */
+  async function openAgent(id: string, agent: AgentCli): Promise<OpenedAgent> {
+    const owner = projects?.find(item => item.projectId === id)
+    if (!terminal || !restored) return { error: 'This build cannot open terminals.' }
+    if (!owner) return { error: 'This project is not in Ghost Terminal any more.' }
+    if (owner.availability !== 'available') return { error: `The folder ${owner.name} is missing.`, reason: 'folder' }
+    // Asked again each time: it may have been installed since. An empty list means nothing was looked for.
+    const installed = (await bridge.getAppInfo().catch(() => undefined))?.agentClis ?? []
+    if (installed.length && !installed.includes(agent)) return { error: `${AGENT_CLI_LABELS[agent]} is not installed on this computer.`, reason: 'missing' }
+    try {
+      const now = await retryInspection(() => bridge.listProjectWorktrees(id), new AbortController().signal)
+      if (now.kind === 'unsupported') return { error: 'Ghost Terminal cannot read this folder’s Git data.' }
+      const place = { projectId: id, worktreeId: now.worktreeId }
+      const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
+      if (untrusted && !await bridge.authorizeProjectShell(place)) return { error: 'This project does not allow terminals.', reason: 'denied' }
+      const session = await terminal.create(place, { cols: 80, rows: 24 })
+      const sessionId = agent === 'claude' ? crypto.randomUUID() : undefined
+      await terminal.rename(session.id, `${AGENT_CLI_LABELS[agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
+      saveAgentPane({ key: crypto.randomUUID(), projectId: id, worktreeId: place.worktreeId ?? undefined,
+        agent, terminal: session.id, started: Date.now(), sessionId, cwd: owner.path })
+      setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
+      setLayouts(current => restoreLayouts(JSON.stringify(current), withWaiting([...sessionsNow.current.filter(item => item.id !== session.id), session])))
+      const command = agentCommand(agent, sessionId, false)
+      if (command) void runInNewTerminal(session.id, command)
+      if (untrusted) {
+        const event = new Event(projectsChanged)
+        window.dispatchEvent(event)
+        await refreshProjects(bridge, event).catch(() => undefined)
+      }
+      return { id: session.id }
+    } catch (error) {
+      window.dispatchEvent(new Event(projectsChanged))
+      const why = failureText(error)
+      return { error: why, reason: why.includes('Reconnect it') ? 'folder' : undefined }
+    }
+  }
   // The pane goes at once: stopping the process tree takes a moment, and must not lock the other buttons meanwhile.
   function closePane(id: string, asked = false) {
     if (!terminal) return
@@ -521,7 +562,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   useEffect(() => {
     if (fixture || !terminal?.agents || !restored) return
     const timer = setInterval(() => {
-      void terminal.agents!().then(running => { if (noteRunningAgents(running, sessionsNow.current)) setFocused(value => value + 1) }).catch(() => undefined)
+      void terminal.agents!().then(running => { if (noteRunningAgents(running, sessionsNow.current, runningAgent)) setFocused(value => value + 1) }).catch(() => undefined)
     }, 5000)
     return () => clearInterval(timer)
   }, [fixture, terminal, restored])
@@ -900,6 +941,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       else create()
       return
     }
+    if (request.kind === 'agent') { void openAgent(request.projectId, request.agent).then(request.done); return }
     if (request.kind === 'terminal') {
       const session = sessions.find(item => item.id === request.id)
       if (session) reveal(session)

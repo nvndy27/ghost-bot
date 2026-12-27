@@ -10,7 +10,7 @@ import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, questionLine } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, paneTitles, runningAgent, settledOutput, watchBusy } from './terminalLink.ts'
+import { busyTerminals, commandRunning, paneTitles, shownAgent, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
@@ -55,7 +55,7 @@ export function DesktopShell() {
           const question = busy.has(s.id) ? null : paneQuestion(s.id)
           const name = s.title || `Terminal (${s.profile})`
           const title = titles.get(s.id)
-          const agent = readAgentPanes().find(item => item.terminal === s.id)?.agent ?? runningAgent(s.id)
+          const agent = shownAgent(s.id, readAgentPanes().find(item => item.terminal === s.id)?.agent)
           return {
             id: s.id,
             label: title || name,
@@ -129,7 +129,7 @@ export function DesktopShell() {
   useEffect(() => {
     const show = (event: Event) => {
       // These keep the chat where it is.
-      if (['embed', 'dock', 'create'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
+      if (['embed', 'dock', 'create', 'agent'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
       setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)

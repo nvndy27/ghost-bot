@@ -27,8 +27,8 @@ import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
-import { usePicked } from './workspace/panelCell.ts'
+import { panelTerminalEvent, publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { pickCell, usePicked } from './workspace/panelCell.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -202,7 +202,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
   const isThisRun = Boolean(activeRun && msg.runId === activeRun.id)
   const pendingApproval = isThisRun ? activeRun?.pendingApproval : null
   const displayText =
-    msg.status === 'interrupted' && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
+    msg.status === 'interrupted' && !msg.meta?.ended && !/\[(Interrupted|Stopped|Cancellation)/.test(msg.text)
       ? `${msg.text}${msg.text ? '\n\n' : ''}[Interrupted — daemon restarted]`
       : msg.text
 
@@ -215,6 +215,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
     createdAt: msg.createdAt,
     tools: Array.isArray(msg.meta?.tools) ? msg.meta.tools as ToolStep[] : undefined,
     endedAt: typeof msg.meta?.endedAt === 'string' ? msg.meta.endedAt : undefined,
+    ended: msg.meta?.ended as Extract<ChatMessage, { role: 'assistant' }>['ended'],
     error: typeof msg.meta?.error === 'string' ? friendlyError(msg.meta.error) : undefined,
     references: msg.meta?.references as Extract<ChatMessage, { role: 'assistant' }>['references'],
     approval: pendingApproval
@@ -785,13 +786,13 @@ export function App({
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
                 const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
-                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}) })
+                  nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}), at: nextText.length, startedAt: evt.timestamp })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
                 const { failed, output } = toolResult(evt.payload)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}) } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -1376,6 +1377,13 @@ export function App({
     setProjects((prev) => prev.filter((p) => p.projectId !== projectId))
     setBots((prev) => prev.map((b) => (b.projectId === projectId ? { ...b, projectId: null } : b)))
     setTeams((prev) => prev.map((t) => (t.projectId === projectId ? { ...t, projectId: null } : t)))
+  }
+
+  /** A terminal beside the chat, without leaving it. */
+  const showInPanel = (terminalId: string) => {
+    pickCell(terminalId)
+    window.dispatchEvent(new Event(panelTerminalEvent))
+    if (prefs.rightCollapsed) updateAppearance({ rightCollapsed: false })
   }
 
   const handleOpenTerminalForContext = async (terminalId?: string) => {
@@ -3518,9 +3526,15 @@ export function App({
                 void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
+              openAgent: onOpenTerminal && window.ghostBot?.listWorkspaceRuntimes && activeBot.projectId ? agent => new Promise(done => requestWorkspace({
+                kind: 'agent', projectId: activeBot.projectId!, agent, done: opened => { if ('id' in opened) showInPanel(opened.id); done(opened) },
+              })) : undefined,
+              // In Split the centre has the terminals; the chat stays beside them.
+              show: onOpenTerminal ? id => { showInPanel(id); if (panelHost) requestWorkspace({ kind: 'terminal', id }) } : undefined,
             } : null}><MessageList
               bot={activeBot}
               footer={recovery}
+              onContinue={hasBridge && activeSessionId ? text => void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, text) : undefined}
               searchFocused={Boolean(hit)}
               messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               afterMessages={!chatSearch.active && <>

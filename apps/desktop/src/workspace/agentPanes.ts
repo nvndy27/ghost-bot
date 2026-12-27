@@ -7,6 +7,8 @@ export type AgentPane = {
   /** Known from the start for Claude; found afterwards for Codex. */
   sessionId?: string; cwd?: string
 }
+/** How to install an agent, where the app knows it. */
+export const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 const storageKey = 'ghost-agent-panes'
 
 export function readAgentPanes(): AgentPane[] {
@@ -42,9 +44,10 @@ export function withWaiting<T extends { id: string }>(live: T[]) {
   return [...live, ...readAgentPanes().filter(pane => !ids.has(pane.terminal)).map(pane => ({ id: pane.terminal, target: { projectId: pane.projectId } }))]
 }
 
-/** Records what is running where; returns false when nothing changed. A conversation lives in one pane only. */
+/** Records what is running where; returns false when nothing changed. A conversation lives in one pane only.
+ *  `running` lists the Claudes found as processes; `seen` tells an agent by its screen, for one that took a pane over. */
 export function noteRunningAgents(running: { terminal: string; sessionId: string; cwd: string }[],
-  terminals: { id: string; target: { projectId: string; worktreeId?: string | null } }[]): boolean {
+  terminals: { id: string; target: { projectId: string; worktreeId?: string | null } }[], seen: (terminal: string) => AgentCli | undefined = () => undefined): boolean {
   let panes = readAgentPanes(), changed = false
   const live = new Set(terminals.map(item => item.id))
   for (const agent of running) {
@@ -57,6 +60,15 @@ export function noteRunningAgents(running: { terminal: string; sessionId: string
       agent: 'claude', terminal: agent.terminal, started: old?.started ?? Date.now(), sessionId: agent.sessionId, cwd: agent.cwd })
     changed = true
   }
+  const claudes = new Set(running.map(item => item.terminal))
+  panes = panes.map(pane => {
+    if (!live.has(pane.terminal) || claudes.has(pane.terminal)) return pane
+    const agent = seen(pane.terminal)
+    if (!agent || agent === pane.agent) return pane
+    changed = true
+    // Its conversation was the last agent's. Without this the pane would also reopen that one after a restart.
+    return { ...pane, agent, sessionId: undefined, started: Date.now() }
+  })
   if (changed) write(panes)
   return changed
 }

@@ -5,7 +5,7 @@ import { openFileRefEvent } from '../state/fileRef.ts'
 import type { SessionStats } from '../state/sessionStats.ts'
 import type { ChatMessage, ToolStep, WorkspaceBot } from '../types/workspace.ts'
 import { pickCell, usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
-import { requestWorkspace } from '../workspace/workspaceEvents.ts'
+import { panelTerminalEvent, requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows, WorkTimes } from './PanelParts.tsx'
@@ -68,6 +68,11 @@ export function RightPanel({
     const show = () => { pickCell(null); setSection('files') }
     window.addEventListener(openFileRefEvent, show)
     return () => window.removeEventListener(openFileRefEvent, show)
+  }, [setSection])
+  useEffect(() => {
+    const show = () => setSection('preview')
+    window.addEventListener(panelTerminalEvent, show)
+    return () => window.removeEventListener(panelTerminalEvent, show)
   }, [setSection])
   useEffect(() => {
     if (!showBrowser) return

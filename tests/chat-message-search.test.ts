@@ -43,6 +43,10 @@ for (const mode of ['fts', 'fallback']) {
       if (mode === 'fts') runMigrations(db)
       else db.exec(MIGRATIONS.find((m) => m.version === 18)!.sql) // actual indexless query path
       assert.equal((await search(db, 'sua loi'))[0]?.messageId, 'historical')
+      message(db, 'long', 'Rà lỗi ở trang đăng ký. '.repeat(40) + 'Sửa xong lỗi đăng nhập Google.')
+      assert.match((await search(db, 'loi dang nhap google'))[0]!.excerpt, /lỗi đăng nhập Google/, 'the words together, not the first of them')
+      assert.match((await search(db, 'google sua'))[0]!.excerpt, /Sửa xong|Google/)
+      db.exec("DELETE FROM messages WHERE id='long'")
       assert.deepEqual((await search(db, 'dang nhap')).map((h) => h.messageId).sort(), ['historical','turn'])
       const group = (await search(db, 'nhom'))[0]!
       assert.equal(group.kind, 'group')

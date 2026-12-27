@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, Loader2, Minus, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, Loader2, Minus, ShieldCheck, Square } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -14,6 +14,7 @@ import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
+import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, type Ended } from '../state/stepGroups.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -118,7 +119,7 @@ export function CopyMessage({ text }: { text: string }) {
   </button>
 }
 
-function ToolRow({ step }: { step: ToolStep }) {
+function ToolRow({ step, open }: { step: ToolStep; open?: boolean }) {
   const head = <>
     <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
       {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
@@ -132,13 +133,13 @@ function ToolRow({ step }: { step: ToolStep }) {
     {step.status === 'stopped' && <span className="gb-muted">no result</span>}
     {step.output && <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-tool-open" aria-hidden="true" />}
   </>
-  // A step that returned something opens to show it; a failure shows why.
+  // A step that returned something opens to show it; the first failure is open when the list opens.
   return step.output
-    ? <details className="gb-tool-row gb-tool-row-open" open={step.status === 'failed' || undefined}>
+    ? <details className="gb-tool-row gb-tool-row-open" open={open || undefined}>
         <summary>{head}</summary>
         <pre className="gb-tool-output">{step.output}</pre>
       </details>
-    : <div className="gb-tool-row">{head}</div>
+    : <div className="gb-tool-row" tabIndex={-1}>{head}</div>
 }
 
 /** Counts the seconds since a moment. */
@@ -152,29 +153,108 @@ export function Timer({ since }: { since: string | undefined }) {
   return time ? <time>{time}</time> : null
 }
 
-/** What the bot is doing now and for how long, so a slow reply does not look stuck. */
-export function RunProgress({ since, writing, tools, stopping, waitingFor, awaitingApproval, reconnecting, sending }: { since: string | undefined; writing: boolean; tools: ToolStep[] | undefined; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean; reconnecting?: string; sending?: boolean }) {
-  const step = tools?.filter(item => item.status === 'running').at(-1)
-  return <p className="gb-run-progress">
-    <span role="status">{stopping ? 'Stopping…' : sending ? 'Sending…' : awaitingApproval ? 'Waiting for approval' : reconnecting ? reconnecting : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : step ? `Running ${step.label}` : writing || tools?.length ? 'Working' : 'Thinking'}</span>
+/** What the bot waits on while no step runs, and for how long, so a slow reply does not look stuck. */
+export function RunProgress({ since, stopping, waitingFor, awaitingApproval, reconnecting, sending }: { since: string | undefined; writing?: boolean; tools?: ToolStep[]; stopping: boolean; waitingFor: string | undefined; awaitingApproval?: boolean; reconnecting?: string; sending?: boolean }) {
+  return <p className="gb-step-line gb-step-line-head">
+    <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" aria-hidden="true" />
+    <span role="status">{stopping ? 'Stopping…' : sending ? 'Sending…' : awaitingApproval ? 'Waiting for approval' : reconnecting ? reconnecting : waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : 'Thinking'}</span>
     <Timer since={since} />
   </p>
 }
 
-/** Finished steps fold into one line; what is running or failed stays in sight. */
-export function ToolActivityCard({ tools }: { tools: ToolStep[] }) {
-  const over = (step: ToolStep) => step.status === 'done' || step.status === 'stopped'
-  const done = tools.filter(over)
-  const open = tools.filter(step => !over(step))
-  return (
-    <div className="gb-card gb-tool-card" role="region" aria-label="Tool activity">
-      {done.length > 0 && <details className="gb-tool-fold">
-        <summary><Check size={ICON_SIZE.xs} strokeWidth={2.2} aria-hidden="true" /><span>Ran {done.length} {done.length === 1 ? 'step' : 'steps'}</span></summary>
-        <div className="gb-tool-list">{done.map(step => <ToolRow key={step.id} step={step} />)}</div>
-      </details>}
-      {open.length > 0 && <div className="gb-tool-list">{open.map(step => <ToolRow key={step.id} step={step} />)}</div>}
+/** Up, Down, Home and End move between the steps of an open list. */
+function stepKeys(event: React.KeyboardEvent<HTMLElement>) {
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(':scope > .gb-tool-row > summary, :scope > .gb-tool-row[tabindex]')]
+  const index = rows.indexOf(document.activeElement as HTMLElement)
+  const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : undefined
+  if (next === undefined || !rows.length) return
+  event.preventDefault()
+  rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus()
+}
+
+/** The steps the bot ran between two pieces of its text: one grey line that opens to them. `status` replaces the sentence while it waits (approval, reconnecting). */
+export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; live?: boolean; end?: string; by?: 'you'; status?: string }) {
+  const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
+  const [now, setNow] = useState(Date.now)
+  const head = useRef<HTMLButtonElement>(null)
+  const running = Boolean(live && steps.some(step => step.status === 'running'))
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+  const [lead, facts] = status ? [status] : lineText(steps, { now: running ? now : undefined, end, by })
+  const failed = steps.find(step => step.status === 'failed')?.id
+  const Icon = running || status ? Loader2 : by === 'you' ? Square : Check
+  return <div className="gb-step-line" onKeyDown={event => {
+    if (event.key !== 'Escape' || !open) return
+    event.stopPropagation()
+    setOpen(false)
+    head.current?.focus()
+  }}>
+    <button ref={head} type="button" className="gb-step-line-head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className={running || status ? 'gb-spin' : undefined} aria-hidden="true" />
+      <span className="gb-step-line-text" {...(running || status ? { role: 'status' } : {})}>{lead}</span>
+      {facts && <span className="gb-step-line-facts">{facts}</span>}
+      <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-step-line-chevron" aria-hidden="true" />
+    </button>
+    {open && <div className="gb-step-line-body" onKeyDown={stepKeys}>
+      {shownSteps(steps, all).map(step => <ToolRow key={step.id} step={step} open={step.id === failed} />)}
+      {!all && steps.length > 10 && <button type="button" className="gb-step-line-more" onClick={() => setAll(true)}>Show all {steps.length}</button>}
+    </div>}
+  </div>
+}
+
+/** The turn ended before the bot gave its answer and nobody pressed Stop: where it stopped, why (from saved data only), and Continue. */
+export function StopCard({ steps, ended, error, runtimeId, createdAt, endedAt, onContinue }: { steps: ToolStep[]; ended?: Ended; error?: string; runtimeId?: string; createdAt?: string; endedAt?: string; onContinue?: (text: string) => void }) {
+  const [shown, setShown] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [continuing, setContinuing] = useState(false)
+  const last = steps.at(-1)
+  const time = elapsed(createdAt, Date.parse(endedAt ?? ''))
+  const count = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`
+  if (dismissed) return <div className="gb-step-line"><button type="button" className="gb-step-line-head" aria-expanded={false} onClick={() => setDismissed(false)}>
+    <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />
+    <span className="gb-step-line-text">Stopped without an answer{time ? ` after ${time}` : ''}{steps.length ? `, ${count}` : ''}</span>
+    <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-step-line-chevron" aria-hidden="true" />
+  </button></div>
+  return <section className="gb-stop-card" aria-label="Stopped without an answer">
+    <div className="gb-stop-card-head">
+      <AlertCircle size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      <strong>Stopped without an answer</strong>
+      {time && <span className="gb-stop-card-time">{time}</span>}
     </div>
-  )
+    <dl className="gb-stop-card-body">
+      {last && <><dt>Stopped at</dt><dd><span className="gb-stop-card-step">{steps.length}. {last.label}</span>{last.detail && <code title={last.detail}>{last.detail}</code>}</dd></>}
+      {/* A lost connection or a closed app has its own sentence; any other saved error is said as it is. */}
+      <dt>Why</dt><dd>{ended === 'closed' || typeof ended === 'object' ? stopWhy(ended, runtimeId) : error ?? stopWhy(ended, runtimeId)}</dd>
+    </dl>
+    {shown && <div className="gb-step-line-body" onKeyDown={stepKeys}>{steps.map(step => <ToolRow key={step.id} step={step} />)}</div>}
+    <div className="gb-stop-card-actions">
+      {onContinue && <button type="button" className="gb-btn-primary" disabled={continuing} onClick={() => { setContinuing(true); onContinue(continueText(steps)) }}>{continuing ? 'Continuing…' : 'Continue'}</button>}
+      {steps.length > 0 && <button type="button" className="gb-btn-outline" aria-expanded={shown} onClick={() => setShown(value => !value)}>{shown ? 'Hide steps' : 'Show steps'}</button>}
+      <button type="button" className="gb-btn-quiet gb-stop-card-dismiss" onClick={() => setDismissed(true)}>Dismiss</button>
+    </div>
+  </section>
+}
+
+/** A reply as it was written: its text, with each group of steps where the bot ran it. */
+export function ReplyParts({ text, steps, streaming, end, by, status, since, error }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string; error?: string }) {
+  const parts = replyParts(text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
+  const last = parts.at(-1)
+  return <>
+    {parts.map((part, index) => 'steps' in part
+      ? <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined}
+        status={streaming && part === last && part.steps.some(step => step.status === 'running') ? status : undefined} />
+      : <ReplyText key={`t${index}`} text={part.text} streaming={streaming && part === last} />)}
+    {/* No step runs and nothing new is written: say what it waits on. */}
+    {streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || status)
+      && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}
+        reconnecting={status && status !== 'Stopping…' && status !== 'Sending…' ? status : undefined} waitingFor={undefined} />}
+    {/* A reply cut short by an error keeps saying why, under the text it did write. */}
+    {error && <p className="gb-run-error" role="alert">Failed: {error}</p>}
+  </>
 }
 
 export function ApprovalCard({
@@ -317,6 +397,8 @@ export interface MessageListProps {
   onUsePrompt: (text: string) => void
   /** Keeps a message as a note this bot can reuse. */
   rememberSessionId?: string
+  /** Sends a message in this chat; the stop card's Continue uses it. */
+  onContinue?: (text: string) => void
   onSaveNote?: (text: string) => Promise<void>
   /** Shown after the last message: what went wrong with it, and what to do. */
   footer?: ReactNode
@@ -351,6 +433,7 @@ export function MessageList({
   onResolveApproval,
   onUsePrompt,
   onSaveNote,
+  onContinue,
   rememberSessionId,
   footer,
   afterMessages,
@@ -358,6 +441,8 @@ export function MessageList({
   waitingFor,
   awaitingApproval, searchFocused = false,
 }: MessageListProps) {
+  // With the stop card on the last reply, its Continue replaces the Retry bar; without Continue the bar stays.
+  const lastReply = messages.at(-1)
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   // Follows the newest text while the reader is at the bottom; scrolling up stops it.
@@ -414,15 +499,12 @@ export function MessageList({
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>
-                {!msg.streaming && msg.endedAt && elapsed(msg.createdAt, Date.parse(msg.endedAt)) && <p className="gb-run-progress">Worked for {elapsed(msg.createdAt, Date.parse(msg.endedAt))}</p>}
-                {/* What it did comes before what it says. */}
-                {msg.tools && msg.tools.length > 0 && <ToolActivityCard tools={msg.streaming ? msg.tools
-                  : msg.tools.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step)} />}
-                {!msg.streaming && !msg.text.trim() && !msg.approval && !msg.error && <p className="gb-muted">No reply.</p>}
-                <ReplyText text={msg.text} streaming={Boolean(msg.streaming)} />
-                {msg.streaming && msg.approval?.decision !== 'pending' && <RunProgress since={msg.createdAt} writing={Boolean(msg.text.trim())} tools={msg.tools} stopping={stopping} waitingFor={waitingFor} awaitingApproval={awaitingApproval} reconnecting={msg.reconnecting} sending={msg.sending} />}
-                {/* Under the last message the footer says it, with Retry. */}
-                {msg.error && !(footer && index === shown.length - 1) && <p className="gb-run-error">Failed: {msg.error}</p>}
+                <ReplyParts text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
+                  error={errorUnder(msg, { last: index === shown.length - 1, bar: Boolean(footer) })}
+                  status={!msg.streaming ? undefined : stopping ? 'Stopping…' : msg.sending ? 'Sending…' : awaitingApproval || msg.approval?.decision === 'pending' ? 'Waiting for approval'
+                    : msg.reconnecting ?? (waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : undefined)} />
+                {noAnswer(msg) && !(msg.approval && msg.approval.decision === 'pending') && <StopCard steps={msg.tools ?? []} ended={msg.ended} error={msg.error} runtimeId={bot.runtimeId}
+                  createdAt={msg.createdAt} endedAt={msg.endedAt} onContinue={index === shown.length - 1 ? onContinue : undefined} />}
                 {msg.references && !msg.streaming && <p className="gb-message-references">
                   Used {[msg.references.notes > 0 && `${msg.references.notes} memory note${msg.references.notes > 1 ? 's' : ''}`,
                     msg.references.documents.length > 0 && `documents: ${msg.references.documents.join(', ')}`].filter(Boolean).join(' · ')}
@@ -444,7 +526,7 @@ export function MessageList({
               </div></ReplyContext.Provider></Fragment>
             )
           })}
-          {footer}
+          {!(onContinue && lastReply?.role === 'assistant' && noAnswer(lastReply)) && footer}
           {afterMessages}
         </div>
       )}
