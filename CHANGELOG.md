@@ -2,7 +2,19 @@
 
 ## Unreleased
 
-## 0.2.60
+## 0.2.61
+
+- Safety: a prompt from chat is never typed into a pane where an agent is asking something, such as whether to trust the folder. In a narrow pane the question was not seen, and Enter would have answered it. Bots are told not to answer such questions, and to do their own work unless you name the terminal.
+
+- Hand off: the branch and changed files are read for a bot whose folder you never allowed by hand. The fix in 0.2.60 did not reach that case.
+
+- Terminals: a pane back at its prompt no longer says Needs you, and the question an agent asks is shown in the chat and the panel.
+
+- Chat: a reply you stopped ends with Stopped by you. Search excerpts start at a word.
+
+No database change since 0.2.59.
+
+## 0.2.60 (not published)
 
 - Terminal prompts from chat: when no terminal is open, the card opens Claude or Codex in the bot's project and sends the prompt once, after the agent is ready. While the agent asks something, such as whether to trust the folder, nothing is sent. Antigravity is not supported here yet.
 
