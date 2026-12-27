@@ -6,6 +6,13 @@ import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 const empty: FileConflictResult = { inUse: [], conflicts: [], unattributed: [], incomplete: false }
 type Read = { key: string; query: FileConflictQuery; data: FileConflictResult }
 /** No overlapping polls. A slow or late reply can neither replace the new chat nor control its run. */
+/** Stop one chat's writer: the conflicts are read again through the busy retry, so a busy inspection does not fail Stop.
+ *  Only the read is retried; the run is cancelled at most once. */
+export function stopChatWriter(bridge: { listProjectConflicts?: (query: FileConflictQuery) => Promise<FileConflictResult>; getRun: (id: string) => Promise<{ id: string; agentId: string; sessionId: string; status: string }>; cancelRun: (id: string) => Promise<unknown> },
+  query: FileConflictQuery, file: ConflictFile, writer: ConflictWriter, signal: AbortSignal) {
+  return verifiedStop(file, writer, () => retryInspection(() => bridge.listProjectConflicts!(query), signal), id => bridge.getRun(id), id => bridge.cancelRun(id))
+}
+
 export function useFileConflicts(projectId: string | undefined, audience: ConflictAudience | null, enabled: boolean, navigationTicket: number) {
   const bot = audience?.kind === 'chat' ? audience.botId : undefined
   const session = audience?.kind === 'chat' ? audience.sessionId : undefined
@@ -70,7 +77,7 @@ export function useFileConflicts(projectId: string | undefined, audience: Confli
         setAction({ key, id:file.id, phase:'requested', text:'Stop requested. Checking file activity…' })
         setRefresh(n=>n+1)
         return
-      } else await verifiedStop(file, writer, () => bridge.listProjectConflicts!(shown.query), id => bridge.getRun(id), id => bridge.cancelRun(id))
+      } else await stopChatWriter(bridge, shown.query, file, writer, new AbortController().signal)
       for (let n = 0; n < 20; n++) {
         const run = await bridge.getRun(writer.runId)
         if (['completed','failed','cancelled','interrupted'].includes(run.status)) {
