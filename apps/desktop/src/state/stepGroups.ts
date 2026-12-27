@@ -38,6 +38,9 @@ export function replyParts(text: string, steps: readonly ToolStep[]): ReplyPart[
   return parts
 }
 
+/** The service saves a stopped reply with this mark at its end; the line under it says the same in words. */
+export const withoutCancelled = (text: string) => text.replace(/\s*\[(Run cancelled|Cancelled)\]\s*$/, '')
+
 const count = (steps: readonly ToolStep[]) => {
   const failed = steps.filter(step => step.status === 'failed').length
   return `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}${failed ? `, ${failed} failed` : ''}`
@@ -47,7 +50,7 @@ const count = (steps: readonly ToolStep[]) => {
 export function lineText(steps: readonly ToolStep[], { now, end, by }: { now?: number; end?: string; by?: 'you' }): [string, string?] {
   const start = steps.find(step => step.startedAt)?.startedAt
   const running = steps.filter(step => step.status === 'running').at(-1)
-  if (running && now !== undefined) return [`Running ${running.detail ?? running.label}`, [elapsed(start, now), count(steps)].filter(Boolean).join(', ')]
+  if (running && now !== undefined) return [running.label === 'fileChange' && !running.detail ? 'Editing files' : `Running ${running.detail ?? running.label}`, [elapsed(start, now), count(steps)].filter(Boolean).join(', ')]
   const ends = steps.map(step => Date.parse(step.endedAt ?? step.startedAt ?? '')).filter(Number.isFinite)
   const time = start ? elapsed(start, end ? Date.parse(end) : Math.max(...ends)) : ''
   if (by === 'you') return [`Stopped by you${time ? ` after ${time}` : ''}, ${count(steps)}`]

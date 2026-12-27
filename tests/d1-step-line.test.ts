@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ToolStep } from '../apps/desktop/src/types/workspace.ts'
-import { lineText, replyParts, shownSteps } from '../apps/desktop/src/state/stepGroups.ts'
+import { lineText, replyParts, shownSteps, withoutCancelled } from '../apps/desktop/src/state/stepGroups.ts'
 
 const at = (second: number) => new Date(Date.UTC(2026, 11, 26, 10, 0, second)).toISOString()
 const step = (id: string, status: ToolStep['status'], more: Partial<ToolStep> = {}): ToolStep => ({ id, label: 'Bash', status, ...more })
@@ -87,4 +87,10 @@ test('the error under a cut reply is not repeated on the last one while the Prev
   assert.equal(errorUnder(cut, { last: true, bar: false }), 'The connection dropped.')
   assert.equal(errorUnder(cut, { last: false, bar: true }), 'The connection dropped.')
   assert.equal(errorUnder({ ...cut, text: '' }, { last: false, bar: false }), undefined)
+})
+test('the saved mark of a stopped reply is not shown as text, and a file edit has a plain name', () => {
+  assert.equal(withoutCancelled('Tiếp theo là N26.\n\n[Cancelled]'), 'Tiếp theo là N26.')
+  assert.equal(withoutCancelled('[Run cancelled]'), '')
+  assert.equal(withoutCancelled('Nút [Cancelled] ở giữa câu'), 'Nút [Cancelled] ở giữa câu')
+  assert.equal(lineText([{ id: '1', label: 'fileChange', status: 'running' }], { now: 0 })[0], 'Editing files')
 })

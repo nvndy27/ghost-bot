@@ -14,7 +14,7 @@ import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
-import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, type Ended } from '../state/stepGroups.ts'
+import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, withoutCancelled, type Ended } from '../state/stepGroups.ts'
 import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
 
 /** How the app starts the message it sends when a terminal agent finishes. */
@@ -241,13 +241,15 @@ export function StopCard({ steps, ended, error, runtimeId, createdAt, endedAt, o
 
 /** A reply as it was written: its text, with each group of steps where the bot ran it. */
 export function ReplyParts({ text, steps, streaming, end, by, status, since, error }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string; error?: string }) {
-  const parts = replyParts(text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
+  const parts = replyParts(by === 'you' ? withoutCancelled(text) : text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
   const last = parts.at(-1)
   return <>
     {parts.map((part, index) => 'steps' in part
       ? <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined}
         status={streaming && part === last && part.steps.some(step => step.status === 'running') ? status : undefined} />
       : <ReplyText key={`t${index}`} text={part.text} streaming={streaming && part === last} />)}
+    {!streaming && by === 'you' && !(last && 'steps' in last) && <div className="gb-step-line"><span className="gb-step-line-head">
+      <Square size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-step-line-text">Stopped by you</span></span></div>}
     {/* No step runs and nothing new is written: say what it waits on. */}
     {streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || status)
       && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}

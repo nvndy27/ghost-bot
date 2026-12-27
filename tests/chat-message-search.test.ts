@@ -46,6 +46,8 @@ for (const mode of ['fts', 'fallback']) {
       message(db, 'long', 'Rà lỗi ở trang đăng ký. '.repeat(40) + 'Sửa xong lỗi đăng nhập Google.')
       assert.match((await search(db, 'loi dang nhap google'))[0]!.excerpt, /lỗi đăng nhập Google/, 'the words together, not the first of them')
       assert.match((await search(db, 'google sua'))[0]!.excerpt, /Sửa xong|Google/)
+      assert.match((await search(db, 'nhap google'))[0]!.excerpt, /^…(đăng |lỗi )?/, 'starts at a word')
+      assert.doesNotMatch((await search(db, 'nhap google'))[0]!.excerpt, /^…?(ỗi|ng|ăng) /)
       db.exec("DELETE FROM messages WHERE id='long'")
       assert.deepEqual((await search(db, 'dang nhap')).map((h) => h.messageId).sort(), ['historical','turn'])
       const group = (await search(db, 'nhom'))[0]!
