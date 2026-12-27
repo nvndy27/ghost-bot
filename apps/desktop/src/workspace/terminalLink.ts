@@ -31,7 +31,7 @@ export function projectTerminals(projectId: string): { id: string; label: string
 export function runningAgent(id: string): 'claude' | 'codex' | undefined {
   const lines = readTerminalOutput(id, 80).split('\n').filter(line => line.trim())
   if (/shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(lines.slice(-4).join('\n'))) return 'claude'
-  const input = lines.findLastIndex(line => /^\s*›/.test(line))
+  const input = lines.map(line => /^\s*›/.test(line)).lastIndexOf(true)
   // The two lines right under the input: a shell prompt or other text there means Codex has left.
   return input >= 0 && lines.length - input <= 4 && /\S · (~|\/|[A-Za-z]:\\)/.test(lines[input + 1] ?? '') && looksRunning(lines.join('\n')) ? 'codex' : undefined
 }
