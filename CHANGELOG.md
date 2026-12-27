@@ -4,6 +4,10 @@
 
 - Codex effort: Persistent stands before Max and Ultra, as in Codex's own menu, and its name fits the row. Ultra is written in purple.
 
+- Terminals: the icon follows the agent that runs in the pane, also after Claude is closed and Codex started there. Back at the shell, it is a plain terminal.
+
+- Chat list: the time no longer shows through the row's buttons, and a long name ends before them.
+
 - Codex version check: a terminated probe or temporary host resource failure keeps a known version instead of reporting the CLI missing. The check timeout is unchanged.
 
 - Groups: Codex bots answer again. The prompt and Codex's thinking were taken for a tool, which ended every reply with "Tried to use a tool". A lost connection Codex repairs itself no longer ends a group reply either.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, previewLines, questionLine, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -23,16 +23,27 @@ test('the line shown for a terminal is what it is doing, not the agent\'s footer
 })
 
 test('claude typed into a shell is recognised until it leaves the screen', () => {
-  const shows = (screen: string) => {
+  const shows = (screen: string, known?: 'claude' | 'codex') => {
     const lines = screen.split('\n')
     const release = registerTerminal('shell', { label: 'Terminal 3', send: async () => {}, terminal: () => ({ buffer: { active: {
       length: lines.length, getLine: (row: number) => ({ isWrapped: false, translateToString: () => lines[row]! }) } } }) as never })
-    const agent = runningAgent('shell')
+    const agent = known ? shownAgent('shell', known) : runningAgent('shell')
     release()
     return agent
   }
   assert.equal(shows('PS C:\\shop> claude\n● Done\n>\n▶▶ auto mode on (shift+tab to cycle)'), 'claude')
   assert.equal(shows('▶▶ auto mode on (shift+tab to cycle)\nbye\nsession saved\nresume with claude --resume\nPS C:\\shop>'), undefined)
+  // Codex 0.180.0, as it draws itself on Windows and on Linux, waiting and at work.
+  const codex = '⚠5h limit: 22% left\n› Ask Codex to do anything\n  GPT-6.3 Astra medium · ~\\Documents\\shop\n  ← for agents · ? for shortcuts'
+  assert.equal(shows(codex), 'codex')
+  assert.equal(shows('◦ Working (9s • esc to interrupt)\n› fix it\n  gpt-5 default · /tmp/shop · fix the tests\n  ← for agents'), 'codex')
+  assert.equal(shows(codex + '\nPS C:\\shop>'), undefined, 'Codex has left')
+  // Whatever the pane was opened with, a shell prompt at the bottom means nothing runs there now.
+  assert.equal(shows('bye\nPS C:\\shop>', 'claude'), undefined)
+  assert.equal(shows('● Done\n────\n❯\n────\n  ? for shortcuts', 'claude'), 'claude')
+  assert.equal(shows('', 'codex'), 'codex', 'not drawn yet')
+  assert.equal(shows('› 1. Trust and continue\n  2. Quit\n  enter continue · esc back'), undefined)
+  assert.equal(shows('● Changed › to > in app · /src\n> \n? for shortcuts'), undefined, 'Claude writing about Codex')
 })
 
 test('a task title is kept, a path or program name is not', () => {

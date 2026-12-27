@@ -25,12 +25,21 @@ export function projectTerminals(projectId: string): { id: string; label: string
   return [...panes].filter(([, pane]) => pane.projectId === projectId).map(([id, pane]) => (
     { id, label: pane.label, title: titles.get(id) ?? '' }))
 }
-/** Claude started by hand in a shell: its mode line is at the bottom of the screen for as long as it runs.
- *  Only for what the pane looks like; nothing is sent to it on the strength of this.
- *  shortcut: Claude only, and not before it shows a mode line; add Codex and agy when theirs are confirmed. */
-export function runningAgent(id: string): 'claude' | undefined {
-  const bottom = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).slice(-4).join('\n')
-  return /shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(bottom) ? 'claude' : undefined
+/** An agent started by hand in a shell, told by the bottom of its screen: Claude's mode line, or Codex's › input line with
+ *  the model and folder under it. Only for what the pane looks like; nothing is sent to it on the strength of this.
+ *  shortcut: not before that line is drawn, nor while a menu covers it; add agy when its screen is confirmed. */
+export function runningAgent(id: string): 'claude' | 'codex' | undefined {
+  const lines = readTerminalOutput(id, 80).split('\n').filter(line => line.trim())
+  if (/shift\+tab to cycle|\b(auto mode|accept edits|bypass permissions|plan mode) on\b/i.test(lines.slice(-4).join('\n'))) return 'claude'
+  const input = lines.map(line => /^\s*›/.test(line)).lastIndexOf(true)
+  // The two lines right under the input: a shell prompt or other text there means Codex has left.
+  return input >= 0 && lines.length - input <= 4 && /\S · (~|\/|[A-Za-z]:\\)/.test(lines[input + 1] ?? '') && looksRunning(lines.join('\n')) ? 'codex' : undefined
+}
+/** The agent whose icon a pane gets: the one it is known to have, until a shell prompt is all that is left. */
+export function shownAgent<T extends string>(id: string, known: T | undefined): T | 'claude' | 'codex' | undefined {
+  const last = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).at(-1)
+  // ❯ alone is also Claude's own input line.
+  return last && !last.includes('❯') && atPrompt(last) ? undefined : known ?? runningAgent(id)
 }
 /** What an agent draws around its work: the mode line, the input line, tips and timers. */
 const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
