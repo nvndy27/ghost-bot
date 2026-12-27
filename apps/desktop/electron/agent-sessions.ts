@@ -109,7 +109,8 @@ async function codexSessions(root: string | null, home: string): Promise<AgentSe
     const cwd = data ? field(data.head, 'cwd', true) : ''
     if (!id || !data || !inside(cwd, root)) continue
     const title = codexTitle(data.head)
-    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime, summary: lastReply(data.tail) })
+    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime, summary: lastReply(data.tail),
+      ...!data.head.includes('"role":"user"') && !data.tail.includes('"role":"user"') && { unused: true as const } })
   }
   return sessions
 }

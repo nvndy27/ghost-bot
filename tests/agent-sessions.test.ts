@@ -22,3 +22,18 @@ test('lists only the sessions that ran inside the project folder', async () => {
     assert.equal((await listAgentSessions(null, home)).length, 2)
   } finally { await rm(home, { recursive: true, force: true }) }
 })
+
+test('a Codex session in which nothing was asked is marked', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ghost-codex-'))
+  const folder = join(home, '.codex/sessions/2026/12/27')
+  const meta = '{"type":"session_meta","payload":{"cwd":"/p/shop"}}\n'
+  const user = (text: string) => JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }) + '\n'
+  const write = (digit: string, text: string) => writeFile(join(folder, `rollout-2026-12-27T10-00-00-${digit.repeat(8)}-2222-3333-4444-555555555555.jsonl`), text)
+  try {
+    await mkdir(folder, { recursive: true })
+    await write('1', meta)
+    await write('2', meta + user('<environment_context>') + user('count the lines'))
+    const found = await listAgentSessions('/p/shop', home)
+    assert.deepEqual(found.map(item => [item.id[0], item.title, item.unused]).sort(), [['1', 'Codex session', true], ['2', 'count the lines', undefined]])
+  } finally { await rm(home, { recursive: true, force: true }) }
+})

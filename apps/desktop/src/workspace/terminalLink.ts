@@ -1,6 +1,7 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 import type { Terminal } from '@xterm/xterm'
+import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { waitingFor } from './terminalQuestion.ts'
 
 type Pane = { label: string; projectId?: string; agent?: boolean; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
@@ -35,11 +36,25 @@ export function runningAgent(id: string): 'claude' | 'codex' | undefined {
   // The two lines right under the input: a shell prompt or other text there means Codex has left.
   return input >= 0 && lines.length - input <= 4 && /\S · (~|\/|[A-Za-z]:\\)/.test(lines[input + 1] ?? '') && looksRunning(lines.join('\n')) ? 'codex' : undefined
 }
-/** The agent whose icon a pane gets: the one it is known to have, until a shell prompt is all that is left. */
-export function shownAgent<T extends string>(id: string, known: T | undefined): T | 'claude' | 'codex' | undefined {
+/** A shell's prompt with a command after it, from the first column on: what an agent itself writes is indented. */
+const TYPED = /^(?:PS [^>]*>|[A-Za-z]:\\[^<>]*>|[\w.-]+@[\w.-]+[^$#]*[$#])\s*(\S+)/
+const COMMANDS: Record<string, AgentCli> = { claude: 'claude', codex: 'codex', agy: 'antigravity' }
+/** The agent started by the last command typed in the shell. Known at once, before the agent draws anything of its own,
+ *  and read from the normal screen, where the command stays while Codex draws on the other one. */
+function typedAgent(id: string): AgentCli | undefined {
+  const buffer = panes.get(id)?.terminal()?.buffer.normal as Terminal['buffer']['normal'] | undefined
+  if (!buffer) return undefined
+  for (let row = buffer.length - 1, last = Math.max(0, row - 400); row >= last; row--) {
+    const command = TYPED.exec(buffer.getLine(row)?.translateToString(true) ?? '')?.[1]
+    if (command) return COMMANDS[command.split(/[\\/]/).at(-1)!.toLowerCase().replace(/\.(cmd|exe|ps1)$/, '')]
+  }
+  return undefined
+}
+/** The agent whose icon a pane gets: the one started last, else the one it is known to have, until a shell prompt is all that is left. */
+export function shownAgent(id: string, known: AgentCli | undefined): AgentCli | undefined {
   const last = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).at(-1)
   // ❯ alone is also Claude's own input line.
-  return last && !last.includes('❯') && atPrompt(last) ? undefined : known ?? runningAgent(id)
+  return last && !last.includes('❯') && atPrompt(last) ? undefined : typedAgent(id) ?? known ?? runningAgent(id)
 }
 /** What an agent draws around its work: the mode line, the input line, tips and timers. */
 const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
@@ -248,7 +263,8 @@ export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
 // Tried with real Codex 0.180.0. Said first and this plainly: otherwise a bot hands over its own work, or waits for a pane that asks something.
 const OWN_WORK = 'Do what the user asks yourself, with your own tools, as if no terminal were here; a pane that waits for an answer never holds up your work. ' +
-  'Only when the user names the terminal, or an agent in it, do NOT do it yourself: reply with one fenced block instead: three backticks + ghost-prompt, a first line '
+  'Judge each message by itself: if it does not name a terminal or an agent in it, the work is yours, even when an earlier message was sent to a terminal. ' +
+  'Only when it does name one, do NOT do it yourself, and never answer a text the user asks you to pass on: reply with one fenced block instead: three backticks + ghost-prompt, a first line '
 const NOT_YOURS = ' Never write a prompt that answers a question a pane asks, such as trusting a folder, signing in or allowing a command: that is for the user.\n'
 const PROMPT_HELP = 'The Ghost Terminal panes below are only for reference. ' + OWN_WORK +
   '"to: <terminal name>", then the command or prompt, then three backticks. The app sends it and gives you the result.' + NOT_YOURS

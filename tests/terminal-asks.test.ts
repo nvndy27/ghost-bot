@@ -101,6 +101,33 @@ test('a bot is told first to do its own work and never to answer a pane for the 
   const text = terminalContext(3000, 'p')
   assert.match(text, /only for reference\. Do what the user asks yourself/)
   assert.match(text, /never holds up your work/)
+  assert.match(text, /Judge each message by itself/)
+  assert.match(text, /never answer a text the user asks you to pass on/)
   assert.match(text, /Never write a prompt that answers a question/)
+  release()
+})
+
+// Codex 0.180.0 on Windows right after Enter, for up to a minute.
+const starting = '>_ OpenAI Codex (v0.180.0)\n   ~\\shop\n\n› Count the lines of shared.txt\n\n  Waiting for startup  · esc cancel'
+test('Codex that is still starting asks nothing, and gets no second prompt', async () => {
+  assert.equal(waitingFor(starting), null)
+  assert.equal(waitingFor('› Count the lines\n  Waiting\n  for startup\n  · esc cancel'), null, 'narrow')
+  assert.equal(waitingFor('Apply the change?\n› Yes\n  No\n  enter confirm · esc cancel'), 'question')
+  const { sent, release } = pane('starting', starting)
+  await runPrompt('second', 'Codex 4', 'git status', 'p', () => {}, { poll: 1, quiet: 1, limit: 50 })
+  assert.deepEqual(sent, [])
+  assert.match(agentState('second')!.detail, /still starting/)
+  release()
+})
+test('a prompt Codex holds back while it starts is not reported as finished', async () => {
+  let screen = '› Ask Codex to do anything\n  ? for shortcuts'
+  const reports: string[] = []
+  const release = registerTerminal('held', { label: 'Codex 4', projectId: 'held', agent: true,
+    send: async data => { if (data === '\r') { screen = starting; setTimeout(() => { screen = '• 328\n› Ask Codex to do anything\n  ? for shortcuts' }, 150) } },
+    terminal: () => ({ rows: 10, modes: { bracketedPasteMode: true }, buffer: { active: { baseY: 0, get length() { return screen.split('\n').length },
+      getLine: (row: number) => ({ isWrapped: false, translateToString: () => screen.split('\n')[row] ?? '' }) } } }) as never })
+  await runPrompt('held', 'Codex 4', 'Count the lines of shared.txt', 'held', (_, output) => reports.push(output), { poll: 2, quiet: 20, limit: 2000 })
+  assert.equal(reports.length, 1)
+  assert.match(reports[0]!, /328/)
   release()
 })

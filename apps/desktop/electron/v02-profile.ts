@@ -50,7 +50,8 @@ export function configureV02Profile(windowsSmokeRoot?: string) {
   })()
   const electron = privateDirectory(join(root, 'electron'))
   const logs = privateDirectory(join(root, 'logs'))
-  app.setName('Ghost Bot v0.2 Development')
+  // The title of every dialog. Not on Linux, where the keyring files the saved keys under this name.
+  app.setName(process.platform === 'win32' ? 'Ghost Bot' : 'Ghost Bot v0.2 Development')
   app.setPath('userData', electron)
   app.setPath('sessionData', electron)
   app.setAppLogsPath(logs)

@@ -15,7 +15,11 @@ export function waitingFor(output: string): 'password' | 'question' | null {
 /** An agent's box ends with its keys; while it is open there is no input line, and Enter would answer it.
  *  Claude: esc to cancel, enter to confirm. Codex 0.180.0: enter continue · esc back · ctrl+c quit. Read without spaces, since
  *  a narrow pane breaks these lines, and the question itself may be too far up to be seen. */
-export const hasBox = (output: string) => BOX_KEYS.test(output.split('\n').filter(line => line.trim()).slice(-6).join('').replace(/\s+/g, ''))
+export const hasBox = (output: string) => BOX_KEYS.test(foot(output).replace(STARTING, ''))
+const foot = (output: string) => output.split('\n').filter(line => line.trim()).slice(-6).join('').replace(/\s+/g, '')
+/** Codex 0.180.0 holds a prompt back for up to a minute after it opened, under "Waiting for startup · esc cancel". It asks nothing. */
+const STARTING = /waitingforstartup\W*(esccancel\W*)?$/i
+export const stillStarting = (output: string) => STARTING.test(foot(output))
 const BOX_KEYS = /(esc(to)?cancel|enter(to)?(confirm|continue|select)|esc(to)?back|(ctrl\+|\^)cquit)\W*$/i
 
 export type Choice = {
