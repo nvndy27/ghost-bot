@@ -2,7 +2,23 @@
 
 ## Unreleased
 
-## 0.2.62
+## 0.2.63
+
+- Terminal button on: a bot keeps its own work also right after it sent a prompt to a terminal, and it passes on "send this prompt to Codex" instead of answering it.
+
+- "Waiting for startup" in Codex is no longer shown as a question, and such a prompt is not reported as finished before Codex has worked on it.
+
+- A terminal's icon follows the agent as soon as you type its command, also while it asks to trust the folder.
+
+- A Codex terminal in which nothing was asked opens a new Codex after a restart, not "No saved session found".
+
+- Closing a terminal whose agent has already left no longer asks whether to stop it.
+
+- Windows: dialogs are titled Ghost Bot.
+
+No database change since 0.2.59.
+
+## 0.2.62 (not published)
 
 - File conflict: files Claude edits in a chat are counted. 0.2.61 said so, but a run never passed them on.
 
