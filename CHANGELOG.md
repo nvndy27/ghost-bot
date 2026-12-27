@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.2.67
+
+- A prompt for a terminal: choose provider, model and reasoning effort on the card, then Run. The card says beforehand which terminal it runs in, or that it opens a new one, and which sign-in terminals use.
+
+- A free terminal is used only when it runs what you chose. A terminal at work or asking you something is never typed into: the prompt waits for the one the bot named and goes once, by itself.
+
+- Text you left in an agent's input box is no longer mixed with the prompt. Nothing is sent either when the terminal changed to another agent or conversation while the prompt waited.
+
+- An edited prompt and the choice are kept when you look at another chat or close the app.
+
+- With five or more agent terminals the last one no longer gives up with "Project inspection is busy" at start.
+
+No database change since 0.2.59.
+
 ## 0.2.66
 
 - With an account added for Codex or Claude, terminals come back on their own conversation after a restart, and the Sessions tab lists the terminal's sessions. The app looked under the added account, while agents in Ghost Terminal use this computer's usual sign-in.

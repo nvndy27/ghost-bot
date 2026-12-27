@@ -3529,6 +3529,7 @@ export function App({
               openAgent: onOpenTerminal && window.ghostBot?.listWorkspaceRuntimes && activeBot.projectId ? agent => new Promise(done => requestWorkspace({
                 kind: 'agent', projectId: activeBot.projectId!, agent, done: opened => { if ('id' in opened) showInPanel(opened.id); done(opened) },
               })) : undefined,
+              provider: runtimeId => resolveProviderEntry(runtimeId, false, runtimeSnapshot, providerCatalog),
               // In Split the centre has the terminals; the chat stays beside them.
               show: onOpenTerminal ? id => { showInPanel(id); if (panelHost) requestWorkspace({ kind: 'terminal', id }) } : undefined,
             } : null}><MessageList

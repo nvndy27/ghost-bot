@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentReady, agentState, holdsPrompt, idleAgent, openAndSend, parsePrompt, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentReady, agentState, holdsPrompt, openAndSend, parsePrompt, runTarget, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
@@ -333,9 +333,9 @@ test('an agent counts as free only while it waits for input', async () => {
   const free = fakeProject('p-free', [[0, CLAUDE_READY]]), asks = fakeProject('p-busy', [[0, CODEX_TRUST]])
   const { id } = await free.open()
   await asks.open()
-  assert.equal(idleAgent('p-free', 'claude'), id)
-  assert.equal(idleAgent('p-busy', 'codex'), undefined)
-  assert.equal(idleAgent('nowhere', 'claude'), undefined)
+  assert.equal(runTarget('p-free', { cli: 'claude' })?.id, id)
+  assert.equal(runTarget('p-busy', { cli: 'codex' }), undefined)
+  assert.equal(runTarget('nowhere', { cli: 'claude' }), undefined)
   free.release(); asks.release()
 })
 
