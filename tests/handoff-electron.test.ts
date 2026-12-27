@@ -133,7 +133,7 @@ test('A4 built app: exact source, authorized worktrees, cancel, mock summary, un
     // Two distinct saved provider identities; neither executes. The source cannot request a live summary.
     await openSource('handoff-codex-source','chief','Chief of Staff');await open()
     assert.equal(await dialog.getByRole('textbox',{name:'Goal'}).inputValue(),'Offline cross-provider goal')
-    assert.equal(await dialog.getByRole('button',{name:'Mock summary · Chief of Staff'}).isDisabled(),true)
+    assert.equal(await dialog.getByRole('button',{name:/^Mock summary/}).count(),0)
     await choose();await dialog.getByRole('button',{name:'Hand off',exact:true}).click();await dialog.waitFor({state:'detached'})
     const cross=await poll(()=>page.evaluate(async()=>{const b=window.ghostBot!,list=await b.listSessions({agentId:'researcher'});return {total:list.total,id:list.activeSessionId}}),v=>v.total===before.target+2&&Boolean(v.id)&&v.id!==target.id)
     assert.ok(cross.id);await composer.waitFor();assert.match(await composer.inputValue(),/Offline cross-provider goal/)
