@@ -28,7 +28,18 @@ export function paneQuestion(id: string): PaneQuestion | null {
   const output = readTerminalOutput(id, 40)
   const choice = readChoice(readTerminalScreen(id))
   const kind = choice && asksSecret(choice) ? 'password' : waitingFor(output) ?? (choice && 'question')
-  return kind && { kind, text: previewLines(output), choice }
+  return kind && { kind, text: kind === 'question' && !choice ? questionText(output) : previewLines(output), choice }
+}
+/** From the line with the last question mark; in a narrow pane that line can be the end of a sentence: "Trust this / folder?". */
+function asksFrom(lines: string[]): string[] | undefined {
+  const at = lines.map(line => line.includes('?')).lastIndexOf(true)
+  return at < 0 ? undefined : at && /^\s*\p{Ll}/u.test(lines[at]!) ? [`${lines[at - 1]!.trimEnd()} ${lines[at]!.trim()}`, ...lines.slice(at + 1)] : lines.slice(at)
+}
+/** From the question on, without the keys under it: those work only in the terminal. */
+function questionText(output: string): string {
+  const lines = output.split('\n').filter(line => line.trim() && !NOISE.test(line)).slice(-24)
+  while (lines.length > 1 && /^\s*((enter|esc|ctrl\+c|\^c)\b|continue\s*·)/i.test(lines.at(-1)!)) lines.pop()
+  return asksFrom(lines)?.join('\n') ?? lines.slice(-3).join('\n')
 }
 
 /** The one place that decides who answers a waiting pane and where. Today that is always the person, here if the
@@ -38,7 +49,8 @@ export const answerIn = (question: PaneQuestion): 'chat' | 'terminal' =>
 
 /** The question in one line, for the bell and the panel. */
 export const questionLine = (question: PaneQuestion) => question.kind === 'password' ? 'It wants a password or a code'
-  : question.choice?.parts.filter(part => !part.code).at(-1)?.text.trim() || question.text.trimEnd().split('\n').at(-1)!.trim() || 'Needs you'
+  : question.choice?.parts.filter(part => !part.code).at(-1)?.text.trim() || asksFrom(question.text.split('\n'))?.[0]!.trim()
+    || question.text.trimEnd().split('\n').at(-1)!.trim() || 'Needs you'
 
 /** The project's agent panes that wait for the person. A shell counts only while an agent's question is on its screen. */
 export const waitingPanes = (projectId: string) => projectTerminals(projectId).flatMap(pane => {

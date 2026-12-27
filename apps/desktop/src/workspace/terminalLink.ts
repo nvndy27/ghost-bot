@@ -246,15 +246,18 @@ export function watchBusy(watcher: () => void): () => void {
 /** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
 export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
 
+// The bot must neither hand over work it was asked to do itself, nor answer for the person.
+const OWN_WORK = 'Use this only when the user names the terminal or an agent in it. Do anything else yourself, with your own tools. ' +
+  'Never write a prompt that answers a question a terminal asks, such as trusting a folder, signing in or allowing a command: tell the user it is waiting for them.\n'
 const PROMPT_HELP = 'You can act in these Ghost Terminal panes through the app. If the user asks to run something in the terminal, ' +
   'or to ask or tell an agent there to do something, do NOT run it with your own tools. Reply with one fenced block ' +
   'instead: three backticks + ghost-prompt, a first line "to: <terminal name>", then the command or prompt, then three backticks. ' +
-  'The app sends it and gives you the result.\n'
+  'The app sends it and gives you the result. ' + OWN_WORK
 
 const NO_TERMINAL_HELP = 'No Ghost Terminal is open in this project yet. If the user asks to send a prompt to an agent in the terminal, ' +
   'do NOT run it with your own tools. Reply with one fenced block instead: three backticks + ghost-prompt, a first line ' +
   '"open: claude", "open: codex" or "open: antigravity", then the prompt, then three backticks. The app opens that agent in a new ' +
-  'terminal of this project once the user agrees, waits until it is ready, sends the prompt once and gives you the result.\n'
+  'terminal of this project once the user agrees, waits until it is ready, sends the prompt once and gives you the result. ' + OWN_WORK
 
 /** Keys and passwords that were printed to a terminal stay on this computer. */
 export { maskSecrets }
