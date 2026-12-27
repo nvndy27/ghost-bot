@@ -33,6 +33,13 @@ test('claude typed into a shell is recognised until it leaves the screen', () =>
   }
   assert.equal(shows('PS C:\\shop> claude\n● Done\n>\n▶▶ auto mode on (shift+tab to cycle)'), 'claude')
   assert.equal(shows('▶▶ auto mode on (shift+tab to cycle)\nbye\nsession saved\nresume with claude --resume\nPS C:\\shop>'), undefined)
+  // Codex 0.180.0, as it draws itself on Windows and on Linux, waiting and at work.
+  const codex = '⚠5h limit: 22% left\n› Ask Codex to do anything\n  GPT-6.3 Astra medium · ~\\Documents\\shop\n  ← for agents · ? for shortcuts'
+  assert.equal(shows(codex), 'codex')
+  assert.equal(shows('◦ Working (9s • esc to interrupt)\n› fix it\n  gpt-5 default · /tmp/shop · fix the tests\n  ← for agents'), 'codex')
+  assert.equal(shows(codex + '\nPS C:\\shop>'), undefined, 'Codex has left')
+  assert.equal(shows('› 1. Trust and continue\n  2. Quit\n  enter continue · esc back'), undefined)
+  assert.equal(shows('● Changed › to > in app · /src\n> \n? for shortcuts'), undefined, 'Claude writing about Codex')
 })
 
 test('a task title is kept, a path or program name is not', () => {

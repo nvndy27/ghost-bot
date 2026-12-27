@@ -521,7 +521,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   useEffect(() => {
     if (fixture || !terminal?.agents || !restored) return
     const timer = setInterval(() => {
-      void terminal.agents!().then(running => { if (noteRunningAgents(running, sessionsNow.current)) setFocused(value => value + 1) }).catch(() => undefined)
+      void terminal.agents!().then(running => { if (noteRunningAgents(running, sessionsNow.current, runningAgent)) setFocused(value => value + 1) }).catch(() => undefined)
     }, 5000)
     return () => clearInterval(timer)
   }, [fixture, terminal, restored])
