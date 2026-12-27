@@ -6,13 +6,15 @@ import { isSensitiveSegment } from '../workspace/containment.ts'
 type Group = { teamId: string; teamRunId: string }
 interface Actor { botId: string; runId: string; sessionId: string; workspace: string; group?: Group & {current():boolean} }
 export interface DirtyCheckout { projectId: string; worktreeId: string; repositoryId: string; workspace: string; dirty: string[]; omitted?: (path: string) => boolean }
-type Writer = Omit<Actor, 'workspace' | 'group'> & { group?: Group; projectId: string; worktreeId: string }
+type Writer = Omit<Actor, 'workspace' | 'group'> & { group?: Group; projectId: string; worktreeId: string; finished?: true }
+/** How long a bot that has finished still counts beside one that wrote the same file while it worked. */
+const REMEMBER = 60_000
 type Unattributed = { kind: 'unattributed'; projectId: string; worktreeId: string; path: string }
 const compare = (a: string, b: string) => a < b ? -1 : a === b ? 0 : 1
 
 /** Advisory, in memory, scoped to one daemon. No locks, commands, diff contents, or file access. */
 export class FileConflictLedger {
-  private readonly active = new Map<string, { actor: Actor; writes: Map<string, { first: number; last: number }> }>()
+  private readonly active = new Map<string, { actor: Actor; writes: Map<string, { first: number; last: number }>; ended?: { at: number; version: number } }>()
   private version = 0
   private scopeReader?: (path: string, signal: AbortSignal) => Promise<string | null>
 
@@ -54,6 +56,8 @@ export class FileConflictLedger {
   record(actor: Actor, paths: readonly string[]) {
     if (actor.group && !actor.group.current()) return
     let run = this.active.get(actor.runId)
+    if (run?.ended) run = undefined // its earlier claims ended with it
+    if (!run && this.active.size >= 128) for (const [id, { ended }] of this.active) if (ended) this.active.delete(id)
     if (!run && this.active.size >= 128) return // leave over-budget evidence unattributed
     for (const path of paths.slice(0, 128)) {
       if (!path || Buffer.byteLength(path) > 512 || /[\\:\p{Cc}\p{Bidi_Control}\ufffd]/u.test(path) ||
@@ -82,18 +86,25 @@ export class FileConflictLedger {
     return cancel(selectedRun)
   }
 
-  finish(runId: string) { this.active.delete(runId) }
+  /** The run is over. One that ended by itself still counts for a while beside a bot that wrote its files meanwhile;
+   *  one that was stopped is gone at once, since stopping is how the person settles a conflict. */
+  finish(runId: string, stopped = false, now = Date.now()) {
+    const run = this.active.get(runId)
+    if (run && !stopped && !run.actor.group && run.writes.size) run.ended = { at: now, version: ++this.version }
+    else this.active.delete(runId)
+  }
 
   /** Rebuild a stable snapshot, not another notification per poll. Only a complete, validated
    * dirty list can clear a claim; never discard an event that arrived during inspection. */
-  inspect(trees: readonly DirtyCheckout[], watermark = this.watermark()) {
-    const files = new Map<string, { repositoryId: string; path: string; writers: Writer[] }>()
+  inspect(trees: readonly DirtyCheckout[], watermark = this.watermark(), now = Date.now()) {
+    for (const [id, { ended }] of this.active) if (ended && now - ended.at > REMEMBER) this.active.delete(id)
+    const files = new Map<string, { repositoryId: string; path: string; writers: Writer[]; started: number; ended: { writer: Writer; version: number }[] }>()
     const unattributed: Unattributed[] = []
     let incomplete = false
     for (const tree of trees) {
       const dirty = new Set(tree.dirty)
       const attributed = new Set<string>()
-      for (const { actor, writes } of this.active.values()) {
+      for (const { actor, writes, ended } of this.active.values()) {
         if (actor.workspace !== tree.workspace) continue
         if (actor.group && !actor.group.current()) { this.finish(actor.runId); continue }
         for (const [path, { first, last }] of writes) {
@@ -104,18 +115,25 @@ export class FileConflictLedger {
             if (last > watermark) writes.set(path, { first: last, last }); else writes.delete(path)
             continue
           }
-          attributed.add(path)
+          if (!ended) attributed.add(path)
           const id = JSON.stringify([tree.repositoryId, path])
-          const file = files.get(id) ?? { repositoryId: tree.repositoryId, path, writers: [] }
-          file.writers.push({ botId: actor.botId, runId: actor.runId, sessionId: actor.sessionId,
+          const file = files.get(id) ?? { repositoryId: tree.repositoryId, path, writers: [], started: Infinity, ended: [] }
+          const writer: Writer = { botId: actor.botId, runId: actor.runId, sessionId: actor.sessionId,
             worktreeId: tree.worktreeId, projectId: tree.projectId,
-            ...(actor.group ? { group: { teamId: actor.group.teamId, teamRunId: actor.group.teamRunId } } : {}) })
+            ...(actor.group ? { group: { teamId: actor.group.teamId, teamRunId: actor.group.teamRunId } } : {}) }
+          if (ended) file.ended.push({ writer: { ...writer, finished: true }, version: ended.version })
+          else { file.writers.push(writer); file.started = Math.min(file.started, first) }
           files.set(id, file)
         }
       }
       for (const path of dirty) if (!attributed.has(path)) {
         unattributed.push({ projectId: tree.projectId, worktreeId: tree.worktreeId, path, kind: 'unattributed' })
       }
+    }
+    for (const [id, file] of files) {
+      // Work handed on is no conflict: only one that ended after the other had begun to write here.
+      for (const { writer, version } of file.ended) if (file.started < version && !file.writers.some(w => w.botId === writer.botId)) file.writers.push(writer)
+      if (file.writers.every(w => w.finished)) files.delete(id)
     }
     const inUse = [...files]
       .sort(([a], [b]) => compare(a, b)).map(([id, f]) => ({

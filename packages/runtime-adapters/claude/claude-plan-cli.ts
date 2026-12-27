@@ -10,6 +10,7 @@ import type {
 } from '@ghost-bot/shared-types/runtime'
 import { hostCliEnv, ownGroup, silenceLimit, silenceMs, silentFor, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
+import { completedFileWrites } from '../codex/file-writes.ts'
 import { toolOutput } from '@ghost-bot/shared-types/tool-result'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
@@ -315,6 +316,7 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
     let outcome: EventPayload | undefined
     let contextTokens: number | undefined
     const tools = new Map<string, string>()
+    const writes = new Map<string, string>()
     try {
       for await (const line of createInterface({ input: child.stdout, signal: abort.signal })) {
         silence.touch()
@@ -383,12 +385,15 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
             if (part.type === 'tool_use' && typeof part.id === 'string' && !tools.has(part.id)) {
               const input = object(part.input)
               tools.set(part.id, String(part.name))
+              if ((part.name === 'Edit' || part.name === 'Write') && typeof input.file_path === 'string') writes.set(part.id, input.file_path)
               yield emit({ type: 'tool.started', tool: String(part.name), callId: part.id,
                 summary: String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.query ?? '').slice(0, 200) })
             }
             if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && tools.has(part.tool_use_id)) {
+              const written = part.is_error === true ? undefined : writes.get(part.tool_use_id)
+              const writtenPaths = written ? completedFileWrites({ type: 'fileChange', status: 'completed', changes: [{ path: written, kind: { type: 'update' } }] }, cwd) : []
               yield emit({ type: 'tool.completed', tool: tools.get(part.tool_use_id)!, callId: part.tool_use_id, summary: part.is_error === true ? 'failed' : 'ok',
-                output: toolOutput(part.content) })
+                output: toolOutput(part.content), ...(writtenPaths.length ? { writtenPaths } : {}) })
             }
           }
         }

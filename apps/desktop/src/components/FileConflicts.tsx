@@ -23,14 +23,14 @@ export function FileConflictCard({ state, bots }: Props) {
     <h2><AlertTriangle size={16} aria-hidden="true" /> File conflict</h2>
     {state.cards.map(file => <div className="gb-conflict-file" key={file.id}>
       <strong title={file.path}>{file.path}</strong>
-      <p>{file.writers.map(w => name(bots,w)).join(' · ')} · {pathTitle(file)}</p>
+      <p>{file.writers.map(w => name(bots,w) + (w.finished ? ' (finished)' : '')).join(' · ')} · {pathTitle(file)}</p>
       <div className="gb-conflict-actions">
         <button type="button" className="gb-btn-outline" data-conflict-view={file.id} onClick={() => state.open(file)}><FileDiff size={14}/>View diff</button>
         <button type="button" className="gb-btn-outline" onClick={() => state.keep(file)}><Check size={14}/>Keep both</button>
         <MenuButton label={'Stop a writer of ' + file.path} className="gb-btn-outline gb-conflict-stop" width={220}
           disabled={state.action?.id === file.id && state.action.phase === 'stopping'}
           icon={<><Square size={14}/>Stop<ChevronDown size={14}/></>}>
-          {close => file.writers.map((w, i) => <button key={w.runId} type="button" role="menuitem" className="gb-list-row danger" data-autofocus={i === 0 || undefined}
+          {close => file.writers.filter(w => !w.finished).map((w, i) => <button key={w.runId} type="button" role="menuitem" className="gb-list-row danger" data-autofocus={i === 0 || undefined}
             onClick={() => { close(); void state.stop(file,w) }}>
             <Square size={14} aria-hidden="true"/><span className="gb-grow">Stop {name(bots,w)}</span>{w.sessionId === state.session && <small>This chat</small>}
           </button>)}
