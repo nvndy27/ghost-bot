@@ -46,10 +46,11 @@ function fakeProject(projectId: string, screens: [number, string][], label = 'Cl
 }
 
 test('with no terminal in the project the bot still learns to make a card that opens an agent', () => {
-  const context = terminalContext(3000, 'empty-project')
+  const context = terminalContext('have Claude fix the tests', 'empty-project')
   assert.match(context, /No Ghost Terminal is open/)
   assert.match(context, /open: claude/)
-  assert.equal(terminalContext(3000), '', 'without a project there is nowhere to open one')
+  assert.equal(terminalContext('fix the tests', 'empty-project'), '', 'its own work needs no word about terminals')
+  assert.equal(terminalContext('have Claude fix the tests'), '', 'without a project there is nowhere to open one')
 })
 
 test('a card names the agent to open', () => {
@@ -180,6 +181,29 @@ test('the box holds the prompt when it is wrapped or folded, whatever the prompt
   assert.equal(held(claude('do you want to fix it? (y/n)'), 'do you want to fix it? (y/n)'), true)
   assert.equal(held(CODEX_TRUST, 'fix it'), false)
   assert.equal(held('❯ fix it', 'fix it'), false, 'a shell prompt that looks like the box has no frame')
+})
+
+// Codex 0.180.0 in a Ghost Terminal on Windows: no rules around the box.
+const HOME = '>_ OpenAI Codex (v0.180.0)\n   ~\\shop\n\n      ▒▒▒▒\n\n'
+const FOOTER = '\n\n  GPT-6.3 Astra persistent · ~\\shop · Count the lines      Persistent | f2 to view\n  ← for agents · ? for shortcuts'
+test('Codex\'s box is read without its rules too, and only when nothing else is there', () => {
+  const held = (screen: string, prompt: string, empty = false) => holdsPrompt(screen.split('\n'), prompt, empty)
+  assert.equal(held(`${HOME}› đếm xem có bao nhiêu file .md\n\n\n`, 'đếm xem có bao nhiêu file .md'), true)
+  assert.equal(held(`${HOME}› first line\n  second\n  line\n`, 'first line\nsecond line'), true, 'wrapped')
+  assert.equal(held(`› Count the lines\n\n• 328\n\n› fix it${FOOTER}`, 'fix it'), true, 'in a conversation')
+  assert.equal(held(`${HOME}› [Pasted Content 8 chars]\n`, 'word one'), true)
+  assert.equal(held(`› fix it\n\n• Done\n\n› Ask Codex to do anything${FOOTER}`, 'fix it'), false, 'sent before, not in the box')
+  assert.equal(held(`${HOME}› fix it now\n`, 'fix it'), false)
+  assert.equal(held(`${HOME}› fix\n`, 'fix it'), false)
+  assert.equal(held(`› fix it\nPS C:\\shop>`, 'fix it'), false, 'Codex has left')
+  assert.equal(held(`› 1. Trust and continue\n  2. Quit\n\n  enter continue · esc back`, '1. Trust and continue'), false, 'a question')
+  assert.equal(held(CODEX_TRUST, 'fix it'), false)
+})
+test('real Codex without rules: the prompt is sent once', async () => {
+  const project = fakeProject('p-plain', [[0, SHELL], [10, `${HOME}› Ask Codex to do anything\n\n  ? for shortcuts`]], 'Codex 1', data => `${HOME}› ${data.replace('\x1b[200~', '').replace('\x1b[201~', '')}\n`, true)
+  await openAndSend('k-plain', 'codex', 'fix the tests', 'p-plain', project.open, () => {}, fast)
+  project.release()
+  assert.deepEqual(project.sent.map(s => s.data), ['\x1b[200~fix the tests\x1b[201~', '\r'])
 })
 
 test('sending again never types into the shell a failed agent left behind', async () => {

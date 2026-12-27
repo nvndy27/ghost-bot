@@ -113,12 +113,12 @@ test('a chat message carries only the terminals of the project used last', () =>
   const release = [registerTerminal('p1', pane('shop', 'Terminal 1', 'npm test failed')),
     registerTerminal('p2', pane('other', 'Terminal 2', 'secret of another project'))]
   markTerminalUsed('p1')
-  const context = terminalContext()
+  const context = terminalContext('')
   assert.ok(context.startsWith(TERMINAL_MARK + 'Terminal 1]'))
   assert.match(context, /npm test failed/)
   assert.doesNotMatch(context, /another project/)
   release.forEach(done => done())
-  assert.equal(terminalContext(), '')
+  assert.equal(terminalContext(''), '')
 })
 
 test('a prompt is never sent to a pane that is asking, and the result comes back when it goes quiet', async () => {

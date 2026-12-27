@@ -239,13 +239,21 @@ export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' 
 /** Codex shows this under its box only while nothing is typed in it. */
 const EMPTY_BOX = /\? for shortcuts/i
 
-/** Whether the agent's input box, the last thing between two rules, holds this prompt and nothing else. The hint under it
- *  is no proof: Codex takes it away once something is typed. A question replaces the box and a shell has none.
+/** What stands in the agent's input box: the last thing between two rules, or, in Codex's box without rules, all from
+ *  its last › on. Codex leaves the rules out in a Ghost Terminal on Windows. */
+function boxText(screen: string[]): string | undefined {
+  const [top, bottom] = screen.flatMap((row, at) => /^\s*─{10}/.test(row) ? [at] : []).slice(-2)
+  if (top !== undefined && bottom !== undefined) return /^\s*[›❯>]\s([^]*)$/.exec(screen.slice(top + 1, bottom).join('\n'))?.[1]
+  const rows = screen.slice(screen.map(row => /^\s?›\s/.test(row)).lastIndexOf(true)).filter(row => row.trim())
+  // In a conversation the model and its folder stand under the box, with a line or two of keys.
+  const footer = rows.findIndex((row, at) => at > 0 && rows.length - at <= 3 && /\S · (~|\/|[A-Za-z]:\\)/.test(row))
+  return /^\s?›\s([^]*)$/.exec((footer < 0 ? rows : rows.slice(0, footer)).join('\n'))?.[1]
+}
+/** Whether the agent's input box holds this prompt and nothing else. The hint under it is no proof: Codex takes it away
+ *  once something is typed. A question replaces the box and a shell has none.
  *  `empty`: the box was seen empty right before the paste, so what scrolled out above it can only be the prompt too. */
 export function holdsPrompt(screen: string[], prompt: string, empty = false): boolean {
-  const [top, bottom] = screen.flatMap((row, at) => /^\s*─{10}/.test(row) ? [at] : []).slice(-2)
-  if (top === undefined || bottom === undefined) return false
-  const draft = /^\s*[›❯>]\s([^]*)$/.exec(screen.slice(top + 1, bottom).join('\n'))?.[1]
+  const draft = boxText(screen)
   if (draft === undefined) return false
   const words = (text: string) => text.replace(/\s+/g, '')
   if (words(draft) === words(prompt)) return true
