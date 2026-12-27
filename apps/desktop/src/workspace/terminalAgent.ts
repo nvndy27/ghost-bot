@@ -1,7 +1,7 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
 import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { readAgentPanes } from './agentPanes.ts'
-import { findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, runningAgent, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, runningAgent, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 import { asksSecret, hasBox, readChoice, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
@@ -25,10 +25,11 @@ export const previewLines = (output: string) => output.split('\n').filter(line =
 /** What a waiting pane asks. Without a choice it could not be read for certain, or it is a secret. */
 export type PaneQuestion = { kind: 'password' | 'question'; text: string; choice: Choice | null }
 export function paneQuestion(id: string): PaneQuestion | null {
-  const output = readTerminalOutput(id, 40)
-  const choice = readChoice(readTerminalScreen(id))
+  const output = readTerminalOutput(id, 40), rows = readTerminalScreen(id)
+  const choice = readChoice(rows)
   const kind = choice && asksSecret(choice) ? 'password' : waitingFor(output) ?? (choice && 'question')
-  return kind && { kind, text: kind === 'question' && !choice ? questionText(output) : previewLines(output), choice }
+  // From the rows as they stand: after a change of width the joined output mixes in pieces of the old lines.
+  return kind && { kind, text: kind === 'question' && !choice ? questionText(cleanOutput(rows.join('\n')) || output) : previewLines(output), choice }
 }
 /** From the line with the last question mark; in a narrow pane that line can be the end of a sentence: "Trust this / folder?". */
 function asksFrom(lines: string[]): string[] | undefined {

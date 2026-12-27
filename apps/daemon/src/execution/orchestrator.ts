@@ -1433,6 +1433,7 @@ export class RunOrchestrator {
         const steer = preflight.adapter.steer?.bind(preflight.adapter)
         if (steer) control.liveSteer = steer
         control.donePromise = this.executeUnifiedProviderRun({
+          trackWrites: !team,
           runId: txResult.run.id,
           sessionId: input.sessionId,
           agentId: txResult.run.agentId,
@@ -3219,7 +3220,7 @@ export class RunOrchestrator {
             timestamp: ev.timestamp,
           })
         } else if (ev.type === 'tool.completed') {
-          if (writer && ['fileChange', 'Edit', 'Write'].includes(ev.tool) && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
+          if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
               await currentScope() === writer.workspace) {
             fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
           }
@@ -3514,6 +3515,7 @@ export class RunOrchestrator {
   }
 
   private async executeUnifiedProviderRun(params: {
+    trackWrites: boolean
     runId: string
     sessionId: string
     agentId: string
@@ -3551,6 +3553,11 @@ export class RunOrchestrator {
     const { runtimeId, adapter, generation, accountKey, canonicalWorkspace, effectiveInstructions } =
       preflight
     const { signal } = control.abortController
+
+    // Chats only. Which files a provider wrote comes from its adapter; one that does not say (Antigravity) has no writes here.
+    const ledger = fileConflicts(this.dbHandle)
+    const currentScope = () => ledger.resolveScope(canonicalWorkspace, signal)
+    const scope = params.trackWrites && permission !== 'read-only' ? await currentScope() : null
 
     let accumulatedText = ''
     let pendingChunks = 0
@@ -3892,6 +3899,9 @@ export class RunOrchestrator {
               timestamp: ev.timestamp,
             })
           } else if (ev.type === 'tool.completed') {
+            if (scope && ev.writtenPaths?.length && ev.summary === 'ok' && ev.runId === runId && await currentScope() === scope) {
+              ledger.record({ botId: agentId, runId, sessionId, workspace: scope }, ev.writtenPaths)
+            }
             this.eventStore.appendEvent(runId, {
               eventKey: `${runtimeId}.evt:${ev.seq}`,
               type: 'tool.completed',
@@ -4072,6 +4082,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      ledger.finish(runId, signal.aborted)
       if (this.runtimeRegistry && !this.stopping && runtimeId !== 'antigravity-acp') {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
       }

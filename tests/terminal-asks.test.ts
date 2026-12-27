@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentState, paneQuestion, questionLine, runPrompt, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
-import { registerTerminal } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { registerTerminal, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 // Codex 0.180.0 on Windows, seen in the app at three widths.
 const wide = `Folder access
@@ -87,4 +87,20 @@ test('a pane back at its shell prompt asks nothing, though the old question is s
   assert.equal(waitingFor('Trust this folder?\n❯ No, exit\n  Yes, I trust this folder\nenter to confirm · esc to cancel\nme@pc:~/shop$ '), null)
   assert.equal(waitingFor('Overwrite C:\\a.txt? (y/n)'), 'question')
   assert.equal(waitingFor('Trust this folder?\n❯'), 'question', 'an agent also draws ❯')
+})
+test('after a change of width the question is read from the rows, not from lines joined with old pieces', () => {
+  const lines = ['  Trust this folder? Codex can', '  read, edit, and run files here,', '› 1. Trust and continue', '  enter continue · esc back']
+  const release = registerTerminal('resized', { label: 'Codex 4', projectId: 'p', agent: 'codex', send: async () => {},
+    terminal: () => ({ rows: 4, modes: {}, buffer: { active: { length: 4, viewportY: 0, baseY: 0,
+      getLine: (row: number) => ({ isWrapped: row === 1, translateToString: () => lines[row] ?? '' }) } } }) as never })
+  assert.equal(paneQuestion('resized')!.text.split('\n')[0]!.trim(), 'Trust this folder? Codex can')
+  release()
+})
+test('a bot is told first to do its own work and never to answer a pane for the user', () => {
+  const { release } = pane('told', half)
+  const text = terminalContext(3000, 'p')
+  assert.match(text, /only for reference\. Do what the user asks yourself/)
+  assert.match(text, /never holds up your work/)
+  assert.match(text, /Never write a prompt that answers a question/)
+  release()
 })
