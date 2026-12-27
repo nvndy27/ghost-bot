@@ -9,7 +9,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Found and fixed here: a split pane hid Codex's trust question from the app; Hand off still read no Git; a bot sent its own work to the terminal; an old question kept Needs you; small text faults.
 - `tests/handoff-daemon.test.ts` runs Hand off against the real service, because the earlier test used an answer the service never gives.
 - Not run: a prompt answered after the folder is trusted, the icon after changing agents (both wait for the maintainer to trust the folder), a lost network, a killed app.
-- Known: one large untracked file (126 MB) turns off Changes, Hand off's file list and conflict cards for the whole project.
+- One untracked 126 MB file had turned off Changes, Hand off's file list and conflict cards; a file over 24 MB is now left out alone. Conflicts also count Claude's Edit and Write, and a bot that has just finished. Antigravity's edits and shell commands are still not attributed.
 
 ## Release 0.2.60 (#296, #300, #302, #306, #308), 2026-12-27
 

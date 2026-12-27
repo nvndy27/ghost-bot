@@ -10,6 +10,10 @@
 
 - Terminals: a pane back at its prompt no longer says Needs you, and the question an agent asks is shown in the chat and the panel.
 
+- Git: one large file (over 24 MB) no longer turns off Changes, Hand off's file list and conflict cards for the whole project. The file itself is not listed: commit it from a terminal.
+
+- File conflict: files Claude edits count too, not only Codex's. When one bot finishes while the other still writes the same file, the card stays for a minute and says who has finished.
+
 - Chat: a reply you stopped ends with Stopped by you. Search excerpts start at a word.
 
 No database change since 0.2.59.
