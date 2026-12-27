@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With five or more agent terminals the last one no longer gives up with "Project inspection is busy" at start.
+
 ## 0.2.66
 
 - With an account added for Codex or Claude, terminals come back on their own conversation after a restart, and the Sessions tab lists the terminal's sessions. The app looked under the added account, while agents in Ghost Terminal use this computer's usual sign-in.

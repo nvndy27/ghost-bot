@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.66 (#315), 2026-12-28
+
+- Installed on Windows over 0.2.65. Passed: the Sessions tab lists the terminal's Codex sessions and none of the bots'; a session picked there continues its conversation; after closing and starting the app three Claude terminals and that Codex one came back on their own conversations; dialogs are titled Ghost Bot.
+- Found: with five agent terminals the last one still gave up as busy at the first start; Try again opened it. It now waits longer (not yet run on Windows).
+- Not run: a lost network, a killed app.
+
 ## Real-app check of 0.2.65 and fixes (#315), 2026-12-28
 
 - Installed on Windows over 0.2.64 with five agent terminals open. The three Claude ones came back; of the two Codex ones, one said its project was busy and one that its conversation was not found. After Try again the one with a conversation opened empty.

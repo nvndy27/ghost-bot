@@ -610,9 +610,11 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       } catch (error) {
         // The app starts a shell only for the window in front, and looks into one or two projects at a time: at a start with
         // several panes both are a wait, not a failure.
+        // Each busy round already waits a second and a half; on Windows five panes needed more than three of them.
         const tries = (attempts.current.get(pane.key) ?? 0) + 1
         attempts.current.set(pane.key, tries)
-        if (tries < 3 && error instanceof Error && /unauthorized|inspection is busy/.test(error.message)) return
+        const wait = !(error instanceof Error) ? 0 : error.message.includes('inspection is busy') ? 20 : error.message.includes('unauthorized') ? 3 : 0
+        if (tries < wait) return
         fail(errorText(error, 'The terminal could not start.').slice(0, 200))
       }
     })
