@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Release 0.2.60 (#296, #300, #302, #306, #308), 2026-12-27
+
+- Five pull requests merged on one branch: #299, #301, #303, #307, #309. The only conflicts were in `CHANGELOG.md`.
+- Typecheck, lint and the unit tests pass on the merged code. In the built app on Linux with sample data: the prompt card before and after a failed open, the chat list, the effort row, Hand off, a search hit on line 96 of a 120-line message, System and Shared rules.
+- Codex is recognised from screens captured from the real codex-cli 0.180.0.
+- Not run: a prompt answered by the real Claude or Codex after the card opened them on Windows, the terminal icon changing on Windows, an update from an installed 0.2.59, and real data.
+
 ## Open an agent and send from chat, the card (#296, handoff 4 D2), 2026-12-26
 
 - On top of `feat/d1-background-steps` (`e96fc63`). The card has the five states; `openAndSend()` now waits a question out, can be cancelled and reuses the terminal it opened. `openAgent()` in `Workspace.tsx` opens it in the chat's project without selecting that project.

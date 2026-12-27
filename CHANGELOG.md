@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.60
+
+- Terminal prompts from chat: when no terminal is open, the card opens Claude or Codex in the bot's project and sends the prompt once, after the agent is ready. While the agent asks something, such as whether to trust the folder, nothing is sent. Antigravity is not supported here yet.
+
+- Chat: the bot's background steps are one grey line between its words, which opens to the list. A reply that stopped without an answer says where it stopped and why, with Continue.
+
 - Codex effort: Persistent stands before Max and Ultra, as in Codex's own menu, and its name fits the row. Ultra is written in purple.
 
 - Terminals: the icon follows the agent that runs in the pane, also after Claude is closed and Codex started there. Back at the shell, it is a plain terminal.
@@ -27,6 +33,8 @@
 - Windows: PowerShell commands Codex runs no longer leave a `ModuleAnalysisCache` file in the project.
 
 - The branch in the right panel follows a switch made in a terminal. Shared rules opens on the project you are in, or asks you to choose one.
+
+No database change since 0.2.59.
 
 ## 0.2.59
 
