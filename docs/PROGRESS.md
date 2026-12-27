@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.61 and fixes (#313), 2026-12-27
+
+- Installed on Windows over 0.2.60. Passed with real plans: Changes and Hand off's branch and files with a 120 MB file in the project; Codex's trust question seen in a split pane, nothing pressed; a bot no longer answers it.
+- Found and fixed: Claude's edits were recorded only in Codex's runner, which Claude never uses; a bot waited for a pane instead of working; a question's text mixed with old lines after a change of width.
+- `tests/claude-file-conflict.test.ts` goes from Claude Code's output through a run to the conflict check. The new instructions were tried with real Codex on Windows, typed into a message, before they were put in.
+- Not run: a prompt answered after the folder is trusted, the icon after changing agents, a lost network, a killed app.
+
 ## Real-app check of 0.2.60 and fixes (#311), 2026-12-27
 
 - The 0.2.60 draft was installed on Windows over 0.2.59 and used with real Claude, Codex and Antigravity plans in a throwaway project. Data, chats and three terminals came back.

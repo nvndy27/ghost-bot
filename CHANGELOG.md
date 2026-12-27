@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-## 0.2.61
+## 0.2.62
+
+- File conflict: files Claude edits in a chat are counted. 0.2.61 said so, but a run never passed them on.
+
+- Terminal button on: a bot does its own work first, also while a terminal waits for you. It writes a prompt card only when you name the terminal.
+
+- The question an agent asks stays readable after the pane changes width.
+
+No database change since 0.2.59.
+
+## 0.2.61 (not published)
 
 - Safety: a prompt from chat is never typed into a pane where an agent is asking something, such as whether to trust the folder. In a narrow pane the question was not seen, and Enter would have answered it. Bots are told not to answer such questions, and to do their own work unless you name the terminal.
 
