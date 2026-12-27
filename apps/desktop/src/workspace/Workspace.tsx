@@ -30,7 +30,7 @@ import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, t
 import type { OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames } from './panelCell.ts'
 import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent, shownAgent } from './terminalLink.ts'
-import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
+import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -481,7 +481,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   /** An agent for a prompt in the chat, in that chat's own project and worktree. What Terminal has selected stays as it is. */
-  async function openAgent(id: string, agent: AgentCli): Promise<OpenedAgent> {
+  async function openAgent(id: string, { cli: agent, model, effort }: RunChoice): Promise<OpenedAgent> {
     const owner = projects?.find(item => item.projectId === id)
     if (!terminal || !restored) return { error: 'This build cannot open terminals.' }
     if (!owner) return { error: 'This project is not in Ghost Terminal any more.' }
@@ -495,15 +495,15 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const place = { projectId: id, worktreeId: now.worktreeId }
       const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
       if (untrusted && !await bridge.authorizeProjectShell(place)) return { error: 'This project does not allow terminals.', reason: 'denied' }
-      const session = await terminal.create(place, { cols: 80, rows: 24 })
       const sessionId = agent === 'claude' ? crypto.randomUUID() : undefined
+      const command = agentCommand(agent, sessionId, false, { model, effort })
+      const session = await terminal.create(place, { cols: 80, rows: 24 })
       await terminal.rename(session.id, `${AGENT_CLI_LABELS[agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
       saveAgentPane({ key: crypto.randomUUID(), projectId: id, worktreeId: place.worktreeId ?? undefined,
-        agent, terminal: session.id, started: Date.now(), sessionId, cwd: owner.path })
+        agent, terminal: session.id, started: Date.now(), sessionId, cwd: owner.path, model, effort })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       setLayouts(current => restoreLayouts(JSON.stringify(current), withWaiting([...sessionsNow.current.filter(item => item.id !== session.id), session])))
-      const command = agentCommand(agent, sessionId, false)
-      if (command) void runInNewTerminal(session.id, command)
+      void runInNewTerminal(session.id, command)
       if (untrusted) {
         const event = new Event(projectsChanged)
         window.dispatchEvent(event)

@@ -1,15 +1,16 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { AlertCircle, Check, ChevronDown, ChevronRight, Circle, Loader2, Square, SquareTerminal, TriangleAlert } from 'lucide-react'
-import { AGENT_INSTALL } from '../workspace/agentPanes.ts'
+import type { ProviderLiveEntry } from '../state/providerCatalog.ts'
+import { AGENT_INSTALL, readAgentPanes, type RunChoice } from '../workspace/agentPanes.ts'
 import { projectNames } from '../workspace/panelCell.ts'
 import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
-import { agentName, agentState, answerIn, cannotOpen, idleAgent, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent } from '../workspace/terminalAgent.ts'
-import { findTerminal, paneById } from '../workspace/terminalLink.ts'
+import { agentName, agentState, answerIn, cannotOpen, cardEdit, keepCardEdit, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
+import { findTerminal, paneById, shownAgent } from '../workspace/terminalLink.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
-import { TerminalMark } from './PanelShell.tsx'
 import { useProjectStatus } from './ProjectStatus.tsx'
+import { RUN_CLIS, RunPicker, useOtherAccount } from './RunPicker.tsx'
 import { useEverySecond } from './TerminalQuestionCard.tsx'
 
 /** The chat a reply belongs to. Without it a ghost-prompt block is only text. */
@@ -22,12 +23,13 @@ export const TerminalChat = createContext<{
   open: (() => void) | undefined
   /** Opens an agent in this chat's project and worktree, without leaving the chat. */
   openAgent?: OpenAgent | undefined
+  /** What a provider offers: its models and their effort levels. */
+  provider?: (runtimeId: string) => ProviderLiveEntry
   /** Shows this terminal in the right panel. */
   show?: ((terminalId: string) => void) | undefined
 } | null>(null)
 export const ReplyContext = createContext<{ id: string; latest: boolean }>({ id: '', latest: false })
 
-const CLIS: AgentCli[] = ['claude', 'codex', 'antigravity']
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /** The agents found on this computer; empty while that is not known. */
@@ -46,34 +48,45 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const chat = useContext(TerminalChat)
   const reply = useContext(ReplyContext)
   const parsed = parsePrompt(block)
-  const [prompt, setPrompt] = useState(parsed.prompt)
+  const key = `${reply.id}:${index}`
+  const [prompt, setPromptState] = useState(() => cardEdit(key).prompt ?? parsed.prompt)
+  // Kept with every key: a half-made edit is still there after another chat was looked at, or the app closed.
+  const setPrompt = (text: string) => { setPromptState(text); keepCardEdit(key, { prompt: text }) }
+  const [chosen, setChosen] = useState(() => cardEdit(key).choice)
   const [before, setBefore] = useState<string | null>(null)
   const editing = before !== null
   const [open, setOpen] = useState<boolean | null>(null)
-  const key = `${reply.id}:${index}`
   const state = useSyncExternalStore(watchAgents, () => agentState(key))
   const phase = state?.phase ?? 'ready'
   const projectId = chat?.projectId
   // What the terminals show is not React state: looked at again while the card waits on them.
-  useEverySecond(phase === 'opening' || (phase === 'ready' && reply.latest))
+  useEverySecond(phase === 'opening' || phase === 'waiting' || (phase === 'ready' && reply.latest) || phase === 'error')
+
+  const named = parsed.open ? undefined : findTerminal(parsed.to, projectId)
+  const runsThere = named && shownAgent(named.id, readAgentPanes().find(item => item.terminal === named.id)?.agent)
+  // A shell the bot named gets its command as before: there is no agent whose model could be chosen. The same goes for an
+  // agent whose screen the app cannot read yet.
+  const picks = Boolean(chat?.openAgent && chat.provider && projectId) && (named ? Boolean(runsThere) && !cannotOpen(runsThere!) : true)
+  // The agent the bot named comes first.
+  const wanted = parsed.open ?? runsThere ?? RUN_CLIS.find(cli => parsed.to.toLowerCase().includes(cli))
+  const clis = wanted ? [wanted, ...RUN_CLIS.filter(cli => cli !== wanted)] : RUN_CLIS
+  const installed = useInstalled(picks)
+  const choice: RunChoice = chosen ?? { cli: clis.find(cli => !cannotOpen(cli) && (!installed.length || installed.includes(cli))) ?? 'claude' }
+  const idle = phase === 'ready' || phase === 'error'
+  const goes = picks && idle && projectId ? runTarget(projectId, choice, named?.id) : undefined
+  const pane = picks ? goes && paneById(goes.id) : named?.pane
+  const waiting = phase === 'opening' || phase === 'asking' || phase === 'waiting'
+  const wasSent = state?.at !== undefined && phase !== 'error' && !waiting
+  const branch = useProjectStatus(picks && idle ? projectId : undefined)?.branch
+  const otherAccount = useOtherAccount(picks && idle ? choice.cli : undefined)
 
   useEffect(() => {
     // Only a fresh reply, only into an agent that is open already (a shell would run the text as a command).
     // Opening an agent always takes a press, whatever the permission.
-    if (chat?.skip && reply.latest && !parsed.open && !agentState(key) && findTerminal(parsed.to, projectId)?.pane.agent && takeAuto(chat.sessionId)) void runPrompt(key, parsed.to, prompt, projectId, chat.report)
+    if (!chat?.skip || !reply.latest || parsed.open || agentState(key) || !named?.pane.agent || !takeAuto(chat.sessionId)) return
+    if (picks) void openAndSend(key, choice, prompt, projectId!, chat.openAgent!, chat.report, undefined, named.id)
+    else void runPrompt(key, parsed.to, prompt, projectId, chat.report)
   }, [])
-
-  // The agent the bot named comes first.
-  const wanted = parsed.open ?? CLIS.find(cli => parsed.to.toLowerCase().includes(cli))
-  const clis = wanted ? [wanted, ...CLIS.filter(cli => cli !== wanted)] : CLIS
-  const idle = parsed.open && projectId ? clis.map(cli => idleAgent(projectId, cli)).find(Boolean) : undefined
-  const pane = parsed.open ? idle ? paneById(idle) : undefined : findTerminal(parsed.to, projectId)?.pane
-  // Nothing to send to: the card offers to open an agent. A prompt that opened one keeps that agent.
-  const opens = Boolean(chat?.openAgent && projectId) && (state?.cli ? phase === 'error' : !pane && (phase === 'ready' || phase === 'error'))
-  const waiting = phase === 'opening' || phase === 'asking'
-  const wasSent = state?.at !== undefined && phase !== 'error' && !waiting
-  const installed = useInstalled(opens)
-  const branch = useProjectStatus(opens ? projectId : undefined)?.branch
 
   // Buttons go away when they are pressed: the focus then goes on inside the card, and only if it was there.
   const card = useRef<HTMLElement>(null), toggle = useRef<HTMLButtonElement>(null), cancel = useRef<HTMLButtonElement>(null)
@@ -96,14 +109,16 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   if (!chat) return <pre className="gb-md-pre"><code>{block}</code></pre>
 
   const fold = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || !expanded) return
+    // In the picker Escape closes the picker, not the card around it.
+    if (event.key !== 'Escape' || !expanded || (event.target as Element).closest('.gb-model-picker')) return
     event.preventDefault()
     event.stopPropagation()
     setOpen(false)
     toggle.current?.focus()
   }
   // The terminal of this prompt shows in the right panel; one that is gone is looked for in Terminal.
-  const shows = state?.pane && paneById(state.pane) && chat.show ? () => chat.show!(state.pane!) : waiting ? undefined : chat.open
+  const its = state?.pane && paneById(state.pane) ? state.pane : goes?.id
+  const shows = its && chat.show ? () => chat.show!(its) : waiting ? undefined : chat.open
   const openTerminal = (chat.open || chat.show) && <button type="button" className="gb-btn-quiet gb-terminal-open" disabled={!shows} onClick={shows}>Open terminal</button>
   const running = phase === 'working' || phase === 'password' || phase === 'question'
 
@@ -123,11 +138,17 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
     {expanded && <div className="gb-step-line-body"><PromptText text={prompt} /></div>}
   </div>
 
-  const send = (cli?: AgentCli) => {
+  const send = () => {
     setBefore(null)
     setOpen(null)
-    if (cli && projectId && chat.openAgent) void openAndSend(key, cli, prompt, projectId, chat.openAgent, chat.report)
-    else void runPrompt(key, pane && parsed.open ? pane.label : parsed.to, prompt, projectId, chat.report)
+    if (picks) void openAndSend(key, choice, prompt, projectId!, chat.openAgent!, chat.report, undefined, named?.id)
+    else void runPrompt(key, parsed.to, prompt, projectId, chat.report)
+  }
+  const choose = (next: RunChoice) => {
+    setChosen(next)
+    keepCardEdit(key, { choice: next })
+    // What was wrong was said about the last choice.
+    if (phase === 'error') resetPrompt(key)
   }
   const reconnect = () => void window.ghostBot?.repairProject?.(projectId!).then(done => {
     if (!done) return
@@ -143,14 +164,11 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   }
 
   const cli = state?.cli
-  const target = cli && phase !== 'ready' ? agentName(cli) : pane?.label ?? (opens ? 'a terminal' : parsed.to || 'terminal')
-  const [Icon, status, tone] = headState(phase, opens, reply.latest, cli)
-  const others = clis.filter(item => item !== cli || phase !== 'error')
-  const fix = !opens || phase !== 'error' || !cli ? undefined
-    : state?.reason === 'long' || state?.reason === 'unknown' ? null
+  const target = cli && !idle ? agentName(cli) : pane?.label ?? (picks ? agentName(choice.cli) : parsed.to || 'terminal')
+  const [Icon, status, tone] = headState(phase, reply.latest, cli)
+  const fix = phase !== 'error' || !picks || !cli ? undefined
     : state?.reason === 'folder' && window.ghostBot?.repairProject ? { label: 'Reconnect folder', run: reconnect }
-    : state?.reason === 'denied' ? { label: 'Allow terminals', run: () => send(cli) }
-    : { label: 'Try again', run: () => send(cli) }
+    : state?.reason === 'denied' ? { label: 'Allow terminals', run: send } : undefined
   const signin = state?.reason === 'signin' && shows
   const question = phase === 'asking' || phase === 'question' ? paneQuestion(state?.pane ?? findTerminal(parsed.to, projectId)?.id ?? '') : null
   const where = question && answerIn(question) === 'chat' ? 'Answer above the message box or in the terminal' : 'Answer in the terminal'
@@ -181,8 +199,12 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {phase === 'error' ? <p className="gb-prompt-error" role="alert">{state?.reason === 'missing' && cli ? `${agentName(cli)} could not open: ` : ''}{state?.detail}</p>
         : state?.detail && !waiting && <pre>{state.detail}</pre>}
       {phase === 'error' && state?.reason === 'missing' && cli && AGENT_INSTALL[cli] && <p className="gb-prompt-install"><code>{AGENT_INSTALL[cli]}</code><CopyButton text={AGENT_INSTALL[cli]} /></p>}
-      {opens && phase === 'ready' && projectId && projectNames.get(projectId) && <small>Opens in {projectNames.get(projectId)}{branch ? `, on ${branch}` : ''}.</small>}
+      {picks && idle && !editing && chat.provider && <>
+        <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose} />
+        <small>{whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
+      </>}
       {phase === 'opening' && cli && <small>Sent as soon as {agentName(cli)} is ready.</small>}
+      {phase === 'waiting' && <small>Not sent yet. It goes by itself when {(state?.pane && paneById(state.pane)?.label) ?? 'the terminal'} is done.</small>}
       {phase === 'asking' && <small>Not sent yet. {where}, then it goes by itself.</small>}
       {phase === 'password' && <small>Answer in the terminal. Chat continues afterwards.</small>}
       {phase === 'question' && <small>{where}. Chat continues afterwards.</small>}
@@ -193,23 +215,24 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {waiting && <button ref={cancel} type="button" className="gb-btn gb-btn-outline" onClick={event => { if (event.detail < 2) stopPrompt(key) }}>Cancel</button>}
       {signin && <button type="button" className="gb-btn gb-btn-primary" onClick={shows}>Sign in</button>}
       {fix && <button type="button" className={`gb-btn ${signin ? 'gb-btn-outline' : 'gb-btn-primary'}`} onClick={fix.run}>{fix.label}</button>}
-      {opens && state?.reason !== 'long' && others.map(item => <OpenButton key={item} cli={item} missing={installed.length > 0 && !installed.includes(item)} onClick={() => send(item)} />)}
-      {!opens && !running && !waiting && <button type="button" className="gb-btn gb-btn-primary" onClick={() => send()}>{phase === 'ready' ? 'Send' : 'Send again'}</button>}
+      {picks && idle && !fix && state?.reason !== 'long' && <button type="button" className={`gb-btn ${signin ? 'gb-btn-outline' : 'gb-btn-primary'}`} disabled={!prompt.trim()} onClick={send}>{phase === 'ready' ? 'Run' : 'Try again'}</button>}
+      {!picks && !running && !waiting && <button type="button" className="gb-btn gb-btn-primary" onClick={send}>{phase === 'ready' ? 'Send' : 'Send again'}</button>}
       {running && <button type="button" className="gb-btn gb-btn-outline" onClick={() => stopPrompt(key)}>Stop</button>}
-      {!running && !waiting && <button type="button" className={opens ? 'gb-btn-quiet gb-terminal-open' : 'gb-btn gb-btn-outline'}
+      {!running && !waiting && <button type="button" className="gb-btn gb-btn-outline"
         onClick={() => { if (editing) finishEdit(prompt); else { setBefore(prompt); setOpen(true) } }}>{editing ? 'Done editing' : 'Edit'}</button>}
-      {!opens && openTerminal}
+      {(!picks || pane || !idle || state?.pane) && openTerminal}
     </footer>}
   </section>
 }
 
 type Tone = 'wait' | 'asked' | 'error' | 'done' | undefined
 /** The state on the right of the head: an icon with its words, never colour alone. */
-function headState(phase: AgentState['phase'], opens: boolean, latest: boolean, cli?: AgentCli): [typeof Check, string, Tone] {
+function headState(phase: AgentState['phase'], latest: boolean, cli?: AgentCli): [typeof Check, string, Tone] {
   const name = cli ? agentName(cli) : ''
   switch (phase) {
-    case 'ready': return opens ? [TriangleAlert, 'No terminal open', latest ? 'wait' : undefined] : latest ? [TriangleAlert, 'Waiting for you', 'wait'] : [Circle, 'Not sent', undefined]
+    case 'ready': return latest ? [TriangleAlert, 'Waiting for you', 'wait'] : [Circle, 'Not sent', undefined]
     case 'opening': return [Loader2, `Opening ${name}`, undefined]
+    case 'waiting': return [Loader2, `Waiting for ${name}`, undefined]
     case 'asking': return [TriangleAlert, `${name} is asking you`, 'asked']
     case 'working': return [Loader2, 'Working…', undefined]
     case 'password': return [TriangleAlert, 'Needs a password', 'wait']
@@ -221,11 +244,13 @@ function headState(phase: AgentState['phase'], opens: boolean, latest: boolean, 
   }
 }
 
-/** One of the equal ways to send. One that cannot is dim but can be pressed: the card then says why. */
-function OpenButton({ cli, missing, onClick }: { cli: AgentCli; missing: boolean; onClick: () => void }): ReactNode {
-  const why = cannotOpen(cli) ?? (missing ? `${AGENT_CLI_LABELS[cli]} is not installed on this computer.` : undefined)
-  return <button type="button" className="gb-btn gb-btn-outline gb-prompt-open" data-off={Boolean(why)} title={why} onClick={onClick}>
-    <TerminalMark agent={cli} />Open {agentName(cli)} and send</button>
+/** Where Run sends the prompt, in a sentence, before it is pressed. */
+function whereTo(goes: RunTarget | undefined, cli: AgentCli, project: string | undefined, branch: string | null | undefined): string {
+  if (!goes) return `Opens a new ${agentName(cli)} terminal${project ? ` in ${project}` : ''}${branch ? `, on ${branch}` : ''}.`
+  if (goes.state === 'working') return `${goes.label} is working. It runs there when that is done.`
+  if (goes.state === 'asking') return `${goes.label} is asking you something. It runs there after you answer.`
+  if (goes.state === 'draft') return `${goes.label} has text in its input box that was not sent. Send or clear it there first.`
+  return `Runs in ${goes.label}, which is open.`
 }
 
 /** A long prompt shows its start and says how much is left; opened, it is part of the page, not a box that scrolls inside it. */

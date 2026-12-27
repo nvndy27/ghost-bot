@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
+import type { RunChoice } from './agentPanes.ts'
 import type { OpenedAgent } from './terminalAgent.ts'
 /** Chat asks Terminal to show something; the shell switches to Split, Terminal does the rest. */
 export type InspectorTabName = 'Changes' | 'Files' | 'Sessions' | 'Browser'
@@ -15,7 +15,7 @@ export type WorkspaceRequest =
   /** A new shell in this project, without leaving the chat. */
   | { kind: 'create'; projectId?: string | null }
   /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays; done gets its pane, or why not. */
-  | { kind: 'agent'; projectId: string; agent: AgentCli; done: (opened: OpenedAgent) => void }
+  | { kind: 'agent'; projectId: string; agent: RunChoice; done: (opened: OpenedAgent) => void }
   /** Adds text to the open bot chat's message box; done gets why it could not, or nothing when it did. */
   | { kind: 'draft'; text: string; done: (refused?: string) => void }
 

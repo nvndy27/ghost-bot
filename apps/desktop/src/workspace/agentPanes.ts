@@ -6,7 +6,11 @@ export type AgentPane = {
   key: string; projectId: string; worktreeId?: string; agent: AgentCli; terminal: string; started: number
   /** Known from the start for Claude; found afterwards for Codex. */
   sessionId?: string; cwd?: string
+  /** What it was opened with from a prompt card; none means the agent's own default. */
+  model?: string; effort?: string
 }
+/** Provider, model and effort a prompt runs with. No model: whatever the agent itself starts with. */
+export type RunChoice = { cli: AgentCli; model?: string; effort?: string }
 /** How to install an agent, where the app knows it. */
 export const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 const storageKey = 'ghost-agent-panes'
@@ -67,17 +71,28 @@ export function noteRunningAgents(running: { terminal: string; sessionId: string
     if (!agent || agent === pane.agent) return pane
     changed = true
     // Its conversation was the last agent's. Without this the pane would also reopen that one after a restart.
-    return { ...pane, agent, sessionId: undefined, started: Date.now() }
+    return { ...pane, agent, sessionId: undefined, model: undefined, effort: undefined, started: Date.now() }
   })
   if (changed) write(panes)
   return changed
 }
 
+/** These are typed into a shell of any kind, so nothing that a shell could read as more than one plain word. */
+const WORD = /^[A-Za-z0-9][\w.:-]{0,79}$/
+export const canPass = (choice: Pick<RunChoice, 'model' | 'effort'>) => [choice.model, choice.effort].every(value => !value || WORD.test(value))
+/** Codex 0.180.0 has no flag of its own for the effort; `-c` takes the bare word. Claude Code 2.1.358 has both. */
+function choiceFlags(agent: AgentCli, { model, effort }: Pick<RunChoice, 'model' | 'effort'>): string {
+  if (!canPass({ model, effort })) throw new Error('This model name cannot be typed into a terminal.')
+  return (model ? agent === 'codex' ? ` -m ${model}` : ` --model ${model}` : '') +
+    (effort ? agent === 'codex' ? ` -c model_reasoning_effort=${effort}` : ` --effort ${effort}` : '')
+}
 /** Typed into a new shell. Reopening never falls back to an empty conversation: the CLI's own error stays on screen. */
-export function agentCommand(agent: AgentCli, sessionId: string | undefined, reopen: boolean): string {
+export function agentCommand(agent: AgentCli, sessionId: string | undefined, reopen: boolean, choice: Pick<RunChoice, 'model' | 'effort'> = {}): string {
   const id = sessionId && ID.test(sessionId) ? sessionId : undefined
-  if (agent === 'claude') return !id ? 'claude' : reopen ? `claude --resume ${id}` : `claude --session-id ${id}`
-  if (agent === 'codex') return reopen && id ? `codex resume ${id}` : 'codex'
+  // A reopened conversation keeps what it ran with last; the flags would undo a change made in it since.
+  const flags = reopen && id || agent === 'antigravity' ? '' : choiceFlags(agent, choice)
+  if (agent === 'claude') return (!id ? 'claude' : reopen ? `claude --resume ${id}` : `claude --session-id ${id}`) + flags
+  if (agent === 'codex') return (reopen && id ? `codex resume ${id}` : 'codex') + flags
   return 'agy'
 }
 

@@ -154,7 +154,7 @@ export function formatEffortLabel(effort: string): string {
   }
 }
 
-function cleanModelLabel(label: string): string {
+export function cleanModelLabel(label: string): string {
   return label.replace(/\s*\(Mock\)$/i, '').trim()
 }
 

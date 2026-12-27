@@ -93,6 +93,22 @@ export function readTerminalScreen(id: string): string[] {
   return buffer ? Array.from({ length: terminal!.rows }, (_, row) => buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '') : []
 }
 
+/** The same rows without what is drawn dim: an agent's own hint or suggestion in its input box, not text someone typed. */
+export function readTypedScreen(id: string): string[] {
+  const terminal = panes.get(id)?.terminal()
+  const buffer = terminal?.buffer.active
+  return readTerminalScreen(id).map((row, at) => {
+    const line = buffer?.getLine(buffer.baseY + at) as Partial<ReturnType<Terminal['buffer']['active']['getLine']> & object> | undefined
+    if (!line?.getCell) return row
+    let text = ''
+    for (let x = 0; x < line.length!; x++) {
+      const cell = line.getCell(x)
+      if (cell?.getWidth()) text += cell.isDim() ? ' ' : cell.getChars() || ' '
+    }
+    return text.trimEnd()
+  })
+}
+
 /** Drops what only means something on screen: prompt icons from patched fonts, frames and rules. */
 export function cleanOutput(text: string): string {
   return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()

@@ -1,7 +1,7 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
 import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
-import { readAgentPanes } from './agentPanes.ts'
-import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, readTerminalScreen, shownAgent, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { readAgentPanes, type RunChoice } from './agentPanes.ts'
+import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, readTerminalScreen, readTypedScreen, shownAgent, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 import { asksSecret, hasBox, readChoice, stillStarting, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
@@ -9,7 +9,7 @@ export { waitingFor }
 export const MAX_AUTO = 5
 
 export type AgentState = {
-  phase: 'ready' | 'opening' | 'asking' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string
+  phase: 'ready' | 'opening' | 'waiting' | 'asking' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string
   /** Set for a prompt that opened its agent: which one, its pane, when it was asked for and when the prompt went. */
   cli?: AgentCli; pane?: string; since?: number; at?: number
   /** What the card can offer to fix it. */
@@ -96,6 +96,8 @@ export function parsePrompt(block: string): { to: string; prompt: string; open?:
 }
 
 const states = new Map<string, AgentState>()
+/** A card on its way to an agent, with nothing sent yet: Cancel still takes it back. */
+const UNSENT: ReadonlySet<AgentState['phase']> = new Set(['opening', 'waiting', 'asking'])
 const stops = new Set<string>()
 const watchers = new Set<() => void>()
 const put = (key: string, state: AgentState) => { states.set(key, state); for (const watcher of watchers) watcher() }
@@ -125,6 +127,17 @@ export function agentState(key: string): AgentState | undefined {
   kept.set(key, to ? { ...SENT, cli: to[0], at: to[1] } : SENT)
   return kept.get(key)
 }
+/** What the person changed on a card, the prompt or what runs it: kept when the chat is left or the app closes. */
+export type CardEdit = { prompt?: string; choice?: RunChoice }
+const EDITS_KEY = 'ghost-terminal-edits'
+function cardEdits(): Record<string, CardEdit> {
+  try { return JSON.parse(localStorage.getItem(EDITS_KEY) ?? '{}') as Record<string, CardEdit> } catch { return {} }
+}
+export const cardEdit = (key: string): CardEdit => cardEdits()[key] ?? {}
+export function keepCardEdit(key: string, change: CardEdit): void {
+  const all = cardEdits(), next = { ...all[key], ...change }
+  try { localStorage.setItem(EDITS_KEY, JSON.stringify(Object.fromEntries([...Object.entries(all).filter(([item]) => item !== key), [key, next]].slice(-200)))) } catch { /* known for this run only */ }
+}
 /** The card as it was before anything was pressed; the terminal that opened for it is still used next time. */
 export function resetPrompt(key: string): void {
   put(key, { phase: 'ready', detail: '', pane: states.get(key)?.pane })
@@ -136,7 +149,7 @@ export function watchAgents(watcher: () => void): () => void {
 export function stopPrompt(key: string): void {
   stops.add(key)
   // Not sent yet: the card is back as it was at once, whatever the wait is on.
-  if (states.get(key)?.phase === 'opening' || states.get(key)?.phase === 'asking') resetPrompt(key)
+  if (UNSENT.has(states.get(key)?.phase ?? 'ready')) resetPrompt(key)
 }
 
 /** A message the user typed lets the next reply send by itself and restarts the count. */
@@ -158,7 +171,7 @@ const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 export async function runPrompt(key: string, to: string, prompt: string, projectId: string | undefined,
   report: (label: string, output: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: { id: string; cli: AgentCli; since: number; sent: () => void }): Promise<void> {
   const current = states.get(key)?.phase
-  if (current === 'working' || current === 'password' || current === 'question' || (!only && (current === 'opening' || current === 'asking'))) return
+  if (current === 'working' || current === 'password' || current === 'question' || (!only && UNSENT.has(current ?? 'ready'))) return
   let about: Partial<AgentState> = only ? { cli: only.cli, pane: only.id, since: only.since } : {}
   const set = (item: string, state: AgentState) => put(item, { ...state, ...about })
   const exact = only && paneById(only.id)
@@ -179,7 +192,8 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   if (!only) stops.delete(key)
   set(key, { phase: only ? 'opening' : 'working', detail: pane.label })
   try {
-    await pane.send(data)
+    // Left there by a try whose Enter never came: pasting again would send it twice.
+    if (!only || !holdsPrompt(readTerminalScreen(id), sent)) await pane.send(data)
     await pause(timing.poll)
     // A long paste takes a moment to show; whatever is there instead of the prompt must not get this Enter.
     for (let tries = 0; only && !stops.has(key) && !holdsPrompt(readTerminalScreen(id), sent, empty); tries++) {
@@ -286,26 +300,67 @@ const SIGNED_OUT = /Select login method:|Not logged in · (?:Please )?run \/logi
 
 const agentIn = (id: string) => shownAgent(id, readAgentPanes().find(pane => pane.terminal === id)?.agent)
 const isFor = (id: string, cli: AgentCli) => [cli, undefined].includes(agentIn(id))
-/** A terminal of the project where this agent waits for input and does nothing else. */
-export const idleAgent = (projectId: string, cli: AgentCli) => projectTerminals(projectId).find(({ id }) => {
-  const output = readTerminalOutput(id, 40)
-  return isFor(id, cli) && !busyTerminals().has(id) && !/esc to interrupt/i.test(output) && agentReady(cli, output) === 'ready'
-})?.id
+/** What someone typed into the agent's box and has not sent; '' when it is empty, undefined while no box is seen. */
+function draftIn(id: string): string | undefined {
+  const text = boxText(readTypedScreen(id))?.trim()
+  return text && /^(Ask Codex to do anything|Try "|Press up to edit)/.test(text) ? '' : text
+}
+const atWork = (id: string, output: string) =>
+  /esc to interrupt/i.test(output.split('\n').filter(line => line.trim()).slice(-8).join('\n')) || stillStarting(output)
+
+const word = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+/** Whether this pane still runs what was chosen. It is known from how it was opened; a change made inside the agent since then
+ *  shows in Codex's footer ("GPT-6.3 Astra high · ~/shop") and in Claude's "Set model to". In doubt it does not match. */
+function runs(id: string, { cli, model, effort }: RunChoice): boolean {
+  const opened = readAgentPanes().find(pane => pane.terminal === id)
+  if ((opened?.model ?? '') !== (model ?? '') || (opened?.effort ?? '') !== (effort ?? '')) return false
+  if (!model && !effort) return true
+  if (cli !== 'codex') return !/\bset (model|effort level) to\b/i.test(readTerminalOutput(id, 2000, 200_000))
+  const foot = readTerminalScreen(id).flatMap(row => /^\s*(\S.*?) · (?:~|\/|[A-Za-z]:\\)/.exec(row)?.[1] ?? []).at(-1)
+  return foot !== undefined && word(foot) === word(`${model ?? ''}${effort ?? ''}`)
+}
+
+/** Panes a card is on its way to, and panes whose answer a card still waits for: no other card may type there meanwhile. */
+const claimed = new Map<string, string>(), watched = new Map<string, string>()
+
+export type RunTarget = { id: string; label: string; state: 'idle' | 'working' | 'asking' | 'draft' | 'starting' }
+/**
+ * The terminal a prompt with this choice goes to; undefined means a new one. `named`: the terminal the bot asked for. It is used
+ * whatever it is doing, as long as it runs what was chosen, since its conversation is why it was named. Any other terminal is
+ * used only while it is free and empty.
+ */
+export function runTarget(projectId: string, choice: RunChoice, named?: string): RunTarget | undefined {
+  const look = (id: string, label: string): RunTarget => {
+    const output = readTerminalOutput(id, 40), ready = agentReady(choice.cli, output)
+    return { id, label, state: atWork(id, output) || busyTerminals().has(id) || claimed.has(id) || watched.has(id) ? 'working'
+      : ready === 'question' ? 'asking' : draftIn(id) ? 'draft' : ready === 'ready' ? 'idle' : 'starting' }
+  }
+  const here = projectTerminals(projectId)
+  const asked = named === undefined ? undefined : here.find(pane => pane.id === named)
+  if (asked && isFor(asked.id, choice.cli) && ((!choice.model && !choice.effort) || runs(asked.id, choice)) && looksRunning(readTerminalOutput(asked.id, 40))) return look(asked.id, asked.label)
+  for (const pane of here) if (isFor(pane.id, choice.cli) && looksRunning(readTerminalOutput(pane.id, 40)) && runs(pane.id, choice)) {
+    const seen = look(pane.id, pane.label)
+    if (seen.state === 'idle') return seen
+  }
+  return undefined
+}
 
 /** Opens an agent in a new terminal of the project; the pane's id, or why it could not. */
 export type OpenedAgent = { id: string } | { error: string; reason?: OpenFailure }
-export type OpenAgent = (cli: AgentCli) => Promise<OpenedAgent>
+export type OpenAgent = (choice: RunChoice) => Promise<OpenedAgent>
 const opening = new Set<string>()
 
 /**
- * The card's Send when the project has no agent waiting: opens one, waits until it has waited for input for a while, then
- * sends once through runPrompt. While the agent asks something nothing is sent, however long the answer takes. Whatever
- * stops it sends nothing and says why; the card keeps its prompt, and Try again uses the terminal that is open already.
+ * The card's Run: finds the terminal for the choice or opens one, waits until the agent has waited for input for a while, then
+ * sends once through runPrompt. While it works or asks something nothing is sent, however long that takes. Whatever stops it
+ * sends nothing and says why; the card keeps its prompt, and Try again uses the terminal it opened before.
  */
-export async function openAndSend(key: string, cli: AgentCli, prompt: string, projectId: string, open: OpenAgent,
-  report: (label: string, output: string) => void, timing: { poll: number; settle: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, settle: SETTLE, limit: 60_000 }): Promise<void> {
+export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt: string, projectId: string, open: OpenAgent,
+  report: (label: string, output: string) => void, timing: { poll: number; settle: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, settle: SETTLE, limit: 60_000 }, named?: string): Promise<void> {
+  const choice = typeof run === 'string' ? { cli: run } : run
+  const { cli } = choice
   const before = states.get(key)
-  if (before && ['opening', 'asking', 'working', 'password', 'question'].includes(before.phase)) return
+  if (before && (UNSENT.has(before.phase) || ['working', 'password', 'question'].includes(before.phase))) return
   const name = agentName(cli)
   const since = Date.now()
   let pane: string | undefined
@@ -314,25 +369,25 @@ export async function openAndSend(key: string, cli: AgentCli, prompt: string, pr
   if (pasteData(prompt, true) === null) return fail(unsendable(prompt))
   const unknown = cannotOpen(cli)
   if (unknown) return fail({ detail: unknown, reason: 'unknown' })
-  if (opening.has(projectId)) return fail({ detail: 'Another prompt is waiting for its agent in this project. Try again once it has gone.' })
-  opening.add(projectId)
   stops.delete(key)
-  put(key, { phase: 'opening', detail: '', cli, since })
+  const own = before?.pane && isFor(before.pane, cli) && runs(before.pane, choice) && !claimed.has(before.pane) && looksRunning(readTerminalOutput(before.pane, 40)) ? before.pane : undefined
+  pane = own ?? runTarget(projectId, choice, named)?.id
+  if (!pane && opening.has(projectId)) return fail({ detail: 'Another prompt is opening its agent in this project. Try again once it is open.' })
+  put(key, { phase: 'opening', detail: '', cli, pane, since })
   try {
-    // A terminal where this agent runs is used; one at a shell, such as after a failed start, never is.
-    pane = projectTerminals(projectId).find(({ id }) => {
-      const output = readTerminalOutput(id, 40)
-      return isFor(id, cli) && (['ready', 'question'].includes(agentReady(cli, output) ?? '') || (id === before?.pane && output && looksRunning(output)))
-    })?.id
     if (!pane) {
-      const opened = await open(cli).catch((): OpenedAgent => ({ error: `${name} could not be opened.` }))
+      opening.add(projectId)
+      const opened = await open(choice).catch((): OpenedAgent => ({ error: `${name} could not be opened.` })).finally(() => opening.delete(projectId))
       if (stops.delete(key)) return
       if ('error' in opened) return fail({ detail: opened.error, reason: opened.reason })
       pane = opened.id
       put(key, { phase: 'opening', detail: '', cli, pane, since })
     }
+    const label = () => paneById(pane!)?.label ?? name
+    const talk = () => readAgentPanes().find(item => item.terminal === pane)?.sessionId
+    const startedOn = talk()
     let waited = Date.now(), attached = false, started = false
-    let readySince: number | undefined
+    let readySince: number | undefined, draftSince: number | undefined
     while (Date.now() - waited < timing.limit) {
       await pause(timing.poll)
       if (stops.delete(key)) return
@@ -343,18 +398,33 @@ export async function openAndSend(key: string, cli: AgentCli, prompt: string, pr
       if (state === 'missing') return fail({ detail: `${AGENT_CLI_LABELS[cli]} is not installed on this computer.`, reason: 'missing' })
       if (started && !looksRunning(output)) return fail({ detail: `${name} closed before the prompt was sent.` })
       if (SIGNED_OUT.test(output)) return fail({ detail: `${AGENT_CLI_LABELS[cli]} is not signed in.`, reason: 'signin' })
+      const now = agentIn(pane)
+      if (now && now !== cli) return fail({ detail: `${label()} now runs ${agentName(now)}. Nothing was sent.` })
+      if (startedOn && talk() && talk() !== startedOn) return fail({ detail: `${label()} is in another conversation now. Nothing was sent.` })
       if (state) started = true
-      const phase = state === 'question' ? 'asking' : 'opening'
+      // One card at a time in a terminal: the next one waits until the answer to the one before is in.
+      const taken = [claimed.get(pane), watched.get(pane)].some(other => other && other !== key)
+      const busyNow = taken || (attached && atWork(pane, output))
+      if (busyNow) started = true
+      else if (!claimed.has(pane)) claimed.set(pane, key)
+      const phase = busyNow ? 'waiting' : state === 'question' ? 'asking' : 'opening'
       if (states.get(key)?.phase !== phase) put(key, { phase, detail: '', cli, pane, since })
-      if (state === 'question') waited = Date.now()
-      if (state !== 'ready') { readySince = undefined; continue }
+      if (busyNow || state === 'question') waited = Date.now()
+      const draft = busyNow || state === 'question' ? undefined : draftIn(pane)
+      const held = Boolean(draft) && holdsPrompt(readTerminalScreen(pane), prompt.trim())
+      draftSince = draft && !held ? draftSince ?? Date.now() : undefined
+      if (draftSince !== undefined && Date.now() - draftSince >= timing.settle) return fail({ detail: `${label()} has text in its input box that was not sent. Send or clear it there, then try again. Nothing was sent.` })
+      if (busyNow || draftSince !== undefined || (state !== 'ready' && !held)) { readySince = undefined; continue }
       readySince ??= Date.now()
       if (Date.now() - readySince < timing.settle) continue
-      // Once the prompt has gone, another card may open its own agent; this one goes on watching.
-      return await runPrompt(key, '', prompt, projectId, report, timing.run, { id: pane, cli, since, sent: () => opening.delete(projectId) })
+      const target = pane
+      // Once the prompt has gone, this card only watches; the next one gets its turn when the answer is in.
+      return await runPrompt(key, '', prompt, projectId, report, timing.run, { id: target, cli, since, sent: () => { watched.set(target, key); claimed.delete(target) } })
     }
     fail({ detail: `${name} opened but was not ready after ${Math.round(timing.limit / 1000)} seconds.` })
-  } finally { opening.delete(projectId) }
+  } finally {
+    for (const map of [claimed, watched]) if (pane && map.get(pane) === key) map.delete(pane)
+  }
 }
 
 /** Desktop notification when an agent pane stops after working a while and nobody is looking at it. */
