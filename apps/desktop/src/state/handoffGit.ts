@@ -4,14 +4,16 @@ import { verifiedFiles } from './handoff.ts'
 export type Git = {branch:string;files:string[];available:boolean;identity?:string}
 export const unavailableGit:Git={branch:'Unknown',files:[],available:false}
 const linkedUnsupported='Git worktrees and redirected metadata are unavailable.'
-// The bot's own Git service answers only after its folder was allowed by hand in the file panel, and Hand off never asks.
-const notGranted='read access has not been granted'
 const busyMessages=['Another Git inspection is active. Try again shortly.','Project inspection is busy. Try again shortly.']
 function valid(context:WorkspaceContextIpcResponse,botId:string) {
   return context.authorized&&context.ownerKind==='bot'&&context.ownerId===botId&&Boolean(context.workspaceId&&context.authGeneration&&context.canonicalRoot)
 }
+/** Before its folder is allowed by hand in the file panel, a bot's context names the folder and nothing more. Hand off never asks. */
+function notGranted(context:WorkspaceContextIpcResponse,botId:string) {
+  return !context.authorized&&!context.authGeneration&&context.ownerKind==='bot'&&context.ownerId===botId&&Boolean(context.workspaceId&&context.canonicalRoot)
+}
 function sameScope(a:WorkspaceContextIpcResponse,b:WorkspaceContextIpcResponse,botId:string) {
-  return valid(b,botId)&&a.workspaceId===b.workspaceId&&a.authGeneration===b.authGeneration&&a.canonicalRoot===b.canonicalRoot
+  return (a.authorized?valid(b,botId):notGranted(b,botId))&&a.workspaceId===b.workspaceId&&a.authGeneration===b.authGeneration&&a.canonicalRoot===b.canonicalRoot
 }
 async function readWithBusyRetry<T>(read:()=>Promise<T>,signal?:AbortSignal):Promise<T> {
   for(const delay of [150,400,900,undefined]){
@@ -30,16 +32,12 @@ async function readWithBusyRetry<T>(read:()=>Promise<T>,signal?:AbortSignal):Pro
 export async function gitFor(bridge:GhostBotBridge,botId:string,signal?:AbortSignal):Promise<Git> {
   return readWithBusyRetry(async()=>{
     const context=await bridge.resolveWorkspaceContext({botId})
+    if(notGranted(context,botId))return registeredGit(bridge,botId,context,context.workspaceId!,signal)
     if(!valid(context,botId))return unavailableGit
     signal?.throwIfAborted()
     const scope={botId,workspaceId:context.workspaceId!,authGeneration:context.authGeneration!,operationId:crypto.randomUUID()}
     const identity=scope.workspaceId+':'+scope.authGeneration
-    let response
-    try{response=await bridge.inspectWorkspaceGit({...scope,kind:'status'})}
-    catch(error){
-      if(!(error instanceof Error)||!error.message.includes(notGranted))throw error
-      return registeredGit(bridge,botId,context,identity,signal)
-    }
+    const response=await bridge.inspectWorkspaceGit({...scope,kind:'status'})
     const {result}=response
     if(response.botId!==scope.botId||response.workspaceId!==scope.workspaceId||response.authGeneration!==scope.authGeneration||response.operationId!==scope.operationId)return unavailableGit
     if(result.kind==='status')return {branch:result.branch??'Detached HEAD',files:verifiedFiles([...result.staged,...result.unstaged,...result.untracked]),available:!result.truncated,identity}

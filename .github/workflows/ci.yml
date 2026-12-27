@@ -209,7 +209,7 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --test --test-timeout=120000 tests/windows-daemon.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
+      - run: node --test --test-timeout=120000 tests/windows-daemon.test.ts tests/handoff-daemon.test.ts tests/workspace-states.test.ts tests/agent-panes.test.ts
         timeout-minutes: 4
   linux-packages:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'packages'
