@@ -26,6 +26,7 @@
   --gb-surface-hover: rgba(255, 255, 255, 0.045);
   --gb-surface-active: rgba(255, 255, 255, 0.075);
   --gb-warning: #e5a93c;
+  --gb-ultra: #b69cff;
   --gb-accent-fill: #557d6c;
   --gb-on-accent: #ffffff;
   --gb-avatar-eye: #ffffff;
@@ -77,6 +78,7 @@
   --gb-surface-hover: rgba(0, 0, 0, 0.05);
   --gb-surface-active: rgba(0, 0, 0, 0.08);
   --gb-warning: #a85100;
+  --gb-ultra: #6b46c8;
   --gb-shadow-sm: 0 1px 3px rgba(17, 24, 39, 0.08);
   --gb-shadow-md: 0 6px 22px rgba(0, 0, 0, 0.16);
   --gb-group: #dbe7f0;
@@ -743,6 +745,7 @@ textarea.gb-input {
 .gb-model-trigger:hover:not(:disabled), .gb-model-trigger.open { background: var(--gb-surface-hover); border-color: transparent; }
 .gb-model-trigger-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .gb-model-trigger-effort { color: var(--gb-muted); white-space: nowrap; }
+.gb-model-trigger-effort[data-effort='ultra'], .gb-effort.gb-seg > button[data-effort='ultra'] { color: var(--gb-ultra); }
 .gb-model-trigger-fast { color: var(--gb-warning); flex: none; }
 .gb-model-trigger-chevron { color: var(--gb-muted); flex: none; transition: transform var(--gb-duration-fast) var(--gb-ease); }
 .gb-model-trigger.open .gb-model-trigger-chevron { transform: rotate(180deg); }

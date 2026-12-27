@@ -15,6 +15,7 @@ import {
   EMPTY_PROVIDER_CATALOG,
   resolveProviderEntry,
 } from '../apps/desktop/src/state/providerCatalog.ts'
+import { normalizeCodexModel } from '../packages/shared-types/discovery.ts'
 import type { ProviderCatalogState } from '../apps/desktop/src/state/providerCatalog.ts'
 import type { RuntimeSnapshotDto } from '../packages/shared-types/ipc.ts'
 
@@ -143,4 +144,15 @@ test('resolveProviderEntry preserves full Codex effort range and omits efforts f
 
   const geminiEntry = resolveProviderEntry('gemini-api', false, snapshot, catalog)
   assert.deepEqual(geminiEntry.models[0]?.efforts, [])
+})
+
+test('Codex levels follow the order of its own menu: persistent comes before max and ultra', () => {
+  // The lists codex-cli 0.180.0 sends in model/list.
+  const efforts = (...levels: string[]) => normalizeCodexModel({ id: 'm', displayName: 'M',
+    supportedReasoningEfforts: levels.map(reasoningEffort => ({ reasoningEffort })) })?.efforts
+  assert.deepEqual(efforts('low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'),
+    ['low', 'medium', 'high', 'xhigh', 'persistent', 'max', 'ultra'])
+  assert.deepEqual(efforts('low', 'medium', 'high', 'xhigh', 'max', 'ultra'), ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
+  assert.deepEqual(efforts('low', 'high', 'persistent'), ['low', 'high', 'persistent'])
+  assert.deepEqual(efforts('low', 'new-level', 'max'), ['low', 'new-level', 'max'], 'a level this version does not know keeps its place')
 })

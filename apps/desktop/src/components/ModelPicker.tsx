@@ -16,7 +16,7 @@ export interface ComposerMenuOption {
 }
 
 // With more than five levels the longest labels get their short form; titles keep the full word.
-const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label
+const shortEffort = (label: string) => label === 'Medium' ? 'Med' : label === 'Minimal' ? 'Min' : label === 'Persistent' ? 'Persist' : label
 
 const ICONS: Record<string, string> = { 'claude-plan': claude, codex, 'antigravity-acp': antigravity }
 
@@ -101,7 +101,7 @@ export function ModelPicker(props: {
       onClick={() => setOpen(value => !value)}>
       <ProviderMark runtimeId={provider.value} />
       <span className="gb-model-trigger-name">{model.label || provider.label}</span>
-      {effortLabel && <span className="gb-model-trigger-effort">{effortLabel}</span>}
+      {effortLabel && <span className="gb-model-trigger-effort" data-effort={effort.value}>{effortLabel}</span>}
       {fast?.on && <Zap size={11} strokeWidth={2.2} className="gb-model-trigger-fast" aria-label="Fast" />}
       <ChevronDown size={11} strokeWidth={ICON_STROKE} className="gb-model-trigger-chevron" aria-hidden="true" />
     </button>
@@ -157,7 +157,7 @@ export function ModelPicker(props: {
             }}>
             {effort.options.map(option => {
               const checked = option.value === effort.value
-              return <button key={option.value} type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1}
+              return <button key={option.value} type="button" role="radio" aria-checked={checked} data-effort={option.value} tabIndex={checked ? 0 : -1}
                 onClick={() => effort.onChange?.(option.value)}
                 title={option.value === effort.defaultValue ? `${option.label} (provider default)` : option.label}>
                 {effort.options.length > 5 ? shortEffort(option.label) : option.label}
