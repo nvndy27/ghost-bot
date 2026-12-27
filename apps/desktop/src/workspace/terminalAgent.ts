@@ -1,8 +1,8 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
 import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { readAgentPanes } from './agentPanes.ts'
-import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, runningAgent, readTerminalScreen, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
-import { asksSecret, hasBox, readChoice, waitingFor, type Choice } from './terminalQuestion.ts'
+import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, readTerminalScreen, shownAgent, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { asksSecret, hasBox, readChoice, stillStarting, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
 /** Replies a chat may send by itself before it has to ask again. */
@@ -167,6 +167,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   const { id, pane } = found
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
   if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it first.` })
+  if (stillStarting(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is still starting with its last prompt. Try again in a moment.` })
   if (hasHiddenSecret(prompt)) return set(key, { phase: 'error', detail: HIDDEN_SECRET_REFUSAL })
   const bracketed = pane.terminal()?.modes.bracketedPasteMode ?? false
   const typed = pasteData(prompt, bracketed)
@@ -204,7 +205,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     const last = previewLines(output)
     if (waiting) { set(key, { phase: waiting, detail: `${pane.label}\n${last}` }); changed = Date.now(); continue }
     set(key, { phase: 'working', detail: `${pane.label}\n${last}` })
-    if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || Date.now() - changed < timing.quiet) continue
+    if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || stillStarting(output) || Date.now() - changed < timing.quiet) continue
     set(key, { phase: 'done', detail: `${pane.label}\n${last}` })
     return report(pane.label, output)
   }
@@ -274,7 +275,7 @@ export const cannotOpen = (cli: AgentCli) => READY[cli] ? undefined : `Ghost Bot
 /** What Claude Code 2.1.358 and Codex 0.180.0 show to someone who is signed out. */
 const SIGNED_OUT = /Select login method:|Not logged in · (?:Please )?run \/login|Sign in with ChatGPT to use Codex/i
 
-const agentIn = (id: string) => readAgentPanes().find(pane => pane.terminal === id)?.agent ?? runningAgent(id)
+const agentIn = (id: string) => shownAgent(id, readAgentPanes().find(pane => pane.terminal === id)?.agent)
 const isFor = (id: string, cli: AgentCli) => [cli, undefined].includes(agentIn(id))
 /** A terminal of the project where this agent waits for input and does nothing else. */
 export const idleAgent = (projectId: string, cli: AgentCli) => projectTerminals(projectId).find(({ id }) => {

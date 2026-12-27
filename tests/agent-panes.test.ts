@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
+import { agentCommand, codexSessionFor, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
 import { restoreLayouts } from '../apps/desktop/src/workspace/terminalLayouts.ts'
 import { geometry, leaf } from '../apps/desktop/src/workspace/layout.ts'
 import { claudeByShell } from '../apps/desktop/electron/agent-running.ts'
@@ -18,6 +18,15 @@ test('codex takes the newest unclaimed session of its folder', () => {
   const found = codexSessionFor(pane, [session('other', 30, '/q'), session('held', 25), session('mine', 20), session('old', 5)],
     [{ ...pane, key: 'b', sessionId: 'held' }])
   assert.equal(found, 'mine')
+})
+test('a Codex pane where nothing was ever asked has no conversation to continue', () => {
+  const pane: AgentPane = { key: 'a', projectId: 'p', agent: 'codex', terminal: 't', started: 10, cwd: '/p' }
+  const session = { agent: 'codex' as const, id, cwd: '/p', title: 'Codex session', updatedAt: 20 }
+  assert.deepEqual(codexToReopen(pane, [{ ...session, unused: true }], []), { sessionId: id, unused: true })
+  assert.deepEqual(codexToReopen({ ...pane, sessionId: id }, [{ ...session, unused: true }], []), { sessionId: id, unused: true })
+  assert.deepEqual(codexToReopen(pane, [session], []), { sessionId: id, unused: false })
+  // Not found is not the same as unused: the pane says so instead of opening an empty conversation.
+  assert.deepEqual(codexToReopen(pane, [], []), { sessionId: undefined, unused: false })
 })
 
 const stored = new Map<string, string>()

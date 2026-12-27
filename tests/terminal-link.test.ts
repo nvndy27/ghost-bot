@@ -46,6 +46,25 @@ test('claude typed into a shell is recognised until it leaves the screen', () =>
   assert.equal(shows('● Changed › to > in app · /src\n> \n? for shortcuts'), undefined, 'Claude writing about Codex')
 })
 
+test('the icon follows the command typed last, also while that agent still asks something', () => {
+  // Codex draws on the other screen; the shell's own lines stay in the normal one.
+  const shows = (shell: string, known: 'claude' | 'codex' | undefined, over = shell) => {
+    const screen = (text: string) => { const lines = text.split('\n'); return { length: lines.length, getLine: (row: number) => ({ isWrapped: false, translateToString: () => lines[row] ?? '' }) } }
+    const release = registerTerminal('typed', { label: 'Codex 4', send: async () => {}, terminal: () => ({ buffer: { active: screen(over), normal: screen(shell) } }) as never })
+    const agent = shownAgent('typed', known)
+    release()
+    return agent
+  }
+  const trust = 'Trust this folder?\n❯ No, exit\n  Yes, I trust this folder\nenter to confirm · esc to cancel'
+  assert.equal(shows(`PS C:\\shop> codex\nTo reconnect, run:\nPS C:\\shop> claude\n${trust}`, 'codex'), 'claude')
+  assert.equal(shows('PS C:\\shop> claude\nbye\nPS C:\\shop> codex resume 1', 'claude', 'Trust this folder? Codex can read'), 'codex')
+  assert.equal(shows(`me@pc:~/shop$ /usr/bin/claude --resume 1\n${trust}`, 'codex'), 'claude')
+  assert.equal(shows('C:\\shop>codex.cmd\nTrust this folder?', 'claude'), 'codex')
+  assert.equal(shows('PS C:\\shop> cc\n● Done\n? for shortcuts', 'claude'), 'claude', 'an alias: what is known stays')
+  assert.equal(shows('PS C:\\shop> claude\n● In the docs:\n  PS C:\\shop> codex\n? for shortcuts', 'claude'), 'claude', 'text of the agent is indented')
+  assert.equal(shows('PS C:\\shop> codex\nbye\nPS C:\\shop>', 'codex'), undefined)
+})
+
 test('a task title is kept, a path or program name is not', () => {
   const title = (raw: string) => { noteTitle('t', raw); return paneTitles().get('t') }
   assert.equal(title('✳ Sửa UI/UX panel trái'), 'Sửa UI/UX panel trái')

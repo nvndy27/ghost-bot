@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.62 and fixes (#315), 2026-12-27
+
+- Installed on Windows over 0.2.61. Passed with real plans: the File conflict card for Codex and Claude in one file, with "(finished)" once one ended; Codex's trust question in a pane at full width; after the folder was trusted, a prompt sent from its card ran in Codex and its answer came back to the chat.
+- Found and fixed: a bot gave its own work to the terminal right after a prompt was sent there; "Waiting for startup" read as a question; the Codex icon stayed while Claude asked for trust; an unused Codex pane was resumed; an ended agent called still running.
+- The new instructions were tried with real Codex on Windows, typed into a message, in the chat where the old ones had failed.
+- Not run: a lost network, a killed app.
+
 ## Real-app check of 0.2.61 and fixes (#313), 2026-12-27
 
 - Installed on Windows over 0.2.60. Passed with real plans: Changes and Hand off's branch and files with a 120 MB file in the project; Codex's trust question seen in a split pane, nothing pressed; a bot no longer answers it.

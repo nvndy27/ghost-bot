@@ -29,8 +29,8 @@ import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import type { OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames } from './panelCell.ts'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent } from './terminalLink.ts'
-import { AGENT_INSTALL, agentCommand, codexSessionFor, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
+import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent, shownAgent } from './terminalLink.ts'
+import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -520,7 +520,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
   function closePane(id: string, asked = false) {
     if (!terminal) return
     const title = sessions.find(item => item.id === id && item.state === 'live')?.title
-    if (title && !asked && (busyPanes.has(id) || agentOfTitle(title, agentClis) || looksRunning(readTerminalOutput(id, 5))) && !window.confirm(`${title} is still running. Close it anyway?`)) return
+    if (title && !asked && (busyPanes.has(id) || isAgentPane(id) || looksRunning(readTerminalOutput(id, 5))) && !window.confirm(`${title} is still running. Close it anyway?`)) return
     setLayouts(current => current.map(item => ({ ...item, tree: retain(item.tree, pane => pane !== id) })))
     setMaximize(value => value === id ? undefined : value)
     forgetAgentPane(id)
@@ -574,8 +574,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       try {
         const owner = projects?.find(item => item.projectId === pane.projectId)
         if (owner?.availability !== 'available') return fail('Its folder is not available in Ghost Terminal.')
-        const sessionId = pane.sessionId ?? (pane.agent === 'codex'
-          ? codexSessionFor(pane, await bridge.listAgentSessions?.(pane.projectId).catch(() => []) ?? [], readAgentPanes()) : undefined)
+        const { sessionId, unused } = pane.agent === 'codex'
+          ? codexToReopen(pane, await bridge.listAgentSessions?.(pane.projectId).catch(() => []) ?? [], readAgentPanes()) : { sessionId: pane.sessionId, unused: false }
+        if (unused) fresh = true
         if (!fresh) {
           if (pane.agent === 'antigravity') return fail('Ghost Bot cannot reopen an Antigravity conversation.')
           if (!sessionId) return fail('Its conversation could not be found.')
@@ -815,7 +816,8 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     })
   }
   const agentOfTitle = (title: string, agents: AgentCli[]) => agents.find(agent => title.startsWith(AGENT_CLI_LABELS[agent]))
-  const isAgentPane = (id: string) => Boolean(agentOfTitle(sessions.find(item => item.id === id)?.title ?? '', agentClis)) || runningAgent(id) !== undefined
+  // Its name stays after the agent has left: at a shell prompt nothing runs there.
+  const isAgentPane = (id: string) => shownAgent(id, agentOfTitle(sessions.find(item => item.id === id)?.title ?? '', agentClis)) !== undefined
   // Read at render, while the limit note shows: a pane is running when busy, an agent, or its last lines look like a command at work.
   const idleNow = full ? idlePanes(sessions, id => busyPanes.has(id) || isAgentPane(id) || commandRunning(id)
     || looksRunning(readTerminalOutput(id, 5))) : []
