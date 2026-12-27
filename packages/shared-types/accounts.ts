@@ -59,6 +59,11 @@ export function accountEnv(provider: AccountProvider, home: string | null | unde
 export const activeAccountEnv = (provider: AccountProvider, root?: string) =>
   accountEnv(provider, activeAccount(provider, root)?.home)
 
+/** Where `claude` and `codex` typed into a Ghost Terminal shell keep their files: this computer's usual sign-in. An account
+ *  added for the bots is not given to a shell, so looking under it finds the bots' chats and never the terminal's. */
+export const terminalCliHome = (cli: 'claude' | 'codex', home: string) =>
+  process.env[cli === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME']?.trim() || join(home, '.' + cli)
+
 const PROGRAMS: Record<string, AccountProvider> = { claude: 'claude', codex: 'codex', agy: 'antigravity' }
 /** The environment for an official CLI opened in a terminal, told apart by its file name. A plain shell gets none. */
 export function programAccountEnv(program: string | undefined): Record<string, string> {
