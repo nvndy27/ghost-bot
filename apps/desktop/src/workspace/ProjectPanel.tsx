@@ -4,7 +4,7 @@ import type { AgentCli, ProjectEntry, WorktreeEntry, WorktreeInventory } from '@
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import { readAgentPanes } from './agentPanes.ts'
-import { commandRunning, hasWorked, readTerminalOutput, runningAgent } from './terminalLink.ts'
+import { commandRunning, hasWorked, readTerminalOutput, shownAgent } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { countState, shownBranches, type CountState, type PanelState } from './panelRows.ts'
 import { WorktreePicker } from './WorktreePicker.tsx'
@@ -71,7 +71,10 @@ export function ProjectPanel(props: {
     : props.busyPanes.has(session.id) ? 'Working' : waitingFor(screen(session.id)) ? 'Waiting for you'
     : !kindOf(session) && commandRunning(session.id) ? 'Working' : hasWorked(session.id) ? 'Done' : 'Idle'
   // What runs there now goes before the name the pane was opened with.
-  const kindOf = (session: TerminalSession) => readAgentPanes().find(item => item.terminal === session.id)?.agent ?? props.agentOf(session.title) ?? (session.state === 'live' ? runningAgent(session.id) : undefined)
+  const kindOf = (session: TerminalSession) => {
+    const known = readAgentPanes().find(item => item.terminal === session.id)?.agent ?? props.agentOf(session.title)
+    return session.state === 'live' ? shownAgent(session.id, known) : known
+  }
   const mark = (agent: AgentCli | undefined) => agent ? <img alt="" className="wt-agent-mark" data-agent={agent} src={props.agentMarks[agent]} />
     : <TerminalSquare size={16} aria-hidden="true" />
   const stateMark = (state: PanelState | CountState) => state === 'Working' ? <i className="pp-spin" aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Terminals: the icon follows the agent that runs in the pane, also after Claude is closed and Codex started there.
+- Terminals: the icon follows the agent that runs in the pane, also after Claude is closed and Codex started there. Back at the shell, it is a plain terminal.
 
 - Chat list: the time no longer shows through the row's buttons, and a long name ends before them.
 

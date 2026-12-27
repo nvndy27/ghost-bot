@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, type PaneQuestion } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, listTerminals, paneById, paneTitles, projectTerminals, runningAgent, usedTerminal, watchBusy } from './terminalLink.ts'
+import { busyTerminals, commandRunning, listTerminals, paneById, paneTitles, projectTerminals, shownAgent, usedTerminal, watchBusy } from './terminalLink.ts'
 
 export type PanelMode = 'chat' | 'split' | 'terminal'
 export type PanelTerminal = {
@@ -45,7 +45,7 @@ function describe(id: string): PanelTerminal | undefined {
   // A question read for certain counts even while something else in the pane still moves.
   const state = question?.choice ? 'needs you' : busyTerminals().has(id) || (!pane.agent && !question && commandRunning(id)) ? 'working' : question ? 'needs you' : 'idle'
   return { id, label: pane.label, title: paneTitles().get(id) ?? '', projectId: pane.projectId,
-    agent: readAgentPanes().find(item => item.terminal === id)?.agent ?? runningAgent(id), state, question,
+    agent: shownAgent(id, readAgentPanes().find(item => item.terminal === id)?.agent), state, question,
     place: pane.projectId && projectNames.get(pane.projectId), ...runs.get(id) }
 }
 

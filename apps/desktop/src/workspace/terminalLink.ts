@@ -35,6 +35,12 @@ export function runningAgent(id: string): 'claude' | 'codex' | undefined {
   // The two lines right under the input: a shell prompt or other text there means Codex has left.
   return input >= 0 && lines.length - input <= 4 && /\S · (~|\/|[A-Za-z]:\\)/.test(lines[input + 1] ?? '') && looksRunning(lines.join('\n')) ? 'codex' : undefined
 }
+/** The agent whose icon a pane gets: the one it is known to have, until a shell prompt is all that is left. */
+export function shownAgent<T extends string>(id: string, known: T | undefined): T | 'claude' | 'codex' | undefined {
+  const last = readTerminalOutput(id, 80).split('\n').filter(line => line.trim()).at(-1)
+  // ❯ alone is also Claude's own input line.
+  return last && !last.includes('❯') && atPrompt(last) ? undefined : known ?? runningAgent(id)
+}
 /** What an agent draws around its work: the mode line, the input line, tips and timers. */
 const CHROME = /auto mode on|shift\+tab|esc to interrupt|for shortcuts|bypass permissions|accept edits|plan mode on|esc to cancel|^PS [^>]*>$|^[>❯⏵▶]|^[⎿└]?\s*tip:/i
 const TIMER = /^\S\s.*(…\s*\(\d|\bfor \d+m?\s*\d*s\b)/
