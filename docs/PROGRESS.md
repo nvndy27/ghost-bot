@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.64 and fixes (#315), 2026-12-27
+
+- Installed on Windows over 0.2.63. Passed with real Codex: a prompt that is itself an order ("Reply OK only") became a card; Open Codex and send opened it, waited through "Waiting for startup", sent once and brought the answer back; right after it the bot did three steps of its own work itself; a second prompt to the open Codex; closing an ended agent without a question.
+- Found and fixed: the session an unused Codex pane was reopened on was a bot's. Shown with real Codex 0.180.0 and a fake model server: a bot's file says `originator: ghost-bot`, a terminal's `codex-tui`, and a terminal writes none before the first question. The fix in 0.2.63 rested on a wrong guess.
+- Not run: a lost network, a killed app.
+
 ## Real-app check of 0.2.63 and fixes (#315), 2026-12-27
 
 - Installed on Windows over 0.2.62; three Claude terminals came back. Passed: the icon changed to Claude while it asked for trust, and back to Codex.

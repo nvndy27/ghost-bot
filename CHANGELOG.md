@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-## 0.2.64
+## 0.2.65
+
+- After a restart a Codex terminal is no longer opened on a bot's own chat from the same folder ("No saved session found"). One in which nothing was asked starts a new Codex. Bots' chats are also gone from the Sessions tab.
+
+- Sending to an open Codex works in a narrow pane too, and never picks one that is still working.
+
+No database change since 0.2.59.
+
+## 0.2.64 (not published)
 
 - "Open Codex and send" works on Windows. The prompt was put into Codex's box, but the app did not recognize the box and stopped with "did not show the prompt in its input box".
 
