@@ -3,7 +3,7 @@ import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { useTopLayer } from './AskDialog.tsx'
-import { HandoffCreateUncertain, fallbackHandoff, handoffText, mergeHandoff, redactHandoff,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
+import { HandoffCreateUncertain, fallbackHandoff, handoffText, mergeHandoff, readHandoffHistory, redactHandoff,sameHandoffWorkspace,type Handoff } from '../state/handoff.ts'
 import { gitFor,unavailableGit,type Git } from '../state/handoffGit.ts'
 import './handoff.css'
 
@@ -25,7 +25,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
   useModalDialog(true,ref,close)
   useEffect(()=>{
     let live=true;const scope=new AbortController()
-    void Promise.allSettled([bridge.listMessages({sessionId,limit:200,searchVisibleOnly:true}),gitFor(bridge,source.id,scope.signal)] as const).then(([history,changes])=>{
+    void Promise.allSettled([readHandoffHistory(bridge,sessionId),gitFor(bridge,source.id,scope.signal)] as const).then(([history,changes])=>{
       if(!live)return
       if(history.status==='fulfilled'&&history.value.session.id===sessionId&&history.value.session.agentId===source.id&&!history.value.session.archivedAt){setSourceEmpty(!history.value.messages.length);setForm(f=>mergeHandoff(f,fallbackHandoff(history.value.messages),dirty.current))}
       else setError('Could not read chat history. Fill the fields yourself.')
@@ -76,10 +76,10 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
       <div className="gb-handoff-body">
         {loading&&<span role="status">Reading local chat and Git…</span>}
         {sourceEmpty&&!loading&&<small className="gb-muted">This chat has no messages yet. Write the goal yourself.</small>}
-        <p className="gb-muted">Local draft. Mock summary uses no live provider. Nothing is sent to the recipient.</p>
-        <button type="button" className="gb-btn-outline" disabled={!generate||loading||generating||generated||busy} onClick={()=>void askBot()}>Mock summary · {source.name}</button>
+        <p className="gb-muted">Local draft. Nothing is sent to the recipient.</p>
+        {generate&&<><small className="gb-muted">Mock summary uses no live provider.</small>
+          <button type="button" className="gb-btn-outline" disabled={loading||generating||generated||busy} onClick={()=>void askBot()}>Mock summary · {source.name}</button></>}
         {generating&&<p role="status">Writing handoff…</p>}
-        {!generate&&<small className="gb-muted">Live model summary unavailable. Fill missing fields yourself.</small>}
         {(['goal','done','blocked'] as const).map(k=><label key={k}>{k==='goal'?'Goal':k==='done'?'Done':'Still blocked'}<textarea data-autofocus={k==='goal'||undefined} value={form[k]} maxLength={6000} disabled={busy} onChange={e=>edit(k,e.target.value)}/></label>)}
         <strong>Files from current Git changes</strong>
         {!git.available&&<small className="gb-muted">Git list unavailable or incomplete.</small>}
@@ -88,7 +88,7 @@ export function HandoffDialog({bridge,source,sessionId,bots,onHandOff,onClose,ge
         <label>Recipient<select value={recipient} disabled={busy} onChange={e=>{changed.current=true;setTargetReady(false);setRecipient(e.target.value)}}><option value="">Choose a bot</option>{bots.filter(b=>b.id!==source.id).map(b=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
         {recipient&&<small>Worktree: {redactHandoff(git.branch)} → {redactHandoff(target.branch)}</small>}
         {error&&<p role="alert">{error}</p>}
-        {confirm&&<div role="alert"><p>Discard the handoff draft? Any in-progress mock summary will be stopped.</p><button onClick={()=>setConfirm(false)}>Keep editing</button><button onClick={()=>{generation.current++;abort.current?.abort();onClose()}}>Discard</button></div>}
+        {confirm&&<div role="alert"><p>Discard the handoff draft?{generating&&' The summary in progress will be stopped.'}</p><button onClick={()=>setConfirm(false)}>Keep editing</button><button onClick={()=>{generation.current++;abort.current?.abort();onClose()}}>Discard</button></div>}
       </div>
       <footer><button className="gb-btn-outline" disabled={busy} onClick={close}>Cancel</button>
         <button type="button" className="gb-btn-accent" disabled={busy||loading||generating||!form.goal.trim()||!recipient||!targetReady||transferBlocked} onClick={()=>void submit()}>{busy?'Opening chat…':'Hand off'}</button></footer>

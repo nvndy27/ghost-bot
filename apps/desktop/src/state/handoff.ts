@@ -1,3 +1,4 @@
+import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 
 export type Handoff = { goal: string; done: string; blocked: string }
@@ -21,8 +22,18 @@ export function redactHandoff(text: string) {
       ? prefix+' [REDACTED sensitive line]' : '[REDACTED sensitive line]'
   }).join('\n').slice(0,6000)
 }
+/** The start and the end of the chat: messages are read from the oldest, 200 at a time. */
+export async function readHandoffHistory(bridge:Pick<GhostBotBridge,'listMessages'>,sessionId:string) {
+  const page={sessionId,limit:200,searchVisibleOnly:true},start=await bridge.listMessages(page)
+  if(!start.hasMore)return start
+  const end=await bridge.listMessages({...page,offset:Math.max(200,start.total-200)})
+  return {...end,messages:[...start.messages,...end.messages]}
+}
 export function fallbackHandoff(messages: readonly {role:string;text:string}[]):Handoff {
-  const goal=messages.find(m=>m.role==='user')?.text.trim()??''
+  const asked=messages.filter(m=>m.role==='user').map(m=>m.text.trim()).filter(Boolean)
+  const first=asked[0]??'',latest=asked.at(-1)??''
+  // The latest request is the work at hand; the first says what the chat was for.
+  const goal=latest===first?first:`${latest}\n\nFirst request: ${first}`
   // A past model's report is not evidence that files changed or work completed.
   return {goal:redactHandoff(goal),done:'',blocked:messages.length?'Review previous chat; completion not verified.':''}
 }

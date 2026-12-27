@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fallbackHandoff, mergeHandoff, handoffText, verifiedFiles } from '../apps/desktop/src/state/handoff.ts'
+import { fallbackHandoff, mergeHandoff, readHandoffHistory, handoffText, verifiedFiles } from '../apps/desktop/src/state/handoff.ts'
 test('fallback never trusts bot file claims or includes credentials; editing beats late values',()=>{
   const form=fallbackHandoff([{role:'user',text:'Fix đăng nhập, password=hunter2'},{role:'assistant',text:'Changed fake.ts; API_KEY=abcdef'}])
   assert.match(form.goal,/đăng nhập/)
@@ -196,4 +196,19 @@ test('a project bot whose folder was never allowed in the file panel still gets 
  assert.deepEqual(moved.files,[]);assert.equal(moved.available,false,'files of another branch are not listed')
  let count=0;const revoked=await gitFor({...bridge,resolveWorkspaceContext:async()=>++count===1?context:{...context,authGeneration:'grant-2'}} as never,'bot')
  assert.equal(revoked.branch,'Unknown')
+})
+test('the goal is the latest request, with the first one under it',()=>{
+  const ask=(text:string)=>({role:'user',text})
+  assert.equal(fallbackHandoff([ask('Sửa đăng nhập'),{role:'assistant',text:'Xong'},ask('Giờ viết test cho giỏ hàng')]).goal,'Giờ viết test cho giỏ hàng\n\nFirst request: Sửa đăng nhập')
+  assert.equal(fallbackHandoff([ask('Sửa đăng nhập'),{role:'assistant',text:'Xong'}]).goal,'Sửa đăng nhập')
+  // A secret in the first request must not hide the latest one, nor come through.
+  const kept=fallbackHandoff([ask('password=hunter2'),ask('Viết test')]).goal
+  assert.match(kept,/^Viết test/);assert.doesNotMatch(kept,/hunter2/)
+})
+test('a chat longer than one page still gives its latest request',async()=>{
+  const all=Array.from({length:450},(_,i)=>({role:'user',text:`Việc ${i+1}`}))
+  const bridge={listMessages:async({offset=0,limit=200})=>{const messages=all.slice(offset,offset+limit);return {messages,total:all.length,hasMore:offset+messages.length<all.length}}}
+  const {messages}=await readHandoffHistory(bridge as never,'chat')
+  assert.equal(messages.length,400)
+  assert.equal(fallbackHandoff(messages).goal,'Việc 450\n\nFirst request: Việc 1')
 })

@@ -10,7 +10,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import {
   Activity, AlarmClock, ArrowUp, Brain, Cpu, Globe, History, Key, Monitor, Moon, Plug, RefreshCw, Search, Settings2, ShieldCheck,
-  SquareTerminal, Sun, X, type LucideIcon,
+  Info, SquareTerminal, Sun, X, type LucideIcon,
 } from 'lucide-react'
 import { searchSettings, type SettingsPageId } from '../state/settingsSearch.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
@@ -120,6 +120,8 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [page, setPage] = useState<SettingsPageId>(() => pageOf(initialSection))
   const support = useBotBrowserSupport(page === 'system')
+  const [version, setVersion] = useState('')
+  useEffect(() => { void window.ghostBot?.getAppInfo?.().then(info => setVersion(info.version)).catch(() => undefined) }, [])
   const [query, setQuery] = useState('')
   const [target, setTarget] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -252,6 +254,7 @@ export function SettingsModal({
 
             {page === 'system' && <>
               {hasUpdate && <SettingRow icon={<ArrowUp size={16} aria-hidden="true" />} label="Update available"><UpdateNotice /></SettingRow>}
+              {version && <SettingRow icon={<Info size={16} aria-hidden="true" />} label="Version"><span className="gb-muted">{version}</span></SettingRow>}
               <SettingRow icon={<Activity size={16} aria-hidden="true" />} label="Background service">
                 <StateDot tone={daemonHealth?.ok ? 'ok' : 'muted'}>{daemonHealth?.ok ? 'Healthy' : 'Browser preview'}</StateDot></SettingRow>
               <details className="gb-set-details"><summary>Diagnostics</summary>
