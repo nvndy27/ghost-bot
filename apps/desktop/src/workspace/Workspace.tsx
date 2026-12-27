@@ -574,8 +574,9 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       try {
         const owner = projects?.find(item => item.projectId === pane.projectId)
         if (owner?.availability !== 'available') return fail('Its folder is not available in Ghost Terminal.')
-        const { sessionId, unused } = pane.agent === 'codex'
-          ? codexToReopen(pane, await bridge.listAgentSessions?.(pane.projectId).catch(() => []) ?? [], readAgentPanes()) : { sessionId: pane.sessionId, unused: false }
+        // Without the list nothing is known: the saved id is used, and without one the pane says it was not found.
+        const sessions = pane.agent === 'codex' ? await bridge.listAgentSessions?.(pane.projectId).catch(() => undefined) : undefined
+        const { sessionId, unused } = sessions ? codexToReopen(pane, sessions, readAgentPanes()) : { sessionId: pane.sessionId, unused: false }
         if (unused) fresh = true
         if (!fresh) {
           if (pane.agent === 'antigravity') return fail('Ghost Bot cannot reopen an Antigravity conversation.')

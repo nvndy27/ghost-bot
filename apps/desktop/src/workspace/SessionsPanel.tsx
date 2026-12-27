@@ -42,7 +42,7 @@ export function SessionsPanel({ bridge, projectId, workspacePath, disabled, resu
     setSessions(lastRead.get(key))
     setFailed(false)
     void bridge.listAgentSessions?.(projectId, scope === 'All')
-      .then(all => all.filter(item => !item.unused)).then(result => { lastRead.set(key, result); if (active) setSessions(result) })
+      .then(result => { lastRead.set(key, result); if (active) setSessions(result) })
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [bridge, projectId, scope])

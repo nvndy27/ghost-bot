@@ -58,6 +58,14 @@ test('a card names the agent to open', () => {
   assert.deepEqual(parsePrompt('to: Claude 1\nfix the tests'), { to: 'Claude 1', prompt: 'fix the tests' })
 })
 
+test('Codex in a narrow pane is ready too, where the hint about shortcuts has no room, and busy while it works', () => {
+  // Codex 0.180.0 on Windows beside the chat.
+  const narrow = '• OK\n\n  Worked for 11s\n\n› Ask Codex to do anything\n\n  GPT-6.3 Astra persistent · ~\\shop · Reply OK\n  only\n  ← for agents   Persistent · ⚠2 · f2'
+  assert.equal(agentReady('codex', narrow), 'ready')
+  assert.equal(agentReady('codex', narrow.replace('Worked for 11s', 'Working (9s • esc to interrupt)')), null)
+  assert.equal(agentReady('codex', CODEX_READY.replace(RULE, '• Working (44s • esc to interrupt)')), null, 'at work: a second prompt would wait in its queue')
+})
+
 test('ready means the agent waits for input, never a shell or a question', () => {
   assert.equal(agentReady('claude', CLAUDE_READY), 'ready')
   assert.equal(agentReady('claude', SHELL), null)

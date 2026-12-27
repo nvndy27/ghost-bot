@@ -107,10 +107,10 @@ async function codexSessions(root: string | null, home: string): Promise<AgentSe
     const id = UUID.exec(path.slice(path.lastIndexOf(sep)))?.[0]
     const data = id ? await ends(path).catch(() => null) : null
     const cwd = data ? field(data.head, 'cwd', true) : ''
-    if (!id || !data || !inside(cwd, root)) continue
+    // Ghost Bot's own bots write here too, from the same folder. Their chats are not a terminal's, and Codex does not resume them there.
+    if (!id || !data || !inside(cwd, root) || field(data.head, 'originator', true).startsWith('ghost-bot')) continue
     const title = codexTitle(data.head)
-    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime, summary: lastReply(data.tail),
-      ...!data.head.includes('"role":"user"') && !data.tail.includes('"role":"user"') && { unused: true as const } })
+    sessions.push({ agent: 'codex', id, cwd, title: title || 'Codex session', updatedAt: data.mtime, summary: lastReply(data.tail) })
   }
   return sessions
 }
