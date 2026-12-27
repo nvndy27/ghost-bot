@@ -21,12 +21,11 @@ test('codex takes the newest unclaimed session of its folder', () => {
 })
 test('a Codex pane where nothing was ever asked has no conversation to continue', () => {
   const pane: AgentPane = { key: 'a', projectId: 'p', agent: 'codex', terminal: 't', started: 10, cwd: '/p' }
-  const session = { agent: 'codex' as const, id, cwd: '/p', title: 'Codex session', updatedAt: 20 }
-  assert.deepEqual(codexToReopen(pane, [{ ...session, unused: true }], []), { sessionId: id, unused: true })
-  assert.deepEqual(codexToReopen({ ...pane, sessionId: id }, [{ ...session, unused: true }], []), { sessionId: id, unused: true })
+  const session = { agent: 'codex' as const, id, cwd: '/p', title: 'count the lines', updatedAt: 20 }
+  assert.deepEqual(codexToReopen(pane, [], []), { sessionId: undefined, unused: true })
   assert.deepEqual(codexToReopen(pane, [session], []), { sessionId: id, unused: false })
-  // Not found is not the same as unused: the pane says so instead of opening an empty conversation.
-  assert.deepEqual(codexToReopen(pane, [], []), { sessionId: undefined, unused: false })
+  assert.deepEqual(codexToReopen({ ...pane, sessionId: id }, [{ ...session, updatedAt: 5 }], []), { sessionId: id, unused: false }, 'saved and still there')
+  assert.deepEqual(codexToReopen({ ...pane, sessionId: 'of-a-bot' }, [], []), { sessionId: undefined, unused: true }, 'saved by an older version')
 })
 
 const stored = new Map<string, string>()

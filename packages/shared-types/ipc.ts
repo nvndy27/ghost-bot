@@ -2710,9 +2710,7 @@ export interface AccountsBridge {
   cancelSignIn(): Promise<void>
 }
 
-export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string
-  /** Codex opened, but nothing was asked: there is no conversation to resume. */
-  unused?: true }
+export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>

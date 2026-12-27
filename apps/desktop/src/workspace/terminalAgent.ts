@@ -173,7 +173,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   const typed = pasteData(prompt, bracketed)
   // Codex loses a long line that comes key by key: an agent always gets one paste.
   const data = typed && only && bracketed && !typed.startsWith('\x1b') ? `\x1b[200~${typed}\x1b[201~` : typed
-  const empty = only && EMPTY_BOX.test(readTerminalScreen(id).filter(row => row.trim()).slice(-2).join('\n'))
+  const empty = only && EMPTY_BOX.test(readTerminalScreen(id).filter(row => row.trim()).slice(-4).join('\n'))
   if (typed === null || data === null) return set(key, { phase: 'error', ...unsendable(prompt) })
   const sent = typed.replace('\x1b[200~', '').replace('\x1b[201~', '').replace(/\r/g, '\n')
   if (!only) stops.delete(key)
@@ -214,10 +214,10 @@ export async function runPrompt(key: string, to: string, prompt: string, project
 
 /** What each agent draws at the bottom while it waits for input. Only a screen read for certain counts.
  *  Claude: checked against Claude Code 2.1.358 on Windows. Codex: matches the real 0.180.0 on Linux, and on
- *  Windows in a bare terminal; not checked on Windows in the app. shortcut: Antigravity's is unknown, so it is never called ready; add it once seen. */
+ *  Windows in the app, wide and narrow. shortcut: Antigravity's is unknown, so it is never called ready; add it once seen. */
 const READY: Record<AgentCli, RegExp | null> = {
   claude: /\? for shortcuts|shift\+tab to cycle|\b(manual mode|auto mode|accept edits|bypass permissions|plan mode) on\b/i,
-  codex: /\? for shortcuts|\d+% context left|⏎ send/i,
+  codex: /\? for shortcuts|\d+% context left|⏎ send|^\s*› Ask Codex to do anything/im,
   antigravity: null,
 }
 /** Codex 0.180.0 draws its input box first and only then asks to trust the folder or its hooks: up to 3.1 s later. */
@@ -233,11 +233,12 @@ export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' 
   if (waitingFor(output) || ASKS.test(lines.slice(-8).join('\n'))) return 'question'
   // Back at a shell prompt means the agent is not (or no longer) running, whatever it drew before.
   if (!lines.length || !looksRunning(output)) return null
+  if (/esc to interrupt/i.test(lines.slice(-8).join('\n'))) return null
   return READY[cli]?.test(lines.slice(-4).join('\n')) ? 'ready' : null
 }
 
-/** Codex shows this under its box only while nothing is typed in it. */
-const EMPTY_BOX = /\? for shortcuts/i
+/** Codex shows these only while nothing is typed in its box; the first one has no room in a narrow pane. */
+const EMPTY_BOX = /\? for shortcuts|› Ask Codex to do anything/i
 
 /** What stands in the agent's input box: the last thing between two rules, or, in Codex's box without rules, all from
  *  its last › on. Codex leaves the rules out in a Ghost Terminal on Windows. */

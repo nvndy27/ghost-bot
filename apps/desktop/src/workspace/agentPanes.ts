@@ -86,8 +86,9 @@ export function codexSessionFor(pane: AgentPane, sessions: AgentSession[], panes
   const taken = new Set(panes.filter(item => item.key !== pane.key).map(item => item.sessionId))
   return sessions.find(item => item.agent === 'codex' && item.cwd === pane.cwd && item.updatedAt >= pane.started && !taken.has(item.id))?.id
 }
-/** The conversation a Codex pane goes on with. `unused`: nothing was ever asked in it, and Codex cannot resume that. */
+/** The conversation a Codex pane goes on with. `unused`: Codex 0.180.0 writes no session before the first question, so none
+ *  in the list means nothing was asked in this pane. A saved id that is not listed was never this pane's. */
 export function codexToReopen(pane: AgentPane, sessions: AgentSession[], panes: AgentPane[]): { sessionId?: string; unused: boolean } {
-  const sessionId = pane.sessionId ?? codexSessionFor(pane, sessions, panes)
-  return { sessionId, unused: sessions.some(item => item.id === sessionId && item.unused) }
+  const sessionId = sessions.some(item => item.id === pane.sessionId) ? pane.sessionId : codexSessionFor(pane, sessions, panes)
+  return { sessionId, unused: !sessionId }
 }
