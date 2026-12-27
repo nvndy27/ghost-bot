@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, LoaderCircle, MessageCircle, Search, TriangleAlert, Users } from 'lucide-react'
 import { IconButton, ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
-import { isMessageHit, searchKey, searchTerms, wordRanges, type SidebarHit } from '../state/chatSearch.ts'
+import { isMessageHit, phraseRanges, searchKey, searchTerms, wordRanges, type SidebarHit } from '../state/chatSearch.ts'
 import type { ChatSearchHitDto } from '@ghost-bot/shared-types/ipc'
 import './chatSearch.css'
 
@@ -66,7 +66,7 @@ export function SearchControls({state}:{state:SearchController}) {
     <IconButton label="Next search result" onClick={()=>state.move(1)}><ArrowDown {...icon}/></IconButton></>
 }
 function Marks({text,query}:{text:string;query:string}) {
-  const ranges=wordRanges(text,searchTerms(query));let pos=0
+  const phrase=phraseRanges(text,query),ranges=phrase.length?phrase:wordRanges(text,searchTerms(query));let pos=0
   return <>{ranges.map(([a,b])=>{const from=pos;pos=b;return <span key={a}>{text.slice(from,a)}<mark>{text.slice(a,b)}</mark></span>})}{text.slice(pos)}</>
 }
 export function SearchResults({state}:{state:SearchController}) {
@@ -90,6 +90,22 @@ export function SearchResults({state}:{state:SearchController}) {
   </section>
 }
 
+/** The first match in the piece of text that has the most of the searched words. */
+function closest(texts:Text[],terms:string[],ranges:Range[]):Range|undefined {
+  const count=(text:Text)=>terms.filter(term=>wordRanges(text.data,[term]).length>0).length
+  const best=texts.reduce<Text|undefined>((top,text)=>count(text)>(top?count(top):0)?text:top,undefined)
+  return ranges.find(range=>range.startContainer===best)
+}
+/** A long message is taller than the window: bring the match itself to the middle, not the message's. */
+function showRange(holder:HTMLElement,range:Range|undefined) {
+  const box=range?.getBoundingClientRect()
+  let scroller=holder.parentElement
+  while(scroller && !(scroller.scrollHeight>scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement
+  if(!box?.height || !scroller)return
+  const view=scroller.getBoundingClientRect()
+  scroller.scrollBy({top:box.top+box.height/2-(view.top+view.height/2),behavior:'instant'})
+}
+
 /** Use native text ranges: never rewrite React's DOM or interpret message text as markup. */
 export function useSearchHighlight(hit:ChatSearchHitDto|undefined, query:string, ticket:number|undefined) {
   useEffect(()=>{
@@ -100,7 +116,8 @@ export function useSearchHighlight(hit:ChatSearchHitDto|undefined, query:string,
     const mark=()=> {
       const holder=document.querySelector<HTMLElement>(selector)
       if (!holder) return
-      if(node!==holder) {
+      const fresh=node!==holder
+      if(fresh) {
         if(node){delete node.dataset.searchCurrent;delete node.dataset.searchGlow}
         node=holder;holder.dataset.searchCurrent='true';holder.dataset.searchGlow='true'
         // Selecting a hit puts keyboard navigation in the transcript. Never steal
@@ -113,16 +130,14 @@ export function useSearchHighlight(hit:ChatSearchHitDto|undefined, query:string,
         holder.scrollIntoView({block:'center',behavior:'instant'}); clearTimeout(timer)
         timer=setTimeout(()=>{delete holder.dataset.searchGlow},3000)
       }
-      const ranges:Range[]=[]
+      const texts:Text[]=[]
       const walk=document.createTreeWalker(holder,NodeFilter.SHOW_TEXT)
-      let textNode:Node|null
-      while(ranges.length<2048 && (textNode=walk.nextNode())) {
-        if(textNode.parentElement?.closest('button,time,small,.gb-assistant-author'))continue
-        for(const [a,b] of wordRanges(textNode.textContent??'',terms)){
-          if(ranges.length>=2048)break
-          const r=new Range();r.setStart(textNode,a);r.setEnd(textNode,b);ranges.push(r)
-        }
-      }
+      while(walk.nextNode())if(!walk.currentNode.parentElement?.closest('button,time,small,.gb-assistant-author'))texts.push(walk.currentNode as Text)
+      const found=(rangesOf:(text:string)=>[number,number][])=>texts.flatMap(text=>rangesOf(text.data).map(([a,b])=>{
+        const r=new Range();r.setStart(text,a);r.setEnd(text,b);return r})).slice(0,2048)
+      // The words as typed, if the message has them so; otherwise every word on its own.
+      const phrase=found(text=>phraseRanges(text,query)),ranges=phrase.length?phrase:found(text=>wordRanges(text,terms))
+      if(fresh)showRange(holder,phrase[0]??closest(texts,terms,ranges))
       if ('highlights' in CSS && typeof Highlight!=='undefined') CSS.highlights.set('ghost-search-words',new Highlight(...ranges))
     }
     const observer=new MutationObserver(changes=>{

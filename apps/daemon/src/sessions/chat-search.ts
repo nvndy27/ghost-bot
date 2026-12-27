@@ -33,14 +33,22 @@ const termsOf = (text: string) => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
 
 function result(row: Row, terms: readonly string[]): ChatSearchHit {
   const { body, archived, ...identity } = row
-  // Original accents and punctuation, never HTML. Put the first matching token in context.
+  // Original accents and punctuation, never HTML. Show where most of the words stand together, as typed.
   const safe = redactSecrets(body)
-  let offset = 0
+  let offset = 0, best = 0, run = 0, start = 0
   for (const word of safe.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) {
-    if (terms.some((term) => fold(word[0]).startsWith(term))) {
-      offset = Math.max(0, (word.index ?? 0) - 45)
-      break
+    const key = fold(word[0])
+    if (!run || !key.startsWith(terms[run]!)) {
+      run = 0
+      start = word.index
     }
+    if (key.startsWith(terms[run]!)) run++
+    const length = run || (terms.some((term) => key.startsWith(term)) ? 0.5 : 0)
+    if (length > best) {
+      best = length
+      offset = Math.max(0, start - 12)
+    }
+    if (run === terms.length) break
   }
   return { ...identity, title:redactSecrets(identity.title).slice(0,200), archived: !!archived, excerpt: safe.slice(offset, offset + 220) }
 }
