@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Codex effort: Persistent stands before Max and Ultra, as in Codex's own menu, and its name fits the row.
+- Codex effort: Persistent stands before Max and Ultra, as in Codex's own menu, and its name fits the row. Ultra is written in purple.
 
 - Codex version check: a terminated probe or temporary host resource failure keeps a known version instead of reporting the CLI missing. The check timeout is unchanged.
 
