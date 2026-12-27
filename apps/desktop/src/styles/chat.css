@@ -99,27 +99,43 @@ p.gb-step-line-head { cursor: default; }
 .gb-terminal-card > :not(.gb-terminal-toggle) { margin-inline: var(--gb-space-4); }
 .gb-terminal-toggle { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--gb-space-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gb-terminal-toggle:hover { background: var(--gb-surface-hover); }
-.gb-terminal-toggle:focus-visible { outline-offset: -2px; }
+.gb-terminal-toggle:focus-visible { outline: 2px solid var(--gb-accent); outline-offset: -2px; border-radius: var(--gb-radius-md); }
 .gb-terminal-toggle svg { flex: none; color: var(--gb-muted); }
-.gb-terminal-toggle svg:last-child { transition: transform var(--gb-duration-fast) var(--gb-ease); }
-.gb-terminal-toggle[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.gb-terminal-toggle > svg:last-child { transition: transform var(--gb-duration-fast) var(--gb-ease); }
+.gb-terminal-toggle[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
 .gb-terminal-toggle strong { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-terminal-toggle span { flex: 1; min-width: 0; font-size: var(--gb-text-sm); color: var(--gb-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gb-terminal-toggle em { flex: none; font-size: var(--gb-text-xs); font-style: normal; color: var(--gb-muted); }
-.gb-terminal-toggle em::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
-.gb-terminal-card:is([data-phase='ready']:has(> footer), [data-phase='password'], [data-phase='question']) em { color: var(--gb-warning); }
-.gb-terminal-card[data-phase='error'] em { color: var(--gb-danger); }
-.gb-terminal-card:is([data-phase='sent'], [data-phase='done']) em { color: var(--gb-success); }
-.gb-terminal-card:has(> footer) { border-color: var(--gb-accent-line); }
-.gb-terminal-card:has(> footer) .gb-terminal-toggle { background: var(--gb-accent-soft); }
+.gb-terminal-toggle > span { flex: 1; min-width: 0; font-size: var(--gb-text-sm); color: var(--gb-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gb-terminal-toggle em { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: var(--gb-text-xs); font-style: normal; color: var(--gb-muted); font-variant-numeric: tabular-nums; }
+.gb-terminal-toggle em svg { color: inherit; }
+/* The edge says who has to act: accent when the person does here (asked: on the card above the message box), danger when it failed. */
+.gb-terminal-card:is([data-tone='wait'], .gb-question-card) { border-color: var(--gb-accent-line); }
+.gb-terminal-card[data-tone='error'] { border-color: color-mix(in srgb, var(--gb-danger) 55%, transparent); }
+.gb-terminal-card:is([data-tone='wait'], [data-tone='asked']) em { color: var(--gb-warning); }
+.gb-terminal-card[data-tone='error'] em { color: var(--gb-danger); }
+.gb-terminal-card[data-tone='done'] em { color: var(--gb-success); }
 .gb-terminal-card pre { max-height: 260px; margin-block: 0 var(--gb-space-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gb-text-xs); color: var(--gb-muted); }
 .gb-terminal-card > small { margin-bottom: var(--gb-space-3); color: var(--gb-muted); }
 .gb-terminal-card > textarea { width: auto; height: auto; margin-block: var(--gb-space-3); padding: var(--gb-space-2) var(--gb-space-3); line-height: 1.6; resize: vertical; }
 .gb-terminal-card > footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gb-space-2); margin-bottom: var(--gb-space-3); }
 .gb-terminal-toggle + footer { margin-top: var(--gb-space-3); }
 .gb-terminal-card .gb-btn-primary { min-width: 88px; }
-.gb-terminal-card .gb-terminal-open { margin: 0 calc(-1 * var(--gb-space-2)) 0 auto; padding-inline: var(--gb-space-2); border-color: transparent; background: none; color: var(--gb-muted); }
-.gb-terminal-card .gb-terminal-open:hover { background: var(--gb-surface-hover); color: var(--gb-text); }
+.gb-terminal-card .gb-terminal-open, .gb-sent-line .gb-terminal-open { margin-left: auto; padding-inline: var(--gb-space-3); border-color: transparent; background: none; color: var(--gb-muted); }
+.gb-terminal-card .gb-terminal-open:hover:not(:disabled), .gb-sent-line .gb-terminal-open:hover:not(:disabled) { background: var(--gb-surface-hover); color: var(--gb-text); }
+.gb-terminal-open:disabled { opacity: 0.45; }
+.gb-prompt-card { container-type: inline-size; }
+.gb-prompt-card > .gb-prompt-text { margin-block: 0 var(--gb-space-3); }
+.gb-prompt-card > footer { margin-bottom: var(--gb-space-4); }
+.gb-prompt-card button:focus-visible, .gb-sent-line button:focus-visible { outline: 2px solid var(--gb-accent); }
+.gb-prompt-error { margin-block: 0 var(--gb-space-3); color: var(--gb-danger); font-size: var(--gb-text-sm); overflow-wrap: anywhere; }
+.gb-prompt-install { display: flex; align-items: center; gap: var(--gb-space-2); min-width: 0; margin-block: 0 var(--gb-space-3); }
+.gb-prompt-install code { min-width: 0; padding: 2px 6px; border-radius: 6px; background: var(--gb-surface); font-size: var(--gb-text-xs); overflow-wrap: anywhere; }
+.gb-prompt-open[data-off='true'] { opacity: 0.45; }
+.gb-prompt-open[data-off='true']:is(:hover, :focus-visible) { opacity: 0.7; }
+/* Sent: the card is a quiet row (the step line's) with one button at its end. */
+.gb-sent-line > div:first-child { display: flex; align-items: center; min-width: 0; min-height: 32px; }
+.gb-sent-line .gb-step-line-head { min-width: 0; }
+.gb-sent-line-to { flex: none; }
+.gb-sent-line .gb-terminal-open { flex: none; }
 .gb-prompt-text { margin-block: var(--gb-space-3); }
 .gb-prompt-text p { max-height: 11.2em; margin: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .gb-prompt-text p[data-all='true'] { max-height: none; }
@@ -139,7 +155,8 @@ p.gb-step-line-head { cursor: default; }
 .gb-composer .gb-composer-inline-controls > :last-child { margin-left: var(--gb-space-1); }
 .gb-jump-latest { font-size: var(--gb-text-xs); box-shadow: var(--gb-shadow-md); }
 
-@media (prefers-reduced-motion: reduce) { .gb-message-actions, .gb-terminal-toggle svg:last-child { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gb-message-actions, .gb-terminal-toggle > svg:last-child { transition: none; } .gb-prompt-card .gb-spin { animation: none; } }
+:root[data-reduced-motion='true'] .gb-prompt-card .gb-spin { animation: none; }
 
 /* A file the bot linked to, shown under its text. */
 .gb-linked-file { margin: var(--gb-space-2) 0; border: 1px solid var(--gb-border); border-radius: var(--gb-radius-md); overflow: hidden; }

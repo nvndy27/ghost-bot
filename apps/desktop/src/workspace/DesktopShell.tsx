@@ -129,7 +129,7 @@ export function DesktopShell() {
   useEffect(() => {
     const show = (event: Event) => {
       // These keep the chat where it is.
-      if (['embed', 'dock', 'create'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
+      if (['embed', 'dock', 'create', 'agent'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
       setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)

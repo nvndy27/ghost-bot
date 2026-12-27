@@ -3,12 +3,13 @@ import { SquareTerminal } from 'lucide-react'
 import { answerIn, answerPane, waitingPanes, type PaneQuestion } from '../workspace/terminalAgent.ts'
 
 /** Draws again every second: what a terminal shows is not React state. */
-export function useEverySecond(): void {
+export function useEverySecond(on = true): void {
   const [, tick] = useState(0)
   useEffect(() => {
+    if (!on) return
     const timer = window.setInterval(() => tick(count => count + 1), 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [on])
 }
 
 /** Above the message box: every agent terminal of the bot's project that waits for the person. */
