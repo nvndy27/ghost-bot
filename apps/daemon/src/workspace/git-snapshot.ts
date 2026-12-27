@@ -8,6 +8,8 @@ import { C as constants, fdPath, mountId, O_PATH, open, windows } from '../proje
 const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
 const GENERATED_DIRECTORIES = new Set(['node_modules', 'release', 'dist', 'dist-daemon', 'dist-electron', 'dist-native', '.v2.1'])
 const TOP_LEVEL_GIT = new Set(['HEAD', 'index', 'packed-refs', 'shallow', 'refs', 'objects'])
+/** A video, an installer or a model must not switch Git off for the whole project: such a file is left out, like a sensitive one. */
+const LARGE_FILE = 24 * 1024 * 1024
 const childPath = (fd: FileHandle, name: string) => `${fdPath(fd)}/${name}`
 const unavailable = (message: string) => new DaemonError('GIT_UNAVAILABLE', message, { statusCode: 422 })
 const overBudget = (message: string) => new DaemonError('GIT_INSPECTION_BUDGET', message, { statusCode: 422 })
@@ -103,6 +105,10 @@ export async function snapshotPinnedGit(
         }
         if (!st.isFile() || st.nlink !== 1) {
           if (metadata) throw unavailable('Linked or special Git metadata is unavailable.')
+          omitted.add(path)
+          continue
+        }
+        if (!metadata && st.size > LARGE_FILE) {
           omitted.add(path)
           continue
         }

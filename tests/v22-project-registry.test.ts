@@ -447,6 +447,8 @@ test('private Git snapshot omits repository-controlled configuration, helpers, a
   await mkdir(join(metadata, 'refs', 'replace'), { recursive: true })
   await writeFile(join(metadata, 'refs', 'replace', 'marker'), 'inert fixture marker')
   await writeFile(join(f.path, 'credentials.json'), 'synthetic-v22r-marker')
+  await writeFile(join(f.path, 'setup.exe'), '')
+  await truncate(join(f.path, 'setup.exe'), 130 * 1024 * 1024)
   const original = await integrity(f.path)
   const snapshot = await mkdtemp(join(f.root, 'snapshot-'))
   const signal = AbortSignal.timeout(5000)
@@ -455,6 +457,7 @@ test('private Git snapshot omits repository-controlled configuration, helpers, a
   try {
     const omitted = await snapshotPinnedGit(root, common, common, snapshot, signal)
     assert(omitted.has('credentials.json'))
+    assert(omitted.has('setup.exe'), 'one large file is left out; the rest is still read')
     for (const entry of ['hooks', 'objects/info', 'refs/replace']) {
       await assert.rejects(lstat(join(snapshot, '.git', entry)), { code: 'ENOENT' })
     }
@@ -491,8 +494,11 @@ test('Git refuses linked metadata files and oversized snapshots without reading 
   const large = join(f.path, 'large.bin')
   await writeFile(large, '')
   await truncate(large, 113 * 1024 * 1024)
-  assert.deepEqual(await f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() }),
-    { kind: 'unavailable', reason: 'snapshot-budget' })
+  const inspect = () => f.registry.inspect({ projectId, worktreeId: inventory.worktreeId, operationId: randomUUID() })
+  assert.equal((await inspect()).kind, 'status', 'one large file is left out')
+  // Many that are each small enough still go over the limit together.
+  for (let i = 0; i < 5; i++) { await writeFile(large + i, ''); await truncate(large + i, 23 * 1024 * 1024) }
+  assert.deepEqual(await inspect(), { kind: 'unavailable', reason: 'snapshot-budget' })
   assert.equal((await lstat(large)).size, 113 * 1024 * 1024)
 })
 
