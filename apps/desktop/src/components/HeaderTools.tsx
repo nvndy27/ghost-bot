@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { RuntimeSnapshot } from '@ghost-bot/shared-types/ipc'
-import { ArrowLeft, ArrowRight, Bell, ListTodo, Loader2, MessageCircle, PanelLeft, Terminal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, ListTodo, Loader2, MessageCircle, Terminal } from 'lucide-react'
 import { signedOutProviders, type LiveProviderCatalog } from '../state/providerCatalog.ts'
 import type { BackgroundActivityItem } from '../state/promptQueue.ts'
 import { ProjectIcon } from '../workspace/ProjectIcon.tsx'
@@ -13,19 +13,15 @@ import { ProviderMark } from './ModelPicker.tsx'
 const icon = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
 
 export interface ChatNav {
-  leftCollapsed: boolean
-  onToggleLeft: () => void
   canGoBack?: boolean
   canGoForward?: boolean
   onGoBack?: () => void
   onGoForward?: () => void
 }
 
-/** The bar above a bot's chat and a group's: sidebar and history, the name, then New chat and the bell. */
+/** The bar above a bot's chat and a group's: history, the name, then New chat and the bell. */
 export function ChatBar({ nav, children, tools }: { nav: ChatNav; children: ReactNode; tools?: ReactNode }) {
   return <header className="gb-chat-bar">
-    <IconButton label={nav.leftCollapsed ? 'Show left sidebar' : 'Hide left sidebar'} title={nav.leftCollapsed ? 'Show sidebar' : 'Hide sidebar'}
-      onClick={nav.onToggleLeft} aria-expanded={!nav.leftCollapsed}><PanelLeft {...icon} /></IconButton>
     <IconButton label="Previous conversation" title="Back" className="gb-chat-bar-nav" disabled={!nav.canGoBack} onClick={() => nav.onGoBack?.()}><ArrowLeft {...icon} /></IconButton>
     <IconButton label="Next conversation" title="Forward" className="gb-chat-bar-nav" disabled={!nav.canGoForward} onClick={() => nav.onGoForward?.()}><ArrowRight {...icon} /></IconButton>
     {children}

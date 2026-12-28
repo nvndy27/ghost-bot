@@ -154,7 +154,7 @@ try {
   await page.screenshot({ path: join(outDir, 'sidebars-collapsed.png') })
 
   // 7. Viewport matrix check (no horizontal overflow at 1920x1080, 1440x900, 1366x768, 960x640)
-  await page.getByRole('button', { name: 'Expand left sidebar' }).click()
+  await page.getByRole('button', { name: 'Show left sidebar' }).click()
   await page.getByRole('button', { name: 'Expand right workspace' }).click()
   for (const vp of [
     { width: 1920, height: 1080 },

@@ -115,10 +115,9 @@
 }
 
 /* WT.03.3 narrow project rail keeps project and worktree targets available. */
-.wt-projects-toggle { app-region: no-drag; }
 .wt-compact-fixture { color: var(--gb-muted); white-space: nowrap; font-size: 11px; }
-.wt-workspace[data-sidebar-collapsed="true"] { grid-template-columns: 45px minmax(0, 1fr); }
-.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.gb-side-top, .gb-side-foot, .wt-mascot, .wt-project-row, .wt-worktree) {
+.wt-workspace[data-sidebar-collapsed="true"] { grid-template-columns: 48px minmax(0, 1fr); }
+.wt-workspace[data-sidebar-collapsed="true"] .wt-sidebar :is(.gb-side-top, .wt-mascot, .wt-project-row, .wt-worktree) {
   justify-content: center;
   padding-inline: 0;
 }
@@ -483,7 +482,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-desktop[data-tight] .wt-stage > .wt-chat { flex: var(--split-chat, 50) 1 0; }
 .wt-desktop[data-tight] .wt-stage > .wt-workspace { flex: var(--split-terminal, 50) 1 0; }
 .gb-shell[data-tight] { position: relative; }
-.gb-shell[data-tight] > .gb-left-sidebar { position: absolute; z-index: 40; inset: 0 auto 0 0; max-width: calc(100% - 48px); box-shadow: var(--gb-shadow-md); }
+.gb-shell[data-tight] > .gb-left-sidebar:not(.gb-side-rail) { position: absolute; z-index: 40; inset: 0 auto 0 0; max-width: calc(100% - 48px); box-shadow: var(--gb-shadow-md); }
 /* In Split the right side is Terminal's inspector (Git, Files, Sessions, Browser); the chat's own right panel steps aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-chat .gb-workspace-slot,
 .wt-desktop[data-workspace-mode="split"] .wt-workspace .wt-sidebar { display: none !important; }

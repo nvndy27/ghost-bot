@@ -9,7 +9,7 @@ import { waitingFor } from './terminalAgent.ts'
 import { countState, shownBranches, type CountState, type PanelState } from './panelRows.ts'
 import { WorktreePicker } from './WorktreePicker.tsx'
 import { IconButton } from '../components/IconButton.tsx'
-import { inSource, ProjectFilter, SidebarFoot, SidebarSearch, type ProjectSource } from '../components/LeftSidebar.tsx'
+import { inSource, ProjectFilter, RailSearch, SidebarFoot, SidebarSearch, type ProjectSource } from '../components/LeftSidebar.tsx'
 import { MenuButton, MenuItem } from '../components/Menu.tsx'
 import { foldSearch } from '../state/userText.ts'
 import './projectPanel.css'
@@ -31,6 +31,7 @@ export function ProjectPanel(props: {
   closed: ReadonlySet<string>
   toggle: (projectId: string, closed: boolean) => void
   collapsed: boolean
+  onToggle: () => void
   busy: boolean
   fixture: boolean
   directoryLabel: Record<string, string>
@@ -163,6 +164,7 @@ export function ProjectPanel(props: {
         <SidebarSearch label="Search projects and terminals" value={filter} onChange={setFilter} />
         <ProjectFilter projectIds={primaries.map(item => item.projectId)} value={source} onChange={setSource} />
       </>}
+      {collapsed && <RailSearch />}
       <IconButton label="Add project" title="Open a folder, download from GitHub or create a project" disabled={props.busy} onClick={props.register}><FolderPlus size={16} aria-hidden="true" /></IconButton>
     </div>
     <div className="wt-projects pp-list">
@@ -171,7 +173,7 @@ export function ProjectPanel(props: {
       {Boolean(projects?.length) && !shown.length && <p>{query ? 'No matching projects' : `No ${source} projects`}</p>}
       {props.notes}
     </div>
-    <SidebarFoot onOpenSettings={props.openSettings} collapsed={collapsed} />
+    <SidebarFoot label="Toggle projects sidebar" onOpenSettings={props.openSettings} collapsed={collapsed} onToggle={props.onToggle} />
     {!collapsed && <div className="pp-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Panel width"
       aria-valuemin={180} aria-valuemax={380} aria-valuenow={width || 240} style={{ '--pp-at': `${width || 240}px` } as CSSProperties}
       onDoubleClick={() => { setWidth(0); localStorage.removeItem(widthKey) }}
