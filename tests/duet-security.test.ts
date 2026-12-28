@@ -25,9 +25,9 @@ const fakes = ['ghp_FAKE', 'fakeAwsValue123', 'fakepass', '123456']
 
 test('a finished terminal is not sent back while Terminal is off, and is masked when on', () => {
   setChatSeesTerminal(false)
-  assert.equal(terminalReport('Terminal 1', output), null)
+  assert.equal(terminalReport('Terminal 1', output, 'run it'), null)
   setChatSeesTerminal(true)
-  for (const fake of fakes) assert.ok(!terminalReport('Terminal 1', output)!.includes(fake), fake)
+  for (const fake of fakes) assert.ok(!terminalReport('Terminal 1', output, 'run it')!.includes(fake), fake)
 })
 
 test('a command with a hidden secret never reaches a terminal', async () => {

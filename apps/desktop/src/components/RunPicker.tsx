@@ -27,12 +27,14 @@ export function useOtherAccount(cli: AgentCli | undefined): string | undefined {
 }
 
 /** Provider, then model, then effort, in the composer's own picker. The first model is none: what the agent starts with itself. */
-export function RunPicker({ choice, clis, installed, provider, disabled, onChange }: {
-  choice: RunChoice; clis: AgentCli[]; installed: AgentCli[]; provider: (runtimeId: string) => ProviderLiveEntry; disabled?: boolean; onChange: (choice: RunChoice) => void
+export function RunPicker({ choice, clis, installed, provider, disabled, plain: named, onChange }: {
+  choice: RunChoice; clis: AgentCli[]; installed: AgentCli[]; provider: (runtimeId: string) => ProviderLiveEntry; disabled?: boolean
+  /** What no model means here, when it is not the agent's default: the terminal keeps what it runs. */
+  plain?: string; onChange: (choice: RunChoice) => void
 }) {
   const entry = provider(RUNTIME[choice.cli])
   const model = entry.models.find(item => item.id === choice.model)
-  const plain = `${agentName(choice.cli)} default`
+  const plain = named ?? `${agentName(choice.cli)} default`
   const models: ComposerMenuOption[] = [{ value: '', label: plain },
     ...entry.models.filter(item => canPass({ model: item.id })).map(item => ({ value: item.id, label: cleanModelLabel(item.label) }))]
   const efforts: ComposerMenuOption[] = (model?.efforts ?? []).filter(effort => canPass({ effort })).map(effort => ({ value: effort, label: formatEffortLabel(effort) }))

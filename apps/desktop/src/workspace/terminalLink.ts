@@ -314,10 +314,13 @@ export function terminalContext(message: string, projectId?: string, maxChars = 
     (namesTerminal(message, here.map(([, pane]) => pane.label)) ? PROMPT_HELP : OWN_WORK)
 }
 /** The message that hands a finished terminal back to the bot; none while Terminal is off. */
-export function terminalReport(label: string, output: string): string | null {
+export function terminalReport(label: string, output: string, prompt: string): string | null {
   if (!chatSeesTerminal()) return null
   const seen = maskSecrets(output).slice(-6000).replace(/```/g, "'''")
-  return 'Automatic message from Ghost Bot: ' + label + ' finished. Check the result and tell me.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
+  // Without the prompt a result that came after the next message was taken for that one's, and an edited prompt for a mistake.
+  const asked = maskSecrets(prompt.length > 600 ? prompt.slice(0, 600) + ' …' : prompt).split('\n').map(line => '> ' + line).join('\n')
+  return 'Automatic message from Ghost Bot: ' + label + ' finished this prompt, as the user sent it:\n' + asked +
+    '\nCheck its result and tell me. An earlier or later prompt has a result of its own.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
 }
 // M9: a hidden secret is a placeholder, never something to type into a shell.
 export const hasHiddenSecret = (text: string) => /\[(REDACTED|hidden( private key)?)\]/.test(text)

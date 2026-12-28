@@ -81,8 +81,12 @@ export function ModelPicker(props: {
       const from = trigger.current?.getBoundingClientRect()
       if (!from) return
       box.style.left = `${Math.max(8, Math.min(from.left, window.innerWidth - box.offsetWidth - 8))}px`
-      box.style.bottom = `${window.innerHeight - from.top + 10}px`
-      box.style.maxHeight = `${Math.max(160, from.top - 18)}px`
+      // Above, as in the composer; below when a card near the top of the chat leaves little room there.
+      const over = from.top - 18, under = window.innerHeight - from.bottom - 18
+      const below = over < 360 && under > over
+      box.style.top = below ? `${from.bottom + 10}px` : 'auto'
+      box.style.bottom = below ? 'auto' : `${window.innerHeight - from.top + 10}px`
+      box.style.maxHeight = `${Math.max(160, below ? under : over)}px`
     }
     box.showPopover()
     place()
