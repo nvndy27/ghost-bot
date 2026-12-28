@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, previewLines, questionLine, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, takenOverName, terminalName, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteFolders, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, takenOverName, terminalName, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -241,4 +241,15 @@ test('another agent in a pane takes over the name the app gave it, never one a p
   assert.equal(takenOverName('Claude Code 5', undefined, []), undefined, 'a shell keeps it: Relaunch still means that agent')
   assert.equal(takenOverName('Terminal 4', 'codex', []), undefined)
   assert.equal(takenOverName('Claude Code review', 'codex', []), undefined)
+})
+
+test('a title that is only the name of a project’s folder is no task: Codex sets it before it has one', () => {
+  noteFolders(['ghost-test', 'C:\\work\\shop', '/home/me/blog/'])
+  const title = (raw: string) => { noteTitle('folder', raw); return paneTitles().get('folder') ?? '' }
+  for (const raw of ['ghost-test', 'shop', 'blog', '✳ Ghost-Test']) assert.equal(title(raw), '', raw)
+  assert.equal(title('Fix ghost-test'), 'Fix ghost-test')
+  // The folder of a project read after the title was set.
+  noteTitle('folder', 'later'); noteFolders(['later'])
+  assert.equal(paneTitles().get('folder'), '')
+  noteFolders([])
 })

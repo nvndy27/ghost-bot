@@ -29,7 +29,7 @@ import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { chatPlace, moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
 import { continues, loseConversation, type OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames, projectParents } from './panelCell.ts'
-import { busyTerminals, paneById, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, agentNow, shownAgent, takenOverName, terminalName } from './terminalLink.ts'
+import { busyTerminals, paneById, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, agentNow, noteFolders, shownAgent, takenOverName, terminalName } from './terminalLink.ts'
 import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, panesToReopen, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
@@ -264,6 +264,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
         setMessage(message => message === 'Project registry unavailable.' ? '' : message)
         setProjects(result.projects)
         for (const item of result.projects) projectNames.set(item.projectId, item.name)
+        noteFolders(result.projects.flatMap(item => [item.name, item.path]))
         setOwn(id => result.projects.some(item => item.projectId === id)
           ? id : result.selectedProjectId ?? result.projects[0]?.projectId ?? null)
       } catch {
@@ -372,13 +373,15 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
       const input = viewport.querySelector<HTMLElement>('[data-session="' + id + '"] .xterm-helper-textarea')
       if (!input || focusAfterCreate.current !== id) return false
       input.focus({ preventScroll: true })
+      // A pane that is not laid out yet cannot take the focus: asked again when it is.
+      if (document.activeElement !== input) return false
       focusAfterCreate.current = undefined
       return true
     }
     if (focus()) return
     // The fixture-only xterm module can arrive after the session metadata.
     const observer = new MutationObserver(() => { if (focus()) observer.disconnect() })
-    observer.observe(viewport, { childList: true, subtree: true })
+    observer.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style'] })
     return () => observer.disconnect()
   }, [layouts, sessions, showing])
 
@@ -490,8 +493,8 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
       }
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       focusAfterCreate.current = session.id
-      // From the chat, the new shell opens in its right panel.
-      if (!visible) pickCell(session.id)
+      // The panel is about the new terminal; from the chat it opens there.
+      pickCell(session.id)
       const next = splitId()
       const ids = Array.from({ length: maxPanes }, splitId)
       // Ended terminals can fill this layout; the new one then opens in another.
@@ -785,7 +788,9 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   // Another worktree of the same repository is no other project: opened from the chat's list, it gets its own.
   const home = projects?.find(item => item.projectId === homeId)
   const foreign = Boolean(visiting && home && (parents[visiting] ?? visiting) !== (parents[home.projectId] ?? home.projectId))
-  const canOpen = foreign ? Boolean(terminal && home?.availability === 'available' && restored && !full && !busy) : canStart
+  // While it is read, a press waits for it (pendingCreate).
+  const reading = Boolean(project && available && inventory?.projectId !== projectId)
+  const canOpen = foreign || reading ? Boolean(terminal && (foreign ? home : project)?.availability === 'available' && restored && !full && !busy) : canStart
   const openIn = foreign ? home : project
   const newIn = (what: string) => openIn ? `${what} in ${openIn.name}` : what
   function goHome() { setVisit(undefined); setMaximize(undefined); setCenterTab('Terminal'); pickCell(null) }
@@ -926,7 +931,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   const surfaceState = terminalSurfaceState({
     registryError, projectsLoaded: Boolean(projects), availability: project?.availability,
     hasTerminal: Boolean(terminal), hasTarget: Boolean(target), trusted, canRepair,
-    hasAgents: agentClis.length > 0, ...(follow && project ? { name: project.name } : {}) })
+    reading, hasAgents: agentClis.length > 0, ...(follow && project ? { name: project.name } : {}) })
   const stateAction = (id: WorkspaceActionId | undefined, retry: () => void) => {
     switch (id) {
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>

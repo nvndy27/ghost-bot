@@ -289,12 +289,26 @@ export const settledOutput = () => settled
 /** What an agent says it is working on: the title it sets on its terminal, without spinner marks. */
 let titles: ReadonlyMap<string, string> = new Map()
 export const paneTitles = () => titles
+/** What was set, kept because the projects can be read after it. */
+const raws = new Map<string, string>()
+let folders: ReadonlySet<string> = new Set()
+const known = (title: string) => folders.has(title.toLowerCase()) ? '' : title
+/** The folders of the projects, by name or path. Codex titles its terminal with the folder until it has a task. */
+export function noteFolders(names: Iterable<string>): void {
+  const next = new Set([...names].flatMap(name => name.split(/[\\/]/).filter(Boolean).at(-1)?.toLowerCase() ?? []))
+  if (next.size === folders.size && [...next].every(name => folders.has(name))) return
+  folders = next
+  titles = new Map([...raws].map(([id, title]) => [id, known(title)]))
+  for (const watcher of watchers) watcher()
+}
 export function noteTitle(id: string, raw: string): void {
   const title = raw.replace(/^[^\p{L}\p{N}]+/u, '').trim()
   // A path or a program's own name says nothing about the task.
   const next = !title || /^\s*([a-z]:|~|\/)|\\/i.test(raw) || /\.exe$|^(claude( code)?|codex|agy|antigravity)$/i.test(title) ? '' : title.slice(0, 120)
-  if ((titles.get(id) ?? '') === next) return
-  titles = new Map(titles).set(id, next)
+  if (raws.get(id) === next) return
+  raws.set(id, next)
+  if ((titles.get(id) ?? '') === known(next)) return
+  titles = new Map(titles).set(id, known(next))
   for (const watcher of watchers) watcher()
 }
 /** A line that can only be a shell waiting for a command. A bare > (node, Python) or a % (a download) is not one. */

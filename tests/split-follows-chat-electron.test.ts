@@ -230,3 +230,44 @@ test('the cross over a pane closes it', async () => {
     await panes(page, ['Shop shell'])
   })
 })
+
+test('a terminal just opened has the keyboard, and the panel is about it', async () => {
+  await withProjects(async ({ page }) => {
+    await split(page)
+    await panel(page).getByRole('button', { name: /^Shop shell/ }).first().click()
+    await newTerminal(page).click()
+    await panes(page, ['Shop shell', 'Terminal 3'])
+    const focused = () => page.evaluate(() => document.activeElement?.closest('.wt-pane')?.getAttribute('aria-label') ?? document.activeElement?.className)
+    await page.waitForFunction(() => document.activeElement?.closest('.wt-pane')?.getAttribute('aria-label') === 'Terminal 3', undefined, { timeout: 4000 }).catch(async () => assert.equal(await focused(), 'Terminal 3'))
+    assert.equal(await panelTitle(page), 'Terminal 3')
+    // Also when it takes the centre back from another project.
+    await panel(page).getByRole('button', { name: /^Other projects/ }).click()
+    await panel(page).getByRole('button', { name: /^Blog shell/ }).first().click()
+    await panes(page, ['Blog shell'])
+    await newTerminal(page).click()
+    await panes(page, ['Shop shell', 'Terminal 3', 'Terminal 4'])
+    await page.waitForFunction(() => document.activeElement?.closest('.wt-pane')?.getAttribute('aria-label') === 'Terminal 4', undefined, { timeout: 4000 }).catch(async () => assert.equal(await focused(), 'Terminal 4'))
+    assert.equal(await panelTitle(page), 'Terminal 4')
+  })
+})
+
+test('while a project is being read the centre says so, and its buttons already work', async () => {
+  await withProjects(async ({ app, page, projectC }) => {
+    await split(page)
+    await panes(page, ['Shop shell'])
+    // The list of worktrees took up to four seconds on Windows.
+    await app.evaluate(({ ipcMain }) => {
+      const name = 'ghost:project-registry:worktrees', handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers
+      const real = handlers.get(name)
+      if (!real) throw new Error([...handlers.keys()].filter(key => key.includes('registry')).join(' '))
+      ipcMain.removeHandler(name)
+      ipcMain.handle(name, async (...args) => { await new Promise(done => setTimeout(done, 2500)); return real(...args) })
+    })
+    await openBot(page, 'Empty Bot')
+    assert.match(await page.locator('.wt-empty').innerText(), /Opening empty/)
+    assert.doesNotMatch(await page.locator('.wt-empty').innerText(), /not ready/)
+    assert.equal(await newTerminal(page).isEnabled(), true)
+    await newTerminal(page).click()
+    await waitCreated(page, [projectC])
+  })
+})

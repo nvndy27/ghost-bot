@@ -21,6 +21,8 @@ export interface TerminalSurfaceInput {
   trusted: boolean
   canRepair: boolean
   hasAgents?: boolean
+  /** The project was just opened and its worktrees are being read. */
+  reading?: boolean
   /** Beside a chat: the project's name, since nothing else in the centre says it. */
   name?: string
 }
@@ -47,6 +49,7 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
   }
   if (!i.hasTerminal) return { kind: 'empty', title: 'No terminal in this build',
     description: 'Embedded shells aren’t enabled for this checkout. Files and Git still work.' }
+  if (!i.hasTarget && i.reading) return { kind: 'loading', title: i.name ? `Opening ${i.name}…` : 'Opening the project…', description: '' }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',
     description: 'The worktree is not ready for an embedded shell. You can still inspect the project overview.' }
   if (i.hasAgents) return { kind: 'empty', title: i.name ? `No terminals in ${i.name}` : 'Start working in this project',
