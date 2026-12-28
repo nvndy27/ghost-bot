@@ -72,12 +72,13 @@ export const cancelSignIn = () => { cancelled = Boolean(running); running?.kill(
 /** The person stopped the sign-in themselves: the window shows nothing for it. */
 export const SIGN_IN_CANCELLED = 'Sign-in cancelled.'
 
-/** Opens the CLI's browser sign-in for one account folder and checks that it worked. Returns the status text. */
-async function signIn(provider: AccountProvider, home: string): Promise<string> {
+/** Opens the CLI's browser sign-in, for one account folder or for this computer's usual one (null), and checks that it worked.
+ *  Returns the status text. */
+async function signIn(provider: AccountProvider, home: string | null): Promise<string> {
   const program = locateAgentCli(cli[provider].agent)
   if (!program) throw new Error('Install the official CLI first, then try again.')
   if (running) throw new Error('Another sign-in is still open. Finish or cancel it first.')
-  await mkdir(home, { recursive: true, mode: 0o700 })
+  if (home) await mkdir(home, { recursive: true, mode: 0o700 })
   const env = { ...process.env, ...accountEnv(provider, home) }
   const child = spawn(program, [...cli[provider].login], { env, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
   running = child
@@ -94,6 +95,20 @@ async function signIn(provider: AccountProvider, home: string): Promise<string> 
     execFile(program, [...cli[provider].status], { env, timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true },
       (error, stdout) => error || (provider === 'claude' && !/"loggedIn":\s*true/.test(stdout))
         ? reject(new Error('Sign-in was not finished.')) : resolve(stdout)).stdin?.end()
+  })
+}
+
+/** The usual sign-in, the one `claude`, `codex` and `agy` have in a terminal. */
+export const signInUsual = async (provider: AccountProvider) => { await signIn(provider, null) }
+export async function usualSignedIn(provider: AccountProvider): Promise<boolean | null> {
+  const program = locateAgentCli(cli[provider].agent)
+  if (!program) return null
+  return new Promise(resolve => {
+    execFile(program, [...cli[provider].status], { timeout: 30_000, maxBuffer: 64 * 1024, windowsHide: true }, (error, stdout) => {
+      if (provider === 'claude' && /"loggedIn":\s*(true|false)/.test(stdout)) return resolve(/"loggedIn":\s*true/.test(stdout))
+      // Stopped by the time limit, or could not start: that says nothing about the sign-in.
+      resolve(error ? typeof error.code === 'number' ? false : null : true)
+    }).stdin?.end()
   })
 }
 

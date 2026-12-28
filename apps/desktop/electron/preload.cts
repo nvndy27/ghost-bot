@@ -216,6 +216,13 @@ const bridge: GhostBotBridge = {
     remove: (provider, id) => ipcRenderer.invoke('ghost:accounts:remove', { provider, id }),
     cancelSignIn: () => ipcRenderer.invoke('ghost:accounts:cancel'),
   },
+  agentSetup: {
+    list: () => ipcRenderer.invoke('ghost:agent-setup:list'),
+    install: (agent) => ipcRenderer.invoke('ghost:agent-setup:install', { agent }),
+    stop: (agent) => ipcRenderer.invoke('ghost:agent-setup:stop', { agent }),
+    signedIn: (agent) => ipcRenderer.invoke('ghost:agent-setup:signed-in', { agent }),
+    signIn: (agent) => ipcRenderer.invoke('ghost:agent-setup:sign-in', { agent }),
+  },
   getGeminiStatus: () => ipcRenderer.invoke('ghost:gemini:status'),
   setGeminiCredential: (input) => ipcRenderer.invoke('ghost:gemini:credential:set', input),
   deleteGeminiCredential: () => ipcRenderer.invoke('ghost:gemini:credential:delete'),

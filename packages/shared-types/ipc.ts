@@ -2698,6 +2698,23 @@ export const AccountsStateSchema = z.object({ codex: ProviderAccountsSchema, cla
 export type AccountsStateDto = z.infer<typeof AccountsStateSchema>
 export const AccountIdentitiesSchema = z.record(z.string(), z.string().max(160))
 export type AccountIdentitiesDto = z.infer<typeof AccountIdentitiesSchema>
+export const AgentSetupRequestSchema = z.strictObject({ agent: AgentCli })
+/** One official agent CLI on this computer: there, not there, or being installed in the background. */
+export const AgentSetupSchema = z.object({
+  agent: AgentCli, state: z.enum(['missing', 'installing', 'failed', 'installed']),
+  startedAt: z.number().optional(), reason: z.string().max(300).optional(), log: z.string().max(8000),
+})
+export type AgentSetupDto = z.infer<typeof AgentSetupSchema>
+export interface AgentSetupBridge {
+  list(): Promise<AgentSetupDto[]>
+  /** Starts the maker's installer in the background and returns at once; `list` tells how it goes. */
+  install(agent: AgentSetupDto['agent']): Promise<AgentSetupDto[]>
+  stop(agent: AgentSetupDto['agent']): Promise<AgentSetupDto[]>
+  /** Whether the CLI says it is signed in where the terminals use it; null when it does not say. */
+  signedIn(agent: AgentSetupDto['agent']): Promise<boolean | null>
+  /** Opens the CLI's own browser sign-in and waits for it. */
+  signIn(agent: AgentSetupDto['agent']): Promise<boolean>
+}
 export interface AccountsBridge {
   identities(provider: AccountProviderDto): Promise<AccountIdentitiesDto>
   list(): Promise<AccountsStateDto>
@@ -2855,6 +2872,7 @@ export interface GhostBotBridge extends ProjectRegistryBridge {
   getAntigravityStatus?(): Promise<AntigravityStatusDto>
   getClaudePlanStatus?(): Promise<ClaudePlanStatusDto>
   accounts?: AccountsBridge
+  agentSetup?: AgentSetupBridge
   connectAntigravity?(): Promise<AntigravityStatusDto>
   openAntigravityTerminal?(): Promise<'started' | 'cancelled'>
   getGeminiStatus(): Promise<GeminiStatusDto>

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Linux CI, the Windows build and installed-app check, or the Linux release packages'
+        description: 'Linux CI, the Windows build and installed-app check, the Linux release packages, or the agent installers on clean computers'
         type: choice
-        options: [linux, windows, packages]
+        options: [linux, windows, packages, installers]
         default: linux
       release_upgrade:
         description: 'Additionally migrate a disposable synthetic 0.2.57 profile using the packaged current version'
@@ -195,6 +195,26 @@ jobs:
             ${{ runner.temp }}/ghost-bot-shots/A6-RememberError-1440x900-dark.png
             ${{ runner.temp }}/ghost-bot-shots/A6-manifest.json
           if-no-files-found: error
+  # The makers change their installers without notice: run this before a release that touches agent-install.ts.
+  installers:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'installers'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node scripts/verify-agent-installers.ts
   windows-daemon:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'windows'
     runs-on: windows-2022
