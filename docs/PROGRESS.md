@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Left panel opened and closed from its foot (#333), 2026-12-29
+
+- `tests/left-panel-electron.test.ts` (3, the built app): the button is on the same spot open and folded, in Chat and in Terminal; the folded column opens a project, a bot, a group and search, and is kept over a restart; Ctrl+B in Terminal leaves Chat's panel alone; in a small Split the list opens over the chat and the chat does not move.
+- On the maintainer's Windows 11, an installer built from 649e8c57 over a local 0.2.71 build: folded and opened in Chat, Split and Terminal; ghost-test opened from the column changed the terminals beside the chat; search and Ctrl+B in Terminal; the three Claude terminals came back.
+- Not run there: a window small enough for the list to open over the chat; a dot for an approval or an unread reply in the column.
+
 ## Install the agent CLIs from the app (#331), 2026-12-28
 
 - Found: with none of the three CLIs on the computer the app said nothing about installing; with one missing it gave an `npm` command, which needs Node, and nothing for Antigravity.
