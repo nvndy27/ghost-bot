@@ -50,6 +50,9 @@ test('sentences come out while the answer is still written, without marks, code 
   assert.equal(new SentenceCutter().push('a'.repeat(500)).length, 2)
   assert.equal(speakable('## Kết quả'), 'Kết quả')
   assert.equal(speakable('2 * 3 * 4'), '2 * 3 * 4')
+  const began = performance.now()
+  for (const odd of ['![', '![](', '[a](', '** a', '`', ' |']) speakable(odd.repeat(20_000))
+  assert.ok(performance.now() - began < 2000)
 })
 
 test('stop and yes are only heard when nothing else is said', () => {

@@ -5,14 +5,14 @@ const SHORT = /(?:^|[\s(])(?:mr|mrs|ms|dr|vs|etc|e\.g|i\.e|no|tp|ts|ths|gs|vd|tr
 /** Markdown read aloud is noise: links become their words, marks go, and code stays in the chat. */
 export function speakable(text: string): string {
   return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/!\[([^[\]]*)\]\([^()]*\)/g, '$1')
+    .replace(/\[([^[\]]+)\]\([^()]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, 'link')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
     .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '')
     .replace(/\|/g, ', ')
-    .replace(/(\*\*|__|\*|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/(\*\*|__|\*|~~)(?=\S)(.{1,300}?)(?<=\S)\1/g, '$2')
     .replace(/\p{Extended_Pictographic}\uFE0F?/gu, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s,]+|[\s,]+$/g, '')

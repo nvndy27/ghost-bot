@@ -46,7 +46,9 @@ const Reply = z.discriminatedUnion('action', [
 
 /** The reply as one JSON object, alone or in a code fence. Anything around it means the model did not follow the format. */
 export function replyObject(text: string): unknown {
-  const bare = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n?```$/i, '$1').trim()
+  const reply = text.trim()
+  const fenced = reply.startsWith('```') && reply.endsWith('```') && reply.includes('\n')
+  const bare = fenced && /^(?:json)?\s*$/i.test(reply.slice(3, reply.indexOf('\n'))) ? reply.slice(reply.indexOf('\n'), -3).trim() : reply
   if (!bare.startsWith('{')) return undefined
   try { return JSON.parse(bare) } catch { return undefined }
 }
