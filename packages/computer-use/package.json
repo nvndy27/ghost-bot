@@ -18,7 +18,8 @@
     "./browser": "./src/browser/playwright-browser-backend.ts",
     "./isolated-browser": "./src/browser/bwrap-browser-worker.ts",
     "./isolation": "./src/isolation/bwrap-isolation-worker.ts",
-    "./desktop": "./src/desktop/index.ts"
+    "./desktop": "./src/desktop/index.ts",
+    "./desktop-contracts": "./src/desktop/contracts.ts"
   },
   "dependencies": {
     "playwright-core": "^1.65.1",

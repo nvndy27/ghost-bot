@@ -10,6 +10,8 @@ import { promisify } from 'node:util'
 import type {
   AgentEvent, AgentRequest, AgentRuntime, AuthState, EventPayload, ModelInfo, Session, SessionConfig,
 } from '@ghost-bot/shared-types/runtime'
+import { ModelError, type PictureChat } from '@ghost-bot/computer-use/desktop-contracts'
+import { limitReached } from '../picture-limits.ts'
 import { hostCliEnv, quoteSaid, silenceLimit, silenceMs, silentFor } from '../host-cli.ts'
 import { activeAccount } from '@ghost-bot/shared-types/accounts'
 import { JsonRpcClientError, JsonRpcStdioClient } from '../json-rpc-client.ts'
@@ -394,6 +396,52 @@ export class AntigravityAcpAdapter implements AgentRuntime {
     if (current?.id !== id) return
     current.abort.abort()
     await current.done
+  }
+
+  /** One open connection for Computer use: pictures in, text out, no files and no tools. Kept until closed. */
+  async openPictures(modelId: string, effort?: string): Promise<PictureChat> {
+    const known = this.status.models.find(m => matchesModel(modelId, m))
+    if (!this.status.ready || !known) throw new ModelError('signed-out', 'Connect Antigravity in Settings → Accounts.')
+    let answer = ''
+    let tool = false
+    let turn = new AbortController()
+    const lease = await this.open(undefined, text => { answer += text }, () => { tool = true; turn.abort() }).catch(error => {
+      throw new ModelError('failed', safeFailure(error))
+    })
+    let closed: Promise<void> | undefined
+    const close = () => closed ??= this.release(lease.rpc, lease.root, lease.stopProxy)
+    try {
+      if (lease.current.model.id !== known.id) lease.current.model = await selectModel(lease, known.id)
+      const level = effort && known.efforts.includes(effort) ? effort : known.efforts.includes('low') ? 'low' : known.defaultEffort
+      if (level) {
+        const set = await lease.rpc.request('session/set_config_option', { sessionId: lease.current.id, configId: 'thought_level', value: level })
+        if (selectedOption(set, 'mode').currentValue !== 'plan') throw new AntigravityGateError('Antigravity did not confirm plan mode.')
+      }
+    } catch (error) {
+      await close()
+      throw new ModelError('failed', safeFailure(error))
+    }
+    return {
+      close,
+      ask: async (text, png, signal) => {
+        answer = ''
+        turn = new AbortController()
+        const either = signal ? AbortSignal.any([signal, turn.signal]) : turn.signal
+        try {
+          const result = object(await lease.rpc.request('session/prompt', { sessionId: lease.current.id,
+            prompt: [{ type: 'text', text }, { type: 'image', mimeType: 'image/png', data: png.toString('base64') }] },
+          { signal: either, timeoutMs: silenceMs.antigravityReading }))
+          if (result.stopReason !== 'end_turn' || !answer.trim()) throw new ModelError('failed', 'Antigravity did not finish its answer.')
+          return answer
+        } catch (error) {
+          void close().catch(() => {})
+          if (tool) throw new ModelError('tool', 'Antigravity tried to use a tool, which Computer use does not allow.')
+          if (error instanceof ModelError) throw error
+          const said = error instanceof Error ? error.message : ''
+          throw limitReached(said) ? new ModelError('limit', 'Antigravity has no usage left for this model.') : new ModelError('failed', safeFailure(error))
+        }
+      },
+    }
   }
 
   async createSession(config: SessionConfig): Promise<Session> {

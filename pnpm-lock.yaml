@@ -168,6 +168,9 @@ importers:
 
   packages/runtime-adapters:
     dependencies:
+      '@ghost-bot/computer-use':
+        specifier: workspace:*
+        version: link:../computer-use
       '@ghost-bot/shared-types':
         specifier: workspace:*
         version: link:../shared-types
