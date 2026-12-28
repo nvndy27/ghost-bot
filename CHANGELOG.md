@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-## 0.2.68
+## 0.2.69
+
+- A prompt written for an agent never runs as a command in the shell that agent left. When Codex 4 had closed, "Send again" on its card typed the prompt into PowerShell and pressed Enter. The card now says that Codex 4 no longer runs Codex, and Run opens a new one.
+
+- A card whose terminal is open already says "Sending to Codex" while it checks that terminal, not "Opening Codex".
+
+No database change since 0.2.59.
+
+## 0.2.68 (not published)
 
 - A terminal's result tells the bot which prompt it answers, in the words you sent. A result that came after your next message was taken for that one's, and a prompt you had edited for a mistake.
 
