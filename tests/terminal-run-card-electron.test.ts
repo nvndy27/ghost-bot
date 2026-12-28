@@ -134,12 +134,22 @@ test('a prompt for a Codex that has closed opens a new one and never runs in the
     app = await launchWorkspaceElectron(root)
     page = await app.firstWindow()
     await page.getByRole('textbox', { name: /^Message / }).first().waitFor()
-    // The question whether this project may open terminals.
-    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 2, checkboxChecked: false }) })
+    // The question whether this project may open terminals: no at first.
+    const allow = (response: number) => app.evaluate(({ dialog }, response) => { dialog.showMessageBox = async () => ({ response, checkboxChecked: false }) }, response)
+    await allow(0)
     await standIn(page)
     await page.reload()
     const cards = page.getByRole('region', { name: 'Terminal prompt' })
     await cards.first().getByRole('button', { expanded: false }).first().click()
+    await cards.first().getByRole('button', { name: 'Run', exact: true }).click()
+    await cards.first().getByRole('alert').waitFor()
+    // Another choice after that keeps the card open, also when it is not the newest one.
+    await cards.first().getByRole('button', { name: 'Model and effort' }).click()
+    await page.getByRole('option', { name: 'Claude', exact: true }).click()
+    await cards.first().getByText('Opens a new Claude terminal in shop').waitFor()
+    await page.getByRole('option', { name: 'Codex', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await allow(2)
     await cards.first().getByRole('button', { name: 'Run', exact: true }).click()
     await page.getByText(/^Sent to Codex at/).first().waitFor()
     // Only the second card is left; the terminal it names is a shell now.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choosing another model on an older card that could not send no longer folds the card.
+
 ## 0.2.69
 
 - A prompt written for an agent never runs as a command in the shell that agent left. When Codex 4 had closed, "Send again" on its card typed the prompt into PowerShell and pressed Enter. The card now says that Codex 4 no longer runs Codex, and Run opens a new one.

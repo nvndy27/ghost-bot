@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.69 (#321), 2026-12-28
+
+- Installed on Windows over 0.2.68 (commit e767fc6). The case that failed was run again with real Codex 0.180.0: a prompt waited for Codex 4, Codex 4 was closed from its own menu, nothing was sent. The card said "Codex 4 no longer runs Codex. Opens a new Codex terminal in ghost-test, on thu-nhanh." Run opened Codex 5 as GPT-6 Luna low, the answer came back to its card, and the shell of Codex 4 stayed empty.
+- Also seen: "Sending to Codex" for a terminal that is open; three Claude terminals and Codex 4 back on their conversations after the update.
+- Found: choosing a model on that card folded it before the effort could be chosen. Fixed after 0.2.69 with a test in the real app; not yet run on Windows.
+- Not run: another account, a prompt that Claude answers, a lost network, a killed app.
+
 ## Real-app check of 0.2.68 and a fix (#321), 2026-12-28
 
 - Installed on Windows over 0.2.67. Passed with real Codex 0.180.0: three Claude terminals and Codex 4 came back, Codex on its conversation and model; the picker opens below near the top of the chat; two prompts one after the other each got their own result, one of them edited on the card; with a prompt waiting, Codex's own "Task is still running" menu stayed untouched and the card said Codex was asking; after Exit in that menu nothing was sent and the shell stayed empty.
