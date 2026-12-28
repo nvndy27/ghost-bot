@@ -12,7 +12,8 @@ after(() => vite.close())
 Object.assign(globalThis, { window: { ghostBot: { listWorkspaceRuntimes: () => {} } }, localStorage: { getItem: () => null, setItem: () => {} } })
 const { RightPanel } = await vite.ssrLoadModule('/src/components/RightPanel.tsx')
 const { registerTerminal, markTerminalUsed, noteTitle } = await vite.ssrLoadModule('/src/workspace/terminalLink.ts')
-const { pickCell, byState } = await vite.ssrLoadModule('/src/workspace/panelCell.ts')
+const { pickCell, byState, leaveCell, projectParents } = await vite.ssrLoadModule('/src/workspace/panelCell.ts')
+const { ChangedFiles } = await vite.ssrLoadModule('/src/components/ProjectChanges.tsx')
 const { TerminalRows, TerminalState } = await vite.ssrLoadModule('/src/components/PanelParts.tsx')
 const { createElement } = desktop('react')
 const { renderToStaticMarkup } = desktop('react-dom/server')
@@ -29,11 +30,11 @@ test('the row has the chat and its own project’s terminals; picking one makes 
   open('t1', 'Claude 1', 'p'); open('t2', 'Codex 1', 'other')
   noteTitle('t1', 'Fix the login')
   let html = panel()
-  assert.deepEqual(panes(html), [['Dev', true], ['Claude 1, idle', false]])
+  assert.deepEqual(panes(html), [['Dev', true], ['Fix the login, idle', false]])
   assert.equal(title(html), 'Checkout')
 
   pickCell('t1'); html = panel({ mode: 'split' })
-  assert.deepEqual(panes(html), [['Dev', false], ['Claude 1, idle', true]])
+  assert.deepEqual(panes(html), [['Dev', false], ['Fix the login, idle', true]])
   assert.equal(title(html), 'Fix the login')
   // Split lists the other terminals; the chat's ring and Compact are not a terminal's.
   assert.match(html, /aria-label="Other terminals"/)
@@ -84,4 +85,46 @@ test('a state is said in words, and without a known start it has no number', () 
   assert.equal(said(term('a', 'idle', { ended: Date.now() - 4 * 60_000 })), 'Idle 4m')
   assert.equal(said(term('a', 'working', { since: Date.now() - 130_000 }), true), 'Working for 2m 10s')
   assert.equal(said(term('a', 'needs you')), 'Needs you')
+})
+
+test('the terminals of the chat’s project are listed; other projects are one row, except a terminal that asks something', () => {
+  const rows = (more: object[]) => renderToStaticMarkup(createElement(TerminalRows, { title: 'Terminals', home: 'p', mode: 'split',
+    terminals: [term('a', 'idle'), term('b', 'idle', { projectId: 'q' }), term('c', 'working', { projectId: 'q' }), ...more] }))
+  const names = (html: string) => [...html.matchAll(/class="gb-term-row-name">([^<]*)/g)].map(([, name]) => name)
+  assert.deepEqual(names(rows([])), ['a'])
+  assert.match(rows([]), /Other projects<\/span><small>2 terminals/)
+  assert.deepEqual(names(rows([term('d', 'needs you', { projectId: 'q' })])), ['a', 'd'])
+  // Another worktree of the same repository is not another project.
+  projectParents.set('w', 'p')
+  assert.deepEqual(names(rows([term('e', 'idle', { projectId: 'w' })])), ['a', 'e'])
+  projectParents.clear()
+})
+
+test('a picked terminal says its task, and under it the name it is called by', () => {
+  pickCell('t1')
+  const html = panel({ mode: 'split' })
+  assert.equal(title(html), 'Fix the login')
+  assert.match(html, /gb-term-called[^>]*>Claude 1</)
+  pickCell(null)
+})
+
+test('changed files say what they are: how many, the kind of change, the name before the folder', () => {
+  const html = renderToStaticMarkup(createElement(ChangedFiles, { files: [
+    { path: 'apps/desktop/src/App.tsx', change: 'modified' }, { path: 'notes.md', change: 'added' }, { path: 'old.txt', change: 'deleted' },
+    ...Array.from({ length: 7 }, (_, at) => ({ path: `f${at}`, change: 'modified' }))] }))
+  assert.match(html, /<h2>Changed<span>10<\/span>/)
+  assert.match(html, />M<[^]*App\.tsx<[^]*apps\/desktop\/src</)
+  assert.match(html, /aria-label="notes\.md, added"/)
+  assert.match(html, /aria-label="old\.txt, deleted"/)
+  assert.match(html, /5 more in Changes/)
+  assert.match(renderToStaticMarkup(createElement(ChangedFiles, { files: [], clean: true })), /No uncommitted changes/)
+})
+
+test('a chat that moved on takes the panel with it', () => {
+  pickCell('t2'); leaveCell('p', false)
+  assert.equal(title(panel()), 'Checkout', 'a terminal of another project does not stay beside a chat')
+  pickCell('t1'); leaveCell('p', false)
+  assert.match(panel(), /gb-chat-term-bar/, 'one of the same project may')
+  leaveCell('p', true)
+  assert.equal(title(panel({ mode: 'split' })), 'Checkout')
 })

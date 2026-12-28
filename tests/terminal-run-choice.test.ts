@@ -134,7 +134,7 @@ test('a suggestion Claude shows dimmed in its box is not text someone typed', as
   const release = registerTerminal('claude-dim', { label: 'Claude 1', projectId: 't6', agent: true, send: async data => {
     typed.push(data)
     screen = data === '\r' ? CLAUDE() : CLAUDE('count the lines')
-  }, terminal: () => ({ rows: 10, modes: { bracketedPasteMode: false }, buffer: { active: { baseY: 0, length: 5, getLine: (row: number) => ({
+  }, terminal: () => ({ rows: 10, cols: 60, modes: { bracketedPasteMode: false }, buffer: { active: { baseY: 0, length: 5, getLine: (row: number) => ({
     isWrapped: false, length: 60, translateToString: () => lines()[row] ?? '',
     getCell: (at: number) => ({ getChars: () => (lines()[row] ?? '')[at] ?? '', getWidth: () => 1, isDim: () => Number(screen.includes('run the tests') && row === 2 && at > 1) }),
   }) } } }) as never })

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, Check, Circle, CircleAlert, Clock, Columns2, Ellipsis, Folder, Loader2, Plus, TriangleAlert, X } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ArrowRight, Check, ChevronRight, Circle, CircleAlert, Clock, Columns2, Ellipsis, Folder, Loader2, Plus, TriangleAlert, X } from 'lucide-react'
 import { elapsed } from '../state/userText.ts'
 import { TerminalProjectSelectedEvent } from '../workspace/projectRegistryEvents.ts'
-import { pickCell, projectNames, type PanelMode, type PanelTerminal } from '../workspace/panelCell.ts'
+import { pickCell, projectNames, repoOf, type PanelMode, type PanelTerminal } from '../workspace/panelCell.ts'
 import { questionLine } from '../workspace/terminalAgent.ts'
 import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { ProjectChanges } from './ProjectChanges.tsx'
 import { PullRequests } from './PullRequests.tsx'
-import { useProjectStatus } from './ProjectStatus.tsx'
+import { useProjectBranch } from './ProjectStatus.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { TerminalMark } from './PanelShell.tsx'
 
@@ -51,11 +51,11 @@ function openTerminal(terminal: PanelTerminal, mode: PanelMode) {
 }
 
 function TerminalRow({ terminal, mode }: { terminal: PanelTerminal; mode: PanelMode }) {
-  const branch = useProjectStatus(terminal.state === 'needs you' ? undefined : terminal.projectId)?.branch
+  const branch = useProjectBranch(terminal.state === 'needs you' ? undefined : terminal.projectId)
   const asks = terminal.state === 'needs you' && terminal.question ? questionLine(terminal.question) : undefined
-  const name = terminal.title || terminal.label
+  const name = terminal.name ?? (terminal.title || terminal.label)
   const where = asks ?? [terminal.place, branch].filter(Boolean).join(', ')
-  return <button type="button" className="gb-term-row" data-state={terminal.state} title={terminal.title ? `${name}\n${terminal.label}` : name}
+  return <button type="button" className="gb-term-row" data-state={terminal.state} title={name === terminal.label ? name : `${name}\n${terminal.label}`}
     onClick={() => openTerminal(terminal, mode)}>
     <TerminalMark agent={terminal.agent} /><span className="gb-term-row-name">{name}</span><TerminalState terminal={terminal} />
     {where && <small>{where}</small>}
@@ -63,9 +63,14 @@ function TerminalRow({ terminal, mode }: { terminal: PanelTerminal; mode: PanelM
 }
 
 const SHOWN = 6
-/** Every terminal of every project, two lines each: those that need the person stay in the first six. */
-export function TerminalRows({ title, terminals, mode, onNew }: { title: string; terminals: PanelTerminal[]; mode: PanelMode; onNew?: (() => void) | undefined }) {
+/** The terminals of `home`, two lines each: those that need the person stay in the first six. The other projects' are one row
+ *  that opens, except a terminal that needs the person: it is listed wherever it is. */
+export function TerminalRows({ title, terminals: every, home, mode, onNew }: { title: string; terminals: PanelTerminal[]; home?: string | null | undefined; mode: PanelMode; onNew?: (() => void) | undefined }) {
   const [all, setAll] = useState(false)
+  const [others, setOthers] = useState(false)
+  const repo = repoOf(home)
+  const away = repo ? every.filter(item => item.state !== 'needs you' && repoOf(item.projectId) !== repo) : []
+  const terminals = every.filter(item => !away.includes(item))
   const shown = all ? terminals : terminals.slice(0, SHOWN)
   return <section className="gb-panel-rows gb-term-rows" aria-label={title}>
     <h2>{title}{terminals.length > 0 && <span>{terminals.length}</span>}
@@ -74,13 +79,16 @@ export function TerminalRows({ title, terminals, mode, onNew }: { title: string;
     {shown.map(terminal => <TerminalRow key={terminal.id} terminal={terminal} mode={mode} />)}
     {shown.length < terminals.length && <button type="button" className="gb-list-row gb-list-row--sm" onClick={() => setAll(true)}>
       <span className="gb-grow">Show {terminals.length - shown.length} more</span></button>}
+    {away.length > 0 && <button type="button" className="gb-list-row gb-list-row--sm gb-term-away" aria-expanded={others} onClick={() => setOthers(!others)}>
+      <ChevronRight size={14} aria-hidden="true" /><span className="gb-grow">Other projects</span><small>{away.length} terminal{away.length > 1 ? 's' : ''}</small></button>}
+    {others && away.map(terminal => <TerminalRow key={terminal.id} terminal={terminal} mode={mode} />)}
   </section>
 }
 
 /** The chat's panel showing one running terminal, which can be typed in: the same pane Terminal has, moved here. */
 export function ChatTerminal({ terminal }: { terminal: PanelTerminal }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
-  const branch = useProjectStatus(terminal.projectId)?.branch
+  const branch = useProjectBranch(terminal.projectId)
   useEffect(() => {
     if (!slot) return
     requestWorkspace({ kind: 'dock', slot, id: terminal.id })
@@ -105,29 +113,31 @@ export function ChatTerminal({ terminal }: { terminal: PanelTerminal }) {
 export function TerminalOverview({ terminal, mode }: { terminal: PanelTerminal; mode: PanelMode }) {
   const { question } = terminal
   const asks = question && questionLine(question)
+  const name = terminal.name ?? (terminal.title || terminal.label)
   return <>
-    <header className="gb-panel-title"><h1 title={terminal.title || terminal.label}>{terminal.title || terminal.label}</h1>
-      <TerminalState terminal={terminal} long /></header>
+    <header className="gb-panel-title"><h1 title={name}>{name}</h1>
+      <p className="gb-panel-meta"><TerminalState terminal={terminal} long />{name !== terminal.label && <span className="gb-term-called" title="The name bots call it by">{terminal.label}</span>}</p></header>
     {terminal.state === 'needs you' && asks && <button type="button" className="gb-panel-waiting" title="Go to terminal" aria-label={`Go to terminal: ${asks}`} onClick={() => goTo(terminal, mode)}>
       <CircleAlert size={16} aria-hidden="true" /><strong>{asks}</strong><ArrowRight size={16} aria-hidden="true" /></button>}
   </>
 }
 
-/** The pane's own folder with its branch, then what changed in it. With `clean`, a folder with nothing changed says so. */
-export function PanelProject({ projectId, clean = false, name, folder, refresh, reload = 0, onOpenGit, onOpenTerminal }: {
+/** The folder with its branch, what changed in it, then `children` and its pull requests. With `clean`, nothing changed is said too. */
+export function PanelProject({ projectId, clean = false, name, folder, refresh, reload = 0, onOpenGit, onOpenTerminal, children }: {
+  children?: ReactNode
   projectId: string | null | undefined; clean?: boolean; name?: string | undefined; folder?: string | undefined; refresh: number; reload?: number
   onOpenGit?: ((path?: string) => void) | undefined; onOpenTerminal?: (() => void) | undefined
 }) {
   // Pull requests are read after the changed files, never at their cost. A press of Refresh makes a new `onRead`, so both are read again.
   const [turn, setTurn] = useState<{ projectId: string; reload: number }>()
   const onRead = useCallback(() => { if (projectId) setTurn({ projectId, reload }) }, [projectId, reload])
-  const status = useProjectStatus(projectId, refresh + reload)
+  const branch = useProjectBranch(projectId, refresh + reload)
   const label = name ?? (projectId ? projectNames.get(projectId) : undefined)
-  return <section className="gb-panel-rows" aria-label="Project">
+  return <><section className="gb-panel-rows" aria-label="Project">
     {label && <button type="button" className="gb-list-row gb-list-row--sm" disabled={!onOpenTerminal} aria-label={`${label}, open in Ghost Terminal`} title={`${folder ?? label}\nOpen in Ghost Terminal`} onClick={onOpenTerminal}>
-      <Folder size={15} aria-hidden="true" /><span className="gb-grow">{label}</span>{status && <small>{status.branch}</small>}</button>}
-    {clean && status?.changed === 0 && <p className="gb-list-row gb-list-row--sm"><Check size={15} aria-hidden="true" /><span className="gb-grow">No uncommitted changes</span></p>}
-    {projectId && <ProjectChanges projectId={projectId} refresh={refresh} onOpen={onOpenGit} onRead={onRead} />}
-    {projectId && <PullRequests projectId={projectId} turn={turn} />}
+      <Folder size={15} aria-hidden="true" /><span className="gb-grow">{label}</span>{branch && <small>{branch}</small>}</button>}
+    {projectId && <ProjectChanges projectId={projectId} clean={clean} refresh={refresh + reload} onOpen={onOpenGit} onRead={onRead} />}
   </section>
+    {children}
+    {projectId && <PullRequests projectId={projectId} turn={turn} />}</>
 }

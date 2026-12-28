@@ -27,8 +27,8 @@ import { DRAFT_LIMIT } from './state/diffNotes.ts'
 import { keepStreamed } from './state/chatStream.ts'
 import { friendlyError, slashCommand, errorText } from './state/userText.ts'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { panelTerminalEvent, publishChat, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
-import { pickCell, usePicked } from './workspace/panelCell.ts'
+import { panelTerminalEvent, publishChat, publishPlace, rightPanel, rightPanelToggle, requestWorkspace, workspaceRequest, type WorkspaceRequest } from './workspace/workspaceEvents.ts'
+import { leaveCell, pickCell, usePicked } from './workspace/panelCell.ts'
 import { sanitizeCustomSvg } from '@ghost-bot/avatar/svg-sanitizer'
 import { AppSettingsSchema } from '@ghost-bot/shared-types/ipc'
 import type {
@@ -480,7 +480,20 @@ export function App({
   useEffect(() => {
     publishChat(chatOnScreen ? { botId: chatOnScreen.id, name: chatOnScreen.name, projectId: chatOnScreen.projectId ?? null } : null, Boolean(activePrivateTaskId))
   }, [chatOnScreen?.id, chatOnScreen?.name, chatOnScreen?.projectId, activePrivateTaskId])
-  useEffect(() => () => publishChat(null), [])
+  useEffect(() => () => { publishChat(null); publishPlace(null) }, [])
+  // Terminals follow the chat (Workspace.tsx), so nothing else has to say which project they are of.
+  const chatTeam = activeTeamId ? teams.find(team => team.id === activeTeamId) : undefined
+  const placeKey = chatTeam ? `team:${chatTeam.id}` : activeBot ? `bot:${activeBot.id}` : undefined
+  const placeProject = chatTeam ? chatTeam.projectId ?? null : activeBot?.projectId ?? null
+  const placePath = chatTeam ? undefined : activeBot?.workspacePath || undefined
+  const splitRef = useRef(false)
+  splitRef.current = Boolean(panelHost) && chatVisible
+  const lastPlace = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    publishPlace(placeKey ? { key: placeKey, projectId: placeProject, ...(placePath ? { path: placePath } : {}) } : null)
+    if (lastPlace.current && lastPlace.current !== placeKey) leaveCell(placeProject, splitRef.current)
+    lastPlace.current = placeKey
+  }, [placeKey, placeProject, placePath])
   useEffect(() => {
     const take = (event: Event) => {
       const request = (event as CustomEvent<WorkspaceRequest>).detail

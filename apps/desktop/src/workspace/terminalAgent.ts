@@ -194,7 +194,8 @@ export async function runPrompt(key: string, to: string, prompt: string, project
   const typed = pasteData(prompt, bracketed)
   // Codex loses a long line that comes key by key: an agent always gets one paste.
   const data = typed && only && bracketed && !typed.startsWith('\x1b') ? `\x1b[200~${typed}\x1b[201~` : typed
-  const empty = only && EMPTY_BOX.test(readTerminalScreen(id).filter(row => row.trim()).slice(-4).join('\n'))
+  const rows = readTerminalScreen(id).filter(row => row.trim())
+  const empty = only && (EMPTY_BOX.test(rows.slice(-4).join('\n')) || hinted(rows))
   if (typed === null || data === null) return set(key, { phase: 'error', ...unsendable(prompt) })
   const sent = typed.replace('\x1b[200~', '').replace('\x1b[201~', '').replace(/\r/g, '\n')
   if (!only) stops.delete(key)
@@ -227,7 +228,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     const last = previewLines(output)
     if (waiting) { set(key, { phase: waiting, detail: `${pane.label}\n${last}` }); changed = Date.now(); continue }
     set(key, { phase: 'working', detail: `${pane.label}\n${last}` })
-    if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || stillStarting(output) || Date.now() - changed < timing.quiet) continue
+    if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || atWork(output) || Date.now() - changed < timing.quiet) continue
     // Back at the shell: it was closed at work, or before its answer was seen. For a shell's own command that is the end.
     if ((only || meant) && atShell(output)) {
       set(key, { phase: 'stopped', detail: `${pane.label} was closed before it was seen to finish.` })
@@ -247,6 +248,25 @@ const READY: Record<AgentCli, RegExp | null> = {
   codex: /\? for shortcuts|\d+% context left|⏎ send|^\s*› Ask Codex to do anything/im,
   antigravity: null,
 }
+const lastRow = (rows: string[], is: RegExp) => rows.map(row => is.test(row)).lastIndexOf(true)
+/** Claude's mode line where a narrow pane cuts it off: "⏵⏵ auto". */
+const CUT_MODE = /^\s*(⏵⏵|⏸)\s*(manual|auto|accept|bypass|plan)\b/m
+/** Codex's hint in its empty box, whole or cut off at the edge of a narrow pane, where its footer takes up to four rows.
+ *  shortcut: under 12 columns too little of it is left, so Codex is not called ready there; wait for a wider pane. */
+function hinted(rows: string[]): boolean {
+  const at = lastRow(rows, /^\s*›/), hint = rows[at]?.replace(/^\s*›\s*/, '').trim() ?? ''
+  return hint.length >= 'Ask Codex'.length && 'Ask Codex to do anything'.startsWith(hint) && rows.length - at <= 6
+}
+/** The agent's line right above its input box says it is at work. "esc to interrupt" is cut off in a narrow pane; then
+ *  Codex's "• Working (8s • e…" ends in the mark of the cut, and Claude's "✽ Reticulating…" has its dots, wrapped or not. */
+function showsWork(lines: string[]): boolean {
+  if (/esc to interrupt/i.test(lines.slice(-8).join('\n'))) return true
+  const above = lines.slice(0, Math.max(0, lastRow(lines, /^\s*[›❯]/)))
+  const status = above.slice(lastRow(above, /^\s*[◦•●·✢✳✶✻✽*](\s|$)/))
+  if (/^\s*[◦•]/.test(status[0] ?? '')) return /\(\d+[hms]\b[^)]*$|…\s*$/.test(status[0]!)
+  const said = status.join('').replace(/\s+/g, '')
+  return /^[·✢✳✶✻✽*][^…]{1,80}…/.test(said) && !/^.\p{L}+for\d/u.test(said)
+}
 /** Codex 0.180.0 draws its input box first and only then asks to trust the folder or its hooks: up to 3.1 s later. */
 const SETTLE = 6000
 /** A list with a marked option, or its keys: Codex's boxes, which waitingFor does not know. */
@@ -260,22 +280,30 @@ export function agentReady(cli: AgentCli, output: string): 'ready' | 'question' 
   if (waitingFor(output) || ASKS.test(lines.slice(-8).join('\n'))) return 'question'
   // Back at a shell prompt means the agent is not (or no longer) running, whatever it drew before.
   if (!lines.length || !looksRunning(output)) return null
-  if (/esc to interrupt/i.test(lines.slice(-8).join('\n'))) return null
-  return READY[cli]?.test(lines.slice(-4).join('\n')) ? 'ready' : null
+  if (showsWork(lines)) return null
+  const foot = lines.slice(-4).join('\n')
+  return READY[cli]?.test(foot) || (cli === 'claude' && CUT_MODE.test(foot)) || (cli === 'codex' && hinted(lines)) ? 'ready' : null
 }
 
 /** Codex shows these only while nothing is typed in its box; the first one has no room in a narrow pane. */
 const EMPTY_BOX = /\? for shortcuts|› Ask Codex to do anything/i
+
+/** Codex's footer in a conversation: the model and its folder, then a line or two of keys. A narrow pane puts the folder on
+ *  a row of its own. `at`: its first row. */
+function codexFooter(screen: string[]): { at: number; model: string } | undefined {
+  const end = lastRow(screen, /\S/) + 1
+  const at = lastRow(screen.slice(0, end), /^\s*(─{10}|$)/) + 1
+  const model = end - at <= 5 ? /^(\S[^·]*) · (?:~|\/|[A-Za-z]:\\)/.exec(screen.slice(at, end).map(row => row.trim()).join(' '))?.[1] : undefined
+  return model === undefined ? undefined : { at, model }
+}
 
 /** What stands in the agent's input box: the last thing between two rules, or, in Codex's box without rules, all from
  *  its last › on. Codex leaves the rules out in a Ghost Terminal on Windows. */
 function boxText(screen: string[]): string | undefined {
   const [top, bottom] = screen.flatMap((row, at) => /^\s*─{10}/.test(row) ? [at] : []).slice(-2)
   if (top !== undefined && bottom !== undefined) return /^\s*[›❯>]\s([^]*)$/.exec(screen.slice(top + 1, bottom).join('\n'))?.[1]
-  const rows = screen.slice(screen.map(row => /^\s?›\s/.test(row)).lastIndexOf(true)).filter(row => row.trim())
-  // In a conversation the model and its folder stand under the box, with a line or two of keys.
-  const footer = rows.findIndex((row, at) => at > 0 && rows.length - at <= 3 && /\S · (~|\/|[A-Za-z]:\\)/.test(row))
-  return /^\s?›\s([^]*)$/.exec((footer < 0 ? rows : rows.slice(0, footer)).join('\n'))?.[1]
+  const rows = screen.slice(lastRow(screen, /^\s?›\s/), codexFooter(screen)?.at)
+  return /^\s?›\s([^]*)$/.exec(rows.filter(row => row.trim()).join('\n'))?.[1]
 }
 /** Whether the agent's input box holds this prompt and nothing else. The hint under it is no proof: Codex takes it away
  *  once something is typed. A question replaces the box and a shell has none.
@@ -324,8 +352,7 @@ function draftIn(id: string): string | undefined {
   const text = boxText(readTypedScreen(id))?.trim()
   return text && /^(Ask Codex to do anything|Try "|Press up to edit)/.test(text) ? '' : text
 }
-const atWork = (id: string, output: string) =>
-  /esc to interrupt/i.test(output.split('\n').filter(line => line.trim()).slice(-8).join('\n')) || stillStarting(output)
+const atWork = (output: string) => showsWork(output.split('\n').filter(line => line.trim())) || stillStarting(output)
 
 const word = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 /** Whether this pane still runs what was chosen. It is known from how it was opened; a change made inside the agent since then
@@ -335,8 +362,8 @@ function runs(id: string, { cli, model, effort }: RunChoice): boolean {
   if ((opened?.model ?? '') !== (model ?? '') || (opened?.effort ?? '') !== (effort ?? '')) return false
   if (!model && !effort) return true
   if (cli !== 'codex') return !/\bset (model|effort level) to\b/i.test(readTerminalOutput(id, 2000, 200_000))
-  const foot = readTerminalScreen(id).flatMap(row => /^\s*(\S.*?) · (?:~|\/|[A-Za-z]:\\)/.exec(row)?.[1] ?? []).at(-1)
-  return foot !== undefined && word(foot) === word(`${model ?? ''}${effort ?? ''}`)
+  const foot = codexFooter(readTerminalScreen(id))
+  return foot !== undefined && word(foot.model) === word(`${model ?? ''}${effort ?? ''}`)
 }
 
 /** Conversations the agent itself no longer has. */
@@ -371,7 +398,7 @@ export function runTarget(projectId: string, choice: RunChoice, named?: string):
   const look = (id: string, label: string): RunTarget => {
     const output = readTerminalOutput(id, 40), ready = agentReady(choice.cli, output)
     // An open box comes first: Codex's menu for Ctrl+C stands there while it works.
-    return { id, label, state: hasBox(output) ? 'asking' : atWork(id, output) || busyTerminals().has(id) || claimed.has(id) || watched.has(id) ? 'working'
+    return { id, label, state: hasBox(output) ? 'asking' : atWork(output) || busyTerminals().has(id) || claimed.has(id) || watched.has(id) ? 'working'
       : ready === 'question' ? 'asking' : draftIn(id) ? 'draft' : ready === 'ready' ? 'idle' : 'starting' }
   }
   const here = projectTerminals(projectId)
@@ -447,7 +474,7 @@ export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt
       if (state) started = true
       // One card at a time in a terminal: the next one waits until the answer to the one before is in.
       const taken = [claimed.get(pane), watched.get(pane)].some(other => other && other !== key)
-      const busyNow = taken || (attached && atWork(pane, output))
+      const busyNow = taken || (attached && atWork(output))
       if (busyNow) started = true
       else if (!claimed.has(pane)) claimed.set(pane, key)
       const phase = hasBox(output) ? 'asking' : busyNow ? 'waiting' : state === 'question' ? 'asking' : 'opening'

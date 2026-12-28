@@ -10,7 +10,7 @@ import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, questionLine } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, paneTitles, shownAgent, settledOutput, watchBusy } from './terminalLink.ts'
+import { busyTerminals, isWorking, terminalName, paneTitles, shownAgent, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
@@ -58,11 +58,11 @@ export function DesktopShell() {
           const agent = shownAgent(s.id, readAgentPanes().find(item => item.terminal === s.id)?.agent)
           return {
             id: s.id,
-            label: title || name,
+            label: terminalName(name, title),
             detail: question ? questionLine(question) : title && title !== name ? name : 'Running a command',
             state: s.state,
             ...(agent ? { runtimeId: AGENT_RUNTIMES[agent] } : {}),
-            activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
+            activity: question ? 'needs you' as const : isWorking(s.id, agent) ? 'running' as const : 'idle' as const,
           }
         }),
     [terminalSessions, busy, settled, titles],
@@ -129,7 +129,7 @@ export function DesktopShell() {
   useEffect(() => {
     const show = (event: Event) => {
       // These keep the chat where it is.
-      if (['embed', 'dock', 'create', 'agent'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
+      if (['embed', 'dock', 'create', 'agent', 'home'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
       setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)
@@ -222,7 +222,7 @@ export function DesktopShell() {
       {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
         aria-valuemin={20} aria-valuemax={80} aria-valuenow={chatShare} tabIndex={0} title="Drag to resize. Double-click to split in half."
         onPointerDown={dragSplit} onKeyDown={keySplit} onDoubleClick={() => share(50)} />}
-      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
+      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'} follow={mode !== 'terminal'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} makeRoom={makeRoom} sharedPanel />

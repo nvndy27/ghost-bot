@@ -10,6 +10,8 @@ export type AgentPane = {
   model?: string; effort?: string
   /** The terminal whose conversation goes on here, after its agent had closed. */
   from?: string
+  /** Its conversation went on in another terminal: nothing is left here to reopen. */
+  moved?: true | undefined
 }
 /** Provider, model and effort a prompt runs with. No model: whatever the agent itself starts with. */
 export type RunChoice = { cli: AgentCli; model?: string; effort?: string }
@@ -47,8 +49,11 @@ export const folderName = (path: string) => path.split(/[\\/]/).pop() ?? path
 /** After a restart no saved terminal is live yet: its place in the layout is kept until the pane is reopened. */
 export function withWaiting<T extends { id: string }>(live: T[]) {
   const ids = new Set(live.map(item => item.id))
-  return [...live, ...readAgentPanes().filter(pane => !ids.has(pane.terminal)).map(pane => ({ id: pane.terminal, target: { projectId: pane.projectId } }))]
+  return [...live, ...readAgentPanes().filter(pane => !pane.moved && !ids.has(pane.terminal)).map(pane => ({ id: pane.terminal, target: { projectId: pane.projectId } }))]
 }
+
+/** The agent panes of these projects that a restart closed, in the order they were opened. */
+export const panesToReopen = (panes: AgentPane[], live: readonly { id: string }[]) => panes.filter(pane => !pane.moved && !live.some(item => item.id === pane.terminal))
 
 /** Records what is running where; returns false when nothing changed. A conversation lives in one pane only.
  *  `running` lists the Claudes found as processes; `seen` tells an agent by its screen, for one that took a pane over. */
@@ -70,10 +75,10 @@ export function noteRunningAgents(running: { terminal: string; sessionId: string
   panes = panes.map(pane => {
     if (!live.has(pane.terminal) || claudes.has(pane.terminal)) return pane
     const agent = seen(pane.terminal)
-    if (!agent || agent === pane.agent) return pane
+    if (!agent || (agent === pane.agent && !pane.moved)) return pane
     changed = true
     // Its conversation was the last agent's. Without this the pane would also reopen that one after a restart.
-    return { ...pane, agent, sessionId: undefined, model: undefined, effort: undefined, started: Date.now() }
+    return { ...pane, agent, moved: undefined, sessionId: undefined, model: undefined, effort: undefined, started: Date.now() }
   })
   if (changed) write(panes)
   return changed

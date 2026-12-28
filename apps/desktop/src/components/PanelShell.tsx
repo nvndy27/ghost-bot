@@ -65,7 +65,7 @@ function Cells({ chat, terminals, terminal, mode, onPick, iconsOnly = false }: {
   }
   return <>
     {cell(null, chat.name, chat.mark)}
-    {terminals.map(item => cell(item.id, item.label, <TerminalMark agent={item.agent} />, item.state))}
+    {terminals.map(item => cell(item.id, item.name ?? item.label, <TerminalMark agent={item.agent} />, item.state))}
   </>
 }
 
