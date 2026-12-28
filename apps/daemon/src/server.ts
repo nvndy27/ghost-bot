@@ -146,6 +146,9 @@ import { TeamMemberRoutingService, liftTeamLimits, pruneArchivedTeamMembers } fr
 import { TeamsExecutionBridge } from './teams/execution-bridge.ts'
 import { TeamsService } from './teams/service.ts'
 import { ComputerUseService } from './computer-use/service.ts'
+import { pictureModelFor } from './computer-use/desktop-models.ts'
+import { DesktopControlService, helperStarter, type DesktopControlOptions } from './computer-use/desktop-service.ts'
+import { handleDesktopRequest } from './computer-use/desktop-routes.ts'
 import { assertLoopbackOpenAiCompatBaseUrl } from '@ghost-bot/runtime-adapters/openai-compat'
 import { DEFAULT_LMSTUDIO_BASE_URL, LmStudioLocalAdapter } from '@ghost-bot/runtime-adapters/lmstudio'
 import { DEFAULT_LLAMACPP_BASE_URL, LlamaCppLocalAdapter } from '@ghost-bot/runtime-adapters/llamacpp'
@@ -188,6 +191,12 @@ export interface DaemonServerOptions {
   mcpSecretResolver?: McpSecretResolver
   mcpGracefulShutdownMs?: number
   secretStore?: SecretStore
+  /** The program that captures and clicks on this computer. Without it Computer use is off. */
+  computerHelper?: string
+  /** Computer use may try a model the click benchmark has not passed. For developers. */
+  computerUnmeasured?: boolean
+  /** Test-only stand-ins for the helper and the model. */
+  testDesktopControl?: DesktopControlOptions
   /** Test-only persistent adapter overrides for offline unified execution tests. */
   testProviderAdapters?: Record<string, AgentRuntime>
 }
@@ -262,6 +271,7 @@ export class GhostBotDaemon {
   private mcpService: McpService | null = null
   private teamsService: TeamsService | null = null
   private schedulerService: SchedulerService | null = null
+  private desktopControl: DesktopControlService | null = null
   private computerUseService: ComputerUseService | null = null
   private terminalService: ScopedTerminalService | null = null
   private skillsService: LocalSkillsService | null = null
@@ -501,6 +511,12 @@ export class GhostBotDaemon {
 
     this.computerUseService = new ComputerUseService(dbHandle, this.botRepo, policyBroker)
     this.computerUseService.reconcileOnStartup()
+    this.desktopControl = new DesktopControlService(dbHandle, this.botRepo, this.options.testDesktopControl ?? {
+      startHelper: this.options.computerHelper && this.runtimeMode === 'codex' && this.options.socketPath ? helperStarter(this.options.computerHelper) : null,
+      modelFor: bot => pictureModelFor(bot, { claude: this.claudePlan, claudeCommand: this.options.claudeCommand ?? null, antigravity: this.antigravity,
+        hostHome: this.options.hostHome ?? null, registry: this.runtimeRegistry, unmeasured: this.options.computerUnmeasured ?? false }),
+    })
+    this.desktopControl.reconcileOnStartup()
     this.terminalService = new ScopedTerminalService(dbHandle, this.botRepo)
     this.terminalService.reconcileOnStartup()
     this.skillsService = new LocalSkillsService(dbHandle)
@@ -1209,6 +1225,8 @@ export class GhostBotDaemon {
       this.terminalService = null
     }
     this.skillsService = null
+    await this.desktopControl?.shutdown()
+    this.desktopControl = null
     if (this.computerUseService) {
       await this.computerUseService.shutdownAll()
       this.computerUseService = null
@@ -2072,6 +2090,7 @@ export class GhostBotDaemon {
             if (parsed.data.patch.workspacePath !== undefined || parsed.data.patch.permission !== undefined) {
               this.workspaceReadGrants.delete(idCheck.data)
             }
+            if (parsed.data.patch.permission !== undefined) await this.desktopControl?.stopFor(idCheck.data, 'The bot’s permission changed.')
             return bot
           }
           const updatedBot = this.workspaceFilesService
@@ -2084,6 +2103,7 @@ export class GhostBotDaemon {
           return
         }
         if (req.method === 'DELETE') {
+          await this.desktopControl?.stopFor(idCheck.data, 'The bot was deleted.')
           let archivedMcpIds: string[] = []
           const remove = () => {
             const deleted = repo.deleteBot(idCheck.data, {
@@ -2101,6 +2121,7 @@ export class GhostBotDaemon {
             this.workspaceReadGrants.delete(idCheck.data)
             this.workspaceWriteGrants.delete(idCheck.data)
             this.workspaceDiscovery?.abortForBot(idCheck.data)
+            this.desktopControl?.forget(idCheck.data)
             return deleted
           }
           const result = this.workspaceFilesService
@@ -3840,6 +3861,8 @@ export class GhostBotDaemon {
           }
         }
       }
+
+      if (this.desktopControl && await handleDesktopRequest(this.desktopControl, req, res, url.pathname, readJsonBody, sendJson)) return
 
       if (this.computerUseService) {
         const cuService = this.computerUseService

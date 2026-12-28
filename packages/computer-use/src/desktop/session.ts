@@ -45,7 +45,7 @@ export interface StepView { id: string; summary: string; app: string; outcome: S
 
 export interface SessionView {
   id: string; botId: string; task: string; phase: Phase
-  model: { provider: Provider; modelId: string; label: string }
+  model: { provider: Provider; modelId: string; label: string; most: GrantLevel }
   app: string | null
   /** The bot's last short words, or why it ended. Plain text, never markup. */
   message: string
@@ -133,8 +133,8 @@ export class DesktopSession {
   }
 
   view(): SessionView {
-    const { provider, modelId, label } = this.model
-    return { id: this.id, botId: this.options.botId, task: this.options.task, phase: this.phase, model: { provider, modelId, label },
+    const { provider, modelId, label, most = 'act' } = this.model
+    return { id: this.id, botId: this.options.botId, task: this.options.task, phase: this.phase, model: { provider, modelId, label, most },
       app: this.window?.app ?? null, message: this.message, appRequest: this.appRequest, approval: this.approval,
       question: this.question, guide: this.guide, steps: this.steps.map(step => ({ ...step })) }
   }
@@ -194,7 +194,7 @@ export class DesktopSession {
   /** "Do it for me": an app that is look-only is asked about again first. */
   takeOver(): void {
     if (this.phase !== 'guide') return
-    this.askAgainFor = this.window && this.levelFor(this.window) === 'look' ? this.window.exe : null
+    this.askAgainFor = this.window && this.model.most !== 'look' && this.levelFor(this.window) === 'look' ? this.window.exe : null
     this.settle('take-over')
   }
 
@@ -300,8 +300,9 @@ export class DesktopSession {
 
   private grantKey(exe: string): string { return `${this.model.provider}\n${exe}` }
   private levelFor(window: AppWindow): GrantLevel | null {
-    return this.onceGrants.get(this.grantKey(window.exe))
+    const level = this.onceGrants.get(this.grantKey(window.exe))
       ?? this.options.grants.find({ botId: this.options.botId, exe: window.exe, provider: this.model.provider })
+    return level === 'act' && this.model.most === 'look' ? 'look' : level
   }
 
   private async nextCommand(window: AppWindow, picture: { png: Buffer; width: number; height: number }): Promise<Command | null> {

@@ -59,6 +59,8 @@ export interface PictureModel {
   modelId: string
   label: string
   coords: 'pixel' | 'norm1000'
+  /** `look` for a model that finds things but misses too often to click. No permission raises it. */
+  most?: GrantLevel
   open(): Promise<PictureChat>
 }
 
