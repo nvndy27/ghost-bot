@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.68 and a fix (#321), 2026-12-28
+
+- Installed on Windows over 0.2.67. Passed with real Codex 0.180.0: three Claude terminals and Codex 4 came back, Codex on its conversation and model; the picker opens below near the top of the chat; two prompts one after the other each got their own result, one of them edited on the card; with a prompt waiting, Codex's own "Task is still running" menu stayed untouched and the card said Codex was asking; after Exit in that menu nothing was sent and the shell stayed empty.
+- Found, and the reason 0.2.68 is not published: "Send again" after that typed the prompt into PowerShell and pressed Enter. Cause: the card asked what the terminal is now, a shell, not what the prompt was written for. Fixed in the card and once more where text is sent; a test in the real app with a stand-in terminal fails on the old code.
+- Not run: another account, a prompt that Claude answers, a lost network, a killed app.
+
 ## Real-app check of 0.2.67: choose, then run (#321), 2026-12-28
 
 - Installed on Windows over 0.2.66. Passed with real Codex 0.180.0: GPT-6-Luna at Medium chosen on the card, and Codex's own footer said "GPT-6 Luna medium"; a prompt for Codex 4 while it worked waited and went once when it was done; unsent text in its box was left alone and named on the card; Luna Low offered a new terminal, Luna Medium the open one; after closing the app the edited prompt, the choice and Codex's conversation were there, and Run sent the edited text.

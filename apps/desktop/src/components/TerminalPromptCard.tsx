@@ -5,7 +5,7 @@ import type { ProviderLiveEntry } from '../state/providerCatalog.ts'
 import { AGENT_INSTALL, readAgentPanes, type RunChoice } from '../workspace/agentPanes.ts'
 import { projectNames } from '../workspace/panelCell.ts'
 import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
-import { agentName, agentState, answerIn, cannotOpen, cardEdit, keepCardEdit, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
+import { agentName, agentState, answerIn, cannotOpen, cardEdit, keepCardEdit, meantFor, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
 import { findTerminal, paneById, shownAgent } from '../workspace/terminalLink.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -63,9 +63,11 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   useEverySecond(phase === 'opening' || phase === 'waiting' || (phase === 'ready' && reply.latest) || phase === 'error')
 
   const named = parsed.open ? undefined : findTerminal(parsed.to, projectId)
-  const runsThere = named && shownAgent(named.id, readAgentPanes().find(item => item.terminal === named.id)?.agent)
-  // A shell the bot named gets its command as before: there is no agent whose model could be chosen. The same goes for an
-  // agent whose screen the app cannot read yet.
+  const there = named && shownAgent(named.id, readAgentPanes().find(item => item.terminal === named.id)?.agent)
+  // Still known after that agent has closed: what was written for it must not run as a command in the shell it left.
+  const runsThere = named && meantFor(key, named.id, named.pane.label)
+  // Only a terminal that was a shell all along gets the text as a command: there is no agent whose model could be chosen.
+  // An agent whose screen the app cannot read yet gets it as it is too.
   const picks = Boolean(chat?.openAgent && chat.provider && projectId) && (named ? Boolean(runsThere) && !cannotOpen(runsThere!) : true)
   // The agent the bot named comes first.
   const wanted = parsed.open ?? runsThere ?? RUN_CLIS.find(cli => parsed.to.toLowerCase().includes(cli))
@@ -80,10 +82,15 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const branch = useProjectStatus(picks && idle ? projectId : undefined)?.branch
   const otherAccount = useOtherAccount(picks && idle ? choice.cli : undefined)
 
+  // An agent started by hand leaves no other trace once it has closed.
+  useEffect(() => {
+    if (there && reply.latest && phase === 'ready' && cardEdit(key).agent !== there && !readAgentPanes().some(item => item.terminal === named.id)) keepCardEdit(key, { agent: there })
+  }, [there, reply.latest, phase])
+
   useEffect(() => {
     // Only a fresh reply, only into an agent that is open already (a shell would run the text as a command).
     // Opening an agent always takes a press, whatever the permission.
-    if (!chat?.skip || !reply.latest || parsed.open || agentState(key) || !named?.pane.agent || !takeAuto(chat.sessionId)) return
+    if (!chat?.skip || !reply.latest || parsed.open || agentState(key) || !named?.pane.agent || (picks && goes?.id !== named.id) || !takeAuto(chat.sessionId)) return
     if (picks) void openAndSend(key, choice, prompt, projectId!, chat.openAgent!, chat.report, undefined, named.id)
     else void runPrompt(key, parsed.to, prompt, projectId, chat.report)
   }, [])
@@ -165,7 +172,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
 
   const cli = state?.cli
   const target = cli && !idle ? agentName(cli) : pane?.label ?? (picks ? agentName(choice.cli) : parsed.to || 'terminal')
-  const [Icon, status, tone] = headState(phase, reply.latest, cli)
+  const [Icon, status, tone] = headState(phase, reply.latest, cli, state?.found)
   const fix = phase !== 'error' || !picks || !cli ? undefined
     : state?.reason === 'folder' && window.ghostBot?.repairProject ? { label: 'Reconnect folder', run: reconnect }
     : state?.reason === 'denied' ? { label: 'Allow terminals', run: send } : undefined
@@ -202,7 +209,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {picks && idle && !editing && chat.provider && <>
         <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose}
           plain={named && !choice.model && goes?.id === named.id ? `As in ${goes.label}` : undefined} />
-        <small>{phase === 'error' && goes?.state === 'draft' ? '' : whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
+        <small>{named && !there && runsThere === choice.cli && goes?.id !== named.id && `${named.pane.label} no longer runs ${agentName(choice.cli)}. `}{phase === 'error' && goes?.state === 'draft' ? '' : whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
       </>}
       {phase === 'opening' && cli && <small>Sent as soon as {agentName(cli)} is ready.</small>}
       {phase === 'waiting' && <small>Not sent yet. It goes by itself when {(state?.pane && paneById(state.pane)?.label) ?? 'the terminal'} is done.</small>}
@@ -228,11 +235,11 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
 
 type Tone = 'wait' | 'asked' | 'error' | 'done' | undefined
 /** The state on the right of the head: an icon with its words, never colour alone. */
-function headState(phase: AgentState['phase'], latest: boolean, cli?: AgentCli): [typeof Check, string, Tone] {
+function headState(phase: AgentState['phase'], latest: boolean, cli?: AgentCli, found?: boolean): [typeof Check, string, Tone] {
   const name = cli ? agentName(cli) : ''
   switch (phase) {
     case 'ready': return latest ? [TriangleAlert, 'Waiting for you', 'wait'] : [Circle, 'Not sent', undefined]
-    case 'opening': return [Loader2, `Opening ${name}`, undefined]
+    case 'opening': return [Loader2, `${found ? 'Sending to' : 'Opening'} ${name}`, undefined]
     case 'waiting': return [Loader2, `Waiting for ${name}`, undefined]
     case 'asking': return [TriangleAlert, `${name} is asking you`, 'asked']
     case 'working': return [Loader2, 'Working…', undefined]

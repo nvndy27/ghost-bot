@@ -134,7 +134,12 @@ test('a prompt is never sent to a pane that is asking, and the result comes back
   assert.equal(agentState('k1')?.phase, 'error')
   await runPrompt('k2', 'Claude Code', 'fix it', 'other', () => {}, timing)
   assert.deepEqual(sent, [])
+  // Claude has left: the shell would run the prompt.
   screen = '$'
+  await runPrompt('k3', 'Claude Code', 'fix it', 'shop', () => {}, timing)
+  assert.deepEqual(sent, [])
+  assert.equal(agentState('k3')?.detail, 'Claude Code no longer runs Claude. Nothing was sent.')
+  screen = '● Ready'
   await runPrompt('k3', 'Claude Code', 'fix it', 'shop', (_, output) => results.push(output), timing)
   assert.deepEqual(sent, ['fix it', '\r'])
   assert.deepEqual(results, ['all tests pass'])

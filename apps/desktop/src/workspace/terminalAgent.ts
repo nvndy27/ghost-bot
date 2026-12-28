@@ -1,7 +1,7 @@
 /** Ghost Chat sending a prompt to an agent in a Ghost Terminal pane and waiting for it to finish. */
 import { AGENT_CLI_LABELS, type AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { readAgentPanes, type RunChoice } from './agentPanes.ts'
-import { cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, readTerminalScreen, readTypedScreen, shownAgent, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
+import { atShell, cleanOutput, findTerminal, lastActivity, looksRunning, paneById, PASTE_MAX, projectTerminals, readTerminalOutput, readTerminalScreen, readTypedScreen, shownAgent, busyTerminals, pasteData, watchBusy, hasHiddenSecret, HIDDEN_SECRET_REFUSAL } from './terminalLink.ts'
 import { asksSecret, hasBox, readChoice, stillStarting, waitingFor, type Choice } from './terminalQuestion.ts'
 export { waitingFor }
 
@@ -12,6 +12,8 @@ export type AgentState = {
   phase: 'ready' | 'opening' | 'waiting' | 'asking' | 'sent' | 'working' | 'password' | 'question' | 'done' | 'stopped' | 'error'; detail: string
   /** Set for a prompt that opened its agent: which one, its pane, when it was asked for and when the prompt went. */
   cli?: AgentCli; pane?: string; since?: number; at?: number
+  /** The terminal was open already, so nothing is being opened for it. */
+  found?: boolean
   /** What the card can offer to fix it. */
   reason?: OpenFailure
 }
@@ -128,7 +130,7 @@ export function agentState(key: string): AgentState | undefined {
   return kept.get(key)
 }
 /** What the person changed on a card, the prompt or what runs it: kept when the chat is left or the app closes. */
-export type CardEdit = { prompt?: string; choice?: RunChoice }
+export type CardEdit = { prompt?: string; choice?: RunChoice; /** The agent the prompt was written for, where nothing else tells it. */ agent?: AgentCli }
 const EDITS_KEY = 'ghost-terminal-edits'
 function cardEdits(): Record<string, CardEdit> {
   try { return JSON.parse(localStorage.getItem(EDITS_KEY) ?? '{}') as Record<string, CardEdit> } catch { return {} }
@@ -169,15 +171,18 @@ const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 /** Pastes, presses Enter, then watches until the agent goes quiet. `report` gets what the pane shows then.
  *  `only`: this pane and no other, and no Enter until its input box holds the prompt; Cancel counts until then. */
 export async function runPrompt(key: string, to: string, prompt: string, projectId: string | undefined,
-  report: (label: string, output: string, prompt: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: { id: string; cli: AgentCli; since: number; sent: () => void }): Promise<void> {
+  report: (label: string, output: string, prompt: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: { id: string; cli: AgentCli; since: number; found?: boolean; sent: () => void }): Promise<void> {
   const current = states.get(key)?.phase
   if (current === 'working' || current === 'password' || current === 'question' || (!only && UNSENT.has(current ?? 'ready'))) return
-  let about: Partial<AgentState> = only ? { cli: only.cli, pane: only.id, since: only.since } : {}
+  let about: Partial<AgentState> = only ? { cli: only.cli, pane: only.id, since: only.since, found: only.found } : {}
   const set = (item: string, state: AgentState) => put(item, { ...state, ...about })
   const exact = only && paneById(only.id)
   const found = !only ? findTerminal(to, projectId) : exact && { id: only.id, pane: exact }
   if (!found) return set(key, { phase: 'error', detail: `No open terminal ${to ? `named ${to} ` : ''}in this project.` })
   const { id, pane } = found
+  // The agent has left and its terminal is a shell again: Enter would run the prompt as a command.
+  const meant = only ? undefined : meantFor(key, found.id, pane.label)
+  if (meant && atShell(readTerminalOutput(id, 40))) return set(key, { phase: 'error', detail: `${pane.label} no longer runs ${agentName(meant)}. Nothing was sent.` })
   // Enter would answer whatever the pane is asking, so nothing is sent while it asks.
   if (waitingFor(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is waiting for your answer. Answer it first.` })
   if (stillStarting(readTerminalOutput(id, 12))) return set(key, { phase: 'error', detail: `${pane.label} is still starting with its last prompt. Try again in a moment.` })
@@ -299,6 +304,12 @@ export const cannotOpen = (cli: AgentCli) => READY[cli] ? undefined : `Ghost Bot
 const SIGNED_OUT = /Select login method:|Not logged in · (?:Please )?run \/login|Sign in with ChatGPT to use Codex/i
 
 const agentIn = (id: string) => shownAgent(id, readAgentPanes().find(pane => pane.terminal === id)?.agent)
+/** The agent a prompt for this terminal was written for: the one there now, else the one it had. A terminal whose agent has
+ *  closed is a shell again, and a prompt must never become a command in it. Undefined: it was a shell all along. */
+export const meantFor = (key: string, id: string, label: string): AgentCli | undefined => agentIn(id)
+  ?? readAgentPanes().find(pane => pane.terminal === id)?.agent ?? cardEdit(key).agent
+  ?? (/^claude\b/i.test(label) ? 'claude' : /^codex\b/i.test(label) ? 'codex' : /^antigravity\b/i.test(label) ? 'antigravity' : undefined)
+const runsAgent = (id: string) => { const output = readTerminalOutput(id, 40); return looksRunning(output) && !atShell(output) }
 const isFor = (id: string, cli: AgentCli) => [cli, undefined].includes(agentIn(id))
 /** What someone typed into the agent's box and has not sent; '' when it is empty, undefined while no box is seen. */
 function draftIn(id: string): string | undefined {
@@ -337,8 +348,8 @@ export function runTarget(projectId: string, choice: RunChoice, named?: string):
   }
   const here = projectTerminals(projectId)
   const asked = named === undefined ? undefined : here.find(pane => pane.id === named)
-  if (asked && isFor(asked.id, choice.cli) && ((!choice.model && !choice.effort) || runs(asked.id, choice)) && looksRunning(readTerminalOutput(asked.id, 40))) return look(asked.id, asked.label)
-  for (const pane of here) if (isFor(pane.id, choice.cli) && looksRunning(readTerminalOutput(pane.id, 40)) && runs(pane.id, choice)) {
+  if (asked && isFor(asked.id, choice.cli) && ((!choice.model && !choice.effort) || runs(asked.id, choice)) && runsAgent(asked.id)) return look(asked.id, asked.label)
+  for (const pane of here) if (isFor(pane.id, choice.cli) && runsAgent(pane.id) && runs(pane.id, choice)) {
     const seen = look(pane.id, pane.label)
     if (seen.state === 'idle') return seen
   }
@@ -370,10 +381,11 @@ export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt
   const unknown = cannotOpen(cli)
   if (unknown) return fail({ detail: unknown, reason: 'unknown' })
   stops.delete(key)
-  const own = before?.pane && isFor(before.pane, cli) && runs(before.pane, choice) && !claimed.has(before.pane) && looksRunning(readTerminalOutput(before.pane, 40)) ? before.pane : undefined
+  const own = before?.pane && isFor(before.pane, cli) && runs(before.pane, choice) && !claimed.has(before.pane) && runsAgent(before.pane) ? before.pane : undefined
   pane = own ?? runTarget(projectId, choice, named)?.id
+  const found = pane !== undefined
   if (!pane && opening.has(projectId)) return fail({ detail: 'Another prompt is opening its agent in this project. Try again once it is open.' })
-  put(key, { phase: 'opening', detail: '', cli, pane, since })
+  put(key, { phase: 'opening', detail: '', cli, pane, since, found })
   try {
     if (!pane) {
       opening.add(projectId)
@@ -408,7 +420,7 @@ export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt
       if (busyNow) started = true
       else if (!claimed.has(pane)) claimed.set(pane, key)
       const phase = busyNow ? 'waiting' : state === 'question' ? 'asking' : 'opening'
-      if (states.get(key)?.phase !== phase) put(key, { phase, detail: '', cli, pane, since })
+      if (states.get(key)?.phase !== phase) put(key, { phase, detail: '', cli, pane, since, found })
       if (busyNow || state === 'question') waited = Date.now()
       const draft = busyNow || state === 'question' ? undefined : draftIn(pane)
       const held = Boolean(draft) && holdsPrompt(readTerminalScreen(pane), prompt.trim())
@@ -419,7 +431,7 @@ export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt
       if (Date.now() - readySince < timing.settle) continue
       const target = pane
       // Once the prompt has gone, this card only watches; the next one gets its turn when the answer is in.
-      return await runPrompt(key, '', prompt, projectId, report, timing.run, { id: target, cli, since, sent: () => { watched.set(target, key); claimed.delete(target) } })
+      return await runPrompt(key, '', prompt, projectId, report, timing.run, { id: target, cli, since, found, sent: () => { watched.set(target, key); claimed.delete(target) } })
     }
     fail({ detail: `${name} opened but was not ready after ${Math.round(timing.limit / 1000)} seconds.` })
   } finally {
