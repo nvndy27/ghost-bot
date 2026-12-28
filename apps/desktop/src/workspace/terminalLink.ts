@@ -2,7 +2,7 @@
 import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
 import type { Terminal } from '@xterm/xterm'
 import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
-import { waitingFor } from './terminalQuestion.ts'
+import { hasBox, waitingFor } from './terminalQuestion.ts'
 
 type Pane = { label: string; projectId?: string; agent?: boolean; terminal: () => Terminal | undefined; send: (data: string) => Promise<void> }
 const panes = new Map<string, Pane>()
@@ -114,6 +114,16 @@ export function readTypedScreen(id: string): string[] {
 export function cleanOutput(text: string): string {
   return text.replace(/^[ \t]*[\ue000-\uf8ff\u{f0000}-\u{10fffd}][ \t]*/gmu, '').replace(/[\u2500-\u259f\ue000-\uf8ff\u{f0000}-\u{10fffd}]+/gu, '').replace(/_{6,}/g, '').replace(/[ \t]+$/gm, '').replace(/^ (?! )/gm, '').replace(/\n{3,}/g, '\n\n').trim()
 }
+
+/** The conversation Codex says how to go on with when it closes. */
+export function codexLeft(output: string): string | undefined {
+  return [...output.matchAll(/^\s*codex resume ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$/gm)].at(-1)?.[1]
+}
+
+/** Codex 0.180.0 opens this menu on Ctrl+C and leaves it as it is when the work ends: a bot took its title for the state. */
+const EXIT_MENU = /^\s*Task is still running\s*\n\s*Choose what[^]*$/m
+const forBot = (output: string) => maskSecrets(hasBox(output) ? output.replace(EXIT_MENU,
+  '\n[Codex asks the user whether to stop the task, leave it running or exit. This menu does not say whether the task has ended.]') : output)
 
 /** The longest text a terminal is given at once. */
 export const PASTE_MAX = 1900
@@ -315,21 +325,23 @@ export function terminalContext(message: string, projectId?: string, maxChars = 
   if (!here.length) return projectId && namesTerminal(message) ? TERMINAL_MARK + 'none open]\n' + NO_TERMINAL_HELP : ''
   const chosen = here
     .sort(([a], [b]) => Number(b === lastUsed) - Number(a === lastUsed)).slice(0, 2)
-    .map(([id, pane]) => ({ label: pane.label, output: maskSecrets(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
+    .map(([id, pane]) => ({ label: pane.label, output: forBot(readTerminalOutput(id, 60, maxChars)).replace(/```/g, "'''") }))
     .filter(pane => pane.output)
   if (!chosen.length) return ''
   return TERMINAL_MARK + chosen.map(pane => pane.label).join(', ') + ']\n' +
     chosen.map(pane => `--- ${pane.label} ---\n\`\`\`\n${pane.output}\n\`\`\``).join('\n') + '\n' +
     (namesTerminal(message, here.map(([, pane]) => pane.label)) ? PROMPT_HELP : OWN_WORK)
 }
-/** The message that hands a finished terminal back to the bot; none while Terminal is off. */
-export function terminalReport(label: string, output: string, prompt: string): string | null {
+/** The message that hands a finished terminal back to the bot; none while Terminal is off.
+ *  `closed`: the agent left before it was seen to finish, so there may be no answer. */
+export function terminalReport(label: string, output: string, prompt: string, closed = false): string | null {
   if (!chatSeesTerminal()) return null
-  const seen = maskSecrets(output).slice(-6000).replace(/```/g, "'''")
+  const seen = forBot(output).slice(-6000).replace(/```/g, "'''")
   // Without the prompt a result that came after the next message was taken for that one's, and an edited prompt for a mistake.
   const asked = maskSecrets(prompt.length > 600 ? prompt.slice(0, 600) + ' …' : prompt).split('\n').map(line => '> ' + line).join('\n')
-  return 'Automatic message from Ghost Bot: ' + label + ' finished this prompt, as the user sent it:\n' + asked +
-    '\nCheck its result and tell me. An earlier or later prompt has a result of its own.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
+  return 'Automatic message from Ghost Bot: ' + label + (closed ? ' was closed before the app saw it finish this prompt' : ' finished this prompt') + ', as the user sent it:\n' + asked +
+    (closed ? '\nDo not take it for done: say what can be seen, and that the rest is not known.' : '\nCheck its result and tell me.') +
+    ' An earlier or later prompt has a result of its own.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
 }
 // M9: a hidden secret is a placeholder, never something to type into a shell.
 export const hasHiddenSecret = (text: string) => /\[(REDACTED|hidden( private key)?)\]/.test(text)

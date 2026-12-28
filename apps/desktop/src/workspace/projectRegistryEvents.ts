@@ -24,8 +24,8 @@ export function refreshProjects(bridge: ProjectRegistryBridge, event?: Event) {
   return refresh
 }
 
-export async function retryInspection<T>(operation: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  const delays = [150, 400, 900]
+export async function retryInspection<T>(operation: () => Promise<T>, signal: AbortSignal, waits: readonly number[] = [150, 400, 900]): Promise<T> {
+  const delays = [...waits]
   for (;;) {
     signal.throwIfAborted()
     try {
@@ -46,6 +46,11 @@ export async function retryInspection<T>(operation: () => Promise<T>, signal: Ab
     }
   }
 }
+
+/** The worktree list of the project shown. It waits up to half a minute for its turn: at a start with several agent terminals
+ *  each of them looks into the project first, and nothing reads this list again after it has failed. */
+export const readWorktrees = <T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> =>
+  retryInspection(read, signal, [150, 400, 900, ...Array.from({ length: 20 }, () => 1500)])
 
 /** Reads something that may change under the read, a few times before giving up. */
 export async function readAgain<T>(read: () => Promise<T>, wanted: () => boolean, delays: readonly number[] = [300, 900]): Promise<T> {

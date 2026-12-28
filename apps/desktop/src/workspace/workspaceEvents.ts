@@ -14,8 +14,9 @@ export type WorkspaceRequest =
   | { kind: 'dock'; slot: HTMLElement | null; id?: string }
   /** A new shell in this project, without leaving the chat. */
   | { kind: 'create'; projectId?: string | null }
-  /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays; done gets its pane, or why not. */
-  | { kind: 'agent'; projectId: string; agent: RunChoice; done: (opened: OpenedAgent) => void }
+  /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays.
+   *  after: the terminal whose conversation goes on; done gets its pane, or why not. */
+  | { kind: 'agent'; projectId: string; agent: RunChoice; after?: string | undefined; done: (opened: OpenedAgent) => void }
   /** Adds text to the open bot chat's message box; done gets why it could not, or nothing when it did. */
   | { kind: 'draft'; text: string; done: (refused?: string) => void }
 

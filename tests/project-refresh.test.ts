@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readAgain, refreshProjects } from '../apps/desktop/src/workspace/projectRegistryEvents.ts'
+import { readAgain, readWorktrees, refreshProjects } from '../apps/desktop/src/workspace/projectRegistryEvents.ts'
 
 test('a busy daemon does not fail the project list; other errors still do', async () => {
   let calls = 0
@@ -12,6 +12,21 @@ test('a busy daemon does not fail the project list; other errors still do', asyn
   assert.equal(calls, 3)
   calls = 0
   await assert.rejects(refreshProjects(bridge('Project identity is no longer current.')))
+  assert.equal(calls, 1)
+})
+
+test('at a start the worktree list waits while terminals keep the daemon busy; other errors still show at once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  let calls = 0
+  const from = Date.now()
+  const read = async () => { calls++; if (Date.now() - from < 20_000) throw new Error('Project inspection is busy. Try again shortly.'); return 'list' }
+  let list: string | undefined, failed: unknown
+  const signal = new AbortController().signal
+  void readWorktrees(read, signal).then(value => { list = value }, error => { failed = error })
+  for (let at = 0; at < 300 && !list && !failed; at++) { t.mock.timers.tick(100); await new Promise(done => setImmediate(done)) }
+  assert.deepEqual([list, failed], ['list', undefined])
+  calls = 0
+  await assert.rejects(readWorktrees(async () => { calls++; throw new Error('Project directory is unavailable or unsupported.') }, signal))
   assert.equal(calls, 1)
 })
 

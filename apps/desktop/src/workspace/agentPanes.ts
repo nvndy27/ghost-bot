@@ -8,6 +8,8 @@ export type AgentPane = {
   sessionId?: string; cwd?: string
   /** What it was opened with from a prompt card; none means the agent's own default. */
   model?: string; effort?: string
+  /** The terminal whose conversation goes on here, after its agent had closed. */
+  from?: string
 }
 /** Provider, model and effort a prompt runs with. No model: whatever the agent itself starts with. */
 export type RunChoice = { cli: AgentCli; model?: string; effort?: string }

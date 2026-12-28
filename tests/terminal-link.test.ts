@@ -121,6 +121,23 @@ test('a chat message carries only the terminals of the project used last', () =>
   assert.equal(terminalContext(''), '')
 })
 
+test('the menu Codex opens on Ctrl+C does not tell the bot that the task still runs', () => {
+  const menu = '\u2022 ALL DONE 42\n\n  Task is still running\n  Choose what happens to the current task.\n\n\u203a 1. Cancel task        Stop the current task and stay in Codex\n' +
+    '  2. Run in background  Exit Codex and leave the task running\n  3. Exit               Stop the current task and exit Codex\n\n  enter select \u00b7 esc back'
+  const release = (text: string) => registerTerminal('menu', { label: 'Codex 4', projectId: 'menus', send: async () => {},
+    terminal: () => ({ buffer: { active: { length: text.split('\n').length, getLine: (row: number) => ({ isWrapped: false, translateToString: () => text.split('\n')[row] ?? '' }) } } }) as never })
+  let done = release(menu)
+  const context = terminalContext('is Codex done?', 'menus')
+  done()
+  assert.match(context, /ALL DONE 42/)
+  assert.doesNotMatch(context, /Task is still running/)
+  assert.match(context, /does not say whether the task has ended/)
+  // The same words in an answer stay.
+  done = release('\u2022 It printed:\n  Task is still running\n\n\u203a Ask Codex to do anything\n  ? for shortcuts')
+  assert.match(terminalContext('is Codex done?', 'menus'), /Task is still running/)
+  done()
+})
+
 test('a prompt is never sent to a pane that is asking, and the result comes back when it goes quiet', async () => {
   let screen = 'Password:'
   const sent: string[] = []

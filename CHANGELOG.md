@@ -2,9 +2,23 @@
 
 ## Unreleased
 
+## 0.2.70
+
+- Run on a card whose Codex or Claude has closed goes on with its conversation in a new terminal, with the model it had, instead of starting an empty one. Choosing another model still starts a new one. When the conversation is gone, the card says so and sends nothing.
+
+- An agent closed before it was done, or left running in the background, is no longer reported to the bot as finished.
+
+- While one prompt runs in a terminal, a second card for it says that Codex is asking you when it asks, not "Waiting for Codex".
+
+- The menu Codex opens on Ctrl+C ("Task is still running") no longer tells a bot that the task runs when it has ended.
+
+- The list of worktrees waits its turn when many terminals reopen at start, instead of showing "Worktree inventory unavailable".
+
 - Choosing another model on an older card that could not send no longer folds the card.
 
-## 0.2.69
+No database change since 0.2.59.
+
+## 0.2.69 (not published)
 
 - A prompt written for an agent never runs as a command in the shell that agent left. When Codex 4 had closed, "Send again" on its card typed the prompt into PowerShell and pressed Enter. The card now says that Codex 4 no longer runs Codex, and Run opens a new one.
 
