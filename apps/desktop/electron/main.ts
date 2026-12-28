@@ -3,7 +3,8 @@ import { openProjectSystemTerminal, selectSystemTerminal, systemTerminalInstalle
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { readNativeTerminalInstall, type NativeTerminalMode } from '@ghost-bot/shared-types/native-terminal-policy'
 import { locateAntigravityCli, openAntigravityTerminal } from './antigravity-terminal.js'
-import { addAccount, cancelSignIn, readIdentities, removeAccount, renameAccount, selectAccount, signInAgain } from './accounts.js'
+import { addAccount, cancelSignIn, readIdentities, removeAccount, renameAccount, selectAccount, signInAgain, signInUsual, usualSignedIn } from './accounts.js'
+import { AgentInstaller } from './agent-install.js'
 import { readAccounts, type AccountsState } from '@ghost-bot/shared-types/accounts'
 import { readTeamAvatarImage } from './team-avatar-image.js'
 import { spawn } from 'node:child_process'
@@ -24,7 +25,7 @@ import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type Availa
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
-import { ProjectList } from '@ghost-bot/shared-types/project-registry'
+import { AGENT_CLIS, ProjectList } from '@ghost-bot/shared-types/project-registry'
 import { CONFIRM_URL, MODE_QUESTIONS, questionBackground, questionHtml, removeProjectQuestion, removeWorktreeQuestion, type CommandMode, type Question } from './mode-confirm.js'
 import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
@@ -57,7 +58,7 @@ import {
   DailySummaryResponseSchema, DailySummaryDismissSchema, DailySummaryDismissedSchema,
   DaemonHealthResponseSchema,
   DaemonStartupNoticeSchema,
-  AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
+  AgentSetupRequestSchema, AgentSetupSchema, AccountIdentitiesSchema, AccountIdSchema, AccountProviderSchema, AccountsStateSchema, type AccountProviderDto,
   EmptyParamsSchema,
   GetMcpPromptInputSchema,
   GetMcpPromptResponseSchema,
@@ -369,8 +370,10 @@ else delete process.env.GHOST_BOT_ACCOUNTS_DIR
 const codexProfileDir = hostCodexProfileDir || hostCodexHome ||
   join(hostXdgConfigHome || join(hostHome, '.config'), 'ghost-bot', 'codex-profile')
 
+// Not there yet: where its installer will put it, so the daemon finds one installed while the app is open.
 const hostCli = (cli: 'claude' | 'antigravity', name: string) =>
-  (windows && locateWindowsCli(cli, hostHome)) || join(hostHome, '.local', 'bin', windows ? name + '.exe' : name)
+  (windows && (locateWindowsCli(cli, hostHome) || (cli === 'antigravity' && process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe'))))
+  || join(hostHome, '.local', 'bin', windows ? name + '.exe' : name)
 
 async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Promise<void> {
   if (windows) {
@@ -2170,6 +2173,31 @@ function registerIpcHandlers(): void {
     cancelSignIn()
   })
   app.once('will-quit', cancelSignIn)
+  // The daemon looked for the CLIs when it started; tell it about one that is there now, or signed in now.
+  const agentChanged = (provider: AccountProviderDto) =>
+    queryDaemon('/accounts/changed', z.literal(true), { method: 'POST', body: { provider }, timeoutMs: 60_000 }).catch(() => undefined)
+  const installer = new AgentInstaller({ locate: agent => locateAgentCli(agent), done: agent => { void agentChanged(agent) } })
+  app.once('will-quit', () => installer.stopAll())
+  const agentSetup = <T>(channel: string, output: z.ZodType<T>, run: (agent: AccountProviderDto) => T | Promise<T>) =>
+    ipcMain.handle(channel, async (event, params: unknown) => {
+      if (!isAuthorizedSender(event) || quitting) throw new Error('Unauthorized IPC request')
+      const { agent } = AgentSetupRequestSchema.parse(params)
+      if (!accountsRoot) throw new Error('Installing is unavailable in mock mode.')
+      return output.parse(await run(agent))
+    })
+  const setupList = () => AGENT_CLIS.map(agent => installer.state(agent))
+  ipcMain.handle('ghost:agent-setup:list', (event, ...args: unknown[]) => {
+    if (!isAuthorizedSender(event) || args.length) throw new Error('Unauthorized IPC request')
+    return accountsRoot && nativeTerminalMode === 'daily' ? AgentSetupSchema.array().parse(setupList()) : []
+  })
+  agentSetup('ghost:agent-setup:install', AgentSetupSchema.array(), agent => { installer.install(agent); return setupList() })
+  agentSetup('ghost:agent-setup:stop', AgentSetupSchema.array(), agent => { installer.stop(agent); return setupList() })
+  agentSetup('ghost:agent-setup:signed-in', z.boolean().nullable(), usualSignedIn)
+  agentSetup('ghost:agent-setup:sign-in', z.boolean(), async agent => {
+    await signInUsual(agent)
+    await agentChanged(agent)
+    return true
+  })
   let antigravityLaunchPending = false
   ipcMain.handle('ghost:antigravity:open-terminal', async (event, ...args: unknown[]) => {
     if (!isAuthorizedSender(event) || args.length !== 0) throw new Error('Unauthorized IPC request')
@@ -3103,6 +3131,9 @@ if (windows && process.env.GHOST_BOT_SMOKE_EXIT === '1') {
   windowsSmokeRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-win-smoke-'))
 }
 const developmentProfile = configureV02Profile(windowsSmokeRoot)
+// The installer's shortcuts carry this id. Without it Windows takes the window for another app than the pinned one.
+if (windows && app.isPackaged) app.setAppUserModelId('dev.ghostbot.desktop.v02windowspreview')
+
 const ownsDesktopProfile = app.requestSingleInstanceLock()
 if (!ownsDesktopProfile) app.quit()
 else app.on('second-instance', () => {

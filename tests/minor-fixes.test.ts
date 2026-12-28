@@ -34,7 +34,7 @@ test('the model panel offers install, sign in and check again', async () => {
   const signIn = () => {}
   const check = () => {}
   const missing = providerSetup({ runtimeId: 'codex', statusText: 'Unavailable' }, signIn, check)
-  assert.equal(missing?.install, 'npm install -g @openai/codex')
+  assert.match(missing?.install ?? '', /https:\/\/chatgpt\.com\/codex\/install\./)
   assert.equal(missing?.onSignIn, undefined)
   assert.equal(missing?.onCheck, check)
   const claude = providerSetup({ runtimeId: 'claude-plan', statusText: 'Sign in to Claude Code' }, signIn, check)

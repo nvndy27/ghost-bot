@@ -1,3 +1,4 @@
+import { agentsChanged } from './state/agentSetup.ts'
 import { GroupRunIntent,resolveGroupRunSelection,type GroupRunIntentToken } from './state/groupRunSelection.ts'
 import { NavigationIntent } from './state/navigationIntent.ts'
 import { DailySummaryCard } from './components/DailySummaryCard.tsx'
@@ -2543,6 +2544,12 @@ export function App({
   }
 
   const refreshRef = useRef(handleRefreshRuntime)
+  // An agent installed or signed in from the panel: the model picker offers it without a restart.
+  useEffect(() => {
+    const refresh = () => void refreshRef.current().catch(() => undefined)
+    window.addEventListener(agentsChanged, refresh)
+    return () => window.removeEventListener(agentsChanged, refresh)
+  }, [])
   refreshRef.current = handleRefreshRuntime
   useEffect(() => {
     if (!window.ghostBot) return

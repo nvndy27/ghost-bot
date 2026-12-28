@@ -4,6 +4,12 @@
 
 ## 0.2.71
 
+- Claude Code, Codex and Antigravity can be installed from the app. A button over Collapse panel lists all three, with a yellow dot while one is missing; it stays when all are there, for signing in again, and can be hidden. Install runs its maker's own installer in the background: no terminal opens and Node is not needed. The row says how long it has run and can be stopped; a failure says why and keeps its log. Then Sign in opens the browser.
+
+- On a computer with none of the three, Terminal shows that list in the centre. It used to say nothing about installing.
+
+- An agent installed while the app is open is offered at once. A missing one in the title bar, on a prompt card and in the model picker now opens the same list instead of giving an `npm` command.
+
 - In Split the terminals are always those of the chat's project. Picking a bot or a group of another project used to change only the chat: the terminals, the branch in the status bar and the panel stayed with the project before.
 
 - A new terminal beside a chat opens in the chat's project, from every button, and the button names that project. Pressed right after changing chats it waits for the right project; pressed and left, it does not open. Split no longer opens a shell by itself.
@@ -19,6 +25,8 @@
 - A terminal just opened is the one the panel shows and the keyboard types in. While its project is still being read, the centre says "Opening shop…" and the buttons already work.
 
 - On Windows, the menu of shells behind + no longer leaves a dead spot over the terminals. After it closed, the close button of the pane under it did nothing.
+
+- On Windows a pinned Ghost Bot and its open window are the same app on the taskbar. They could show as two icons; if they still do, unpin the old one and pin it again.
 
 - The green dot on Terminal no longer says "1 running" for a Codex that waits.
 

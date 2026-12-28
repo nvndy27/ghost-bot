@@ -9,7 +9,7 @@ import { ProjectChanges } from './ProjectChanges.tsx'
 import { PullRequests } from './PullRequests.tsx'
 import { useProjectBranch } from './ProjectStatus.tsx'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
-import { TerminalMark } from './PanelShell.tsx'
+import { TerminalMark } from './TerminalMark.tsx'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 

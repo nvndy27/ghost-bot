@@ -34,3 +34,8 @@ test('each Windows shell gets commands it can run, and a program path cannot lea
   assert.equal(resolveShellPreference('fish', null, 'win32'), 'powershell')
   assert.equal(resolveShellPreference('cmd', '/bin/bash', 'linux'), 'bash')
 })
+
+test('the app tells Windows the same id as its shortcuts, so a pinned Ghost Bot and its window are one icon', async () => {
+  const id = /^appId: (\S+)$/m.exec(await read('apps/desktop/electron-builder.windows.yml'))![1]!
+  assert.ok((await read('apps/desktop/electron/main.ts')).includes(`if (windows && app.isPackaged) app.setAppUserModelId('${id}')`))
+})

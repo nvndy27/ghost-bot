@@ -7,7 +7,9 @@ import { ProjectGitPanel, type DiffTarget } from './ProjectGitPanel.tsx'
 import { hasUnsentNotes } from '../state/diffNotes.ts'
 import { useCallback, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, useSyncExternalStore } from 'react'
 import { AskDialog } from '../components/AskDialog.tsx'
+import { AgentSetupList } from '../components/AgentSetup.tsx'
 import { MenuButton, MenuItem } from '../components/Menu.tsx'
+import { agentsChanged, missingAgents, openAgentSetup, useAgentSetup } from '../state/agentSetup.ts'
 import { LayoutGrid, Check, FileText, GitBranch, PanelRight, Pencil, Plus, ShieldCheck, TerminalSquare, X } from 'lucide-react'
 import type { BotRecord, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { AGENT_CLI_LABELS, type AgentCli, type ProjectEntry, type WorktreeEntry, type WorktreeInventory } from '@ghost-bot/shared-types/project-registry'
@@ -30,7 +32,7 @@ import { chatPlace, moveTab, requestWorkspace, taskChatOpen, watchChat, workspac
 import { continues, loseConversation, type OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames, projectParents } from './panelCell.ts'
 import { busyTerminals, paneById, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, agentNow, noteFolders, shownAgent, takenOverName, terminalName } from './terminalLink.ts'
-import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, panesToReopen, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
+import { agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, panesToReopen, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -154,13 +156,16 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   useEffect(() => {
     if (fixture) return
     let active = true
-    void bridge.getAppInfo().then(info => {
+    const read = () => void bridge.getAppInfo().then(info => {
       if (!active) return
       setTerminalPreviewAvailable(info.terminalPreviewAvailable === true)
       setAgentClis(info.agentClis ?? [])
     }).catch(() => {})
-    return () => { active = false }
+    read()
+    window.addEventListener(agentsChanged, read)
+    return () => { active = false; window.removeEventListener(agentsChanged, read) }
   }, [bridge, fixture])
+  const setup = useAgentSetup()
   const [renamingWorkspace, setRenamingWorkspace] = useState<{ id: string; title: string }>()
   const saveWorkspaceName = () => {
     const target = renamingWorkspace
@@ -910,18 +915,17 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
     || looksRunning(readTerminalOutput(id, 5))) : []
   const shellButtons = (className: string) => windowsShells.map(([id, label]) => <button key={id} className={className} disabled={!canOpen}
     onClick={() => openNew({ shell: id })}><TerminalSquare size={15} aria-hidden="true" /> {label}</button>)
-  // Detection ran when at least one agent was found; only then is a missing one known to be missing.
-  const missingAgents = agentClis.length ? (Object.keys(AGENT_INSTALL) as AgentCli[]).filter(agent => !agentClis.includes(agent)) : []
-  const installHint = (agent: AgentCli) => `${AGENT_CLI_LABELS[agent]} is not installed. Run ${AGENT_INSTALL[agent]} in a shell, then open Terminal again.`
+  const missing = missingAgents(setup.agents).map(item => item.agent)
+  const noAgents = setup.agents.length > 0 && missing.length === setup.agents.length
   const missingButton = (agent: AgentCli, className: string, withLabel: boolean) => <button key={agent} type="button" className={className + ' wt-agent-missing'}
-    aria-disabled="true" aria-label={`${AGENT_CLI_LABELS[agent]} (not installed)`} title={installHint(agent)} onClick={() => setMessage(installHint(agent))}>
+    aria-haspopup="dialog" aria-label={`${AGENT_CLI_LABELS[agent]} (not installed)`} title={`${AGENT_CLI_LABELS[agent]} is not installed. Press to set it up.`} onClick={openAgentSetup}>
     <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} />{withLabel && <> {AGENT_CLI_LABELS[agent]}</>}</button>
   const agentButtons = terminal && available && !fixture && agentClis.length > 0
     ? <div className="wt-agent-clis" role="group" aria-label="Coding agents">
       {agentClis.map(agent => <button key={agent} className={tree ? 'wt-action' : 'gb-btn gb-btn-outline'} title={newIn(AGENT_CLI_LABELS[agent])}
         disabled={!canOpen} onClick={() => openNew({ agent })}>
         <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /> {AGENT_CLI_LABELS[agent]}</button>)}
-      {missingAgents.map(agent => missingButton(agent, tree ? 'wt-action' : 'gb-btn gb-btn-outline', true))}
+      {missing.map(agent => missingButton(agent, tree ? 'wt-action' : 'gb-btn gb-btn-outline', true))}
     </div> : undefined
   const openPreview = () => void run(async () => {
     const result = await bridge.openTerminalPreview?.()
@@ -931,14 +935,14 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   const surfaceState = terminalSurfaceState({
     registryError, projectsLoaded: Boolean(projects), availability: project?.availability,
     hasTerminal: Boolean(terminal), hasTarget: Boolean(target), trusted, canRepair,
-    reading, hasAgents: agentClis.length > 0, ...(follow && project ? { name: project.name } : {}) })
+    reading, hasAgents: agentClis.length > 0, noAgents, ...(follow && project ? { name: project.name } : {}) })
   const stateAction = (id: WorkspaceActionId | undefined, retry: () => void) => {
     switch (id) {
       case 'retry': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={retry}>Retry loading projects</button>
       case 'reconnect': return <button className="gb-btn gb-btn-primary" disabled={busy} onClick={repairProject}>Reconnect this folder</button>
       case 'register': return <button className="gb-btn gb-btn-primary" disabled={busy || !projects} onClick={() => registerProject()}>Add project</button>
       case 'start-shell': return full ? <p role="status">{limitNote} {idleNow.length > 0 && <button type="button" className="gb-btn gb-btn-outline"
-        onClick={() => void closeIdle()}>Close idle…</button>}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canOpen} onClick={() => openNew()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons ? 'Shell' : 'Start embedded shell'}</button>
+        onClick={() => void closeIdle()}>Close idle…</button>}</p> : onWindows && !fixture ? <>{shellButtons('gb-btn gb-btn-outline')}</> : <button className={agentButtons || noAgents ? 'gb-btn gb-btn-outline' : 'gb-btn gb-btn-primary'} disabled={!canOpen} onClick={() => openNew()}><TerminalSquare size={15} aria-hidden="true" /> {agentButtons || noAgents ? 'Shell' : 'Start embedded shell'}</button>
       default: return undefined
     }
   }
@@ -1003,7 +1007,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
             {!fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canOpen}
               aria-label={AGENT_CLI_LABELS[agent]} title={newIn('Open ' + AGENT_CLI_LABELS[agent])} onClick={() => openNew({ agent })}>
               <img alt="" className="wt-agent-mark" data-agent={agent} src={agentMarks[agent]} /></button>)}
-            {!fixture && missingAgents.map(agent => missingButton(agent, 'wt-action', false))}</>}
+            {!fixture && missing.map(agent => missingButton(agent, 'wt-action', false))}</>}
         </div>
         {!sharedPanel && <button type="button" className="wt-icon wt-inspector-toggle" aria-label="Toggle worktree inspector"
           title="Toggle worktree inspector" aria-expanded={inspectorOpen} aria-controls="wt-inspector"
@@ -1117,7 +1121,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
           <div className="wt-viewport" ref={area}>
           {!tree && <div className="wt-empty" data-embedded-unavailable={Boolean(project && available && !terminal)}>
             <WorkspaceState kind={surfaceState.kind} title={surfaceState.title} description={surfaceState.description}
-              action={<>{agentButtons}{stateAction(surfaceState.action, reloadProjects)}</>} />
+              action={<>{agentButtons}{noAgents && surfaceState.action === 'start-shell' && <AgentSetupList />}{stateAction(surfaceState.action, reloadProjects)}</>} />
           </div>}
           {terminal && <div className="wt-surface" style={{ width: layout.width, height: layout.height }}>
             {[...layout.leaves].map(([id, rect]) => {

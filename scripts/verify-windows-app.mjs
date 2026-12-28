@@ -162,6 +162,28 @@ try {
     await picture('claude-code')
     step('Claude Code opens in a terminal pane')
   }
+  // The makers' real installers, in the background, from the panel's button. Nothing is signed in.
+  const setup = page.locator('.gb-panel-rail').getByRole('button', { name: 'Coding agents' })
+  if (await setup.isVisible()) {
+    await setup.click()
+    for (const [agent, name] of [['codex', 'Codex'], ['antigravity', 'Antigravity']]) {
+      const row = page.locator(`.gb-agent-setup .gb-agent-row[data-agent="${agent}"]`)
+      const install = row.getByRole('button', { name: 'Install ' + name })
+      if (!await install.isVisible()) continue
+      await install.click()
+      await row.getByText(/^Installing, /).waitFor()
+      await picture('installing-' + agent)
+      await until(name + ' is installed', async () => /not signed in|Could not install/.test(await row.innerText()), 180_000)
+      assert.match(await row.innerText(), /Installed, not signed in[\s\S]*Sign in/)
+      assert.ok((await page.evaluate(() => window.ghostBot.getAppInfo())).agentClis.includes(agent))
+      step(name + ' installed in the background, then offers Sign in')
+    }
+    await picture('agents-installed')
+    await page.keyboard.press('Escape')
+    await setup.locator('.gb-agent-dot').waitFor({ state: 'detached' })
+    await page.locator('#wt-titlebar-tools').getByRole('button', { name: 'Codex', exact: true }).waitFor()
+    step('with all three there the button has no dot and the title bar offers them')
+  }
   await open('powershell', 'ping -n 600 127.0.0.78')
   await until('a last program starts', () => running('127.0.0.78'))
 } catch (error) {

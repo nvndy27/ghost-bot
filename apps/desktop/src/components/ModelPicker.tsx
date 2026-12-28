@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { installAgent, openAgentSetup, useAgentSetup } from '../state/agentSetup.ts'
 import { pasteIntoTerminal } from '../workspace/terminalLink.ts'
 import { Check, ChevronDown, Key, Zap } from 'lucide-react'
 import { ICON_STROKE } from './IconButton.tsx'
@@ -46,6 +47,8 @@ export function ModelPicker(props: {
   const { provider, model, effort, fast, disabled, onOpenAccounts, setup } = props
   const [setupNote, setSetupNote] = useState('')
   const [checking, setChecking] = useState(false)
+  // Installed in the background from the panel; where the app cannot, the command goes to a terminal.
+  const canInstall = useAgentSetup().agents.length > 0
   const install = async (command: string) => {
     const note = await pasteIntoTerminal(command)
     if (!note.startsWith('Pasted')) {
@@ -125,9 +128,9 @@ export function ModelPicker(props: {
       <div className="gb-model-col">
         {setup && <div className="gb-model-setup" role="status">
           <p>{setup.message}</p>
-          {setup.install && <code>{setup.install}</code>}
+          {setup.install && !canInstall && <code>{setup.install}</code>}
           <div className="gb-model-setup-actions">
-            {setup.install && <button type="button" className="gb-btn gb-btn-sm" onClick={() => void install(setup.install!)}>Install</button>}
+            {setup.install && <button type="button" className="gb-btn gb-btn-sm" onClick={() => { if (!canInstall) return void install(setup.install!); setOpen(false); void installAgent('codex'); openAgentSetup() }}>Install</button>}
             {setup.onVerify && <button type="button" className="gb-btn gb-btn-sm" disabled={checking}
               onClick={() => { setChecking(true); setSetupNote(''); void setup.onVerify!().then(async note => { setSetupNote(note); await setup.onCheck?.() }).finally(() => setChecking(false)) }}>
               {checking ? 'Checking Codex…' : 'Check Codex'}</button>}

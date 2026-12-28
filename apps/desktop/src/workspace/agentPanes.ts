@@ -15,8 +15,6 @@ export type AgentPane = {
 }
 /** Provider, model and effort a prompt runs with. No model: whatever the agent itself starts with. */
 export type RunChoice = { cli: AgentCli; model?: string; effort?: string }
-/** How to install an agent, where the app knows it. */
-export const AGENT_INSTALL: Partial<Record<AgentCli, string>> = { claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 const storageKey = 'ghost-agent-panes'
 
 export function readAgentPanes(): AgentPane[] {
