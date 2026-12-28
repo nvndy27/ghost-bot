@@ -91,7 +91,12 @@ export function RightPanel({
   const folder = bot?.workspacePath.trim()
   // In the chat, a picked terminal is shown itself and can be typed in; elsewhere it is in the centre already.
   const live = mode === 'chat' && terminal
+  // Always the chat's project, also while the panel shows a terminal of another one.
   const newTerminal = window.ghostBot?.listWorkspaceRuntimes ? () => requestWorkspace({ kind: 'create', projectId: bot?.projectId }) : undefined
+
+  // Terminal lists its panes on the left; the chat has them here, and Split those that are not the one shown.
+  const terminalRows = mode !== 'terminal' && <TerminalRows title={terminal ? 'Other terminals' : 'Terminals'} home={bot?.projectId} mode={mode} onNew={newTerminal}
+    terminals={terminal ? all.filter(item => item.id !== terminal.id) : all} />
 
   return (
     <PanelShell label="Preview and browser panel" testId="chat-context-panel" width={width} collapsed={collapsed} onToggle={onToggle} mode={mode}
@@ -103,7 +108,6 @@ export function RightPanel({
           {terminal ? <TerminalOverview terminal={terminal} mode={mode} /> : bot && <>
             <header className="gb-panel-title"><h1 title={conversationTitle ?? bot.name}>{conversationTitle ?? bot.name}</h1>
               {reply && (ended || reply.streaming) ? <WorkTimes since={since} ended={ended} /> : null}</header>
-            {mode !== 'terminal' && <TerminalRows title="Terminals" terminals={all} mode={mode} onNew={newTerminal} />}
             {delegated.length + running.length > 0 && <section className="gb-panel-rows" aria-label="In progress">
               <h2>In progress<span>{delegated.length + running.length}</span></h2>
               {delegated.map(task => <button key={task.teamRunId} type="button" className="gb-list-row gb-list-row--sm" disabled={!onSelectPrivateTask}
@@ -115,9 +119,8 @@ export function RightPanel({
           </>}
           {!terminal && filesInUse}
           {(projectId || folder) && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={stats?.activity.filter(item => item.done).length ?? 0}
-            onOpenGit={openGit} name={terminal ? terminal.place : projectName ?? folder?.split('/').filter(Boolean).at(-1)} folder={terminal ? undefined : folder} onOpenTerminal={onOpenTerminal && (() => onOpenTerminal())} />}
-          {/* Terminal lists its panes on the left; Split shows the others here. */}
-          {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} onNew={newTerminal} />}
+            onOpenGit={openGit} name={terminal ? terminal.place : projectName ?? folder?.split('/').filter(Boolean).at(-1)} folder={terminal ? undefined : folder} onOpenTerminal={onOpenTerminal && (() => onOpenTerminal())}>{terminalRows}</PanelProject>}
+          {!projectId && !folder && terminalRows}
         </div>
         {/* The context ring, Compact and Configure are the chat's, not a terminal's. */}
         {bot && !terminal && <footer className="gb-panel-foot">

@@ -14,6 +14,8 @@ export type WorkspaceRequest =
   | { kind: 'dock'; slot: HTMLElement | null; id?: string }
   /** A new shell in this project, without leaving the chat. */
   | { kind: 'create'; projectId?: string | null }
+  /** Split goes back to the terminals of the chat's own project. */
+  | { kind: 'home' }
   /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays.
    *  after: the terminal whose conversation goes on; done gets its pane, or why not. */
   | { kind: 'agent'; projectId: string; agent: RunChoice; after?: string | undefined; done: (opened: OpenedAgent) => void }
@@ -57,6 +59,16 @@ export function publishChat(next: OpenChat, task = false): void {
 export function watchChat(watcher: () => void): () => void {
   chatWatchers.add(watcher)
   return () => { chatWatchers.delete(watcher) }
+}
+
+/** The chat on screen, a group included, and the project it works in. Split's terminals are that project's (Workspace.tsx). */
+export type ChatPlace = { key: string; projectId: string | null; path?: string } | null
+let place: ChatPlace = null
+export const chatPlace = () => place
+export function publishPlace(next: ChatPlace): void {
+  if (place?.key === next?.key && place?.projectId === next?.projectId && place?.path === next?.path) return
+  place = next
+  for (const watcher of chatWatchers) watcher()
 }
 
 /** Arrow keys (up and down too, for a column), Home and End move a tab list's selection and focus (ARIA tabs); tab ids are prefix + item. */

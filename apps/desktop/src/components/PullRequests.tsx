@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { GitPullRequest } from 'lucide-react'
+import { ChevronRight, GitPullRequest } from 'lucide-react'
 import type { PullRequestList } from '@ghost-bot/shared-types/project-registry'
 import { retryInspection } from '../workspace/projectRegistryEvents.ts'
 
@@ -8,6 +8,7 @@ import { retryInspection } from '../workspace/projectRegistryEvents.ts'
  *  instead of using the answer kept for a minute. */
 export function PullRequests({ projectId, turn }: { projectId: string; turn: { projectId: string; reload: number } | undefined }) {
   const [found, setFound] = useState<{ projectId: string; list: PullRequestList | null }>()
+  const [shown, setShown] = useState(false)
   const reloaded = useRef(0)
   useEffect(() => {
     const list = window.ghostBot?.listPullRequests
@@ -23,9 +24,14 @@ export function PullRequests({ projectId, turn }: { projectId: string; turn: { p
   }, [projectId, turn])
   if (found?.projectId !== projectId || !found.list?.items.length) return null
   const open = (number?: number) => void window.ghostBot?.openPullRequest?.({ projectId, ...(number ? { number } : {}) }).catch(() => {})
-  return <ul className="gb-pull-requests" aria-label="Open pull requests">
+  // One row until it is opened: a project's whole list pushed its terminals out of sight.
+  return <section className="gb-panel-rows" aria-label="Pull requests">
+    <button type="button" className="gb-list-row gb-list-row--sm gb-term-away" aria-expanded={shown} onClick={() => setShown(!shown)}>
+      <ChevronRight size={14} aria-hidden="true" /><span className="gb-grow">Pull requests</span><small>{found.list.items.length}{found.list.more ? '+' : ''} open</small></button>
+    {shown && <ul className="gb-pull-requests" aria-label="Open pull requests">
     {found.list.items.map(({ number, title }) => <li key={number}><button type="button" className="gb-list-row gb-list-row--sm" title={`${title}\nOpen on GitHub`} onClick={() => open(number)}>
       <GitPullRequest size={15} aria-hidden="true" /><span className="gb-grow">{title}</span><small>#{number}</small></button></li>)}
     {found.list.more && <li><button type="button" className="gb-list-row gb-list-row--sm" onClick={() => open()}><span className="gb-grow">More on GitHub</span></button></li>}
-  </ul>
+  </ul>}
+  </section>
 }

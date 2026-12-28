@@ -129,7 +129,7 @@ export function DesktopShell() {
   useEffect(() => {
     const show = (event: Event) => {
       // These keep the chat where it is.
-      if (['embed', 'dock', 'create', 'agent'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
+      if (['embed', 'dock', 'create', 'agent', 'home'].includes((event as CustomEvent<{ kind: string }>).detail.kind)) return
       setChatOrigin(null); setMode('split'); try { sessionStorage.setItem('ghost-workspace-mode', 'split') } catch { /* optional */ } }
     window.addEventListener(workspaceRequest, show)
     return () => window.removeEventListener(workspaceRequest, show)
@@ -222,7 +222,7 @@ export function DesktopShell() {
       {mode === 'split' && <div className="wt-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize chat and terminal"
         aria-valuemin={20} aria-valuemax={80} aria-valuenow={chatShare} tabIndex={0} title="Drag to resize. Double-click to split in half."
         onPointerDown={dragSplit} onKeyDown={keySplit} onDoubleClick={() => share(50)} />}
-      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'}
+      <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'} follow={mode !== 'terminal'}
         onTerminalSessionsChange={setTerminalSessions}
         sidebarCollapsed={sidebarCollapsed}
         openSettings={section => setSettings({ section, nonce: Date.now() })} makeRoom={makeRoom} sharedPanel />

@@ -2,6 +2,14 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Split follows the chat, icons, names and the panel (#329), 2026-12-28
+
+- Seen in 0.2.70 on Windows: Split kept the terminals of the project before, and Claude's button beside a chat of ghost-bot opened in ghost-test. Cause: the chat and the terminals each remembered a project, and picking a bot told only the chat. Now the project is worked out from the open chat at every render, and a terminal is opened with the project it is for.
+- Seen: Codex started after Claude in a 22-column pane kept Claude's icon; in a wide pane it was right. Cause: the command stood on the next row of the same line, and rows were read one by one.
+- Seen: no branch in Overview for ghost-bot (20 worktrees). It was read together with the state of every file, which has 5 s. It now comes from the worktree list.
+- `tests/split-follows-chat-electron.test.ts` drives the built app with three projects and a stand-in terminal: six of its seven tests failed first. The seventh, the cross over a pane, passed before too: on Windows it did nothing three times in one pane, cause not found.
+- Electron tests run one at a time on a private X display; what fails there without bubblewrap fails the same without this change.
+
 ## Real-app check of 0.2.70 and a fix for narrow panes (#326), 2026-12-28
 
 - Installed on Windows over 0.2.69 (commit d01ec04, checksum matched). Passed with real Codex 0.180.0 and Claude Code 2.1.358: Ctrl+C with a second card waiting; Exit and Run in background told to the bot as closed; Run after Codex and after Claude had closed went on with the old conversation; a prompt answered by Claude; a start with five terminals without "Worktree inventory unavailable" (one start).

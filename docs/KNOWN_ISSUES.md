@@ -1,6 +1,6 @@
 ## Open an agent and send (#296)
 
-- Run goes on with a closed Codex only when Codex's own "codex resume" line is still in that terminal, and with a closed Claude only when the app recorded its conversation. Otherwise it opens a new one, and the card says so. After a restart the old terminal opens an empty agent, since its conversation moved.
+- Run goes on with a closed Codex only when Codex's own "codex resume" line is still in that terminal, and with a closed Claude only when the app recorded its conversation. Otherwise it opens a new one, and the card says so. After a restart the old terminal is not reopened, since its conversation moved.
 - Ready is read from the screen. It is checked on Windows against the real Codex 0.180.0 and Claude Code 2.1.358, waiting, at work and with a prompt in the box, from 80 down to 15 columns. In a narrower pane, or when the model and folder at the bottom are cut off, the card may say that the prompt was not shown or the agent not ready; nothing is sent then. Antigravity's is unknown, so an Antigravity card is refused instead of guessed.
 - Codex 0.180.0 shows its input box first and asks about the folder or its hooks 0.6 to 3.1 s later, so ready has to last 6 s. A question that comes later than that is caught before Enter, but the prompt's text has then already been typed at it.
 - Codex's input box scrolls when a prompt is taller than it: only the end shows, with an arrow on the first row. Enter is pressed then only if the box was seen empty right before the paste and what shows is exactly the end of the prompt.

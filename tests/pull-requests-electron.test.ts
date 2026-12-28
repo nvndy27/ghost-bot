@@ -46,6 +46,10 @@ test('open pull requests: rows after the project in a bot and a group, opened by
     await page.getByRole('textbox', { name: /^Message Dev/ }).waitFor()
     const rows = page.getByRole('list', { name: 'Open pull requests' }).filter({ visible: true })
     const row = rows.getByRole('button', { name: /#229$/ })
+    const fold = page.getByRole('button', { name: /^Pull requests/ }).filter({ visible: true })
+    await fold.waitFor()
+    assert.equal(await rows.count(), 0, 'one row until it is opened')
+    await fold.click()
     await row.waitFor()
     assert.equal((await row.boundingBox())!.height, 32)
     for (const item of await rows.getByRole('button').all()) assert.equal(await item.evaluate(node => node.scrollWidth <= node.clientWidth), true)
@@ -57,6 +61,7 @@ test('open pull requests: rows after the project in a bot and a group, opened by
 
     await page.locator('.gb-left-sidebar').getByText('Nhóm', { exact: true }).click()
     await page.getByRole('button', { name: 'Refresh group activity' }).waitFor()
+    await fold.click()
     await row.waitFor()
     await shot('group')
     await app.evaluate(() => { (globalThis as unknown as { spy: Spy }).spy.signedOut = true })

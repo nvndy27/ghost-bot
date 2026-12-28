@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, previewLines, questionLine, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, takenOverName, terminalName, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -206,4 +206,39 @@ test('the card preview leaves out tips, an empty prompt, rules and the mode line
   assert.equal(waitingFor(question), 'question')
   assert.equal(questionLine({ kind: 'question', text: 'bash$ read x\nOverwrite file? (y/N) ', choice: null }), 'Overwrite file? (y/N)')
   assert.equal(previewLines('Multiple: a tip: b\n> npm test'), 'Multiple: a tip: b\n> npm test')
+})
+
+test('the icon follows the agent in a pane so narrow that the command stands on the next row', () => {
+  const P = 'PS C:\\Users\\duyng\\ghost-test>'
+  const buffer = (rows: [string, boolean?][]) => ({ length: rows.length, getLine: (at: number) => rows[at] && ({ isWrapped: Boolean(rows[at]![1]), translateToString: () => rows[at]![0] }) })
+  // What Codex 0.180.0 draws at 22 columns: no model and folder under its box, so only the typed command tells.
+  const codex = buffer([['>_ OpenAI Codex (v0.180.0)'], ['   ~\\ghost-test'], [''], ['› Ask Codex to do anything'], [''], ['  ? for shortcuts']])
+  const icon = (shell: [string, boolean?][], known: 'claude' | 'codex' | undefined, over = codex) => {
+    const release = registerTerminal('narrow', { label: 'Claude Code 5', send: async () => {}, terminal: () => ({ cols: 24, buffer: { active: over, normal: buffer(shell) } }) as never })
+    const agent = shownAgent('narrow', known)
+    release()
+    return agent
+  }
+  const claude: [string, boolean?][] = [[P], [' claude --session-id 5f4', true], ['addd1-a8e2-4fbd', true]]
+  assert.equal(icon([...claude, [P], [' codex', true]], 'claude'), 'codex')
+  assert.equal(icon([...claude, ['PS C:\\Users\\duyng\\gho'], ['st-test> codex', true]], 'claude'), 'codex', 'the prompt itself is cut in two')
+  assert.equal(icon([[P], [' codex', true], [P], [' claude', true]], 'codex', buffer([['Trust this folder?'], ['❯ No, exit']])), 'claude')
+  assert.equal(icon([...claude, [P]], 'claude', buffer([...claude, [P]])), undefined, 'back at the shell')
+})
+
+test('a terminal has one name: the one the person gave, else its task, else the one it was opened with', () => {
+  assert.equal(terminalName('Claude Code 1', 'Fix the login'), 'Fix the login')
+  assert.equal(terminalName('Claude Code 1', ''), 'Claude Code 1')
+  assert.equal(terminalName('Server log', 'npm run dev'), 'Server log')
+  assert.equal(terminalName('Terminal 4', undefined), 'Terminal 4')
+})
+
+test('another agent in a pane takes over the name the app gave it, never one a person gave', () => {
+  assert.equal(takenOverName('Claude Code 5', 'codex', []), 'Codex 5')
+  assert.equal(takenOverName('Codex 2', 'claude', []), 'Claude Code 2')
+  assert.equal(takenOverName('Claude Code 5', 'codex', ['Codex 5', 'Codex 6']), 'Codex 7')
+  assert.equal(takenOverName('Claude Code 5', 'claude', []), undefined)
+  assert.equal(takenOverName('Claude Code 5', undefined, []), undefined, 'a shell keeps it: Relaunch still means that agent')
+  assert.equal(takenOverName('Terminal 4', 'codex', []), undefined)
+  assert.equal(takenOverName('Claude Code review', 'codex', []), undefined)
 })
