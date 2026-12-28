@@ -1,0 +1,84 @@
+import type { Act } from './command.ts'
+
+// Three sources can each make a step ask: the model's own flag, the name Windows gives the control, and this word list.
+// None of them can make a step stop asking.
+
+export interface ElementInfo { name: string; role: string; password: boolean }
+/** `every`: each click and key asks. `risky`: only steps this file doubts. */
+export type AskLevel = 'every' | 'risky'
+export type Risk =
+  | { level: 'free' }
+  | { level: 'ask'; reason: string }
+  /** The person may only do it themselves or say no. */
+  | { level: 'person'; reason: string }
+  | { level: 'refuse'; reason: string }
+
+const WORDS = [
+  'send', 'submit', 'post', 'publish', 'reply', 'share', 'tweet', 'forward',
+  'delete', 'remove', 'erase', 'discard', 'trash', 'empty', 'clear', 'uninstall', 'reset', 'format', 'overwrite', 'replace',
+  'pay', 'buy', 'purchase', 'order', 'checkout', 'check out', 'transfer', 'subscribe', 'donate', 'place order',
+  'sign in', 'signin', 'log in', 'login', 'sign up', 'sign out', 'log out', 'authorize', 'authorise',
+  'install', 'update', 'run', 'allow', 'approve', 'accept', 'agree', 'confirm', 'yes', 'ok', 'grant',
+  'gửi', 'đăng', 'trả lời', 'chia sẻ', 'chuyển tiếp', 'xóa', 'xoá', 'gỡ', 'bỏ', 'dọn', 'đặt lại',
+  'thanh toán', 'trả tiền', 'mua', 'đặt hàng', 'chuyển khoản', 'chuyển tiền', 'nạp', 'rút',
+  'đăng nhập', 'đăng xuất', 'đăng ký', 'cài', 'cài đặt', 'cập nhật', 'chạy', 'cho phép', 'chấp nhận', 'đồng ý', 'xác nhận',
+]
+const SECRET = ['password', 'passcode', 'pin', 'otp', 'one time code', 'verification code', 'security code', 'cvv', 'cvc', 'card number',
+  'recovery phrase', 'seed phrase', 'secret key', 'mật khẩu', 'mã xác nhận', 'mã xác minh', 'mã otp', 'mã pin', 'số thẻ']
+
+const plain = (text: string) => ` ${text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `
+const has = (text: string, list: string[]) => list.find(word => plain(text).includes(` ${word} `))
+
+/** A payment card number, by its length and check digit. */
+export function looksLikeCard(text: string): boolean {
+  return (text.match(/\d(?:[ -]?\d){12,18}/g) ?? []).some(run => {
+    const digits = [...run.replace(/\D/g, '')].reverse().map(Number)
+    return digits.reduce((sum, digit, i) => sum + (i % 2 ? (digit * 2 > 9 ? digit * 2 - 9 : digit * 2) : digit), 0) % 10 === 0
+  })
+}
+
+const MODIFIERS = new Set(['ctrl', 'alt', 'shift'])
+const KEYS = new Set(['enter', 'tab', 'esc', 'backspace', 'delete', 'space', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown',
+  ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`), ...'abcdefghijklmnopqrstuvwxyz0123456789'])
+/** Moves around or edits text without sending, closing or pasting anything. */
+const QUIET = new Set(['tab', 'shift+tab', 'esc', 'backspace', 'space', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown',
+  'shift+enter', 'ctrl+a', 'ctrl+c', 'ctrl+f', 'ctrl+home', 'ctrl+end', 'ctrl+left', 'ctrl+right', 'shift+left', 'shift+right', 'shift+up', 'shift+down'])
+
+/** "Ctrl + Shift + T" to "ctrl+shift+t"; null for a key the bot may not press at all. */
+export function normalizeKeys(keys: string): string | null {
+  const parts = keys.toLowerCase().split('+').map(part => part.trim())
+  const alias: Record<string, string> = { control: 'ctrl', return: 'enter', escape: 'esc', del: 'delete', pgup: 'pageup', pgdn: 'pagedown' }
+  const names = parts.map(part => alias[part] ?? part)
+  const key = names.pop()!
+  if (!KEYS.has(key) || names.some(name => !MODIFIERS.has(name)) || new Set(names).size !== names.length) return null
+  const held = ['ctrl', 'alt', 'shift'].filter(name => names.includes(name))
+  // Ctrl+Alt holds Ghost Bot's own shortcuts; Alt+Tab, Alt+Esc, Ctrl+Esc and Ctrl+Shift+Esc leave the allowed app.
+  if (held.includes('ctrl') && held.includes('alt')) return null
+  if (held.includes('alt') && ['tab', 'esc', 'space'].includes(key)) return null
+  if (held.includes('ctrl') && key === 'esc') return null
+  return [...held, key].join('+')
+}
+
+/** `element` is the control under the pointer, or the focused one for typing and keys; null when Windows gave no name. */
+export function assess(command: Act, element: ElementInfo | null, level: AskLevel): Risk {
+  if (command.action === 'scroll') return { level: 'free' }
+  if (command.action === 'key') {
+    const keys = normalizeKeys(command.keys)
+    if (!keys) return { level: 'refuse', reason: 'That key is not allowed.' }
+    if (!QUIET.has(keys)) return { level: 'ask', reason: `Press ${keys}` }
+  }
+  if (command.action === 'type') {
+    const field = `${element?.name ?? ''} ${command.target}`
+    if (element?.password || has(field, SECRET) || looksLikeCard(command.text)) {
+      return { level: 'person', reason: 'Passwords, codes and card numbers are yours to type.' }
+    }
+    // A line break in the text is an Enter, and Enter sends in many apps.
+    if (/[\r\n]/.test(command.text)) return { level: 'ask', reason: 'The text has a line break, which can send it' }
+  }
+  if (command.risky) return { level: 'ask', reason: 'The bot marked this as risky' }
+  const name = command.action === 'key' ? '' : command.target
+  const word = has(`${element?.name ?? ''} ${name}`, WORDS)
+  if (word) return { level: 'ask', reason: `The control says “${word}”` }
+  if (!element?.name && command.action !== 'key') return { level: 'ask', reason: 'Windows does not say what this control is' }
+  return level === 'every' ? { level: 'ask', reason: 'You asked to approve every step' } : { level: 'free' }
+}

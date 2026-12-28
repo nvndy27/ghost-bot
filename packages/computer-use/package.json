@@ -17,10 +17,12 @@
     "./browser-policy": "./src/browser/network-policy.ts",
     "./browser": "./src/browser/playwright-browser-backend.ts",
     "./isolated-browser": "./src/browser/bwrap-browser-worker.ts",
-    "./isolation": "./src/isolation/bwrap-isolation-worker.ts"
+    "./isolation": "./src/isolation/bwrap-isolation-worker.ts",
+    "./desktop": "./src/desktop/index.ts"
   },
   "dependencies": {
-    "playwright-core": "^1.65.1"
+    "playwright-core": "^1.65.1",
+    "zod": "^4.6.7"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
