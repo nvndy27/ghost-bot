@@ -995,13 +995,9 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
         <div className="wt-project-actions">
           {canRepair && <button className="wt-action wt-action-primary" disabled={busy} onClick={repairProject}>Reconnect folder</button>}
           {terminal && project && available && <>
-            {onWindows && !fixture ? <details className="wt-launch-menu"
-              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
-              onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false }}>
-              <summary className="wt-action" title={full ? limitNote : newIn('New terminal')} aria-label={follow ? newIn('New terminal') : 'New terminal'}><Plus size={15} aria-hidden="true" /></summary>
-              <div onClick={event => { event.currentTarget.parentElement!.removeAttribute('open') }}>
-                <div className="wt-agent-clis" role="group" aria-label="Shells">{shellButtons('wt-action')}</div></div>
-            </details> : <button className="wt-action" title={full ? limitNote : newIn('New terminal')} aria-label={follow ? newIn('New terminal') : 'New terminal'} disabled={!canOpen} onClick={() => openNew()}>
+            {onWindows && !fixture ? <MenuButton label={follow ? newIn('New terminal') : 'New terminal'} title={full ? limitNote : newIn('New terminal')} className="wt-action" alignRight
+              disabled={!canOpen} icon={<Plus size={15} aria-hidden="true" />}>{close =>
+                windowsShells.map(([id, label]) => <MenuItem key={id} icon={TerminalSquare} label={label} onSelect={() => { close(); openNew({ shell: id }) }} />)}</MenuButton> : <button className="wt-action" title={full ? limitNote : newIn('New terminal')} aria-label={follow ? newIn('New terminal') : 'New terminal'} disabled={!canOpen} onClick={() => openNew()}>
             <Plus size={15} aria-hidden="true" />
             </button>}
             {!fixture && agentClis.map(agent => <button key={agent} className="wt-action" disabled={!canOpen}

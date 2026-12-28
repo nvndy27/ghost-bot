@@ -231,6 +231,29 @@ test('the cross over a pane closes it', async () => {
   })
 })
 
+// The title bar drags the window. What a closed menu leaves in it, Windows still takes for the title bar: the cross of the
+// terminal under it was dead (seen on Windows 11 with 0.2.70).
+test('on Windows the menu of shells opens one, and leaves nothing in the title bar when it closes', async () => {
+  await withProjects(async ({ page, projectA }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }))
+    await page.reload()
+    await chat(page, 'Shop Bot').waitFor()
+    await split(page)
+    const add = page.locator('#wt-titlebar-tools').getByLabel(/^New terminal/).first()
+    const left = () => page.locator('.wt-top').getByText('Command Prompt').count()
+    await add.click()
+    await page.locator('.wt-top').getByText('Command Prompt').waitFor()
+    assert.equal(await page.locator('.wt-top .gb-menu').evaluate(menu => getComputedStyle(menu).getPropertyValue('app-region')), 'no-drag')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+    assert.equal(await left(), 0)
+    await add.click()
+    await page.locator('.wt-top').getByText('PowerShell').click()
+    await waitCreated(page, [projectA])
+    assert.equal(await left(), 0)
+  })
+})
+
 test('a terminal just opened has the keyboard, and the panel is about it', async () => {
   await withProjects(async ({ page }) => {
     await split(page)

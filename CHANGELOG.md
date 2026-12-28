@@ -18,6 +18,8 @@
 
 - A terminal just opened is the one the panel shows and the keyboard types in. While its project is still being read, the centre says "Opening shop…" and the buttons already work.
 
+- On Windows, the menu of shells behind + no longer leaves a dead spot over the terminals. After it closed, the close button of the pane under it did nothing.
+
 - The green dot on Terminal no longer says "1 running" for a Codex that waits.
 
 - Codex names its terminal after the folder until it has a task; that is no longer taken for the task.
