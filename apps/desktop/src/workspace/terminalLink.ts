@@ -252,6 +252,8 @@ export function commandRunning(id: string): boolean {
   const end = promptEnd.get(id)
   return end !== undefined && !atPrompt(line) && !line.endsWith(end)
 }
+/** At work, as every count and dot says it. An agent's output tells; only for a shell does the cursor off a prompt mean a command. */
+export const isWorking = (id: string, agent: AgentCli | undefined): boolean => busy.has(id) || (!agent && commandRunning(id))
 export const hasWorked = (id: string) => worked.has(id)
 export function noteInput(id: string, now = Date.now()): void {
   const state = activity.get(id) ?? { since: 0, last: 0, typed: 0 }

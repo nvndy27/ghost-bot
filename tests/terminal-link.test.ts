@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { agentState, armAuto, notifyFinished, previewLines, questionLine, runPrompt, takeAuto, waitingFor } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { test } from 'node:test'
-import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, noteFolders, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, takenOverName, terminalName, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { TERMINAL_MARK, busyTerminals, cleanOutput, markTerminalUsed, noteInput, noteOutput, pasteData, hasWorked, lastActivity, noteEnter, commandRunning, isWorking, noteFolders, noteResize, noteTitle, paneTitles, registerTerminal, runningAgent, shownAgent, settledOutput, takenOverName, terminalName, terminalContext } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -252,4 +252,16 @@ test('a title that is only the name of a project’s folder is no task: Codex se
   noteTitle('folder', 'later'); noteFolders(['later'])
   assert.equal(paneTitles().get('folder'), '')
   noteFolders([])
+})
+
+test('an agent that waits is not a command at work, wherever its cursor stands', () => {
+  // Codex 0.180.0 keeps the cursor in its box, with its own lines under it; opened by the app, its command was never followed by a key.
+  const rows = ['>_ OpenAI Codex (v0.180.0)', '', '› Ask Codex to do anything', '  GPT-6.3 Astra default · ~\\ghost-test', '']
+  const release = registerTerminal('agent-idle', { label: 'Codex 4', send: async () => {}, terminal: () => ({ cols: 80, buffer: { active: { length: rows.length, baseY: 0, cursorY: 4,
+    getLine: (at: number) => ({ isWrapped: false, translateToString: () => rows[at] ?? '' }) } } }) as never })
+  noteEnter('agent-idle')
+  assert.equal(commandRunning('agent-idle'), true, 'what a shell with this screen would be')
+  assert.equal(isWorking('agent-idle', 'codex'), false)
+  assert.equal(isWorking('agent-idle', undefined), true)
+  release()
 })

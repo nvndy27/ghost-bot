@@ -18,6 +18,8 @@
 
 - A terminal just opened is the one the panel shows and the keyboard types in. While its project is still being read, the centre says "Opening shop…" and the buttons already work.
 
+- The green dot on Terminal no longer says "1 running" for a Codex that waits.
+
 - Codex names its terminal after the folder until it has a task; that is no longer taken for the task.
 
 - Panel: the branch and "No uncommitted changes" show in large repositories too. Changed files have a count, the kind of change, and the name before the folder. Terminals of other projects and pull requests are one row each until opened; a terminal that needs you is always listed. Groups have the list of terminals and its +.

@@ -10,7 +10,7 @@ import { Workspace } from './Workspace.tsx'
 import { UsageMeter } from './UsageMeter.tsx'
 import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, questionLine } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, paneTitles, shownAgent, settledOutput, watchBusy } from './terminalLink.ts'
+import { busyTerminals, isWorking, terminalName, paneTitles, shownAgent, settledOutput, watchBusy } from './terminalLink.ts'
 import { rightPanel, rightPanelToggle, workspaceRequest } from './workspaceEvents.ts'
 import './workspace.css'
 
@@ -58,11 +58,11 @@ export function DesktopShell() {
           const agent = shownAgent(s.id, readAgentPanes().find(item => item.terminal === s.id)?.agent)
           return {
             id: s.id,
-            label: title || name,
+            label: terminalName(name, title),
             detail: question ? questionLine(question) : title && title !== name ? name : 'Running a command',
             state: s.state,
             ...(agent ? { runtimeId: AGENT_RUNTIMES[agent] } : {}),
-            activity: question ? 'needs you' as const : busy.has(s.id) || commandRunning(s.id) ? 'running' as const : 'idle' as const,
+            activity: question ? 'needs you' as const : isWorking(s.id, agent) ? 'running' as const : 'idle' as const,
           }
         }),
     [terminalSessions, busy, settled, titles],
