@@ -8,6 +8,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - The three real installers, run through `agent-install.ts` on clean hosted computers (`scripts/verify-agent-installers.ts`, CI target `installers`): all installed, none asked anything. Windows Server 2022: Claude Code 2.1.358 in 31 s, Codex 0.180.0 in 16 s, Antigravity 1.6.4 in 23 s. Ubuntu 22.04: 8, 7 and 4 s. Signed out, all three answer their status command with exit code 1.
 - The packaged app on clean hosted Windows (`verify-windows-app.mjs`): Install pressed for Codex and Antigravity, each then offered Sign in, and the title bar offered them without a restart.
 - `tests/agent-install.test.ts` (8) and `tests/agent-setup-electron.test.ts` (5, the built app with a stand-in installer).
+- On the maintainer's Windows 11, over 0.2.70 and earlier 0.2.71 builds: the button shows without a dot, all three agents read Ready, the three Claude terminals came back.
+- Seen there: a third-party taskbar showed a pinned Ghost Bot as a letter beside the open window. The app now tells Windows the id its shortcuts carry. The old pin did not join the window by itself: it was pinned again by hand.
 - Not run: a real sign-in from the new button; Fedora; a computer where the antivirus or the network blocks the script.
 
 ## Split follows the chat, icons, names and the panel (#329), 2026-12-28
