@@ -3519,15 +3519,15 @@ export function App({
               sessionId: activeSessionId,
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
-              report: (label, output, prompt) => {
-                const message = terminalReport(label, output, prompt)
+              report: (label, output, prompt, closed) => {
+                const message = terminalReport(label, output, prompt, closed)
                 if (!message) return
                 armAuto(activeSessionId, false)
                 void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)
               },
               open: onOpenTerminal ? () => void handleOpenTerminalForContext() : undefined,
-              openAgent: onOpenTerminal && window.ghostBot?.listWorkspaceRuntimes && activeBot.projectId ? agent => new Promise(done => requestWorkspace({
-                kind: 'agent', projectId: activeBot.projectId!, agent, done: opened => { if ('id' in opened) showInPanel(opened.id); done(opened) },
+              openAgent: onOpenTerminal && window.ghostBot?.listWorkspaceRuntimes && activeBot.projectId ? (agent, after) => new Promise(done => requestWorkspace({
+                kind: 'agent', projectId: activeBot.projectId!, agent, after, done: opened => { if ('id' in opened) showInPanel(opened.id); done(opened) },
               })) : undefined,
               provider: runtimeId => resolveProviderEntry(runtimeId, false, runtimeSnapshot, providerCatalog),
               // In Split the centre has the terminals; the chat stays beside them.

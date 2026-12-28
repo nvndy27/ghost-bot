@@ -18,7 +18,7 @@ import { ActivityMascot } from './ActivityMascot.tsx'
 import { ProjectFilesPanel } from './ProjectFilesPanel.tsx'
 import { WorkspaceGitChanges } from '../components/workspace/WorkspaceGitChanges.tsx'
 import { trustLabel } from './ProjectSettings.tsx'
-import { projectsChanged, refreshProjects, retryInspection, TerminalProjectSelectedEvent, watchWorktrees } from './projectRegistryEvents.ts'
+import { projectsChanged, readWorktrees, refreshProjects, retryInspection, TerminalProjectSelectedEvent, watchWorktrees } from './projectRegistryEvents.ts'
 import { arrange, geometry, leaf, maxPanes, movePane, panes, resized, retain, withLeaf, type Divider, type Edge } from './layout.ts'
 import { defaultWorkspace, layoutKey, restoreLayouts, splitId, type WorkspaceLayout } from './terminalLayouts.ts'
 import { onWindows, readTerminalPreferences, terminalPreferencesChanged, windowsShells } from './terminalPreferences.ts'
@@ -27,9 +27,9 @@ import { projectListState, terminalSurfaceState, type WorkspaceActionId } from '
 import type { AgentSession } from '@ghost-bot/shared-types/ipc'
 import { SessionsPanel, resumeCommand } from './SessionsPanel.tsx'
 import { moveTab, requestWorkspace, taskChatOpen, watchChat, workspaceRequest, type WorkspaceRequest } from './workspaceEvents.ts'
-import type { OpenedAgent } from './terminalAgent.ts'
+import { continues, loseConversation, type OpenedAgent } from './terminalAgent.ts'
 import { pickCell, projectNames } from './panelCell.ts'
-import { busyTerminals, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent, shownAgent } from './terminalLink.ts'
+import { busyTerminals, paneById, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, runningAgent, shownAgent } from './terminalLink.ts'
 import { AGENT_INSTALL, agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
@@ -267,7 +267,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
     const request = new AbortController()
     const { signal } = request
     let stopWatching = () => {}
-    void retryInspection(() => bridge.listProjectWorktrees(projectId), signal).then(value => {
+    void readWorktrees(() => bridge.listProjectWorktrees(projectId), signal).then(value => {
       if (signal.aborted) return
       setInventory({ projectId, value })
       setMessage(message => message === 'Worktree inventory unavailable.' ? '' : message)
@@ -480,8 +480,10 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       }
     })
   }
-  /** An agent for a prompt in the chat, in that chat's own project and worktree. What Terminal has selected stays as it is. */
-  async function openAgent(id: string, { cli: agent, model, effort }: RunChoice): Promise<OpenedAgent> {
+  /** An agent for a prompt in the chat, in that chat's own project and worktree. What Terminal has selected stays as it is.
+   *  `after`: a terminal whose agent has closed; its conversation goes on in the new one. */
+  async function openAgent(id: string, choice: RunChoice, after?: string): Promise<OpenedAgent> {
+    const { cli: agent, model, effort } = choice
     const owner = projects?.find(item => item.projectId === id)
     if (!terminal || !restored) return { error: 'This build cannot open terminals.' }
     if (!owner) return { error: 'This project is not in Ghost Terminal any more.' }
@@ -495,14 +497,29 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       const place = { projectId: id, worktreeId: now.worktreeId }
       const untrusted = owner.trust !== 'remembered' && owner.trust !== 'session'
       if (untrusted && !await bridge.authorizeProjectShell(place)) return { error: 'This project does not allow terminals.', reason: 'denied' }
-      const sessionId = agent === 'claude' ? crypto.randomUUID() : undefined
-      const command = agentCommand(agent, sessionId, false, { model, effort })
+      const old = after ? readAgentPanes().find(item => item.terminal === after) : undefined, goesOn = after && continues(after, choice)
+      let cwd = goesOn && old?.cwd || owner.path
+      if (after) {
+        const past = goesOn && agent === 'codex' ? (await retryInspection(() => bridge.listAgentSessions!(id), new AbortController().signal)).find(item => item.id === goesOn) : undefined
+        if (past) cwd = past.cwd
+        if (!goesOn || !(past ?? (agent === 'claude' && (!terminal.saved || await terminal.saved(goesOn))))) {
+          if (goesOn) loseConversation(goesOn)
+          return { error: `The conversation of ${paneById(after)?.label ?? AGENT_CLI_LABELS[agent]} was not found on this computer. Nothing was sent. Try again opens a new one.` }
+        }
+      }
+      const sessionId = goesOn || (agent === 'claude' ? crypto.randomUUID() : undefined)
+      const elsewhere = goesOn && cwd.toLowerCase() !== owner.path.toLowerCase() ? goesOn : undefined
+      let command: string | null = elsewhere ? null : agentCommand(agent, sessionId, Boolean(goesOn), goesOn && old ? old : choice)
       const session = await terminal.create(place, { cols: 80, rows: 24 })
+      if (elsewhere) command = resumeCommand({ agent: agent as 'claude' | 'codex', id: elsewhere, cwd } as AgentSession, session.profile)
       await terminal.rename(session.id, `${AGENT_CLI_LABELS[agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
       saveAgentPane({ key: crypto.randomUUID(), projectId: id, worktreeId: place.worktreeId ?? undefined,
-        agent, terminal: session.id, started: Date.now(), sessionId, cwd: owner.path, model, effort })
+        agent, terminal: session.id, started: Date.now(), sessionId, cwd, model: model ?? old?.model, effort: effort ?? old?.effort, from: after })
+      // A conversation lives in one pane only.
+      if (old) saveAgentPane({ ...old, sessionId: undefined })
       setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])
       setLayouts(current => restoreLayouts(JSON.stringify(current), withWaiting([...sessionsNow.current.filter(item => item.id !== session.id), session])))
+      if (!command) return { error: 'The folder of this conversation cannot be typed safely into this shell. Resume it from the Sessions tab.' }
       void runInNewTerminal(session.id, command)
       if (untrusted) {
         const event = new Event(projectsChanged)
@@ -948,7 +965,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
       else create()
       return
     }
-    if (request.kind === 'agent') { void openAgent(request.projectId, request.agent).then(request.done); return }
+    if (request.kind === 'agent') { void openAgent(request.projectId, request.agent, request.after).then(request.done); return }
     if (request.kind === 'terminal') {
       const session = sessions.find(item => item.id === request.id)
       if (session) reveal(session)

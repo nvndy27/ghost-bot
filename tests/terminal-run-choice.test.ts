@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentCommand, canPass, saveAgentPane, type RunChoice } from '../apps/desktop/src/workspace/agentPanes.ts'
-import { agentState, keepCardEdit, meantFor, openAndSend, resetPrompt, runPrompt, runTarget, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentState, continues, keepCardEdit, loseConversation, meantFor, openAndSend, resetPrompt, runPrompt, runTarget, stopPrompt, type OpenAgent } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { registerTerminal, setChatSeesTerminal, terminalReport } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
@@ -255,5 +255,86 @@ test('a terminal that is open already is not called opening', async () => {
   await wait(20)
   assert.deepEqual([agentState('k14')?.phase, agentState('k14')?.found], ['opening', true])
   await done
+  pane.release()
+})
+
+/** Real Codex 0.180.0 on Linux: Ctrl+C while it works. It draws the menu over its status line and leaves it there when the work ends. */
+const EXIT_MENU = '• ALL DONE 42\n\n  Worked for 25s • 6:03 AM\n\n  Task is still running\n  Choose what happens to the current task.\n\n› 1. Cancel task        Stop the current task and stay in Codex\n' +
+  '  2. Run in background  Exit Codex and leave the task running\n  3. Exit               Stop the current task and exit Codex\n\n  enter select · esc back'
+const TALK = '01a2bb40-87aa-7461-a6ef-2a831e5c06d1'
+const LEFT = `me@box:~/shop$ codex\nDisconnected from this task. The current turn was stopped.\nTo reconnect, run:\n  codex resume ${TALK}\nme@box:~/shop$`
+
+test('a card behind another one says that the agent asks, not that it works', async t => {
+  const pane = codexPane('t15', IDLE())
+  t.after(pane.release)
+  const slow = { ...fast, run: { poll: 5, quiet: 60, limit: 3000 } }
+  const first = openAndSend('k15a', { cli: 'codex' }, 'first', 't15', noOpen, () => {}, slow, pane.id)
+  while (pane.sent.length < 2) await wait(5)
+  pane.screen = WORKING
+  const second = openAndSend('k15b', { cli: 'codex' }, 'second', 't15', noOpen, () => {}, slow, pane.id)
+  await wait(40)
+  assert.equal(agentState('k15b')?.phase, 'waiting')
+  pane.screen = EXIT_MENU
+  await wait(40)
+  assert.equal(agentState('k15b')?.phase, 'asking')
+  assert.equal(runTarget('t15', { cli: 'codex' }, pane.id)?.state, 'asking')
+  assert.deepEqual(pane.sent, [paste('first'), '\r'], 'nothing is typed into the menu')
+  pane.screen = IDLE()
+  await Promise.all([first, second])
+  assert.deepEqual(pane.sent, [paste('first'), '\r', paste('second'), '\r'])
+})
+
+test('an agent that is closed before it was done is not reported as finished', async () => {
+  const pane = codexPane('t16', IDLE())
+  const said: unknown[][] = []
+  const done = openAndSend('k16', { cli: 'codex' }, 'count the lines', 't16', noOpen, (...report) => said.push(report), fast, pane.id)
+  while (pane.sent.length < 2) await wait(5)
+  pane.screen = LEFT
+  await done
+  pane.release()
+  assert.equal(agentState('k16')?.phase, 'stopped')
+  assert.equal(said[0]![3], true)
+  setChatSeesTerminal(true)
+  const message = terminalReport('Codex 4', LEFT, 'count the lines', true)!
+  setChatSeesTerminal(false)
+  assert.match(message, /^Automatic message from Ghost Bot: Codex 4 was closed before the app saw it finish this prompt, as the user sent it:\n> count the lines\n/)
+  assert.doesNotMatch(message, /Codex 4 finished/)
+})
+
+test('Run goes on with the conversation of an agent that has closed, and finds it again where it went', async () => {
+  const pane = codexPane('t17', LEFT), other = codexPane('t17', IDLE())
+  assert.equal(continues(pane.id, { cli: 'codex' }), TALK)
+  assert.equal(continues(pane.id, { cli: 'claude' }), undefined, 'another provider was chosen')
+  assert.equal(continues(pane.id, { cli: 'codex', model: 'gpt-6-luna', effort: 'low' }), undefined, 'another model was chosen')
+  assert.equal(continues(other.id, { cli: 'codex' }), undefined, 'it still runs')
+  assert.equal(runTarget('t17', { cli: 'codex' }, pane.id), undefined, 'a free Codex with another conversation is not it')
+  const asked: unknown[][] = []
+  const next = codexPane('t17', IDLE())
+  const open: OpenAgent = async (...given) => {
+    asked.push(given)
+    saveAgentPane({ key: next.id, projectId: 't17', agent: 'codex', terminal: next.id, started: 2, sessionId: TALK, from: pane.id })
+    return { id: next.id }
+  }
+  await openAndSend('k17', { cli: 'codex' }, 'go on', 't17', open, () => {}, fast, pane.id)
+  assert.deepEqual(asked, [[{ cli: 'codex' }, pane.id]])
+  assert.deepEqual([pane.sent, other.sent, next.sent], [[], [], [paste('go on'), '\r']])
+  assert.equal(runTarget('t17', { cli: 'codex' }, pane.id)?.id, next.id, 'the next prompt for it goes there too')
+  pane.release(); other.release(); next.release()
+})
+
+test('a conversation that is gone is not offered again', () => {
+  const pane = codexPane('t18', LEFT.replaceAll('01a2', '01a3'))
+  const id = continues(pane.id, { cli: 'codex' })!
+  loseConversation(id)
+  assert.equal(continues(pane.id, { cli: 'codex' }), undefined)
+  pane.release()
+})
+
+test('Claude goes on with the conversation its pane is recorded with', () => {
+  const pane = codexPane('t19', 'PS C:\\shop>')
+  saveAgentPane({ key: pane.id, projectId: 't19', agent: 'claude', terminal: pane.id, started: 1, sessionId: TALK, model: 'haiku', effort: 'low' })
+  assert.equal(continues(pane.id, { cli: 'claude' }), TALK)
+  assert.equal(continues(pane.id, { cli: 'claude', model: 'haiku', effort: 'low' }), TALK, 'what it was opened with is no other choice')
+  assert.equal(continues(pane.id, { cli: 'codex' }), undefined)
   pane.release()
 })

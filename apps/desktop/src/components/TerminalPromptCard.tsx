@@ -5,7 +5,7 @@ import type { ProviderLiveEntry } from '../state/providerCatalog.ts'
 import { AGENT_INSTALL, readAgentPanes, type RunChoice } from '../workspace/agentPanes.ts'
 import { projectNames } from '../workspace/panelCell.ts'
 import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
-import { agentName, agentState, answerIn, cannotOpen, cardEdit, keepCardEdit, meantFor, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
+import { agentName, agentState, answerIn, cannotOpen, cardEdit, continues, follow, keepCardEdit, meantFor, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
 import { findTerminal, paneById, shownAgent } from '../workspace/terminalLink.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
@@ -19,7 +19,7 @@ export const TerminalChat = createContext<{
   projectId: string | undefined
   /** Skip permissions: send to agent terminals without asking. */
   skip: boolean
-  report: (label: string, output: string, prompt: string) => void
+  report: (label: string, output: string, prompt: string, closed?: boolean) => void
   open: (() => void) | undefined
   /** Opens an agent in this chat's project and worktree, without leaving the chat. */
   openAgent?: OpenAgent | undefined
@@ -76,6 +76,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const choice: RunChoice = chosen ?? { cli: clis.find(cli => !cannotOpen(cli) && (!installed.length || installed.includes(cli))) ?? 'claude' }
   const idle = phase === 'ready' || phase === 'error'
   const goes = picks && idle && projectId ? runTarget(projectId, choice, named?.id) : undefined
+  // Its agent has closed: Run goes on with that conversation, wherever it went last, unless something else was chosen.
+  const last = named && follow(named.id), goesOn = Boolean(picks && idle && !goes && last && continues(last, choice))
   const pane = picks ? goes && paneById(goes.id) : named?.pane
   const waiting = phase === 'opening' || phase === 'asking' || phase === 'waiting'
   const wasSent = state?.at !== undefined && phase !== 'error' && !waiting
@@ -208,8 +210,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
       {phase === 'error' && state?.reason === 'missing' && cli && AGENT_INSTALL[cli] && <p className="gb-prompt-install"><code>{AGENT_INSTALL[cli]}</code><CopyButton text={AGENT_INSTALL[cli]} /></p>}
       {picks && idle && !editing && chat.provider && <>
         <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose}
-          plain={named && !choice.model && goes?.id === named.id ? `As in ${goes.label}` : undefined} />
-        <small>{named && !there && runsThere === choice.cli && goes?.id !== named.id && `${named.pane.label} no longer runs ${agentName(choice.cli)}. `}{phase === 'error' && goes?.state === 'draft' ? '' : whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
+          plain={named && !choice.model && (goesOn || goes?.id === last) ? `As in ${goes?.label ?? named.pane.label}` : undefined} />
+        <small>{named && !there && runsThere === choice.cli && goes?.id !== named.id && `${named.pane.label} no longer runs ${agentName(choice.cli)}. `}{phase === 'error' && goes?.state === 'draft' ? '' : whereTo(goes, choice.cli, projectNames.get(projectId!), branch, goesOn)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
       </>}
       {phase === 'opening' && cli && <small>Sent as soon as {agentName(cli)} is ready.</small>}
       {phase === 'waiting' && <small>Not sent yet. It goes by itself when {(state?.pane && paneById(state.pane)?.label) ?? 'the terminal'} is done.</small>}
@@ -253,8 +255,8 @@ function headState(phase: AgentState['phase'], latest: boolean, cli?: AgentCli, 
 }
 
 /** Where Run sends the prompt, in a sentence, before it is pressed. */
-function whereTo(goes: RunTarget | undefined, cli: AgentCli, project: string | undefined, branch: string | null | undefined): string {
-  if (!goes) return `Opens a new ${agentName(cli)} terminal${project ? ` in ${project}` : ''}${branch ? `, on ${branch}` : ''}.`
+function whereTo(goes: RunTarget | undefined, cli: AgentCli, project: string | undefined, branch: string | null | undefined, goesOn: boolean): string {
+  if (!goes) return `${goesOn ? 'Continues its conversation in' : 'Opens'} a new ${agentName(cli)} terminal${project ? ` in ${project}` : ''}${branch ? `, on ${branch}` : ''}.`
   if (goes.state === 'working') return `${goes.label} is working. It runs there when that is done.`
   if (goes.state === 'asking') return `${goes.label} is asking you something. It runs there after you answer.`
   if (goes.state === 'draft') return `${goes.label} has text in its input box that was not sent. Send or clear it there first.`

@@ -2,6 +2,15 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Release 0.2.70 (#326), 2026-12-28
+
+- Found while checking the open faults of 0.2.69 against the code and real Codex 0.180.0 on Linux with a fake model server (no account, no quota). Five faults fixed, each with a test that failed first; the card's words were tested in the built app only after the change.
+- The same real Codex, driven by the app's own code: with a second card waiting, Ctrl+C made that card say Codex is asking, and nothing was typed into the menu; Exit and Run in background in that menu were told to the bot as closed, not finished; Run then opened `codex resume <id>` and the prompt was answered in the old conversation, also after the task had gone on in the background.
+- Measured: `codex resume <id>` with `-c model_reasoning_effort=…` opens read-only ("This conversation is open in another app"); with `-m` alone or no flag it does not. So another model on the card starts a new conversation. Codex prints an id also when nothing was asked, and then cannot resume it: the app looks for the saved session first.
+- "Worktree inventory unavailable": the list gave up after 1.5 s of a busy daemon, while reopening terminals wait much longer. That is the likely cause of what was seen on Windows, not proven there.
+- "Hook failed" in Codex: shown word for word with a failing hook in Codex's own `config.toml`; the app sets no hooks for Codex. The hooks on the maintainer's computer were not looked at.
+- Not run: this build on Windows, a conversation of Claude continued from a card, a prompt that Claude answers.
+
 ## Real-app check of 0.2.69 (#321), 2026-12-28
 
 - Installed on Windows over 0.2.68 (commit e767fc6). The case that failed was run again with real Codex 0.180.0: a prompt waited for Codex 4, Codex 4 was closed from its own menu, nothing was sent. The card said "Codex 4 no longer runs Codex. Opens a new Codex terminal in ghost-test, on thu-nhanh." Run opened Codex 5 as GPT-6 Luna low, the answer came back to its card, and the shell of Codex 4 stayed empty.
