@@ -9,7 +9,7 @@ import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { isGitHubProject, ProjectIcon } from '../workspace/ProjectIcon.tsx'
 import { UpdateNotice } from '../workspace/UpdateNotice.tsx'
 import { formatProviderLabel } from '@ghost-bot/shared-types/runtime'
-import { Archive, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, Ellipsis, Folder, FolderPlus, GitBranch, ListFilter, MessageCircle, Pin, PinOff, Plus, Search, Settings, Settings2, SquarePen, Trash2, TriangleAlert, Users, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, Ellipsis, Folder, FolderPlus, GitBranch, ListFilter, MessageCircle, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, Search, Settings, Settings2, SquarePen, Trash2, TriangleAlert, Users, X } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { orderSidebarItems } from '../state/sidebarOrder.ts'
 import { BotAvatar } from './BotAvatar.tsx'
@@ -20,6 +20,7 @@ import { AskDialog } from './AskDialog.tsx'
 import { DeleteBotAsk } from './EditorParts.tsx'
 import { MenuButton, MenuItem } from './Menu.tsx'
 import { foldSearch } from '../state/userText.ts'
+import { runShortcut } from '../state/shortcuts.ts'
 import { isTaskFinished, readClearedTasks, taskStatusLabel, writeClearedTasks } from '../state/taskStatus'
 
 export interface LeftSidebarProps {
@@ -66,6 +67,7 @@ export interface LeftSidebarProps {
   onRenameProject?: (projectId: string, name: string) => Promise<void> | void
   onRemoveProject?: (projectId: string) => Promise<void> | void
   onOpenSettings: () => void
+  onToggle: () => void
 }
 
 const icon = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE, 'aria-hidden': true } as const
@@ -92,13 +94,18 @@ export function SidebarSearch({ label, value, onChange }: { label: string; value
   </label>
 }
 
-export function SidebarFoot({ onOpenSettings, collapsed }: { onOpenSettings: () => void; collapsed?: boolean }) {
-  return <footer className="gb-side-foot">
+/** Opens and folds the panel, beside Settings. Folded, the two stand one over the other, and the button is where it was. */
+export function SidebarFoot({ onOpenSettings, collapsed, onToggle, label }: { onOpenSettings: () => void; collapsed: boolean; onToggle: () => void; label: string }) {
+  const Fold = collapsed ? PanelLeftOpen : PanelLeftClose
+  return <footer className="gb-side-foot" data-collapsed={collapsed || undefined}>
+    <IconButton label={label} title={`${collapsed ? 'Show' : 'Hide'} sidebar (Ctrl+B)`} aria-expanded={!collapsed} onClick={onToggle}><Fold {...icon} /></IconButton>
     <IconButton label="Open Settings" title="Settings (Ctrl+,)" onClick={onOpenSettings}><Settings {...icon} /></IconButton>
     {!collapsed && <><span className="gb-side-space" /><UpdateNotice /></>}
   </footer>
 }
 
+/** Search in the folded column: opens the panel with the cursor in its box, as Ctrl+K does. */
+export const RailSearch = () => <IconButton label="Search" title="Search (Ctrl+K)" onClick={() => runShortcut('search')}><Search {...icon} /></IconButton>
 
 export function LeftSidebar(props: LeftSidebarProps) {
   const { bots, teams, projects = [], privateTasks = [], organization, unreadCountByBot = {}, waitingBotIds, searchQuery } = props
@@ -289,7 +296,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         </>}
       </div>
 
-      <SidebarFoot onOpenSettings={props.onOpenSettings} />
+      <SidebarFoot label="Hide left sidebar" collapsed={false} onToggle={props.onToggle} onOpenSettings={props.onOpenSettings} />
 
       {deletingBot && createPortal(<DeleteBotAsk name={deletingBot.bot.name} conversations={deletingBot.chats}
         groups={teams.filter((team) => team.memberBotIds.includes(deletingBot.bot.id)).map((team) => team.name)}
@@ -302,6 +309,41 @@ export function LeftSidebar(props: LeftSidebarProps) {
         onConfirm={() => props.onDeleteArchived?.(deleting)} onClose={() => setDeleting(null)} />, document.body)}
     </aside>
   )
+}
+
+type RailProps = Pick<LeftSidebarProps, 'bots' | 'teams' | 'projects' | 'organization' | 'activeBotId' | 'activeTeamId' | 'unreadCountByBot' | 'waitingBotIds'
+  | 'onSelectBot' | 'onSelectTeam' | 'chatBotOf' | 'onCreateBot' | 'onCreateTeam' | 'onAddProject' | 'onOpenSettings' | 'onToggle'>
+/** The folded panel: a column of 48 with the projects, then the bots and groups of no project. A project opens the bot used there last. */
+export function LeftRail(props: RailProps) {
+  const { bots, teams, projects = [], organization, unreadCountByBot = {}, waitingBotIds } = props
+  const known = new Set(projects.map((project) => project.projectId))
+  const personal = (item: { projectId?: string | null }) => !item.projectId || !known.has(item.projectId)
+  const current = props.activeTeamId ? teams.find((team) => team.id === props.activeTeamId)?.projectId : bots.find((bot) => bot.id === props.activeBotId)?.projectId
+  const note = (of: WorkspaceBot[]) => of.some((bot) => waitingBotIds?.has(bot.id)) ? 'waiting' : of.some((bot) => (unreadCountByBot[bot.id] ?? 0) > 0) ? 'unread' : undefined
+  const cell = (id: string, name: string, mark: ReactNode, active: boolean, onClick: () => void, news?: 'waiting' | 'unread') =>
+    <button key={id} type="button" className="gb-rail-cell" aria-current={active || undefined} aria-label={news ? `${name}, ${news === 'waiting' ? 'approval needed' : 'unread'}` : name}
+      title={news ? `${name}\n${news === 'waiting' ? 'Approval needed' : 'Unread'}` : name} onClick={onClick}>{mark}{news && <i data-news={news} aria-hidden="true" />}</button>
+  const ownBots = orderSidebarItems(bots, organization?.pinnedBotIds ?? [], organization?.botOrder ?? []).filter(personal)
+  const ownTeams = orderSidebarItems(teams, organization?.pinnedTeamIds ?? [], organization?.teamOrder ?? []).filter(personal)
+  return <aside className="gb-left-sidebar gb-side-rail" aria-label="Conversations sidebar, folded">
+    <RailSearch />
+    <MenuButton label="New bot, group or project" width={200} icon={<Plus {...icon} />}>{close => <>
+      <MenuItem icon={MessageCircle} label="New bot" onSelect={() => { close(); props.onCreateBot(current ?? null) }} />
+      <MenuItem icon={Users} label="New group" onSelect={() => { close(); props.onCreateTeam(current ?? null) }} />
+      {props.onAddProject && <MenuItem icon={Folder} label="Add project" onSelect={() => { close(); props.onAddProject!() }} />}
+    </>}</MenuButton>
+    <div className="gb-rail-list">
+      {projects.map((project) => cell(project.projectId, project.name, <ProjectIcon projectId={project.projectId} name={project.name} />, project.projectId === current, () => {
+        const bot = props.chatBotOf?.(project.projectId)
+        // Nothing to open there yet: the whole panel shows what the project offers.
+        if (bot) props.onSelectBot(bot.id); else props.onToggle()
+      }, note(bots.filter((bot) => bot.projectId === project.projectId))))}
+      {projects.length > 0 && ownBots.length + ownTeams.length > 0 && <hr />}
+      {ownBots.map((bot) => cell(bot.id, bot.name, <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={22} />, bot.id === props.activeBotId, () => props.onSelectBot(bot.id), note([bot])))}
+      {ownTeams.map((team) => cell(team.id, team.name, <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={22} />, team.id === props.activeTeamId, () => props.onSelectTeam(team.id)))}
+    </div>
+    <SidebarFoot label="Show left sidebar" collapsed onToggle={props.onToggle} onOpenSettings={props.onOpenSettings} />
+  </aside>
 }
 
 function BotMenu({ bot, pinned, props, moves, onDelete }: { bot: WorkspaceBot; pinned: boolean; props: LeftSidebarProps; moves: (close: () => void) => ReactNode; onDelete: () => void }) {

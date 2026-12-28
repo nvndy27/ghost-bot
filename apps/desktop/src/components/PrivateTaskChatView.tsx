@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
-import { ArrowLeft, PanelLeft, PanelRight, Square } from 'lucide-react'
+import { ArrowLeft, PanelRight, Square } from 'lucide-react'
 import type { ChatMessage, WorkspaceBot } from '../types/workspace.ts'
 import { errorText } from '../state/userText.ts'
 import { BotAvatar } from './BotAvatar.tsx'
@@ -11,11 +11,9 @@ import { taskStatusLabel } from '../state/taskStatus'
 export interface PrivateTaskChatViewProps {
   task: PrivateTaskChatRecord
   bot: WorkspaceBot | null
-  leftCollapsed: boolean
   rightCollapsed: boolean
   onBackToGroup: () => void
   onTaskUpdated: (task: PrivateTaskChatRecord) => void
-  onToggleLeft: () => void
   onToggleRight: () => void
 }
 
@@ -24,11 +22,9 @@ const ACTIVE_TASK_STATUSES = new Set(['pending', 'queued', 'running', 'awaiting_
 export function PrivateTaskChatView({
   task,
   bot,
-  leftCollapsed,
   rightCollapsed,
   onBackToGroup,
   onTaskUpdated,
-  onToggleLeft,
   onToggleRight,
 }: PrivateTaskChatViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -131,11 +127,6 @@ export function PrivateTaskChatView({
   return (
     <>
       <header className="gb-chat-header" data-testid="private-task-header">
-        {leftCollapsed && (
-          <IconButton label="Expand left sidebar" onClick={onToggleLeft} pressed={!leftCollapsed}>
-            <PanelLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
-          </IconButton>
-        )}
         <IconButton label="Back to group" title="Back to group" onClick={onBackToGroup}>
           <ArrowLeft size={ICON_SIZE.md} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </IconButton>

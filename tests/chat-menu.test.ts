@@ -20,7 +20,7 @@ const bot = { id: 'b', name: 'Bot', runtimeId: 'claude-plan', workspacePath: '~'
   avatar: { shape: 'circle', color: '#777777', eyes: 'dots' } }
 const at = '2026-01-01T00:00:00.000Z'
 const session = { id: 's', agentId: 'b', accountId: 'local', runtimeId: 'x', externalSessionId: null, title: 'Only one', createdAt: at, updatedAt: at, archivedAt: null }
-const header = (props: object): string => renderToStaticMarkup(createElement(ChatHeader, { bot, nav: { leftCollapsed: false, onToggleLeft: () => {} }, sessions: [session], onSelectSession: () => {}, ...props }))
+const header = (props: object): string => renderToStaticMarkup(createElement(ChatHeader, { bot, nav: {}, sessions: [session], onSelectSession: () => {}, ...props }))
 
 test('the chat menu is there for a bot with one conversation or none', () => {
   assert.match(header({}), /aria-label="Bot: manage conversations"/)

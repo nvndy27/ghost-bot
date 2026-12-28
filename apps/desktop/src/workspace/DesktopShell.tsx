@@ -1,6 +1,7 @@
+import { projectsPanel } from '../state/shortcuts.ts'
 import { FirstRunPermissions } from './Permissions.tsx'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react'
-import { Minus, Square, Copy, X, PanelLeft, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
+import { Minus, Square, Copy, X, ArrowLeft, MessageCircle, SquareTerminal, Columns2 } from 'lucide-react'
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { App, type WorkspaceSettingsSection } from '../App.tsx'
 import type { BackgroundTerminalSummary } from '../state/promptQueue.ts'
@@ -154,6 +155,15 @@ export function DesktopShell() {
     try { localStorage.setItem('ghost-workspace-projects-collapsed', String(collapsed)) }
     catch { /* presentation can continue without storage */ }
   }
+  const projectsRef = useRef(toggleProjects)
+  projectsRef.current = toggleProjects
+  const foldedRef = useRef(sidebarCollapsed)
+  foldedRef.current = sidebarCollapsed
+  useEffect(() => {
+    const answer = (event: Event) => { if (foldedRef.current || (event as CustomEvent<string>).detail === 'toggle') projectsRef.current() }
+    window.addEventListener(projectsPanel, answer)
+    return () => window.removeEventListener(projectsPanel, answer)
+  }, [])
   function windowAction(action: 'minimize' | 'toggle-maximize' | 'close') {
     setWindowError('')
     void bridge?.workspaceWindowAction(action).catch(() => setWindowError('Window action unavailable'))
@@ -179,10 +189,6 @@ export function DesktopShell() {
       <div className="wt-top-start">
         <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
         {mode === 'terminal' && <>
-          <button className="wt-icon wt-projects-toggle"
-            aria-label="Toggle projects sidebar" title="Toggle projects sidebar"
-            aria-expanded={!sidebarCollapsed} aria-controls="wt-projects-sidebar"
-            onClick={toggleProjects}><PanelLeft size={15} aria-hidden="true" /></button>
           {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
             aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
             <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
@@ -224,7 +230,7 @@ export function DesktopShell() {
         onPointerDown={dragSplit} onKeyDown={keySplit} onDoubleClick={() => share(50)} />}
       <Workspace bridge={bridge} fixture={window.terminalFixture} terminal={window.workspaceTerminal ?? window.terminalFixture} visible={mode !== 'chat'} follow={mode !== 'terminal'}
         onTerminalSessionsChange={setTerminalSessions}
-        sidebarCollapsed={sidebarCollapsed}
+        sidebarCollapsed={sidebarCollapsed} toggleSidebar={toggleProjects}
         openSettings={section => setSettings({ section, nonce: Date.now() })} makeRoom={makeRoom} sharedPanel />
       {/* The chat's right panel moves here in Split and Terminal, so every mode has the same one. */}
       <div className="wt-right-host" ref={setRightHost} hidden={mode === 'chat'} />

@@ -48,7 +48,19 @@
 .gb-side-note[data-error] { color: var(--gb-danger); }
 .gb-side-empty { color: var(--gb-muted); }
 .gb-side-foot { display: flex; align-items: center; gap: 2px; flex: none; height: 44px; padding: 0 var(--gb-space-2); border-top: 1px solid var(--gb-border); }
+.gb-side-foot[data-collapsed] { flex-direction: column-reverse; justify-content: flex-start; height: auto; padding: 6px 0; border-top: 0; }
 .gb-side-space { flex: 1; }
+/* The folded panel (LeftRail): as wide as the right panel's column. */
+.gb-side-rail { box-sizing: border-box; width: 48px; align-items: center; gap: var(--gb-space-1); padding-top: 8px; }
+.gb-side-rail > .gb-side-foot { margin-top: auto; }
+.gb-rail-list { display: flex; flex-direction: column; align-items: center; gap: var(--gb-space-1); flex: 0 1 auto; min-height: 0; width: 100%; overflow: hidden auto; scrollbar-width: none; }
+.gb-rail-list::before, .gb-rail-list > hr { content: ''; flex: none; width: 20px; margin: 4px 0; border: 0; border-top: 1px solid var(--gb-border); }
+.gb-rail-cell { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gb-text); }
+.gb-rail-cell:hover { background: var(--gb-surface-hover); }
+.gb-rail-cell[aria-current] { background: var(--gb-surface-active); }
+.gb-rail-cell .wt-project-icon { width: 20px; height: 20px; margin: 0; border-radius: 6px; font-size: var(--gb-text-2xs); }
+.gb-rail-cell > i { position: absolute; top: 2px; right: 2px; box-sizing: border-box; width: 9px; height: 9px; border: 2px solid var(--gb-panel); border-radius: 50%; background: var(--gb-accent); }
+.gb-rail-cell > i[data-news='waiting'] { background: var(--gb-warning); }
 .gb-update { display: inline-flex; align-items: center; gap: var(--gb-space-2); height: 28px; padding: 0 var(--gb-space-2); border: 1px solid var(--gb-accent-line); border-radius: var(--gb-radius-pill); background: var(--gb-accent-soft); color: var(--gb-text); font-size: var(--gb-text-xs); white-space: nowrap; }
 .gb-update:hover:not(:disabled) { background: var(--gb-surface-hover); }
 .gb-menu-check { display: flex; width: 16px; flex: none; }

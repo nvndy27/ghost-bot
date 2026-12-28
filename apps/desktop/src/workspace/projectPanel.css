@@ -32,7 +32,9 @@
 .pp-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; }
 .pp-resize:hover { background: var(--gb-accent-soft); }
 
-/* The narrow rail: project icons, Add project and Settings. */
+/* The narrow rail: search, Add project, project icons, Settings and the button that opens it. */
+.wt-workspace[data-sidebar-collapsed='true'] .gb-side-top { flex-direction: column; height: auto; padding-block: 8px; }
+.wt-workspace[data-sidebar-collapsed='true'] .wt-developer-tools { display: none; }
 .wt-workspace[data-sidebar-collapsed='true'] .pp-list { padding-inline: var(--gb-space-1); }
 .wt-workspace[data-sidebar-collapsed='true'] .pp-project-row { position: relative; justify-content: center; padding: 0; }
 .wt-workspace[data-sidebar-collapsed='true'] .pp-project-row > .pp-text { display: none; }

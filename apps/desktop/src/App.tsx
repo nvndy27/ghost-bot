@@ -11,7 +11,7 @@ import { HandoffDialog } from './components/HandoffDialog.tsx'
 import { acceptHandoffDraft, addHandoffLink, readHandoffLinks, type HandoffLink, type Handoff } from './state/handoff.ts'
 import { addRunEvents, endActivity, loadSessionStats, saveSessionStats } from './state/sessionStats.ts'
 import { DAEMON_SILENT, pollRetryDelay, reconnectNotice } from './state/reconnectNotice.ts'
-import { newDiscussionShortcut, shortcutFor, type Shortcut } from './state/shortcuts.ts'
+import { setProjectsPanel, shortcutRequested, newDiscussionShortcut, shortcutFor, type Shortcut } from './state/shortcuts.ts'
 import { moveInMenu } from './state/menuKeys.ts'
 import { forgetSession, recordVisit, type NavEntry, type NavHistory } from './state/navHistory.ts'
 import { buildTeamPlan, type TeamPlan } from './state/teamPlan.ts'
@@ -70,7 +70,7 @@ import { setBrowserView } from './state/botBrowsers.ts'
 import { useFileConflicts } from './hooks/useFileConflicts.ts'
 import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
 import { DiffPreviewModal } from './components/DiffPreviewModal.tsx'
-import { LeftSidebar } from './components/LeftSidebar.tsx'
+import { LeftRail, LeftSidebar } from './components/LeftSidebar.tsx'
 import type { ArchivedDelete, ArchivedSource } from './components/ArchivedPanel.tsx'
 import { lastUsedBot, orderSidebarItems } from './state/sidebarOrder.ts'
 import { PrivateTaskChatView } from './components/PrivateTaskChatView.tsx'
@@ -3012,10 +3012,11 @@ export function App({
       if (activeTeamId) window.dispatchEvent(new Event(newDiscussionShortcut))
       else if (activeBot) void handleNewChat()
     }
-    else if (shortcut === 'sidebar') showLeft(leftCollapsed)
+    else if (shortcut === 'sidebar') { if (chatVisible) showLeft(leftCollapsed); else setProjectsPanel('toggle') }
     else if (shortcut === 'settings') setSettingsOpen(true)
     else {
-      if (leftCollapsed) showLeft(true)
+      if (!chatVisible) setProjectsPanel('open')
+      else if (leftCollapsed) showLeft(true)
       // The sidebar may still be opening: try for a few frames until the box can take the focus.
       const focusSearch = (tries: number) => {
         const selector=chatVisible ? '.gb-left-sidebar [data-sidebar-search]' : '[data-sidebar-search][aria-label="Search projects and terminals"]'
@@ -3033,8 +3034,10 @@ export function App({
       if (shortcut) { event.preventDefault(); shortcutRef.current(shortcut); return }
       if (!event.defaultPrevented) moveInMenu(event)
     }
+    const onRequest = (event: Event) => shortcutRef.current((event as CustomEvent<Shortcut>).detail)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(shortcutRequested, onRequest)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(shortcutRequested, onRequest) }
   }, [])
 
   // The list that opens over a small Split goes away once a chat was picked in it.
@@ -3253,15 +3256,24 @@ export function App({
       </IconButton>
     </div>
   )
-  const chatNav = { leftCollapsed, onToggleLeft: () => showLeft(leftCollapsed), canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }
+  const chatNav = { canGoBack, canGoForward, onGoBack: handleGoBack, onGoForward: handleGoForward }
   const bell = <Inbox items={backgroundActivities} bots={bots} isMockMode={isMockMode} runtimeSnapshot={runtimeSnapshot} providerCatalog={providerCatalog}
     onSelect={handleSelectBackgroundActivity} onOpenAccountsSettings={() => { setSettingsInitialSection('accounts'); setSettingsOpen(true) }} />
 
   return (
     <div className="gb-shell" data-tight={tight || undefined}>
+      {/* In a small Split the column stays under the list that opens over the chat, so the chat does not move. */}
+      {(leftCollapsed || tight) && <LeftRail bots={bots} teams={teams} projects={projects} organization={sidebarOrg} unreadCountByBot={unreadCountByBot} waitingBotIds={waitingBotIds}
+        activeBotId={activeTeam || activePrivateTask ? null : (activeBot?.id ?? null)} activeTeamId={activePrivateTask ? null : (activeTeam?.id ?? null)}
+        onSelectBot={handleSelectBot} onSelectTeam={handleSelectTeam} chatBotOf={(projectId) => lastUsedBot(bots, sessionsByBot, projectId)}
+        onCreateBot={(projectId) => setBotEditor({ open: true, mode: 'create', botId: null, initialProjectId: projectId ?? null })}
+        onCreateTeam={(projectId) => setTeamEditor({ open: true, mode: 'create', teamId: null, initialProjectId: projectId ?? null })}
+        onAddProject={hasBridge && appInfo?.projectRegistryAvailable !== false ? () => void handleAddProject() : undefined}
+        onOpenSettings={() => setSettingsOpen(true)} onToggle={() => showLeft(true)} />}
       {!leftCollapsed && (
         <>
           <LeftSidebar
+            onToggle={() => showLeft(false)}
             waitingBotIds={waitingBotIds}
             width={prefs.leftWidth}
             bots={bots}
@@ -3340,7 +3352,6 @@ export function App({
               <PrivateTaskChatView
                 task={activePrivateTask}
                 bot={bots.find((b) => b.id === activePrivateTask.assignedBotId) ?? null}
-                leftCollapsed={leftCollapsed}
                 rightCollapsed={prefs.rightCollapsed}
                 onBackToGroup={() => {
                   const targetTeamId = activePrivateTask.teamId
@@ -3352,7 +3363,6 @@ export function App({
                     prev.map((t) => (t.teamRunId === updated.teamRunId ? updated : t)),
                   )
                 }}
-                onToggleLeft={() => showLeft(leftCollapsed)}
                 onToggleRight={() => updateAppearance({ rightCollapsed: !prefs.rightCollapsed })}
               />
             ) : activeTeam && conflictState.diff ? <FileConflictDiff state={conflictState} bots={bots}/> : activeTeam ? (

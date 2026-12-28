@@ -24,3 +24,10 @@ export function menuStep(key: string, index: number, count: number): number | nu
   if (key === 'End') return count - 1
   return null
 }
+
+/** A button that does what a key does: App.tsx answers both. */
+export const shortcutRequested = 'ghost-shortcut'
+export const runShortcut = (shortcut: Shortcut): void => { window.dispatchEvent(new CustomEvent(shortcutRequested, { detail: shortcut })) }
+/** Terminal's own left panel (DesktopShell.tsx): turn it round, or make sure it is open. */
+export const projectsPanel = 'ghost-projects-panel'
+export const setProjectsPanel = (to: 'toggle' | 'open'): void => { window.dispatchEvent(new CustomEvent(projectsPanel, { detail: to })) }

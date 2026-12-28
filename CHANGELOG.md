@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.72
+
+- The left panel opens and closes from a button at its foot, beside Settings, in Chat, Split and Terminal, as the right panel does. The buttons over the chat and in the title bar are gone.
+
+- Folded, the left panel of Chat stays as a narrow column: search, new, your projects, then the bots and groups of Personal. It used to disappear. A project there opens the bot you used last in it.
+
+- In Terminal, Ctrl+B and Ctrl+K work on Terminal's own left panel. They used to change Chat's, which was not on screen.
+
 ## 0.2.71
 
 - Claude Code, Codex and Antigravity can be installed from the app. A button over Collapse panel lists all three, with a yellow dot while one is missing; it stays when all are there, for signing in again, and can be hidden. Install runs its maker's own installer in the background: no terminal opens and Node is not needed. The row says how long it has run and can be stopped; a failure says why and keeps its log. Then Sign in opens the browser.
