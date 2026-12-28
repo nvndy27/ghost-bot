@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentCommand, canPass, saveAgentPane, type RunChoice } from '../apps/desktop/src/workspace/agentPanes.ts'
-import { agentState, openAndSend, resetPrompt, runTarget, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
+import { agentState, keepCardEdit, meantFor, openAndSend, resetPrompt, runPrompt, runTarget, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
 import { registerTerminal, setChatSeesTerminal, terminalReport } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
@@ -207,4 +207,53 @@ test('a result says which prompt it answers, as it was sent', async () => {
   assert.match(message, /An earlier or later prompt has a result of its own\./)
   assert.ok(terminalReport('Codex 4', 'x', 'word '.repeat(400))!.length < 1200)
   setChatSeesTerminal(false)
+})
+
+test('a prompt never runs as a command in the shell an agent left, whatever is typed there', async () => {
+  const SHELL = 'PS C:\\shop> codex resume 01a2\nDisconnected from this task.\nPS C:\\shop>'
+  const quick = { poll: 2, quiet: 5, limit: 50 }
+  const pane = codexPane('t11', SHELL)
+  for (const screen of [SHELL, `${SHELL} git st`, 'me@box:~/shop$', 'C:\\shop>', '~/shop\n❯']) {
+    pane.screen = screen
+    assert.equal(meantFor('k11', pane.id, pane.label), 'codex')
+    assert.equal(runTarget('t11', { cli: 'codex' }, pane.id), undefined, screen)
+    await runPrompt('k11', pane.label, 'rm -r build', 't11', () => {}, quick)
+    assert.equal(agentState('k11')?.detail, `${pane.label} no longer runs Codex. Nothing was sent.`, screen)
+    assert.deepEqual(pane.sent, [], screen)
+  }
+  // Closed while the prompt waited, then Try again: it goes to a Codex that is opened for it.
+  pane.screen = WORKING
+  const first = openAndSend('k11b', { cli: 'codex' }, 'rm -r build', 't11', noOpen, () => {}, fast, pane.id)
+  await wait(30)
+  pane.screen = SHELL
+  await first
+  assert.equal(agentState('k11b')?.detail, 'Codex closed before the prompt was sent.')
+  const next = codexPane('other', IDLE())
+  await openAndSend('k11b', { cli: 'codex' }, 'rm -r build', 't11', async () => ({ id: next.id }), () => {}, fast, pane.id)
+  assert.deepEqual([pane.sent, next.sent], [[], [paste('rm -r build'), '\r']])
+  pane.release(); next.release()
+})
+
+test('an agent started by hand is remembered on the card; a terminal that was always a shell still gets its command', async () => {
+  let screen = 'PS C:\\shop>'
+  const sent: string[] = []
+  const release = registerTerminal('hand', { label: 'Terminal 7', projectId: 't12', send: async data => { sent.push(data); if (data === '\r') screen = 'ok' },
+    terminal: () => ({ rows: 30, modes: { bracketedPasteMode: false }, buffer: { active: { baseY: 0, length: 1, getLine: () => ({ isWrapped: false, translateToString: () => screen }) } } }) as never })
+  const quick = { poll: 2, quiet: 5, limit: 200 }
+  keepCardEdit('k12', { agent: 'claude' })
+  await runPrompt('k12', 'Terminal 7', 'git status', 't12', () => {}, quick)
+  assert.equal(agentState('k12')?.detail, 'Terminal 7 no longer runs Claude. Nothing was sent.')
+  assert.deepEqual(sent, [])
+  await runPrompt('k13', 'Terminal 7', 'git status', 't12', () => {}, quick)
+  assert.deepEqual(sent, ['git status', '\r'])
+  release()
+})
+
+test('a terminal that is open already is not called opening', async () => {
+  const pane = codexPane('t14', IDLE())
+  const done = openAndSend('k14', { cli: 'codex' }, 'count', 't14', noOpen, () => {}, fast, pane.id)
+  await wait(20)
+  assert.deepEqual([agentState('k14')?.phase, agentState('k14')?.found], ['opening', true])
+  await done
+  pane.release()
 })

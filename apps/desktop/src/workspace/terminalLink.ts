@@ -39,6 +39,7 @@ export function runningAgent(id: string): 'claude' | 'codex' | undefined {
 /** A shell's prompt with a command after it, from the first column on: what an agent itself writes is indented. */
 const TYPED = /^(?:PS [^>]*>|[A-Za-z]:\\[^<>]*>|[\w.-]+@[\w.-]+[^$#]*[$#])\s*(\S+)/
 const COMMANDS: Record<string, AgentCli> = { claude: 'claude', codex: 'codex', agy: 'antigravity' }
+const agentCommandName = (command: string): AgentCli | undefined => COMMANDS[command.split(/[\\/]/).at(-1)!.toLowerCase().replace(/\.(cmd|exe|ps1)$/, '')]
 /** The agent started by the last command typed in the shell. Known at once, before the agent draws anything of its own,
  *  and read from the normal screen, where the command stays while Codex draws on the other one. */
 function typedAgent(id: string): AgentCli | undefined {
@@ -46,7 +47,7 @@ function typedAgent(id: string): AgentCli | undefined {
   if (!buffer) return undefined
   for (let row = buffer.length - 1, last = Math.max(0, row - 400); row >= last; row--) {
     const command = TYPED.exec(buffer.getLine(row)?.translateToString(true) ?? '')?.[1]
-    if (command) return COMMANDS[command.split(/[\\/]/).at(-1)!.toLowerCase().replace(/\.(cmd|exe|ps1)$/, '')]
+    if (command) return agentCommandName(command)
   }
   return undefined
 }
@@ -268,6 +269,14 @@ const atPrompt = (line: string) => /[$#❯]\s*$|^PS .*>\s*$|^[A-Za-z]:\\[^<>]*>\
 export const looksRunning = (output: string) => {
   const last = output.split('\n').filter(line => line.trim()).at(-1)
   return last !== undefined && !atPrompt(last)
+}
+/** Whether a pane shows a shell that takes a command now, also with half a command typed after its prompt. Text sent there
+ *  would be run. A line that starts an agent is not one: the agent is about to come. */
+export function atShell(output: string): boolean {
+  const last = output.split('\n').filter(line => line.trim()).at(-1)
+  if (last === undefined) return false
+  const typed = TYPED.exec(last)?.[1]
+  return typed ? !agentCommandName(typed) : atPrompt(last)
 }
 export function watchBusy(watcher: () => void): () => void {
   watchers.add(watcher)
