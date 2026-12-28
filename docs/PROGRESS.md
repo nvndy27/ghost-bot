@@ -2,6 +2,19 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Split follows the chat, icons, names and the panel (#329), 2026-12-28
+
+- Seen in 0.2.70 on Windows: Split kept the terminals of the project before, and Claude's button beside a chat of ghost-bot opened in ghost-test. Cause: the chat and the terminals each remembered a project, and picking a bot told only the chat. Now the project is worked out from the open chat at every render, and a terminal is opened with the project it is for.
+- Seen: Codex started after Claude in a 22-column pane kept Claude's icon; in a wide pane it was right. Cause: the command stood on the next row of the same line, and rows were read one by one.
+- Seen: no branch in Overview for ghost-bot (20 worktrees). It was read together with the state of every file, which has 5 s. It now comes from the worktree list.
+- `tests/split-follows-chat-electron.test.ts` drives the built app with three projects and a stand-in terminal: six of its seven tests failed first. The seventh, the cross over a pane, passed before too.
+- Electron tests run one at a time on a private X display; what fails there without bubblewrap fails the same without this change.
+- Then on Windows 11, installers built locally from the branch (0.2.71, not published), over 0.2.70, with real Claude Code 2.1.358 and Codex 0.180.0 and no prompt sent. Passed: the three Claude terminals came back after each of four installs; Split followed the chat both ways, for a group, with a diff open and through five quick switches; Claude's and Codex's buttons opened in the chat's project; icon and name followed Claude to Codex and back in a narrow pane; rename, close and the changed-file links.
+- Found there and fixed, each with a test that failed first: a new terminal had neither the keyboard nor the panel; Codex's folder name was taken for its task; "worktree is not ready" while it was only loading; "1 running" on Terminal with every agent idle.
+- The cross that did nothing: opening and closing the menu of shells behind + left a dead spot of about 20 by 60 px under it, over the cross of the pane at the right. The menu was a `<details>` in the title bar, which stays in the page when closed, and Windows went on taking its place for the title bar. Seen twice, gone with the new menu. The test checks that the menu is taken out, not the dead spot itself.
+- Seen once, not fixed: right after an install Codex answered `codex resume` with "thread … is closing; retry", and its pane stayed a shell. A Claude terminal in which nothing was asked says "Nothing was saved for this conversation" after a restart; that is meant.
+- Not run: a prompt sent with this build, another account.
+
 ## Real-app check of 0.2.70 and a fix for narrow panes (#326), 2026-12-28
 
 - Installed on Windows over 0.2.69 (commit d01ec04, checksum matched). Passed with real Codex 0.180.0 and Claude Code 2.1.358: Ctrl+C with a second card waiting; Exit and Run in background told to the bot as closed; Run after Codex and after Claude had closed went on with the old conversation; a prompt answered by Claude; a start with five terminals without "Worktree inventory unavailable" (one start).

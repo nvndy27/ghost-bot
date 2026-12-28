@@ -4,7 +4,7 @@ import type { AgentCli, ProjectEntry, WorktreeEntry, WorktreeInventory } from '@
 import type { TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { ProjectIcon } from './ProjectIcon.tsx'
 import { readAgentPanes } from './agentPanes.ts'
-import { commandRunning, hasWorked, readTerminalOutput, shownAgent } from './terminalLink.ts'
+import { commandRunning, hasWorked, readTerminalOutput, shownAgent, terminalName } from './terminalLink.ts'
 import { waitingFor } from './terminalAgent.ts'
 import { countState, shownBranches, type CountState, type PanelState } from './panelRows.ts'
 import { WorktreePicker } from './WorktreePicker.tsx'
@@ -86,12 +86,12 @@ export function ProjectPanel(props: {
   const stateWords: Record<CountState, string> = { Working: 'Running', 'Waiting for you': 'Needs you', Ended: 'Ended', Idle: 'Idle', Done: 'Done' }
   // One line of 32: the task, with the terminal's own name in the tooltip; its state on the right, × on hover.
   const terminalRow = (session: TerminalSession) => {
-    const task = props.titles.get(session.id)
+    const name = terminalName(session.title, props.titles.get(session.id))
     const state = countState(stateOf(session))
     return <div className="pp-line pp-term" key={session.id}>
       <button type="button" className="gb-list-row gb-list-row--sm pp-term-row" aria-current={session.id === props.focus || undefined}
-        title={[task, session.title].filter(Boolean).join('\n')} aria-label={`${task ?? session.title}, ${stateWords[state].toLowerCase()}`} onClick={() => props.reveal(session)}>
-        <span className="pp-slot">{mark(kindOf(session))}</span><span className="gb-grow pp-text">{task ?? session.title}</span>
+        title={[...new Set([name, session.title])].join('\n')} aria-label={`${name}, ${stateWords[state].toLowerCase()}`} onClick={() => props.reveal(session)}>
+        <span className="pp-slot">{mark(kindOf(session))}</span><span className="gb-grow pp-text">{name}</span>
         <span className="pp-term-state" title={stateWords[state]}>{stateMark(state)}</span>
       </button>
       {props.close && <IconButton className="pp-term-close" label={'Close ' + session.title} disabled={props.busy} onClick={() => props.close!(session.id)}><X size={14} aria-hidden="true" /></IconButton>}

@@ -2,11 +2,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readAgentPanes } from './agentPanes.ts'
 import { paneQuestion, type PaneQuestion } from './terminalAgent.ts'
-import { busyTerminals, commandRunning, listTerminals, paneById, paneTitles, projectTerminals, shownAgent, usedTerminal, watchBusy } from './terminalLink.ts'
+import { busyTerminals, isWorking, listTerminals, paneById, paneTitles, projectTerminals, shownAgent, terminalName, usedTerminal, watchBusy } from './terminalLink.ts'
 
 export type PanelMode = 'chat' | 'split' | 'terminal'
 export type PanelTerminal = {
-  id: string; label: string; title: string; projectId: string | undefined
+  id: string
+  /** The name shown everywhere. */
+  name?: string
+  label: string; title: string; projectId: string | undefined
   agent: 'claude' | 'codex' | 'antigravity' | undefined
   state: 'needs you' | 'working' | 'idle'
   question: PaneQuestion | null
@@ -18,6 +21,10 @@ export type PanelTerminal = {
 
 /** Project names by id; Terminal fills it when it reads the registry. */
 export const projectNames = new Map<string, string>()
+
+/** The project a linked worktree belongs to; Terminal fills it from each worktree list. */
+export const projectParents = new Map<string, string>()
+export const repoOf = (projectId: string | null | undefined) => projectId ? projectParents.get(projectId) ?? projectId : undefined
 
 let picked: string | null = null
 const watchers = new Set<() => void>()
@@ -31,6 +38,12 @@ export function pickCell(id: string | null): void {
   for (const watcher of watchers) watcher()
 }
 
+/** Another chat was opened: Split shows that chat, and no chat keeps a terminal of another project beside it. */
+export function leaveCell(projectId: string | null | undefined, split: boolean): void {
+  const pane = picked ? paneById(picked) : undefined
+  if (split || !pane || pane.projectId !== projectId) pickCell(null)
+}
+
 const runs = new Map<string, { since: number; ended?: number }>()
 watchBusy(() => {
   const busy = busyTerminals()
@@ -42,10 +55,11 @@ function describe(id: string): PanelTerminal | undefined {
   const pane = paneById(id)
   if (!pane) return undefined
   const question = paneQuestion(id)
+  const agent = shownAgent(id, readAgentPanes().find(item => item.terminal === id)?.agent)
   // A question read for certain counts even while something else in the pane still moves.
-  const state = question?.choice ? 'needs you' : busyTerminals().has(id) || (!pane.agent && !question && commandRunning(id)) ? 'working' : question ? 'needs you' : 'idle'
-  return { id, label: pane.label, title: paneTitles().get(id) ?? '', projectId: pane.projectId,
-    agent: shownAgent(id, readAgentPanes().find(item => item.terminal === id)?.agent), state, question,
+  const state = question?.choice ? 'needs you' : (question ? busyTerminals().has(id) : isWorking(id, agent)) ? 'working' : question ? 'needs you' : 'idle'
+  return { id, name: terminalName(pane.label, paneTitles().get(id)), label: pane.label, title: paneTitles().get(id) ?? '', projectId: pane.projectId,
+    agent, state, question,
     place: pane.projectId && projectNames.get(pane.projectId), ...runs.get(id) }
 }
 

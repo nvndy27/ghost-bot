@@ -21,6 +21,10 @@ export interface TerminalSurfaceInput {
   trusted: boolean
   canRepair: boolean
   hasAgents?: boolean
+  /** The project was just opened and its worktrees are being read. */
+  reading?: boolean
+  /** Beside a chat: the project's name, since nothing else in the centre says it. */
+  name?: string
 }
 
 export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpec {
@@ -45,11 +49,12 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
   }
   if (!i.hasTerminal) return { kind: 'empty', title: 'No terminal in this build',
     description: 'Embedded shells aren’t enabled for this checkout. Files and Git still work.' }
+  if (!i.hasTarget && i.reading) return { kind: 'loading', title: i.name ? `Opening ${i.name}…` : 'Opening the project…', description: '' }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',
     description: 'The worktree is not ready for an embedded shell. You can still inspect the project overview.' }
-  if (i.hasAgents) return { kind: 'empty', title: 'Start working in this project',
+  if (i.hasAgents) return { kind: 'empty', title: i.name ? `No terminals in ${i.name}` : 'Start working in this project',
     description: 'Each tool runs here in its own pane and uses your own account.', action: 'start-shell' }
-  return { kind: 'empty', title: 'No open terminals',
+  return { kind: 'empty', title: i.name ? `No terminals in ${i.name}` : 'No open terminals',
     description: i.trusted ? 'Start an interactive shell in the selected checkout. Use the pane controls to split, expand, or close it.'
       : 'Start a shell and approve manual commands for this folder. You can remember your choice. This does not grant AI access.',
     action: 'start-shell' }

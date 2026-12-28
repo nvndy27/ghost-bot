@@ -3,7 +3,7 @@ import { ClipboardPaste, Columns2, Copy, Ellipsis, GripVertical, Maximize, Minim
 import type { WorkspaceTerminalBridge, TerminalSession } from '@ghost-bot/shared-types/terminal-fixture'
 import { terminalThemes, useTerminalSurface } from './useTerminalSurface.ts'
 import { pickCell } from './panelCell.ts'
-import { markTerminalUsed, registerTerminal } from './terminalLink.ts'
+import { markTerminalUsed, registerTerminal, terminalName } from './terminalLink.ts'
 import type { Drop, Edge, Rect } from './layout.ts'
 import { onWindows, type TerminalPreferences } from './terminalPreferences.ts'
 import { WorkspaceState } from '../components/WorkspaceState.tsx'
@@ -23,7 +23,7 @@ function zoneFor(event: DragEvent<HTMLElement>): Drop {
   return closest === x ? 'left' : closest === 1 - x ? 'right' : closest === y ? 'up' : 'down'
 }
 
-export function TerminalPane({ bridge, session, rect, dock, active, maximized, dark, prefs, pending, canSplit, relaunch, focus, split,
+export function TerminalPane({ bridge, session, task, rect, dock, active, maximized, dark, prefs, pending, canSplit, relaunch, focus, split,
   close, toggleMaximize, move, report }: {
   bridge: WorkspaceTerminalBridge
   session: TerminalSession
@@ -37,6 +37,8 @@ export function TerminalPane({ bridge, session, rect, dock, active, maximized, d
   pending: boolean
   canSplit: boolean
   /** Set for agent panes (Claude Code, Codex, Antigravity): starts the agent again beside this pane. */
+  /** What it works on, as its program says. */
+  task?: string | undefined
   relaunch?: { label: string; run: () => void }
   focus: () => void
   split: (edge: Edge) => void
@@ -52,7 +54,7 @@ export function TerminalPane({ bridge, session, rect, dock, active, maximized, d
   const menuBox = useRef<HTMLDivElement>(null)
   const { host, attachment, inputStatus, terminal, send } = useTerminalSurface(bridge, session.id, Boolean(rect || dock) && session.state === 'live',
     { fontSize: prefs.fontSize, cursorStyle: prefs.cursorStyle, theme: dark ? terminalThemes.dark : terminalThemes.light })
-  const name = session.title
+  const name = session.title, shownName = terminalName(name, task)
   const agent = Boolean(relaunch)
   useEffect(() => {
     if (session.state !== 'live') return
@@ -162,8 +164,8 @@ export function TerminalPane({ bridge, session, rect, dock, active, maximized, d
           onFocus={event => event.currentTarget.select()} onKeyDown={event => {
             if (event.key === 'Escape') { setEditing(false); terminal.current?.focus() }
           }} />
-      </form> : <button className="wt-pane-name" title="Double-click to rename" onDoubleClick={() => setEditing(true)}
-        onKeyDown={event => { if (event.key === 'F2') setEditing(true) }}>{name}</button>}
+      </form> : <button className="wt-pane-name" title={`${shownName === name ? '' : `${name}: `}${shownName}\nDouble-click to rename`} onDoubleClick={() => setEditing(true)}
+        onKeyDown={event => { if (event.key === 'F2') setEditing(true) }}>{shownName}{shownName !== name && <small>{name}</small>}</button>}
       {status !== 'Attached' && <span className="wt-pane-status" role="status">{status}</span>}
       <div className="wt-pane-actions">
         <button ref={menuTrigger} className="wt-icon" aria-label="Terminal actions" aria-expanded={Boolean(menu)} onClick={event => {

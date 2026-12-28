@@ -2,7 +2,35 @@
 
 ## Unreleased
 
+## 0.2.71
+
+- In Split the terminals are always those of the chat's project. Picking a bot or a group of another project used to change only the chat: the terminals, the branch in the status bar and the panel stayed with the project before.
+
+- A new terminal beside a chat opens in the chat's project, from every button, and the button names that project. Pressed right after changing chats it waits for the right project; pressed and left, it does not open. Split no longer opens a shell by itself.
+
+- A terminal of another project can still be shown in Split. A line over it says so, with a button back.
+
+- The panel no longer keeps a terminal of another project beside a chat, in Split or in Chat.
+
+- The icon follows the agent in a narrow pane too. There the command stands on the next row, and Codex kept Claude's icon. A terminal named "Claude Code 5" by the app becomes "Codex 5" when Codex runs in it; a name you gave stays. After a restart such a pane opens the agent that was in it last.
+
+- A terminal has one name everywhere: the one you gave, else its task, else "Claude Code 1". One whose agent has closed no longer loses its name in Terminal's list.
+
+- A terminal just opened is the one the panel shows and the keyboard types in. While its project is still being read, the centre says "Opening shop…" and the buttons already work.
+
+- On Windows, the menu of shells behind + no longer leaves a dead spot over the terminals. After it closed, the close button of the pane under it did nothing.
+
+- The green dot on Terminal no longer says "1 running" for a Codex that waits.
+
+- Codex names its terminal after the folder until it has a task; that is no longer taken for the task.
+
+- Panel: the branch and "No uncommitted changes" show in large repositories too. Changed files have a count, the kind of change, and the name before the folder. Terminals of other projects and pull requests are one row each until opened; a terminal that needs you is always listed. Groups have the list of terminals and its +.
+
+- After a restart, a terminal whose conversation went on in another one is no longer reopened with "Its conversation could not be found".
+
 - A prompt from a card is sent in a narrow terminal too. In Split with the right panel open, Codex and Claude cut off the lines the app reads, so the card said "did not show the prompt in its input box" or "was not ready after 60 seconds" though the agent was waiting. An agent at work is still recognised there, and gets nothing.
+
+No database change since 0.2.59.
 
 ## 0.2.70
 

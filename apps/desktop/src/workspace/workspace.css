@@ -94,6 +94,7 @@
 .wt-grip { display: inline-flex; flex: none; cursor: grab; color: var(--gb-muted); padding: 2px; }
 .wt-pane-name, .wt-pane-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--gb-muted); }
 .wt-pane-name { padding: 0 2px; text-align: left; }
+.wt-pane-name > small { margin-left: 8px; font-size: inherit; opacity: .75; }
 .wt-pane-status { min-width: 0; }
 .wt-pane-actions { display: flex; margin-left: auto; flex: none; }
 .wt-pane-actions .wt-icon { width: 23px; height: 24px; }
@@ -332,21 +333,15 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-git-history code { align-self: flex-end; color: var(--gb-muted); font-size: var(--gb-text-2xs); }
 .wt-mascot small { white-space: normal; }
 
-/* Redesign wave 6: one header row, one launcher menu, change letters. */
+/* Redesign wave 6: one header row, change letters. */
 .wt-diff-host { inset: 0; }
 .wt-project-bar .wt-center-tabs { border: 0; background: none; min-height: 0; }
-.wt-launch-menu { position: relative; }
-.wt-launch-menu summary { display: inline-flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; }
-.wt-launch-menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; padding: 4px; border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); }
-.wt-launch-menu .wt-agent-clis { display: grid; gap: 2px; width: 170px; }
 
 /* Redesign wave 7: tabs beside the workspace, two-line history. */
 .wt-project-bar .wt-project-actions { margin-left: auto; }
 .wt-git-commit-copy strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Redesign wave 7b: agent menu rows, editor gutter, folded bot access. */
-.wt-launch-menu > div .wt-agent-clis button { justify-content: flex-start; width: 100%; margin: 0; border: 0; background: none; text-align: left; }
-.wt-launch-menu > div .wt-agent-clis button:hover:not(:disabled) { background: var(--gb-surface-hover); }
 .wt-file-body { display: flex; flex: 1; min-height: 0; }
 .wt-file-body .wt-file-text { flex: 1; min-width: 0; }
 .wt-file-gutter { margin: 0; overflow: hidden; padding-inline: 8px; text-align: right; color: var(--gb-muted); user-select: none; }
@@ -433,7 +428,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-top-tools { flex: 1; min-width: 0; display: flex; margin: 0 8px; }
 .wt-top-tools[hidden] { display: none; }
 .wt-top-tools .wt-project-bar.wt-workbar { flex: 1; min-width: 0; min-height: 0; height: 30px; padding: 0; border: 0; background: none; }
-.wt-top-tools :is(button, select, summary, input, .wt-center-tabs) { app-region: no-drag; }
+.wt-top-tools :is(button, select, summary, input, .wt-center-tabs, .gb-menu) { app-region: no-drag; }
 /* A lone "Terminal" tab says nothing; it appears once there is a file to switch to. */
 .wt-center-tabs > .wt-center-tab:only-child { display: none; }
 
@@ -456,13 +451,12 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Plan usage and saved references in the Chat panel. */
 
 /* Title-bar buttons share one box, so icons of different kinds sit on one line. */
-.wt-top-tools .wt-workbar :is(summary.wt-action, button.wt-action[aria-label], .wt-inspector-toggle) {
+.wt-top-tools .wt-workbar :is(button.wt-action[aria-label], .wt-inspector-toggle) {
   display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
   width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; line-height: 0;
 }
-.wt-top-tools .wt-workbar :is(.wt-launch-menu, .wt-project-actions) { display: flex; align-items: center; }
+.wt-top-tools .wt-workbar :is(.gb-menu-anchor, .wt-project-actions) { display: flex; align-items: center; }
 .wt-top-tools .wt-workbar .wt-action :is(svg, img) { display: block; width: 16px; height: 16px; margin: 0; }
-.wt-launch-menu > div .wt-action { display: flex; align-items: center; gap: var(--gb-space-2); }
 
 /* Project, then branch, then what runs there. */
 .wt-dot[data-state='asking'] { background: var(--gb-warning); }
@@ -510,7 +504,13 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 /* "Agent terminals not reopened" takes its own row, so it never covers the first pane's title. */
 .wt-reopen-notice { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--gb-border); }
-.wt-center-surface[data-notice] > .wt-viewport { top: 40px; }
+.wt-center-surface:is([data-notice], [data-visit]) > .wt-viewport { top: 40px; }
+/* Another project's terminals beside the chat: said over them for as long as they show. */
+.wt-visit { position: absolute; inset: 0 0 auto; height: 40px; box-sizing: border-box; margin: 0; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--gb-border); background: var(--gb-group); color: var(--gb-group-mark); font-size: var(--gb-text-xs); }
+.wt-visit > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-visit > .gb-btn { flex: none; }
+.wt-center-surface[data-visit][data-notice] > .wt-reopen-notice { top: 40px; }
+.wt-center-surface[data-visit][data-notice] > .wt-viewport { top: 80px; }
 
 /* An agent that is not installed keeps its place, faint; pressing it says how to install it. */
 .wt-agent-missing { opacity: 0.45; }

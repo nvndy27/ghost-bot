@@ -3,6 +3,7 @@ import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
 import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed } from '../state/userText.ts'
+import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { usePanelCell, type PanelMode } from '../workspace/panelCell.ts'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { ChatTerminal, PanelProject, TerminalOverview, TerminalRows } from './PanelParts.tsx'
@@ -45,6 +46,9 @@ export function TeamRightPanel({
   const [reload, setReload] = useState(0)
   const [gitPath, setGitPath] = useState<string>()
   const openGit = window.ghostBot?.listWorkspaceRuntimes ? (path?: string) => { setGitPath(path); setSection('git') } : undefined
+  const newTerminal = window.ghostBot?.listWorkspaceRuntimes ? () => requestWorkspace({ kind: 'create', projectId: team.projectId }) : undefined
+  const terminalRows = mode !== 'terminal' && <TerminalRows title={terminal ? 'Other terminals' : 'Terminals'} home={team.projectId} mode={mode} onNew={newTerminal}
+    terminals={terminal ? all.filter(item => item.id !== terminal.id) : all} />
   const providers = { isMockMode, runtimeSnapshot, providerCatalog, onPermissionChange }
   // The run's own first step is bookkeeping, not one of the plan's steps.
   const steps = tasks.filter(task => task.planKey !== '__root__')
@@ -99,8 +103,8 @@ export function TeamRightPanel({
           </>}
           {!terminal && filesInUse}
           {projectId && <PanelProject projectId={projectId} clean={Boolean(terminal)} refresh={done} reload={reload}
-            onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal} />}
-          {terminal && mode === 'split' && <TerminalRows title="Other terminals" terminals={all.filter(item => item.id !== terminal.id)} mode={mode} />}
+            onOpenGit={openGit} name={terminal ? terminal.place : projectName} onOpenTerminal={onOpenTerminal}>{terminalRows}</PanelProject>}
+          {!projectId && terminalRows}
         </section>
         {!terminal && <footer className="gb-panel-foot">
           <IconButton label="Refresh group activity" title="Refresh" onClick={() => { setReload(count => count + 1); onRefresh() }}><RefreshCw size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>

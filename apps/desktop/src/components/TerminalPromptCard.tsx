@@ -9,7 +9,7 @@ import { agentName, agentState, answerIn, cannotOpen, cardEdit, continues, follo
 import { findTerminal, paneById, shownAgent } from '../workspace/terminalLink.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
-import { useProjectStatus } from './ProjectStatus.tsx'
+import { useProjectBranch } from './ProjectStatus.tsx'
 import { RUN_CLIS, RunPicker, useOtherAccount } from './RunPicker.tsx'
 import { useEverySecond } from './TerminalQuestionCard.tsx'
 
@@ -81,7 +81,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const pane = picks ? goes && paneById(goes.id) : named?.pane
   const waiting = phase === 'opening' || phase === 'asking' || phase === 'waiting'
   const wasSent = state?.at !== undefined && phase !== 'error' && !waiting
-  const branch = useProjectStatus(picks && idle ? projectId : undefined)?.branch
+  const branch = useProjectBranch(picks && idle ? projectId : undefined)
   const otherAccount = useOtherAccount(picks && idle ? choice.cli : undefined)
 
   // An agent started by hand leaves no other trace once it has closed.

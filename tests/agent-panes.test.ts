@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentCommand, codexSessionFor, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
+import { agentCommand, codexSessionFor, codexToReopen, forgetAgentPane, noteRunningAgents, readAgentPanes, panesToReopen, saveAgentPane, withWaiting, type AgentPane } from '../apps/desktop/src/workspace/agentPanes.ts'
 import { restoreLayouts } from '../apps/desktop/src/workspace/terminalLayouts.ts'
 import { geometry, leaf } from '../apps/desktop/src/workspace/layout.ts'
 import { claudeByShell } from '../apps/desktop/electron/agent-running.ts'
@@ -92,4 +92,14 @@ test('a pane where Claude ended and Codex was started is recorded as Codex, and 
   assert.equal(noteRunningAgents([], terminals, () => 'codex'), false)
   assert.equal(noteRunningAgents(claude, terminals, () => 'claude'), true)
   assert.deepEqual(readAgentPanes().map(item => [item.agent, item.sessionId]), [['claude', id]])
+})
+
+test('a terminal whose conversation went on in another one is not reopened', () => {
+  const pane = { key: 'old', projectId: 'p', agent: 'claude' as const, terminal: 'gone', started: 1, moved: true as const }
+  localStorage.setItem('ghost-agent-panes', JSON.stringify([pane, { ...pane, key: 'new', terminal: 'next', moved: undefined, from: 'gone', sessionId: 's' }]))
+  assert.deepEqual(withWaiting([]).map(item => item.id), ['next'])
+  assert.deepEqual(panesToReopen(readAgentPanes(), []).map(item => item.key), ['new'])
+  // Another agent started there by hand makes it a pane of its own again.
+  noteRunningAgents([], [{ id: 'gone', target: { projectId: 'p' } }], () => 'codex')
+  assert.equal(readAgentPanes().find(item => item.key === 'old')!.moved, undefined)
 })
