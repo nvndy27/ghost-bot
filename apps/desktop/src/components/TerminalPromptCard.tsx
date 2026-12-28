@@ -154,8 +154,8 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
   const choose = (next: RunChoice) => {
     setChosen(next)
     keepCardEdit(key, { choice: next })
-    // What was wrong was said about the last choice.
-    if (phase === 'error') resetPrompt(key)
+    // What was wrong was said about the last choice. Without its error an older card would fold under the open picker.
+    if (phase === 'error') { setOpen(true); resetPrompt(key) }
   }
   const reconnect = () => void window.ghostBot?.repairProject?.(projectId!).then(done => {
     if (!done) return
