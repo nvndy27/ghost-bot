@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Computer use and calls, the parts under the interface (#335), 2026-12-29
+
+- Hosted Windows 2025 (`native/computer-helper/e2e/run.ts`, CI job Computer helper), with real windows: nine clicks, 0 px from the middle; Vietnamese and an emoji typed exactly; 20 pictures without the app on top, 191 ms in the middle; no click on a covered place, on Ghost Bot's window or on a place that changed; Esc twice stopped typing 20 of 20 times while the test process hung, with no key after the second Esc; a whole task through `DesktopSession`.
+- Found there and fixed: a browser-based app describes its controls only a moment after it was first asked, so the first click had no name and would always have asked.
+- Offline: `packages/computer-use/tests/desktop-session.test.ts` (23), `tests/picture-chats.test.ts` (4, stand-in CLIs), `tests/computer-use-bench.test.ts` (4), `tests/desktop-control.test.ts` (8, the real daemon with a stand-in helper), `packages/voice/tests/call.test.ts` (9).
+- Not run: a real model, a real microphone or voice, the maintainer's Windows. `make-cases.ts` drew its 22 pictures; no question was sent.
+
 ## Left panel opened and closed from its foot (#333), 2026-12-29
 
 - `tests/left-panel-electron.test.ts` (3, the built app): the button is on the same spot open and folded, in Chat and in Terminal; the folded column opens a project, a bot, a group and search, and is kept over a restart; Ctrl+B in Terminal leaves Chat's panel alone; in a small Split the list opens over the chat and the chat does not move.

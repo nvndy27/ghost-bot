@@ -104,7 +104,7 @@ test('#261 fallback can cancel between pages and rebuild from canonical text whe
     const reading = searchChatMessages(db, { query: 'absent' }, controller.signal)
     controller.abort()
     await assert.rejects(reading, { name: 'AbortError' })
-    assert.equal(runMigrations(db), 0)
+    assert.equal(runMigrations(db), MIGRATIONS.filter((step) => step.version > 18).length)
     assert.ok(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='chat_search_fts_add'").get())
     assert.equal((await search(db, 'viet 499'))[0]?.messageId, 'm499')
   } finally { db.close() }
