@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A prompt from a card is sent in a narrow terminal too. In Split with the right panel open, Codex and Claude cut off the lines the app reads, so the card said "did not show the prompt in its input box" or "was not ready after 60 seconds" though the agent was waiting. An agent at work is still recognised there, and gets nothing.
+
 ## 0.2.70
 
 - Run on a card whose Codex or Claude has closed goes on with its conversation in a new terminal, with the model it had, instead of starting an empty one. Choosing another model still starts a new one. When the conversation is gone, the card says so and sends nothing.

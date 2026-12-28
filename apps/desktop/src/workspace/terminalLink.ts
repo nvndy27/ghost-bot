@@ -70,17 +70,22 @@ export function listTerminals(): { id: string; label: string }[] {
   return [...panes].map(([id, pane]) => ({ id, label: pane.label }))
 }
 
+/** A row as far as the pane is wide: on the other screen, where Codex draws, xterm keeps what stood past the edge of a pane
+ *  that got narrower. Nobody sees that, and it is not the agent's text. */
+const rowText = (terminal: Pick<Terminal, 'buffer' | 'cols'>, row: number) => terminal.buffer.active.getLine(row)?.translateToString(true, 0, terminal.cols) ?? ''
+
 export function readTerminalOutput(id: string, maxLines = 200, maxChars = 12_000): string {
-  const buffer = panes.get(id)?.terminal()?.buffer.active
+  const terminal = panes.get(id)?.terminal()
+  const buffer = terminal?.buffer.active
   if (!buffer) return ''
   const lines: string[] = []
   // Counted from the last written row: the empty rest of the screen is not output.
   let end = buffer.length
-  while (end > 0 && !buffer.getLine(end - 1)?.translateToString(true).trim()) end--
+  while (end > 0 && !rowText(terminal, end - 1).trim()) end--
   for (let row = Math.max(0, end - maxLines); row < end; row++) {
     const line = buffer.getLine(row)
     if (!line) continue
-    const text = line.translateToString(true)
+    const text = rowText(terminal, row)
     if (line.isWrapped && lines.length) lines[lines.length - 1] += text
     else lines.push(text)
   }
@@ -91,7 +96,7 @@ export function readTerminalOutput(id: string, maxLines = 200, maxChars = 12_000
 export function readTerminalScreen(id: string): string[] {
   const terminal = panes.get(id)?.terminal()
   const buffer = terminal?.buffer.active
-  return buffer ? Array.from({ length: terminal!.rows }, (_, row) => buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '') : []
+  return buffer ? Array.from({ length: terminal!.rows }, (_, row) => rowText(terminal!, buffer.baseY + row)) : []
 }
 
 /** The same rows without what is drawn dim: an agent's own hint or suggestion in its input box, not text someone typed. */
@@ -102,7 +107,7 @@ export function readTypedScreen(id: string): string[] {
     const line = buffer?.getLine(buffer.baseY + at) as Partial<ReturnType<Terminal['buffer']['active']['getLine']> & object> | undefined
     if (!line?.getCell) return row
     let text = ''
-    for (let x = 0; x < line.length!; x++) {
+    for (let x = 0, end = Math.min(line.length!, terminal!.cols); x < end; x++) {
       const cell = line.getCell(x)
       if (cell?.getWidth()) text += cell.isDim() ? ' ' : cell.getChars() || ' '
     }
@@ -215,12 +220,13 @@ export function noteCommand(id: string): void {
 }
 /** A shell command that prints nothing, or stopped half-way through a line, is still at work. */
 export function commandRunning(id: string): boolean {
-  const buffer = entered.has(id) ? panes.get(id)?.terminal()?.buffer.active : undefined
+  const terminal = panes.get(id)?.terminal()
+  const buffer = entered.has(id) ? terminal?.buffer.active : undefined
   if (!buffer) return false
   const cursor = buffer.baseY + buffer.cursorY
   let last = cursor
-  while (last > 0 && !buffer.getLine(last)?.translateToString(true).trim()) last--
-  const line = buffer.getLine(last)?.translateToString(true).trim() ?? ''
+  while (last > 0 && !rowText(terminal!, last).trim()) last--
+  const line = rowText(terminal!, last).trim()
   if (!line) return false
   // A prompt is written on the line the cursor stays on.
   if (last < cursor) return true

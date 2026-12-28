@@ -19,7 +19,12 @@ export const hasBox = (output: string) => BOX_KEYS.test(foot(output).replace(STA
 const foot = (output: string) => output.split('\n').filter(line => line.trim()).slice(-6).join('').replace(/\s+/g, '')
 /** Codex 0.180.0 holds a prompt back for up to a minute after it opened, under "Waiting for startup · esc cancel". It asks nothing. */
 const STARTING = /waitingforstartup\W*(esccancel\W*)?$/i
-export const stillStarting = (output: string) => STARTING.test(foot(output))
+export const stillStarting = (output: string) => STARTING.test(foot(output)) || cutStarting(output)
+/** A narrow pane cuts that line off, down to "Waiting fo" in 12 columns. */
+const cutStarting = (output: string) => {
+  const last = output.trimEnd().split('\n').at(-1)!.replace(/\s+/g, '')
+  return last.length >= 'Waitingfo'.length && 'Waitingforstartup·esccancel'.startsWith(last)
+}
 const BOX_KEYS = /(esc(to)?cancel|enter(to)?(confirm|continue|select)|esc(to)?back|(ctrl\+|\^)cquit)\W*$/i
 
 export type Choice = {

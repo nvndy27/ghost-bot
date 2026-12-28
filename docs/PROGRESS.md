@@ -2,6 +2,16 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.70 and a fix for narrow panes (#326), 2026-12-28
+
+- Installed on Windows over 0.2.69 (commit d01ec04, checksum matched). Passed with real Codex 0.180.0 and Claude Code 2.1.358: Ctrl+C with a second card waiting; Exit and Run in background told to the bot as closed; Run after Codex and after Claude had closed went on with the old conversation; a prompt answered by Claude; a start with five terminals without "Worktree inventory unavailable" (one start).
+- Half passed: with Codex's Ctrl+C menu still open after the work had ended, the bot no longer says the task runs, but says it cannot tell whether it has ended.
+- Found: in Split with the right panel open a prompt was not sent. The code was the same in 0.2.69. Three causes: both agents cut off or wrap the lines the app reads; after a pane gets narrower xterm keeps the old text past its right edge on Codex's screen, and the app read that too; "esc to interrupt" and "Waiting for startup" are cut off as well, so an agent at work would have looked free.
+- Fixed with tests that failed first, written from what both agents really draw at 80 to 12 columns (90 recorded screens, all read correctly from 15 columns on). Then the built app with a throwaway profile, its terminal bridge replaced by one to the real agents: at 22 columns (Claude) and 17 (Codex) Run resumed the conversation, pasted once, pressed Enter once, and the answer knew the earlier question.
+- On Windows 64 tests outside the Electron set fail, the same 64 without the change.
+- Not fixed: after a start, the terminal whose conversation moved to another one says "Its conversation could not be found"; a terminal whose Claude has closed loses its name in Terminal's left panel.
+- Not run: an installer with this fix.
+
 ## Release 0.2.70 (#326), 2026-12-28
 
 - Found while checking the open faults of 0.2.69 against the code and real Codex 0.180.0 on Linux with a fake model server (no account, no quota). Five faults fixed, each with a test that failed first; the card's words were tested in the built app only after the change.
