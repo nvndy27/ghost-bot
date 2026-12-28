@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Real-app check of 0.2.67: choose, then run (#321), 2026-12-28
+
+- Installed on Windows over 0.2.66. Passed with real Codex 0.180.0: GPT-6-Luna at Medium chosen on the card, and Codex's own footer said "GPT-6 Luna medium"; a prompt for Codex 4 while it worked waited and went once when it was done; unsent text in its box was left alone and named on the card; Luna Low offered a new terminal, Luna Medium the open one; after closing the app the edited prompt, the choice and Codex's conversation were there, and Run sent the edited text.
+- Claude Code was opened with `--model haiku --effort medium`, asked to trust the folder, and nothing was sent. Nobody has trusted it, so a prompt that Claude answers is not checked.
+- Found and fixed: a result did not say which prompt it answers; the picker had room for three models near the top of the chat; "Start a new one" dropped the model.
+- Not run: another account, a lost network, a killed app.
+
 ## Real-app check of 0.2.66 (#315), 2026-12-28
 
 - Installed on Windows over 0.2.65. Passed: the Sessions tab lists the terminal's Codex sessions and none of the bots'; a session picked there continues its conversation; after closing and starting the app three Claude terminals and that Codex one came back on their own conversations; dialogs are titled Ghost Bot.

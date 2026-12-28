@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentCommand, canPass, saveAgentPane, type RunChoice } from '../apps/desktop/src/workspace/agentPanes.ts'
 import { agentState, openAndSend, resetPrompt, runTarget, stopPrompt } from '../apps/desktop/src/workspace/terminalAgent.ts'
-import { registerTerminal } from '../apps/desktop/src/workspace/terminalLink.ts'
+import { registerTerminal, setChatSeesTerminal, terminalReport } from '../apps/desktop/src/workspace/terminalLink.ts'
 
 const stored = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -41,6 +41,8 @@ test('the chosen model and effort are typed as plain words, and nothing else eve
   const id = '11111111-2222-4333-8444-555555555555'
   assert.equal(agentCommand('claude', id, false, { model: 'opus' }), `claude --session-id ${id} --model opus`)
   assert.equal(agentCommand('codex', id, true, astra), `codex resume ${id}`, 'Codex keeps both itself')
+  assert.equal(agentCommand('claude', id, true, { model: 'haiku', effort: 'medium' }), `claude --resume ${id} --model haiku --effort medium`, 'so that the pane runs what it is recorded with')
+  assert.equal(agentCommand('claude', id, true), `claude --resume ${id}`)
   for (const model of ['x; rm -rf /', 'a b', '$(id)', '`id`', '-c', 'a"b', 'a\nb', '%PATH%']) {
     assert.equal(canPass({ model }), false, model)
     assert.throws(() => agentCommand('codex', undefined, false, { model }), /cannot be typed/, model)
@@ -191,4 +193,18 @@ test('the choice reaches the terminal that is opened, and Try again keeps to it'
   await openAndSend('k11', choice, 'count the lines', 't11', async given => { asked.push(given); return { error: 'no' } }, () => {}, fast)
   assert.deepEqual(asked, [choice])
   resetPrompt('k11')
+})
+
+test('a result says which prompt it answers, as it was sent', async () => {
+  const pane = codexPane('t12', IDLE())
+  const said: string[][] = []
+  await openAndSend('k12', { cli: 'codex' }, 'count to 150', 't12', noOpen, (...report) => said.push(report), fast, pane.id)
+  pane.release()
+  assert.deepEqual([said[0]![0], said[0]![2]], [pane.label, 'count to 150'])
+  setChatSeesTerminal(true)
+  const message = terminalReport('Codex 4', '• 169', 'What is 13 x 13?\nOnly the number.')!
+  assert.match(message, /^Automatic message from Ghost Bot: Codex 4 finished this prompt, as the user sent it:\n> What is 13 x 13\?\n> Only the number\.\n/)
+  assert.match(message, /An earlier or later prompt has a result of its own\./)
+  assert.ok(terminalReport('Codex 4', 'x', 'word '.repeat(400))!.length < 1200)
+  setChatSeesTerminal(false)
 })

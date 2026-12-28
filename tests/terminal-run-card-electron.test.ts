@@ -34,6 +34,9 @@ test('the prompt card says where it runs, and an edit and a choice survive closi
     await card.getByText('Opens a new Claude terminal in shop').waitFor()
     await card.getByRole('button', { name: 'Model and effort' }).click()
     assert.equal(await page.getByRole('option', { name: /Antigravity/ }).isDisabled(), true)
+    // The card stands near the top of the chat: the list opens below it, whole.
+    const [box, button] = [await page.getByRole('dialog', { name: 'Model and effort' }).boundingBox(), await card.getByRole('button', { name: 'Model and effort' }).boundingBox()]
+    assert.ok(box!.y > button!.y + button!.height)
     await page.getByRole('option', { name: 'Codex', exact: true }).click()
     await page.keyboard.press('Escape')
     await card.getByText('Opens a new Codex terminal in shop').waitFor()

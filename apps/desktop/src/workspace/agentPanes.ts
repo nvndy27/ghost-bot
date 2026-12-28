@@ -89,8 +89,8 @@ function choiceFlags(agent: AgentCli, { model, effort }: Pick<RunChoice, 'model'
 /** Typed into a new shell. Reopening never falls back to an empty conversation: the CLI's own error stays on screen. */
 export function agentCommand(agent: AgentCli, sessionId: string | undefined, reopen: boolean, choice: Pick<RunChoice, 'model' | 'effort'> = {}): string {
   const id = sessionId && ID.test(sessionId) ? sessionId : undefined
-  // A reopened conversation keeps what it ran with last; the flags would undo a change made in it since.
-  const flags = reopen && id || agent === 'antigravity' ? '' : choiceFlags(agent, choice)
+  // Codex keeps both in the conversation it resumes. Claude is told again, so that the pane runs what it is recorded with.
+  const flags = agent === 'antigravity' || (agent === 'codex' && reopen && id) ? '' : choiceFlags(agent, choice)
   if (agent === 'claude') return (!id ? 'claude' : reopen ? `claude --resume ${id}` : `claude --session-id ${id}`) + flags
   if (agent === 'codex') return (reopen && id ? `codex resume ${id}` : 'codex') + flags
   return 'agy'

@@ -3519,8 +3519,8 @@ export function App({
               sessionId: activeSessionId,
               projectId: activeBot.projectId ?? undefined,
               skip: activeBot.permission === 'full-access' && Boolean(activeBot.projectId),
-              report: (label, output) => {
-                const message = terminalReport(label, output)
+              report: (label, output, prompt) => {
+                const message = terminalReport(label, output, prompt)
                 if (!message) return
                 armAuto(activeSessionId, false)
                 void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, message)

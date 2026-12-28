@@ -594,7 +594,7 @@ export function Workspace({ bridge, fixture, terminal, visible, sidebarCollapsed
         const nextId = fresh ? (pane.agent === 'claude' ? crypto.randomUUID() : undefined) : sessionId
         const elsewhere = !fresh && pane.cwd && pane.cwd.toLowerCase() !== owner.path.toLowerCase()
         const command = elsewhere ? resumeCommand({ agent: pane.agent as 'claude' | 'codex', id: nextId!, cwd: pane.cwd! } as AgentSession, session.profile)
-          : agentCommand(pane.agent, nextId, !fresh)
+          : agentCommand(pane.agent, nextId, !fresh, pane)
         await terminal.rename(session.id, `${AGENT_CLI_LABELS[pane.agent]} ${/\d+$/.exec(session.title)?.[0] ?? ''}`.trim()).catch(() => undefined)
         saveAgentPane({ ...pane, worktreeId: place.worktreeId ?? undefined, terminal: session.id, sessionId: nextId, cwd: fresh ? owner.path : pane.cwd })
         setSessions(current => current.some(item => item.id === session.id) ? current : [...current, session])

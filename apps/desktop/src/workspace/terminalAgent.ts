@@ -169,7 +169,7 @@ const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
 /** Pastes, presses Enter, then watches until the agent goes quiet. `report` gets what the pane shows then.
  *  `only`: this pane and no other, and no Enter until its input box holds the prompt; Cancel counts until then. */
 export async function runPrompt(key: string, to: string, prompt: string, projectId: string | undefined,
-  report: (label: string, output: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: { id: string; cli: AgentCli; since: number; sent: () => void }): Promise<void> {
+  report: (label: string, output: string, prompt: string) => void, timing = { poll: 500, quiet: 6000, limit: 20 * 60_000 }, only?: { id: string; cli: AgentCli; since: number; sent: () => void }): Promise<void> {
   const current = states.get(key)?.phase
   if (current === 'working' || current === 'password' || current === 'question' || (!only && UNSENT.has(current ?? 'ready'))) return
   let about: Partial<AgentState> = only ? { cli: only.cli, pane: only.id, since: only.since } : {}
@@ -221,7 +221,7 @@ export async function runPrompt(key: string, to: string, prompt: string, project
     set(key, { phase: 'working', detail: `${pane.label}\n${last}` })
     if (busyTerminals().has(id) || /esc to interrupt/i.test(output) || stillStarting(output) || Date.now() - changed < timing.quiet) continue
     set(key, { phase: 'done', detail: `${pane.label}\n${last}` })
-    return report(pane.label, output)
+    return report(pane.label, output, prompt)
   }
   set(key, { phase: 'error', detail: `${pane.label} is still working after 20 minutes.` })
 }
@@ -356,7 +356,7 @@ const opening = new Set<string>()
  * sends nothing and says why; the card keeps its prompt, and Try again uses the terminal it opened before.
  */
 export async function openAndSend(key: string, run: AgentCli | RunChoice, prompt: string, projectId: string, open: OpenAgent,
-  report: (label: string, output: string) => void, timing: { poll: number; settle: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, settle: SETTLE, limit: 60_000 }, named?: string): Promise<void> {
+  report: (label: string, output: string, prompt: string) => void, timing: { poll: number; settle: number; limit: number; run?: Parameters<typeof runPrompt>[5] } = { poll: 250, settle: SETTLE, limit: 60_000 }, named?: string): Promise<void> {
   const choice = typeof run === 'string' ? { cli: run } : run
   const { cli } = choice
   const before = states.get(key)

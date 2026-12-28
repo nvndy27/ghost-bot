@@ -19,7 +19,7 @@ export const TerminalChat = createContext<{
   projectId: string | undefined
   /** Skip permissions: send to agent terminals without asking. */
   skip: boolean
-  report: (label: string, output: string) => void
+  report: (label: string, output: string, prompt: string) => void
   open: (() => void) | undefined
   /** Opens an agent in this chat's project and worktree, without leaving the chat. */
   openAgent?: OpenAgent | undefined
@@ -200,8 +200,9 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
         : state?.detail && !waiting && <pre>{state.detail}</pre>}
       {phase === 'error' && state?.reason === 'missing' && cli && AGENT_INSTALL[cli] && <p className="gb-prompt-install"><code>{AGENT_INSTALL[cli]}</code><CopyButton text={AGENT_INSTALL[cli]} /></p>}
       {picks && idle && !editing && chat.provider && <>
-        <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose} />
-        <small>{whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
+        <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose}
+          plain={named && !choice.model && goes?.id === named.id ? `As in ${goes.label}` : undefined} />
+        <small>{phase === 'error' && goes?.state === 'draft' ? '' : whereTo(goes, choice.cli, projectNames.get(projectId!), branch)}{otherAccount && ` Terminals use this computer's usual ${agentName(choice.cli)} sign-in, not ${otherAccount}.`}</small>
       </>}
       {phase === 'opening' && cli && <small>Sent as soon as {agentName(cli)} is ready.</small>}
       {phase === 'waiting' && <small>Not sent yet. It goes by itself when {(state?.pane && paneById(state.pane)?.label) ?? 'the terminal'} is done.</small>}

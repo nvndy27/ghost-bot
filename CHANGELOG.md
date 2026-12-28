@@ -2,7 +2,19 @@
 
 ## Unreleased
 
-## 0.2.67
+## 0.2.68
+
+- A terminal's result tells the bot which prompt it answers, in the words you sent. A result that came after your next message was taken for that one's, and a prompt you had edited for a mistake.
+
+- For a terminal the bot named, the card says "As in Codex 4" instead of "Codex default".
+
+- The model list opens below the card when there is little room above it.
+
+- A terminal opened with a chosen model keeps it after a restart, also with "Start a new one".
+
+No database change since 0.2.59.
+
+## 0.2.67 (not published)
 
 - A prompt for a terminal: choose provider, model and reasoning effort on the card, then Run. The card says beforehand which terminal it runs in, or that it opens a new one, and which sign-in terminals use.
 
