@@ -130,7 +130,12 @@ await check('types Vietnamese exactly, and presses a shortcut', async () => {
 
 await check('knows a password field', async () => {
   await target.ask('secret', 'focused')
-  assert.equal((await helper.inspect(window.hwnd))?.password, true)
+  // A browser tells Windows about a new focus a moment later. A model never answers this fast.
+  const since = Date.now()
+  let control = await helper.inspect(window.hwnd)
+  while (!control?.password && Date.now() - since < 1000) { await wait(20); control = await helper.inspect(window.hwnd) }
+  facts.passwordKnownMs = Date.now() - since
+  assert.equal(control?.password, true, JSON.stringify(control))
 })
 
 await check('does not click through to another app or to Ghost Bot', async () => {

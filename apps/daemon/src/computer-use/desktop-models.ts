@@ -12,7 +12,7 @@ import type { RuntimeRegistry } from '../runtime/registry.ts'
 export interface Measured { provider: Provider; modelId: string; coords: PictureModel['coords']; level: GrantLevel }
 export const MEASURED: Measured[] = []
 
-const PROVIDERS: Record<string, Provider> = { 'claude-plan': 'claude', 'codex-app-server': 'codex', 'antigravity-acp': 'antigravity' }
+const PROVIDERS: Record<string, Provider> = { 'claude-plan': 'claude', codex: 'codex', 'antigravity-acp': 'antigravity' }
 export const pictureProvider = (runtimeId: string): Provider | null => PROVIDERS[runtimeId] ?? null
 
 export interface PictureSources {

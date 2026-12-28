@@ -1,3 +1,11 @@
+## Computer use and calls (#335)
+
+- There is no interface yet, and the installer does not carry the helper. For developers: `GHOST_BOT_COMPUTER_HELPER` names the helper and `GHOST_BOT_COMPUTER_UNMEASURED=1` allows a model that was not measured.
+- No real model has been measured. The picture connections were tried only with stand-in CLIs, and that Codex takes the settings which turn its tools off has not been seen with a real Codex.
+- Windows was tried only on a hosted computer: one screen, 100%, no Unikey and no other antivirus than Defender.
+- A program is known by its path, not its signature.
+- The call has no engine that listens or speaks yet.
+
 ## Open an agent and send (#296)
 
 - Run goes on with a closed Codex only when Codex's own "codex resume" line is still in that terminal, and with a closed Claude only when the app recorded its conversation. Otherwise it opens a new one, and the card says so. After a restart the old terminal is not reopened, since its conversation moved.

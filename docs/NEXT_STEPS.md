@@ -12,6 +12,13 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 | 3 | [#233](https://github.com/nvndy27/ghost-bot/issues/233) (RPM updates itself) is in 0.2.54. Attach `latest-linux.yml` from `ghost-bot-linux-x64` next to the RPM in every release. With 0.2.54 installed by hand, update to the next release from the app. | The second update installs from the app and leaves no `pending` folder. | Review, release, administrator password |
 | 4 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). The branch is not on `origin` or on the Fedora machine; it is probably still on the Windows one. | Merged into `main` with its test. | Push the branch |
 
+## Computer use and calls (#335)
+
+1. On the maintainer's Windows: `make-cases.ts`, then the pilot and the full benchmark for Claude Sonnet 5.6, GPT-6.1 Terra and Gemini Helium ([how](../scripts/computer-use-bench/README.md)). Write what passes into `MEASURED` in `apps/daemon/src/computer-use/desktop-models.ts`.
+2. By hand there: Unikey, two screens, 125% and 150%, Esc twice, Defender.
+3. Choose the engines that listen and speak on the computer, with about 50 real sentences.
+4. The interface after the maintainer's design, and the helper in the installer.
+
 ## Overnight track (#259)
 
 - [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.

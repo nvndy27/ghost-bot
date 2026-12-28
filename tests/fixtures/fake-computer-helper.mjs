@@ -1,5 +1,7 @@
 // Speaks the helper's protocol without a screen. Each act is written to the file named first.
+import { Buffer } from 'node:buffer'
 import { appendFileSync } from 'node:fs'
+import process from 'node:process'
 import { createInterface } from 'node:readline'
 const [log, mode] = process.argv.slice(2)
 const say = value => process.stdout.write(JSON.stringify(value) + '\n')
