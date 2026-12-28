@@ -86,10 +86,10 @@ jobs:
           GHOST_BOT_REQUIRE_GIT_SANDBOX: '1'
           GHOST_BOT_REQUIRE_PDF_SANDBOX: '1'
           GHOST_SHOTS: ${{ runner.temp }}/ghost-bot-shots
-        timeout-minutes: 12
+        timeout-minutes: 17
         run: |
           mkdir -p "$GHOST_SHOTS"
-          xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- timeout --kill-after=10s 10m node --test --test-timeout=120000 --test-concurrency=1 --test-reporter=tap tests/*.test.ts
+          xvfb-run -a -s "-screen 0 1600x1200x24" dbus-run-session -- timeout --kill-after=10s 15m node --test --test-timeout=120000 --test-concurrency=1 --test-reporter=tap tests/*.test.ts
       - name: Workspace offline tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 12

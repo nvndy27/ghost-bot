@@ -163,7 +163,7 @@ try {
     step('Claude Code opens in a terminal pane')
   }
   // The makers' real installers, in the background, from the panel's button. Nothing is signed in.
-  const setup = page.locator('.gb-panel-rail').getByRole('button', { name: 'Set up coding agents' })
+  const setup = page.locator('.gb-panel-rail').getByRole('button', { name: 'Coding agents' })
   if (await setup.isVisible()) {
     await setup.click()
     for (const [agent, name] of [['codex', 'Codex'], ['antigravity', 'Antigravity']]) {
@@ -180,9 +180,9 @@ try {
     }
     await picture('agents-installed')
     await page.keyboard.press('Escape')
-    await setup.waitFor({ state: 'detached' })
+    await setup.locator('.gb-agent-dot').waitFor({ state: 'detached' })
     await page.locator('#wt-titlebar-tools').getByRole('button', { name: 'Codex', exact: true }).waitFor()
-    step('with all three there the button is gone and the title bar offers them')
+    step('with all three there the button has no dot and the title bar offers them')
   }
   await open('powershell', 'ping -n 600 127.0.0.78')
   await until('a last program starts', () => running('127.0.0.78'))

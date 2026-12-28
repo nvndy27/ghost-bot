@@ -15,7 +15,8 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import { ChevronDown, ChevronRight, Plug } from 'lucide-react'
 import { accounts as accountMarks, UsageShort, UsageWindows, useUsage } from '../workspace/UsageMeter.tsx'
-import { SettingRow, StateDot } from './SettingsParts.tsx'
+import { hideAgentSetup, useAgentSetup } from '../state/agentSetup.ts'
+import { SettingRow, StateDot, Switch } from './SettingsParts.tsx'
 import { subscriptionRoutes } from './accounts/subscriptionRoutes.ts'
 import { AccountList, USUAL_LABEL } from './accounts/AccountList.tsx'
 import { CODEX_CHECK_NOTE, checkCodex, codexNotChecked } from '../state/providerCatalog.ts'
@@ -60,6 +61,7 @@ export function SettingsAccountsSection({
   onError,
 }: SettingsAccountsSectionProps) {
   const { usage, load: loadUsage } = useUsage(window.ghostBot)
+  const setup = useAgentSetup()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [codexNote, setCodexNote] = useState('')
   const [checkingCodex, setCheckingCodex] = useState(false)
@@ -243,5 +245,7 @@ export function SettingsAccountsSection({
     {terminalTestProfile && <p className="gb-set-note">This terminal test is offline. Open the normal Ghost Bot app to use a real account.</p>}
     {!runtimeSnapshot && providers.map(p => <SettingRow key={p.id} label={p.label} hint={p.detail}><StateDot tone={authTone(p.status)}>{p.status}</StateDot></SettingRow>)}
     {routes[0]}{chatgpt}{routes[1]}
+    {setup.agents.length > 0 && <SettingRow label="Coding agents button" hint="In the right panel: installs Claude Code, Codex and Antigravity, and signs in to them.">
+      <Switch label="Coding agents button" checked={!setup.hidden} onChange={shown => hideAgentSetup(!shown)} /></SettingRow>}
   </div>
 }

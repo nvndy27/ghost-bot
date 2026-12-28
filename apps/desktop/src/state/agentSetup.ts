@@ -27,9 +27,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 const installed = (agents: readonly AgentSetupDto[]) => agents.filter(item => item.state === 'installed').map(item => item.agent)
 export const missingAgents = (agents: readonly AgentSetupDto[]) => agents.filter(item => item.state !== 'installed')
-/** Shown while something is missing. It can be put away once one agent is there: one is enough to work. */
+/** Also with every agent there: it is where a sign-in that ended is done again. It can be put away once one agent is there. */
 export const setupShown = (now: Pick<State, 'agents' | 'hidden' | 'open'>) =>
-  now.open || (missingAgents(now.agents).length > 0 && !(now.hidden && installed(now.agents).length > 0))
+  now.agents.length > 0 && (now.open || !(now.hidden && installed(now.agents).length > 0))
 
 function take(agents: AgentSetupDto[]) {
   const before = installed(state.agents), known = state.agents.length > 0
@@ -82,9 +82,9 @@ export const cancelAgentSignIn = () => { void window.ghostBot?.accounts?.cancelS
 /** Opens the panel's list, also when its button was put away. */
 export function openAgentSetup(): void { set({ open: true }) }
 export const closeAgentSetup = () => { if (state.open) set({ open: false }) }
-export function hideAgentSetup(): void {
-  try { localStorage.setItem(HIDDEN, '1') } catch { /* until the app closes */ }
-  set({ open: false, hidden: true })
+export function hideAgentSetup(hidden = true): void {
+  try { if (hidden) localStorage.setItem(HIDDEN, '1'); else localStorage.removeItem(HIDDEN) } catch { /* until the app closes */ }
+  set({ open: false, hidden })
 }
 
 let watching = 0

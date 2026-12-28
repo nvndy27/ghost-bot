@@ -56,14 +56,14 @@ export function AgentSetupList() {
   return <ul className="gb-agent-list" aria-label="Coding agents">{agents.map(item => <Row key={item.agent} item={item} />)}</ul>
 }
 
-/** The button over Collapse panel, there while an agent is missing, and its list beside the column. */
+/** The button over Collapse panel, with a dot while an agent is missing, and its list beside the column. */
 export function AgentSetupButton() {
   const setup = useAgentSetup()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const missing = missingAgents(setup.agents)
   const running = missing.some(item => item.state === 'installing')
-  const shown = setupShown(setup) && setup.agents.length > 0
+  const shown = setupShown(setup)
   const open = shown && setup.open
 
   useLayoutEffect(() => {
@@ -98,9 +98,9 @@ export function AgentSetupButton() {
 
   if (!shown) return null
   const names = missing.map(item => AGENT_CLI_LABELS[item.agent])
-  const title = running ? 'Installing a coding agent' : names.length ? `Set up coding agents\nNot installed: ${names.join(', ')}` : 'Set up coding agents'
+  const title = running ? 'Installing a coding agent' : names.length ? `Coding agents\nNot installed: ${names.join(', ')}` : 'Coding agents'
   return <>
-    <IconButton ref={button} className={open ? 'active' : ''} label="Set up coding agents" title={title} aria-haspopup="dialog" aria-expanded={open}
+    <IconButton ref={button} className={open ? 'active' : ''} label="Coding agents" title={title} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => open ? closeAgentSetup() : openAgentSetup()}>
       <Download size={ICON_SIZE.sm} aria-hidden="true" />{missing.length > 0 && <i className="gb-agent-dot" data-running={running || undefined} aria-hidden="true" />}
     </IconButton>
@@ -110,7 +110,7 @@ export function AgentSetupButton() {
       <AgentSetupList />
       <footer>
         <button type="button" className="gb-agent-more" onClick={() => void checkAgents()}>Check again</button>
-        {names.length > 0 && names.length < setup.agents.length && <button type="button" className="gb-agent-more" onClick={hideAgentSetup}>Hide this button</button>}
+        {names.length < setup.agents.length && <button type="button" className="gb-agent-more" title="Settings, Accounts & usage brings it back" onClick={() => hideAgentSetup()}>Hide this button</button>}
       </footer>
     </div>}
   </>

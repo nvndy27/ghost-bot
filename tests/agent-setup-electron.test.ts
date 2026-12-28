@@ -56,7 +56,7 @@ async function withSetup(states: Record<string, string>, fn: (page: Page, tools:
     await rm(root, { recursive: true, force: true })
   }
 }
-const button = (page: Page) => page.locator('.gb-panel-rail').getByRole('button', { name: 'Set up coding agents' })
+const button = (page: Page) => page.locator('.gb-panel-rail').getByRole('button', { name: 'Coding agents' })
 const list = (page: Page) => page.getByRole('dialog', { name: 'Coding agents' })
 const row = (page: Page, agent: string) => page.locator(`.gb-agent-row[data-agent="${agent}"]:visible`)
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) }
@@ -83,7 +83,8 @@ test('a missing agent is installed in the background from the button over Collap
     // The title bar offers it at once, without a restart.
     await page.getByRole('navigation', { name: 'Global navigation' }).getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
     await page.keyboard.press('Escape')
-    await button(page).waitFor({ state: 'detached' })
+    await list(page).waitFor({ state: 'detached' })
+    assert.equal(await button(page).locator('.gb-agent-dot').count(), 0, 'nothing is missing any more')
     assert.deepEqual(await calls(), ['install antigravity'])
   })
 })
@@ -113,7 +114,7 @@ test('a failed install says why, keeps its log and can be tried again; a running
   })
 })
 
-test('the button can be put away once one agent is there, and the title bar still opens the list', async () => {
+test('the button can be put away once one agent is there; the title bar still opens the list and Settings brings it back', async () => {
   await withSetup({ claude: 'installed', codex: 'missing', antigravity: 'missing' }, async page => {
     await button(page).click()
     await list(page).getByRole('button', { name: 'Hide this button' }).click()
@@ -127,13 +128,25 @@ test('the button can be put away once one agent is there, and the title bar stil
     await page.getByRole('navigation', { name: 'Global navigation' }).getByRole('button', { name: 'Ghost Terminal', exact: true }).click()
     await page.locator('#wt-titlebar-tools').getByRole('button', { name: 'Codex (not installed)' }).click()
     await row(page, 'codex').getByRole('button', { name: 'Install Codex' }).waitFor()
+    await page.keyboard.press('Escape')
+    await button(page).waitFor({ state: 'detached' })
+    await page.getByRole('navigation', { name: 'Global navigation' }).getByRole('button', { name: 'Ghost Chat', exact: true }).click()
+    await page.keyboard.press('Control+,')
+    await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('button', { name: 'Accounts & usage', exact: true }).click()
+    await page.getByRole('switch', { name: 'Coding agents button' }).click()
+    await shot(page, 'setup-settings')
+    await page.keyboard.press('Escape')
+    await button(page).waitFor()
   })
 })
 
-test('with everything installed there is no button; with nothing, the list stands in the centre too', async () => {
+test('with everything installed the button stays, without its dot, and leads to Sign in; with nothing, the list stands in the centre too', async () => {
   await withSetup({ claude: 'installed', codex: 'installed', antigravity: 'installed' }, async page => {
-    await page.waitForTimeout(800)
-    assert.equal(await button(page).count(), 0)
+    await button(page).click()
+    assert.equal(await button(page).locator('.gb-agent-dot').count(), 0)
+    await row(page, 'claude').getByText('Ready').waitFor()
+    await row(page, 'codex').getByRole('button', { name: 'Sign in to Codex' }).waitFor()
+    await shot(page, 'setup-all')
   })
   await withSetup({ claude: 'missing', codex: 'missing', antigravity: 'missing' }, async page => {
     await page.evaluate(async () => { const project = (await window.ghostBot!.addProject())!; await window.ghostBot!.selectProject(project.projectId) })

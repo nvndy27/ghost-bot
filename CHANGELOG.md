@@ -2,13 +2,13 @@
 
 ## Unreleased
 
-- Claude Code, Codex and Antigravity can be installed from the app. While one is missing, a button over Collapse panel lists all three. Install runs its maker's own installer in the background: no terminal opens and Node is not needed. The row says how long it has run and can be stopped; a failure says why and keeps its log. Then Sign in opens the browser.
+## 0.2.71
+
+- Claude Code, Codex and Antigravity can be installed from the app. A button over Collapse panel lists all three, with a yellow dot while one is missing; it stays when all are there, for signing in again, and can be hidden. Install runs its maker's own installer in the background: no terminal opens and Node is not needed. The row says how long it has run and can be stopped; a failure says why and keeps its log. Then Sign in opens the browser.
 
 - On a computer with none of the three, Terminal shows that list in the centre. It used to say nothing about installing.
 
 - An agent installed while the app is open is offered at once. A missing one in the title bar, on a prompt card and in the model picker now opens the same list instead of giving an `npm` command.
-
-## 0.2.71
 
 - In Split the terminals are always those of the chat's project. Picking a bot or a group of another project used to change only the chat: the terminals, the branch in the status bar and the panel stayed with the project before.
 
