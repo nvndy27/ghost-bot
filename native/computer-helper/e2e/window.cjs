@@ -1,8 +1,11 @@
 // One test window per process. Roles: target (the app the bot uses), cover (another app on top), own (stands for Ghost Bot).
 const { app, BrowserWindow, Menu, ipcMain } = require('electron')
-const [role, x, y, width, height] = process.argv.slice(-5)
+const [role, x, y, width, height, port] = process.argv.slice(-6)
 app.setPath('userData', require('node:path').join(require('node:os').tmpdir(), `ghost-helper-e2e-${role}-${process.pid}`))
-const say = value => process.stdout.write(JSON.stringify(value) + '\n')
+// A window program on Windows cannot read its standard input.
+const line = require('node:net').connect(Number(port), '127.0.0.1')
+line.on('error', () => app.exit(0)).on('close', () => app.exit(0))
+const say = value => line.write(JSON.stringify(value) + '\n')
 
 const COLORS = ['#ff8000', '#0080ff', '#80ff00', '#ff0080', '#8000ff', '#00ff80', '#804000', '#008080', '#808000']
 const target = `<body style="margin:0;background:#fff;font:16px sans-serif">
@@ -37,7 +40,7 @@ app.whenReady().then(async () => {
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(role === 'target' ? target : plain(role === 'own' ? '#00ff00' : '#ff0000')))
   if (role === 'target') window.show(); else window.showInactive()
   say({ ready: true, pid: process.pid })
-  require('node:readline').createInterface({ input: process.stdin }).on('line', op => {
+  require('node:readline').createInterface({ input: line }).on('line', op => {
     if (op === 'menu') Menu.buildFromTemplate([{ label: 'Paste special' }, { label: 'Delete row' }]).popup({ window, x: 60, y: 200 })
     else if (op === 'hide') { window.hide(); say({ hidden: true }) }
     else if (op === 'show') { window.showInactive(); window.moveTop(); say({ shown: true }) }

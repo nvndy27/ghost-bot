@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createServer, type AddressInfo, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { inflateSync } from 'node:zlib'
@@ -15,9 +16,15 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 type Line = Record<string, unknown>
 async function open(role: string, x: number, y: number, width: number, height: number) {
-  const child = spawn(electron, ['--no-sandbox', '--force-device-scale-factor=1', join(import.meta.dirname, 'window.cjs'), role, ...[x, y, width, height].map(String)], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const server = createServer()
+  await new Promise<void>(done => { server.listen(0, '127.0.0.1', done) })
+  const connected = new Promise<Socket>(done => { server.once('connection', done) })
+  const child = spawn(electron, ['--no-sandbox', '--force-device-scale-factor=1', join(import.meta.dirname, 'window.cjs'), role, ...[x, y, width, height, (server.address() as AddressInfo).port].map(String)], { stdio: 'ignore' })
   const lines: Line[] = []
-  createInterface({ input: child.stdout }).on('line', line => { try { lines.push(JSON.parse(line) as Line) } catch { /* Electron's own text */ } })
+  const line = await Promise.race([connected, wait(60_000).then(() => { throw new Error(`${role} did not start`) })])
+  server.close()
+  line.on('error', () => {})
+  createInterface({ input: line }).on('line', text => { try { lines.push(JSON.parse(text) as Line) } catch { /* Electron's own text */ } })
   const next = async (key: string, ms = 15_000): Promise<Line> => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(10)) {
       const i = lines.findIndex(line => key in line)
@@ -26,7 +33,7 @@ async function open(role: string, x: number, y: number, width: number, height: n
     throw new Error(`${role} never said ${key}`)
   }
   const { pid } = await next('ready', 60_000)
-  return { pid: pid as number, next, lines, close: () => { child.kill() }, ask: (op: string, key: string) => { child.stdin.write(op + '\n'); return next(key) }, tell: (op: string) => { child.stdin.write(op + '\n') } }
+  return { pid: pid as number, next, lines, close: () => { child.kill() }, ask: (op: string, key: string) => { line.write(op + '\n'); return next(key) }, tell: (op: string) => { line.write(op + '\n') } }
 }
 
 function decode(png: Buffer) {
