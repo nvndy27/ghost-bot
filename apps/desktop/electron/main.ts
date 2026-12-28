@@ -3131,6 +3131,9 @@ if (windows && process.env.GHOST_BOT_SMOKE_EXIT === '1') {
   windowsSmokeRoot = mkdtempSync(join(realpathSync(tmpdir()), 'ghost-win-smoke-'))
 }
 const developmentProfile = configureV02Profile(windowsSmokeRoot)
+// The installer's shortcuts carry this id. Without it Windows takes the window for another app than the pinned one.
+if (windows && app.isPackaged) app.setAppUserModelId('dev.ghostbot.desktop.v02windowspreview')
+
 const ownsDesktopProfile = app.requestSingleInstanceLock()
 if (!ownsDesktopProfile) app.quit()
 else app.on('second-instance', () => {

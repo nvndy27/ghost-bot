@@ -26,6 +26,8 @@
 
 - On Windows, the menu of shells behind + no longer leaves a dead spot over the terminals. After it closed, the close button of the pane under it did nothing.
 
+- On Windows a pinned Ghost Bot and its open window are the same app on the taskbar. They could show as two icons.
+
 - The green dot on Terminal no longer says "1 running" for a Codex that waits.
 
 - Codex names its terminal after the folder until it has a task; that is no longer taken for the task.
