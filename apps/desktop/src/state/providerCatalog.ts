@@ -1,5 +1,6 @@
 import { formatModelDisplayName } from './modelDisplayName.ts'
 import { errorText } from './userText.ts'
+import { installCommand } from '@ghost-bot/shared-types/agent-installers'
 import type { ProviderSetup } from '../components/ModelPicker.tsx'
 import type {
   AntigravityStatusDto, ClaudePlanStatusDto,
@@ -381,7 +382,7 @@ export function providerSetup(entry: { runtimeId: string; statusText: string }, 
   if (!notInstalled && !signedOut) return undefined
   return {
     message: notInstalled ? 'Codex is not installed on this computer.' : `Sign in to ${entry.runtimeId === 'codex' ? 'Codex' : 'Claude Code'} to use these models.`,
-    install: notInstalled ? 'npm install -g @openai/codex' : undefined,
+    install: notInstalled ? installCommand('codex', navigator.userAgent.includes('Windows')) : undefined,
     onSignIn: signedOut ? onSignIn : undefined,
     onCheck,
   }

@@ -8,6 +8,7 @@ import './styles/chat-bar.css'
 import './styles/chat.css'
 import './styles/menus.css'
 import './styles/right-panel.css'
+import './styles/agent-setup.css'
 import './styles/settings.css'
 import { applyChatView } from './state/chatView.ts'
 

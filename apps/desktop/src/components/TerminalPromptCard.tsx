@@ -2,7 +2,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { AlertCircle, Check, ChevronDown, ChevronRight, Circle, Loader2, Square, SquareTerminal, TriangleAlert } from 'lucide-react'
 import type { ProviderLiveEntry } from '../state/providerCatalog.ts'
-import { AGENT_INSTALL, readAgentPanes, type RunChoice } from '../workspace/agentPanes.ts'
+import { installCommand } from '@ghost-bot/shared-types/agent-installers'
+import { readAgentPanes, type RunChoice } from '../workspace/agentPanes.ts'
+import { onWindows } from '../workspace/terminalPreferences.ts'
+import { agentsChanged, installAgent, openAgentSetup, useAgentSetup } from '../state/agentSetup.ts'
 import { projectNames } from '../workspace/panelCell.ts'
 import { projectsChanged } from '../workspace/projectRegistryEvents.ts'
 import { agentName, agentState, answerIn, cannotOpen, cardEdit, continues, follow, keepCardEdit, meantFor, openAndSend, paneQuestion, parsePrompt, resetPrompt, runPrompt, runTarget, stopPrompt, takeAuto, watchAgents, type AgentState, type OpenAgent, type RunTarget } from '../workspace/terminalAgent.ts'
@@ -38,10 +41,22 @@ function useInstalled(asked: boolean): AgentCli[] {
   useEffect(() => {
     if (!asked) return
     let active = true
-    void window.ghostBot?.getAppInfo().then(info => { if (active) setClis(info.agentClis ?? []) }).catch(() => undefined)
-    return () => { active = false }
+    const read = () => void window.ghostBot?.getAppInfo().then(info => { if (active) setClis(info.agentClis ?? []) }).catch(() => undefined)
+    read()
+    window.addEventListener(agentsChanged, read)
+    return () => { active = false; window.removeEventListener(agentsChanged, read) }
   }, [asked])
   return clis
+}
+
+/** Installs the missing agent in the background; how it goes shows in the panel's list. Where the app cannot, the command. */
+function InstallLine({ agent }: { agent: AgentCli }) {
+  const item = useAgentSetup().agents.find(one => one.agent === agent)
+  const command = installCommand(agent, onWindows)
+  return <p className="gb-prompt-install">{item ? <button type="button" className="gb-btn gb-btn-sm" disabled={item.state === 'installed'}
+    onClick={() => { if (item.state !== 'installing') void installAgent(agent); openAgentSetup() }}>
+    {item.state === 'installing' ? 'Installing…' : item.state === 'installed' ? 'Installed' : `Install ${agentName(agent)}`}</button>
+    : <><code>{command}</code><CopyButton text={command} /></>}</p>
 }
 
 export function TerminalPromptCard({ block, index }: { block: string; index: number }) {
@@ -207,7 +222,7 @@ export function TerminalPromptCard({ block, index }: { block: string; index: num
         : <PromptText text={prompt} />}
       {phase === 'error' ? <p className="gb-prompt-error" role="alert">{state?.reason === 'missing' && cli ? `${agentName(cli)} could not open: ` : ''}{state?.detail}</p>
         : state?.detail && !waiting && <pre>{state.detail}</pre>}
-      {phase === 'error' && state?.reason === 'missing' && cli && AGENT_INSTALL[cli] && <p className="gb-prompt-install"><code>{AGENT_INSTALL[cli]}</code><CopyButton text={AGENT_INSTALL[cli]} /></p>}
+      {phase === 'error' && state?.reason === 'missing' && cli && <InstallLine agent={cli} />}
       {picks && idle && !editing && chat.provider && <>
         <RunPicker choice={choice} clis={clis} installed={installed} provider={chat.provider} onChange={choose}
           plain={named && !choice.model && (goesOn || goes?.id === last) ? `As in ${goes?.label ?? named.pane.label}` : undefined} />

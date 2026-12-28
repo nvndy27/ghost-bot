@@ -9,7 +9,7 @@
 .gb-panel-rail .gb-icon-btn { position: relative; }
 .gb-panel-live { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
 .gb-right-panel .gb-panel-rail .gb-icon-btn.active { background: var(--gb-surface); color: var(--gb-text); }
-.gb-panel-fold { margin-top: auto; }
+.gb-panel-end { display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding-top: 4px; }
 
 /* The panes: the chat, then its terminals. The shown one has its name; many of them scroll sideways. */
 .gb-panel-cells { display: flex; flex: none; align-items: center; gap: 4px; box-sizing: border-box; height: 48px; padding: 0 12px; border-bottom: 1px solid var(--gb-border); overflow: auto hidden; scrollbar-width: none; }

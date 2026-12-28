@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { installCommand } from '@ghost-bot/shared-types/agent-installers'
+import { onWindows } from '../workspace/terminalPreferences.ts'
 import { CopyButton } from './CopyButton.tsx'
 import { errorText } from '../state/userText.ts'
 import type { ReactNode } from 'react'
@@ -146,7 +148,7 @@ export function SettingsAccountsSection({
                     {codexNote && <p role="status">{codexNote}</p>}
                   </> : <>
                   <p>Codex is not ready. {runtimeSnapshot.detail}</p>
-                  <p>If it is not installed, run <code>npm install -g @openai/codex</code>, then check again. <CopyButton text="npm install -g @openai/codex" label="Copy install command" /></p>
+                  <p>If it is not installed, run <code>{installCommand('codex', onWindows)}</code>, then check again. <CopyButton text={installCommand('codex', onWindows)} label="Copy install command" /></p>
                   <button type="button" className="gb-btn-outline" onClick={onRefresh}>Check again</button>
                   </>}
                 </div>

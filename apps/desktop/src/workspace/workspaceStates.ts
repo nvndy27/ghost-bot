@@ -21,6 +21,8 @@ export interface TerminalSurfaceInput {
   trusted: boolean
   canRepair: boolean
   hasAgents?: boolean
+  /** None of the three agent CLIs is on this computer. */
+  noAgents?: boolean
   /** The project was just opened and its worktrees are being read. */
   reading?: boolean
   /** Beside a chat: the project's name, since nothing else in the centre says it. */
@@ -52,6 +54,8 @@ export function terminalSurfaceState(i: TerminalSurfaceInput): WorkspaceStateSpe
   if (!i.hasTarget && i.reading) return { kind: 'loading', title: i.name ? `Opening ${i.name}…` : 'Opening the project…', description: '' }
   if (!i.hasTarget) return { kind: 'empty', title: 'No open terminals',
     description: 'The worktree is not ready for an embedded shell. You can still inspect the project overview.' }
+  if (i.noAgents) return { kind: 'empty', title: 'Install a coding agent to start',
+    description: 'One is enough. It uses your own account.', action: 'start-shell' }
   if (i.hasAgents) return { kind: 'empty', title: i.name ? `No terminals in ${i.name}` : 'Start working in this project',
     description: 'Each tool runs here in its own pane and uses your own account.', action: 'start-shell' }
   return { kind: 'empty', title: i.name ? `No terminals in ${i.name}` : 'No open terminals',

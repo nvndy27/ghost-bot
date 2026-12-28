@@ -1,12 +1,11 @@
 import { showRunningBrowser, useBotBrowsers } from '../state/botBrowsers.ts'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Eye, Folder, GitBranch, Globe, History, PanelRightClose, PanelRightOpen, SquareTerminal } from 'lucide-react'
+import { Eye, Folder, GitBranch, Globe, History, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { pickCell, type PanelMode, type PanelTerminal } from '../workspace/panelCell.ts'
 import { moveTab, requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
-import antigravity from '../workspace/runtime/antigravity.svg'
-import claude from '../workspace/runtime/claude.svg'
-import codex from '../workspace/runtime/codex.svg'
+import { AgentSetupButton } from './AgentSetup.tsx'
+import { TerminalMark } from './TerminalMark.tsx'
 
 export type ContextPanelSection = 'preview' | 'browser' | 'git' | 'files' | 'sessions'
 
@@ -37,11 +36,6 @@ export function TerminalSection({ tab, projectId, focusPath }: { tab: InspectorT
     return () => requestWorkspace({ kind: 'embed', slot: null })
   }, [slot, tab, projectId, focusPath])
   return <div ref={setSlot} className="gb-terminal-section" />
-}
-
-const MARKS = { claude, codex, antigravity }
-export function TerminalMark({ agent }: { agent: PanelTerminal['agent'] }) {
-  return agent ? <img className="gb-agent-mark" data-agent={agent} src={MARKS[agent]} width={16} height={16} alt="" /> : <SquareTerminal size={16} aria-hidden="true" />
 }
 
 /** The chat first, then its terminals: the shown one has its name, the others only their mark. */
@@ -93,7 +87,8 @@ export function PanelShell({ label, testId, width, collapsed, onToggle, mode, se
   if (collapsed) return <nav className="gb-right-panel gb-panel-rail gb-panel-rail--alone" aria-label="Panel tabs">
     {mode !== 'terminal' && <div className="gb-panel-cells" role="group" aria-label="Panes"><Cells {...cells} iconsOnly onPick={onToggle} /><hr /></div>}
     {tabs.map(({ id, label: name, Icon }) => <IconButton key={id} label={name} title={said(id, name)} onClick={() => { onSelect(id); onToggle() }}><Icon size={ICON_SIZE.sm} aria-hidden="true" />{live(id)}</IconButton>)}
-    <IconButton className="gb-panel-fold" label="Open panel" onClick={onToggle}><PanelRightOpen size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+    <div className="gb-panel-end"><AgentSetupButton />
+      <IconButton label="Open panel" onClick={onToggle}><PanelRightOpen size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></div>
   </nav>
   return <aside className="gb-right-panel gb-context-panel" style={{ width: `${width}px` }} aria-label={label} data-testid={testId}>
     <div className="gb-panel-main">
@@ -108,7 +103,8 @@ export function PanelShell({ label, testId, width, collapsed, onToggle, mode, se
           aria-selected={section === id} aria-label={name} title={said(id, name)} tabIndex={section === id ? 0 : -1} onClick={() => onSelect(id)}>
           <Icon size={ICON_SIZE.sm} aria-hidden="true" />{live(id)}</button>)}
       </div>
-      <IconButton className="gb-panel-fold" label="Collapse panel" onClick={onToggle}><PanelRightClose size={ICON_SIZE.sm} aria-hidden="true" /></IconButton>
+      <div className="gb-panel-end"><AgentSetupButton />
+      <IconButton label="Collapse panel" onClick={onToggle}><PanelRightClose size={ICON_SIZE.sm} aria-hidden="true" /></IconButton></div>
     </div>
   </aside>
 }
