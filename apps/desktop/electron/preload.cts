@@ -1,7 +1,50 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
+import type { SpeechView } from '@ghost-bot/shared-types/speech'
 
+const CONTROL = 'ghost:desktop-control:', CALL = 'ghost:call:'
+const on = <T,>(channel: string, listener: (value: T) => void) => {
+  const receive = (_event: Electron.IpcRendererEvent, value: T) => listener(value)
+  ipcRenderer.on(channel, receive)
+  return () => { ipcRenderer.removeListener(channel, receive) }
+}
+const onControl = <T,>(name: string, listener: (value: T) => void) => on(CONTROL + name, listener)
 const bridge: GhostBotBridge = {
+  speech: {
+    onView: listener => {
+      const receive = (_event: Electron.IpcRendererEvent, view: SpeechView) => listener(view)
+      ipcRenderer.on('ghost:speech:changed', receive)
+      void ipcRenderer.invoke('ghost:speech:view').then(listener, () => {})
+      return () => { ipcRenderer.removeListener('ghost:speech:changed', receive) }
+    },
+    choose: choice => ipcRenderer.invoke('ghost:speech:choose', choice),
+    cancel: pack => ipcRenderer.invoke('ghost:speech:cancel', pack),
+    remove: pack => ipcRenderer.invoke('ghost:speech:remove', pack),
+    preview: voice => ipcRenderer.invoke('ghost:speech:preview', voice),
+  },
+  call: {
+    available: () => ipcRenderer.invoke(CALL + 'available'),
+    start: botId => ipcRenderer.invoke(CALL + 'start', botId),
+    order: order => ipcRenderer.invoke(CALL + 'order', order),
+    onShown: listener => { void ipcRenderer.invoke(CALL + 'state').then(listener, () => {}); return on(CALL + 'shown', listener) },
+    onBot: listener => on(CALL + 'bot-changed', listener),
+    onSaid: listener => on(CALL + 'said', listener),
+    onShowBot: listener => on(CALL + 'show-bot', listener),
+    inChat: value => ipcRenderer.send(CALL + 'in-chat', value),
+  },
+  desktopControl: {
+    status: () => ipcRenderer.invoke(CONTROL + 'status'),
+    start: input => ipcRenderer.invoke(CONTROL + 'start', input),
+    command: input => ipcRenderer.invoke(CONTROL + 'command', input),
+    grants: () => ipcRenderer.invoke(CONTROL + 'grants'),
+    revoke: input => ipcRenderer.invoke(CONTROL + 'revoke', input),
+    history: botId => ipcRenderer.invoke(CONTROL + 'history', botId),
+    onSession: listener => { void ipcRenderer.invoke(CONTROL + 'session').then(listener, () => {}); return onControl('changed', listener) },
+    openBar: botId => ipcRenderer.invoke(CONTROL + 'open', botId),
+    showNotes: value => ipcRenderer.invoke(CONTROL + 'notes', value),
+    onShowBot: listener => onControl('show-bot', listener),
+    onPointer: listener => onControl('pointer', listener),
+  },
   getAgentUsage: () => ipcRenderer.invoke('ghost:workspace:agent-usage', {}),
   listAgentSessions: (projectId, all) => ipcRenderer.invoke('ghost:workspace:agent-sessions', { projectId, all: all === true }),
   getPermissions: () => ipcRenderer.invoke('ghost:permissions:get'),

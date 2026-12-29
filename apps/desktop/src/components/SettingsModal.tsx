@@ -10,13 +10,14 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import {
   Activity, AlarmClock, ArrowUp, Brain, Cpu, Globe, History, Key, Monitor, Moon, Plug, RefreshCw, Search, Settings2, ShieldCheck,
-  Info, SquareTerminal, Sun, X, type LucideIcon,
+  Info, Mic, SquareTerminal, Sun, X, type LucideIcon,
 } from 'lucide-react'
 import { searchSettings, type SettingsPageId } from '../state/settingsSearch.ts'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { useModalDialog } from '../hooks/useModalDialog.ts'
 import { PermissionSettings } from '../workspace/Permissions.tsx'
 import { TerminalSettings, TrustedWorkspacesSettings } from '../workspace/ProjectSettings.tsx'
+import { useSpeech, VoiceSettings } from './VoiceSettings.tsx'
 import { UpdateNotice } from '../workspace/UpdateNotice.tsx'
 import { BotBrowserSupport, useBotBrowserSupport } from './BotBrowserSupport.tsx'
 import { PERMISSION_ORDER, permissionName } from './ChatComposer.tsx'
@@ -60,6 +61,7 @@ const PAGES: { group: string; pages: { id: SettingsPageId; label: string; Icon: 
     { id: 'rules', label: 'Shared rules', Icon: Brain },
     { id: 'mcp', label: 'MCP & skills', Icon: Plug },
     { id: 'routines', label: 'Routines', Icon: AlarmClock },
+    { id: 'voice', label: 'Voice calls', Icon: Mic },
   ] },
 ]
 const labelOf = (id: SettingsPageId) => PAGES.flatMap(group => group.pages).find(page => page.id === id)!.label
@@ -119,6 +121,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [page, setPage] = useState<SettingsPageId>(() => pageOf(initialSection))
+  const speech = useSpeech(open)
   const support = useBotBrowserSupport(page === 'system')
   const [version, setVersion] = useState('')
   useEffect(() => { void window.ghostBot?.getAppInfo?.().then(info => setVersion(info.version)).catch(() => undefined) }, [])
@@ -188,7 +191,7 @@ export function SettingsModal({
       .finally(() => setRefreshing(false))
   }
 
-  const found = searchSettings(query)
+  const found = searchSettings(query).filter(item => item.page !== 'voice' || speech?.available)
   const saveInstructions = () => {
     if (instructionsDraft !== null && instructionsDraft !== settings.personalization.defaultInstructions) {
       runUpdate({ personalization: { defaultInstructions: instructionsDraft } })
@@ -214,7 +217,7 @@ export function SettingsModal({
             {!found.length && <p role="status">No setting found.</p>}
           </div> : PAGES.map(({ group, pages }) => <div key={group} role="group" aria-label={group}>
             <p aria-hidden="true">{group}</p>
-            {pages.map(({ id, label, Icon }) => <button key={id} type="button" className="gb-list-row gb-list-row--sm" aria-current={page === id ? 'page' : undefined}
+            {pages.filter(({ id }) => id !== 'voice' || speech?.available).map(({ id, label, Icon }) => <button key={id} type="button" className="gb-list-row gb-list-row--sm" aria-current={page === id ? 'page' : undefined}
               onClick={() => go(id)}><Icon size={16} aria-hidden="true" /><span className="gb-grow">{label}</span></button>)}
           </div>)}
         </nav>
@@ -293,6 +296,8 @@ export function SettingsModal({
               <McpSettingsSection settings={settings} bots={bots} activeBotId={activeBotId} onUpdateSettings={onUpdateSettings} />
               <LocalSkillsSettingsSection />
             </>}
+
+            {page === 'voice' && speech && <VoiceSettings view={speech} onError={setErrorMsg} />}
 
             {page === 'routines' && <RoutinesSettingsSection bots={bots} teams={teams} activeBotId={activeBotId} isMockMode={daemonHealth?.runtimeMode !== 'codex'}
               onRefreshWorkspaceRoutines={onRefreshWorkspaceRoutines}

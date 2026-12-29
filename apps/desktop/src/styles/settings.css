@@ -139,3 +139,13 @@
   .gb-settings-page { padding-left: 16px; }
   .gb-set-row, .gb-set-toolbar { flex-wrap: wrap; }
 }
+
+/* Voice calls */
+.gb-voice > label { display: flex; align-items: center; flex: 1; gap: 12px; min-width: 0; min-height: 32px; cursor: pointer; }
+.gb-voice small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-voice-speed { display: inline-flex; align-items: center; flex: none; gap: 12px; }
+.gb-voice-speed input { width: 160px; accent-color: var(--gb-accent); }
+.gb-voice-speed output { min-width: 40px; color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; text-align: right; }
+.gb-voice-load { display: inline-flex; align-items: center; flex: none; gap: 8px; }
+.gb-voice-load small { color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-voice-load .wt-bar { width: 96px; }

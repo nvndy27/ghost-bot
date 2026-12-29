@@ -8,6 +8,111 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Looked at in dark and light.
 - Not run: the installed app on Windows, real plan limits, dragging the window by the bar, the details over a live page in the Browser panel, a real bot browser (skipped here: no sandbox for it).
 
+## Each detail of a call and of what asks (#335), 2026-12-29
+
+- Every state of the call looked at in pictures, dark and light. Wrong and fixed: state and time were cut off on the card; the buttons without a microphone stood over its edge; a problem or a missing microphone kept it from becoming small; a task that went on after the call read "Still working" for ever; a question of a task was heard but not shown; muting and unmuting quickly could leave a second microphone open; the bar had room for three words during a task; a microphone that is plugged in again is used at once.
+- A review of the lists of commands and buttons (`packages/computer-use/tests/desktop-session.test.ts`): git runs unasked only for a list of everyday subcommands without options that throw work away or start a program; PowerShell cmdlets that change something ask; script names are read in parts.
+
+- Seen on Windows with b614dbe and fixed: a wish written while the model was thinking was lost when its reply was that the task is done (now that reply is dropped and the model hears the wish; a new chat of the same task hears it again); the row of a call counted 4 s of getting ready; words said over the bot were not shown while it thought.
+
+- Also from there: opening the Format menu of Notepad asked twice, and now menus open without a question (Format in Explorer still asks); a model that reached for a tool stopped the task at once, and now it is told so once in a new chat before the task waits.
+
+- Seen with bc76043 on Windows and fixed: Stop while a delete was asked about left the command at the prompt; Enter in Notepad asked in one run of six (GPT-6 Luna); `copy a b` ran unasked, and in PowerShell it writes over a file silently; a model that answered in its own words after Continue blocked the task, and now has its last try in a new chat.
+- b31a41d on the maintainer's Windows, GPT-6 Luna: Stop at a delete left an empty prompt 3 of 3, Deny too; Esc twice pressed nothing more; six Notepad tasks without a question about Enter; `copy` asked. One of them wrote "Bao" for "Ba" and called it done, one run stopped to ask something that was not recorded. Not tried by hand there: Stop with a moving mouse, a click in the terminal while the card is up.
+
+## Three faults from the second run on Windows (#335), 2026-12-29
+
+- ca0a1f8 on the maintainer's Windows: Notepad and a terminal open and are written in without a question; a delete asks, Deny leaves the file and an empty line; a new wish typed in the middle of a task is followed from the next line; the call is the bar of 360 by 56.
+- Wrong there, fixed here, not tried there again: GPT-6 Luna marks `dir` as risky, so it asked; a Codex bot with a writing mode was left on Read only after Antigravity and back; the row of a call said 3 s for 67 s and missed what was said to the task.
+- `tests/chat-steer.test.ts`, `tests/call-chat.test.ts`, `tests/call-card-electron.test.ts`, `packages/computer-use/tests/desktop-session.test.ts` cover each.
+
+## Fewer questions, and a slim call (#335), 2026-12-29
+
+- From the maintainer after the first run of 30369af on their Windows: writing in Notepad asked, and the call card (504 by 385) hid too much. Bots on "ask" had every step asked, and Codex bots have no other mode.
+- `packages/computer-use/tests/desktop-session.test.ts`: ordinary commands run, dangerous and unclear ones ask; plain typing never asks, also when the model marks it; no card for ordinary apps, one for a password manager and for Ghost Bot; look only stays look only. `tests/desktop-control.test.ts`: the same over the daemon, with nothing saved. `tests/call-card-electron.test.ts`: the call starts as a bar of 360 by 56, and the choice is kept.
+- What that run on Windows showed with 30369af: the call by typing answers after 2.5 s (GPT-6 Luna) and 6.3 s (Gemini Helium), speaking took 46% of the processor and 1.5 GB; a task given in a call and a call during a task work, Stop took 48 ms. A new wish in the middle of a task was not seen to its end. Going from Codex to Antigravity and back left the bot on Read only: fixed, not tried there again.
+
+## A call is one row, its model, and a phone in the bar (#335), 2026-12-29
+
+- `tests/call-app-electron.test.ts`, the built app on Linux with stand-ins: the row is open during the call, folded after End call, and opens on a press. `tests/call-card-electron.test.ts`: another provider and model on the card. `tests/computer-bar-electron.test.ts`: the phone, and none while a bot works. `tests/call-chat.test.ts`: where a call begins and ends, one number for all of it, and that Accept edits, Auto and Full access never go along to another provider.
+- Not done: a change of model with real providers in a call, and any of it on Windows.
+
+## KorvaTTS and Kokoro speak in calls (#335), 2026-12-29
+
+- Asked for by the maintainer in place of the eight Supertonic voices. KorvaTTS (Apache-2.0, six voices) runs in the helper that was there, as it has Supertonic's shape; `korva.rs` turns its voice files into the ones sherpa-onnx reads. Its makers go over a sentence 32 times and call 8 to 16 faster; here it is 12.
+- Kokoro (Apache-2.0, four voices) comes from sherpa-onnx's copy of the same weights, because the one of onnx-community lacks what sherpa-onnx needs to read text. sherpa-onnx leaves out words its list lacks (GitHub, CLI, opened), so `english.rs` puts their sounds together.
+- `e2e/voices.ts` on hosted Windows with 4 cores, 2 of them used. The voice speaks, Whisper Turbo writes down what it hears, and the words are compared; "pool" counts as "pull". Nobody listened, so this says nothing about how natural it sounds.
+
+| Voice | Text | Speed | Words heard | Time to the first sentence | Work for 1 s of sound | Memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ngọc Huyền | one sentence with English words and a short one, 8 times | 1.0x / 1.2x / 1.4x | 100% / 99.4% / 90.6% | 1.8 / 1.3 / 1.3 s | 0.34 to 0.42 s | 503 MB |
+| Ngọc Huyền | 46 s at 1.0x, twice | 1.0x / 1.2x / 1.4x | 99.3% / 99.3% / 97.6% | 0.9 / 0.8 / 0.7 s (a faster machine) | 0.18 to 0.19 s | 576 MB |
+| the other five | the same two sentences, 3 times | 1.2x | 98.3 to 100% | 1.3 to 1.5 s | 0.33 to 0.36 s | 502 MB |
+| Heart | two sentences, 8 times | 1.0x / 1.2x / 1.4x | 100% / 100% / 96.6% | 5.5 / 4.8 / 4.1 s | 1.1 to 1.3 s | 540 MB |
+| Heart | 41 s at 1.0x, twice | 1.0x / 1.2x / 1.4x | 100% / 100% / 97.0% | 4.3 / 3.9 / 3.0 s | 1.1 s | 728 MB |
+| the other three | two sentences, 3 times | 1.2x | 100% | 4.6 to 5.4 s | 1.1 to 1.2 s | 544 MB |
+
+- The Kokoro rows are its small copy (int8, 132 MB). It needs more time than the sound lasts on that machine, so there are gaps between its sentences. The maintainer had named it, saw these numbers and chose the whole model (350 MB), which is what the app downloads: on the same kind of machine 0.56 to 0.65 s for 1 s of sound, the first sentence after 1.9 to 2.8 s, 100% of the words at 1.0x and 1.2x and 96.6 to 98.3% at 1.4x, 675 to 933 MB of memory.
+- Twice (at 1.2x and 1.4x) Whisper wrote the short sentence two times. The sound lasted 1.9 and 1.7 s, which is that sentence once, and gave the same when heard again: Whisper repeats, not the voice. Eight extra words in one long run at 1.0x were not traced.
+- Speed is the engine's own in both; the pitch was not measured. 1.4x loses words in both, so 1.2x is the first setting.
+- `tests/speech-models.test.ts`: the voices of an engine share one download, the other engine is another, a change of mind stops the first. `tests/call-card-electron.test.ts` counts sounds in a real audio context: talking over the bot and going on never plays two at once. `tests/call-app-electron.test.ts`: a sample and a made preview in Settings of the built app, with a stand-in helper.
+- CI job Speech helper on hosted Windows downloads both engines and both ways to hear as the app does, fetches the six samples, speaks and hears.
+- Not done: ears of a person, a real microphone, echo, a real model in a call, the maintainer's computer.
+
+## Calls with a bot (#335, sections 5 and 7), 2026-12-29
+
+- `tests/call-app-electron.test.ts`: the built app on Linux with a stand-in helper and Chromium's own microphone. The phone, the setup, Call, a sentence heard, sent to the chat, answered by the mock model and spoken, the strip, Mute, End call; the main window is refused the microphone.
+- `tests/call-card-electron.test.ts`: every state of the card and the strip, talking over the bot, typing, a question, no microphone. `tests/call-chat.test.ts`: the messages, steering a reply that runs, the hand-over to Computer use. `packages/voice`: the turns.
+- By hand, on Linux: the card in Chromium with the real helper and models, and a spoken Vietnamese sentence as the microphone. "Mở terminal rồi chạy thử giúp mình nhé" was heard right; words showed while it was said; the text was final about 2 s after the end, and the first sentence of the answer took 0.6 s to make.
+- The helper cut a sentence too close and lost short words at both ends ("Bot ơi", "nhé"). It now keeps 0.6 s before and the pause after: `e2e/run.ts` heard 88% of the words before (6 runs) and 96% after (8 runs).
+- Not done: Windows, a real microphone and voice, echo, a real model in a call.
+
+## A bot can use Ghost Bot's own window (#335), 2026-12-29
+
+- Asked for by the maintainer: until now the helper refused every window of Ghost Bot. Now it takes the number of the main window and allows that one only.
+- `guard.rs`: the main window when it is named, never another window of Ghost Bot, never by way of another app. `desktop-session.test.ts`: a card of its own even with All apps; terminals, Enter and "Create" ask. `person-only.test.ts`: what is refused while a bot is in that window, and what goes on working.
+- `native/computer-helper/e2e/run.ts` clicks a named Ghost Bot window on hosted Windows (CI job Computer helper). Not run yet with the built app and a model.
+
+## Listening and speaking for calls (#335, section 5), 2026-12-29
+
+- Twelve Vietnamese sentences with English words in them, spoken by Supertonic 3, on 2 threads of a Linux computer: Whisper Turbo int8 kept the most English words (terminal, GitHub, pull request, build, email), 1.3 to 2 s each; Qwen3-ASR 0.6B 0.9 to 1.6 s with more mistakes; a Zipformer for Vietnamese 0.05 to 0.09 s and nearly no English. So Whisper writes what is sent and the Zipformer only the words shown meanwhile. Zipformer-30M is non-commercial (CC BY-NC-ND) and was left out.
+- `native/speech-helper/e2e/run.ts` with the real models: three sentences spoken and heard back through one program, ready after 3.8 s, a sentence made in 0.8 to 1 s and heard in 1.5 to 1.8 s, silence gives nothing.
+- Settings has Voice calls: `tests/speech-models.test.ts` (one download at a time, goes on after a cut, damaged ones thrown away, a full disk said before it starts), `tests/voice-settings-electron.test.ts` (every state of the page, also looked at in Chromium).
+- CI job Speech helper does it on hosted Windows with the real models: downloads them as the app does, speaks three sentences and hears them.
+- Not done: a real voice.
+
+## Computer use opens apps by itself (#335), 2026-12-29
+
+- Asked for after the first try on the maintainer's computer: the bot could use only the window in front. The model is OpenAI's [Skydive](https://openai.com/index/meet-skydive/), which works over the whole desktop and stops before certain actions; its page names sending and deleting only, so the list here is our own.
+- `packages/computer-use/tests/desktop-session.test.ts`: opening, going between windows, All apps without the guarded ones, titles kept back, a command that only shows against one that changes something. `tests/desktop-control.test.ts`: the same over the helper's protocol, and that an opened app does not get Ghost Bot's environment.
+- `native/computer-helper/e2e/run.ts` opens an app from the Start menu on hosted Windows (CI job Computer helper).
+- On the maintainer's Windows 11, the built app with Claude Sonnet 5.6 and a bot on Auto: "open Terminal and run dir" showed the window after 3.8 s and ended after 9.6 s with one card; a command that makes a folder stopped before Enter and, denied, did not run; Notepad, Calculator (12 x 34) and back in 15.6 s; a minimized window brought back. The earlier build there: Vietnamese typed exactly, a menu at 150%, Pause, Continue, Stop after 0.05 s and Esc twice after 0.26 s, the last with simulated keys.
+- Found there and fixed after it, not yet run there: "Opening ..." stayed in the bar, a line break in Notepad asked, a denied command stayed in the terminal, an open menu covered the bot's pointer.
+- Not run: Gemini Helium and the GPT models with this build, and the bot waiting while a real hand moves the mouse.
+- The click benchmark was not run again with the longer instructions.
+
+## Computer use, its interface (#335, section 7), 2026-12-29
+
+- `tests/computer-bar.test.ts`: where the bar stands and how it grows, what is drawn on a second screen at 150%, the times and the bot's status.
+- `tests/computer-bar-electron.test.ts`: every button of the bar in each state sends exactly what it says, nothing is allowed in the first 0.6 s or by Enter, and the drawing over an app stays on the screen. Run in Chromium here; in Electron by CI.
+- The bar's twelve states and two menus, the overlay with a pointer, a guide and a maximized app looked at in Chromium with a made-up task, dark and light.
+- On the maintainer's Windows 11 (Unikey on; screens at 100% and 150%) with the helper alone and a classic Notepad: capture 72 to 148 ms, a 43-character Vietnamese sentence typed exactly, four chosen letters hit, a drag of 80 x 40 px, all on both screens.
+- The click benchmark there, 120 questions in pixels at low effort: Claude Sonnet 5.6 98 of 100 and 20 of 20 "not there", 1.2 s in the middle; Gemini Helium 100 and 20, 3.8 s. GPT-6.1 Terra 98 and 20, 1.8 s; GPT-6 Luna 99 and 20, 1.7 s. Every miss was "not there", never a wrong place.
+- The call card is still to be made.
+
+## Computer use and calls, the parts under the interface (#335), 2026-12-29
+
+- Hosted Windows 2025 (`native/computer-helper/e2e/run.ts`, CI job Computer helper), with real windows: nine clicks, 0 px from the middle; Vietnamese and an emoji typed exactly; 20 pictures without the app on top, 191 ms in the middle; no click on a covered place, on Ghost Bot's window or on a place that changed; Esc twice stopped typing 20 of 20 times while the test process hung, with no key after the second Esc; a whole task through `DesktopSession`.
+- Found there and fixed: a browser-based app describes its controls only a moment after it was first asked, so the first click had no name and would always have asked.
+- Offline: `packages/computer-use/tests/desktop-session.test.ts` (23), `tests/picture-chats.test.ts` (4, stand-in CLIs), `tests/computer-use-bench.test.ts` (4), `tests/desktop-control.test.ts` (8, the real daemon with a stand-in helper), `packages/voice/tests/call.test.ts` (9).
+- Not run: a real model, a real microphone or voice, the maintainer's Windows. `make-cases.ts` drew its 22 pictures; no question was sent.
+
+## Bot motion in a call and at the computer (#335, section 7), 2026-12-29
+
+- Using the computer, Listening and Talking on `BotAvatar`, and the eyes on the mouse in a call. Not seen in the app yet: the floating bar and the call card, which set these statuses, are still to be made.
+- `tests/bot-motion-electron.test.ts`, "in a call and at the computer": the real avatar drawn over the built app at 64 and 22 px and as an uploaded picture. Its pointer outside the window, the mouse ignored meanwhile, the tilt, loudness 1, 0 and unknown, reduced motion. `tests/bot-motion.test.ts`: at most 20 loudness changes a second.
+- Not run: Windows, more than one screen or a scale other than 100%, a real voice.
+
 ## Bot motion (#337), 2026-12-29
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.

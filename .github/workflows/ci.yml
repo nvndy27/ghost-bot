@@ -317,6 +317,20 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build the Computer use helper
+        timeout-minutes: 6
+        working-directory: native/computer-helper
+        run: cargo build --locked --release
+      - name: Build the speech helper
+        timeout-minutes: 8
+        working-directory: native/speech-helper
+        shell: pwsh
+        env:
+          SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
+        run: |
+          node library.mjs "$env:SHERPA_ONNX_ARCHIVE_DIR"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release
       - name: Build unsigned per-user installer
         timeout-minutes: 8
         run: pnpm package:windows

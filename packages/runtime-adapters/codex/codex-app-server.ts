@@ -500,7 +500,8 @@ export class CodexAppServerAdapter implements AgentRuntime {
     return normalizeCodexRateLimits(res)
   }
 
-  async createSession(config: SessionConfig): Promise<Session> {
+  /** `threadConfig`: Codex settings for this conversation alone, such as turning its command tool off. */
+  async createSession(config: SessionConfig, threadConfig?: Record<string, unknown>): Promise<Session> {
     const evidence = this.options.permissionEvidence ?? null
     const fullOptIn = this.options.fullAccessOptIn ?? false
     if (!canEnablePermission(config.permission, evidence, fullOptIn)) {
@@ -520,7 +521,8 @@ export class CodexAppServerAdapter implements AgentRuntime {
       sandbox,
       approvalPolicy,
       baseInstructions: config.instructions || undefined,
-      ephemeral: false,
+      ephemeral: Boolean(threadConfig),
+      ...(threadConfig ? { config: threadConfig } : {}),
     })
     const thread = res?.thread as Record<string, unknown> | undefined
     if (!thread || typeof thread.id !== 'string') {

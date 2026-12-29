@@ -1,17 +1,19 @@
+import { isOver, needsYou, useDesktopSession } from '../state/desktopSession.ts'
 import { showRunningBrowser, useBotBrowsers } from '../state/botBrowsers.ts'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Eye, Folder, GitBranch, Globe, History, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { Eye, Folder, GitBranch, Globe, History, PanelRightClose, PanelRightOpen, SquareMousePointer } from 'lucide-react'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { pickCell, type PanelMode, type PanelTerminal } from '../workspace/panelCell.ts'
 import { moveTab, requestWorkspace, type InspectorTabName } from '../workspace/workspaceEvents.ts'
 import { AgentSetupButton } from './AgentSetup.tsx'
 import { TerminalMark } from './TerminalMark.tsx'
 
-export type ContextPanelSection = 'preview' | 'browser' | 'git' | 'files' | 'sessions'
+export type ContextPanelSection = 'preview' | 'browser' | 'computer' | 'git' | 'files' | 'sessions'
 
 const SECTIONS = [
   { id: 'preview', label: 'Overview', Icon: Eye },
   { id: 'browser', label: 'Browser', Icon: Globe },
+  { id: 'computer', label: 'Computer', Icon: SquareMousePointer },
 ] as const
 /** Drawn by Terminal, so only where it runs. */
 export const TERMINAL_SECTIONS = [
@@ -21,9 +23,17 @@ export const TERMINAL_SECTIONS = [
 ] as const
 
 let lastSection: ContextPanelSection = 'preview'
+const SHOW_SECTION = 'ghost-bot:panel-section'
+/** Opens a tab from outside the panel, also when the panel is only being drawn now. */
+export function showPanelSection(next: ContextPanelSection) { lastSection = next; window.dispatchEvent(new Event(SHOW_SECTION)) }
 /** The panel's open tab, shared by the bot and the group panel and kept while it moves between modes. */
 export function usePanelSection() {
   const [section, setSectionState] = useState<ContextPanelSection>(() => lastSection)
+  useEffect(() => {
+    const show = () => setSectionState(lastSection)
+    window.addEventListener(SHOW_SECTION, show)
+    return () => window.removeEventListener(SHOW_SECTION, show)
+  }, [])
   return [section, (next: ContextPanelSection) => { lastSection = next; setSectionState(next) }] as const
 }
 
@@ -81,9 +91,13 @@ export function PanelShell({ label, testId, width, collapsed, onToggle, mode, se
   const tabs = [...SECTIONS, ...(window.ghostBot?.listWorkspaceRuntimes ? TERMINAL_SECTIONS : [])]
   const cells = { chat, terminals, terminal, mode }
   const browsing = useBotBrowsers().running.length > 0
+  const session = useDesktopSession()
+  const using = session && !isOver(session.phase) ? session.phase : null
   const onSelect = (next: ContextPanelSection) => { if (next === 'browser') showRunningBrowser(); select(next) }
-  const said = (id: ContextPanelSection, name: string) => id === 'browser' && browsing ? 'Browser, a bot\'s browser is open' : name
-  const live = (id: ContextPanelSection) => id === 'browser' && browsing && <i className="gb-panel-live" aria-hidden="true" />
+  const said = (id: ContextPanelSection, name: string) => id === 'browser' && browsing ? 'Browser, a bot\'s browser is open'
+    : id === 'computer' && using ? needsYou(using) ? 'Computer, a bot needs you' : 'Computer, a bot is using it' : name
+  const live = (id: ContextPanelSection) => ((id === 'browser' && browsing) || (id === 'computer' && using))
+    && <i className="gb-panel-live" data-waits={(id === 'computer' && using && needsYou(using)) || undefined} aria-hidden="true" />
   if (collapsed) return <nav className="gb-right-panel gb-panel-rail gb-panel-rail--alone" aria-label="Panel tabs">
     {mode !== 'terminal' && <div className="gb-panel-cells" role="group" aria-label="Panes"><Cells {...cells} iconsOnly onPick={onToggle} /><hr /></div>}
     {tabs.map(({ id, label: name, Icon }) => <IconButton key={id} label={name} title={said(id, name)} onClick={() => { onSelect(id); onToggle() }}><Icon size={ICON_SIZE.sm} aria-hidden="true" />{live(id)}</IconButton>)}

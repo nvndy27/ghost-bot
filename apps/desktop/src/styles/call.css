@@ -1,0 +1,79 @@
+/* A call (components/call): the slim bar in the corner, the card, and the strip in the chat. */
+.gb-call-window { box-sizing: border-box; width: max-content; padding: var(--gb-space-3); font-size: var(--gb-text-sm); line-height: 1.5; }
+.gb-call { box-sizing: border-box; border: 1px solid var(--gb-border); background: var(--gb-panel); color: var(--gb-text); }
+.gb-call-window > .gb-call { box-shadow: 0 4px 12px rgb(0 0 0 / .3); -webkit-app-region: drag; }
+.gb-call-window :is(button, input, label, pre) { -webkit-app-region: no-drag; }
+.gb-call[data-tone='ask'] { border-color: color-mix(in srgb, var(--gb-warning) 45%, transparent); }
+.gb-call[data-tone='bad'] { border-color: color-mix(in srgb, var(--gb-danger) 55%, transparent); }
+.gb-call[data-shape='card'] { display: flex; flex-direction: column; gap: var(--gb-space-3); width: 400px; padding: var(--gb-space-3) var(--gb-space-4); border-radius: 24px; }
+.gb-call:is([data-shape='bar'], .gb-call-strip) { display: flex; align-items: center; gap: var(--gb-space-3); height: 64px; padding: 0 var(--gb-space-3); border-radius: 32px; }
+/* Before the call, with the voices. */
+.gb-call[data-shape='card']:has(.gb-call-voices) { width: 480px; }
+.gb-call[data-shape='bar'] { width: 360px; height: 56px; padding: 0 var(--gb-space-2); gap: var(--gb-space-2); border-radius: 28px; }
+.gb-call-window .gb-call-round { width: 32px; height: 32px; }
+.gb-call-foot > .gb-computer-pick { margin-left: calc(-1 * var(--gb-space-2)); }
+.gb-call time { color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-call small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-call > .gb-avatar { flex: none; }
+
+.gb-call-face { display: flex; align-items: center; justify-content: center; gap: var(--gb-space-4); padding: 4px 0; }
+.gb-call-grid { display: block; flex: none; }
+.gb-call-dots { display: block; }
+.gb-call-words { display: flex; align-items: safe center; justify-content: center; min-height: 24px; max-height: 120px; margin: 0; overflow: hidden auto; font-size: 16px; line-height: 24px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.gb-call-words[data-quiet] { color: var(--gb-muted); }
+.gb-call-foot, .gb-call-title { display: flex; align-items: center; gap: var(--gb-space-2); }
+.gb-call-title { gap: var(--gb-space-3); }
+:is(.gb-call-foot, .gb-call-title) > div { flex: 1; min-width: 0; }
+:is(.gb-call-foot, .gb-call-title) strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gb-text-md); font-weight: 600; line-height: 20px; }
+.gb-call-title strong { font-size: 16px; line-height: 22px; }
+:is(.gb-call-foot, .gb-call-title) small { display: block; font-variant-numeric: tabular-nums; line-height: 16px; }
+/* Round only in a call: everywhere else a button is 32 with corners of 8. */
+.gb-call-round { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--gb-surface); color: var(--gb-text); }
+.gb-call-round:hover { background: var(--gb-surface); box-shadow: inset 0 0 0 99px var(--gb-surface-hover); }
+.gb-call-round[aria-pressed='true']:is(*, :hover) { background: var(--gb-text); color: var(--gb-panel); }
+.gb-call-round[data-tone='end']:is(*, :hover) { background: var(--gb-danger-fill); color: var(--gb-on-accent); }
+.gb-call-note { margin: 0; color: var(--gb-muted); overflow-wrap: anywhere; }
+.gb-call-press { display: flex; align-items: center; gap: var(--gb-space-2); margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--gb-surface); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-call-answers { display: flex; align-items: center; gap: var(--gb-space-2); }
+.gb-call-press ~ .gb-call-answers > button { flex: 1; justify-content: center; }
+.gb-call-answers[data-middle] { justify-content: center; }
+.gb-call-every { display: flex; align-items: center; gap: var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-call-text { max-height: 120px; margin: 0; padding: 8px; overflow: auto; border-radius: 8px; background: var(--gb-surface); font-size: var(--gb-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-call-voices { display: grid; grid-template-columns: 88px repeat(4, 1fr); align-items: center; gap: var(--gb-space-2); }
+.gb-call-voices[data-language='vi'] { grid-template-columns: 88px repeat(3, 1fr); }
+.gb-call-voices[data-language='vi'] > span { grid-row: span 2; align-self: start; line-height: 32px; }
+.gb-call-voices > span { color: var(--gb-muted); }
+.gb-call-voices > .gb-btn { justify-content: center; }
+.gb-call-voices > .gb-btn[aria-checked='true'] { box-shadow: inset 0 0 0 1px var(--gb-accent); background: var(--gb-accent-soft); }
+.gb-call-load { display: grid; flex: 1; gap: 4px; }
+.gb-call-load > .wt-bar { width: 100%; }
+.gb-call-type { display: flex; align-items: center; gap: var(--gb-space-2); padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--gb-surface); }
+.gb-call-type > input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gb-text); font-size: var(--gb-text-md); }
+.gb-call-type:focus-within { box-shadow: inset 0 0 0 1px var(--gb-accent); }
+.gb-call-results { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--gb-text-md); }
+.gb-call-results > li { display: flex; align-items: flex-start; gap: var(--gb-space-3); padding: 3px 0; }
+.gb-call-results > li > :first-child { flex: none; margin-top: 4px; }
+.gb-call-results span { min-width: 0; overflow-wrap: anywhere; }
+
+.gb-call-doing { flex: 1; min-width: 0; }
+.gb-call-doing > :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-call-doing > strong { font-size: var(--gb-text-md); font-weight: 600; line-height: 20px; }
+.gb-call-doing > small { line-height: 16px; }
+.gb-call-open { display: flex; align-items: center; gap: var(--gb-space-2); padding: 0 8px 0 0; border: 0; border-radius: 32px; background: none; color: var(--gb-text); }
+.gb-call-strip { flex: none; width: calc(100% - 52px); max-width: var(--gb-chat-column); margin: 0 auto 12px; }
+.gb-icon-btn.gb-call-on { background: var(--gb-accent-soft); color: var(--gb-accent); }
+.gb-call-window > .gb-computer-models { width: 400px; margin-left: 0; }
+.gb-call-foot > .gb-computer-pick { max-width: 200px; margin-right: auto; }
+.gb-call-who { display: flex; align-items: baseline; justify-content: center; gap: var(--gb-space-2); margin: -4px 0 -8px; }
+.gb-call-who > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gb-call-who > small { flex: none; font-variant-numeric: tabular-nums; }
+.gb-call-doing[data-quiet] > strong { color: var(--gb-muted); font-weight: 400; }
+/* A whole call in the chat. */
+.gb-call-row { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-height: 40px; padding: 0 var(--gb-space-3); border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); color: var(--gb-text); font-size: var(--gb-text-sm); text-align: left; }
+.gb-call-row:not(:disabled):hover { background: var(--gb-surface-hover); }
+.gb-call-row:disabled { opacity: 1; }
+.gb-call-row > strong { font-weight: 600; }
+.gb-call-row > :is(span, small) { color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-call-row > span { flex: 1; min-width: 0; }
+.gb-call-row > svg { flex: none; color: var(--gb-muted); }
+.gb-call-row[aria-expanded='true'] > svg:last-child { transform: rotate(90deg); }

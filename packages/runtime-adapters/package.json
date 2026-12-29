@@ -6,6 +6,8 @@
   "exports": {
     "./json-rpc-client": "./json-rpc-client.ts",
     "./codex": "./codex/codex-app-server.ts",
+    "./codex-pictures": "./codex/codex-picture-chat.ts",
+    "./claude-pictures": "./claude/claude-picture-chat.ts",
     "./openclaw": "./openclaw/openclaw-gateway.ts",
     "./ollama": "./ollama/ollama-adapter.ts",
     "./claude": "./claude/anthropic-claude-api.ts",
@@ -20,6 +22,7 @@
     "./mock": "./mock/mock-runtime.ts"
   },
   "dependencies": {
+    "@ghost-bot/computer-use": "workspace:*",
     "@ghost-bot/shared-types": "workspace:*"
   },
   "scripts": {

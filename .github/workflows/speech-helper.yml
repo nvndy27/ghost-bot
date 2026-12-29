@@ -1,0 +1,94 @@
+name: Speech helper
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/speech-helper/**'
+      - 'apps/desktop/electron/speech-models.ts'
+      - '.github/workflows/speech-helper.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: speech-helper-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node native/speech-helper/library.mjs "$env:SHERPA_ONNX_ARCHIVE_DIR"
+        shell: pwsh
+      - name: Rules
+        working-directory: native/speech-helper
+        run: cargo test --locked && cargo clippy --locked --all-targets -- -D warnings
+      - name: Release build
+        working-directory: native/speech-helper
+        run: cargo build --locked --release
+      - name: Download the models as the app does
+        shell: pwsh
+        timeout-minutes: 8
+        run: node native/speech-helper/e2e/download.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"
+      - name: Say three sentences and hear them
+        shell: pwsh
+        timeout-minutes: 5
+        run: node native/speech-helper/e2e/run.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"
+  # How the voices sound and how fast they are on an ordinary processor. Only when asked: it takes twenty minutes.
+  voices:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [korva, kokoro]
+        part: [short, long]
+    env:
+      SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm install --no-save --no-package-lock --prefix "$env:RUNNER_TEMP/zod" zod@4.6.7
+        shell: pwsh
+      - run: node native/speech-helper/library.mjs "$env:SHERPA_ONNX_ARCHIVE_DIR"
+        shell: pwsh
+      - working-directory: native/speech-helper
+        run: cargo build --locked --release
+      - name: Fetch
+        shell: bash
+        run: |
+          m="$RUNNER_TEMP/models"; mkdir -p "$m/korva" "$m/kokoro" "$m/whisper-turbo"; cd "$m"
+          cp -r "$RUNNER_TEMP/zod/node_modules" "$GITHUB_WORKSPACE/node_modules"
+          curl -sSfL https://huggingface.co/api/models/dogenthq/KorvaTTS | grep -o '"sha":"[0-9a-f]*"'
+          for f in duration_predictor.onnx text_encoder.onnx vector_estimator.onnx vocoder.onnx tts.json unicode_indexer.json; do curl -sSfL -o korva/$f https://huggingface.co/dogenthq/KorvaTTS/resolve/main/onnx/$f; done
+          for v in ngoc_huyen khanh_vy phuong_linh gia_bao hoang_nam quang_huy; do
+            curl -sSfL -o korva/$v.json https://huggingface.co/dogenthq/KorvaTTS/resolve/main/voice_styles/$v.json
+          done
+          sha256sum korva/*
+          r=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for a in tts-models/kokoro-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
+          curl -sSfL -o vad.onnx $r/asr-models/silero_vad.onnx
+      - name: Measure
+        shell: pwsh
+        run: node native/speech-helper/e2e/voices.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models" "$env:RUNNER_TEMP/sounds" ${{ matrix.engine }} ${{ matrix.part }}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: voices-${{ matrix.engine }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/sounds
+          retention-days: 7

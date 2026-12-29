@@ -1,3 +1,6 @@
+import type { DesktopControlBridge } from './desktop-control.ts'
+import type { CallStarter } from './call.ts'
+import type { SpeechBridge } from './speech.ts'
 import {
   WorkspaceDiscoveryOperationSchema, WorkspacePreviewInputSchema, WorkspaceSearchInputSchema,
   type WorkspacePreviewResult, type WorkspaceSearchResult,
@@ -827,6 +830,8 @@ export const StartRunInputSchema = z
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
     handoffSource: z.object({botId:BotIdSchema,runtimeId:z.string().min(1).max(64)}).strict().optional(),
+    /** Said in a call: the answer is read aloud. `computer`: the bot can also use this computer. `call`: the same for all that is said in one call. */
+    spoken: z.object({ computer: z.boolean(), call: z.string().min(1).max(64).optional() }).strict().optional(),
     attachments: z.array(z.object({
       name: z.string().min(1).max(200),
       mime: z.string().max(100),
@@ -851,6 +856,11 @@ export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
 
 export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
 export const SteerRunResponseSchema = z.object({ accepted: z.boolean() })
+
+/** `text`: said to a task on the screen, kept without an answer. `ms`: the call is over and was this long. */
+export const CallNoteInputSchema = z.object({ call: z.string().min(1).max(64), text: z.string().trim().min(1).max(32_000).optional(), ms: z.number().int().positive().max(7 * 86_400_000).optional() }).strict()
+export const CallNoteResponseSchema = z.object({ kept: z.boolean() })
+export type CallNoteInput = z.infer<typeof CallNoteInputSchema>
 
 export const CancelRunResponseSchema = z.object({
   run: RunRecordSchema,
@@ -2730,6 +2740,12 @@ export interface AccountsBridge {
 export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
+  /** The voice and the hearing for calls. */
+  speech?: SpeechBridge
+  /** Calls with a bot. Only in the main window. */
+  call?: CallStarter
+  /** Computer use on the person's own screen. */
+  desktopControl?: DesktopControlBridge & { onShowBot(listener: (botId: string) => void): () => void }
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
   getAgentUsage?(): Promise<AgentUsage[]>
   /** Past Claude Code and Codex sessions in this project's folder, or in every folder when `all`. */

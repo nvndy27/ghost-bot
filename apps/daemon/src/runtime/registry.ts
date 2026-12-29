@@ -63,7 +63,7 @@ export interface CodexMetadataClient {
 }
 
 export interface CodexExecutionClient extends CodexMetadataClient {
-  createSession(config: SessionConfig): Promise<Session>
+  createSession(config: SessionConfig, threadConfig?: Record<string, unknown>): Promise<Session>
   resumeSession(threadId: string, config: SessionConfig): Promise<Session>
   readThread?(threadId: string): Promise<{ accessible: boolean; reason?: string }>
   run(request: AgentRequest): AsyncIterable<AgentEvent>

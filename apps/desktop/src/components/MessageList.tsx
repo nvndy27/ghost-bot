@@ -8,6 +8,7 @@ import type {
 } from '../types/workspace.ts'
 import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
+import { foldCalls } from './call/CallHistory.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { RememberCorrection } from './RememberCorrection.tsx'
@@ -391,6 +392,8 @@ export function EmptyConversation({
 
 export interface MessageListProps {
   searchFocused?: boolean
+  /** When the call with this bot began that goes on now. */
+  callSince?: number | null
   bot: WorkspaceBot
   messages: ChatMessage[]
   isMockMode: boolean
@@ -441,6 +444,7 @@ export function MessageList({
   afterMessages,
   stopping = false,
   waitingFor,
+  callSince,
   awaitingApproval, searchFocused = false,
 }: MessageListProps) {
   // With the stop card on the last reply, its Continue replaces the Retry bar; without Continue the bar stays.
@@ -480,15 +484,16 @@ export function MessageList({
         <><EmptyConversation bot={bot} isMockMode={isMockMode} onUsePrompt={onUsePrompt} />{footer}{afterMessages}</>
       ) : (
         <div className="gb-messages-inner" ref={inner}>
-          {beforeReply(messages).map((msg, index, shown) => {
+          {foldCalls(beforeReply(messages), { since: callSince, open: searchFocused, day: dayLabel }, (msg, index, shown, folds) => {
             const day = dayLabel(msg.createdAt)
-            const heading = day && day !== dayLabel(shown[index - 1]?.createdAt)
+            const heading = !folds && day && day !== dayLabel(shown[index - 1]?.createdAt)
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
               return <Fragment key={msg.id}>{heading}<div className="gb-user-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 {msg.steered && <small className="gb-muted">Added while working</small>}
+                {msg.spoken && !msg.call && <small className="gb-muted">Said in a call</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
                   {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}

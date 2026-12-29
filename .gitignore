@@ -17,6 +17,9 @@ release/
 dist-native/
 dist-native-windows/
 
+# Pictures and results of scripts/computer-use-bench.
+bench-pictures/
+
 .v2.5/
 
 .v2.6/

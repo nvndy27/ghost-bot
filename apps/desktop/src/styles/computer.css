@@ -1,0 +1,78 @@
+/* Computer use (components/computer): the floating bar, what is drawn over an app, and the panel's Computer tab. */
+:root[data-glass], :root[data-glass] :is(body, #root) { background: transparent; overflow: hidden; }
+
+/* The bar: 640 wide, 12 around it for the shadow. The window grows upward with it. */
+.gb-computer-window { box-sizing: border-box; padding: var(--gb-space-3); font-size: var(--gb-text-sm); line-height: 1.5; }
+.gb-computer-bar { display: flex; flex-direction: column; box-sizing: border-box; padding: var(--gb-space-2); border: 1px solid var(--gb-border); border-radius: 16px; background: var(--gb-panel); color: var(--gb-text); box-shadow: 0 4px 12px rgb(0 0 0 / .3); -webkit-app-region: drag; }
+.gb-computer-bar[data-tone='ask'] { border-color: color-mix(in srgb, var(--gb-warning) 55%, transparent); }
+.gb-computer-bar[data-tone='bad'] { border-color: var(--gb-danger); }
+.gb-computer-bar :is(button, textarea, pre, input) { -webkit-app-region: no-drag; }
+.gb-computer-head { display: flex; align-items: center; gap: var(--gb-space-2); min-height: 36px; padding-left: var(--gb-space-2); }
+.gb-computer-head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gb-computer-head > small { flex: none; color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-computer-head > :is(svg, .gb-avatar) { flex: none; }
+.gb-computer-actions { display: flex; flex: none; align-items: center; gap: var(--gb-space-2); margin-left: auto; }
+.gb-computer-bar > p { max-height: 160px; margin: 0; padding: 4px 8px 8px; overflow: hidden auto; font-size: var(--gb-text-md); overflow-wrap: anywhere; }
+.gb-computer-bar > pre { max-height: 160px; margin: 0 8px 8px; padding: 8px; overflow: auto; border-radius: 8px; background: var(--gb-surface); font-size: var(--gb-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-computer-answers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gb-space-2); padding: 4px 8px 8px; }
+.gb-computer-answers > small { color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-computer-quiet { background: transparent; color: var(--gb-muted); }
+.gb-computer-warn { color: var(--gb-warning); }
+.gb-computer-bad { color: var(--gb-danger); }
+.gb-computer-good { color: var(--gb-success); }
+.gb-computer-ask { display: flex; align-items: flex-end; gap: var(--gb-space-1); min-height: 40px; }
+.gb-computer-ask > textarea { flex: 1; min-width: 0; min-height: 21px; margin: auto 0; padding: 5px 8px; border: 0; outline: 0; resize: none; background: none; color: var(--gb-text); font-size: var(--gb-text-md); line-height: 1.5; }
+.gb-computer-ask > :is(.gb-send-btn, .gb-computer-call) { margin: 4px 0; }
+.gb-computer-pick { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 200px; height: 32px; margin: 4px 0; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--gb-text); font-size: var(--gb-text-sm); }
+.gb-computer-pick:is(:hover, [aria-expanded='true']) { background: var(--gb-surface-active); }
+.gb-computer-pick > span:not(.gb-avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-computer-pick > svg { flex: none; color: var(--gb-muted); }
+.gb-computer-wait { width: 14px; height: 14px; border: 2px solid var(--gb-border); border-top-color: currentColor; border-radius: 50%; }
+.gb-computer-bar > .gb-computer-problem, .gb-computer-problem { margin: 0; padding: 4px 8px; color: var(--gb-danger); font-size: var(--gb-text-xs); overflow-wrap: anywhere; }
+.gb-computer-menu { box-sizing: border-box; width: 360px; max-height: 320px; margin-bottom: var(--gb-space-2); overflow: hidden auto; box-shadow: 0 4px 12px rgb(0 0 0 / .3); }
+.gb-computer-models { display: flex; width: 560px; margin-left: auto; padding: 0; overflow: hidden; }
+.gb-computer-models .gb-list-row[aria-selected='true'] { background: var(--gb-surface-active); font-weight: 400; }
+.gb-computer-menu .gb-list-row > small { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-computer-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Over the app: in the bot's own colour, with dark words on a light one. */
+.gb-overlay { --gb-overlay: var(--gb-accent-fill); --gb-overlay-text: var(--gb-on-accent); position: fixed; inset: 0; overflow: hidden; font-size: var(--gb-text-md); line-height: 1.45; pointer-events: none; }
+.gb-overlay[data-light] { --gb-overlay-text: rgb(0 0 0 / .88); }
+.gb-overlay-frame { position: absolute; box-sizing: border-box; border: 3px solid var(--gb-overlay); border-radius: 10px; }
+.gb-overlay-label { position: absolute; padding: 2px 8px; border-radius: 6px; background: var(--gb-overlay); color: var(--gb-overlay-text); font-size: var(--gb-text-xs); font-weight: 600; line-height: 20px; }
+.gb-overlay-pointer { position: absolute; left: 0; top: 0; transition: transform 260ms cubic-bezier(.3, .7, .2, 1); }
+.gb-overlay-pointer > svg { display: block; fill: var(--gb-overlay); stroke: var(--gb-on-accent); stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .4)); }
+.gb-overlay-pointer > div { position: absolute; left: 20px; top: 22px; display: flex; align-items: flex-start; gap: var(--gb-space-1); }
+.gb-overlay-pointer[data-left] > div { right: 100%; left: auto; flex-direction: row-reverse; }
+.gb-overlay-pointer[data-up] > div { top: auto; bottom: 100%; align-items: flex-end; }
+.gb-overlay p { box-sizing: border-box; width: max-content; max-width: 260px; max-height: 122px; margin: 0; padding: 8px 12px; overflow: hidden; border-radius: 12px; background: var(--gb-overlay); color: var(--gb-overlay-text); overflow-wrap: anywhere; }
+.gb-overlay-guide { position: absolute; box-sizing: border-box; border: 3px solid var(--gb-overlay); border-radius: 14px; animation: gb-overlay-here 1.6s var(--gb-ease) infinite; }
+.gb-overlay-guide > b { position: absolute; left: -14px; top: -14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--gb-overlay); color: var(--gb-overlay-text); font-weight: 600; }
+.gb-overlay-guide > p { position: absolute; left: -3px; top: calc(100% + 12px); }
+.gb-overlay-guide[data-left] > p { right: -3px; left: auto; }
+.gb-overlay-guide[data-up] > p { top: auto; bottom: calc(100% + 16px); }
+@keyframes gb-overlay-here { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--gb-overlay) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .gb-overlay-guide { animation: none; } .gb-overlay-pointer { transition: none; } }
+:root[data-reduced-motion='true'] .gb-overlay-guide { animation: none; }
+:root[data-reduced-motion='true'] .gb-overlay-pointer { transition: none; }
+
+/* The panel's Computer tab */
+.gb-computer-none { justify-content: center; }
+.gb-computer-tab > .gb-btn-primary { flex: none; margin: 0 8px; }
+.gb-computer-tab .gb-panel-title p { margin: 0; color: var(--gb-muted); }
+.gb-computer-hint { display: flex; align-items: center; gap: var(--gb-space-2); margin: 0; padding: 0 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-computer-hint > :is(svg, img) { flex: none; }
+.gb-computer-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 8px; }
+.gb-computer-now { display: flex; align-items: center; gap: var(--gb-space-2); padding: 0 8px; }
+.gb-computer-now > strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gb-computer-doing { margin: 0; padding: 0 8px; overflow-wrap: anywhere; }
+.gb-computer-doing[data-waits] { color: var(--gb-warning); }
+.gb-computer-doing > small { display: block; color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-computer-steps { margin: 0; padding: 0; list-style: none; }
+.gb-computer-steps > li { display: flex; gap: var(--gb-space-2); padding: 4px 8px; }
+.gb-computer-steps svg { flex: none; margin-top: 3px; color: var(--gb-muted); }
+.gb-computer-steps > li:is([data-outcome='refused'], [data-outcome='uncertain']) svg { color: var(--gb-warning); }
+.gb-computer-steps span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gb-computer-steps :is(small, time) { display: block; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.gb-computer-steps time { flex: none; line-height: 20px; }
+.gb-computer-past > p { margin: 0; padding: 4px 8px; color: var(--gb-muted); overflow-wrap: anywhere; }

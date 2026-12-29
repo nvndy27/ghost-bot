@@ -17,6 +17,9 @@ const activityDemoRoot = process.env.GHOST_V26_ACTIVITY_ROOT || undefined
 const activityDemo = activityDemoRoot ? { root: activityDemoRoot, script: new URL('./runtime-fixture-peer.mjs', import.meta.url) } : undefined
 const antigravityCommand = process.env.GHOST_BOT_ANTIGRAVITY_CLI || undefined
 const claudeCommand = process.env.GHOST_BOT_CLAUDE_CLI || undefined
+// Windows only for now: nobody has written the helper for another system.
+const computerHelper = process.platform === 'win32' ? process.env.GHOST_BOT_COMPUTER_HELPER || undefined : undefined
+const computerUnmeasured = process.env.GHOST_BOT_COMPUTER_UNMEASURED === '1'
 const hostHome = process.env.GHOST_BOT_HOST_HOME || undefined
 const workspaceTerminalRoot = process.env.GHOST_WORKSPACE_PTY_ROOT || undefined
 const workspaceTerminalMode = process.env.GHOST_WORKSPACE_PTY_MODE
@@ -36,7 +39,7 @@ if (workspaceTerminalRoot ? !nativeTerminalDaemonProfileAllowed({
 const workspaceTerminal = workspaceTerminalRoot && installedTerminal &&
   (workspaceTerminalMode === 'daily' || workspaceTerminalMode === 'review')
   ? { root: workspaceTerminalRoot, shells: installedTerminal.shells, mode: workspaceTerminalMode } as const : undefined
-const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, claudeCommand, hostHome, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
+const daemon = new GhostBotDaemon({ workspaceTerminal, antigravityCommand, claudeCommand, computerHelper, computerUnmeasured, hostHome, authToken, socketPath, port, dataDir, runtimeMode, terminalFixtureRoot, cliFixture, activityDemo })
 
 let shuttingDown = false
 const shutdown = async () => {

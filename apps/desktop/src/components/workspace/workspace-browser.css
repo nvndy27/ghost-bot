@@ -9,6 +9,7 @@
 .gb-browser-whose > button { flex: 1 1 0; min-width: 0; }
 .gb-browser-whose > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gb-browser-whose i, .gb-bot-browsers i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
+.gb-bot-browsers i[data-waits] { background: var(--gb-warning); }
 
 .gb-browser-tabs-bar { display: flex; align-items: center; gap: 4px; flex: none; }
 .gb-browser-tab-pill { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 28px; border-radius: 8px; color: var(--gb-muted); }

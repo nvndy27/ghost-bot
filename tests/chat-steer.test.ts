@@ -8,6 +8,31 @@ import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
 import { SessionRepository } from '../apps/daemon/src/sessions/repository.ts'
 
+test('a call keeps what was said to a task and how long it was', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gb-call-'))
+  const db = await openGhostBotDatabase(dir)
+  try {
+    seedInitialBotsIfNeeded(db)
+    const sessions = new SessionRepository(db)
+    const { id } = sessions.createSession({ agentId: 'chief', title: 'Call' })
+    assert.equal(sessions.noteCall(id, { call: 'c1', ms: 5000 }), false, 'nothing was said in it')
+    assert.equal(sessions.noteCall(id, { call: 'c1', text: 'mở Notepad' }), true)
+    assert.equal(sessions.noteCall(id, { call: 'c1', text: 'viết xin chào' }), true)
+    assert.equal(sessions.noteCall(id, { call: 'c2', text: 'khác' }), true)
+    assert.equal(sessions.noteCall(id, { call: 'c1', ms: 67_000 }), true)
+    const spoken = { steered: true, spoken: true }
+    assert.deepEqual(sessions.getSessionMessages(id).messages.map(({ role, text, meta, runId }) => ({ role, text, meta, runId })), [
+      { role: 'user', text: 'mở Notepad', meta: { ...spoken, call: 'c1' }, runId: null },
+      { role: 'user', text: 'viết xin chào', meta: { ...spoken, call: 'c1', callMs: 67_000 }, runId: null },
+      { role: 'user', text: 'khác', meta: { ...spoken, call: 'c2' }, runId: null }])
+    sessions.archiveSession(id)
+    assert.equal(sessions.noteCall(id, { call: 'c1', text: 'x' }), false)
+  } finally {
+    db.close()
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})
+
 test('a message joins a running reply only when its provider takes it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gb-steer-'))
   const db = await openGhostBotDatabase(dir)
