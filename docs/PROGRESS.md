@@ -2,6 +2,28 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## KorvaTTS and Kokoro speak in calls (#335), 2026-12-29
+
+- Asked for by the maintainer in place of the eight Supertonic voices. KorvaTTS (Apache-2.0, six voices) runs in the helper that was there, as it has Supertonic's shape; `korva.rs` turns its voice files into the ones sherpa-onnx reads. Its makers go over a sentence 32 times and call 8 to 16 faster; here it is 12.
+- Kokoro (Apache-2.0, four voices) comes from sherpa-onnx's copy of the same weights, because the one of onnx-community lacks what sherpa-onnx needs to read text. sherpa-onnx leaves out words its list lacks (GitHub, CLI, opened), so `english.rs` puts their sounds together.
+- `e2e/voices.ts` on hosted Windows with 4 cores, 2 of them used. The voice speaks, Whisper Turbo writes down what it hears, and the words are compared; "pool" counts as "pull". Nobody listened, so this says nothing about how natural it sounds.
+
+| Voice | Text | Speed | Words heard | Time to the first sentence | Work for 1 s of sound | Memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ngọc Huyền | one sentence with English words and a short one, 8 times | 1.0x / 1.2x / 1.4x | 100% / 99.4% / 90.6% | 1.8 / 1.3 / 1.3 s | 0.34 to 0.42 s | 503 MB |
+| Ngọc Huyền | 46 s at 1.0x, twice | 1.0x / 1.2x / 1.4x | 99.3% / 99.3% / 97.6% | 0.9 / 0.8 / 0.7 s (a faster machine) | 0.18 to 0.19 s | 576 MB |
+| the other five | the same two sentences, 3 times | 1.2x | 98.3 to 100% | 1.3 to 1.5 s | 0.33 to 0.36 s | 502 MB |
+| Heart | two sentences, 8 times | 1.0x / 1.2x / 1.4x | 100% / 100% / 96.6% | 5.5 / 4.8 / 4.1 s | 1.1 to 1.3 s | 540 MB |
+| Heart | 41 s at 1.0x, twice | 1.0x / 1.2x / 1.4x | 100% / 100% / 97.0% | 4.3 / 3.9 / 3.0 s | 1.1 s | 728 MB |
+| the other three | two sentences, 3 times | 1.2x | 100% | 4.6 to 5.4 s | 1.1 to 1.2 s | 544 MB |
+
+- Kokoro's small copy (int8) needs more time than the sound lasts on that machine, so there are gaps between its sentences. The whole one (350 MB to download) needs 0.56 to 0.65 s and begins after 2.6 s, with the same words heard. The maintainer named the small one and is asked.
+- Twice (at 1.2x and 1.4x) Whisper wrote the short sentence two times. The sound lasted 1.9 and 1.7 s, which is that sentence once, and gave the same when heard again: Whisper repeats, not the voice. Eight extra words in one long run at 1.0x were not traced.
+- Speed is the engine's own in both; the pitch was not measured. 1.4x loses words in both, so 1.2x is the first setting.
+- `tests/speech-models.test.ts`: the voices of an engine share one download, the other engine is another, a change of mind stops the first. `tests/call-card-electron.test.ts` counts sounds in a real audio context: talking over the bot and going on never plays two at once. `tests/call-app-electron.test.ts`: a sample and a made preview in Settings of the built app, with a stand-in helper.
+- CI job Speech helper on hosted Windows downloads both engines and both ways to hear as the app does, fetches the six samples, speaks and hears.
+- Not done: ears of a person, a real microphone, echo, a real model in a call, the maintainer's computer.
+
 ## Calls with a bot (#335, sections 5 and 7), 2026-12-29
 
 - `tests/call-app-electron.test.ts`: the built app on Linux with a stand-in helper and Chromium's own microphone. The phone, the setup, Call, a sentence heard, sent to the chat, answered by the mock model and spoken, the strip, Mute, End call; the main window is refused the microphone.

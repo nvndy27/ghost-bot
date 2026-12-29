@@ -46,6 +46,7 @@ jobs:
         run: node native/speech-helper/e2e/run.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"
   # How the voices sound and how fast they are on an ordinary processor. Only when asked: it takes twenty minutes.
   voices:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
@@ -53,7 +54,6 @@ jobs:
       matrix:
         engine: [korva, kokoro]
         part: [short, long]
-        exclude: [{ engine: kokoro }]
     env:
       SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
     steps:
