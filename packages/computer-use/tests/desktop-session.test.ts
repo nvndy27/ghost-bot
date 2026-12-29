@@ -433,7 +433,8 @@ test('In a terminal it opened, a command that only shows runs; any other one wai
   assert.equal(s.session.view().approval!.text, 'del a.txt')
   s.session.decide(s.session.view().approval!.id, 'deny')
   await run
-  assert.equal(s.helper.acts.length, 4)
+  assert.deepEqual(s.helper.acts.slice(4).map(each => (each as { keys?: string }).keys), Array(9).fill('backspace'), 'the refused command does not stay')
+  assert.ok(!s.session.view().message.startsWith('Opening'))
   assert.ok(!JSON.stringify([s.log, s.session.view().steps]).includes('del a'))
 })
 
@@ -452,6 +453,10 @@ test('Where a step happens decides too', () => {
   assert.equal(assess(enter, button('Address and search bar'), 'risky', at('chrome')).level, 'free')
   assert.equal(assess(enter, button('Address and search bar'), 'risky', at('explorer')).level, 'ask')
   assert.equal(assess(enter, button('Message'), 'risky', at('chrome')).level, 'ask')
+  assert.equal(assess(enter, button('Text editor'), 'risky', at('notepad')).level, 'free')
+  assert.equal(assess(act({ action: 'type', text: 'a\nb', risky: false }), button('Text editor'), 'risky', at('notepad')).level, 'free')
+  assert.equal(assess(enter, button("Don't save"), 'risky', at('notepad')).level, 'ask')
+  assert.equal(assess(enter, null, 'risky', at('notepad')).level, 'ask')
   assert.equal(assess(plain, button('Bluetooth'), 'risky', at('systemsettings')).level, 'ask')
   assert.equal(assess(act({ action: 'drag', x: 1, y: 1, toX: 2, toY: 2, target: 'a.txt', risky: false }), button('a.txt'), 'risky', at('explorer')).level, 'ask')
   assert.equal(assess(enter, null, 'risky', at('cmd')).level, 'ask', 'something else may stand on the line')

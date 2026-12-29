@@ -32,6 +32,8 @@ export const programOf = (exe: string): string => exe.slice(Math.max(exe.lastInd
 const TERMINALS = new Set(['windowsterminal', 'windowsterminalpreview', 'cmd', 'powershell', 'pwsh', 'conhost', 'openconsole', 'wsl', 'ubuntu', 'debian',
   'bash', 'mintty', 'git-bash', 'alacritty', 'wezterm-gui', 'tabby', 'hyper', 'putty', 'warp', 'kitty'])
 const BROWSERS = new Set(['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'arc'])
+/** Enter makes a new line here and sends nothing. */
+const EDITORS = new Set(['notepad', 'notepad++', 'wordpad', 'write', 'winword'])
 /** Keeps secrets, or guards the computer. "All apps" does not include these, and every step in them asks. */
 const GUARDED = new Set(['1password', 'bitwarden', 'keepass', 'keepassxc', 'lastpass', 'dashlane', 'nordpass', 'protonpass', 'proton pass', 'enpass', 'roboform',
   'authy desktop', 'ledger live', 'exodus', 'electrum', 'sechealthui', 'regedit', 'mmc', 'certmgr', 'credwiz'])
@@ -40,6 +42,7 @@ const SYSTEM = new Set(['systemsettings', 'control', 'taskmgr', 'msconfig'])
 
 export const isTerminal = (exe: string) => TERMINALS.has(programOf(exe))
 export const isBrowser = (exe: string) => BROWSERS.has(programOf(exe))
+export const isEditor = (exe: string) => EDITORS.has(programOf(exe))
 export const isGuarded = (exe: string) => GUARDED.has(programOf(exe))
 export const asksEveryStep = (exe: string) => isGuarded(exe) || SYSTEM.has(programOf(exe))
 export const isFiles = (exe: string) => programOf(exe) === 'explorer'

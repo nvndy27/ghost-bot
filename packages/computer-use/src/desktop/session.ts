@@ -379,11 +379,13 @@ export class DesktopSession {
     try { await this.guard(this.helper.open(app.id, this.epoch)) } catch (error) {
       if (!(error instanceof HelperError)) throw error
       if (error.code === 'stale_epoch' || error.code === 'user_active') this.mustResume = true
+      this.message = ''
       this.record(null, `Opened ${app.name}`, 'refused', error.message === error.code ? undefined : error.message)
       this.feedback = `${app.name} did not open.`
       return
     }
     const window = await this.newWindow(before, front)
+    this.message = ''
     this.record(window, `Opened ${app.name}`, 'done')
     if (!window) { this.feedback = `${app.name} was opened, but no window came up yet.`; return }
     this.wanted = window.exe
@@ -523,7 +525,10 @@ export class DesktopSession {
     const seen = this.interruptions
     if (risk.level !== 'free') {
       const shown: Risk = risk.level === 'ask' && act.action === 'type' && !risk.text ? { ...risk, text: act.text } : risk
-      if (!await this.agreed(window.app, this.plan(act), describe(act), shown)) return
+      if (!await this.agreed(window.app, this.plan(act), describe(act), shown)) {
+        if (this.phase === 'working') await this.wipeLine(window, picture)
+        return
+      }
       // The button was pressed in Ghost Bot's own window, so the app needs the keyboard back.
       await this.guard(this.helper.focus(window.hwnd))
       if (act.action === 'type' || act.action === 'key') {
@@ -552,6 +557,8 @@ export class DesktopSession {
     try {
       // Not raced against Stop: the log must say whether this one ran.
       await this.helper.act(act, picture, this.epoch)
+      // What the bot said was about the steps before this one.
+      this.message = ''
       settle('done')
       this.follow(act, window)
       this.feedback = `Ran: ${describe(act)}. Check it in the new picture.`
@@ -575,6 +582,25 @@ export class DesktopSession {
         : code === 'wrong_window' || code === 'own_window' ? 'That was not run: another window covers that place.'
           : code === 'bad_request' ? 'That was not run: the command could not be carried out.'
             : 'That was not run, because the person used the computer. Look at the new picture.'
+    }
+  }
+
+  /** A command the person refused must not wait in the terminal for the next Enter. Only what the bot typed itself is taken away. */
+  private async wipeLine(window: AppWindow, picture: Picture): Promise<void> {
+    const text = this.line?.hwnd === window.hwnd ? this.line.text : ''
+    if (!text) return
+    try {
+      await this.clear()
+      if (this.line?.hwnd !== window.hwnd) return
+      await this.guard(this.helper.focus(window.hwnd))
+      for (let i = [...text].length; i > 0; i -= 1) await this.guard(this.helper.act({ action: 'key', keys: 'backspace', risky: false }, picture, this.epoch))
+      this.line = { hwnd: window.hwnd, text: '' }
+      this.feedback += ' Its words were taken out of the terminal.'
+    } catch (error) {
+      if (!(error instanceof HelperError)) throw error
+      this.line = null
+      this.mustResume = true
+      this.feedback += ' Its words may still stand in the terminal: do not press enter there.'
     }
   }
 

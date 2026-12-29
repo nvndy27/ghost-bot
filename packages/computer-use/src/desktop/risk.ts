@@ -1,4 +1,4 @@
-import { asksEveryStep, isBrowser, isFiles, isTerminal, onlyShows } from './apps.ts'
+import { asksEveryStep, isBrowser, isEditor, isFiles, isTerminal, onlyShows } from './apps.ts'
 import type { Act } from './command.ts'
 
 // Three sources can each make a step ask: the model's own flag, the name Windows gives the control, and this word list.
@@ -108,10 +108,12 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
   }
   // Going to a page or searching sends nothing of the person's; Enter in any other field may.
   const finds = keys === 'enter' && isBrowser(place.exe) && has(element?.name ?? '', FINDS)
-  if (keys && !QUIET.has(keys) && !finds) return { level: 'ask', reason: `Press ${keys}` }
+  // In a dialog of the same app the focused button has a name, and the words below judge it.
+  const newLine = isEditor(place.exe) && Boolean(element?.name) && (keys === 'enter' || command.action === 'type')
+  if (keys && !QUIET.has(keys) && !finds && !newLine) return { level: 'ask', reason: `Press ${keys}` }
   if (command.action === 'type') {
     // A line break in the text is an Enter, and Enter sends in many apps.
-    if (LINE.test(command.text)) return { level: 'ask', reason: 'The text has a line break, which can send it' }
+    if (LINE.test(command.text) && !newLine) return { level: 'ask', reason: 'The text has a line break, which can send it' }
     if (isBrowser(place.exe) && /^\s*(?:javascript|data):/i.test(command.text)) return { level: 'ask', reason: 'This address runs code' }
   }
   if (command.risky) return { level: 'ask', reason: 'The bot marked this as risky' }

@@ -7,6 +7,9 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Asked for after the first try on the maintainer's computer: the bot could use only the window in front. The model is OpenAI's [Skydive](https://openai.com/index/meet-skydive/), which works over the whole desktop and stops before certain actions; its page names sending and deleting only, so the list here is our own.
 - `packages/computer-use/tests/desktop-session.test.ts`: opening, going between windows, All apps without the guarded ones, titles kept back, a command that only shows against one that changes something. `tests/desktop-control.test.ts`: the same over the helper's protocol, and that an opened app does not get Ghost Bot's environment.
 - `native/computer-helper/e2e/run.ts` opens an app from the Start menu on hosted Windows (CI job Computer helper).
+- On the maintainer's Windows 11, the built app with Claude Sonnet 5.6 and a bot on Auto: "open Terminal and run dir" showed the window after 3.8 s and ended after 9.6 s with one card; a command that makes a folder stopped before Enter and, denied, did not run; Notepad, Calculator (12 x 34) and back in 15.6 s; a minimized window brought back. The earlier build there: Vietnamese typed exactly, a menu at 150%, Pause, Continue, Stop after 0.05 s and Esc twice after 0.26 s, the last with simulated keys.
+- Found there and fixed after it, not yet run there: "Opening ..." stayed in the bar, a line break in Notepad asked, a denied command stayed in the terminal, an open menu covered the bot's pointer.
+- Not run: Gemini Helium and the GPT models with this build, and the bot waiting while a real hand moves the mouse.
 - The click benchmark was not run again with the longer instructions.
 
 ## Computer use, its interface (#335, section 7), 2026-12-29
@@ -16,7 +19,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - The bar's twelve states and two menus, the overlay with a pointer, a guide and a maximized app looked at in Chromium with a made-up task, dark and light.
 - On the maintainer's Windows 11 (Unikey on; screens at 100% and 150%) with the helper alone and a classic Notepad: capture 72 to 148 ms, a 43-character Vietnamese sentence typed exactly, four chosen letters hit, a drag of 80 x 40 px, all on both screens.
 - The click benchmark there, 120 questions in pixels at low effort: Claude Sonnet 5.6 98 of 100 and 20 of 20 "not there", 1.2 s in the middle; Gemini Helium 100 and 20, 3.8 s. Codex Luna 12 of 12 in the short run, 1.5 s.
-- Not run yet: the bar and the overlay on Windows, with a real app, a real model and more than one screen. The call card is still to be made.
+- The call card is still to be made.
 
 ## Computer use and calls, the parts under the interface (#335), 2026-12-29
 

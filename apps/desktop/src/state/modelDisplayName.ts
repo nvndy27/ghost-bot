@@ -8,7 +8,8 @@ const ACRONYMS: Record<string, string> = {
 /** Preserve an upstream human title; format only identifier-like labels or missing names. */
 export function formatModelDisplayName(id: string, label?: string): string {
   const title = label?.trim()
-  if (title && title !== id && (/\s/.test(title) || /[A-Z]/.test(title) || !/[-_:/]/.test(title))) return title
+  // Codex names its models GPT-6-Luna and GPT-6.1 Terra side by side.
+  if (title && title !== id && !/^GPT-[\d.]+-[a-z]+$/i.test(title) && (/\s/.test(title) || /[A-Z]/.test(title) || !/[-_:/]/.test(title))) return title
   let machine = (title || id).trim().split('/').at(-1) ?? id
   machine = machine.replace(/[-_]\d{4}-\d{2}-\d{2}$/, (date) => ' ' + date.slice(1))
   machine = machine.replace(/^(gpt)[-_](?=\d)/i, 'GPT.')
