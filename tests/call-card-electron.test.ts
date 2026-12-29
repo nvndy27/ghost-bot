@@ -120,7 +120,12 @@ async function checkCall(page: Page) {
   await shot(page, 'call-type')
   await page.keyboard.press('Escape')
   await stage(page, 'order', 'mute')
-  await stage(page, 'answer', { ask: 2, kind: 'done' })
+  // A problem does not keep the card open.
+  await stage(page, 'answer', { ask: 2, kind: 'failed', message: 'The answer could not be finished.' })
+  await card.getByRole('alert').waitFor()
+  await button('Make small').click()
+  await button('Open the call').click()
+  assert.equal(await card.getByRole('alert').count(), 0)
   await status(/^Listening/)
 
   // Small, and back.
@@ -170,19 +175,41 @@ async function checkCall(page: Page) {
   await shot(page, 'call-strip')
   await stage(page, 'drawStrip', null)
 
+  // Muted and heard again while Windows still opens the microphone: one is open, not two.
+  const open = () => page.evaluate(() => (globalThis as OnStage).callStage.open())
+  for (let press = 0; press < 5; press += 1) await stage(page, 'order', 'mute')
+  for (let press = 0; press < 5; press += 1) await stage(page, 'order', 'mute')
+  await page.waitForTimeout(400)
+  assert.equal(await open(), 1)
+
   // The end, with what was done.
   await button('End call').click()
   await card.getByText('Call ended').waitFor()
+  assert.equal(await open(), 0, 'no microphone stays open')
   await card.getByText('The PDF has every page').waitFor()
   assert.ok((await asked(page)).includes('over'))
   await shot(page, 'call-end')
+  // The task goes on after the call, and the card says how it went.
+  await stage(page, 'again')
+  await stage(page, 'session', { id: 't' })
+  await status(/^Listening/)
+  await button('End call').click()
+  await card.getByText('Still working: Export the weekly note').waitFor()
+  await stage(page, 'session', { id: 't', phase: 'done', message: 'Exported' })
+  await card.getByText('Exported').waitFor()
+  assert.equal(await card.getByText('Still working').count(), 0)
 
   // Again, with a microphone that Windows blocks: the call goes on by typing.
   await stage(page, 'microphone', false)
   await button('Call again').click()
   await card.getByText('Windows blocks the microphone').waitFor()
   await shot(page, 'call-no-mic')
-  await button('Open Windows settings').click()
+  // Small all the same, for someone who only listens and types.
+  await button('Make small').click()
+  await button('Open the call').waitFor()
+  await shot(page, 'call-no-mic-small')
+  await button('Open the call').click()
+  await button('Open settings').click()
   assert.ok((await asked(page)).includes('settings'))
   await stage(page, 'microphone', true)
   await button('Try again').click()

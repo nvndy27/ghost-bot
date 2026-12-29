@@ -27,11 +27,15 @@ const WORDS = [
   'pay', 'buy', 'purchase', 'checkout', 'check out', 'transfer', 'subscribe', 'donate', 'place order',
   'sign in', 'signin', 'log in', 'login', 'sign up', 'sign out', 'log out', 'authorize', 'authorise',
   'install', 'allow', 'approve', 'accept', 'agree', 'confirm', 'yes', 'grant',
+  'empty recycle bin', 'clear history', 'clear browsing data', 'order now', 'book now', 'unfriend', 'leave group', 'unsubscribe', 'upload',
+  'dọn sạch', 'làm trống', 'vứt vào', 'đặt món', 'đặt vé', 'đặt phòng', 'hủy kết bạn', 'huỷ kết bạn', 'rời nhóm', 'tải lên',
   'don t save', 'shut down', 'restart', 'turn off', 'disable', 'end task',
   'gửi', 'đăng', 'trả lời', 'chia sẻ', 'chuyển tiếp', 'xóa', 'xoá', 'gỡ', 'đặt lại', 'không lưu', 'tắt máy', 'khởi động lại', 'vô hiệu hóa',
   'thanh toán', 'trả tiền', 'mua', 'đặt hàng', 'chuyển khoản', 'chuyển tiền', 'nạp tiền', 'rút tiền',
   'đăng nhập', 'đăng xuất', 'đăng ký', 'cài đặt', 'cho phép', 'chấp nhận', 'đồng ý', 'xác nhận',
 ]
+/** Only when it is all a control says: inside a longer name these are ordinary. */
+const WHOLE = ['empty', 'call', 'comment', 'leave', 'transfer', 'có', 'gọi', 'chuyển', 'nạp', 'bình luận']
 /** Of an app's name in the Start menu. */
 const REMOVERS = ['uninstall', 'uninstaller', 'remove', 'reset', 'gỡ', 'gỡ cài đặt', 'xóa', 'xoá']
 const SECRET = ['password', 'passcode', 'pin', 'otp', 'one time code', 'verification code', 'security code', 'cvv', 'cvc', 'card number',
@@ -81,6 +85,8 @@ const LOUD_IN_TERMINAL = new Set(['ctrl+c', 'shift+enter'])
 const LOUD = new Set(['delete', 'shift+delete', 'ctrl+d', 'ctrl+enter', 'alt+enter', 'alt+f4', 'alt+s'])
 /** Places in Windows Settings and Task Manager that only lead somewhere. Windows names them in its own language; an unknown one asks. */
 const LEADS = ['list item', 'link', 'hyperlink', 'tab item', 'tree item', 'edit', 'search box', 'mục danh sách', 'siêu kết nối', 'mục tab', 'mục cây', 'chỉnh sửa']
+/** Pressing these moves the cursor or shows another part. */
+const PLACES = ['edit', 'document', 'tab item', 'scroll bar', 'title bar', 'chỉnh sửa', 'tài liệu', 'mục tab', 'thanh cuộn', 'thanh tiêu đề']
 const FINDS = ['search', 'address bar', 'address and search bar', 'tìm kiếm', 'thanh địa chỉ']
 
 /** What Enter would run. Null: typing or keys that run nothing. */
@@ -133,9 +139,13 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
   }
   // Models mark plain typing too. By itself it sends and loses nothing.
   const harmless = !place.ghost && !isGuarded(place.exe) && ((command.action === 'type' && !(LINE.test(command.text) && sends)) || (keys !== null && QUIET.has(keys)))
-  if (command.risky && !harmless) return { level: 'ask', reason: 'The bot marked this as risky' }
+  // Models mark a click on the page or on a tab too. A browser's page can hang anything on these.
+  const settles = command.action === 'click' && command.button === 'left' && !place.ghost && !isGuarded(place.exe) && !isBrowser(place.exe) && !isMessenger(place.exe)
+    && !asksEveryStep(place.exe) && PLACES.includes(element?.role.toLowerCase() ?? '')
+  if (command.risky && !harmless && !settles) return { level: 'ask', reason: 'The bot marked this as risky' }
   if (command.action === 'drag' && isFiles(place.exe)) return { level: 'ask', reason: 'This can move files' }
   const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, place.ghost ? [...WORDS, ...GHOST_WORDS] : WORDS)
+    ?? (command.action === 'click' ? WHOLE.find(whole => [element?.name ?? '', command.target].some(text => plain(text) === ` ${whole} `)) : undefined)
   if (word) return { level: 'ask', reason: `The control says “${word}”` }
   if (place.ghost && !element?.name && command.action !== 'key') return { level: 'ask', reason: 'Windows does not say what this control is' }
   return everyStep

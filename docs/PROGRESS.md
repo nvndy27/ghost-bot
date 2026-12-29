@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Each detail of a call and of what asks (#335), 2026-12-29
+
+- Every state of the call looked at in pictures, dark and light. Wrong and fixed: state and time were cut off on the card; the buttons without a microphone stood over its edge; a problem or a missing microphone kept it from becoming small; a task that went on after the call read "Still working" for ever; a question of a task was heard but not shown; muting and unmuting quickly could leave a second microphone open; the bar had room for three words during a task; a microphone that is plugged in again is used at once.
+- A review of the lists of commands and buttons (`packages/computer-use/tests/desktop-session.test.ts`): git runs unasked only for a list of everyday subcommands without options that throw work away or start a program; PowerShell cmdlets that change something ask; script names are read in parts.
+
 ## Three faults from the second run on Windows (#335), 2026-12-29
 
 - ca0a1f8 on the maintainer's Windows: Notepad and a terminal open and are written in without a question; a delete asks, Deny leaves the file and an empty line; a new wish typed in the middle of a task is followed from the next line; the call is the bar of 360 by 56.

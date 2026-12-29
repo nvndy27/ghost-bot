@@ -16,14 +16,19 @@ const WORDS: Record<'vi' | 'en', Words> = {
     onIt: 'Được, mình làm đây.', mayUse: app => `Cho mình dùng ${app} nhé? Bạn bấm nút trên thẻ.`, press: 'Bạn bấm nút trên thẻ giúp mình nhé.', approve: 'Việc này cần bạn duyệt trong Ghost Bot.', done: 'Xong rồi.', stuck: 'Mình không làm tiếp được.' },
 }
 export interface CallResult { text: string; state: 'done' | 'failed' | 'working' }
+const resultOf = (task: DesktopSessionView): CallResult => ({ text: task.message || task.task, state: task.phase === 'done' ? 'done' : 'failed' })
 export interface CallScreen {
   bot: CallBot | null
   speech: SpeechView | null
   /** Null before the call and while a voice is chosen. */
   view: CallView | null
   microphone: Microphone
+  /** The person made the call small although it cannot hear them. */
+  withoutMicrophone: boolean
   /** The last thing heard, until it is answered. */
   heard: string
+  /** The sentence the bot says, until the next one is made. */
+  said: string
   /** What the bot does in the apps on the screen. */
   task: DesktopSessionView | null
   /** The chat waits for Approve in the main window. */
@@ -34,7 +39,7 @@ export interface CallScreen {
   endedAt: number
   problem: string
 }
-const EMPTY: CallScreen = { bot: null, speech: null, view: null, microphone: 'open', heard: '', task: null, approval: null, small: false, results: [], endedAt: 0, problem: '' }
+const EMPTY: CallScreen = { bot: null, speech: null, view: null, microphone: 'open', withoutMicrophone: false, heard: '', said: '', task: null, approval: null, small: false, results: [], endedAt: 0, problem: '' }
 const SHAPE = 'ghost-bot.call.shape'
 const isSlim = () => localStorage.getItem(SHAPE) !== 'card'
 export const isReady = (speech: SpeechView | null): boolean => {
@@ -97,7 +102,7 @@ export class CallController {
     if (!bot || this.session || !isReady(speech)) return
     const voice = VOICES.find(each => each.id === speech!.choice.voice)
     this.words = WORDS[voice?.language ?? 'en']
-    this.ears = new Ears(this.bridge, microphone => this.set({ microphone }))
+    this.ears = new Ears(this.bridge, microphone => this.set({ microphone, withoutMicrophone: false }))
     this.mouth = new Mouth(this.bridge)
     const session: CallSession = this.session = new CallSession({
       input: this.ears, output: this.mouth, words: this.words, task: this.task,
@@ -113,7 +118,7 @@ export class CallController {
   async retryMicrophone(): Promise<void> { await this.ears?.open() }
   type(text: string): void { this.set({ heard: text }); this.session?.type(text) }
   /** What the person chose is kept for the next call. */
-  resize(small: boolean): void { localStorage.setItem(SHAPE, small ? 'bar' : 'card'); this.set({ small }) }
+  resize(small: boolean): void { localStorage.setItem(SHAPE, small ? 'bar' : 'card'); this.set({ small, problem: '', withoutMicrophone: small && this.screen.microphone !== 'open' }) }
   hangUp(): void { if (this.session) this.session.hangUp(); else this.bridge.close() }
   again(): void { this.set({ view: null, heard: '', small: isSlim() }); this.start() }
   command(command: DesktopCommand, taken?: () => void): void {
@@ -134,7 +139,7 @@ export class CallController {
   }
 
   private onView(view: CallView): void {
-    if (view.phase !== 'ended') return this.set({ view, ...(view.hearing ? { heard: view.hearing } : view.phase === 'speaking' ? { heard: '' } : {}) })
+    if (view.phase !== 'ended') return this.set({ view, said: view.saying || (view.phase === 'speaking' ? this.screen.said : ''), ...(view.hearing ? { heard: view.hearing } : view.phase === 'speaking' ? { heard: '' } : {}) })
     const { task, bot } = this.screen
     this.session = null
     this.answers?.take(null)
@@ -158,7 +163,7 @@ export class CallController {
     this.answers?.take(null)
     this.answers = { ask, take: answer => { waiting.push(answer); wake() } }
     signal.addEventListener('abort', () => { void this.bridge.stopAnswer().catch(() => {}); waiting.push(null); wake() }, { once: true })
-    this.set({ heard: text, approval: null })
+    this.set({ heard: text, approval: null, problem: '' })
     await this.bridge.ask({ ask, botId, text })
     for (;;) {
       while (!waiting.length) await new Promise<void>(resolve => { wake = resolve })
@@ -188,6 +193,8 @@ export class CallController {
     // One that ended before the call is not its business.
     if (!mine || (isOver(mine.phase) && before?.id !== mine.id)) return this.set({ task: this.taskOf(bot, mine) })
     this.set({ task: mine })
+    // It went on after the call, and the last card says how it ended.
+    if (this.screen.view?.phase === 'ended' && isOver(mine.phase)) return this.set({ task: null, results: this.screen.results.map(result => result.state === 'working' ? resultOf(mine) : result) })
     const key = `${mine.id}:${mine.phase}:${mine.appRequest?.id ?? mine.approval?.id ?? mine.question ?? mine.guide?.text ?? ''}`
     if (!this.session || key === this.saidAbout) return
     this.saidAbout = key
@@ -199,7 +206,7 @@ export class CallController {
     else if (mine.phase === 'blocked') session.announce(mine.message || words.stuck)
     else if (isOver(mine.phase)) {
       if (mine.phase !== 'stopped') session.announce(mine.message || (mine.phase === 'done' ? words.done : words.stuck))
-      this.set({ task: null, results: [...this.screen.results, { text: mine.message || mine.task, state: mine.phase === 'done' ? 'done' as const : 'failed' as const }].slice(-4) })
+      this.set({ task: null, results: [...this.screen.results, resultOf(mine)].slice(-4) })
     }
   }
 

@@ -17,7 +17,7 @@ export function barBounds(area: ScreenBox, height: number, kept?: BarPlace): Scr
   }
 }
 
-/** The card of a call: 480 wide in the middle, 640 while the bot works in an app, or small in the corner. It keeps the middle and the bottom where the person left it. */
+/** The window of a call: before it in the middle, then in the corner as a bar or a card. It keeps the middle and the bottom where the person left it. */
 export function callBounds(area: ScreenBox, size: { width: number; height: number; corner: boolean }, kept?: { middle: number; bottom: number }): ScreenBox {
   const width = Math.min(Math.round(size.width), area.width), height = Math.min(Math.round(size.height), area.height)
   const x = kept ? kept.middle - width / 2 : size.corner ? area.x + area.width - width - BAR.above + BAR.margin : area.x + (area.width - width) / 2

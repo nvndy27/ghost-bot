@@ -49,19 +49,24 @@ const base: DesktopSessionView = { id: 's', botId: 'dev', task: 'Export the week
 export const session = (change: Partial<DesktopSessionView> | null) => (listeners.session as unknown as (view: DesktopSessionView | null) => void)(change && { ...base, ...change })
 export const again = () => (listeners.call as unknown as (bot: CallBot) => void)({ ...bot })
 
+const streams: MediaStream[] = []
+/** How many microphones are open. */
+export const open = () => streams.filter(stream => stream.getTracks().some(track => track.readyState === 'live')).length
 /** The microphone: `null` when Windows blocks it. */
 export const microphone = (works: boolean) => {
   navigator.mediaDevices.getUserMedia = async () => {
+    await new Promise(resolve => setTimeout(resolve, 60))
     if (!works) throw new DOMException('Permission denied', 'NotAllowedError')
     const context = new AudioContext(), tone = context.createOscillator(), out = context.createMediaStreamDestination(), beat = context.createOscillator(), gain = context.createGain()
     gain.gain.value = 0.1
     beat.frequency.value = 2
     beat.connect(gain.gain)
     tone.connect(gain).connect(out); tone.start(); beat.start()
+    streams.push(out.stream)
     return out.stream
   }
 }
-if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {} })
+if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: new EventTarget() })
 microphone(true)
 
 const host = document.createElement('div')

@@ -85,6 +85,7 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const [viewing, setViewing] = useState<DesktopProvider | null>(null)
   const [catalogs, setCatalogs] = useState<Catalogs>({})
   const root = useRef<HTMLDivElement>(null)
+  const spoken = useRef<HTMLParagraphElement>(null)
   const [control, setControl] = useState<CallController | null>(null)
   useEffect(() => {
     const made = new CallController(bridge, setScreen)
@@ -96,7 +97,7 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const now = useNow(running)
   useEffect(() => bridge.computer.onPointer(at => { if (bot && task) pointBot(bot.id, at ?? undefined) }), [bridge, bot?.id, task?.id])
   // The card comes back for a button that is waited for, and without a microphone.
-  const small = Boolean(running && screen?.small && !typing && !screen.problem && !isWaiting(screen) && (screen.microphone === 'open' || view!.muted))
+  const small = Boolean(running && screen?.small && !typing && !screen.problem && !isWaiting(screen) && (screen.microphone === 'open' || view!.muted || screen.withoutMicrophone))
   useLayoutEffect(() => {
     const box = root.current
     if (!box) return
@@ -106,6 +107,8 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
     tell()
     return () => sizes.disconnect()
   }, [bridge, small, Boolean(view), Boolean(bot && control)])
+  // A long sentence shows its end, where the words come in.
+  useLayoutEffect(() => { if (view?.hearing && spoken.current) spoken.current.scrollTop = spoken.current.scrollHeight }, [view?.hearing])
   const level = useMemo(() => control?.level ?? (() => 0), [control])
   if (!screen || !control || !bot) return null
 
@@ -156,14 +159,15 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
     : task?.phase === 'approval' && task.approval ? `${task.approval.summary}? ${task.approval.reason}` : task?.phase === 'blocked' ? task.message : screen.approval
   const quiet = view.phase === 'connecting' ? `Calling ${name}…` : view.muted ? `You are muted. ${name} keeps working.`
     : screen.microphone === 'blocked' ? 'Ghost Bot cannot hear you. Windows blocks the microphone for this app.' : screen.microphone === 'missing' ? 'Ghost Bot cannot hear you. No microphone is connected.' : ''
-  const said = asks || view.saying || (task ? task.phase === 'guide' ? task.guide?.text ?? 'Your turn' : doingNow(task) : '')
-  const words = said || view.hearing || (deaf ? quiet : screen.heard) || quiet
+  const doing = task && (task.phase === 'guide' ? task.guide?.text ?? 'Your turn' : task.phase === 'question' && task.question ? task.question
+    : task.phase === 'paused' ? 'Paused' : task.phase === 'held' ? 'Waiting for you to finish' : doingNow(task))
+  const said = asks || screen.said || doing || ''
+  const words = said || view.hearing || (deaf ? quiet : screen.heard) || quiet || (view.phase === 'listening' ? 'Say something' : '')
   if (small) {
-    const doing = task && (task.phase === 'paused' ? 'You have the mouse' : task.phase === 'held' ? 'Waiting while you use the mouse' : task.phase === 'guide' ? task.guide?.text ?? 'Your turn' : doingNow(task))
-    const line = doing || words || (view.phase === 'speaking' || view.phase === 'thinking' ? name : 'Say something')
+    const line = doing || words || (view.phase === 'speaking' || view.phase === 'thinking' ? name : '')
     return frame('bar', undefined, <>
-      <button type="button" className="gb-call-open" aria-label="Open the call" title="Open the call" onClick={() => control.resize(false)}>{face(status, 36)}{grid('right', { columns: 6, rows: 5, pitch: 5 })}</button>
-      <div className="gb-call-doing" title={line}><strong>{line}</strong><small role="status">{word}{time && `, ${time}`}</small></div>
+      <button type="button" className="gb-call-open" aria-label="Open the call" title="Open the call" onClick={() => control.resize(false)}>{face(status, 36)}{!task && grid('right', { columns: 6, rows: 5, pitch: 5 })}</button>
+      <div className="gb-call-doing" title={line} data-quiet={!doing && !said || undefined}><strong>{line}</strong><small role="status">{word}{time && `, ${time}`}</small></div>
       {task?.phase === 'paused' && <RoundButton label="Continue" onClick={() => control.command({ sessionId: task.id, command: 'resume' })}><Play {...icon} /></RoundButton>}
       {task?.phase === 'guide' && <RoundButton label="Next" onClick={() => control.command({ sessionId: task.id, command: 'next' })}><Check {...icon} /></RoundButton>}
       {task && <RoundButton label="Stop the task" onClick={() => control.stopTask()}><Square size={14} aria-hidden="true" /></RoundButton>}
@@ -173,7 +177,8 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const send = (event: FormEvent) => { event.preventDefault(); const said = text.trim(); if (!said) return; control.type(said); setText('') }
   return frame('card', waits ? 'ask' : deaf ? 'bad' : undefined, <>
     <div className="gb-call-face">{grid('left', FIELD)}{face(status, 48)}{grid('right', FIELD)}</div>
-    <p className="gb-call-words" data-quiet={!said && !deaf || undefined} aria-live="polite">{words}</p>
+    <p className="gb-call-who"><strong>{name}</strong><small role="status">{word}{time && `, ${time}`}</small></p>
+    <p ref={spoken} className="gb-call-words" data-quiet={!said && !deaf || undefined} aria-live="polite">{words}</p>
     {waits && task && <><p className="gb-call-press"><TriangleAlert size={14} className="gb-computer-warn" aria-hidden="true" />{task.phase === 'blocked' ? 'The model cannot go on.' : 'Press to answer. Saying yes is not enough.'}</p>
       {task.phase === 'blocked' ? <div className="gb-call-answers"><button type="button" className="gb-btn" onClick={() => bridge.openGhostBot(bot.id)}>Open in Ghost Bot</button><button type="button" className="gb-btn" onClick={() => control.stopTask()}><Square size={12} aria-hidden="true" />Stop</button></div>
         : <Answers task={task} control={control} />}</>}
@@ -181,15 +186,15 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
       {task.phase === 'guide' && <button type="button" className="gb-btn" onClick={() => control.command({ sessionId: task.id, command: 'next' })}>Next</button>}
       <button type="button" className="gb-btn" title="Ends the task. Esc twice does too" onClick={() => control.stopTask()}><Square size={12} aria-hidden="true" />Stop</button></div>}
     {waits && !task && <div className="gb-call-answers"><button type="button" className="gb-btn-primary" onClick={() => bridge.openGhostBot(bot.id)}>Look at it in Ghost Bot</button></div>}
-    {deaf && !waits && <div className="gb-call-answers" data-middle="">{screen.microphone === 'blocked' && <button type="button" className="gb-btn-primary" onClick={() => bridge.openMicrophoneSettings()}>Open Windows settings</button>}
+    {deaf && !waits && <div className="gb-call-answers" data-middle="">{screen.microphone === 'blocked' && <button type="button" className="gb-btn-primary" onClick={() => bridge.openMicrophoneSettings()}>Open settings</button>}
       <button type="button" className="gb-btn" onClick={() => void control.retryMicrophone()}>Try again</button><button type="button" className="gb-btn" onClick={() => setTyping(true)}>Type instead</button></div>}
     {screen.problem && <p className="gb-computer-problem" role="alert">{screen.problem}</p>}
     {typing && <form className="gb-call-type" onSubmit={send}><input autoFocus value={text} maxLength={4000} placeholder={`Write to ${name}`} aria-label={`Write to ${name}`} onChange={event => setText(event.target.value)}
       onKeyDown={event => { if (event.key === 'Escape') setTyping(false) }} />
       <button type="submit" className={`gb-send-btn${text.trim() ? ' ready' : ''}`} aria-label="Send" title="Send" disabled={!text.trim()}><ArrowUp size={ICON_SIZE.sm} aria-hidden="true" /></button></form>}
-    <footer className="gb-call-foot"><div><strong>{name}</strong><small role="status">{word}{time && `, ${time}`}</small></div>
+    <footer className="gb-call-foot">
       <button type="button" className="gb-computer-pick" aria-label={`Model: ${modelLabel}`} title={`${modelLabel}. The next answer uses what you choose`} aria-haspopup="dialog" aria-expanded={Boolean(viewing)} onClick={chooseModel}>
         <ProviderMark runtimeId={bot.runtimeId} /><span>{modelLabel}</span><ChevronDown size={12} aria-hidden="true" /></button>
       <RoundButton label="Type instead" pressed={typing} onClick={() => setTyping(!typing)}><Keyboard {...icon} /></RoundButton>
-      <RoundButton label="Make small" onClick={() => { setTyping(false); setViewing(null); control.resize(true) }}><Minimize2 {...icon} /></RoundButton>{mute}{end}</footer></>)
+      {!waits && <RoundButton label="Make small" onClick={() => { setTyping(false); setViewing(null); control.resize(true) }}><Minimize2 {...icon} /></RoundButton>}{mute}{end}</footer></>)
 }

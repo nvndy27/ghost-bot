@@ -143,7 +143,7 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
   </form>
 
   const body = () => {
-    if (!shown) return composer(`Ask ${name} to do something on this computer`)
+    if (!shown) return composer(`Ask ${name} to use this computer`)
     const { phase, appRequest, approval, message } = shown
     if (phase === 'app' && appRequest) {
       const answer = (decision: 'not-now' | 'once' | 'always') => () => send({ sessionId, command: 'app', requestId: appRequest.id, decision, level, ...(everyApp ? { everyApp } : {}) })

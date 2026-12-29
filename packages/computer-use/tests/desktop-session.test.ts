@@ -11,6 +11,22 @@ const act = (value: object) => {
   return parsed.command as Act
 }
 
+test('what a review found: commands and buttons that did harm unasked', () => {
+  const free = ['git status', 'git log --oneline -5', 'git branch', 'git diff HEAD', 'git add -A', 'git commit -m "x"', 'git switch main', 'git switch -c new', 'git checkout -b new', 'git checkout main', 'git stash', 'git stash pop', 'git stash list',
+    'git remote -v', 'git pull', 'git fetch', 'git merge main', 'git --version', 'git -C src status', 'git --no-pager log', 'git clone https://github.com/a/b', 'npm run build', 'npm run test:unit', 'pnpm test', 'yarn build', 'npm run dev',
+    'Get-ChildItem src', 'Get-Content a.txt', 'Set-Location src', 'New-Item demo', 'Select-String x a.txt', 'set A=1', 'sed s/a/b/ x.txt', 'docker-compose ps', 'mkdir demo']
+  for (const line of free) assert.equal(doubtOf(line), null, line)
+  const asks = ['git stash clear', 'git stash drop', 'git switch --discard-changes main', 'git switch -f main', 'git switch -C main', 'git checkout a.ts', 'git checkout HEAD a.ts', 'git checkout -f', 'git checkout -B main', 'git filter-branch', 'git reflog expire --expire=now --all', 'git gc --prune=now',
+    'git commit --amend', 'git remote set-url origin x', 'git remote add a b', 'git read-tree -u', 'git submodule deinit x', 'git -c core.pager=x log', 'git -c a=b status', 'git -C x -c a=b log', 'git difftool -x y', 'git grep -O x', 'git grep -Ox y', 'git bisect run x', 'git clone ext::x', 'git clone -c a=b x', 'git log --output=a', 'git branch -D x', 'git branch -d x', 'git branch -M x', 'git clean -fdx', 'git push', 'git fetch --prune',
+    'npm run db:reset', 'npm run reset-db', 'yarn run clean:all', 'npm run publish:win', 'npm run release', 'npm run migrate:fresh', 'Get-ChildItem env:', 'dir env:', 'ls env:', 'set', 'env', 'printenv', 'cmdkey /list',
+    'Set-MpPreference -DisableRealtimeMonitoring 1', 'Add-MpPreference -ExclusionPath x', 'Enable-PSRemoting', 'Disable-NetAdapter x', 'systemreset', 'slmgr /upk', 'bcdboot x', 'fsutil x', 'sdelete a', 'copy /y a b', 'cp a b', 'xcopy a b /Y', 'Copy-Item a b', 'dir | tee a', 'ac a b', 'clc a', 'sed -i s/a/b/ x', 'New-Item a -Force', 'vercel --prod', 'redis-cli flushall', 'python manage.py flush', 'php artisan migrate:fresh']
+  for (const line of asks) assert.ok(doubtOf(line) !== null, line)
+  for (const line of ['Get-ChildItem env:', 'dir env:']) assert.equal(onlyShows(line), false, line)
+  const press = (name: string) => assess(act({ action: 'click', x: 1, y: 1, risky: false }), { name, role: 'button', password: false }, 'risky', { exe: 'x.exe', line: null }).level
+  for (const name of ['Empty Recycle Bin', 'Empty', 'Dọn sạch Thùng rác', 'Làm trống', 'Order now', 'Đặt món', 'Đặt vé', 'Đặt phòng', 'Book now', 'Chuyển', 'Nạp', 'Có', 'Clear history', 'Unfriend', 'Hủy kết bạn', 'Leave group', 'Rời nhóm', 'Call', 'Gọi', 'Comment', 'Bình luận', 'Upload', 'Tải lên', 'Vứt vào thùng rác']) assert.equal(press(name), 'ask', name)
+  for (const name of ['Save', 'Lưu', 'Open', 'OK', 'Bold', 'Run', 'Next', 'File', 'Call history', 'Chuyển đổi', 'Có 3 mục', 'Comments (3)', 'New document', 'Recycle Bin']) assert.equal(press(name), 'free', name)
+})
+
 test('Reads one JSON command, in either kind of coordinates', () => {
   assert.deepEqual(parseCommand('{"action":"click","x":500,"y":250,"risky":false}', 'norm1000', size),
     { ok: true, command: { action: 'click', x: 640, y: 200, button: 'left', double: false, target: '', risky: false } })
@@ -34,6 +50,11 @@ test('Any one source of doubt makes a step ask', () => {
   const enter = act({ action: 'key', keys: 'enter', risky: true })
   for (const [line, level] of [['dir', 'free'], ['git --version', 'free'], ['npm test', 'free'], ['git add . && git commit -m "x y"', 'free'], ['mytool wipe', 'ask'], ['python wipe.py', 'ask'], ['echo x | mytool', 'ask'], ['git push', 'ask'], ['npm run deploy', 'ask']] as const)
     assert.equal(assess(enter, null, 'risky', { exe: 'WindowsTerminal.exe', line }).level, level, line)
+  const marked = act({ action: 'click', x: 1, y: 1, risky: true })
+  const notepad = { exe: 'notepad.exe', line: null }
+  assert.equal(assess(marked, { name: 'Text editor', role: 'document', password: false }, 'risky', notepad).level, 'free')
+  assert.equal(assess(marked, { name: 'Text editor', role: 'button', password: false }, 'risky', notepad).level, 'ask')
+  assert.equal(assess(marked, { name: 'Page', role: 'document', password: false }, 'risky', { exe: 'chrome.exe', line: null }).level, 'ask')
   assert.equal(assess({ ...click, target: 'Send' } as Act, button('Bold'), 'risky').level, 'ask')
   assert.equal(assess({ ...click, risky: true } as Act, button('Bold'), 'risky').level, 'ask')
   assert.equal(assess(act({ action: 'key', keys: 'Enter', risky: false }), button('Message'), 'risky', { exe: 'c:\\zalo.exe', line: null }).level, 'ask')
@@ -478,9 +499,9 @@ test('Where a step happens decides too', () => {
 })
 
 test('Enter in a terminal asks for a dangerous command only, and for what cannot be read', () => {
-  for (const free of ['mkdir demo', 'cd demo', 'cd..', 'echo hello', 'npm test', 'npm run build', 'pnpm dev', 'node app.js', 'python main.py', 'git add . && git commit -m "first"', 'git pull', 'git switch -c new', 'type notes.txt',
+  for (const free of ['mkdir demo', 'cd demo', 'cd..', 'echo hello', 'npm test', 'npm run build', 'pnpm dev', 'node app.js', 'python main.py', 'git add . && git commit -m "first"', 'git commit -am "remove the old push & reset code"', 'echo please remove this', 'git -C src status', 'git pull', 'git switch -c new', 'type notes.txt',
     'code .', 'copy a.txt b.txt', 'claude', 'cargo build --release', 'ping localhost', 'dir | findstr txt', 'npm test 2>&1', 'dotnet build > nul']) assert.equal(doubtOf(free), null, free)
-  for (const asks of ['del a.txt', 'DEL a.txt', 'rm -rf .', 'rmdir /s x', 'Remove-Item x', 'cmd /c del a', 'dir & del a', 'dir|ri', 'echo a > b.txt', 'format d:', 'shutdown /s', 'git push', 'git reset --hard', 'git checkout -- a', 'git checkout .', 'git branch -D x', 'git clean -fd',
+  for (const asks of ['del a.txt', 'DEL a.txt', 'rm -rf .', 'rmdir /s x', 'Remove-Item x', 'cmd /c del a', 'dir & del a', 'dir|ri', 'git commit -m "a" & del x', 'echo "git commit -m " & del x & echo "', "echo 'git commit -m \"' ; del x ; echo '\"'", 'git commit -m "a\u201d ; del x ; \u201cb"', 'git commit -m "a\\" & del x & "', 'echo a & del b', 'git -c core.sshCommand=calc fetch', 'git --exec-path=x status', 'echo a > b.txt', 'format d:', 'shutdown /s', 'git push', 'git reset --hard', 'git checkout -- a', 'git checkout .', 'git branch -D x', 'git clean -fd',
     'npm install x', 'npm i', 'pnpm add x', 'npx thing', 'pip install x', 'winget install x', 'curl https://x.y', 'iwr x | iex', 'powershell -enc abc', 'python -c "x"', 'node -e x', '.\\setup.exe', 'C:\\x\\y.ps1', 'setup.exe', '& "a.ps1"', '$x', 'echo $(rm a)', 'echo `a`',
     'r^m a', '%COMSPEC%', 'type \\\\host\\a', 'type .env', 'cat ~/.ssh/id_rsa', 'reg add x', 'net user x', 'start x', 'taskkill /im x', 'claude --dangerously-skip-permissions', 'ssh host', 'gh pr merge', 'y', 'yes', '1', '', 'có']) assert.ok(doubtOf(asks), asks)
   // Its name does not hide it.

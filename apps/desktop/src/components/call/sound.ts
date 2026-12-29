@@ -28,6 +28,9 @@ export class Ears implements SpeechInput {
   private context: AudioContext | null = null
   private muted = false
   private stopped = false
+  /** One request for the microphone at a time: of two, one would stay open after the call. */
+  private asking: Promise<void> | null = null
+  private missing = false
   private off = () => {}
   level = 0
 
@@ -47,18 +50,31 @@ export class Ears implements SpeechInput {
     try {
       await Promise.all([this.bridge.connect(), loads])
     } finally { clearTimeout(timer) }
+    navigator.mediaDevices.addEventListener('devicechange', this.plugged)
     await this.open()
   }
 
   /** Again after it was blocked, too. */
-  async open(): Promise<void> {
+  open(): Promise<void> {
+    if (this.asking) { this.again = true; return this.asking }
+    return this.asking = this.request().finally(() => {
+      this.asking = null
+      // Muted and heard again while Windows was asked.
+      if (this.again) { this.again = false; void this.open() }
+    })
+  }
+  private again = false
+  private readonly plugged = (): void => { if (this.missing) void this.open() }
+  private tell(microphone: Microphone): void { this.missing = microphone === 'missing'; this.changed(microphone) }
+
+  private async request(): Promise<void> {
     if (this.stream || this.muted || this.stopped) return
     let stream: MediaStream
     try {
       // Without echo cancellation the bot would hear itself.
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
     } catch (error) {
-      this.changed(error instanceof DOMException && error.name === 'NotFoundError' ? 'missing' : 'blocked')
+      this.tell(error instanceof DOMException && error.name === 'NotFoundError' ? 'missing' : 'blocked')
       return
     }
     if (this.muted || this.stopped) { for (const track of stream.getTracks()) track.stop(); return }
@@ -75,8 +91,8 @@ export class Ears implements SpeechInput {
     context.createMediaStreamSource(stream).connect(listen)
     // It runs only when connected; it gives silence.
     listen.connect(context.destination)
-    for (const track of stream.getTracks()) track.onended = () => { this.shut(); this.changed('missing') }
-    this.changed('open')
+    for (const track of stream.getTracks()) track.onended = () => { this.shut(); this.tell('missing') }
+    this.tell('open')
   }
 
   setMuted(muted: boolean): void {
@@ -92,7 +108,7 @@ export class Ears implements SpeechInput {
     this.context = null
   }
 
-  stop(): void { this.stopped = true; this.off(); this.shut() }
+  stop(): void { this.stopped = true; navigator.mediaDevices.removeEventListener('devicechange', this.plugged); this.off(); this.shut() }
 }
 
 type Made = { rate: number; pcm: Uint8Array } | null
