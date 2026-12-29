@@ -28,8 +28,8 @@ const LOUD = new Set(`rm del erase rd rmdir ri remove-item unlink shred clear-co
   -enc -ec -encodedcommand -command -verb -exec -delete --eval --print --exec --force --hard --mirror --yolo /c /k /y
   systemreset slmgr bcdboot fsutil sdelete flushall flushdb flush release vercel -force
   gh aws az gcloud kubectl helm terraform`.split(/\s+/))
-/** Only as the command itself; elsewhere they are ordinary words. `copy` is not here: it asks by itself before it writes over a file, unless told `/y`. */
-const HEADS = new Set(['cp', 'cpi', 'tee', 'ac', 'clc', 'rni', 'spps', 'env', 'printenv', 'cmdkey', 'at', 'sc', 'net', 'net1', 'start', 'start-process', 'saps', 'call', 'for', 'foreach', 'while', 'if', 'function', 'ni', 'exec', 'source'])
+/** Only as the command itself; elsewhere they are ordinary words. */
+const HEADS = new Set(['copy', 'xcopy', 'cp', 'cpi', 'tee', 'ac', 'clc', 'rni', 'spps', 'env', 'printenv', 'cmdkey', 'at', 'sc', 'net', 'net1', 'start', 'start-process', 'saps', 'call', 'for', 'foreach', 'while', 'if', 'function', 'ni', 'exec', 'source'])
 /** Run the words after them as a program of its own. */
 const SHELLS = new Set(['cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh', 'wsl'])
 const RUNNERS = new Set(['python', 'python3', 'py', 'node', 'deno', 'bun', 'ruby', 'perl', 'php'])

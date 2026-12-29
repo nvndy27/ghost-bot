@@ -19,7 +19,7 @@ test('what a review found: commands and buttons that did harm unasked', () => {
   const asks = ['git stash clear', 'git stash drop', 'git switch --discard-changes main', 'git switch -f main', 'git switch -C main', 'git checkout a.ts', 'git checkout HEAD a.ts', 'git checkout -f', 'git checkout -B main', 'git filter-branch', 'git reflog expire --expire=now --all', 'git gc --prune=now',
     'git commit --amend', 'git remote set-url origin x', 'git remote add a b', 'git read-tree -u', 'git submodule deinit x', 'git -c core.pager=x log', 'git -c a=b status', 'git -C x -c a=b log', 'git difftool -x y', 'git grep -O x', 'git grep -Ox y', 'git bisect run x', 'git clone ext::x', 'git clone -c a=b x', 'git log --output=a', 'git branch -D x', 'git branch -d x', 'git branch -M x', 'git clean -fdx', 'git push', 'git fetch --prune',
     'npm run db:reset', 'npm run reset-db', 'yarn run clean:all', 'npm run publish:win', 'npm run release', 'npm run migrate:fresh', 'Get-ChildItem env:', 'dir env:', 'ls env:', 'set', 'env', 'printenv', 'cmdkey /list',
-    'Set-MpPreference -DisableRealtimeMonitoring 1', 'Add-MpPreference -ExclusionPath x', 'Enable-PSRemoting', 'Disable-NetAdapter x', 'systemreset', 'slmgr /upk', 'bcdboot x', 'fsutil x', 'sdelete a', 'copy /y a b', 'cp a b', 'xcopy a b /Y', 'Copy-Item a b', 'dir | tee a', 'ac a b', 'clc a', 'sed -i s/a/b/ x', 'New-Item a -Force', 'vercel --prod', 'redis-cli flushall', 'python manage.py flush', 'php artisan migrate:fresh']
+    'Set-MpPreference -DisableRealtimeMonitoring 1', 'Add-MpPreference -ExclusionPath x', 'Enable-PSRemoting', 'Disable-NetAdapter x', 'systemreset', 'slmgr /upk', 'bcdboot x', 'fsutil x', 'sdelete a', 'copy /y a b', 'copy a b', 'cp a b', 'xcopy a b', 'Copy-Item a b', 'dir | tee a', 'ac a b', 'clc a', 'sed -i s/a/b/ x', 'New-Item a -Force', 'vercel --prod', 'redis-cli flushall', 'python manage.py flush', 'php artisan migrate:fresh']
   for (const line of asks) assert.ok(doubtOf(line) !== null, line)
   for (const line of ['Get-ChildItem env:', 'dir env:']) assert.equal(onlyShows(line), false, line)
   const menu = (name: string, exe: string, risky = true) => assess(act({ action: 'click', x: 1, y: 1, target: `${name} menu`, risky }), { name, role: 'menu item', password: false }, 'risky', { exe, line: null }).level
@@ -503,6 +503,84 @@ test('In a terminal it opened, a command that only shows runs; any other one wai
   assert.ok(!JSON.stringify([s.log, s.session.view().steps]).includes('del a'))
 })
 
+/** Up to the card that asks about `del a`. */
+async function atDelete() {
+  const s = setup([{ action: 'open', app: 'terminal' }, { action: 'type', text: 'del a', target: '', risky: false }, { action: 'key', keys: 'enter', risky: false }, done],
+    { grants: { find: ({ exe }) => exe === '*' ? 'act' : null, save: () => {} } })
+  s.helper.element = null
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'approval')
+  const keys = () => s.helper.acts.slice(1).map(each => (each as { keys?: string }).keys)
+  return { ...s, run, keys }
+}
+const LEFT = /clear that line before you press Enter/
+
+test('Stop at the card takes the command out of the terminal, also while the mouse still moves', async () => {
+  const s = await atDelete()
+  s.session.stop()
+  assert.equal(s.session.view().phase, 'stopped')
+  assert.ok(s.helper.halted > 0, 'the keys are let go of first')
+  setTimeout(() => s.helper.emit({ event: 'user_input', kind: 'move', own: false }), 0)
+  await s.run
+  assert.deepEqual(s.keys(), Array(5).fill('backspace'))
+  assert.equal(s.session.view().message, 'Stopped.')
+  assert.ok(s.helper.halted > 1, 'nothing may run after it')
+})
+
+test('Esc twice, or the person typing, leaves the terminal alone and says what still stands there', async () => {
+  const esc = await atDelete()
+  esc.helper.emit({ event: 'stopped' })
+  await esc.run
+  assert.deepEqual(esc.keys(), [])
+  assert.match(esc.session.view().message, LEFT)
+  for (const end of ['stop', 'deny'] as const) {
+    const s = await atDelete()
+    s.helper.emit({ event: 'user_input', kind: 'press', own: false })
+    if (end === 'stop') s.session.stop()
+    else s.session.decide(s.session.view().approval!.id, 'deny')
+    await s.run
+    assert.deepEqual(s.keys(), [], end)
+    if (end === 'stop') assert.match(s.session.view().message, LEFT)
+    else assert.ok(s.prompts.at(-1)!.includes('may still stand in the terminal'))
+  }
+  const gone = await atDelete()
+  gone.helper.failWith = new HelperError('window_gone')
+  gone.session.stop()
+  await gone.run
+  assert.match(gone.session.view().message, LEFT)
+})
+
+test('A task that ends with nothing waiting in a terminal says nothing about one', async () => {
+  const s = setup([{ action: 'open', app: 'terminal' }, { action: 'type', text: 'dir', target: '', risky: false }, { action: 'key', keys: 'enter', risky: false }, { action: 'ask', text: 'What now?' }],
+    { grants: { find: ({ exe }) => exe === '*' ? 'act' : null, save: () => {} } })
+  s.helper.element = null
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'question')
+  s.session.stop()
+  await run
+  assert.equal(s.session.view().message, 'Stopped.')
+  assert.equal(s.helper.acts.length, 2)
+})
+
+test('A model that answers in its own words gets its last try in a new chat', async () => {
+  const s = setup(['Sure, I will go on.', 'All right.', click, done])
+  await s.session.run()
+  assert.equal(s.session.view().phase, 'done')
+  assert.equal(s.opened(), 2)
+  assert.equal(s.helper.acts.length, 1)
+})
+
+test('Enter in the text of an editor is a new line, also when the model marks it', () => {
+  const enter = act({ action: 'key', keys: 'enter', risky: true })
+  const level = (exe: string, name: string, role: string) => assess(enter, { name, role, password: false }, 'risky', { exe, line: null }).level
+  assert.equal(level('notepad.exe', 'Text editor', 'document'), 'free')
+  assert.equal(level('notepad.exe', 'Trình soạn thảo', 'Chỉnh sửa'), 'free')
+  assert.equal(assess(enter, null, 'risky', { exe: 'notepad.exe', line: null }).level, 'free')
+  assert.equal(level('notepad.exe', 'OK', 'button'), 'ask')
+  assert.equal(level('chrome.exe', 'Message', 'edit'), 'ask')
+  assert.equal(level('other.exe', 'Name', 'edit'), 'ask')
+})
+
 test('A window that closes does not end the task', async () => {
   const s = setup([click, done])
   s.helper.failWith = new HelperError('window_gone')
@@ -536,7 +614,7 @@ test('Where a step happens decides too', () => {
 
 test('Enter in a terminal asks for a dangerous command only, and for what cannot be read', () => {
   for (const free of ['mkdir demo', 'cd demo', 'cd..', 'echo hello', 'npm test', 'npm run build', 'pnpm dev', 'node app.js', 'python main.py', 'git add . && git commit -m "first"', 'git commit -am "remove the old push & reset code"', 'echo please remove this', 'git -C src status', 'git pull', 'git switch -c new', 'type notes.txt',
-    'code .', 'copy a.txt b.txt', 'claude', 'cargo build --release', 'ping localhost', 'dir | findstr txt', 'npm test 2>&1', 'dotnet build > nul']) assert.equal(doubtOf(free), null, free)
+    'code .', 'claude', 'cargo build --release', 'ping localhost', 'dir | findstr txt', 'npm test 2>&1', 'dotnet build > nul']) assert.equal(doubtOf(free), null, free)
   for (const asks of ['del a.txt', 'DEL a.txt', 'rm -rf .', 'rmdir /s x', 'Remove-Item x', 'cmd /c del a', 'dir & del a', 'dir|ri', 'git commit -m "a" & del x', 'echo "git commit -m " & del x & echo "', "echo 'git commit -m \"' ; del x ; echo '\"'", 'git commit -m "a\u201d ; del x ; \u201cb"', 'git commit -m "a\\" & del x & "', 'echo a & del b', 'git -c core.sshCommand=calc fetch', 'git --exec-path=x status', 'echo a > b.txt', 'format d:', 'shutdown /s', 'git push', 'git reset --hard', 'git checkout -- a', 'git checkout .', 'git branch -D x', 'git clean -fd',
     'npm install x', 'npm i', 'pnpm add x', 'npx thing', 'pip install x', 'winget install x', 'curl https://x.y', 'iwr x | iex', 'powershell -enc abc', 'python -c "x"', 'node -e x', '.\\setup.exe', 'C:\\x\\y.ps1', 'setup.exe', '& "a.ps1"', '$x', 'echo $(rm a)', 'echo `a`',
     'r^m a', '%COMSPEC%', 'type \\\\host\\a', 'type .env', 'cat ~/.ssh/id_rsa', 'reg add x', 'net user x', 'start x', 'taskkill /im x', 'claude --dangerously-skip-permissions', 'ssh host', 'gh pr merge', 'y', 'yes', '1', '', 'có']) assert.ok(doubtOf(asks), asks)

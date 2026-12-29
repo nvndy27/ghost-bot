@@ -16,6 +16,8 @@ export const LIMITS = {
   settleMs: 700,
   steps: 300,
   badReplies: 3,
+  /** To take refused words out of a terminal after Stop. */
+  tidyMs: 4000,
   /** Pictures stay in the model's conversation, so a long task starts a new one with the steps so far. */
   picturesPerChat: 40,
   /** How long an app may take to show its first window. */
@@ -111,7 +113,11 @@ export class DesktopSession {
   private readonly numbers = new Map<number, number>()
   private toldWindows = ''
   /** What the bot typed since its last Enter, in the terminal it typed it in. */
-  private line: { hwnd: number; text: string } | null = null
+  private line: { hwnd: number; text: string; picture?: Picture } | null = null
+  /** Words of the bot may still stand in a terminal, but it is not sure where: it takes nothing away there. */
+  private loose = false
+  /** Stopped from Ghost Bot or by a limit, not by Esc: words that wait for an Enter may still be taken away. */
+  private mayTidy = false
   private messages: string[] = []
   /** What the model was told already. */
   private readonly heard: string[] = []
@@ -156,7 +162,7 @@ export class DesktopSession {
     this.running ??= this.loop().catch(error => {
       if (error instanceof Ended) return
       this.finish('failed', this.explain(error))
-    }).finally(() => this.chat?.close().catch(() => {}))
+    }).then(() => this.tidy()).finally(() => this.chat?.close().catch(() => {}))
     return this.running
   }
 
@@ -193,7 +199,7 @@ export class DesktopSession {
     this.interruptions += 1
     this.mustResume = true
     this.paused = true
-    this.line = null
+    this.lose()
     clearTimeout(this.quietTimer)
   }
 
@@ -245,11 +251,13 @@ export class DesktopSession {
 
   private onHelper(event: HelperEvent): void {
     if (this.over) return
-    if (event.event === 'stopped') return this.finish('stopped', 'You pressed Esc twice.')
-    if (event.event === 'locked') return this.finish('stopped', 'The screen was locked.')
+    if (event.event === 'stopped') return this.finish('stopped', 'You pressed Esc twice.', false)
+    if (event.event === 'locked') return this.finish('stopped', 'The screen was locked.', false)
     if (event.event === 'exit') return this.finish('failed', 'The part of Ghost Bot that controls the screen closed.')
     if (event.event !== 'user_input') return
     this.mustResume = true
+    // They may have typed in the terminal while the card was up.
+    if (this.phase === 'approval' && event.kind === 'press' && !event.own) this.lose()
     if (this.phase === 'guide') {
       if (event.kind === 'press' && !event.own) setTimeout(() => this.next(), this.limits.settleMs).unref?.()
       return
@@ -497,6 +505,8 @@ export class DesktopSession {
         bad += 1
         correction = parsed.reason
         if (bad >= this.limits.badReplies) throw new ModelError('failed', `${model.label} did not answer with a command Ghost Bot understands.`)
+        // The last try is in a new chat: in this one the model goes on in its own words.
+        if (bad === this.limits.badReplies - 1) { await this.chat.close().catch(() => {}); this.chat = null }
       } catch (error) {
         if (error instanceof Ended || model !== this.model) { await this.guard(Promise.resolve()); return null }
         await this.chat?.close().catch(() => {})
@@ -545,7 +555,7 @@ export class DesktopSession {
     if (risk.level !== 'free') {
       const shown: Risk = risk.level === 'ask' && act.action === 'type' && !risk.text ? { ...risk, text: act.text } : risk
       if (!await this.agreed(window.app, this.plan(act), describe(act), shown)) {
-        if (this.phase === 'working') await this.wipeLine(window, picture)
+        if (this.phase === 'working') await this.wipeLine(window)
         return
       }
       // The button was pressed in Ghost Bot's own window, so the app needs the keyboard back.
@@ -579,7 +589,7 @@ export class DesktopSession {
       // What the bot said was about the steps before this one.
       this.message = ''
       settle('done')
-      this.follow(act, window)
+      this.follow(act, window, picture)
       this.feedback = `Ran: ${describe(act)}. Check it in the new picture.`
     } catch (error) {
       const code = error instanceof HelperError ? error.code : 'uncertain'
@@ -590,7 +600,8 @@ export class DesktopSession {
       if (code === 'partial') {
         settle('done', 'Stopped partway')
         this.mustResume = true
-        this.line = null
+        if (isTerminal(window.exe) && act.action === 'type') this.loose = true
+        this.lose()
         this.feedback = `Only part of this ran: ${describe(act)}. Look at the new picture and do not repeat what is already there.`
         return
       }
@@ -604,31 +615,92 @@ export class DesktopSession {
     }
   }
 
+  /** From here on the bot does not know what stands in the terminal. */
+  private lose(): void {
+    if (this.line?.text) this.loose = true
+    this.line = null
+  }
+
   /** A command the person refused must not wait in the terminal for the next Enter. Only what the bot typed itself is taken away. */
-  private async wipeLine(window: AppWindow, picture: Picture): Promise<void> {
-    const text = this.line?.hwnd === window.hwnd ? this.line.text : ''
-    if (!text) return
-    try {
-      await this.clear()
-      if (this.line?.hwnd !== window.hwnd) return
-      await this.guard(this.helper.focus(window.hwnd))
-      for (let i = [...text].length; i > 0; i -= 1) await this.guard(this.helper.act({ action: 'key', keys: 'backspace', risky: false }, picture, this.epoch))
-      this.line = { hwnd: window.hwnd, text: '' }
-      this.feedback += ' Its words were taken out of the terminal.'
-    } catch (error) {
-      if (!(error instanceof HelperError)) throw error
-      this.line = null
-      this.mustResume = true
-      this.feedback += ' Its words may still stand in the terminal: do not press enter there.'
+  private async wipeLine({ hwnd }: AppWindow): Promise<void> {
+    if (this.line?.hwnd === hwnd && this.line.text) {
+      try {
+        await this.clear()
+        await this.guard(this.helper.focus(hwnd))
+        if (await this.erase(async () => { await this.clear(); return this.line?.hwnd === hwnd })) {
+          this.feedback += ' Its words were taken out of the terminal.'
+          return
+        }
+      } catch (error) {
+        if (!(error instanceof HelperError)) throw error
+        this.lose()
+        this.mustResume = true
+      }
     }
+    if (this.loose) this.feedback += ' Its words may still stand in the terminal: do not press enter there.'
+  }
+
+  /** One backspace for each character. `ready` is asked before each; a hand on the mouse only delays them. */
+  private async erase(ready: () => Promise<boolean>): Promise<boolean> {
+    const { line } = this
+    if (!line?.picture) return false
+    for (let left = [...line.text]; left.length;) {
+      if (!await ready()) return false
+      try {
+        await this.helper.act({ action: 'key', keys: 'backspace', risky: false }, line.picture, this.epoch)
+      } catch (error) {
+        if (!(error instanceof HelperError) || error.code !== 'user_active') throw error
+        this.mustResume = true
+        await new Promise(resolve => setTimeout(resolve, 50))
+        continue
+      }
+      left = left.slice(0, -1)
+      line.text = left.join('')
+    }
+    return true
+  }
+
+  /** After Stop, what the bot typed must not wait in the terminal for the person's next Enter either. */
+  private async tidy(): Promise<void> {
+    const { line } = this
+    // A finished task may have been to write a command and leave it there.
+    if (this.phase === 'done' || (!line?.text && !this.loose)) return
+    if (line?.text && this.mayTidy) {
+      let mine = true
+      const unsubscribe = this.helper.onEvent(event => { if (event.event !== 'user_input' || (event.kind === 'press' && !event.own)) mine = false })
+      const timer = setTimeout(() => { mine = false }, this.limits.tidyMs)
+      try {
+        this.epoch = await this.helper.resume()
+        this.mustResume = false
+        await this.helper.focus(line.hwnd)
+        await this.erase(async () => {
+          if (mine && this.mustResume) { this.mustResume = false; this.epoch = await this.helper.resume() }
+          return mine
+        })
+      } catch { /* What is left is told below. */ } finally {
+        clearTimeout(timer)
+        unsubscribe()
+        await this.helper.halt().catch(() => {})
+      }
+    }
+    if (!line?.text && !this.loose) return
+    this.message += ' What the bot typed may still stand in the terminal: clear that line before you press Enter there.'
+    this.options.onChange?.(this.view())
   }
 
   /** Keeps track of what stands on the terminal's line, to know what Enter would run. */
-  private follow(act: Act, { hwnd, exe }: AppWindow): void {
+  private follow(act: Act, { hwnd, exe }: AppWindow, picture: Picture): void {
     if (!isTerminal(exe) || act.action === 'scroll') return
     const before = this.line?.hwnd === hwnd ? this.line.text : null
     const ran = act.action === 'key' ? ['enter', 'shift+enter'].includes(normalizeKeys(act.keys) ?? '') : act.action === 'type' && /[\r\n]$/.test(act.text)
-    this.line = ran ? { hwnd, text: '' } : act.action === 'type' && before !== null && !/[\r\n]/.test(act.text) ? { hwnd, text: before + act.text } : null
+    if (ran) { this.line = { hwnd, text: '' }; this.loose = false }
+    else if (act.action === 'type' && before !== null && !/[\r\n]/.test(act.text)) this.line = { hwnd, text: before + act.text, picture }
+    else {
+      if (act.action === 'type') this.loose = true
+      this.lose()
+      // These empty the line.
+      if (act.action === 'key' && ['ctrl+c', 'esc'].includes(normalizeKeys(act.keys) ?? '')) this.loose = false
+    }
   }
 
   private async show(command: Extract<Command, { action: 'point' }>, picture: Picture): Promise<void> {
@@ -712,8 +784,9 @@ export class DesktopSession {
     return 'Ghost Bot could not go on with this screen.'
   }
 
-  private finish(phase: 'done' | 'stopped' | 'failed', message: string): void {
+  private finish(phase: 'done' | 'stopped' | 'failed', message: string, tidy = phase === 'stopped'): void {
     if (this.over) return
+    this.mayTidy = tidy
     this.phase = phase
     this.message = message
     clearTimeout(this.totalTimer)

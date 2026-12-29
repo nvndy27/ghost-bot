@@ -87,6 +87,8 @@ const LOUD = new Set(['delete', 'shift+delete', 'ctrl+d', 'ctrl+enter', 'alt+ent
 const LEADS = ['list item', 'link', 'hyperlink', 'tab item', 'tree item', 'edit', 'search box', 'mục danh sách', 'siêu kết nối', 'mục tab', 'mục cây', 'chỉnh sửa']
 /** Pressing these moves the cursor or shows another part. */
 const PLACES = ['edit', 'document', 'text', 'tab item', 'scroll bar', 'title bar', 'chỉnh sửa', 'tài liệu', 'văn bản', 'mục tab', 'thanh cuộn', 'thanh tiêu đề']
+/** Where words are written. */
+const TEXTS = ['edit', 'document', 'text', 'chỉnh sửa', 'tài liệu', 'văn bản']
 /** One press chooses or opens these; two may start what they stand for. */
 const ITEMS = ['list item', 'tree item', 'menu item', 'mục danh sách', 'mục cây', 'mục menu']
 /** These only open a menu, and are the names of ordinary ones. */
@@ -145,7 +147,9 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
     if (isBrowser(place.exe) && /^\s*(?:javascript|data):/i.test(command.text)) return { level: 'ask', reason: 'This address runs code' }
   }
   // Models mark plain typing too. By itself it sends and loses nothing.
-  const harmless = !place.ghost && !isGuarded(place.exe) && ((command.action === 'type' && !(LINE.test(command.text) && sends)) || (keys !== null && QUIET.has(keys)))
+  const harmless = !place.ghost && !isGuarded(place.exe) && ((command.action === 'type' && !(LINE.test(command.text) && sends)) || (keys !== null && QUIET.has(keys))
+    // A new line in the text; on a button Enter presses it.
+    || (keys === 'enter' && isEditor(place.exe) && [...TEXTS, ''].includes(element?.role.toLowerCase() ?? '')))
   // Not in Explorer, where Format empties a disk.
   if (command.action === 'click' && level === 'risky' && !place.ghost && !isFiles(place.exe) && !isBrowser(place.exe)
     && MENU_ROLES.includes(element?.role.toLowerCase() ?? '') && MENUS.some(menu => plain(element!.name) === ` ${menu} `)) return { level: 'free' }
