@@ -113,6 +113,8 @@ export class DesktopSession {
   /** What the bot typed since its last Enter, in the terminal it typed it in. */
   private line: { hwnd: number; text: string } | null = null
   private messages: string[] = []
+  /** What the model was told already. */
+  private readonly heard: string[] = []
   private feedback = ''
   private epoch = 0
   /** Counts the person's own clicks, keys and Pause: a step decided before one is dropped, and the bot looks again.
@@ -170,12 +172,13 @@ export class DesktopSession {
   // ── What the person does ──────────────────────────────────────────────
 
   /** A typed or spoken message. It never approves a step: a video or someone nearby can say "yes" too. */
-  tell(text: string): void {
+  tell(text: string): boolean {
     const said = text.trim().slice(0, 4000)
-    if (this.over || !said) return
+    if (this.over || !said) return false
     this.messages.push(said)
     if (this.phase === 'question' || this.phase === 'guide') this.settle('told')
     else if (this.phase === 'paused') this.resume()
+    return true
   }
 
   pause(): void {
@@ -278,6 +281,8 @@ export class DesktopSession {
         if (blind > this.limits.blindTurns) return this.finish('failed', this.message || 'There is no app here the bot may use.')
         const command = await this.nextCommand(window && picture ? { window, picture } : why)
         if (!command) continue
+        // Decided before the person wrote: above all it may not end the task and lose what they said.
+        if (this.messages.length && command.action !== 'say') { this.feedback = 'Your last command was not run, because the person wrote to you.'; continue }
         if (command.action === 'say') { this.message = command.text; this.note(command); this.changed(); continue }
         if (command.action === 'done') { this.note(command); return this.finish('done', command.text) }
         if (command.action === 'ask') {
@@ -472,8 +477,10 @@ export class DesktopSession {
           this.chatPictures = 0
         }
         const messages = this.messages.splice(0)
+        // A new chat knows nothing of what was said in the one before.
+        const known = first ? [...this.heard, ...messages] : messages
         const prompt = buildPrompt({ first, task: this.options.task, history: this.steps.slice(-60).map(step => `${step.summary} (${step.outcome})`),
-          feedback: correction || this.feedback, messages,
+          feedback: correction || this.feedback, messages: known,
           windows: first || windows !== this.toldWindows ? windows || 'none' : '',
           view: typeof view === 'string' ? view : { app: view.window.app, level: this.levelFor(view.window) ?? 'look', coords: model.coords, size: view.picture } })
         this.chatPictures += 1
@@ -481,6 +488,7 @@ export class DesktopSession {
           this.messages.unshift(...messages)
           throw error
         })
+        this.heard.push(...messages)
         if (model !== this.model) return null
         this.feedback = ''
         this.toldWindows = windows

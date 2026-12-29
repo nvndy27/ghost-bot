@@ -121,9 +121,9 @@ export class CallController {
   resize(small: boolean): void { localStorage.setItem(SHAPE, small ? 'bar' : 'card'); this.set({ small, problem: '', withoutMicrophone: small && this.screen.microphone !== 'open' }) }
   hangUp(): void { if (this.session) this.session.hangUp(); else this.bridge.close() }
   again(): void { this.set({ view: null, heard: '', small: isSlim() }); this.start() }
-  command(command: DesktopCommand, taken?: () => void): void {
+  command(command: DesktopCommand, answered?: (taken: boolean) => void): void {
     this.set({ problem: '' })
-    void this.bridge.computer.command(command).then(done => { if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }); else taken?.() }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
+    void this.bridge.computer.command(command).then(done => { if (answered) answered(done); else if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }) }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
   }
   /** From the next answer on; the one that is spoken now goes on. */
   async pickModel(model: DesktopModelRef): Promise<void> {
@@ -139,7 +139,7 @@ export class CallController {
   }
 
   private onView(view: CallView): void {
-    if (view.phase !== 'ended') return this.set({ view, said: view.saying || (view.phase === 'speaking' ? this.screen.said : ''), ...(view.hearing ? { heard: view.hearing } : view.phase === 'speaking' ? { heard: '' } : {}) })
+    if (view.phase !== 'ended') return this.set({ view, said: view.saying || (view.phase === 'speaking' ? this.screen.said : ''), ...(view.hearing ? { heard: view.hearing } : view.saying && view.saying !== this.screen.view?.saying ? { heard: '' } : {}) })
     const { task, bot } = this.screen
     this.session = null
     this.answers?.take(null)
@@ -181,7 +181,11 @@ export class CallController {
     state: () => { const { task } = this.screen; return !task || isOver(task.phase) ? 'none' : task.phase === 'app' || task.phase === 'approval' ? 'card' : 'working' },
     tell: said => {
       const { task } = this.screen, text = said.slice(0, 4000)
-      if (task) this.command({ sessionId: task.id, command: 'tell', text }, () => this.bridge.note({ botId: task.botId, text }))
+      if (task) this.command({ sessionId: task.id, command: 'tell', text }, taken => {
+        if (taken) this.bridge.note({ botId: task.botId, text })
+        // The task ended just before: then it is for the chat.
+        else { this.set({ task: null }); this.session?.type(text) }
+      })
     },
     stop: () => this.stopTask(),
   }

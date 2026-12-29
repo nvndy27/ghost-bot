@@ -7,6 +7,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Every state of the call looked at in pictures, dark and light. Wrong and fixed: state and time were cut off on the card; the buttons without a microphone stood over its edge; a problem or a missing microphone kept it from becoming small; a task that went on after the call read "Still working" for ever; a question of a task was heard but not shown; muting and unmuting quickly could leave a second microphone open; the bar had room for three words during a task; a microphone that is plugged in again is used at once.
 - A review of the lists of commands and buttons (`packages/computer-use/tests/desktop-session.test.ts`): git runs unasked only for a list of everyday subcommands without options that throw work away or start a program; PowerShell cmdlets that change something ask; script names are read in parts.
 
+- Seen on Windows with b614dbe and fixed: a wish written while the model was thinking was lost when its reply was that the task is done (now that reply is dropped and the model hears the wish; a new chat of the same task hears it again); the row of a call counted 4 s of getting ready; words said over the bot were not shown while it thought.
+
 ## Three faults from the second run on Windows (#335), 2026-12-29
 
 - ca0a1f8 on the maintainer's Windows: Notepad and a terminal open and are written in without a question; a delete asks, Deny leaves the file and an empty line; a new wish typed in the middle of a task is followed from the next line; the call is the bar of 360 by 56.

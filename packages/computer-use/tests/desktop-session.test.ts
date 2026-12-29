@@ -386,6 +386,22 @@ test('A question waits for the answer and passes it on', async () => {
   assert.ok(s.prompts[1]!.includes('The second one'))
 })
 
+test('What the person writes while the model thinks is never lost', async () => {
+  for (const late of [done, click, { action: 'ask', text: 'Which file?' }]) {
+    const s = setup([() => { s.session.tell('Make it red instead'); return late }, done])
+    await s.session.run()
+    assert.equal(s.helper.acts.length, 0, late.action)
+    assert.match(s.prompts[1]!, /Make it red instead/)
+    assert.equal(s.session.view().phase, 'done')
+    assert.equal(s.session.tell('too late'), false)
+  }
+  // A new chat of the same task hears it again.
+  const s = setup([() => { s.session.tell('Make it red instead'); return click }, click, click, done], { limits: { picturesPerChat: 2 } })
+  await s.session.run()
+  assert.equal(s.opened(), 2)
+  assert.match(s.prompts[2]!, /Make it red instead/)
+})
+
 test('Stops by itself at the time limit, and refuses an app that runs as administrator', async () => {
   const slow = setup([() => new Promise<object>(() => {})], { limits: { totalMs: 30 } })
   await slow.session.run()

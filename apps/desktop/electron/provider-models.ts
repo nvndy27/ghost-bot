@@ -37,7 +37,7 @@ export class KeptModes {
  *  `before`: what the person had chosen for this one. */
 export function modelPatch(bot: Pick<BotRecord, 'runtimeId' | 'effort' | 'permission'>, { provider, modelId }: DesktopModelRef, catalog: Catalog, before?: BotRecord['permission']): UpdateBotInput['patch'] {
   const model = catalog.models.find(each => each.id === modelId)
-  if (!catalog.ready || !model) throw new Error(catalog.detail || 'This model is not there any more.')
+  if (!catalog.ready || !model) throw new Error((!catalog.ready && catalog.detail) || 'This model is not there any more.')
   const { efforts, defaultEffort } = model
   const effort = !efforts.length || efforts.includes(bot.effort) ? undefined : defaultEffort || (efforts.includes('medium') ? 'medium' : efforts[0])
   const moves = RUNTIMES[provider] !== bot.runtimeId

@@ -192,6 +192,6 @@ test('another model in a call: an effort it has, and no mode that writes goes al
   assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, 'ask-approval').permission, 'ask-approval', 'back to what it had there')
   assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, 'workspace').permission, 'workspace')
   for (const before of [undefined, 'read-only'] as const) assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, before).permission, undefined)
-  assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'gone' }, catalog), /not there/)
+  assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'gone' }, { ...catalog, detail: 'Signed in' }), /not there/)
   assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'm' }, { ...catalog, ready: false, detail: 'Sign in first.' }), /Sign in first/)
 })

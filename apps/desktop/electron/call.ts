@@ -31,7 +31,7 @@ export class Calls {
   private kept: { middle: number; bottom: number } | undefined
   private inChat = false
   private readonly modes = new KeptModes()
-  /** When the voice of this call was first there. */
+  /** When it began, as the card counts it. */
   private since: number | null = null
   private closed = false
 
@@ -61,7 +61,7 @@ export class Calls {
     on('forget', card, () => this.program?.forget())
     on('speak', card, raw => { const { id, text } = z.strictObject({ id: z.number().int(), text: z.string().min(1).max(2000) }).parse(raw); this.program?.speak(id, text) })
     on('hush', card, () => this.program?.hush())
-    on('show', card, raw => { this.shown = CallShownSchema.parse(raw); this.tellMain(); this.place() })
+    on('show', card, raw => { this.shown = CallShownSchema.parse(raw); this.since = this.shown.startedAt; this.tellMain(); this.place() })
     on('over', card, () => this.over())
     on('close', card, () => { this.over(); this.card?.destroy() })
     on('resize', card, raw => {
@@ -164,7 +164,6 @@ export class Calls {
     const tell = (sound: CallSound) => this.send('sound', sound)
     this.program = this.options.speech.open(tell)
     if (!this.program) throw new Error('Choose a voice first.')
-    this.since ??= Date.now()
     if (!globalShortcut.isRegistered(MUTE_KEY) && !globalShortcut.register(MUTE_KEY, () => this.order('mute'))) console.error('Another program uses Ctrl Alt M, so it does not mute calls.')
   }
 
