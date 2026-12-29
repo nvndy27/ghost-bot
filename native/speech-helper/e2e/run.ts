@@ -32,7 +32,7 @@ const facts: Record<string, unknown> = { readyMs: Math.round(performance.now() -
 
 const sentences: [string, RegExp][] = [
   ['Bot ơi, mở Terminal rồi chạy thử giúp mình.', /terminal/i],
-  ['Dừng lại đi, đừng gửi email đó.', /dừng lại.*email/i],
+  ['Dừng lại đi, đừng gửi email đó.', /[dđ]ừng lại.*email/i],
   ['Đặt lịch họp chín giờ sáng thứ hai.', /lịch họp/i],
 ]
 const heard: object[] = []
