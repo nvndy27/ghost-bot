@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Listening and speaking for calls (#335, section 5), 2026-12-29
+
+- Twelve Vietnamese sentences with English words in them, spoken by Supertonic 3, on 2 threads of a Linux computer: Whisper Turbo int8 kept the most English words (terminal, GitHub, pull request, build, email), 1.3 to 2 s each; Qwen3-ASR 0.6B 0.9 to 1.6 s with more mistakes; a Zipformer for Vietnamese 0.05 to 0.09 s and nearly no English. So Whisper writes what is sent and the Zipformer only the words shown meanwhile. Zipformer-30M is non-commercial (CC BY-NC-ND) and was left out.
+- `native/speech-helper/e2e/run.ts` with the real models: three sentences spoken and heard back through one program, ready after 3.8 s, a sentence made in 0.8 to 1 s and heard in 1.5 to 1.8 s, silence gives nothing.
+- Not done: a real voice, a microphone, Windows, the download of the models and the call card.
+
 ## Computer use opens apps by itself (#335), 2026-12-29
 
 - Asked for after the first try on the maintainer's computer: the bot could use only the window in front. The model is OpenAI's [Skydive](https://openai.com/index/meet-skydive/), which works over the whole desktop and stops before certain actions; its page names sending and deleting only, so the list here is our own.
