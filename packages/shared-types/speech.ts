@@ -1,21 +1,24 @@
 import { z } from 'zod'
 
-/** Eight of the ten voices in one download. `number` is the voice inside it. */
+/** `inside` is what the helper calls the voice: a file of KorvaTTS, or a number in Kokoro's voices. */
 export const VOICES = [
-  { id: 'vi-mai', name: 'Mai', language: 'vi', sex: 'female', number: 1 },
-  { id: 'vi-lan', name: 'Lan', language: 'vi', sex: 'female', number: 3 },
-  { id: 'vi-minh', name: 'Minh', language: 'vi', sex: 'male', number: 7 },
-  { id: 'vi-nam', name: 'Nam', language: 'vi', sex: 'male', number: 6 },
-  { id: 'en-anna', name: 'Anna', language: 'en', sex: 'female', number: 0 },
-  { id: 'en-kate', name: 'Kate', language: 'en', sex: 'female', number: 4 },
-  { id: 'en-jack', name: 'Jack', language: 'en', sex: 'male', number: 7 },
-  { id: 'en-leo', name: 'Leo', language: 'en', sex: 'male', number: 8 },
+  { id: 'ngoc_huyen', name: 'Ngọc Huyền', engine: 'korva', language: 'vi', sex: 'female', accent: '', inside: 'ngoc_huyen' },
+  { id: 'khanh_vy', name: 'Khánh Vy', engine: 'korva', language: 'vi', sex: 'female', accent: '', inside: 'khanh_vy' },
+  { id: 'phuong_linh', name: 'Phương Linh', engine: 'korva', language: 'vi', sex: 'female', accent: '', inside: 'phuong_linh' },
+  { id: 'gia_bao', name: 'Gia Bảo', engine: 'korva', language: 'vi', sex: 'male', accent: '', inside: 'gia_bao' },
+  { id: 'hoang_nam', name: 'Hoàng Nam', engine: 'korva', language: 'vi', sex: 'male', accent: '', inside: 'hoang_nam' },
+  { id: 'quang_huy', name: 'Quang Huy', engine: 'korva', language: 'vi', sex: 'male', accent: '', inside: 'quang_huy' },
+  { id: 'af_heart', name: 'Heart', engine: 'kokoro', language: 'en', sex: 'female', accent: 'American', inside: '3' },
+  { id: 'am_michael', name: 'Michael', engine: 'kokoro', language: 'en', sex: 'male', accent: 'American', inside: '16' },
+  { id: 'bf_emma', name: 'Emma', engine: 'kokoro', language: 'en', sex: 'female', accent: 'British', inside: '21' },
+  { id: 'bm_george', name: 'George', engine: 'kokoro', language: 'en', sex: 'male', accent: 'British', inside: '26' },
 ] as const
+export type Voice = typeof VOICES[number]
 export type VoiceId = typeof VOICES[number]['id']
 export const VoiceIdSchema = z.enum(VOICES.map(voice => voice.id) as [VoiceId, ...VoiceId[]])
 
-/** What is downloaded: all voices together, and two ways to hear, small or exact. */
-export const SpeechPackSchema = z.enum(['voices', 'light', 'accurate'])
+/** What is downloaded: the voices of one engine together, and two ways to hear, small or exact. */
+export const SpeechPackSchema = z.enum(['korva', 'kokoro', 'light', 'accurate'])
 export type SpeechPackId = z.infer<typeof SpeechPackSchema>
 
 export const SpeechChoiceSchema = z.object({ voice: VoiceIdSchema.nullable(), hearing: z.enum(['light', 'accurate']).nullable() })

@@ -1,13 +1,15 @@
-//! `ghost-speech-helper --models <folder> [--language vi] [--voice 0]`: one JSON object per line, in both directions.
-//! In: {"op":"audio","pcm":base64 of 16-bit mono at 16 kHz}, {"op":"clear"}, {"op":"speak","id":1,"text":"..."}, {"op":"hush"}.
+//! `ghost-speech-helper --models <folder> [--language vi] --korva <voice> | --kokoro <number> [--british]`: one JSON object per line, in both directions.
+//! In: {"op":"audio","pcm":base64 of 16-bit mono at 16 kHz}, {"op":"clear"}, {"op":"speak","id":1,"text":"...","speed":1.2}, {"op":"hush"}.
 //! Out: ready, speech, partial, final and failed events, and {"id":1,"rate":44100,"pcm":base64} for each sentence.
-//! `--hearing light` uses only the small quick model. `--unpack <archive> --to <folder>` takes the model files out of a download and leaves.
+//! `--hearing light` uses only the small quick model, `--hearing none` only speaks. `--steps` is for measuring. `--unpack <archive> --to <folder>` takes the model files out of a download and leaves.
 //! Sound stays in memory. When the input closes, it leaves.
 mod engines;
+mod english;
+mod korva;
 mod unpack;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use engines::{Ear, Listener, Voice};
+use engines::{Ear, Listener, Speaker, Voice};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -24,15 +26,27 @@ const STILL_EVERY: usize = RATE / 2;
 /// Kept from before the sound was noticed, which takes 0.25 s. Without it the first word is lost.
 const BEFORE: usize = RATE * 6 / 10;
 
+/// How often KorvaTTS goes over a sentence: more is slower and a little cleaner.
+const STEPS: i32 = 16;
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Op {
     Audio { pcm: String },
     /// The microphone closed: what was half heard is forgotten.
     Clear,
-    Speak { id: u64, text: String },
+    Speak {
+        id: u64,
+        text: String,
+        #[serde(default = "ordinary")]
+        speed: f32,
+    },
     /// Sentences that wait to be made are dropped.
     Hush,
+}
+
+fn ordinary() -> f32 {
+    1.0
 }
 
 enum Heard {
@@ -69,8 +83,13 @@ fn main() {
     }
     let Some(models) = option("--models").map(PathBuf::from) else { std::process::exit(2) };
     let language = option("--language").unwrap_or_else(|| "vi".into());
-    let light = option("--hearing").as_deref() == Some("light");
-    let voice_number = option("--voice").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let hearing = option("--hearing").unwrap_or_default();
+    let (light, deaf) = (hearing == "light", hearing == "none");
+    let number = |name: &str| option(name).and_then(|v| v.parse::<i32>().ok());
+    let Some(speaker) = option("--korva").map(Speaker::Korva).or_else(|| Some(Speaker::Kokoro(number("--kokoro")?, args.iter().any(|a| a == "--british")))) else {
+        std::process::exit(2)
+    };
+    let steps = number("--steps").unwrap_or(STEPS);
 
     let (out, lines) = mpsc::channel::<Value>();
     std::thread::spawn(move || {
@@ -91,7 +110,7 @@ fn main() {
     let (ready, loaded) = mpsc::channel::<bool>();
     let (hear, heard) = mpsc::channel::<Heard>();
     let utterance = Arc::new(AtomicU64::new(0));
-    {
+    if !deaf {
         let (out, ready, models, language, utterance) = (out.clone(), ready.clone(), models.clone(), language.clone(), utterance.clone());
         std::thread::spawn(move || {
             let ear = Ear::open(&models, &language, light);
@@ -117,29 +136,32 @@ fn main() {
             }
         });
     }
-    let (say, said) = mpsc::channel::<(u64, u64, String)>();
+    let (say, said) = mpsc::channel::<(u64, u64, String, f32)>();
     let hushed = Arc::new(AtomicU64::new(0));
     {
         let (out, ready, models, hushed) = (out.clone(), ready, models.clone(), hushed.clone());
         std::thread::spawn(move || {
-            let voice = Voice::open(&models, voice_number);
+            let voice = Voice::open(&models, &speaker, steps);
             let _ = ready.send(voice.is_some());
             let Some(voice) = voice else { return };
-            for (turn, id, text) in said {
+            for (turn, id, text, speed) in said {
                 if turn != hushed.load(SeqCst) {
                     let _ = out.send(json!({ "id": id, "pcm": null }));
                     continue;
                 }
                 let start = Instant::now();
-                let _ = out.send(match voice.say(&text, &language, turn, &hushed) {
+                let _ = out.send(match voice.say(&text, speed, turn, &hushed) {
                     Some((rate, sound)) => json!({ "id": id, "rate": rate, "pcm": pcm(&sound), "ms": start.elapsed().as_millis() as u64 }),
                     None => json!({ "id": id, "pcm": null }),
                 });
             }
         });
     }
-    let Some(listener) = Listener::open(&models) else { return fail("The part that hears when someone talks is missing.") };
-    if loaded.recv() != Ok(true) || loaded.recv() != Ok(true) {
+    let listener = if deaf { None } else { Listener::open(&models) };
+    if listener.is_none() && !deaf {
+        return fail("The part that hears when someone talks is missing.");
+    }
+    if (0..if deaf { 1 } else { 2 }).any(|_| loaded.recv() != Ok(true)) {
         return fail("A speech model is missing or damaged.");
     }
     let _ = out.send(json!({ "event": "ready", "version": 1 }));
@@ -151,7 +173,7 @@ fn main() {
         let Ok(line) = line else { break };
         match serde_json::from_str::<Op>(&line) {
             Ok(Op::Audio { pcm }) => {
-                let Some(sound) = samples(&pcm) else { continue };
+                let (Some(listener), Some(sound)) = (&listener, samples(&pcm)) else { continue };
                 let now = listener.hear(&sound);
                 recent.extend_from_slice(&sound);
                 if now && !talking {
@@ -181,13 +203,15 @@ fn main() {
                 }
             }
             Ok(Op::Clear) => {
-                listener.forget();
+                if let Some(listener) = &listener {
+                    listener.forget();
+                }
                 recent.clear();
                 talking = false;
                 utterance.fetch_add(1, SeqCst);
             }
-            Ok(Op::Speak { id, text }) => {
-                let _ = say.send((hushed.load(SeqCst), id, text));
+            Ok(Op::Speak { id, text, speed }) => {
+                let _ = say.send((hushed.load(SeqCst), id, text, speed));
             }
             Ok(Op::Hush) => {
                 hushed.fetch_add(1, SeqCst);
