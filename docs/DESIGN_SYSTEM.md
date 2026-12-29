@@ -213,16 +213,21 @@ A bot moves only when it has something to say (`styles/avatar.css`, `state/avata
 | Ready | stands still and blinks every 6 s, each bot at its own moment | loop |
 | Thinking, until the first word or tool | eyes up left, then up right, 3 s | loop |
 | Working | eyes read along a line, then a nod, 3 s | loop |
+| Using the computer | eyes on the bot's own pointer, wherever on the screen it is | with the pointer |
+| Listening | eyes wide, leans 4 degrees towards you | pose |
+| Talking | the body stretches with the loudness; moves by itself while the loudness is not known | with the voice |
 | Needs you | one hop of 0.6 s; the eyes open wide and stay | once |
 | Done | smiles, a small lift of 0.5 s; Ready after 1.5 s | once |
 | Problem (a failed run) | sinks and leans, eyes down, with the red dot | once |
 | Asleep | eyes closed, still. Nothing puts a bot to sleep yet | no |
 
 - What plays once is not played again when the chat is changed or opened later. After a restart a bot that still asks hops once.
-- `motion` on `BotAvatar` says whose status it is and where: `full` in an empty chat, the bar over the chat, the reply being written, a private task and the bot editor; `list` in the left panel and the right panel's tab, which does not show Thinking. Without it, and under 20 px, nothing moves: ended replies, menus, member lists.
+- `motion` on `BotAvatar` says whose status it is and where: `full` in an empty chat, the bar over the chat, the reply being written, a private task and the bot editor; `list` in the left panel and the right panel's tab, which does not show Thinking, Listening or Talking. Without it, and under 20 px, nothing moves: ended replies, menus, member lists.
 - Three groups, one in the other: `.gb-avatar-move` for the body, `.gb-avatar-body` for the tilt the person chose, `.gb-avatar-look` for the eyes. The tilt is kept in every status.
 - The eyes of a Ready bot follow the mouse in an empty chat, in the look column of the bot editor, and in the list on the row pointed at. On the bot they look straight and wider. After 3 s without a move they go back to the middle. Not for touch, not outside the window. Pointing at a bot does not shake or lift it.
-- With motion off nothing moves, and the pose of Needs you and Problem stays. An avatar scrolled out of sight is not animated. An uploaded picture has no eyes: it only hops, lifts or sinks.
+- In a call a bot that listens or talks also follows the mouse, half as far. The call card needs `data-gaze-area` for that.
+- `pointBot(botId, { x, y })` gives the bot's pointer, in pixels of the screen as `window.screenX` counts them; `voiceBot(botId, level)` its loudness, from 0 to 1. Both reach every avatar of that bot in the window, and `undefined` takes them back. The interface of #335 calls them and sets the three statuses; until then nothing shows them.
+- With motion off nothing moves, and the pose of Needs you and Problem stays. An avatar scrolled out of sight is not animated. An uploaded picture has no eyes: it only hops, lifts, sinks or talks.
 - A colour that almost disappears on the background, such as the default Ghost on dark, has a thin line around its shape.
 
 ## How the result is judged
