@@ -90,4 +90,5 @@ Update: an installed build reads the public GitHub releases list of `nvndy27/gho
 - Esc twice is heard by the helper and stops it even when Ghost Bot hangs. Every key or click first checks that no person has touched the mouse or keyboard since. When the daemon goes away the helper lets go of every key and leaves.
 - A step is written down before it runs. One that may or may not have run is never repeated.
 - Never stored: pictures, sound, and text a bot typed. Stored: the task's words, step summaries with control names, app names and program paths; the last 100 tasks. Deleting the bot deletes them.
+- Speech models come only from the addresses in `electron/speech-models.ts` (GitHub releases of sherpa-onnx), each checked against the SHA-256 there before it is unpacked; the helper takes only model files out, by name, into one folder.
 - In a call a spoken "yes" is never an approval: the call's link to the task has no such method.

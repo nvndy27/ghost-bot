@@ -1,8 +1,10 @@
 //! `ghost-speech-helper --models <folder> [--language vi] [--voice 0]`: one JSON object per line, in both directions.
 //! In: {"op":"audio","pcm":base64 of 16-bit mono at 16 kHz}, {"op":"clear"}, {"op":"speak","id":1,"text":"..."}, {"op":"hush"}.
 //! Out: ready, speech, partial, final and failed events, and {"id":1,"rate":44100,"pcm":base64} for each sentence.
+//! `--hearing light` uses only the small quick model. `--unpack <archive> --to <folder>` takes the model files out of a download and leaves.
 //! Sound stays in memory. When the input closes, it leaves.
 mod engines;
+mod unpack;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use engines::{Ear, Listener, Voice};
@@ -58,8 +60,16 @@ fn invented(text: &str) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let option = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    if let (Some(archive), Some(folder)) = (option("--unpack"), option("--to")) {
+        if let Err(error) = unpack::unpack(archive.as_ref(), folder.as_ref()) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let Some(models) = option("--models").map(PathBuf::from) else { std::process::exit(2) };
     let language = option("--language").unwrap_or_else(|| "vi".into());
+    let light = option("--hearing").as_deref() == Some("light");
     let voice_number = option("--voice").and_then(|v| v.parse().ok()).unwrap_or(0);
 
     let (out, lines) = mpsc::channel::<Value>();
@@ -84,7 +94,7 @@ fn main() {
     {
         let (out, ready, models, language, utterance) = (out.clone(), ready.clone(), models.clone(), language.clone(), utterance.clone());
         std::thread::spawn(move || {
-            let ear = Ear::open(&models, &language);
+            let ear = Ear::open(&models, &language, light);
             let _ = ready.send(ear.is_some());
             let Some(ear) = ear else { return };
             for job in heard {

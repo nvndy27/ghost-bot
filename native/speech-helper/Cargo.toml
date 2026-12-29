@@ -8,9 +8,11 @@ description = "Turns speech into words and words into speech on this computer. R
 
 [dependencies]
 base64 = "0.22"
+bzip2 = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sherpa-onnx = "=2.0.4"
+tar = { version = "0.4", default-features = false }
 
 [profile.release]
 opt-level = "s"

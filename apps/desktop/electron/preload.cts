@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
+import type { SpeechView } from '@ghost-bot/shared-types/speech'
 
 const CONTROL = 'ghost:desktop-control:'
 const onControl = <T,>(name: string, listener: (value: T) => void) => {
@@ -8,6 +9,17 @@ const onControl = <T,>(name: string, listener: (value: T) => void) => {
   return () => { ipcRenderer.removeListener(CONTROL + name, receive) }
 }
 const bridge: GhostBotBridge = {
+  speech: {
+    onView: listener => {
+      const receive = (_event: Electron.IpcRendererEvent, view: SpeechView) => listener(view)
+      ipcRenderer.on('ghost:speech:changed', receive)
+      void ipcRenderer.invoke('ghost:speech:view').then(listener, () => {})
+      return () => { ipcRenderer.removeListener('ghost:speech:changed', receive) }
+    },
+    choose: choice => ipcRenderer.invoke('ghost:speech:choose', choice),
+    cancel: pack => ipcRenderer.invoke('ghost:speech:cancel', pack),
+    remove: pack => ipcRenderer.invoke('ghost:speech:remove', pack),
+  },
   desktopControl: {
     status: () => ipcRenderer.invoke(CONTROL + 'status'),
     start: input => ipcRenderer.invoke(CONTROL + 'start', input),

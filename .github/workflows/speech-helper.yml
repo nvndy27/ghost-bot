@@ -1,0 +1,46 @@
+name: Speech helper
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/speech-helper/**'
+      - 'apps/desktop/electron/speech-models.ts'
+      - '.github/workflows/speech-helper.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: speech-helper-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node native/speech-helper/library.mjs "$env:SHERPA_ONNX_ARCHIVE_DIR"
+        shell: pwsh
+      - name: Rules
+        working-directory: native/speech-helper
+        run: cargo test --locked && cargo clippy --locked --all-targets -- -D warnings
+      - name: Release build
+        working-directory: native/speech-helper
+        run: cargo build --locked --release
+      - name: Download the models as the app does
+        shell: pwsh
+        timeout-minutes: 8
+        run: node native/speech-helper/e2e/download.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"
+      - name: Say three sentences and hear them
+        shell: pwsh
+        timeout-minutes: 5
+        run: node native/speech-helper/e2e/run.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"

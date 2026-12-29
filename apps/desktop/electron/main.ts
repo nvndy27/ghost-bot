@@ -23,6 +23,7 @@ import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemon
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { ComputerBar } from './computer-bar.js'
+import { Speech } from './speech.js'
 import { keepForPerson } from './person-only.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
@@ -278,6 +279,7 @@ const distIndexUrl = pathToFileURL(distIndexPath).href
 let mainWindow: BrowserWindow | null = null
 let workspaceBrowser: WorkspaceBrowserController | null = null
 let computerBar: ComputerBar | null = null
+let speech: Speech | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
@@ -322,7 +324,7 @@ function buildCspHeader(): string {
       `script-src 'self' 'unsafe-inline' ${devOrigin}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
-      "media-src blob:",
+      "media-src 'self' blob:",
       `connect-src 'self' ${devOrigin} ${wsOrigin}`,
       "object-src 'none'",
       "base-uri 'none'",
@@ -334,7 +336,7 @@ function buildCspHeader(): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    "media-src blob:",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -3235,6 +3237,7 @@ app.whenReady().then(async () => {
     })
     // Hidden windows would keep the app running.
     mainWindow.on('closed', () => computerBar?.close())
+    speech = new Speech({ main: () => mainWindow, trusted: event => !quitting && isAuthorizedSender(event) })
     void computerBar.begin().catch(() => { /* Computer use stays off */ })
   }
   mainWindow.webContents.on('did-start-navigation', (event) => {
@@ -3314,6 +3317,7 @@ let retiredDaemonOnQuit = false
 app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
   computerBar?.close()
+  speech?.close()
   quitting = true
   if (quitWithFixture()) { event.preventDefault(); return }
   if (!retiredDaemonOnQuit && (daemonQuit || daemonChild || runtimeDir)) {

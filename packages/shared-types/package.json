@@ -25,6 +25,7 @@
     "./tool-result": "./tool-result.ts",
     "./daily-summary": "./daily-summary.ts",
     "./desktop-control": "./desktop-control.ts",
+    "./speech": "./speech.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

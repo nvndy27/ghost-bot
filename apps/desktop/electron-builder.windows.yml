@@ -21,6 +21,10 @@ extraResources:
     to: computer-helper
     filter:
       - ghost-computer-helper.exe
+  - from: ../../native/speech-helper/target/release
+    to: speech-helper
+    filter:
+      - ghost-speech-helper.exe
 npmRebuild: false
 # Writes latest.yml and app-update.yml for the in-app update. Upload latest.yml with every release.
 publish:

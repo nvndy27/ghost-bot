@@ -322,9 +322,11 @@ name = "ghost-speech-helper"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "bzip2 0.6.1",
  "serde",
  "serde_json",
  "sherpa-onnx",
+ "tar",
 ]
 
 [[package]]

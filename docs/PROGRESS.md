@@ -12,7 +12,9 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - Twelve Vietnamese sentences with English words in them, spoken by Supertonic 3, on 2 threads of a Linux computer: Whisper Turbo int8 kept the most English words (terminal, GitHub, pull request, build, email), 1.3 to 2 s each; Qwen3-ASR 0.6B 0.9 to 1.6 s with more mistakes; a Zipformer for Vietnamese 0.05 to 0.09 s and nearly no English. So Whisper writes what is sent and the Zipformer only the words shown meanwhile. Zipformer-30M is non-commercial (CC BY-NC-ND) and was left out.
 - `native/speech-helper/e2e/run.ts` with the real models: three sentences spoken and heard back through one program, ready after 3.8 s, a sentence made in 0.8 to 1 s and heard in 1.5 to 1.8 s, silence gives nothing.
-- Not done: a real voice, a microphone, Windows, the download of the models and the call card.
+- Settings has Voice calls: `tests/speech-models.test.ts` (one download at a time, goes on after a cut, damaged ones thrown away, a full disk said before it starts), `tests/voice-settings-electron.test.ts` (every state of the page, also looked at in Chromium).
+- CI job Speech helper does it on hosted Windows with the real models: downloads them as the app does, speaks three sentences and hears them.
+- Not done: a real voice, a microphone and the call card.
 
 ## Computer use opens apps by itself (#335), 2026-12-29
 

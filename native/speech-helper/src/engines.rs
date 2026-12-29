@@ -57,12 +57,17 @@ impl Listener {
 }
 
 /// Whisper for what is sent; a small quick one, when it is there, for the words shown while someone still talks.
+/// Without Whisper the small one does both.
 pub struct Ear {
-    best: OfflineRecognizer,
+    best: Option<OfflineRecognizer>,
     quick: Option<OfflineRecognizer>,
 }
 impl Ear {
-    pub fn open(models: &Path, language: &str) -> Option<Self> {
+    pub fn open(models: &Path, language: &str, light: bool) -> Option<Self> {
+        let small = Self::small(&models.join("zipformer-vi"));
+        if light {
+            return small.map(|small| Self { best: None, quick: Some(small) });
+        }
         let folder = models.join("whisper-turbo");
         let mut config = OfflineRecognizerConfig::default();
         config.model_config.whisper.encoder = Some(file(&folder, "turbo-encoder.int8.onnx")?);
@@ -71,7 +76,7 @@ impl Ear {
         config.model_config.whisper.task = Some("transcribe".into());
         config.model_config.tokens = Some(file(&folder, "turbo-tokens.txt")?);
         config.model_config.num_threads = threads();
-        Some(Self { best: OfflineRecognizer::create(&config)?, quick: if language == "vi" { Self::small(&models.join("zipformer-vi")) } else { None } })
+        Some(Self { best: Some(OfflineRecognizer::create(&config)?), quick: small.filter(|_| language == "vi") })
     }
     fn small(folder: &Path) -> Option<OfflineRecognizer> {
         let mut config = OfflineRecognizerConfig::default();
@@ -89,7 +94,7 @@ impl Ear {
         stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default()
     }
     pub fn words(&self, sound: &[f32]) -> String {
-        Self::read(&self.best, sound)
+        self.best.as_ref().map_or_else(|| self.quick(sound), |best| Self::read(best, sound))
     }
     pub fn quick(&self, sound: &[f32]) -> String {
         self.quick.as_ref().map(|q| Self::read(q, sound).to_lowercase()).unwrap_or_default()

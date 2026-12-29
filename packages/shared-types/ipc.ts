@@ -1,4 +1,5 @@
 import type { DesktopControlBridge } from './desktop-control.ts'
+import type { SpeechBridge } from './speech.ts'
 import {
   WorkspaceDiscoveryOperationSchema, WorkspacePreviewInputSchema, WorkspaceSearchInputSchema,
   type WorkspacePreviewResult, type WorkspaceSearchResult,
@@ -2731,6 +2732,8 @@ export interface AccountsBridge {
 export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
+  /** The voice and the hearing for calls. */
+  speech?: SpeechBridge
   /** Computer use on the person's own screen. */
   desktopControl?: DesktopControlBridge & { onShowBot(listener: (botId: string) => void): () => void }
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
