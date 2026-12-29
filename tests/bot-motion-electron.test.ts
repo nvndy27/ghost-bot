@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { ElectronApplication, Locator, Page } from 'playwright-core'
+import { buildStage } from './helpers/stage.ts'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 
 // A bot moves only when it has something to say: docs/DESIGN_SYSTEM.md, Avatar system.
@@ -148,5 +149,74 @@ test('the eyes follow the mouse in an empty chat and on the row pointed at, rest
     await page.waitForTimeout(250)
     assert.ok(Number.isNaN((await look(big))[0]!))
     assert.deepEqual(await names(big), [])
+  })
+})
+
+type Stage = { show: (status: string) => void; pointBot: (id: string, at?: { x: number; y: number }) => void; voiceBot: (id: string, level?: number) => void }
+type OnStage = typeof globalThis & { stage: Stage }
+/** The real avatar in the built app at the sizes of a call: tests/fixtures/avatar-stage.tsx. */
+async function openStage(page: Page) {
+  await page.evaluate(`${await buildStage('avatar-stage.tsx', 'avatarStage')}\n;globalThis.stage = avatarStage.open()`)
+}
+const show = (page: Page, status: string) => page.evaluate(status => (globalThis as OnStage).stage.show(status), status)
+/** Where the eyes are and how the body stands, as drawn, once the glide has ended. */
+const pose = async (page: Page, part: 'look' | 'move', place = 'call') => {
+  await page.waitForTimeout(220)
+  return page.locator(`#${place} .gb-avatar-${part}`).evaluate(el => { const m = new DOMMatrix(getComputedStyle(el).transform); return { x: m.e, y: m.f, wide: Math.hypot(m.a, m.b), tall: Math.hypot(m.c, m.d), turn: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI) } })
+}
+
+test('in a call and at the computer: eyes on its own pointer, leaning in to listen, moving with the voice', async () => {
+  await withApp(async page => {
+    await openStage(page)
+    const avatar = page.locator('#call .gb-avatar'), small = page.locator('#list .gb-avatar'), picture = page.locator('#picture .gb-avatar')
+
+    await show(page, 'computer')
+    assert.deepEqual(await names(avatar), ['gb-avatar-blink'])
+    assert.equal((await pose(page, 'look')).x, 0, 'straight on until its pointer is known')
+    await page.evaluate(() => (globalThis as OnStage).stage.pointBot('b', { x: screenX + innerWidth + 900, y: screenY + innerHeight / 2 }))
+    for (const place of ['call', 'list']) {
+      const { x, y } = await pose(page, 'look', place)
+      assert.ok(x > 6 && x <= 7 && Math.abs(y) < 1, `${place} looks right: ${x} ${y}`)
+    }
+    await page.mouse.move(20, 20)
+    assert.ok((await pose(page, 'look')).x > 6, 'the mouse of the person does not turn it')
+    assert.equal(await tilt(avatar), 10)
+    await shot(page, 'motion-computer')
+
+    await show(page, 'listening')
+    const box = (await avatar.boundingBox())!
+    await page.mouse.move(box.x + 32, box.y - 40)
+    const heard = await pose(page, 'look')
+    assert.ok(heard.tall > 1.3 && heard.wide > 1.1, 'eyes wide')
+    assert.ok(heard.y < -1 && heard.y >= -3.5, `half as far as a bot at rest: ${heard.y}`)
+    assert.equal((await pose(page, 'move')).turn, 4)
+    assert.equal(await tilt(avatar), 14, 'leans from its own tilt')
+    assert.equal((await pose(page, 'move', 'picture')).turn, 0)
+    await is(small, 'idle')
+    await shot(page, 'motion-listening')
+
+    await show(page, 'talking')
+    assert.deepEqual(await names(avatar), ['gb-avatar-blink', 'gb-avatar-talk'], 'moves by itself while no loudness is known')
+    assert.deepEqual(await names(picture), ['gb-avatar-talk'])
+    await page.evaluate(() => (globalThis as OnStage).stage.voiceBot('b', 1))
+    assert.deepEqual(await names(avatar), ['gb-avatar-blink'])
+    for (const place of ['call', 'picture']) assert.ok((await pose(page, 'move', place)).tall > 1.06, `${place} stretches`)
+    await shot(page, 'motion-talking')
+    await page.evaluate(() => (globalThis as OnStage).stage.voiceBot('b', 0))
+    assert.equal((await pose(page, 'move')).tall, 1, 'silence is still')
+    await is(small, 'idle')
+
+    // Ready again: nothing of the call or the pointer is left on it.
+    await page.mouse.move(2, 2); await show(page, 'idle')
+    await page.waitForTimeout(3100)
+    assert.deepEqual(await avatar.evaluate(el => ['--gb-bot-x', '--gb-bot-y', '--gb-bot-voice'].map(name => (el as HTMLElement).style.getPropertyValue(name))), ['', '', ''])
+
+    await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true'; (globalThis as OnStage).stage.voiceBot('b', 1) })
+    await show(page, 'computer')
+    assert.equal((await pose(page, 'look')).x, 0)
+    await show(page, 'talking')
+    assert.equal((await pose(page, 'move')).tall, 1)
+    await show(page, 'listening')
+    assert.equal((await pose(page, 'move')).turn, 4, 'the pose stays')
   })
 })

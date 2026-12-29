@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { openGhostBotDatabase } from '../apps/daemon/src/db/client.ts'
+import { openGhostBotDatabase, type DatabaseHandle } from '../apps/daemon/src/db/client.ts'
 import { seedInitialBotsIfNeeded } from '../apps/daemon/src/db/seed.ts'
 import { RunOrchestrator } from '../apps/daemon/src/execution/orchestrator.ts'
 import { RuntimeRegistry } from '../apps/daemon/src/runtime/registry.ts'
@@ -19,7 +19,7 @@ process.env.GHOST_BOT_CODEX_VERIFIED_FILE = verified
 const now = () => new Date().toISOString()
 
 /** A reply from a mock provider whose stream is `events`; returns the finished run. */
-async function replyFrom(events: object[]) {
+async function replyFrom(events: object[], watch?: (orchestrator: RunOrchestrator, runId: string, dir: DatabaseHandle) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), 'gb-silent-end-'))
   const db = await openGhostBotDatabase(dir)
   // mock Codex client: only the reply stream matters here
@@ -30,7 +30,7 @@ async function replyFrom(events: object[]) {
     async close() {},
     async createSession() { return { id: 's', externalId: 'thr-1', runtimeId: 'codex' } },
     async resumeSession() { return { id: 's', externalId: 'thr-1', runtimeId: 'codex' } },
-    async *run() { for (const e of events) yield e },
+    async *run() { for (const e of events) { yield e; if (watch) await new Promise(r => setTimeout(r, 60)) } },
     async cancel() {},
   }
   const registry = new RuntimeRegistry({ runtimeMode: 'codex', codexVersionOverride: '0.172.0', codexClientFactory: () => client as never })
@@ -40,6 +40,7 @@ async function replyFrom(events: object[]) {
     db.sqlite.prepare(`UPDATE agents SET runtime_id = 'codex', model_id = 'gpt-5-codex', effort = 'medium', permission_mode = 'read-only', workspace_path = ? WHERE id = 'chief'`).run(dir)
     const session = new SessionRepository(db).createSession({ agentId: 'chief', title: 'End' })
     const { run } = await orchestrator.startRun({ sessionId: session.id, idempotencyKey: 'k', text: 'hello' })
+    await watch?.(orchestrator, run.id, db)
     for (let i = 0; i < 300 && !['failed', 'cancelled', 'completed', 'interrupted'].includes(orchestrator.getRun(run.id).status); i++) await new Promise(r => setTimeout(r, 10))
     return orchestrator.getRun(run.id)
   } finally {
@@ -132,4 +133,26 @@ test('in a group, a bot that finishes with nothing says why, and only that bot i
     db.close()
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
+})
+
+test('what a running command has printed goes with its run while it runs, hidden secrets and all, and is never saved', async () => {
+  const seen = new Set<string>()
+  let saved = ''
+  const run = await replyFrom([
+    { type: 'tool.started', tool: 'commandExecution', callId: 'c1', summary: 'pnpm test', seq: 1, timestamp: now() },
+    { type: 'tool.output', callId: 'c1', output: 'one', seq: 2, timestamp: now() },
+    { type: 'tool.output', callId: 'c1', output: 'one\nsk-' + 'a'.repeat(20), seq: 3, timestamp: now() },
+    { type: 'tool.completed', tool: 'commandExecution', callId: 'c1', summary: 'failed', output: 'whole', exitCode: 2, seq: 4, timestamp: now() },
+    { type: 'message.delta', text: 'Done', seq: 5, timestamp: now() }, { type: 'run.completed', seq: 6, timestamp: now() },
+  ], async (orchestrator, runId, db) => {
+    while (['queued', 'starting', 'running'].includes(orchestrator.getRun(runId).status)) {
+      seen.add(JSON.stringify(orchestrator.getRun(runId).liveOutput ?? null))
+      await new Promise(r => setTimeout(r, 5))
+    }
+    saved = JSON.stringify(db.sqlite.prepare('SELECT type, payload_json FROM run_events WHERE run_id = ?').all(runId))
+  })
+  assert.deepEqual([...seen], ['null', '{"c1":"one"}', '{"c1":"one\\n[REDACTED]"}'])
+  assert.equal(run.liveOutput, undefined)
+  assert.doesNotMatch(saved, /tool\.output|REDACTED/)
+  assert.match(saved, /\\"exitCode\\":2/)
 })

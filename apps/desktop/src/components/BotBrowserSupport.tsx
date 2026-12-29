@@ -23,6 +23,6 @@ export function BotBrowserSupport({ support: { found }, open }: { support: Suppo
     {found ? <>
       <p>Browser: {found.browser.executablePath ?? 'none found'}. {!found.browser.executablePath ? '' : found.browser.sandboxed ? 'Runs in its own sandbox, with a profile that is thrown away.' : 'The sandbox does not work here, so it cannot start.'}</p>
       <p>Only the sites you allow can be opened.</p>
-      <p>Bots do not drive the browser by themselves yet: you choose and allow each action. They cannot control your desktop.</p>
+      <p>Bots do not drive the browser by themselves yet: you choose and allow each action. Using your own apps is separate: the Computer tab.</p>
     </> : <p>Not known yet.</p>}</details>
 }

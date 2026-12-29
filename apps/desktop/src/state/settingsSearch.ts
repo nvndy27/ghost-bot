@@ -1,4 +1,4 @@
-export type SettingsPageId = 'general' | 'terminal' | 'system' | 'accounts' | 'permissions' | 'memory' | 'mcp' | 'routines' | 'rules'
+export type SettingsPageId = 'general' | 'terminal' | 'system' | 'accounts' | 'permissions' | 'memory' | 'mcp' | 'routines' | 'rules' | 'voice'
 
 /** What each page has, by the names on screen (`data-setting`), with other words people look for. */
 const SETTINGS: Record<SettingsPageId, readonly (readonly [name: string, words?: string])[]> = {
@@ -10,6 +10,7 @@ const SETTINGS: Record<SettingsPageId, readonly (readonly [name: string, words?:
   memory: [['Store on this computer', 'memory knowledge notes documents'], ['Add to new replies', 'retrieval'], ['Include ones shared by all bots', 'user-wide'], ['Send to AI providers', 'consent external privacy']],
   rules: [['Shared rules','project AGENTS CLAUDE diff instructions']],
   mcp: [['MCP servers', 'tools'], ['Skills', 'folder']],
+  voice: [['Voice', 'speech speak read aloud call vietnamese english female male'], ['Listening', 'microphone speech recognition whisper hear call']],
   routines: [['Routines', 'schedule cron daily weekly'], ['Notifications'], ['Import and export', 'json']],
 }
 

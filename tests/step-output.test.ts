@@ -31,6 +31,9 @@ test('a step keeps what it printed or why it failed, and bare ok or failed adds 
     row(1, 'tool.started', { toolCallId: 'a', toolName: 'Bash', summary: 'pnpm test' }),
     row(2, 'tool.completed', { toolCallId: 'a', summary: 'failed', output: '2 tests failed' }),
   ], true), [{ id: 'a', label: 'Bash', status: 'failed', detail: 'pnpm test', output: '2 tests failed' }])
+  assert.deepEqual(foldToolSteps([row(1, 'tool.started', { toolCallId: 'a', toolName: 'fileChange' }),
+    row(2, 'tool.completed', { toolCallId: 'a', summary: 'ok', edits: [{ path: '/p/a.ts', added: 2, removed: 0 }, { path: '/p/b.ts', added: -1, removed: 'x' }, { path: 5 }, null] })], true)[0]!.edits,
+    [{ path: '/p/a.ts', added: 2, removed: 0 }, { path: '/p/b.ts' }])
 })
 
 test('Antigravity steps pass on their output and their error', async () => {

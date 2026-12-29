@@ -17,11 +17,15 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
-import type { IpcMainInvokeEvent } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
+import { ComputerBar } from './computer-bar.js'
+import { Speech } from './speech.js'
+import { Calls } from './call.js'
+import { keepForPerson } from './person-only.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -30,7 +34,7 @@ import { CONFIRM_URL, MODE_QUESTIONS, questionBackground, questionHtml, removePr
 import { PERMISSION_LABELS, Permissions, readPermissions, skipsGitConfirm, toConfirm, writePermissions } from './permissions.js'
 import { registerProjectHandlers } from './project-registry.js'
 import * as gitCreate from './git-create.js'
-import { readFilePreview } from './file-preview.js'
+import { documentPlace, readFilePreview } from './file-preview.js'
 import { createTerminalFixtureRoot, terminalFixtureEnabled, TerminalFixtureController } from './terminal-fixture.js'
 import { WorkspaceRuntimeCatalog } from '@ghost-bot/shared-types/cli-fixture'
 import { ActivityAdvance, ActivityLane, ActivityProjection, ActivityReset } from '@ghost-bot/shared-types/activity'
@@ -275,6 +279,9 @@ const distIndexUrl = pathToFileURL(distIndexPath).href
 
 let mainWindow: BrowserWindow | null = null
 let workspaceBrowser: WorkspaceBrowserController | null = null
+let computerBar: ComputerBar | null = null
+let speech: Speech | null = null
+let calls: Calls | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
@@ -319,7 +326,7 @@ function buildCspHeader(): string {
       `script-src 'self' 'unsafe-inline' ${devOrigin}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
-      "media-src blob:",
+      "media-src 'self' blob:",
       `connect-src 'self' ${devOrigin} ${wsOrigin}`,
       "object-src 'none'",
       "base-uri 'none'",
@@ -331,7 +338,7 @@ function buildCspHeader(): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    "media-src blob:",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -339,8 +346,9 @@ function buildCspHeader(): string {
   ].join('; ')
 }
 
-function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
-  const win = mainWindow
+const isAuthorizedSender = (event: IpcMainInvokeEvent): boolean => isTrustedPage(event, mainWindow)
+
+function isTrustedPage(event: IpcMainInvokeEvent | IpcMainEvent, win: BrowserWindow | null): boolean {
   return isAuthorizedIpcContext(
     {
       senderMatchesWindow: Boolean(win && !win.isDestroyed() && event.sender === win.webContents),
@@ -412,6 +420,10 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
       GHOST_BOT_RUNTIME_MODE: runtimeMode,
+      ...(windows ? {
+        GHOST_BOT_COMPUTER_HELPER: process.env.GHOST_BOT_COMPUTER_HELPER || (app.isPackaged ? join(process.resourcesPath, 'computer-helper', 'ghost-computer-helper.exe') : ''),
+        GHOST_BOT_COMPUTER_UNMEASURED: process.env.GHOST_BOT_COMPUTER_UNMEASURED,
+      } : {}),
       ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
       ...(runtimeMode === 'codex'
         ? {
@@ -630,6 +642,7 @@ async function askInOwnWindow(parent: BrowserWindow, question: Question) {
 const asked = async (parent: BrowserWindow, question: Question) => ({ response: await askInOwnWindow(parent, question) ? 1 : 0, checkboxChecked: false })
 
 function registerIpcHandlers(): void {
+  keepForPerson(ipcMain, event => event.sender === mainWindow?.webContents && (computerBar?.usesGhostBot ?? false))
   ipcMain.handle('ghost:workspace:agent-usage', event => {
     if (!isAuthorizedSender(event) || quitting) throw new Error('Usage request unauthorized')
     // Automated mock runs must not call the person's real accounts.
@@ -691,6 +704,10 @@ function registerIpcHandlers(): void {
     git: gitCreate,
     preview: readFilePreview,
     reveal: path => shell.showItemInFolder(path),
+    openDocument: async (root, path) => {
+      const place = await documentPlace(root, path)
+      return place !== null && await shell.openPath(place) === ''
+    },
     picture: async url => {
       if (process.env.GHOST_BOT_RUNTIME_MODE === 'mock') return null
       const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -3214,6 +3231,26 @@ app.whenReady().then(async () => {
   }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
+  if (!fixtureRoot) {
+    const windows = {
+      query: queryDaemon, main: () => mainWindow, trusted: (event: IpcMainInvokeEvent | IpcMainEvent, win: BrowserWindow | null) => !quitting && isTrustedPage(event, win),
+      load: (win: BrowserWindow) => devOrigin ? win.loadURL(devOrigin) : win.loadFile(distIndexPath),
+      guard: (win: BrowserWindow) => {
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+        win.webContents.on('will-navigate', event => event.preventDefault())
+      },
+      preloads: __dirname,
+    }
+    computerBar = new ComputerBar({ ...windows, placesFile: join(app.getPath('userData'), 'computer-bar.json'),
+      call: () => calls?.now ?? { window: null, botId: null }, showCall: () => calls?.reveal() ?? false,
+      calls: { can: () => calls?.can() ?? false, start: async botId => { await calls?.start(botId) } } })
+    // Hidden windows would keep the app running.
+    mainWindow.on('closed', () => { calls?.close(); computerBar?.close() })
+    const card = () => calls?.now.window ?? null
+    speech = new Speech({ windows: () => [mainWindow, card()], trusted: event => !quitting && (isAuthorizedSender(event) || isTrustedPage(event, card())) })
+    calls = new Calls({ ...windows, speech, computer: () => computerBar })
+    void computerBar.begin().catch(() => { /* Computer use stays off */ })
+  }
   mainWindow.webContents.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
       projectNavigationEpoch++
@@ -3290,6 +3327,9 @@ let daemonQuit: Promise<void> | undefined
 let retiredDaemonOnQuit = false
 app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
+  calls?.close()
+  computerBar?.close()
+  speech?.close()
   quitting = true
   if (quitWithFixture()) { event.preventDefault(); return }
   if (!retiredDaemonOnQuit && (daemonQuit || daemonChild || runtimeDir)) {

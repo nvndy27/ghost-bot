@@ -98,7 +98,7 @@ test("a bot's browser: agree, allow each action, and Stop in sight everywhere", 
     await shot('live')
 
     // Stop stays in sight on another tab, folded, in Terminal, at another bot and in a small window.
-    const stop = page.getByRole('contentinfo', { name: 'Status' }).getByRole('button', { name: /^Stop .+'s browser$/ })
+    const stop = page.getByRole('group', { name: 'Status' }).getByRole('button', { name: /^Stop .+'s browser$/ })
     const seen = async (where: string) => {
       const box = await stop.boundingBox()
       const size = await page.evaluate(() => [innerWidth, innerHeight] as const)

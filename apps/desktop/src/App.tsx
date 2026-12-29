@@ -57,7 +57,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { toolResult } from '@ghost-bot/shared-types/tool-result'
+import { TOOL_DETAIL_MAX, toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
@@ -67,6 +67,9 @@ import { isMessageHit } from './state/chatSearch.ts'
 import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
+import { ComputerStatus } from './components/computer/ComputerStatus.tsx'
+import { CallButton, CallStrip, useCalls } from './components/call/ChatCall.tsx'
+import { showPanelSection } from './components/PanelShell.tsx'
 import { setBrowserView } from './state/botBrowsers.ts'
 import { useFileConflicts } from './hooks/useFileConflicts.ts'
 import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
@@ -196,6 +199,9 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       role: 'user',
       files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
       steered: msg.meta?.steered === true,
+      spoken: msg.meta?.spoken === true,
+      call: typeof msg.meta?.call === 'string' ? msg.meta.call : undefined,
+      callMs: typeof msg.meta?.callMs === 'number' ? msg.meta.callMs : undefined,
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -691,6 +697,33 @@ export function App({
     }
   }, [])
 
+  // What is said in a call is a message here, and its answer is shown while it is written.
+  const calls = useCalls()
+  const saidInCall = async ({ botId, sessionId, runId }: { botId: string; sessionId: string; runId: string | null }) => {
+    const bridge = window.ghostBot
+    if (!bridge) return
+    const run = runId ? await bridge.getRun(runId) : null
+    if (!(sessionsByBotRef.current[botId] ?? []).some((session) => session.id === sessionId)) {
+      const { sessions } = await listBotConversations(bridge, botId)
+      setSessionsByBot((prev) => ({ ...prev, [botId]: sessions }))
+    }
+    if (!run) return refreshSessionMessages(sessionId)
+    setActiveSessionByBot((prev) => (prev[botId] === sessionId ? prev : { ...prev, [botId]: sessionId }))
+    setActiveRunBySession((prev) => ({ ...prev, [sessionId]: run }))
+    await refreshSessionMessages(sessionId, run)
+    startPollingRun(botId, sessionId, run)
+  }
+  useEffect(() => window.ghostBot?.call?.onSaid((at) => { void saidInCall(at).catch(() => {}) }))
+  // Another model was chosen on the card of the call.
+  useEffect(() => window.ghostBot?.call?.onBot((record) => {
+    const old = bots.find((bot) => bot.id === record.id)
+    // The chat's own menu goes back to this mode with that provider.
+    if (old && old.runtimeId !== record.runtimeId) localStorage.setItem(`ghost-permission:${old.id}:${old.runtimeId}`, old.permission)
+    setBots((prev) => prev.map((bot) => (bot.id === record.id ? { ...bot, ...recordToWorkspaceBot(record) } : bot)))
+    reconcileBotSessionForRuntime(record.id, record.runtimeId)
+  }))
+  useEffect(() => window.ghostBot?.call?.onShowBot((botId) => { if (botId !== activeBotId || activeTeamId) handleSelectBot(botId) }))
+
   const stopPollingRun = (runId: string) => {
     const existing = runPollTimersRef.current.get(runId)
     if (existing !== undefined) {
@@ -770,6 +803,14 @@ export function App({
         }
 
         wrote ||= collectedEvents.some((evt) => evt.type === 'message.delta' || evt.type === 'tool.started')
+        const live = latestRun.liveOutput
+        if (live) setMessagesBySession((prev) => {
+          const list = prev[sessionId] ?? []
+          const fresh = (tool: ToolStep) => tool.status === 'running' && live[tool.id] !== undefined && live[tool.id] !== tool.live
+          const target = list.find((m) => m.role === 'assistant' && m.tools?.some(fresh))
+          if (target?.role !== 'assistant') return prev
+          return { ...prev, [sessionId]: list.map((m) => m === target ? { ...target, tools: target.tools!.map((tool) => fresh(tool) ? { ...tool, live: live[tool.id]! } : tool) } : m) }
+        })
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
           setSessionStats(prev => {
@@ -802,15 +843,16 @@ export function App({
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
-                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
+                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, TOOL_DETAIL_MAX) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
                   nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}), at: nextText.length, startedAt: evt.timestamp })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
-                const { failed, output } = toolResult(evt.payload)
+                const { failed, output, exitCode, more } = toolResult(evt.payload)
+                const edits = toolEdits(evt.payload.edits)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), endedAt: evt.timestamp } : t,
+                  t.id === toolId ? { ...t, live: undefined, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(more ? { more: { runId: run.id, seq: evt.seq, ...more } } : {}), ...(edits.length ? { edits } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -2704,7 +2746,7 @@ export function App({
       const now = new Date().toISOString()
       shownIn = targetSessionId
       setMessagesBySession((prev) => ({ ...prev, [targetSessionId]: [...(prev[targetSessionId] ?? []),
-        { id: `${pendingId}-user`, role: 'user', text: text.split(TERMINAL_MARK)[0]!, timestamp: 'Just now', createdAt: now },
+        { id: `${pendingId}-user`, role: 'user', text, timestamp: 'Just now', createdAt: now },
         { id: `${pendingId}-reply`, role: 'assistant', text: '', streaming: true, sending: true, timestamp: 'Just now', createdAt: now }] }))
       const started = await bridge.startRun({
         sessionId: targetSessionId,
@@ -3479,6 +3521,7 @@ export function App({
               project={projects.find((project) => project.projectId === activeBot?.projectId)}
               nav={chatNav}
               bell={bell}
+              phone={calls.available && activeBot && <CallButton bot={activeBot} call={calls.call} onError={setBannerError} />}
               onHandoff={hasBridge&&activeBot&&activeSessionId?()=>setHandoffSource({botId:activeBot.id,sessionId:activeSessionId,intent:navigationIntent.capture()}):undefined}
               sessions={hasBridge ? activeBotSessions : undefined}
               activeSessionId={hasBridge ? activeSessionId : undefined}
@@ -3578,6 +3621,7 @@ export function App({
               footer={recovery}
               onContinue={hasBridge && activeSessionId ? text => void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, text) : undefined}
               searchFocused={Boolean(hit)}
+              callSince={calls.call?.botId === activeBot.id ? calls.call.startedAt : undefined}
               messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               afterMessages={!chatSearch.active && <>
                 {visibleHandoffLinks.filter(link=>link.sourceBotId===activeBot.id&&link.sourceSessionId===activeSessionId&&bots.some(bot=>bot.id===link.targetBotId)).map(link=>
@@ -3601,6 +3645,7 @@ export function App({
               {...(onOpenTerminal ? { open: (id: string) => void handleOpenTerminalForContext(id) } : {})} />}
 
             <FileConflictCard state={conflictState} bots={bots}/>
+            {calls.call?.botId === activeBot.id && <CallStrip bot={activeBot} call={calls.call} />}
             <ChatComposer
               bot={activeBot}
               draft={draft}
@@ -3775,6 +3820,7 @@ export function App({
         setBrowserView('bot')
         setShowBrowser(true)
       }} />
+      <ComputerStatus bots={bots} onShow={botId => { if (botId !== activeBotId || activeTeamId) handleSelectBot(botId); showPanelSection('computer'); updateAppearance({ rightCollapsed: false }) }} />
       <BotEditorModal
         open={botEditor.open}
         mode={botEditor.mode}

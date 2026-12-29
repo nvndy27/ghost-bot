@@ -52,6 +52,8 @@ interface ProjectMainDependencies {
   preview?: (root: string, path: string) => Promise<FilePreview>
   /** Shows a file in the system's file manager. */
   reveal?: (path: string) => void
+  /** Opens a document in the system's app for it; false when that did not work. */
+  openDocument?: (root: string, relativePath: string) => Promise<boolean>
   confirmWorktree?: (window: BrowserWindow, folder: string, branch: string) => Promise<Electron.MessageBoxReturnValue>
   confirmWorktreeRemoval?: (window: BrowserWindow, folder: string) => Promise<Electron.MessageBoxReturnValue>
 }
@@ -281,6 +283,12 @@ export function registerProjectHandlers(deps: ProjectMainDependencies) {
     if (!inside || inside.startsWith('..') || isAbsolute(inside) || !existsSync(full)) return false
     deps.reveal(full)
     return true
+  })
+  // Only documents (PDF, Office, archives), and only on a press: never a program or a script.
+  register('files:open', ProjectFileInput, async ({ projectId, relativePath }, guard) => {
+    const project = await registered(projectId)
+    guard()
+    return project && deps.openDocument ? deps.openDocument(project.path, relativePath) : false
   })
   const rulesPreviews=new Map<string,{preview:SharedRulesPreview;epoch:number;expires:number}>()
   register('rules:preview',SharedRulesInput,async(body,guard)=>{

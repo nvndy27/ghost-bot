@@ -6,7 +6,7 @@ import { errorText } from './userText.ts'
 export type BotBrowserSession = z.infer<typeof ComputerUseSessionDtoSchema>
 export const isRunning = (session: Pick<BotBrowserSession, 'state'>) => session.state === 'active' || session.state === 'created'
 
-/** The bots' running browsers, whose browser the panel shows, and what the last Stop did. One copy for the panel and the status bar. */
+/** The bots' running browsers, whose browser the panel shows, and what the last Stop did. One copy for the panel and the title bar. */
 type State = { running: readonly BotBrowserSession[]; view: 'yours' | 'bot'; note: { text: string; bad: boolean } | null; stopping: string | null }
 let state: State = { running: [], view: 'yours', note: null, stopping: null }
 const listeners = new Set<() => void>()

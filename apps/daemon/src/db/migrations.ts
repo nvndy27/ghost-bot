@@ -971,6 +971,44 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: 'ALTER TABLE team_discussion_turns ADD COLUMN discussion_id TEXT;',
   },
   { version: 18, name: '0018_chat_message_search', sql: chatSearchSchema },
+  {
+    version: 19,
+    name: '0019_desktop_control',
+    // No picture and no text a bot typed is ever kept here.
+    sql: `
+      CREATE TABLE desktop_app_grants (
+        bot_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        exe TEXT NOT NULL,
+        provider TEXT NOT NULL CHECK(provider IN ('claude', 'codex', 'antigravity')),
+        app TEXT NOT NULL,
+        level TEXT NOT NULL CHECK(level IN ('look', 'act')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (bot_id, exe, provider)
+      ) STRICT;
+      CREATE TABLE desktop_sessions (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        task TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('running', 'done', 'stopped', 'failed', 'interrupted')),
+        message TEXT NOT NULL DEFAULT '',
+        started_at TEXT NOT NULL,
+        ended_at TEXT
+      ) STRICT;
+      CREATE INDEX idx_desktop_sessions_bot ON desktop_sessions(bot_id, started_at);
+      CREATE UNIQUE INDEX idx_desktop_sessions_one ON desktop_sessions(state) WHERE state = 'running';
+      CREATE TABLE desktop_steps (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES desktop_sessions(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        app TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK(outcome IN ('started', 'done', 'refused', 'uncertain')),
+        note TEXT,
+        at TEXT NOT NULL,
+        UNIQUE (session_id, position)
+      ) STRICT;
+    `,
+  },
 ]
 
 export function runMigrations(sqlite: DatabaseSync): number {

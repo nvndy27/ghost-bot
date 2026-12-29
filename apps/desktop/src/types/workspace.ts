@@ -1,11 +1,14 @@
 import type { WorkspaceTabId } from '@ghost-bot/shared-types/ipc'
 import type { AvatarConfig } from '@ghost-bot/avatar/presets'
-import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import type { FileEdit, PermissionMode } from '@ghost-bot/shared-types/runtime'
 
 export type AvatarStatus =
   | 'idle'
   | 'thinking'
   | 'working'
+  | 'computer'
+  | 'listening'
+  | 'talking'
   | 'approval'
   | 'sleeping'
   | 'completed'
@@ -32,10 +35,18 @@ export interface ToolStep {
   detail?: string
   /** What it returned, or why it failed. */
   output?: string
+  /** How a command ended, when the provider says so. */
+  exitCode?: number
+  /** `output` is only the end: the saved event that holds more of it, and how many lines; `cut` when the start is not saved at all. */
+  more?: { runId: string; seq: number; lines: number; cut?: boolean }
+  /** What a command that still runs has printed so far. */
+  live?: string
   /** How much of the reply's text came before this step; old replies have none of these three. */
   at?: number
   startedAt?: string
   endedAt?: string
+  /** The files it wrote, when the provider says so. */
+  edits?: FileEdit[]
 }
 
 export interface PendingApproval {
@@ -65,6 +76,12 @@ export type ChatMessage =
       role: 'user'
       /** Added while the reply before it was being written. */
       steered?: boolean
+      /** Said in a call. */
+      spoken?: boolean
+      /** Which call: all of it is one row when it is over. */
+      call?: string
+      /** How long that call was, on its last words. */
+      callMs?: number
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string

@@ -1,3 +1,4 @@
+import { TOOL_DETAIL_MAX } from '@ghost-bot/shared-types/tool-result'
 import { createHash, randomUUID } from 'node:crypto'
 import type {
   AgentRuntime,
@@ -26,6 +27,7 @@ import {
   type CombinedExecutionContext,
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
+import { spokenNote } from './spoken.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
 import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
@@ -72,6 +74,8 @@ export interface RunRecord {
   endedAt: string | null
   createdAt: string
   pendingApproval: PendingApprovalRecord | null
+  /** What its running commands have printed so far, by step id. */
+  liveOutput?: Record<string, string>
 }
 
 export interface StartRunInput {
@@ -80,6 +84,7 @@ export interface StartRunInput {
   text: string
   serviceTier?: string
   handoffSource?: {botId:string;runtimeId:string}
+  spoken?: { computer: boolean; call?: string }
   attachments?: IncomingAttachment[]
 }
 
@@ -511,6 +516,15 @@ export class RunOrchestrator {
     }
   }
 
+  /** What the running commands of each run have printed so far. Kept in memory only: the finished step saves its output. */
+  private readonly liveOutput = new Map<string, Record<string, string>>()
+  private live(runId: string, callId: string, output?: string): void {
+    const { [callId]: _, ...rest } = this.liveOutput.get(runId) ?? {}
+    if (output) rest[callId] = output
+    if (Object.keys(rest).length) this.liveOutput.set(runId, rest)
+    else this.liveOutput.delete(runId)
+  }
+
   private rowToRun(row: RawRunRow): RunRecord {
     const status: RunStatus = isRunStatus(row.status) ? row.status : 'failed'
     const control = this.activeControls.get(row.id)
@@ -530,6 +544,7 @@ export class RunOrchestrator {
       endedAt: row.ended_at,
       createdAt: row.created_at,
       pendingApproval: control?.pendingApproval?.spec ?? null,
+      ...(this.liveOutput.has(row.id) ? { liveOutput: this.liveOutput.get(row.id)! } : {}),
     }
   }
 
@@ -818,7 +833,7 @@ export class RunOrchestrator {
 
     // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
     const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, input.attachments) : undefined
-    const providerText = trimmedText + (files?.text ?? '')
+    const providerText = trimmedText + (files?.text ?? '') + (input.spoken ? spokenNote(input.spoken.computer) : '')
     const images = files?.images.length ? files.images : undefined
 
     const isMockRuntime = Boolean(team && !team.live) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
@@ -1325,7 +1340,7 @@ export class RunOrchestrator {
         .run(
           userMessageId,
           input.sessionId,
-          serializeMessageContent(trimmedText, files && { attachments: files.shown }),
+          serializeMessageContent(trimmedText, { ...(files ? { attachments: files.shown } : {}), ...(input.spoken ? { spoken: true, ...(input.spoken.call ? { call: input.spoken.call } : {}) } : {}) }),
           baseOrder + 1,
           now,
           now,
@@ -3215,11 +3230,14 @@ export class RunOrchestrator {
             payload: {
               toolCallId: ev.callId,
               toolName: ev.tool,
-              summary: redactSecrets(ev.summary).slice(0, 200),
+              summary: redactSecrets(ev.summary).slice(0, TOOL_DETAIL_MAX),
             },
             timestamp: ev.timestamp,
           })
+        } else if (ev.type === 'tool.output') {
+          this.live(runId, ev.callId, redactSecrets(ev.output))
         } else if (ev.type === 'tool.completed') {
+          this.live(runId, ev.callId)
           if (writer && ev.tool === 'fileChange' && ev.summary === 'ok' && ev.runId === runId && ev.writtenPaths?.length &&
               await currentScope() === writer.workspace) {
             fileConflicts(this.dbHandle).record(writer, ev.writtenPaths)
@@ -3232,6 +3250,8 @@ export class RunOrchestrator {
               toolName: ev.tool,
               summary: ev.summary,
               ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
+              ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}),
+              ...(ev.edits?.length ? { edits: ev.edits.map(edit => ({ ...edit, path: redactSecrets(edit.path) })) } : {}),
             },
             timestamp: ev.timestamp,
           })
@@ -3468,6 +3488,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      this.liveOutput.delete(runId)
       fileConflicts(this.dbHandle).finish(runId, signal.aborted)
       if (this.runtimeRegistry && !this.stopping) {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)
@@ -3894,11 +3915,14 @@ export class RunOrchestrator {
               payload: {
                 toolCallId: ev.callId,
                 toolName: ev.tool,
-                summary: redactSecrets(ev.summary).slice(0, 200),
+                summary: redactSecrets(ev.summary).slice(0, TOOL_DETAIL_MAX),
               },
               timestamp: ev.timestamp,
             })
+          } else if (ev.type === 'tool.output') {
+            this.live(runId, ev.callId, redactSecrets(ev.output))
           } else if (ev.type === 'tool.completed') {
+            this.live(runId, ev.callId)
             if (scope && ev.writtenPaths?.length && ev.summary === 'ok' && ev.runId === runId && await currentScope() === scope) {
               ledger.record({ botId: agentId, runId, sessionId, workspace: scope }, ev.writtenPaths)
             }
@@ -3910,6 +3934,8 @@ export class RunOrchestrator {
                 toolName: ev.tool,
                 summary: ev.summary,
                 ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
+                ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}),
+                ...(ev.edits?.length ? { edits: ev.edits.map(edit => ({ ...edit, path: redactSecrets(edit.path) })) } : {}),
               },
               timestamp: ev.timestamp,
             })
@@ -4082,6 +4108,7 @@ export class RunOrchestrator {
         eventPayload: { code: errCode, message: safeMsg },
       })
     } finally {
+      this.liveOutput.delete(runId)
       ledger.finish(runId, signal.aborted)
       if (this.runtimeRegistry && !this.stopping && runtimeId !== 'antigravity-acp') {
         void this.runtimeRegistry.getSnapshot(true).catch(() => undefined)

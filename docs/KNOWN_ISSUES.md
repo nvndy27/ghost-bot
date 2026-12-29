@@ -1,3 +1,25 @@
+## Computer use and calls (#335)
+
+- Only Claude Sonnet 5.6, GPT-6.1 Terra, GPT-6 Luna and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
+- Calls were tried with a stand-in microphone only: not with a real voice, loudspeakers next to the microphone (echo), or a room with noise. Accurate listening keeps a model of 1 GB in memory while a call lasts.
+- A sentence is played once it is made whole: the helper gives sentences, not pieces of one. Talking over the bot is quiet at once, but KorvaTTS makes the sentence it is at to the end first (up to 1.5 s), so a new answer may start that much later. At 1.4x and faster some words get lost.
+- What asks in Computer use goes by lists of words and commands. An unlisted command that does harm, or a button with a harmless name, runs unless the model marks it as risky. For everyday commands (`git`, `npm`, `dir`) its mark does not count, because GPT-6 Luna marks every command.
+- Not in calls yet: adding a file on the card (the chat's own box takes one), and holding Ctrl Alt G to call (Electron does not tell when a key is let go). A task on the screen keeps its model when another is chosen on the card. Calls made with a build before this do not fold.
+- A model can type a wrong letter and still say that it is done (GPT-6 Luna, one of six Notepad tasks on Windows). Ghost Bot does not compare the text with the task.
+- The Computer panel shows no small picture of the app.
+- A bot sees one picture after each step, not the screen as it moves. An app opens by its Start menu name only; one that is not there has to be opened by hand. An app or window that runs as administrator cannot be used.
+- What stands in an allowed window goes to the model as it is, file names in a terminal too.
+- A bank's page in a browser is not known as one: what protects there are the words on its buttons and the rule for card numbers and passwords.
+- The measurement uses drawn pictures, which are easier than real apps.
+- Tried on one Windows 11 computer and a hosted one, with no other antivirus than Defender.
+- A program is known by its path, not its signature.
+
+## Results in the chat (#340)
+
+- PDF and Office files are not drawn in the app; their card opens them in the default app.
+- Line counts in `N files changed`: Antigravity gives none. Claude's are read from `tool_use_result` of a saved file, a field not yet confirmed with the real CLI; without it the file shows no counts. Replies saved before this have none, and Codex replies saved before this have no card.
+- Open changes Chat to Split, as every open file does, so the file is not inside the right panel itself.
+
 ## Open an agent and send (#296)
 
 - Run goes on with a closed Codex only when Codex's own "codex resume" line is still in that terminal, and with a closed Claude only when the app recorded its conversation. Otherwise it opens a new one, and the card says so. After a restart the old terminal is not reopened, since its conversation moved.
@@ -39,7 +61,10 @@
 
 ## Output of tool steps
 
-- Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
+- Claude and Codex steps show what the CLI reports. Up to 36 KB of the end is saved for Open all; replies saved before this have the last 4,000 characters.
+- Only Codex tells what a command prints while it runs. For Claude and Antigravity the running card has the command and its time, no text. An exit code comes from Codex, and from Claude when its output starts with one.
+- The words for steps (`Read`, `Edited`, `Ran`) cover the tool names of Claude and Codex; those of Antigravity were not confirmed with the real `agy`, and an unknown tool keeps its name.
+- The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
 - A group has New discussion in its header (since 0.2.56, #238), not New chat.
 
 ## Local Electron E2E failures on a shared desktop

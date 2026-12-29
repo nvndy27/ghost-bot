@@ -33,6 +33,7 @@ import { continues, loseConversation, type OpenedAgent } from './terminalAgent.t
 import { pickCell, projectNames, projectParents } from './panelCell.ts'
 import { busyTerminals, paneById, runInNewTerminal, watchBusy, listTerminals, paneTitles, readTerminalOutput, settledOutput, looksRunning, commandRunning, agentNow, noteFolders, shownAgent, takenOverName, terminalName } from './terminalLink.ts'
 import { agentCommand, codexToReopen, forgetAgentPane, noteRunningAgents, panesToReopen, readAgentPanes, saveAgentPane, withWaiting, type AgentPane, type RunChoice } from './agentPanes.ts'
+import { TerminalScreen } from '../components/CommandCard.tsx'
 import { NewDialog, type NewKind } from './NewDialog.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import { parseClosed } from './panelRows.ts'
@@ -146,6 +147,9 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   const needCentre = () => { if (!visible) requestWorkspace({ kind: 'inspector', tab: inspectorTab }) }
   const [openFiles, setOpenFiles] = useState<Record<string, { open: string[]; active?: string }>>({})
   const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set())
+  /** What a command printed, opened from a chat: one tab after the files, in any project. */
+  const [output, setOutput] = useState<{ name: string; text: string }>()
+  const [outputFront, setOutputFront] = useState(false)
   // Electron turns this into a question in the main process; unsaved files and running terminals die with the window.
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => { if (drafts.size > 0 || listTerminals().length > 0 || hasUnsentNotes()) event.preventDefault() }
@@ -222,7 +226,8 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   const view: CenterTab = centerTab === 'Editor' && !files.active ? 'Terminal' : centerTab
   const tabKey = view === 'Editor' ? 'file:' + files.active : view
   // Open files sit in their own pane beside the terminals; with no terminal they take the whole centre.
-  const filesShown = Boolean(files.active)
+  const outputShown = Boolean(output) && (outputFront || !files.active)
+  const filesShown = Boolean(files.active) || outputShown
   const splitFiles = Boolean(tree) && filesShown
   const showing = visible && (Boolean(tree) || !filesShown)
   const [fileShare, setFileShare] = useState(() => {
@@ -434,7 +439,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   useSyncExternalStore(watchBusy, settledOutput)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')); setStatusSlot(document.getElementById('wt-globalbar-slot')) }, [])
+  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')); setStatusSlot(document.getElementById('wt-top-status')) }, [])
   const [adding, setAdding] = useState<{ kind: NewKind; projectId?: string }>()
   // Linked worktrees sit under their primary project, not beside it. Learned from each inventory, kept across restarts.
   const [parents, setParents] = useState<Record<string, string>>(() => {
@@ -836,16 +841,19 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
       return { ...all, [projectId]: { open: open.includes(path) ? open : [...open, path], active: path } }
     })
     setCenterTab('Editor')
+    setOutputFront(false)
     setOpenDiff(undefined)
   }
   // A file named in a chat reply opens here, at its line.
   const [lineTarget, setLineTarget] = useState<{ path: string; line: number; seq: number }>()
+  const [look, setLook] = useState<{ path: string; seq: number }>()
   const openRef = useRef<(ref: FileRef) => void>(() => undefined)
   openRef.current = ref => {
     const path = project ? projectRelative(project.path, ref.path) : null
     if (!path) { setMessage(project ? `${ref.path} is outside this project.` : 'Open a project to see this file.'); return }
     setInspectorTab('Files')
     openFile(path)
+    if (ref.look) setLook({ path, seq: Date.now() })
     if (ref.line) setLineTarget({ path, line: ref.line, seq: Date.now() })
   }
   // A file named in a chat is a link only when its folder lists it (SafeMarkdown).
@@ -1039,6 +1047,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
       if (session) reveal(session)
       return
     }
+    if (request.kind === 'output') { setOutput({ name: request.name, text: request.text }); setOutputFront(true); return }
     if (request.kind === 'inspector') { setInspectorTab(request.tab); setInspectorOpen(true); return }
     if (request.projectId) select(request.projectId)
     else if (bridge.openWorktree) openWorktree(request.owner, request.worktreeId)
@@ -1057,18 +1066,18 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
     window.addEventListener(workspaceRequest, listen)
     return () => window.removeEventListener(workspaceRequest, listen)
   }, [])
-  const statusbar = project && <footer className="wt-statusbar">
+  const statusbar = project && <div className="wt-statusbar">
     {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
       <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
     </span>}
     <button className="wt-trust" onClick={openProjectSettings} title={`Manage manual terminal trust: ${trustLabel[project.trust]}`}>
       <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
     </button>
-    {full && <span className="wt-statusbar-end">{limitNote}
+    {full && <span className="wt-statusbar-end"><span className="wt-limit-note" title={limitNote}>{limitNote}</span>
       {idleNow.length > 0 && <button type="button" className="wt-action" title="Closes shells with no command running; agents and running commands stay"
         onClick={() => void closeIdle()}>
         Close idle…</button>}</span>}
-  </footer>
+  </div>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <ProjectPanel projects={projects} parents={parents} activeGroup={groupId} inventory={projectInventory} seen={seen}
@@ -1188,17 +1197,23 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
               onKeyDown={event => files.active && moveTab(event, files.open, files.active, 'wt-file-tab-', openFile)}>{files.open.map(path => {
               const name = path.split('/').at(-1) ?? path
               const unsaved = drafts.has(JSON.stringify([projectId, path]))
-              return <span key={path} className="wt-file-tab" data-active={path === files.active || undefined} data-unsaved={unsaved || undefined}
+              return <span key={path} className="wt-file-tab" data-active={(path === files.active && !outputShown) || undefined} data-unsaved={unsaved || undefined}
                 onAuxClick={event => { if (event.button === 1) { event.preventDefault(); closeFile(path) } }}>
-                <button id={'wt-file-tab-' + path} type="button" role="tab" aria-selected={path === files.active} aria-controls="wt-center-panel-Editor"
-                  tabIndex={path === files.active ? 0 : -1} title={path} onClick={() => openFile(path)}><FileText size={14} aria-hidden="true" />{name}</button>
+                <button id={'wt-file-tab-' + path} type="button" role="tab" aria-selected={path === files.active && !outputShown} aria-controls="wt-center-panel-Editor"
+                  tabIndex={path === files.active && !outputShown ? 0 : -1} title={path} onClick={() => openFile(path)}><FileText size={14} aria-hidden="true" />{name}</button>
                 <button type="button" className="wt-file-tab-close" aria-label={(unsaved ? 'Unsaved. Close ' : 'Close ') + name} title={unsaved ? 'Unsaved changes' : 'Close ' + name}
                   onClick={() => closeFile(path)}><span className="wt-file-tab-dot" aria-hidden="true" /><X size={13} aria-hidden="true" /></button>
               </span>
-            })}</div>
+            })}{output && <span className="wt-file-tab" data-active={outputShown || undefined}>
+              <button type="button" role="tab" aria-selected={outputShown} aria-controls="wt-center-panel-Editor" title={output.name}
+                onClick={() => setOutputFront(true)}><TerminalSquare size={14} aria-hidden="true" />{output.name}</button>
+              <button type="button" className="wt-file-tab-close" aria-label={'Close ' + output.name} title={'Close ' + output.name}
+                onClick={() => setOutput(undefined)}><X size={13} aria-hidden="true" /></button>
+            </span>}</div>
+            {output && outputShown && <TerminalScreen whole text={output.text} label={output.name} />}
             <ProjectFilesPanel changed={target?.worktreeId && changed.projectId === project?.projectId ? changed.paths : undefined} bridge={bridge} project={project} visible={visible || embedded} explorerHost={explorerHost}
-              explorerVisible={inspecting && inspectorTab === 'Files'} editorVisible={filesShown}
-              file={files.active} line={lineTarget?.path === files.active ? lineTarget : undefined} onOpenFile={openFile} onCloseFile={closeFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
+              explorerVisible={inspecting && inspectorTab === 'Files'} editorVisible={filesShown && !outputShown}
+              file={files.active} line={lineTarget?.path === files.active ? lineTarget : undefined} look={look?.path === files.active ? look : undefined} onOpenFile={openFile} onCloseFile={closeFile} onDrafts={setDrafts} reconnect={canRepair ? repairProject : undefined} busy={busy} />
           </section>
         </div>
         {inspectorOpen && !sharedPanel && <div className="wt-inspector-resizer" role="separator" aria-orientation="vertical"

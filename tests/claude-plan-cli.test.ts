@@ -147,6 +147,14 @@ test('a saved file is named for the conflict check, only when it worked and only
   assert.deepEqual(runs[0]!.flatMap(e => e.type === 'tool.completed' ? [[e.callId, e.writtenPaths]] : []), [['a', ['shop/a.ts']], ['b', undefined], ['c', undefined], ['d', undefined]])
 })
 
+test('a saved file says how many lines changed, when Claude Code tells it', async () => {
+  const use = (id: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Edit', input: { file_path: `/tmp/shop/${id}.ts` } }] } })
+  const result = (id: string, tool_use_result: unknown) => ({ type: 'user', tool_use_result, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'x' }] } })
+  const { runs } = await turn([init(), use('a'), result('a', { structuredPatch: [{ lines: [' same', '-old', '+new', '+more'] }, { lines: ['+end'] }] }), use('b'), result('b', { type: 'create', content: 'one\ntwo\n', structuredPatch: [] }),
+    use('c'), result('c', 'nothing known'), { type: 'result', subtype: 'success', result: 'ok' }])
+  assert.deepEqual(runs[0]!.flatMap(e => e.type === 'tool.completed' ? e.edits ?? [] : []).map(({ added, removed }) => [added, removed]), [[3, 1], [2, 0], [undefined, undefined]])
+})
+
 test('Refuses API-key billing and tool use', async () => {
   const key = await turn([init('ANTHROPIC_API_KEY'), text('x'), { type: 'result', subtype: 'success', result: 'x' }])
   assert.equal(key.runs[0].at(-1)?.type, 'run.failed')

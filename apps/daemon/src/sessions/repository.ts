@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
-import { toolResult } from '@ghost-bot/shared-types/tool-result'
+import type { CallNoteInput } from '@ghost-bot/shared-types/ipc'
+import type { FileEdit } from '@ghost-bot/shared-types/runtime'
+import { TOOL_DETAIL_MAX, toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
 import type { RunStatus } from '../execution/state-machine.ts'
 
@@ -148,7 +150,7 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; at?: number; startedAt?: string; endedAt?: string }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; exitCode?: number; more?: { runId: string; seq: number; lines: number; cut?: boolean }; at?: number; startedAt?: string; endedAt?: string; edits?: FileEdit[] }
 type RunEventRow = { seq: number; type: string; payload_json: string; timestamp?: string }
 export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
 
@@ -157,15 +159,15 @@ const text = (value: unknown, max: number): string | undefined =>
 
 /** Steps of a reply with what each one touched (file, command) and what it returned or why it failed.
  *  `at`: how much of the reply's text was written before the step began, and `startedAt`/`endedAt`, when the events carry times (every saved run does). */
-export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): ToolStep[] {
+export function foldToolSteps(events: readonly RunEventRow[], ended: boolean, runId?: string): ToolStep[] {
   const steps = new Map<string, ToolStep>()
   let written = 0
   for (const event of events) {
-    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; delta?: unknown }
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; exitCode?: unknown; delta?: unknown; edits?: unknown }
     if (event.type === 'message.delta') { if (typeof payload.delta === 'string') written += payload.delta.length; continue }
     const id = String(payload.toolCallId ?? `tool-${event.seq}`)
     if (event.type === 'tool.started') {
-      const detail = text(payload.summary, 200)
+      const detail = text(payload.summary, TOOL_DETAIL_MAX)
       steps.set(id, { id, label: String(payload.toolName ?? 'Tool'), status: ended ? 'stopped' : 'running', ...(detail ? { detail } : {}),
         ...(event.timestamp ? { at: written, startedAt: event.timestamp } : {}) })
     } else if (event.type === 'tool.completed') {
@@ -174,6 +176,10 @@ export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): T
       const result = toolResult(payload)
       step.status = result.failed ? 'failed' : 'done'
       if (result.output) step.output = result.output
+      if (result.exitCode !== undefined) step.exitCode = result.exitCode
+      if (result.more && runId) step.more = { runId, seq: event.seq, ...result.more }
+      const edits = toolEdits(payload.edits)
+      if (edits.length) step.edits = edits
       if (event.timestamp) step.endedAt = event.timestamp
     }
   }
@@ -378,6 +384,24 @@ export class SessionRepository {
       readAtMap[sessionId] = new Date().toISOString()
       this.writeSessionReadAtMap(readAtMap)
       return { agentId, activeSessionId: sessionId }
+    })
+  }
+
+  /** Words of a call that have no answer in the chat, and how long the call was, on the last of its words. */
+  noteCall(sessionId: string, { call, text, ms }: CallNoteInput): boolean {
+    if (this.getSession(sessionId).archivedAt !== null) return false
+    const { sqlite } = this.dbHandle, now = new Date().toISOString()
+    return this.dbHandle.transaction(() => {
+      if (text) sqlite.prepare(`INSERT INTO messages (id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id)
+        SELECT ?, ?, 'user', ?, COALESCE(MAX(seq_order), 0) + 1, 'complete', ?, ?, NULL FROM messages WHERE session_id = ?`)
+        .run(`msg_${randomUUID()}`, sessionId, serializeMessageContent(text, { steered: true, spoken: true, call }), now, now, sessionId)
+      if (!ms) return Boolean(text)
+      const last = sqlite.prepare(`SELECT id, content_json FROM messages WHERE session_id = ? AND role = 'user' AND json_extract(content_json, '$.meta.call') = ?
+        ORDER BY seq_order DESC LIMIT 1`).get(sessionId, call) as { id: string; content_json: string } | undefined
+      if (!last) return false
+      const content = parseMessageContent(last.content_json)
+      sqlite.prepare('UPDATE messages SET content_json = ?, updated_at = ? WHERE id = ?').run(serializeMessageContent(content.text, { ...content.meta, callMs: ms }), now, last.id)
+      return true
     })
   }
 
@@ -870,7 +894,7 @@ export class SessionRepository {
       .prepare(`SELECT seq, type, payload_json, timestamp FROM run_events
                 WHERE run_id = ? AND type IN ('message.delta', 'tool.started', 'tool.completed') ORDER BY seq`)
       .all(runId) as unknown as RunEventRow[]
-    return foldToolSteps(events, ended)
+    return foldToolSteps(events, ended, runId)
   }
 
   private decidedApproval(runId: string): DecidedApproval | undefined {

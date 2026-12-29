@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blinkDelay, lookAt, nearBackground, statusSince } from '../apps/desktop/src/state/avatarMotion.ts'
+import { blinkDelay, lookAt, nearBackground, showSignals, statusSince, voiceBot } from '../apps/desktop/src/state/avatarMotion.ts'
 
 test('a status keeps the moment it began, whoever asks and however often', () => {
   assert.equal(statusSince('a', 'approval', 1000), 1000)
@@ -35,4 +35,18 @@ test('only a colour close to the background asks for a line', () => {
   assert.equal(nearBackground('#7765CF'), undefined)
   assert.equal(nearBackground('#F4F4F4'), 'light')
   assert.equal(nearBackground('tomato'), undefined)
+})
+
+test('loudness is drawn at most 20 times a second and within 0 to 1, and silence at once', () => {
+  const drawn: string[] = []
+  const avatar = { dataset: {}, classList: { contains: () => false }, style: { setProperty: (_name: string, value: string) => drawn.push(value), removeProperty: () => drawn.push('none') } } as unknown as HTMLElement
+  const stop = showSignals('list:v', avatar)
+  for (let ms = 0; ms < 1000; ms += 10) voiceBot('v', 0.5, ms)
+  assert.equal(drawn.length, 21) // the first is "not known yet"
+  voiceBot('v', 7, 2000); voiceBot('v', 0, 2001); voiceBot('v', NaN, 2002)
+  assert.deepEqual(drawn.slice(-3), ['1.000', '0.000', 'none'])
+  stop()
+  const before = drawn.length
+  voiceBot('v', 1, 3000)
+  assert.equal(drawn.length, before)
 })
