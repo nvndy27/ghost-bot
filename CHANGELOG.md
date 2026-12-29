@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.73
 
 - One bar instead of two. Chat, Split and Terminal stand beside the app's name, and how much of your Claude, Google AI and ChatGPT plans is used beside the window buttons, as a ring and a percent. The bar at the bottom is gone, so the chat is 26 pixels taller. The limits are named one way: 5h and Weekly.
 

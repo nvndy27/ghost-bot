@@ -4,11 +4,11 @@ import { Square } from 'lucide-react'
 import { isOver, needsYou, useDesktopSession } from '../../state/desktopSession.ts'
 import type { WorkspaceBot } from '../../types/workspace.ts'
 
-/** In the status bar while a bot uses this computer, so Stop is there in every mode. The floating bar's Open leads here too. */
+/** In the title bar while a bot uses this computer, so Stop is there in every mode. The floating bar's Open leads here too. */
 export function ComputerStatus({ bots, onShow }: { bots: readonly WorkspaceBot[]; onShow: (botId: string) => void }) {
   const session = useDesktopSession()
   const [bar, setBar] = useState<Element | null>(null)
-  useEffect(() => { setBar(document.querySelector('.wt-globalbar-end')) }, [])
+  useEffect(() => { setBar(document.querySelector('.wt-top-plans')) }, [])
   useEffect(() => window.ghostBot?.desktopControl?.onShowBot(onShow))
   if (!bar || !session || isOver(session.phase)) return null
   const name = bots.find(bot => bot.id === session.botId)?.name ?? 'A bot'

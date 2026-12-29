@@ -84,6 +84,15 @@ test('the title bar holds the switch and the plan limits, and everything in it f
     await message.waitFor()
     await page.locator('.wt-top').getByRole('button', { name: /^Stop .+'s browser$/ }).waitFor()
 
+    // A bot that uses this computer can be stopped from here too.
+    await app.evaluate(({ BrowserWindow }) => {
+      const session = { id: 'c1', botId: 'nobody', phase: 'working', task: 'Save my note', message: '', startedAt: new Date().toISOString(), steps: [] }
+      for (const next of [session, { ...session, phase: 'stopped' }]) setTimeout(() => BrowserWindow.getAllWindows()[0]!.webContents.send('ghost:desktop-control:changed', next), next === session ? 0 : 1500)
+    })
+    const stop = page.locator('.wt-top').getByRole('button', { name: 'Stop A bot on this computer' })
+    await stop.waitFor()
+    await stop.waitFor({ state: 'detached' })
+
     // Nothing overlaps or leaves the bar, in every mode, down to the smallest window.
     for (const width of [1440, 1260, 1120, 960]) {
       await app.evaluate(({ BrowserWindow }, size) => { const win = BrowserWindow.getAllWindows()[0]!; win.unmaximize(); win.setContentSize(size, 700) }, width)

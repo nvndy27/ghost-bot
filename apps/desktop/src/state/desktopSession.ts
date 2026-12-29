@@ -43,7 +43,7 @@ const NOTES = 'ghost-bot.computer.notes'
 export const showsNotes = () => localStorage.getItem(NOTES) !== 'off'
 export const keepNotes = (on: boolean) => localStorage.setItem(NOTES, on ? 'on' : 'off')
 
-// One listener for the main window: the panel, its rail and the status bar show the same task.
+// One listener for the main window: the panel, its rail and the title bar show the same task.
 let session: DesktopSessionView | null = null
 let listening = false
 const listeners = new Set<() => void>()

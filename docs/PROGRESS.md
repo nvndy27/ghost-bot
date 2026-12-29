@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## 0.2.73 put together (#336, #339, #341, #342, #344), 2026-12-29
+
+- The five pull requests of the day merged into one branch and checked together. Found there: Stop for a bot that uses the computer looked for the old status bar and would not have shown; it is in the title bar now, with a check in `tests/title-bar-electron.test.ts`.
+- Not run: a real microphone in a call; the title bar and the results in the chat on the maintainer's Windows; replies of real providers in the new cards.
+
 ## One title bar (#343), 2026-12-29
 
 - `tests/title-bar-electron.test.ts` (the built app, stand-in terminals and plan limits): nothing under the chat; the details open in the top layer and Escape gives the focus back; with nine terminals, every agent's button and a bot's browser running, no button is covered, cut or outside the window in Chat, Split and Terminal at 1440, 1260, 1120 and 960. It found the window buttons pushed out of a 1440 window in Split, now fixed.
