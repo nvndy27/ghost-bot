@@ -18,7 +18,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   const ok = result => say({ id, ok: true, result: result ?? null })
   if (op === 'foreground') ok(window)
   else if (op === 'windows') ok([window])
-  else if (op === 'capture') ok({ id: ++shots, hwnd: 7, width: 800, height: 600, png: Buffer.from('png' + shots).toString('base64') })
+  else if (op === 'capture') ok({ id: ++shots, hwnd: 7, width: 800, height: 600, screen: { x: 100, y: 50, width: 1600, height: 1200 }, png: Buffer.from('png' + shots).toString('base64') })
   else if (op === 'inspect') ok({ name: 'Save', role: 'button', password: false })
   else if (op === 'resume') ok({ epoch: ++epoch })
   else if (op === 'act') {

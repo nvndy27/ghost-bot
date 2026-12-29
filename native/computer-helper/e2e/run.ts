@@ -95,6 +95,7 @@ await check('20 pictures: all nine buttons, never the app on top or Ghost Bot', 
   for (let i = 0; i < 20; i += 1) {
     const t = performance.now(); const shot = await helper.capture(window.hwnd); times.push(performance.now() - t)
     if (!i) save('target', shot)
+    if (!i) { facts.screen = shot.screen; assert.deepEqual([shot.screen.width, shot.screen.height], [shot.width, shot.height]) }
     const picture = decode(shot.png)
     for (const color of COLORS) assert.ok(picture.find(color), `button ${color} in picture ${i}`)
     assert.equal(picture.find('#ff0000'), null); assert.equal(picture.find('#00ff00'), null)

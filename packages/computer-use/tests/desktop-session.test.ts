@@ -63,7 +63,7 @@ class FakeHelper implements DesktopHelper {
   pictures = 0
   async foreground() { return this.front }
   async focus(hwnd: number) { this.front = hwnd === 1 ? notes : mail }
-  async capture(hwnd: number) { this.pictures += 1; return { id: this.pictures, hwnd, ...size, png: Buffer.from('png') } }
+  async capture(hwnd: number) { this.pictures += 1; return { id: this.pictures, hwnd, ...size, screen: { x: 100, y: 50, width: size.width * 2, height: size.height * 2 }, png: Buffer.from('png') } }
   async inspect() { return this.element }
   async act(command: Act, _picture: unknown, epoch: number) {
     if (this.failWith) { const error = this.failWith; this.failWith = null; throw error }
@@ -317,6 +317,8 @@ test('Showing a place: the person presses it and the bot looks again; Do it for 
   const s = setup([point, point, click, done], { grant: 'look' })
   const run = s.session.run()
   await until(() => s.session.view().phase === 'guide')
+  // The picture is half as large as the window, whose corner is at 100, 50.
+  assert.deepEqual(s.session.view().guide, { x: 120, y: 70, width: 100, height: 40, text: 'Press Bold' })
   s.helper.emit({ event: 'user_input', kind: 'press', own: false })
   await until(() => s.prompts.length === 2 && s.session.view().phase === 'guide')
   s.session.takeOver()
@@ -324,6 +326,7 @@ test('Showing a place: the person presses it and the bot looks again; Do it for 
   s.session.decideApp(s.session.view().appRequest!.id, 'once', 'act')
   await run
   assert.equal(s.helper.acts.length, 1)
+  assert.deepEqual(s.session.view().pointer, { x: 100 + click.x * 2, y: 50 + click.y * 2 })
 })
 
 test('A question waits for the answer and passes it on', async () => {

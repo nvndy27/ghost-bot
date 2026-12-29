@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, isAct, parseCommand, type Act, type Command } from './command.ts'
-import { HelperError, ModelError, type AppWindow, type DesktopHelper, type GrantLevel, type GrantStore, type HelperEvent,
-  type PictureChat, type PictureModel, type Provider, type StepLog, type StepOutcome } from './contracts.ts'
+import { HelperError, ModelError, type AppWindow, type Box, type DesktopHelper, type GrantLevel, type GrantStore, type HelperEvent,
+  type Picture, type PictureChat, type PictureModel, type Provider, type StepLog, type StepOutcome } from './contracts.ts'
 import { buildPrompt } from './prompt.ts'
 import { assess, type AskLevel, type ElementInfo } from './risk.ts'
 
@@ -40,13 +40,16 @@ export interface ApprovalRequest {
   /** False for passwords, codes and card numbers: then only "I will do it" and Deny exist. */
   allow: boolean
 }
-export interface Guide { x: number; y: number; width: number; height: number; text: string; hwnd: number; pictureWidth: number; pictureHeight: number }
-export interface StepView { id: string; summary: string; app: string; outcome: StepOutcome; note?: string }
+/** Where to press, on the screen. */
+export interface Guide extends Box { text: string }
+export interface StepView { id: string; summary: string; app: string; outcome: StepOutcome; note?: string; at: string }
 
 export interface SessionView {
-  id: string; botId: string; task: string; phase: Phase
+  id: string; botId: string; task: string; phase: Phase; startedAt: string
   model: { provider: Provider; modelId: string; label: string; most: GrantLevel }
   app: string | null
+  /** The window the bot works in and the bot's own pointer, where they were on the screen at the last picture. */
+  window: Box | null; pointer: { x: number; y: number } | null
   /** The bot's last short words, or why it ended. Plain text, never markup. */
   message: string
   appRequest: AppRequest | null; approval: ApprovalRequest | null; question: string | null; guide: Guide | null
@@ -71,6 +74,9 @@ export type StepDecision = 'allow-once' | 'deny' | 'self'
 
 class Ended extends Error {}
 
+const onScreen = ({ screen, width, height }: Picture, at: { x: number; y: number }) =>
+  ({ x: screen.x + at.x * screen.width / width, y: screen.y + at.y * screen.height / height })
+
 /** One task on this computer, from the first picture to Done or Stop. Only one may run at a time; the daemon sees to that. */
 export class DesktopSession {
   readonly id: string
@@ -83,6 +89,9 @@ export class DesktopSession {
   private phase: Phase = 'working'
   private message = ''
   private window: AppWindow | null = null
+  private readonly startedAt = new Date().toISOString()
+  private place: Box | null = null
+  private pointer: { x: number; y: number } | null = null
   private readonly onceGrants = new Map<string, GrantLevel>()
   private readonly refusedApps = new Set<string>()
   private askAgainFor: string | null = null
@@ -134,8 +143,8 @@ export class DesktopSession {
 
   view(): SessionView {
     const { provider, modelId, label, most = 'act' } = this.model
-    return { id: this.id, botId: this.options.botId, task: this.options.task, phase: this.phase, model: { provider, modelId, label, most },
-      app: this.window?.app ?? null, message: this.message, appRequest: this.appRequest, approval: this.approval,
+    return { id: this.id, botId: this.options.botId, task: this.options.task, phase: this.phase, startedAt: this.startedAt, model: { provider, modelId, label, most },
+      app: this.window?.app ?? null, window: this.place, pointer: this.pointer, message: this.message, appRequest: this.appRequest, approval: this.approval,
       question: this.question, guide: this.guide, steps: this.steps.map(step => ({ ...step })) }
   }
 
@@ -244,6 +253,7 @@ export class DesktopSession {
       await this.clear()
       const seen = this.interruptions
       const picture = await this.guard(this.helper.capture(window.hwnd))
+      this.see(picture)
       const command = await this.nextCommand(window, picture)
       if (!command) continue
       if (command.action === 'say') { this.message = command.text; this.note(command); this.changed(); continue }
@@ -259,7 +269,7 @@ export class DesktopSession {
         continue
       }
       if (command.action === 'look') continue
-      if (command.action === 'point') { await this.show(command, window, picture); continue }
+      if (command.action === 'point') { await this.show(command, picture); continue }
       await this.perform(command, window, picture)
     }
     this.finish('stopped', `Stopped after ${this.limits.steps} steps.`)
@@ -277,7 +287,7 @@ export class DesktopSession {
       if (!window) return null
       if (window.elevated) throw new HelperError('elevated', `${window.app} runs as administrator, so Ghost Bot cannot use it.`)
       if (this.askAgainFor !== window.exe && this.levelFor(window)) {
-        if (this.window?.hwnd !== window.hwnd) { this.window = window; this.changed() }
+        if (this.window?.hwnd !== window.hwnd) { this.window = window; this.place = null; this.pointer = null; this.changed() }
         return window
       }
       const { exe, app } = window
@@ -305,7 +315,7 @@ export class DesktopSession {
     return level === 'act' && this.model.most === 'look' ? 'look' : level
   }
 
-  private async nextCommand(window: AppWindow, picture: { png: Buffer; width: number; height: number }): Promise<Command | null> {
+  private async nextCommand(window: AppWindow, picture: Picture): Promise<Command | null> {
     const model = this.model
     let correction = ''
     for (let bad = 0; ; ) {
@@ -348,7 +358,7 @@ export class DesktopSession {
     }
   }
 
-  private async perform(act: Act, window: AppWindow, picture: Awaited<ReturnType<DesktopHelper['capture']>>): Promise<void> {
+  private async perform(act: Act, window: AppWindow, picture: Picture): Promise<void> {
     if (this.levelFor(window) !== 'act') {
       this.feedback = 'That was not run: you may only look at this app. Use point to show the person what to press.'
       return
@@ -393,8 +403,9 @@ export class DesktopSession {
       return
     }
     const id = this.options.steps.start(describe(act), window.app)
-    const step: StepView = { id, summary: describe(act), app: window.app, outcome: 'started' }
+    const step: StepView = { id, summary: describe(act), app: window.app, outcome: 'started', at: new Date().toISOString() }
     this.steps.push(step)
+    if ('x' in act) this.pointer = onScreen(picture, act.action === 'drag' ? { x: act.toX, y: act.toY } : act)
     this.changed()
     const settle = (outcome: Exclude<StepOutcome, 'started'>, note?: string) => {
       Object.assign(step, { outcome, ...(note ? { note } : {}) })
@@ -428,9 +439,10 @@ export class DesktopSession {
     }
   }
 
-  private async show(command: Extract<Command, { action: 'point' }>, window: AppWindow, picture: { width: number; height: number }): Promise<void> {
-    const { x, y, width, height, text } = command
-    this.guide = { x, y, width, height, text, hwnd: window.hwnd, pictureWidth: picture.width, pictureHeight: picture.height }
+  private async show(command: Extract<Command, { action: 'point' }>, picture: Picture): Promise<void> {
+    const { width, height, text } = command
+    const { screen } = picture
+    this.guide = { ...onScreen(picture, command), width: width * screen.width / picture.width, height: height * screen.height / picture.height, text }
     this.message = text
     const reply = await this.wait('guide')
     this.note(command)
@@ -474,6 +486,14 @@ export class DesktopSession {
 
   private guard<T>(work: Promise<T>): Promise<T> { return Promise.race([this.ended, work]) }
 
+  /** The outline on the screen follows the window, which the person may have moved. */
+  private see({ screen }: Picture): void {
+    const old = this.place
+    if (old && old.x === screen.x && old.y === screen.y && old.width === screen.width && old.height === screen.height) return
+    this.place = screen
+    this.changed()
+  }
+
   private plan(act: Act): string {
     const name = 'target' in act && act.target ? ` “${act.target}”` : ''
     return act.action === 'click' ? `${act.double ? 'Double-click' : act.button === 'right' ? 'Right-click' : 'Click'}${name || ' here'}`
@@ -488,7 +508,7 @@ export class DesktopSession {
     const app = window?.app ?? ''
     const id = this.options.steps.start(summary, app)
     this.options.steps.finish(id, outcome, note)
-    this.steps.push({ id, summary, app, outcome, ...(note ? { note } : {}) })
+    this.steps.push({ id, summary, app, outcome, at: new Date().toISOString(), ...(note ? { note } : {}) })
     this.changed()
   }
 

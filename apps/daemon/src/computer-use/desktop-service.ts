@@ -2,27 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { DesktopSession, HelperClient, HelperError, type DesktopHelper, type GrantLevel, type PictureModel, type Provider,
   type SessionView, type StepOutcome } from '@ghost-bot/computer-use/desktop'
 import type { BotRecord } from '@ghost-bot/shared-types/ipc'
-import { z } from 'zod'
+import type { DesktopCommand, DesktopStatus, RevokeApp, StartDesktop } from '@ghost-bot/shared-types/desktop-control'
 import type { BotRepository } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
+import { pictureProvider } from './desktop-models.ts'
 
 const KEPT_SESSIONS = 100
-const id = z.string().min(1).max(200)
-const provider = z.enum(['claude', 'codex', 'antigravity'])
-const level = z.enum(['look', 'act'])
-
-export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000) })
-export const DesktopCommandSchema = z.discriminatedUnion('command', [
-  z.strictObject({ sessionId: id, command: z.enum(['pause', 'resume', 'stop', 'next', 'take-over']) }),
-  z.strictObject({ sessionId: id, command: z.literal('tell'), text: z.string().trim().min(1).max(4000) }),
-  z.strictObject({ sessionId: id, command: z.literal('app'), requestId: id, decision: z.enum(['not-now', 'once', 'always']), level }),
-  z.strictObject({ sessionId: id, command: z.literal('step'), requestId: id, decision: z.enum(['allow-once', 'deny', 'self']) }),
-  /** Goes on with another bot's model. The task stays the first bot's. */
-  z.strictObject({ sessionId: id, command: z.literal('model'), botId: id }),
-])
-export type DesktopCommand = z.infer<typeof DesktopCommandSchema>
-export const RevokeAppSchema = z.strictObject({ botId: id, exe: z.string().min(1).max(4096), provider })
 
 export interface AppGrant { botId: string; exe: string; provider: Provider; app: string; level: GrantLevel; createdAt: string }
 export interface PastStep { app: string; summary: string; outcome: StepOutcome; note: string | null; at: string }
@@ -68,12 +54,20 @@ export class DesktopControlService {
 
   get available(): boolean { return this.options.startHelper !== null }
 
-  async start(input: z.infer<typeof StartDesktopSchema>): Promise<SessionView> {
+  status(): DesktopStatus {
+    return { available: this.available, bots: !this.available ? [] : this.bots.listBots().bots.map(bot => {
+      const about = { botId: bot.id, provider: pictureProvider(bot.runtimeId), modelId: bot.modelId }
+      try { return { ...about, provider: this.options.modelFor(bot).provider, problem: null } }
+      catch (error) { return { ...about, problem: error instanceof DaemonError ? error.message : 'This model cannot be used.' } }
+    }) }
+  }
+
+  async start(input: StartDesktop): Promise<SessionView> {
     const { startHelper } = this.options
     if (!startHelper) throw new DaemonError('DESKTOP_CONTROL_OFF', 'Computer use is not available on this computer.', { statusCode: 501 })
     if (this.busy || this.closing) throw new DaemonError('DESKTOP_BUSY', 'Another bot is using this computer. Stop it first.', { statusCode: 409 })
     const bot = this.bot(input.botId)
-    const model = this.modelFor(bot, bot)
+    const model = this.modelFor(input.modelBotId ? this.bot(input.modelBotId) : bot, bot)
     this.busy = true
     let helper: StartedHelper | null = null
     try {
@@ -194,7 +188,7 @@ export class DesktopControlService {
   }
 
   /** A bot that is working loses the app at once, together with anything allowed only for this task. */
-  revokeGrant({ botId, exe, provider: receiver }: z.infer<typeof RevokeAppSchema>): boolean {
+  revokeGrant({ botId, exe, provider: receiver }: RevokeApp): boolean {
     if (this.session?.view().botId === botId) this.session.stop('You took back a permission.')
     return Number(this.handle.sqlite.prepare('DELETE FROM desktop_app_grants WHERE bot_id = ? AND exe = ? AND provider = ?').run(botId, exe, receiver).changes) > 0
   }

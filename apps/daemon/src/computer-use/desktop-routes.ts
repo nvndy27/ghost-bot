@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { DesktopCommandSchema, DesktopHistoryInputSchema, RevokeAppSchema, StartDesktopSchema } from '@ghost-bot/shared-types/desktop-control'
 import { z } from 'zod'
 import { DaemonError } from '../errors.ts'
-import { DesktopCommandSchema, RevokeAppSchema, StartDesktopSchema, type DesktopControlService } from './desktop-service.ts'
+import type { DesktopControlService } from './desktop-service.ts'
 
 const WATCH_MS = 20_000
 const empty = z.strictObject({})
 const watch = z.strictObject({ after: z.number().int().min(-1) })
-const history = z.strictObject({ botId: z.string().min(1).max(200), limit: z.number().int().min(1).max(100).optional() })
 
 /** Called only after the daemon's token check. Every route is a POST under /desktop-control/. */
 export async function handleDesktopRequest(
@@ -23,7 +23,7 @@ export async function handleDesktopRequest(
   switch (pathname) {
     case '/desktop-control/status':
       await input(empty)
-      sendJson(response, 200, { available: service.available })
+      sendJson(response, 200, service.status())
       return true
     case '/desktop-control/start':
       sendJson(response, 201, await service.start(await input(StartDesktopSchema)))
@@ -49,7 +49,7 @@ export async function handleDesktopRequest(
       sendJson(response, 200, { revoked: service.revokeGrant(await input(RevokeAppSchema)) })
       return true
     case '/desktop-control/history': {
-      const { botId, limit } = await input(history)
+      const { botId, limit } = await input(DesktopHistoryInputSchema)
       sendJson(response, 200, { sessions: service.history(botId, limit) })
       return true
     }

@@ -11,7 +11,8 @@ const STEP_MS = 10_000
 
 const Window = z.object({ hwnd: z.number().int(), pid: z.number().int(), exe: z.string().min(1), app: z.string(), title: z.string(),
   elevated: z.boolean(), own: z.boolean() })
-const Shot = z.object({ id: z.number().int(), hwnd: z.number().int(), width: z.number().int().positive(), height: z.number().int().positive(), png: z.string() })
+const Shot = z.object({ id: z.number().int(), hwnd: z.number().int(), width: z.number().int().positive(), height: z.number().int().positive(), png: z.string(),
+  screen: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }) })
 const Control = z.object({ name: z.string(), role: z.string(), password: z.boolean() })
 const Event = z.discriminatedUnion('event', [
   z.object({ event: z.literal('stopped') }),

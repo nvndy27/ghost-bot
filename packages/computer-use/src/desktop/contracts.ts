@@ -5,8 +5,10 @@ export type Provider = 'claude' | 'codex' | 'antigravity'
 
 /** One window. `exe` is its program's full path: a window title can be faked, so it never decides a permission. */
 export interface AppWindow { hwnd: number; pid: number; exe: string; app: string; title: string; elevated: boolean; own: boolean }
-/** `id` names the picture the helper keeps, to check that the place to click still looks the same. */
-export interface Picture { id: number; hwnd: number; width: number; height: number; png: Buffer }
+/** On the whole desktop, in the screen's own pixels. */
+export interface Box { x: number; y: number; width: number; height: number }
+/** `id` names the picture the helper keeps, to check that the place to click still looks the same. `screen` is where the window was. */
+export interface Picture { id: number; hwnd: number; width: number; height: number; screen: Box; png: Buffer }
 
 export type HelperErrorCode =
   | 'stale_epoch' | 'user_active' | 'wrong_window' | 'own_window' | 'elevated' | 'changed' | 'window_gone' | 'bad_request' | 'failed'

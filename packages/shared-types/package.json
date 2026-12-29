@@ -24,6 +24,7 @@
     "./file-preview": "./file-preview.ts",
     "./tool-result": "./tool-result.ts",
     "./daily-summary": "./daily-summary.ts",
+    "./desktop-control": "./desktop-control.ts",
     "./ipc": "./ipc.ts"
   },
   "dependencies": {

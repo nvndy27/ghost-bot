@@ -1,0 +1,101 @@
+import { z } from 'zod'
+
+/** Computer use on the person's own screen: what the daemon, the main window and the floating bar say to each other. */
+const id = z.string().min(1).max(200)
+export const DesktopProviderSchema = z.enum(['claude', 'codex', 'antigravity'])
+export type DesktopProvider = z.infer<typeof DesktopProviderSchema>
+const level = z.enum(['look', 'act'])
+export type DesktopLevel = z.infer<typeof level>
+
+/** `modelBotId`: work with that bot's model this once. */
+export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000), modelBotId: id.optional() })
+export type StartDesktop = z.infer<typeof StartDesktopSchema>
+export const DesktopCommandSchema = z.discriminatedUnion('command', [
+  z.strictObject({ sessionId: id, command: z.enum(['pause', 'resume', 'stop', 'next', 'take-over']) }),
+  z.strictObject({ sessionId: id, command: z.literal('tell'), text: z.string().trim().min(1).max(4000) }),
+  z.strictObject({ sessionId: id, command: z.literal('app'), requestId: id, decision: z.enum(['not-now', 'once', 'always']), level }),
+  z.strictObject({ sessionId: id, command: z.literal('step'), requestId: id, decision: z.enum(['allow-once', 'deny', 'self']) }),
+  /** Goes on with another bot's model. The task stays the first bot's. */
+  z.strictObject({ sessionId: id, command: z.literal('model'), botId: id }),
+])
+export type DesktopCommand = z.infer<typeof DesktopCommandSchema>
+export const RevokeAppSchema = z.strictObject({ botId: id, exe: z.string().min(1).max(4096), provider: DesktopProviderSchema })
+export type RevokeApp = z.infer<typeof RevokeAppSchema>
+export const DesktopHistoryInputSchema = z.strictObject({ botId: id, limit: z.number().int().min(1).max(100).optional() })
+
+const point = z.object({ x: z.number(), y: z.number() })
+const box = point.extend({ width: z.number(), height: z.number() })
+export type ScreenBox = z.infer<typeof box>
+const outcome = z.enum(['started', 'done', 'refused', 'uncertain'])
+
+export const DesktopSessionSchema = z.object({
+  id, botId: id, task: z.string(), startedAt: z.string(),
+  phase: z.enum(['working', 'held', 'paused', 'app', 'approval', 'question', 'guide', 'blocked', 'done', 'stopped', 'failed']),
+  model: z.object({ provider: DesktopProviderSchema, modelId: z.string(), label: z.string(), most: level }),
+  app: z.string().nullable(),
+  /** On the screen, in its own pixels. */
+  window: box.nullable(), pointer: point.nullable(),
+  message: z.string(),
+  appRequest: z.object({ id, app: z.string(), exe: z.string(), provider: DesktopProviderSchema }).nullable(),
+  approval: z.object({ id, app: z.string(), summary: z.string(), reason: z.string(), text: z.string().optional(), allow: z.boolean() }).nullable(),
+  question: z.string().nullable(),
+  guide: box.extend({ text: z.string() }).nullable(),
+  steps: z.array(z.object({ id: z.string(), summary: z.string(), app: z.string(), outcome, note: z.string().optional(), at: z.string() })),
+})
+export type DesktopSessionView = z.infer<typeof DesktopSessionSchema>
+export const DesktopWatchSchema = z.object({ version: z.number().int(), session: DesktopSessionSchema.nullable() })
+
+/** Which bots can use this computer with the model they have, and in words why one cannot. */
+export const DesktopStatusSchema = z.object({
+  available: z.boolean(),
+  bots: z.array(z.object({ botId: z.string(), provider: DesktopProviderSchema.nullable(), modelId: z.string(), problem: z.string().nullable() })),
+})
+export type DesktopStatus = z.infer<typeof DesktopStatusSchema>
+
+export const DesktopGrantsSchema = z.object({ grants: z.array(z.object({
+  botId: z.string(), exe: z.string(), provider: DesktopProviderSchema, app: z.string(), level, createdAt: z.string() })) })
+export type DesktopGrant = z.infer<typeof DesktopGrantsSchema>['grants'][number]
+export const DesktopHistorySchema = z.object({ sessions: z.array(z.object({
+  id: z.string(), botId: z.string(), task: z.string(), state: z.string(), message: z.string(), startedAt: z.string(), endedAt: z.string().nullable(),
+  steps: z.array(z.object({ app: z.string(), summary: z.string(), outcome, note: z.string().nullable(), at: z.string() })) })) })
+export type DesktopPast = z.infer<typeof DesktopHistorySchema>['sessions'][number]
+
+/** What the floating bar draws. */
+export const FloatingBotSchema = z.object({ id: z.string(), name: z.string(), avatar: z.unknown() })
+/** What the overlay draws: everything in its own window's coordinates. */
+export interface OverlayView {
+  bot: { id: string; name: string; avatar: unknown }
+  window: ScreenBox | null
+  pointer: { x: number; y: number } | null
+  note: string
+  guide: (ScreenBox & { text: string; step: number }) | null
+  looksOnly: boolean
+}
+
+/** The bridge of the main window and of the floating bar. Every call goes through the same checks in the main process. */
+export interface DesktopControlBridge {
+  status(): Promise<DesktopStatus>
+  start(input: StartDesktop): Promise<DesktopSessionView>
+  command(input: DesktopCommand): Promise<boolean>
+  grants(): Promise<DesktopGrant[]>
+  revoke(input: RevokeApp): Promise<boolean>
+  history(botId: string): Promise<DesktopPast[]>
+  /** The task on this computer now or last, at once and after every change. */
+  onSession(listener: (session: DesktopSessionView | null) => void): () => void
+  /** Shows the floating bar for this bot. */
+  openBar(botId: string): Promise<void>
+  /** Whether the short notes beside the bot's pointer are drawn. */
+  showNotes(on: boolean): Promise<void>
+}
+export interface FloatingBarBridge extends DesktopControlBridge {
+  bots(): Promise<{ id: string; name: string; avatar: unknown; runtimeId: string; modelId: string }[]>
+  /** The bot the main window asked to open the bar with. */
+  onOpen(listener: (botId: string | null) => void): () => void
+  /** The bar is as high as what it shows. */
+  resize(height: number): void
+  hide(): void
+  openGhostBot(botId: string): void
+  /** Where the bot's own pointer is, as `window.screenX` counts. */
+  onPointer(listener: (at: { x: number; y: number } | null) => void): () => void
+}
+export interface OverlayBridge { onView(listener: (view: OverlayView | null) => void): () => void }

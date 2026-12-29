@@ -94,9 +94,11 @@ impl Worker {
             Op::Focus { hwnd } => window::focus(HWND(hwnd as _)).map(|()| Value::Null),
             Op::Capture { hwnd, longest } => {
                 let picture = self.capturer.app(HWND(hwnd as _))?.shrink(longest);
+                let (x, y, width, height) = window::bounds(HWND(hwnd as _))?;
                 self.next += 1;
                 let png = picture.png().map_err(|e| ("failed", e))?;
                 let result = json!({ "id": self.next, "hwnd": hwnd, "width": picture.width, "height": picture.height,
+                    "screen": { "x": x, "y": y, "width": width, "height": height },
                     "png": base64::engine::general_purpose::STANDARD.encode(png) });
                 self.shots.push_back(Shot { id: self.next, hwnd, longest, picture });
                 if self.shots.len() > 3 {

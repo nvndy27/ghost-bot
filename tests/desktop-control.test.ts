@@ -101,8 +101,9 @@ const saving = { action: 'click', x: 10, y: 20, target: 'Save', risky: false }
 test('a task over the daemon: asks for the app, asks for a step, runs it, and keeps no typed text or picture', async t => {
   const script: Script = { replies: [saving, typing, { action: 'done', text: 'Saved.' }], asked: [], closed: 0 }
   const d = await daemonWith(t, script)
-  assert.deepEqual(await d.send('/desktop-control/status'), { available: true })
   const { id: botId } = await d.bot()
+  const status = await d.send<{ available: boolean; bots: { botId: string }[] }>('/desktop-control/status')
+  assert.deepEqual([status.available, status.bots.find(bot => bot.botId === botId)], [true, { botId, provider: 'claude', modelId: 'gpt-6.2-mock', problem: null }])
   const { id } = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Save my note' })
   const asks = await d.until(view => view.phase === 'app')
   assert.deepEqual([asks.appRequest!.app, asks.appRequest!.provider, script.asked.length], ['Notes', 'claude', 0])
@@ -205,7 +206,7 @@ test('a step that was running when Ghost Bot crashed is marked uncertain, and is
 test('without the helper Computer use is off, and a helper that cannot start leaves no task behind', async t => {
   const off = await daemonWith(t, { replies: [], asked: [], closed: 0 }, { off: true })
   const { id: botId } = await off.bot()
-  assert.deepEqual(await off.send('/desktop-control/status'), { available: false })
+  assert.deepEqual(await off.send('/desktop-control/status'), { available: false, bots: [] })
   await assert.rejects(off.send('/desktop-control/start', { botId, task: 'x' }), /501/)
   await off.stop()
   const broken = await daemonWith(t, { replies: [], asked: [], closed: 0 }, { mode: 'no-hooks' })
