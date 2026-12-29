@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
 const BASE = 'b401552d8cebc1877bf0a98915d890e370ae41eb'
-const EXPECTED_VERSIONS = Array.from({length:18}, (_,i)=>i+1)
+const EXPECTED_VERSIONS = Array.from({length:19}, (_,i)=>i+1)
 const windows = process.platform === 'win32'
 const [target, evidencePath, installerPath, installerSha256] = process.argv.slice(2)
 assert.ok(target, 'Pass an installed executable/AppImage or --seed-only')

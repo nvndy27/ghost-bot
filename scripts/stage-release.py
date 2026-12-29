@@ -149,7 +149,7 @@ def verify_upgrade(folder, sha, packaged_file, windows):
     data = json_file(folder / "upgrade-0257.json")
     require(data["ok"] is True and data["testedSource"] == sha and data["appVersion"] == VERSION
             and data["baseline"] == BASE and data["baselineVersion"] == "0.2.57"
-            and data["versions"] == list(range(1, 19))
+            and data["versions"] == list(range(1, 20))
             and data["oldMessagesPreserved"] == 3 and data["oldSessionsPreserved"] == 2
             and data["oldGroupTurnsPreserved"] == 1 and data["nativeMockLaunches"] == 2
             and data["settingsPreserved"] and data["localSearchBackfill"] and data["chromiumSandbox"]
