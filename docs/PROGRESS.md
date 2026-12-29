@@ -9,6 +9,13 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Offline: `packages/computer-use/tests/desktop-session.test.ts` (23), `tests/picture-chats.test.ts` (4, stand-in CLIs), `tests/computer-use-bench.test.ts` (4), `tests/desktop-control.test.ts` (8, the real daemon with a stand-in helper), `packages/voice/tests/call.test.ts` (9).
 - Not run: a real model, a real microphone or voice, the maintainer's Windows. `make-cases.ts` drew its 22 pictures; no question was sent.
 
+## Bot motion (#337), 2026-12-29
+
+- `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.
+- Every status looked at large and at 22 px, dark and light, with a tilted bot, the dark Ghost and an uploaded picture.
+- On the maintainer's Windows 11, an installer built from 27fd73c0: a Claude bot in Ask mode asked for a command (eyes wide in the list and over the chat), was approved, read along the line while it ran, and was Ready again; the eyes in an empty chat, in Split, on the row pointed at and in New bot; the tilt and the line around a dark Ghost.
+- Not run: a failed run and reduced motion in the installed app; the load of a long list. Using the computer, Listening and Talking wait for the interface of #335.
+
 ## Left panel opened and closed from its foot (#333), 2026-12-29
 
 - `tests/left-panel-electron.test.ts` (3, the built app): the button is on the same spot open and folded, in Chat and in Terminal; the folded column opens a project, a bot, a group and search, and is kept over a restart; Ctrl+B in Terminal leaves Chat's panel alone; in a small Split the list opens over the chat and the chat does not move.

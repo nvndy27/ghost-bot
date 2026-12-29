@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { DesktopShell } from './workspace/DesktopShell.tsx'
 import './styles/tokens.css'
 import './styles/ui.css'
+import './styles/avatar.css'
 import './styles/left-panel.css'
 import './styles/chat-bar.css'
 import './styles/chat.css'
@@ -11,10 +12,12 @@ import './styles/right-panel.css'
 import './styles/agent-setup.css'
 import './styles/settings.css'
 import { applyChatView } from './state/chatView.ts'
+import { followMouse } from './state/avatarMotion.ts'
 
 const root = createRoot(document.getElementById('root')!)
 const bridge = window.terminalFixture
 applyChatView()
+followMouse()
 const cli = window.cliFixture
 if (cli) {
   void import('./CliFixture.tsx').then(({ CliFixture }) => root.render(<CliFixture bridge={cli} />))

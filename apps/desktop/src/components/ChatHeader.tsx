@@ -20,7 +20,7 @@ export interface ChatHeaderProps extends Partial<Omit<ConversationMenuProps, 'bo
 export function ChatHeader({ bot, project, nav, bell, searchControls, onHandoff, sessions, onSelectSession, onNewChat, ...menu }: ChatHeaderProps) {
   const name = bot && <>
     <ProjectCrumb project={project} />
-    <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} label={`${bot.name} avatar`} />
+    <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} motion={{ id: bot.id, as: 'full' }} label={`${bot.name} avatar`} />
     <strong className="gb-chat-header-title">{bot.name}</strong>
   </>
   return <ChatBar nav={nav} tools={searchControls ?? <>

@@ -1,0 +1,48 @@
+/* Bot avatars. A bot moves only when it has something to say; Ready stands still and blinks.
+   Three groups, one inside the other: -move (the whole body), -body (the tilt the person chose), -look and -lid (the eyes).
+   A pose is a plain transform, so it stays when motion is off; the motion leads to it. */
+.gb-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
+.gb-avatar > svg { display: block; overflow: visible; }
+.gb-avatar-move { transform-origin: 50% 87.5%; }
+.gb-avatar-look, .gb-avatar-lid { transform-origin: 40px 36px; }
+.gb-avatar-eyes { fill: var(--gb-avatar-eye); stroke: var(--gb-avatar-eye); }
+.gb-avatar--custom > .gb-avatar-move { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 22%; background: var(--gb-surface); }
+.gb-avatar--custom img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gb-avatar-error-dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--gb-canvas); border-radius: 50%; background: var(--gb-danger); }
+/* A colour close to the background gets a line around its shape. */
+:root[data-theme='dark'] .gb-avatar-body > [data-near='dark'],
+:root[data-theme='light'] .gb-avatar-body > [data-near='light'] { stroke: color-mix(in srgb, var(--gb-text) 26%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+
+/* Poses. */
+.gb-avatar--approval .gb-avatar-look { transform: scale(1.3); }
+.gb-avatar--error .gb-avatar-move { transform: translateY(5%) rotate(-5deg); }
+[data-gaze] .gb-avatar-look { transform: translate(calc(var(--gb-bot-x, 0) * 8.5px), calc(var(--gb-bot-y, 0) * 7px)) scale(var(--gb-bot-w, 1)); transition: transform 140ms ease-out; }
+
+/* Motions. --gb-bot-delay gives each bot its own blink; --gb-bot-once is how long ago the status began, so one that has played is at its end. */
+.gb-avatar--animated:is(.gb-avatar--idle, .gb-avatar--working) .gb-avatar-lid { animation: gb-avatar-blink 6s ease-in-out var(--gb-bot-delay, 0s) infinite; }
+.gb-avatar--animated.gb-avatar--thinking .gb-avatar-look { animation: gb-avatar-think 3s ease-in-out infinite; }
+.gb-avatar--animated.gb-avatar--working .gb-avatar-look { animation: gb-avatar-read 3s ease-out infinite; }
+.gb-avatar--animated.gb-avatar--working > svg .gb-avatar-move { animation: gb-avatar-nod 3s ease-in-out infinite; }
+.gb-avatar--animated.gb-avatar--approval .gb-avatar-move { animation: gb-avatar-hop .6s ease-out var(--gb-bot-once, 0s) both; }
+.gb-avatar--animated.gb-avatar--approval .gb-avatar-look { animation: gb-avatar-wide .6s ease-out var(--gb-bot-once, 0s) both; }
+.gb-avatar--animated.gb-avatar--completed .gb-avatar-move { animation: gb-avatar-cheer .5s ease-out var(--gb-bot-once, 0s) both; }
+.gb-avatar--animated.gb-avatar--error .gb-avatar-move { animation: gb-avatar-droop .4s ease-out var(--gb-bot-once, 0s) both; }
+
+@keyframes gb-avatar-blink { 0%, 95.5%, 99%, 100% { transform: none; } 97.2% { transform: scaleY(.08); } }
+@keyframes gb-avatar-think { 0%, 42%, 100% { transform: translate(-5px, -5px); } 50%, 92% { transform: translate(5px, -5px); } }
+@keyframes gb-avatar-read {
+  0%, 18%, 100% { transform: translate(-6px, 2px); }
+  22%, 40% { transform: translate(-2px, 2px); }
+  44%, 62% { transform: translate(2px, 2px); }
+  66%, 90% { transform: translate(6px, 2px); }
+}
+@keyframes gb-avatar-nod { 0%, 90%, 100% { transform: none; } 95% { transform: translateY(2px); } }
+@keyframes gb-avatar-hop {
+  0%, 100% { transform: none; }
+  18% { transform: scale(1.08, .9); }
+  50% { transform: translateY(-16%) scale(.96, 1.05); }
+  78% { transform: scale(1.06, .93); }
+}
+@keyframes gb-avatar-wide { 0% { transform: none; } 50%, 100% { transform: scale(1.3); } }
+@keyframes gb-avatar-cheer { 0%, 100% { transform: none; } 45% { transform: translateY(-7.5%) rotate(-5deg); } }
+@keyframes gb-avatar-droop { 0% { transform: none; } 100% { transform: translateY(5%) rotate(-5deg); } }

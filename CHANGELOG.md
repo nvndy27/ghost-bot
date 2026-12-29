@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.
+
+- The list shows Working once a bot writes or uses a tool, and Problem when its reply failed. It used to say Thinking for the first and Ready for the second.
+
+- The eyes follow the mouse in an empty chat, in the bot editor and on the bot you point at in the list.
+
+- The tilt you choose for a bot is kept while it moves. It was lost as long as Animate was on.
+
 ## 0.2.72
 
 - The left panel opens and closes from a button at its foot, beside Settings, in Chat, Split and Terminal, as the right panel does. The buttons over the chat and in the title bar are gone.

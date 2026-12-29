@@ -94,6 +94,10 @@ export function SidebarSearch({ label, value, onChange }: { label: string; value
   </label>
 }
 
+/** A bot in the list. One that waits in any of its chats needs you, whatever the chat on screen does. */
+const ListAvatar = ({ bot, waiting }: { bot: WorkspaceBot; waiting?: boolean }) =>
+  <BotAvatar config={bot.avatar} status={waiting ? 'approval' : bot.avatarStatus} size={22} motion={{ id: `list:${bot.id}`, as: 'list' }} />
+
 /** Opens and folds the panel, beside Settings. Folded, the two stand one over the other, and the button is where it was. */
 export function SidebarFoot({ onOpenSettings, collapsed, onToggle, label }: { onOpenSettings: () => void; collapsed: boolean; onToggle: () => void; label: string }) {
   const Fold = collapsed ? PanelLeftOpen : PanelLeftClose
@@ -153,8 +157,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
     const pinned = pinnedBots.has(bot.id)
     const unread = unreadCountByBot[bot.id] ?? 0
     return <div key={bot.id} className="gb-side-row" data-bot-id={bot.id}>
-      <button type="button" className="gb-list-row gb-bot-item" aria-current={active || undefined} onClick={() => props.onSelectBot(bot.id)}>
-        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={22} />
+      <button type="button" className="gb-list-row gb-bot-item" data-gaze-area aria-current={active || undefined} onClick={() => props.onSelectBot(bot.id)}>
+        <ListAvatar bot={bot} waiting={waitingBotIds?.has(bot.id)} />
         <span className="gb-grow" title={bot.name}>{bot.name}</span>
         {waitingBotIds?.has(bot.id) && <span className="gb-side-waiting" role="img" title="Approval needed" aria-label="Approval needed"><TriangleAlert {...icon} /></span>}
         {unread > 0 && <span className="gb-unread-pill" title={`${unread} unread`} aria-label={`${unread} unread conversation${unread === 1 ? '' : 's'}`}>{unread}</span>}
@@ -321,7 +325,7 @@ export function LeftRail(props: RailProps) {
   const current = props.activeTeamId ? teams.find((team) => team.id === props.activeTeamId)?.projectId : bots.find((bot) => bot.id === props.activeBotId)?.projectId
   const note = (of: WorkspaceBot[]) => of.some((bot) => waitingBotIds?.has(bot.id)) ? 'waiting' : of.some((bot) => (unreadCountByBot[bot.id] ?? 0) > 0) ? 'unread' : undefined
   const cell = (id: string, name: string, mark: ReactNode, active: boolean, onClick: () => void, news?: 'waiting' | 'unread') =>
-    <button key={id} type="button" className="gb-rail-cell" aria-current={active || undefined} aria-label={news ? `${name}, ${news === 'waiting' ? 'approval needed' : 'unread'}` : name}
+    <button key={id} type="button" className="gb-rail-cell" data-gaze-area aria-current={active || undefined} aria-label={news ? `${name}, ${news === 'waiting' ? 'approval needed' : 'unread'}` : name}
       title={news ? `${name}\n${news === 'waiting' ? 'Approval needed' : 'Unread'}` : name} onClick={onClick}>{mark}{news && <i data-news={news} aria-hidden="true" />}</button>
   const ownBots = orderSidebarItems(bots, organization?.pinnedBotIds ?? [], organization?.botOrder ?? []).filter(personal)
   const ownTeams = orderSidebarItems(teams, organization?.pinnedTeamIds ?? [], organization?.teamOrder ?? []).filter(personal)
@@ -339,7 +343,7 @@ export function LeftRail(props: RailProps) {
         if (bot) props.onSelectBot(bot.id); else props.onToggle()
       }, note(bots.filter((bot) => bot.projectId === project.projectId))))}
       {projects.length > 0 && ownBots.length + ownTeams.length > 0 && <hr />}
-      {ownBots.map((bot) => cell(bot.id, bot.name, <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={22} />, bot.id === props.activeBotId, () => props.onSelectBot(bot.id), note([bot])))}
+      {ownBots.map((bot) => cell(bot.id, bot.name, <ListAvatar bot={bot} waiting={waitingBotIds?.has(bot.id)} />, bot.id === props.activeBotId, () => props.onSelectBot(bot.id), note([bot])))}
       {ownTeams.map((team) => cell(team.id, team.name, <TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={22} />, team.id === props.activeTeamId, () => props.onSelectTeam(team.id)))}
     </div>
     <SidebarFoot label="Show left sidebar" collapsed onToggle={props.onToggle} onOpenSettings={props.onOpenSettings} />
