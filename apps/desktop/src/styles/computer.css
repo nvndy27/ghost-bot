@@ -30,7 +30,8 @@
 .gb-computer-wait { width: 14px; height: 14px; border: 2px solid var(--gb-border); border-top-color: currentColor; border-radius: 50%; }
 .gb-computer-bar > .gb-computer-problem, .gb-computer-problem { margin: 0; padding: 4px 8px; color: var(--gb-danger); font-size: var(--gb-text-xs); overflow-wrap: anywhere; }
 .gb-computer-menu { box-sizing: border-box; width: 360px; max-height: 320px; margin-bottom: var(--gb-space-2); overflow: hidden auto; box-shadow: 0 4px 12px rgb(0 0 0 / .3); }
-.gb-computer-menu[data-for='model'] { margin-left: auto; }
+.gb-computer-models { display: flex; width: 560px; margin-left: auto; padding: 0; overflow: hidden; }
+.gb-computer-models .gb-list-row[aria-selected='true'] { background: var(--gb-surface-active); font-weight: 400; }
 .gb-computer-menu .gb-list-row > small { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-computer-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

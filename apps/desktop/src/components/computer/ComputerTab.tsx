@@ -35,7 +35,7 @@ export function ComputerTab({ bots, onBrowser }: { bots: readonly WorkspaceBot[]
   const failed = (error: unknown) => setProblem(errorText(error, 'Ghost Bot is not answering.'))
 
   const read = useCallback(async () => {
-    if (!bridge) return setStatus({ available: false, bots: [] })
+    if (!bridge) return setStatus({ available: false, models: [], bots: [] })
     const found = await bridge.status()
     setStatus(found)
     if (!found.available || !bot) return

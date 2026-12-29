@@ -26,11 +26,13 @@ async function checkBar(page: Page) {
   await page.getByRole('menuitemradio', { name: /Researcher/ }).click()
   await button('Model: GPT-6.1 Terra').click()
   await shot(page, 'computer-bar-menu')
-  await page.getByRole('menuitemradio', { name: /Gemini Helium/ }).click()
+  assert.equal(await page.getByRole('option', { name: /GPT-6 Luna/ }).isDisabled(), true, 'not measured')
+  await page.getByRole('option', { name: /Google AI/ }).click()
+  await page.getByRole('option', { name: 'Gemini Helium' }).click()
   await bar.getByRole('textbox').fill('Export the note')
   await page.keyboard.press('Shift+Enter')
   await page.keyboard.press('Enter')
-  assert.deepEqual(await asked(page), [{ botId: 'res', task: 'Export the note', modelBotId: 'wri' }])
+  assert.deepEqual(await asked(page), [{ botId: 'res', task: 'Export the note', model: { provider: 'antigravity', modelId: 'gemini-helium' } }])
 
   // At work: the bot's face, its words and the buttons.
   await bar.getByText('Opening the Export menu').waitFor()
@@ -59,8 +61,8 @@ async function checkBar(page: Page) {
 
   // Another model goes on with the same task.
   await session(page, { phase: 'blocked', message: 'Claude reached its 5-hour limit' })
-  await button('Continue with Codex').click()
-  assert.deepEqual(await asked(page), [{ sessionId: 's', command: 'model', botId: 'res' }])
+  await button('Continue with GPT-6.1 Terra').click()
+  assert.deepEqual(await asked(page), [{ sessionId: 's', command: 'model', model: { provider: 'codex', modelId: 'gpt-6.1-terra' } }])
   await shot(page, 'computer-bar-blocked')
 
   // Ended: Close puts it away and the next opening starts empty.

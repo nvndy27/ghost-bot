@@ -18,6 +18,7 @@ const bridge: FloatingBarBridge = {
   openBar: botId => ipcRenderer.invoke(PREFIX + 'open', botId),
   showNotes: value => ipcRenderer.invoke(PREFIX + 'notes', value),
   bots: () => ipcRenderer.invoke(PREFIX + 'bots'),
+  models: provider => ipcRenderer.invoke(PREFIX + 'models', provider),
   onOpen: listener => { void ipcRenderer.invoke(PREFIX + 'opened-for').then(listener, () => {}); return on('opened', listener) },
   resize: height => ipcRenderer.send(PREFIX + 'resize', height),
   hide: () => ipcRenderer.send(PREFIX + 'hide'),

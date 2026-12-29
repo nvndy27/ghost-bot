@@ -20,8 +20,10 @@ export const base: DesktopSessionView = {
 export const sent: unknown[] = []
 let tell: (session: DesktopSessionView | null) => void = () => {}
 const bridge = {
-  status: async () => ({ available: true, bots: BOTS.map(bot => ({ botId: bot.id, provider: bot.id === 'dev' ? 'claude' : bot.id === 'res' ? 'codex' : 'antigravity', modelId: bot.modelId, problem: null })) }),
+  status: async () => ({ available: true, models: [{ provider: 'claude', modelId: 'claude-sonnet-5-6' }, { provider: 'codex', modelId: 'gpt-6.1-terra' }, { provider: 'antigravity', modelId: 'gemini-helium' }], bots: BOTS.map(bot => ({ botId: bot.id, provider: bot.id === 'dev' ? 'claude' : bot.id === 'res' ? 'codex' : 'antigravity', modelId: bot.modelId, problem: null })) }),
   bots: async () => BOTS,
+  models: async (provider: string) => ({ ready: true, detail: '', models: provider === 'claude' ? [{ id: 'claude-sonnet-5-6', label: 'Sonnet 5.6' }, { id: 'opus', label: 'Opus 5.6' }]
+    : provider === 'codex' ? [{ id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' }, { id: 'gpt-6-luna', label: 'GPT-6 Luna' }] : [{ id: 'gemini-helium', label: 'Gemini Helium' }] }),
   start: async (input: unknown) => { sent.push(input); return base },
   command: async (input: unknown) => { sent.push(input); return true },
   onSession: (listener: typeof tell) => { tell = listener; return () => {} },

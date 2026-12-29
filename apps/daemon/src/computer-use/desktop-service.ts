@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { DesktopSession, HelperClient, HelperError, type DesktopHelper, type GrantLevel, type PictureModel, type Provider,
   type SessionView, type StepOutcome } from '@ghost-bot/computer-use/desktop'
 import type { BotRecord } from '@ghost-bot/shared-types/ipc'
-import type { DesktopCommand, DesktopStatus, RevokeApp, StartDesktop } from '@ghost-bot/shared-types/desktop-control'
+import type { DesktopCommand, DesktopModelRef, DesktopStatus, RevokeApp, StartDesktop } from '@ghost-bot/shared-types/desktop-control'
 import type { BotRepository } from '../bots/repository.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets } from '../errors.ts'
-import { pictureProvider } from './desktop-models.ts'
+import { pictureProvider, runtimeOf } from './desktop-models.ts'
 
 const KEPT_SESSIONS = 100
 
@@ -18,12 +18,17 @@ export type StartedHelper = DesktopHelper & { close(): Promise<void> }
 export interface DesktopControlOptions {
   /** Null: this computer has no helper, so Computer use is off. */
   startHelper: (() => Promise<StartedHelper>) | null
-  modelFor: (bot: BotRecord) => PictureModel
+  modelFor: (choice: ModelChoice) => PictureModel
+  /** The measured ones; null when any may be tried. */
+  models?: DesktopStatus['models']
 }
 
+type ModelChoice = Pick<BotRecord, 'runtimeId' | 'modelId'>
 export const helperStarter = (command: string, args: string[] = []) => (): Promise<StartedHelper> =>
   // The parent is the desktop app, which owns every Ghost Bot window.
   HelperClient.start({ command, args, ownPids: [process.pid, process.ppid] })
+
+const chosen = ({ provider, modelId }: DesktopModelRef): ModelChoice => ({ runtimeId: runtimeOf(provider), modelId })
 
 /** One bot at a time uses this computer. Holds the app permissions and the history; the picture loop is DesktopSession. */
 export class DesktopControlService {
@@ -55,7 +60,7 @@ export class DesktopControlService {
   get available(): boolean { return this.options.startHelper !== null }
 
   status(): DesktopStatus {
-    return { available: this.available, bots: !this.available ? [] : this.bots.listBots().bots.map(bot => {
+    return { available: this.available, models: this.options.models ?? null, bots: !this.available ? [] : this.bots.listBots().bots.map(bot => {
       const about = { botId: bot.id, provider: pictureProvider(bot.runtimeId), modelId: bot.modelId }
       try { return { ...about, provider: this.options.modelFor(bot).provider, problem: null } }
       catch (error) { return { ...about, problem: error instanceof DaemonError ? error.message : 'This model cannot be used.' } }
@@ -67,7 +72,7 @@ export class DesktopControlService {
     if (!startHelper) throw new DaemonError('DESKTOP_CONTROL_OFF', 'Computer use is not available on this computer.', { statusCode: 501 })
     if (this.busy || this.closing) throw new DaemonError('DESKTOP_BUSY', 'Another bot is using this computer. Stop it first.', { statusCode: 409 })
     const bot = this.bot(input.botId)
-    const model = this.modelFor(input.modelBotId ? this.bot(input.modelBotId) : bot, bot)
+    const model = this.modelFor(input.model ? chosen(input.model) : bot, bot)
     this.busy = true
     let helper: StartedHelper | null = null
     try {
@@ -137,9 +142,9 @@ export class DesktopControlService {
     return session.view()
   }
 
-  /** Whose model it is, and whose task: a read-only bot may look and point, with any model. */
-  private modelFor(bot: BotRecord, worker: BotRecord): PictureModel {
-    const model = this.options.modelFor(bot)
+  /** Which model, and whose task: a read-only bot may look and point, with any model. */
+  private modelFor(choice: ModelChoice, worker: BotRecord): PictureModel {
+    const model = this.options.modelFor(choice)
     return worker.permission === 'read-only' ? { ...model, most: 'look' } : model
   }
 
@@ -162,7 +167,7 @@ export class DesktopControlService {
       case 'tell': session.tell(input.text); return true
       case 'app': return session.decideApp(input.requestId, input.decision, input.level)
       case 'step': return session.decide(input.requestId, input.decision)
-      case 'model': session.useModel(this.modelFor(this.bot(input.botId), this.bot(session.view().botId))); return true
+      case 'model': session.useModel(this.modelFor(chosen(input.model), this.bot(session.view().botId))); return true
     }
   }
 

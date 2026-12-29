@@ -516,6 +516,7 @@ export class GhostBotDaemon {
       startHelper: (MEASURED.length || this.options.computerUnmeasured) && this.options.computerHelper && this.runtimeMode === 'codex' && this.options.socketPath ? helperStarter(this.options.computerHelper) : null,
       modelFor: bot => pictureModelFor(bot, { claude: this.claudePlan, claudeCommand: this.options.claudeCommand ?? null, antigravity: this.antigravity,
         hostHome: this.options.hostHome ?? null, registry: this.runtimeRegistry, unmeasured: this.options.computerUnmeasured ?? false }),
+      models: this.options.computerUnmeasured ? null : MEASURED.map(({ provider, modelId }) => ({ provider, modelId })),
     })
     this.desktopControl.reconcileOnStartup()
     this.terminalService = new ScopedTerminalService(dbHandle, this.botRepo)

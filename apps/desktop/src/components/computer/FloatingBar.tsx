@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronDown, CircleAlert, Hand, Maximize2, Pause, Play, ShieldCheck, Square, TriangleAlert, X } from 'lucide-react'
 import type { AvatarConfig } from '@ghost-bot/avatar/presets'
-import type { DesktopCommand, DesktopLevel, DesktopSessionView, DesktopStatus, FloatingBarBridge } from '@ghost-bot/shared-types/desktop-control'
+import type { DesktopCatalog, DesktopCommand, DesktopLevel, DesktopModelRef, DesktopProvider, DesktopSessionView, DesktopStatus, FloatingBarBridge } from '@ghost-bot/shared-types/desktop-control'
 import { pointBot } from '../../state/avatarMotion.ts'
-import { doingNow, faceOf, isOver, PROVIDERS, useNow, workedFor } from '../../state/desktopSession.ts'
+import { doingNow, faceOf, isOver, PROVIDER_IDS, PROVIDERS, useNow, workedFor } from '../../state/desktopSession.ts'
 import { formatModelDisplayName } from '../../state/modelDisplayName.ts'
 import { errorText } from '../../state/userText.ts'
 import { BotAvatar } from '../BotAvatar.tsx'
@@ -12,7 +12,7 @@ import { ProviderMark } from '../ModelPicker.tsx'
 import { Segments } from '../SettingsParts.tsx'
 
 type Bot = Awaited<ReturnType<FloatingBarBridge['bots']>>[number]
-type BotStatus = DesktopStatus['bots'][number]
+const NONE: DesktopStatus = { available: false, models: [], bots: [] }
 const icon = { size: ICON_SIZE.sm, 'aria-hidden': true } as const
 const LAST_BOT = 'ghost-bot.computer.bot'
 
@@ -30,10 +30,12 @@ function useReady(card: string | undefined): boolean {
 /** The window that stays over the other apps: what to do, what the bot does now, and what it has to ask. */
 export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
   const [bots, setBots] = useState<Bot[]>([])
-  const [status, setStatus] = useState<BotStatus[]>([])
+  const [status, setStatus] = useState<DesktopStatus>(NONE)
   const [session, setSession] = useState<DesktopSessionView | null>(null)
   const [botId, setBotId] = useState<string | null>(null)
-  const [modelBot, setModelBot] = useState<string | null>(null)
+  const [choice, setChoice] = useState<DesktopModelRef | null>(null)
+  const [catalogs, setCatalogs] = useState<Partial<Record<DesktopProvider, DesktopCatalog>>>({})
+  const [viewing, setViewing] = useState<DesktopProvider>('claude')
   const [closed, setClosed] = useState<string | null>(null)
   const [menu, setMenu] = useState<'bot' | 'model' | null>(null)
   const [text, setText] = useState('')
@@ -46,8 +48,11 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
   useEffect(() => bridge.onSession(next => { setSession(next); setProblem('') }), [bridge])
   useEffect(() => bridge.onOpen(opened => {
     setMenu(null); setProblem('')
-    void Promise.all([bridge.bots(), bridge.status()]).then(([all, { bots: states }]) => {
-      setBots(all); setStatus(states)
+    for (const provider of PROVIDER_IDS) void bridge.models(provider).catch(error => ({ ready: false, detail: errorText(error, 'It does not answer.'), models: [] }))
+      .then(catalog => setCatalogs(old => ({ ...old, [provider]: catalog })))
+    void Promise.all([bridge.bots(), bridge.status()]).then(([all, found]) => {
+      setBots(all); setStatus(found)
+      const states = found.bots
       const works = (id: string | null) => states.some(state => state.botId === id && !state.problem)
       const last = localStorage.getItem(LAST_BOT)
       setBotId(old => opened && all.some(bot => bot.id === opened) ? opened : works(old) ? old : works(last) ? last : states.find(state => !state.problem)?.botId ?? all[0]?.id ?? null)
@@ -75,13 +80,15 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
   const now = useNow(running)
   const bot = bots.find(each => each.id === (shown?.botId ?? botId))
   const name = bot?.name ?? 'your bot'
-  const stateOf = (id: string | null | undefined) => status.find(state => state.botId === id)
-  const model = running ? { provider: shown!.model.provider, label: formatModelDisplayName(shown!.model.modelId, shown!.model.label) } : (() => {
-    const state = stateOf(modelBot) ?? stateOf(bot?.id)
-    return state?.provider ? { provider: state.provider, label: formatModelDisplayName(state.modelId) } : null
-  })()
+  const nameOf = ({ provider, modelId }: DesktopModelRef) => {
+    const found = catalogs[provider]?.models.find(each => each.id === modelId)
+    return found ? found.label : formatModelDisplayName(modelId)
+  }
+  const allowed = ({ provider, modelId }: DesktopModelRef) => status.models === null || status.models.some(each => each.provider === provider && each.modelId === modelId)
+  const stateOf = (id: string | null | undefined) => status.bots.find(state => state.botId === id)
   const own = stateOf(bot?.id)
-  const why = !running && !modelBot ? own?.problem : null
+  const model: DesktopModelRef | null = running ? { provider: shown!.model.provider, modelId: shown!.model.modelId } : choice ?? (own?.provider ? { provider: own.provider, modelId: own.modelId } : null)
+  const why = !running && !choice ? own?.problem : null
 
   const card = shown?.appRequest?.id ?? shown?.approval?.id
   const ready = useReady(card)
@@ -99,16 +106,22 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
     if (running) { send({ sessionId, command: 'tell', text: said }); setText(''); return }
     setStarting(true); setProblem(''); setMenu(null)
     localStorage.setItem(LAST_BOT, bot.id)
-    bridge.start({ botId: bot.id, task: said, ...(modelBot && modelBot !== bot.id ? { modelBotId: modelBot } : {}) })
+    bridge.start({ botId: bot.id, task: said, ...(choice ? { model: choice } : {}) })
       .then(view => { setSession(view); setText('') }, error => setProblem(errorText(error, 'Computer use could not start.')))
       .finally(() => setStarting(false))
   }
   const stop = <button type="button" className="gb-btn gb-computer-stop" onClick={() => send({ sessionId, command: 'stop' })}><Square size={12} aria-hidden="true" />Stop</button>
   const open = bot && <IconButton label="Open Ghost Bot" onClick={() => bridge.openGhostBot(bot.id)}><Maximize2 {...icon} /></IconButton>
-  const pickModel = (id: string) => {
+  const pickModel = (next: DesktopModelRef) => {
     setMenu(null)
-    if (running) send({ sessionId, command: 'model', botId: id })
-    else setModelBot(id)
+    if (running) send({ sessionId, command: 'model', model: next })
+    else setChoice(next)
+  }
+  /** What another provider would go on with: the model one of the bots has, or else its first. */
+  const bestOf = (provider: DesktopProvider): DesktopModelRef | undefined => {
+    const used = status.bots.find(state => state.provider === provider && !state.problem)
+    const catalog = catalogs[provider]
+    return used ? { provider, modelId: used.modelId } : catalog?.ready ? catalog.models.map(({ id }) => ({ provider, modelId: id })).find(allowed) : undefined
   }
 
   const head = (mark: ReactNode, title: string, actions: ReactNode, time = true) => <div className="gb-computer-head">
@@ -121,8 +134,9 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
       <BotAvatar config={bot.avatar as AvatarConfig} size={24} motion={{ id: bot.id, as: 'full' }} /><ChevronDown size={12} aria-hidden="true" /></button>}
     <textarea ref={input} rows={1} value={text} placeholder={placeholder} aria-label={placeholder} maxLength={4000} onChange={event => setText(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit() } }} />
-    {model && <button type="button" className="gb-computer-pick" aria-label={`Model: ${model.label}`} title="Choose a model" aria-expanded={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')}>
-      <ProviderMark runtimeId={PROVIDERS[model.provider].runtimeId} /><span>{model.label}</span><ChevronDown size={12} aria-hidden="true" /></button>}
+    {model && <button type="button" className="gb-computer-pick" aria-label={`Model: ${nameOf(model)}`} title={`${PROVIDERS[model.provider].plan} · ${nameOf(model)}`} aria-haspopup="dialog" aria-expanded={menu === 'model'}
+      onClick={() => { setViewing(model.provider); setMenu(menu === 'model' ? null : 'model') }}>
+      <ProviderMark runtimeId={PROVIDERS[model.provider].runtimeId} /><span>{nameOf(model)}</span><ChevronDown size={12} aria-hidden="true" /></button>}
     <button type="submit" className={`gb-send-btn${text.trim() ? ' ready' : ''}`} aria-label={running ? 'Send' : 'Start'} title={running ? 'Send' : 'Start'} disabled={!text.trim() || starting || Boolean(why)}>
       {starting ? <span className="gb-spin gb-computer-wait" aria-hidden="true" /> : <ArrowUp {...icon} />}</button>
   </form>
@@ -155,13 +169,13 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
       </>
     }
     if (phase === 'blocked') {
-      const others = status.filter((state, index) => state.provider && !state.problem && state.provider !== shown.model.provider && status.findIndex(each => each.provider === state.provider && !each.problem) === index)
+      const others = PROVIDER_IDS.filter(provider => provider !== shown.model.provider).flatMap(provider => bestOf(provider) ?? [])
       const last = shown.steps.at(-1)?.summary
       return <>
         {head(<CircleAlert {...icon} className="gb-computer-bad" />, message, <>{stop}{open}</>)}
-        <p>{last && `Its last step: ${last}. `}{others.length ? 'Another model can go on from here. It gets the same pictures.' : 'No bot has another model that can go on.'}</p>
-        {others.length > 0 && <div className="gb-computer-answers">{others.map(state => <button key={state.botId} type="button" className="gb-btn" onClick={() => pickModel(state.botId)}>
-          <ProviderMark runtimeId={PROVIDERS[state.provider!].runtimeId} />Continue with {PROVIDERS[state.provider!].name}</button>)}</div>}
+        <p>{last && `Its last step: ${last}. `}{others.length ? 'Another model can go on from here. It gets the same pictures.' : 'No other model can go on.'}</p>
+        {others.length > 0 && <div className="gb-computer-answers">{others.map(other => <button key={other.provider} type="button" className="gb-btn" onClick={() => pickModel(other)}>
+          <ProviderMark runtimeId={PROVIDERS[other.provider].runtimeId} />Continue with {nameOf(other)}</button>)}</div>}
       </>
     }
     if (phase === 'question') return <>{head(null, `${name} asks`, <>{stop}{open}</>)}<p>{shown.question}</p>{composer('Write your answer')}</>
@@ -185,24 +199,29 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
 
   const tone = shown && (shown.phase === 'app' || shown.phase === 'approval') ? 'ask' : shown && (shown.phase === 'blocked' || shown.phase === 'failed') ? 'bad' : undefined
   const waits = tone === 'ask' || shown?.phase === 'question' || shown?.phase === 'blocked'
-  // Two bots with the same model are one choice; the chosen bot's own comes first.
-  const models = status.filter(state => state.provider).sort((a, b) => Number(b.botId === bot?.id) - Number(a.botId === bot?.id))
-    .filter((state, index, all) => all.findIndex(each => each.provider === state.provider && each.modelId === state.modelId) === index)
+  const catalog = catalogs[viewing]
+  const listed = catalog?.models.map(each => ({ provider: viewing, modelId: each.id })) ?? []
+  // One the provider does not list any more still works, and is named.
+  if (catalog && model?.provider === viewing && !listed.some(each => each.modelId === model.modelId)) listed.unshift(model)
   return <div ref={root} className="gb-computer-window" data-gaze-area="" onKeyDown={event => {
     if (event.key !== 'Escape') return
     if (menu) setMenu(null)
     else if (!running) bridge.hide()
   }}>
-    {menu && <div className="gb-menu gb-computer-menu" data-for={menu} role="menu" aria-label={menu === 'bot' ? 'Choose a bot' : 'Choose a model'}>
-      {menu === 'bot' ? bots.map(each => { const state = stateOf(each.id); return <button key={each.id} type="button" role="menuitemradio" aria-checked={each.id === bot?.id} className="gb-list-row"
-        disabled={!state?.provider} title={state?.problem ?? undefined} onClick={() => { setBotId(each.id); setModelBot(null); setMenu(null); input.current?.focus() }}>
+    {menu === 'bot' && <div className="gb-menu gb-computer-menu" role="menu" aria-label="Choose a bot">
+      {bots.map(each => { const state = stateOf(each.id); return <button key={each.id} type="button" role="menuitemradio" aria-checked={each.id === bot?.id} className="gb-list-row"
+        disabled={!state?.provider} title={state?.problem ?? undefined} onClick={() => { setBotId(each.id); setChoice(null); setMenu(null); input.current?.focus() }}>
         <BotAvatar config={each.avatar as AvatarConfig} size={22} /><span className="gb-grow">{each.name}</span>
-        <small>{state?.problem ?? (state ? formatModelDisplayName(state.modelId) : '')}</small>{each.id === bot?.id && <Check {...icon} />}</button> })
-        : models.map(state => { const chosen = running ? state.provider === shown!.model.provider && state.modelId === shown!.model.modelId : state.botId === (modelBot ?? bot?.id)
-          return <button key={state.botId} type="button" role="menuitemradio" aria-checked={chosen} className="gb-list-row" disabled={Boolean(state.problem)} title={state.problem ?? undefined}
-            onClick={() => pickModel(state.botId)}><ProviderMark runtimeId={PROVIDERS[state.provider!].runtimeId} /><span className="gb-grow">{formatModelDisplayName(state.modelId)}</span>
-            <small>{state.problem ?? PROVIDERS[state.provider!].name}</small>{chosen && <Check {...icon} />}</button> })}
-    </div>}
+        <small>{state?.problem ?? (state?.provider ? nameOf({ provider: state.provider, modelId: state.modelId }) : '')}</small>{each.id === bot?.id && <Check {...icon} />}</button> })}</div>}
+    {menu === 'model' && <div className="gb-menu gb-computer-menu gb-computer-models" role="dialog" aria-label="Choose a model">
+      <div className="gb-model-col gb-model-col--providers" role="listbox" aria-label="Provider">
+        {PROVIDER_IDS.map(id => <button key={id} type="button" role="option" aria-selected={id === viewing} className="gb-list-row gb-model-provider" onClick={() => setViewing(id)}>
+          <span className="gb-model-tile"><ProviderMark runtimeId={PROVIDERS[id].runtimeId} /></span><span className="gb-grow"><span>{PROVIDERS[id].plan}</span><small>{PROVIDERS[id].tool}</small></span></button>)}</div>
+      <div className="gb-model-col">
+        {!catalog ? <p className="gb-model-empty" role="status">Reading the models…</p> : !catalog.ready ? <p className="gb-model-empty">{catalog.detail || 'Not connected.'}</p>
+          : <div className="gb-model-list" role="listbox" aria-label="Model">{listed.map(each => { const on = model?.provider === viewing && model.modelId === each.modelId, can = allowed(each)
+            return <button key={each.modelId} type="button" role="option" aria-selected={on} className="gb-list-row" disabled={!can} title={can ? undefined : 'Not checked for Computer use yet'} onClick={() => pickModel(each)}>
+              <span className="gb-grow">{nameOf(each)}</span>{!can && <small>Not checked yet</small>}{on && <Check {...icon} />}</button> })}</div>}</div></div>}
     <section className="gb-computer-bar" data-tone={tone} role={waits ? 'alert' : 'group'} aria-label="Computer use">
       {body()}
       {(problem || why) && <p className="gb-computer-problem" role="alert">{problem || why}</p>}

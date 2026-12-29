@@ -4,11 +4,13 @@ import type { AvatarStatus } from '../types/workspace.ts'
 import { pointBot } from './avatarMotion.ts'
 import { elapsed } from './userText.ts'
 
-export const PROVIDERS: Record<DesktopProvider, { name: string; runtimeId: string }> = {
-  claude: { name: 'Claude', runtimeId: 'claude-plan' },
-  codex: { name: 'Codex', runtimeId: 'codex' },
-  antigravity: { name: 'Antigravity', runtimeId: 'antigravity-acp' },
+/** In the order and with the names of the chat's model menu. */
+export const PROVIDERS: Record<DesktopProvider, { name: string; plan: string; tool: string; runtimeId: string }> = {
+  codex: { name: 'Codex', plan: 'ChatGPT', tool: 'Codex', runtimeId: 'codex' },
+  claude: { name: 'Claude', plan: 'Claude', tool: 'Claude Code', runtimeId: 'claude-plan' },
+  antigravity: { name: 'Antigravity', plan: 'Google AI', tool: 'Antigravity', runtimeId: 'antigravity-acp' },
 }
+export const PROVIDER_IDS = Object.keys(PROVIDERS) as DesktopProvider[]
 type Phase = DesktopSessionView['phase']
 export const isOver = (phase: Phase) => phase === 'done' || phase === 'stopped' || phase === 'failed'
 export const needsYou = (phase: Phase) => ['paused', 'app', 'approval', 'question', 'guide', 'blocked'].includes(phase)

@@ -20,6 +20,8 @@ export const MEASURED: Measured[] = [
 
 const PROVIDERS: Record<string, Provider> = { 'claude-plan': 'claude', codex: 'codex', 'antigravity-acp': 'antigravity' }
 export const pictureProvider = (runtimeId: string): Provider | null => PROVIDERS[runtimeId] ?? null
+/** What a bot saves for a provider. */
+export const runtimeOf = (provider: Provider) => Object.keys(PROVIDERS).find(id => PROVIDERS[id] === provider)!
 
 export interface PictureSources {
   claude: ClaudePlanCliAdapter
@@ -32,16 +34,17 @@ export interface PictureSources {
   unmeasured?: boolean
 }
 
-export function pictureModelFor(bot: BotRecord, sources: PictureSources): PictureModel {
+export function pictureModelFor(bot: Pick<BotRecord, 'runtimeId' | 'modelId'>, sources: PictureSources): PictureModel {
   const provider = pictureProvider(bot.runtimeId)
   if (!provider) throw new DaemonError('DESKTOP_MODEL_UNSUPPORTED', 'Computer use works with Claude, Codex and Antigravity bots.', { statusCode: 400 })
   const measured = (sources.measured ?? MEASURED).find(m => m.provider === provider && m.modelId === bot.modelId)
   if (!measured && !sources.unmeasured) {
-    throw new DaemonError('DESKTOP_MODEL_UNSUPPORTED', `${bot.modelId} has not been checked for Computer use yet. Choose another model for this bot.`, { statusCode: 400 })
+    throw new DaemonError('DESKTOP_MODEL_UNSUPPORTED', `${bot.modelId} has not been checked for Computer use yet. Choose another model.`, { statusCode: 400 })
   }
   const effort = 'low'
+  const plan = provider === 'claude' ? sources.claude?.getStatus().models.find(m => m.id === bot.modelId)?.label : undefined
   return {
-    provider, modelId: bot.modelId, label: bot.modelId,
+    provider, modelId: bot.modelId, label: plan ? `Claude ${plan}` : bot.modelId,
     coords: measured?.coords ?? 'pixel',
     most: measured?.level ?? 'act',
     open: async () => {

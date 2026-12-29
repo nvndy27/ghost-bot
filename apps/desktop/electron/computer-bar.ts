@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { DesktopCommandSchema, DesktopGrantsSchema, DesktopHistorySchema, DesktopSessionSchema, DesktopStatusSchema, DesktopWatchSchema, RevokeAppSchema,
-  StartDesktopSchema, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
-import { BotsListResponseSchema } from '@ghost-bot/shared-types/ipc'
+import { DesktopCommandSchema, DesktopGrantsSchema, DesktopHistorySchema, DesktopProviderSchema, DesktopSessionSchema, DesktopStatusSchema, DesktopWatchSchema, RevokeAppSchema,
+  StartDesktopSchema, type DesktopCatalog, type DesktopProvider, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
+import { AntigravityStatusSchema, BotsListResponseSchema, ClaudePlanStatusSchema, RuntimeSnapshotSchema } from '@ghost-bot/shared-types/ipc'
 import { z } from 'zod'
 import { barBounds, overlayView, type BarPlace } from './computer-place.js'
 
@@ -76,6 +76,7 @@ export class ComputerBar {
     handle('open', async raw => { this.openFor = id.parse(raw); await this.show() })
     handle('notes', raw => { this.notes = z.boolean().parse(raw); this.draw() })
     handle('bots', () => this.readBots(), true)
+    handle('models', raw => this.readModels(DesktopProviderSchema.parse(raw)), true)
     handle('opened-for', () => this.openFor, true)
 
     const on = (name: string, run: (raw: unknown) => void) => ipcMain.on('ghost:desktop-control:' + name, (event, raw) => { if (!this.closed && this.options.trusted(event, this.bar)) run(raw) })
@@ -94,6 +95,18 @@ export class ComputerBar {
     const { bots } = await this.options.query('/bots', BotsListResponseSchema)
     this.bots = bots.map(({ id, name, avatar, runtimeId, modelId }) => ({ id, name, avatar, runtimeId, modelId }))
     return this.bots
+  }
+
+  /** The same lists the chat's model menu has. */
+  private async readModels(provider: DesktopProvider): Promise<DesktopCatalog> {
+    const { query } = this.options
+    if (provider === 'codex') {
+      const { status, authStatus, detail, models } = await query('/runtime/snapshot', RuntimeSnapshotSchema, { timeoutMs: 25_000 })
+      return { ready: status === 'available' && authStatus === 'connected', detail, models: models.map(({ id, label }) => ({ id, label })) }
+    }
+    const { ready, detail, models } = provider === 'claude' ? await query('/claude-plan/status', ClaudePlanStatusSchema, { timeoutMs: 20_000 })
+      : await query('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 90_000 })
+    return { ready, detail, models: models.map(({ id, label }) => ({ id, label })) }
   }
 
   private window(preload: string, bounds: ScreenBox, more: Electron.BrowserWindowConstructorOptions): BrowserWindow {

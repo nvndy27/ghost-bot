@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { test, type TestContext } from 'node:test'
 import type { SessionView } from '../packages/computer-use/src/desktop/index.ts'
 import { HelperClient, HelperError, type PictureModel } from '../packages/computer-use/src/desktop/index.ts'
-import { pictureModelFor, type PictureSources } from '../apps/daemon/src/computer-use/desktop-models.ts'
+import { pictureModelFor, pictureProvider, runtimeOf, type PictureSources } from '../apps/daemon/src/computer-use/desktop-models.ts'
 import { helperStarter } from '../apps/daemon/src/computer-use/desktop-service.ts'
 import { GhostBotDaemon } from '../apps/daemon/src/server.ts'
 
@@ -206,7 +206,7 @@ test('a step that was running when Ghost Bot crashed is marked uncertain, and is
 test('without the helper Computer use is off, and a helper that cannot start leaves no task behind', async t => {
   const off = await daemonWith(t, { replies: [], asked: [], closed: 0 }, { off: true })
   const { id: botId } = await off.bot()
-  assert.deepEqual(await off.send('/desktop-control/status'), { available: false, bots: [] })
+  assert.deepEqual(await off.send('/desktop-control/status'), { available: false, models: null, bots: [] })
   await assert.rejects(off.send('/desktop-control/start', { botId, task: 'x' }), /501/)
   await off.stop()
   const broken = await daemonWith(t, { replies: [], asked: [], closed: 0 }, { mode: 'no-hooks' })
@@ -219,6 +219,9 @@ test('only a measured model of the three providers is offered', () => {
   const sources = { measured: [{ provider: 'claude', modelId: 'sonnet', coords: 'pixel', level: 'look' }] } as unknown as PictureSources
   const bot = (runtimeId: string, modelId: string) => ({ runtimeId, modelId }) as never
   assert.equal(pictureModelFor(bot('claude-plan', 'sonnet'), sources).most, 'look')
+  const claude = { getStatus: () => ({ models: [{ id: 'sonnet', label: 'Sonnet 5.6' }] }) } as unknown as PictureSources['claude']
+  assert.equal(pictureModelFor(bot('claude-plan', 'sonnet'), { ...sources, claude }).label, 'Claude Sonnet 5.6', 'a name with its version')
+  for (const provider of ['claude', 'codex', 'antigravity'] as const) assert.equal(pictureProvider(runtimeOf(provider)), provider)
   assert.throws(() => pictureModelFor(bot('claude-plan', 'haiku'), sources), /not been checked/)
   assert.throws(() => pictureModelFor(bot('ollama-local', 'x'), { ...sources, unmeasured: true }), /Claude, Codex and Antigravity/)
   assert.equal(pictureModelFor(bot('antigravity-acp', 'gemini-helium'), { ...sources, unmeasured: true }).coords, 'pixel')

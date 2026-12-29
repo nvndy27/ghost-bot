@@ -7,16 +7,20 @@ export type DesktopProvider = z.infer<typeof DesktopProviderSchema>
 const level = z.enum(['look', 'act'])
 export type DesktopLevel = z.infer<typeof level>
 
-/** `modelBotId`: work with that bot's model this once. */
-export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000), modelBotId: id.optional() })
+/** A model of one of the three providers, whichever bot uses it. */
+const modelRef = z.strictObject({ provider: DesktopProviderSchema, modelId: z.string().trim().min(1).max(200) })
+export type DesktopModelRef = z.infer<typeof modelRef>
+
+/** `model`: work with this one instead of the bot's own, this once. */
+export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000), model: modelRef.optional() })
 export type StartDesktop = z.infer<typeof StartDesktopSchema>
 export const DesktopCommandSchema = z.discriminatedUnion('command', [
   z.strictObject({ sessionId: id, command: z.enum(['pause', 'resume', 'stop', 'next', 'take-over']) }),
   z.strictObject({ sessionId: id, command: z.literal('tell'), text: z.string().trim().min(1).max(4000) }),
   z.strictObject({ sessionId: id, command: z.literal('app'), requestId: id, decision: z.enum(['not-now', 'once', 'always']), level }),
   z.strictObject({ sessionId: id, command: z.literal('step'), requestId: id, decision: z.enum(['allow-once', 'deny', 'self']) }),
-  /** Goes on with another bot's model. The task stays the first bot's. */
-  z.strictObject({ sessionId: id, command: z.literal('model'), botId: id }),
+  /** Goes on with another model. The task stays the bot's. */
+  z.strictObject({ sessionId: id, command: z.literal('model'), model: modelRef }),
 ])
 export type DesktopCommand = z.infer<typeof DesktopCommandSchema>
 export const RevokeAppSchema = z.strictObject({ botId: id, exe: z.string().min(1).max(4096), provider: DesktopProviderSchema })
@@ -48,9 +52,14 @@ export const DesktopWatchSchema = z.object({ version: z.number().int(), session:
 /** Which bots can use this computer with the model they have, and in words why one cannot. */
 export const DesktopStatusSchema = z.object({
   available: z.boolean(),
+  /** The models that were measured; null while any may be tried. */
+  models: z.array(z.object({ provider: DesktopProviderSchema, modelId: z.string() })).nullable(),
   bots: z.array(z.object({ botId: z.string(), provider: DesktopProviderSchema.nullable(), modelId: z.string(), problem: z.string().nullable() })),
 })
 export type DesktopStatus = z.infer<typeof DesktopStatusSchema>
+
+/** What a provider offers in the chat too. `detail` says why it is not ready. */
+export interface DesktopCatalog { ready: boolean; detail: string; models: { id: string; label: string }[] }
 
 export const DesktopGrantsSchema = z.object({ grants: z.array(z.object({
   botId: z.string(), exe: z.string(), provider: DesktopProviderSchema, app: z.string(), level, createdAt: z.string() })) })
@@ -89,6 +98,8 @@ export interface DesktopControlBridge {
 }
 export interface FloatingBarBridge extends DesktopControlBridge {
   bots(): Promise<{ id: string; name: string; avatar: unknown; runtimeId: string; modelId: string }[]>
+  /** The models of one provider. The first question may wait for its program to start. */
+  models(provider: DesktopProvider): Promise<DesktopCatalog>
   /** The bot the main window asked to open the bar with. */
   onOpen(listener: (botId: string | null) => void): () => void
   /** The bar is as high as what it shows. */
