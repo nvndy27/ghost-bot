@@ -162,6 +162,9 @@ test('another model in a call: an effort it has, and no mode that writes goes al
   assert.deepEqual(modelPatch({ ...bot, effort: 'low' }, { provider: 'codex', modelId: 'm' }, catalog), { modelId: 'm', runtimeId: 'codex', permission: 'read-only' })
   assert.deepEqual(modelPatch({ ...bot, permission: 'ask-approval' }, { provider: 'codex', modelId: 'plain' }, catalog), { modelId: 'plain', runtimeId: 'codex' })
   assert.deepEqual(modelPatch({ ...bot, permission: 'ask-approval' }, { provider: 'antigravity', modelId: 'plain' }, catalog), { modelId: 'plain', runtimeId: 'antigravity-acp', permission: 'read-only' })
+  const read = { ...bot, runtimeId: 'antigravity-acp', permission: 'read-only' } as const
+  assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, 'ask-approval').permission, 'ask-approval', 'back to what it had there')
+  for (const before of [undefined, 'full-access', 'workspace', 'read-only'] as const) assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, before).permission, undefined)
   assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'gone' }, catalog), /not there/)
   assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'm' }, { ...catalog, ready: false, detail: 'Sign in first.' }), /Sign in first/)
 })

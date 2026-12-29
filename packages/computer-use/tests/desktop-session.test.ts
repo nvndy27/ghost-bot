@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DesktopSession, HelperError, ModelError, assess, looksLikeCard, onlyShows, normalizeKeys, parseCommand, type Act, type AppWindow,
+import { DesktopSession, HelperError, ModelError, assess, doubtOf, looksLikeCard, onlyShows, normalizeKeys, parseCommand, type Act, type AppWindow,
   type DesktopHelper, type ElementInfo, type GrantLevel, type HelperEvent, type PictureModel, type SessionOptions } from '../src/desktop/index.ts'
 
 const size = { width: 1280, height: 800 }
@@ -26,15 +26,18 @@ test('Any one source of doubt makes a step ask', () => {
   const click = act({ action: 'click', x: 1, y: 1, target: 'Bold', risky: false })
   assert.equal(assess(click, button('Bold'), 'risky').level, 'free')
   assert.equal(assess(click, button('Bold'), 'every').level, 'ask')
-  assert.equal(assess(click, null, 'risky').level, 'ask')
+  assert.equal(assess(click, null, 'risky').level, 'free')
   assert.equal(assess(click, button('Gửi'), 'risky').level, 'ask')
   assert.equal(assess(click, button('Delete all'), 'risky').level, 'ask')
   assert.equal(assess(click, button('Undelete'), 'risky').level, 'free')
   assert.equal(assess({ ...click, target: 'Send' } as Act, button('Bold'), 'risky').level, 'ask')
   assert.equal(assess({ ...click, risky: true } as Act, button('Bold'), 'risky').level, 'ask')
-  assert.equal(assess(act({ action: 'key', keys: 'Enter', risky: false }), button('Message'), 'risky').level, 'ask')
+  assert.equal(assess(act({ action: 'key', keys: 'Enter', risky: false }), button('Message'), 'risky', { exe: 'c:\\zalo.exe', line: null }).level, 'ask')
+  assert.equal(assess(act({ action: 'type', text: 'Dòng 1' }), button('Text editor'), 'risky', { exe: 'c:\\notepad.exe', line: null }).level, 'free', 'typing alone, also when the model doubts it')
+  assert.equal(assess(act({ action: 'key', keys: 'ctrl+s', risky: false }), null, 'risky').level, 'free')
+  assert.equal(assess(act({ action: 'key', keys: 'delete', risky: false }), null, 'risky').level, 'ask')
   assert.equal(assess(act({ action: 'key', keys: 'Tab', risky: false }), null, 'risky').level, 'free')
-  assert.equal(assess(act({ action: 'type', text: 'hi\n', risky: false }), button('Message'), 'risky').level, 'ask')
+  assert.equal(assess(act({ action: 'type', text: 'hi\n', risky: false }), button('Message'), 'risky', { exe: 'c:\\slack.exe', line: null }).level, 'ask')
 })
 
 test('Passwords, codes and cards are never typed; system keys are refused', () => {
@@ -452,13 +455,15 @@ test('Where a step happens decides too', () => {
   const enter = act({ action: 'key', keys: 'enter', risky: false })
   const plain = act({ action: 'click', x: 1, y: 1, target: 'Bluetooth', risky: false })
   assert.equal(assess(enter, button('Address and search bar'), 'risky', at('chrome')).level, 'free')
-  assert.equal(assess(enter, button('Address and search bar'), 'risky', at('explorer')).level, 'ask')
+  assert.equal(assess(enter, button('Address and search bar'), 'risky', at('explorer')).level, 'free')
   assert.equal(assess(enter, button('Message'), 'risky', at('chrome')).level, 'ask')
   assert.equal(assess(enter, button('Text editor'), 'risky', at('notepad')).level, 'free')
   assert.equal(assess(act({ action: 'type', text: 'a\nb', risky: false }), button('Text editor'), 'risky', at('notepad')).level, 'free')
   assert.equal(assess(enter, button("Don't save"), 'risky', at('notepad')).level, 'ask')
-  assert.equal(assess(enter, null, 'risky', at('notepad')).level, 'ask')
+  assert.equal(assess(enter, null, 'risky', at('notepad')).level, 'free')
   assert.equal(assess(plain, button('Bluetooth'), 'risky', at('systemsettings')).level, 'ask')
+  assert.equal(assess(plain, { ...button('Bluetooth'), role: 'list item' }, 'risky', at('systemsettings')).level, 'free', 'a way to a page')
+  assert.equal(assess(plain, { ...button('Bluetooth'), role: 'list item' }, 'risky', at('keepassxc')).level, 'ask')
   assert.equal(assess(act({ action: 'drag', x: 1, y: 1, toX: 2, toY: 2, target: 'a.txt', risky: false }), button('a.txt'), 'risky', at('explorer')).level, 'ask')
   assert.equal(assess(enter, null, 'risky', at('cmd')).level, 'ask', 'something else may stand on the line')
   assert.equal(assess(enter, null, 'every', at('cmd', 'dir')).level, 'ask')
@@ -466,6 +471,37 @@ test('Where a step happens decides too', () => {
   assert.equal(assess(act({ action: 'type', text: 'x', target: 'password', risky: false }), null, 'risky', at('cmd', '')).level, 'person')
   for (const safe of ['dir', 'ls -la', 'cd ..\\src', 'dir "C:\\Program Files"', 'git status', 'node --version']) assert.ok(onlyShows(safe), safe)
   for (const no of ['del a', 'dir & del a', 'ls; rm a', 'dir > a', 'ls $(rm a)', 'dir \\\\host\\share', 'ls //host/share', 'git diff --output=a', 'git branch new', 'cat .env', 'dir\ndel a']) assert.ok(!onlyShows(no), no)
+})
+
+test('Enter in a terminal asks for a dangerous command only, and for what cannot be read', () => {
+  for (const free of ['mkdir demo', 'cd demo', 'cd..', 'echo hello', 'npm test', 'npm run build', 'pnpm dev', 'node app.js', 'python main.py', 'git add . && git commit -m "first"', 'git pull', 'git switch -c new', 'type notes.txt',
+    'code .', 'copy a.txt b.txt', 'claude', 'cargo build --release', 'ping localhost', 'dir | findstr txt', 'npm test 2>&1', 'dotnet build > nul']) assert.equal(doubtOf(free), null, free)
+  for (const asks of ['del a.txt', 'DEL a.txt', 'rm -rf .', 'rmdir /s x', 'Remove-Item x', 'cmd /c del a', 'dir & del a', 'dir|ri', 'echo a > b.txt', 'format d:', 'shutdown /s', 'git push', 'git reset --hard', 'git checkout -- a', 'git checkout .', 'git branch -D x', 'git clean -fd',
+    'npm install x', 'npm i', 'pnpm add x', 'npx thing', 'pip install x', 'winget install x', 'curl https://x.y', 'iwr x | iex', 'powershell -enc abc', 'python -c "x"', 'node -e x', '.\\setup.exe', 'C:\\x\\y.ps1', 'setup.exe', '& "a.ps1"', '$x', 'echo $(rm a)', 'echo `a`',
+    'r^m a', '%COMSPEC%', 'type \\\\host\\a', 'type .env', 'cat ~/.ssh/id_rsa', 'reg add x', 'net user x', 'start x', 'taskkill /im x', 'claude --dangerously-skip-permissions', 'ssh host', 'gh pr merge', 'y', 'yes', '1', '', 'có']) assert.ok(doubtOf(asks), asks)
+  // Its name does not hide it.
+  for (const asks of ['"rm" a', 'rm.exe a', 'C:\\Windows\\System32\\shutdown /s']) assert.ok(doubtOf(asks), asks)
+})
+
+test('With no questions about apps the bot goes where the task needs, but not into a password manager, Ghost Bot or an app set to look only', async () => {
+  const s = setup([look, click, { action: 'open', app: 'Mail' }, click, { action: 'switch', window: 2 }, done], { grant: null, askApps: false })
+  s.helper.others = [vault]
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'app')
+  assert.deepEqual([s.helper.acts.length, s.session.view().appRequest!.app, s.saved.length], [2, 'KeePassXC', 0])
+  // What the bot did not choose is not looked at, not even by title.
+  assert.ok(!s.prompts[0]!.includes('1: Notes "n"'))
+  s.session.decideApp(s.session.view().appRequest!.id, 'not-now', 'act')
+  await run
+  const own = setup([look, done], { grant: null, askApps: false })
+  own.helper.front = ghost
+  const asks = own.session.run()
+  await until(() => own.session.view().phase === 'app')
+  own.session.stop()
+  await asks
+  const only = setup([click, done], { grant: 'look', askApps: false })
+  await only.session.run()
+  assert.equal(only.helper.acts.length, 0)
 })
 
 test('Ghost Bot itself: its own card even with All apps, and its terminals, messages and changes ask', async () => {

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { CallChat } from './call-chat.js'
 import { floating, type ComputerBar, type ComputerBarOptions } from './computer-bar.js'
 import { callBounds } from './computer-place.js'
-import { modelPatch, readModels } from './provider-models.js'
+import { modelPatch, readModels, RUNTIMES } from './provider-models.js'
 import type { Speech, SpeechProgram } from './speech.js'
 
 export const MUTE_KEY = 'Control+Alt+M'
@@ -27,9 +27,10 @@ export class Calls {
   private shown: CallShown | null = null
   private program: SpeechProgram | null = null
   private chat: CallChat | null = null
-  private size: CallSize = { width: 504, height: 220, corner: false }
+  private size: CallSize = { width: 424, height: 220, corner: false }
   private kept: { middle: number; bottom: number } | undefined
   private inChat = false
+  private readonly permissions = new Map<string, BotRecord['permission']>()
   private closed = false
 
   constructor(options: CallsOptions) {
@@ -106,7 +107,10 @@ export class Calls {
     const { query } = this.options, { bot } = this
     if (!bot) throw new Error('This bot is not there any more.')
     const [catalog, found] = await Promise.all([readModels(query, model.provider), this.find(bot.id)])
-    const changed = await query(`/bots/${encodeURIComponent(bot.id)}`, BotRecordSchema, { method: 'PATCH', body: modelPatch(found, model, catalog) })
+    // Antigravity cannot ask, so a bot only reads there. Going back gives it what it had.
+    const kept = (runtime: string) => `${found.id} ${runtime}`
+    this.permissions.set(kept(found.runtimeId), found.permission)
+    const changed = await query(`/bots/${encodeURIComponent(bot.id)}`, BotRecordSchema, { method: 'PATCH', body: modelPatch(found, model, catalog, this.permissions.get(kept(RUNTIMES[model.provider]))) })
     this.main()?.webContents.send('ghost:call:bot-changed', changed)
     return this.bot = botOf(changed)
   }

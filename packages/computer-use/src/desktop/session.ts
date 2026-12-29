@@ -73,6 +73,8 @@ export interface SessionOptions {
   grants: GrantStore
   steps: StepLog
   askLevel?: AskLevel
+  /** False: an app the bot chose for the task is not asked about, except one that guards secrets, Ghost Bot itself and one that was set to look only. */
+  askApps?: boolean
   limits?: Partial<Limits>
   onChange?: (view: SessionView) => void
 }
@@ -336,6 +338,11 @@ export class DesktopSession {
 
   private async askFor({ exe, app, ghost }: AppWindow): Promise<void> {
     const provider = this.model.provider
+    if (this.options.askApps === false && !isGuarded(exe) && !ghost && this.askAgainFor !== exe) {
+      this.onceGrants.set(this.grantKey(exe), 'act')
+      this.wanted = null
+      return
+    }
     this.appRequest = { id: randomUUID(), app, exe, provider, guarded: isGuarded(exe) || ghost === true }
     const reply = await this.wait('app') as { decision: AppDecision; level: GrantLevel; everyApp: boolean } | 'model'
     this.askAgainFor = null

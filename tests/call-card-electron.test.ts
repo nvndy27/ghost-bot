@@ -48,9 +48,19 @@ async function checkCall(page: Page) {
     }
   })
   await button('Call').click()
+  // A slim bar, so that it hides little of the screen.
   await card.getByText('Calling Developer…').waitFor()
-  await shot(page, 'call-start')
   await status(/^Listening, 0:0/)
+  const box = (await card.boundingBox())!
+  assert.deepEqual([box.width, box.height], [360, 56])
+  await stage(page, 'session', {})
+  await card.getByText('Clicking Export').waitFor()
+  await shot(page, 'call-slim-work')
+  await button('Stop the task').click()
+  assert.deepEqual((await asked(page)).at(-1), { sessionId: 's', command: 'stop' })
+  await stage(page, 'session', null)
+  await button('Open the call').click()
+  await shot(page, 'call-start')
 
   // Another model from the next answer on: the chat's menu, over the card.
   await card.getByRole('button', { name: /^Model: .*Sonnet 5\.6$/ }).click()
@@ -115,10 +125,12 @@ async function checkCall(page: Page) {
 
   // Small, and back.
   await button('Make small').click()
+  await button('Stop the task').waitFor({ state: 'detached' })
   await shot(page, 'call-small')
+  assert.equal(await page.evaluate(() => localStorage.getItem('ghost-bot.call.shape')), 'bar')
   await button('Open the call').click()
 
-  // At work in an app: a bar. A risky step asks aloud, and only a button answers.
+  // At work in an app. A risky step asks aloud, and only a button answers.
   await stage(page, 'session', {})
   await card.getByText('Clicking Export').waitFor()
   await shot(page, 'call-work')

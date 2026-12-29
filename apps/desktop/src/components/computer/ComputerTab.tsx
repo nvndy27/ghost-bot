@@ -65,11 +65,11 @@ export function ComputerTab({ bots, onBrowser }: { bots: readonly WorkspaceBot[]
     <section><h2>Apps</h2>
       {grants.map(grant => <div key={grant.exe + grant.provider} className="gb-list-row" title={grant.exe}><ProviderMark runtimeId={PROVIDERS[grant.provider].runtimeId} /><span className="gb-grow">{grant.app}</span>
         <small>{grant.level === 'act' ? 'Click and type' : 'Look only'}</small>
-        <IconButton label={`Remove ${grant.app} for ${PROVIDERS[grant.provider].name}`} title="Remove. It asks again next time" onClick={() => {
+        <IconButton label={`Remove ${grant.app} for ${PROVIDERS[grant.provider].name}`} title="Remove" onClick={() => {
           bridge!.revoke({ botId: grant.botId, exe: grant.exe, provider: grant.provider }).then(read).catch(failed) }}><X size={14} aria-hidden="true" /></IconButton></div>)}
-      <p className="gb-computer-hint">{grants.some(grant => grant.exe === '*') ? 'Password managers and Windows security still ask.' : grants.length ? 'Other apps ask the first time.' : 'Every app asks the first time.'}</p></section>
+      <p className="gb-computer-hint">The bot opens the apps your task needs without asking. Password managers, Windows security and Ghost Bot itself ask.</p></section>
     <section><h2>Ask me before</h2>
-      <p className="gb-computer-hint">{bot?.permission === 'auto' || bot?.permission === 'full-access' ? 'Risky actions only, as this bot\'s permission says.' : 'Every action, as this bot\'s permission says.'} Sending, deleting, paying, signing in, installing, Windows settings and commands that change something always ask.</p></section>
+      <p className="gb-computer-hint">{bot?.permission === 'read-only' ? 'This bot may only look.' : 'Sending, deleting, paying, signing in, installing, switches in Windows Settings and dangerous commands. Opening, clicking, writing and saving go on without a question.'}</p></section>
     <label className="gb-computer-switch">Show short notes on screen<Switch label="Show short notes on screen" checked={notes} onChange={next => { setNotes(next); keepNotes(next); bridge!.showNotes(next).catch(failed) }} /></label>
     {past.length > 0 && <section><h2>Earlier</h2>{past.map(each => <div key={each.id}>
       <button type="button" className="gb-list-row gb-list-row--sm" aria-expanded={open === each.id} title={each.task} onClick={() => setOpen(open === each.id ? null : each.id)}>

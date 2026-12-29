@@ -98,8 +98,8 @@ export class DesktopControlService {
     let position = 0
     const session = new DesktopSession({
       id: sessionId, botId: bot.id, task, helper, model,
-      // Auto and Full access skip the question for harmless steps only; the risky ones always ask.
-      askLevel: bot.permission === 'auto' || bot.permission === 'full-access' ? 'risky' : 'every',
+      // The task is the person's own request, so its ordinary steps and apps are not asked about; the risky steps always are.
+      askLevel: 'risky', askApps: false,
       grants: {
         find: key => (sqlite.prepare('SELECT level FROM desktop_app_grants WHERE bot_id = ? AND exe = ? AND provider = ?')
           .get(key.botId, key.exe, key.provider) as { level: GrantLevel } | undefined)?.level ?? null,

@@ -17,12 +17,13 @@ export async function readModels(query: Query, provider: DesktopProvider): Promi
 }
 
 /** What changes in a bot that gets this model. A mode that writes or runs commands was chosen for one provider and never follows to another. */
-export function modelPatch(bot: Pick<BotRecord, 'runtimeId' | 'effort' | 'permission'>, { provider, modelId }: DesktopModelRef, catalog: Catalog): UpdateBotInput['patch'] {
+export function modelPatch(bot: Pick<BotRecord, 'runtimeId' | 'effort' | 'permission'>, { provider, modelId }: DesktopModelRef, catalog: Catalog, before?: BotRecord['permission']): UpdateBotInput['patch'] {
   const model = catalog.models.find(each => each.id === modelId)
   if (!catalog.ready || !model) throw new Error(catalog.detail || 'This model is not there any more.')
   const { efforts, defaultEffort } = model
   const effort = !efforts.length || efforts.includes(bot.effort) ? undefined : defaultEffort || (efforts.includes('medium') ? 'medium' : efforts[0])
   const moves = RUNTIMES[provider] !== bot.runtimeId
-  const follows = bot.permission === 'read-only' || (bot.permission === 'ask-approval' && provider !== 'antigravity')
-  return { modelId, ...(effort ? { effort } : {}), ...(moves ? { runtimeId: RUNTIMES[provider], ...(follows ? {} : { permission: 'read-only' as const }) } : {}) }
+  // Back at a provider it asks again, if that is what it did there.
+  const permission = provider !== 'antigravity' && (bot.permission === 'ask-approval' || before === 'ask-approval') ? 'ask-approval' as const : 'read-only' as const
+  return { modelId, ...(effort ? { effort } : {}), ...(moves ? { runtimeId: RUNTIMES[provider], ...(permission === bot.permission ? {} : { permission }) } : {}) }
 }

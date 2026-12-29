@@ -3,6 +3,7 @@
 - Only Claude Sonnet 5.6, GPT-6.1 Terra, GPT-6 Luna and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
 - Calls were tried with a stand-in microphone only: not with a real voice, loudspeakers next to the microphone (echo), or a room with noise. Accurate listening keeps a model of 1 GB in memory while a call lasts.
 - A sentence is played once it is made whole: the helper gives sentences, not pieces of one. Talking over the bot is quiet at once, but KorvaTTS makes the sentence it is at to the end first (up to 1.5 s), so a new answer may start that much later. At 1.4x and faster some words get lost.
+- What asks in Computer use goes by lists of words and commands. An unlisted command that does harm, or a button with a harmless name, runs unless the model marks it as risky.
 - Not in calls yet: adding a file on the card (the chat's own box takes one), and holding Ctrl Alt G to call (Electron does not tell when a key is let go). A task on the screen keeps its model when another is chosen on the card. Calls made with a build before this do not fold.
 - The Computer panel shows no small picture of the app.
 - A bot sees one picture after each step, not the screen as it moves. An app opens by its Start menu name only; one that is not there has to be opened by hand. An app or window that runs as administrator cannot be used.

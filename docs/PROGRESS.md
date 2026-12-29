@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Fewer questions, and a slim call (#335), 2026-12-29
+
+- From the maintainer after the first run of 30369af on their Windows: writing in Notepad asked, and the call card (504 by 385) hid too much. Bots on "ask" had every step asked, and Codex bots have no other mode.
+- `packages/computer-use/tests/desktop-session.test.ts`: ordinary commands run, dangerous and unclear ones ask; plain typing never asks, also when the model marks it; no card for ordinary apps, one for a password manager and for Ghost Bot; look only stays look only. `tests/desktop-control.test.ts`: the same over the daemon, with nothing saved. `tests/call-card-electron.test.ts`: the call starts as a bar of 360 by 56, and the choice is kept.
+- What that run on Windows showed with 30369af: the call by typing answers after 2.5 s (GPT-6 Luna) and 6.3 s (Gemini Helium), speaking took 46% of the processor and 1.5 GB; a task given in a call and a call during a task work, Stop took 48 ms. A new wish in the middle of a task was not seen to its end. Going from Codex to Antigravity and back left the bot on Read only: fixed, not tried there again.
+
 ## A call is one row, its model, and a phone in the bar (#335), 2026-12-29
 
 - `tests/call-app-electron.test.ts`, the built app on Linux with stand-ins: the row is open during the call, folded after End call, and opens on a press. `tests/call-card-electron.test.ts`: another provider and model on the card. `tests/computer-bar-electron.test.ts`: the phone, and none while a bot works. `tests/call-chat.test.ts`: where a call begins and ends, one number for all of it, and that Accept edits, Auto and Full access never go along to another provider.

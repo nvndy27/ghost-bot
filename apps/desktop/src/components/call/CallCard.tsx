@@ -19,6 +19,8 @@ import { DotGrid } from './DotGrid.tsx'
 import type { GridMode } from './dots.ts'
 import { clock, EndButton, MuteButton, RoundButton } from './CallParts.tsx'
 
+/** The dots beside the face on the card. */
+const FIELD = { columns: 12, rows: 5, pitch: 8 }
 const icon = { size: 18, 'aria-hidden': true } as const
 
 /** Voice and hearing before the first call, and where the sound goes. */
@@ -75,7 +77,7 @@ function Answers({ task, control }: { task: DesktopSessionView; control: CallCon
   </>
 }
 
-/** The window of a call: a card, a bar while the bot works in an app, or a face in the corner. */
+/** The window of a call: a slim bar in the corner, or a card. */
 export function CallCard({ bridge }: { bridge: CallBridge }) {
   const [screen, setScreen] = useState<CallScreen | null>(null)
   const [typing, setTyping] = useState(false)
@@ -93,17 +95,17 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const running = Boolean(view && view.phase !== 'ended')
   const now = useNow(running)
   useEffect(() => bridge.computer.onPointer(at => { if (bot && task) pointBot(bot.id, at ?? undefined) }), [bridge, bot?.id, task?.id])
-  const small = Boolean(running && screen?.small && !isWaiting(screen))
-  const working = Boolean(running && !small && !typing && task && ['working', 'held', 'paused', 'guide'].includes(task.phase))
+  // The card comes back for a button that is waited for, and without a microphone.
+  const small = Boolean(running && screen?.small && !typing && !screen.problem && !isWaiting(screen) && (screen.microphone === 'open' || view!.muted))
   useLayoutEffect(() => {
     const box = root.current
     if (!box) return
-    const tell = () => bridge.resize({ width: Math.max(100, box.offsetWidth), height: Math.max(40, box.offsetHeight), corner: small })
+    const tell = () => bridge.resize({ width: Math.max(100, box.offsetWidth), height: Math.max(40, box.offsetHeight), corner: Boolean(view) })
     const sizes = new ResizeObserver(tell)
     sizes.observe(box)
     tell()
     return () => sizes.disconnect()
-  }, [bridge, small, Boolean(bot && control)])
+  }, [bridge, small, Boolean(view), Boolean(bot && control)])
   const level = useMemo(() => control?.level ?? (() => 0), [control])
   if (!screen || !control || !bot) return null
 
@@ -115,7 +117,7 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
     setViewing(provider ?? 'claude')
     readCatalogs(bridge.models, (id, catalog) => setCatalogs(old => ({ ...old, [id]: catalog })))
   }
-  const frame = (shape: 'card' | 'bar' | 'small', tone: 'ask' | 'bad' | undefined, body: ReactNode) => <div ref={root} className="gb-call-window" data-gaze-area="" data-shape={shape} onKeyDown={event => { if (event.key === 'Escape') setViewing(null) }}>
+  const frame = (shape: 'card' | 'bar', tone: 'ask' | 'bad' | undefined, body: ReactNode) => <div ref={root} className="gb-call-window" data-gaze-area="" data-shape={shape} onKeyDown={event => { if (event.key === 'Escape') setViewing(null) }}>
     {shape === 'card' && running && viewing && <ProviderModels catalogs={catalogs} viewing={viewing} onView={setViewing} model={model} onPick={next => { setViewing(null); void control.pickModel(next) }} />}
     <section className="gb-call" data-shape={shape} data-tone={tone} aria-label={`Call with ${name}`}>{body}</section></div>
   const face = (status: AvatarStatus, size: number) => <BotAvatar config={bot.avatar as AvatarConfig} status={status} size={size} motion={{ id: bot.id, as: 'full' }} />
@@ -150,34 +152,34 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const mute = <MuteButton muted={view.muted} onClick={() => deaf ? void control.retryMicrophone() : control.mute()} />
   const end = <EndButton onClick={() => control.hangUp()} />
 
-  if (small) return frame('small', undefined, <>
-    <button type="button" className="gb-call-open" aria-label="Open the call" title="Open the call" onClick={() => control.resize(false)}>
-      <span className="gb-call-ring" data-mode={mode} style={{ color: mode === 'in' ? 'var(--gb-accent)' : mode === 'flat' ? 'var(--gb-muted)' : colour }}>{face(status, 44)}</span><time>{time}</time></button>
-    <span className="gb-call-said" role="status">{word}</span>{mute}{end}</>)
-
-  if (working) return frame('bar', undefined, <>
-    {face(status, 40)}{grid('right', { columns: 9, rows: 5, pitch: 5 })}
-    <div className="gb-call-doing"><strong>{task!.phase === 'paused' ? 'You have the mouse' : task!.phase === 'held' ? 'Waiting while you use the mouse' : task!.phase === 'guide' ? task!.guide?.text ?? 'Your turn' : doingNow(task!)}</strong>
-      <small role="status">{view.muted ? `You are muted. ${name} keeps working.` : view.hearing || view.saying || (deaf ? 'No microphone' : 'Keep talking if you like.')}</small></div>
-    <time>{time}</time>
-    {task!.phase === 'paused' && <button type="button" className="gb-btn-primary" onClick={() => control.command({ sessionId: task!.id, command: 'resume' })}><Play size={12} aria-hidden="true" />Continue</button>}
-    {task!.phase === 'guide' && <button type="button" className="gb-btn" onClick={() => control.command({ sessionId: task!.id, command: 'next' })}>Next</button>}
-    <button type="button" className="gb-btn" title="Ends the task. Esc twice does too" onClick={() => control.stopTask()}><Square size={12} aria-hidden="true" />Stop</button>
-    {mute}{end}</>)
-
   const asks = task?.phase === 'app' && task.appRequest ? `Let ${name} use ${task.appRequest.app}? ${PROVIDERS[task.appRequest.provider].name} gets pictures of the window it works in.`
     : task?.phase === 'approval' && task.approval ? `${task.approval.summary}? ${task.approval.reason}` : task?.phase === 'blocked' ? task.message : screen.approval
   const quiet = view.phase === 'connecting' ? `Calling ${name}…` : view.muted ? `You are muted. ${name} keeps working.`
     : screen.microphone === 'blocked' ? 'Ghost Bot cannot hear you. Windows blocks the microphone for this app.' : screen.microphone === 'missing' ? 'Ghost Bot cannot hear you. No microphone is connected.' : ''
-  const said = asks || view.saying
+  const said = asks || view.saying || (task ? task.phase === 'guide' ? task.guide?.text ?? 'Your turn' : doingNow(task) : '')
   const words = said || view.hearing || (deaf ? quiet : screen.heard) || quiet
+  if (small) {
+    const doing = task && (task.phase === 'paused' ? 'You have the mouse' : task.phase === 'held' ? 'Waiting while you use the mouse' : task.phase === 'guide' ? task.guide?.text ?? 'Your turn' : doingNow(task))
+    const line = doing || words || (view.phase === 'speaking' || view.phase === 'thinking' ? name : 'Say something')
+    return frame('bar', undefined, <>
+      <button type="button" className="gb-call-open" aria-label="Open the call" title="Open the call" onClick={() => control.resize(false)}>{face(status, 36)}{grid('right', { columns: 6, rows: 5, pitch: 5 })}</button>
+      <div className="gb-call-doing" title={line}><strong>{line}</strong><small role="status">{word}{time && `, ${time}`}</small></div>
+      {task?.phase === 'paused' && <RoundButton label="Continue" onClick={() => control.command({ sessionId: task.id, command: 'resume' })}><Play {...icon} /></RoundButton>}
+      {task?.phase === 'guide' && <RoundButton label="Next" onClick={() => control.command({ sessionId: task.id, command: 'next' })}><Check {...icon} /></RoundButton>}
+      {task && <RoundButton label="Stop the task" onClick={() => control.stopTask()}><Square size={14} aria-hidden="true" /></RoundButton>}
+      {mute}{end}</>)
+  }
+
   const send = (event: FormEvent) => { event.preventDefault(); const said = text.trim(); if (!said) return; control.type(said); setText('') }
   return frame('card', waits ? 'ask' : deaf ? 'bad' : undefined, <>
-    <div className="gb-call-face">{grid('left')}{face(status, 64)}{grid('right')}</div>
+    <div className="gb-call-face">{grid('left', FIELD)}{face(status, 48)}{grid('right', FIELD)}</div>
     <p className="gb-call-words" data-quiet={!said && !deaf || undefined} aria-live="polite">{words}</p>
     {waits && task && <><p className="gb-call-press"><TriangleAlert size={14} className="gb-computer-warn" aria-hidden="true" />{task.phase === 'blocked' ? 'The model cannot go on.' : 'Press to answer. Saying yes is not enough.'}</p>
       {task.phase === 'blocked' ? <div className="gb-call-answers"><button type="button" className="gb-btn" onClick={() => bridge.openGhostBot(bot.id)}>Open in Ghost Bot</button><button type="button" className="gb-btn" onClick={() => control.stopTask()}><Square size={12} aria-hidden="true" />Stop</button></div>
         : <Answers task={task} control={control} />}</>}
+    {!waits && task && <div className="gb-call-answers" data-middle="">{task.phase === 'paused' && <button type="button" className="gb-btn-primary" onClick={() => control.command({ sessionId: task.id, command: 'resume' })}><Play size={12} aria-hidden="true" />Continue</button>}
+      {task.phase === 'guide' && <button type="button" className="gb-btn" onClick={() => control.command({ sessionId: task.id, command: 'next' })}>Next</button>}
+      <button type="button" className="gb-btn" title="Ends the task. Esc twice does too" onClick={() => control.stopTask()}><Square size={12} aria-hidden="true" />Stop</button></div>}
     {waits && !task && <div className="gb-call-answers"><button type="button" className="gb-btn-primary" onClick={() => bridge.openGhostBot(bot.id)}>Look at it in Ghost Bot</button></div>}
     {deaf && !waits && <div className="gb-call-answers" data-middle="">{screen.microphone === 'blocked' && <button type="button" className="gb-btn-primary" onClick={() => bridge.openMicrophoneSettings()}>Open Windows settings</button>}
       <button type="button" className="gb-btn" onClick={() => void control.retryMicrophone()}>Try again</button><button type="button" className="gb-btn" onClick={() => setTyping(true)}>Type instead</button></div>}

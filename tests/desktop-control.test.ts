@@ -105,55 +105,53 @@ async function daemonWith(t: TestContext, script: Script, options: { dir?: strin
   return { dir, log, send, bot, until, command, later, stop, database: () => new DatabaseSync(join(dir, 'state', 'ghost-bot.sqlite')) }
 }
 const typing = { action: 'type', text: 'my private words', target: 'Note', risky: false }
+const deleting = { action: 'click', x: 10, y: 20, target: 'Delete', risky: false }
 const saving = { action: 'click', x: 10, y: 20, target: 'Save', risky: false }
 
-test('a task over the daemon: asks for the app, asks for a step, runs it, and keeps no typed text or picture', async t => {
-  const script: Script = { replies: [{ action: 'look' }, saving, typing, { action: 'done', text: 'Saved.' }], asked: [], closed: 0 }
+test('a task over the daemon: asks for the risky step only, runs it, and keeps no typed text or picture', async t => {
+  const script: Script = { replies: [{ action: 'look' }, saving, typing, deleting, { action: 'done', text: 'Saved.' }], asked: [], closed: 0 }
   const d = await daemonWith(t, script)
   const { id: botId } = await d.bot()
   const status = await d.send<{ available: boolean; bots: { botId: string }[] }>('/desktop-control/status')
   assert.deepEqual([status.available, status.bots.find(bot => bot.botId === botId)], [true, { botId, provider: 'claude', modelId: 'gpt-6.2-mock', problem: null }])
   const { id } = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Save my note' })
-  const asks = await d.until(view => view.phase === 'app')
-  assert.deepEqual([asks.appRequest!.app, asks.appRequest!.provider, script.asked.length], ['Notes', 'claude', 1])
+  const card = await d.until(view => view.phase === 'approval')
+  assert.deepEqual([card.app, card.approval!.reason, lines(d.log).filter(line => 'act' in line).length], ['Notes', 'The control says “delete”', 2])
   await assert.rejects(d.send('/desktop-control/start', { botId, task: 'Another' }), /409.*DESKTOP_BUSY/)
-  assert.deepEqual(await d.command(id, 'app', { requestId: asks.appRequest!.id, decision: 'always', level: 'act' }), { accepted: false })
+  assert.deepEqual(await d.command(id, 'step', { requestId: card.approval!.id, decision: 'allow-once' }), { accepted: false })
   await d.later()
-  assert.deepEqual(await d.command(id, 'app', { requestId: asks.appRequest!.id, decision: 'always', level: 'act' }), { accepted: true })
-  for (const text of [undefined, 'my private words']) {
-    const card = await d.until(view => view.phase === 'approval' && view.approval!.text === text)
-    await d.later()
-    await d.command(id, 'step', { requestId: card.approval!.id, decision: 'allow-once' })
-  }
+  assert.deepEqual(await d.command(id, 'step', { requestId: card.approval!.id, decision: 'allow-once' }), { accepted: true })
   assert.equal((await d.until(view => view.phase === 'done')).message, 'Saved.')
   // The next task may start as soon as the helper has left.
   await d.later()
   assert.equal(script.closed, 1)
-  assert.equal(lines(d.log).filter(line => 'act' in line).length, 2)
+  assert.equal(lines(d.log).filter(line => 'act' in line).length, 3)
   assert.deepEqual(lines(d.log).at(-1), { left: true })
   const { sessions } = await d.send<{ sessions: { state: string; task: string; steps: { summary: string; outcome: string }[] }[] }>('/desktop-control/history', { botId })
   assert.deepEqual([sessions.length, sessions[0]!.state, sessions[0]!.task], [1, 'done', 'Save my note'])
-  assert.deepEqual(sessions[0]!.steps.map(step => step.outcome), ['done', 'done', 'done'])
+  assert.deepEqual(sessions[0]!.steps.map(step => step.outcome), ['done', 'done', 'done', 'done'])
   await d.stop()
   const files = ['ghost-bot.sqlite', 'ghost-bot.sqlite-wal'].map(name => join(d.dir, 'state', name)).filter(existsSync).map(path => readFileSync(path, 'latin1')).join('')
   assert.equal(files.includes('my private words'), false)
   assert.ok(files.includes('Save my note'))
 })
 
-test('an app that was always allowed is not asked about again, and taking it back stops the bot at once', async t => {
+test('an app the task needs is not asked about and nothing is saved; a saved permission counts, and taking it back stops the bot at once', async t => {
   const script: Script = { replies: [{ action: 'look' }], asked: [], closed: 0 }
   const d = await daemonWith(t, script)
   const { id: botId } = await d.bot()
   const grant = { botId, exe: 'C:\\Apps\\Notes\\notes.exe', provider: 'claude' }
   const first = await d.send<SessionView>('/desktop-control/start', { botId, task: 'One' })
-  const asks = await d.until(view => view.phase === 'app')
-  await d.later()
-  await d.command(first.id, 'app', { requestId: asks.appRequest!.id, decision: 'always', level: 'look' })
-  await d.until(view => view.phase === 'working')
+  await d.until(view => view.app === 'Notes')
+  assert.deepEqual(await d.send('/desktop-control/grants'), { grants: [] }, 'for this task only')
   await d.command(first.id, 'stop')
   await d.until(view => view.phase === 'stopped')
   await d.later()
   await assert.rejects(d.command(first.id, 'resume'), /409/)
+  // Look only, as it was chosen in an earlier version.
+  const db = d.database()
+  db.prepare("INSERT INTO desktop_app_grants (bot_id, exe, provider, app, level, created_at) VALUES (?, ?, 'claude', 'Notes', 'look', '2026-01-01')").run(botId, grant.exe)
+  db.close()
   const second = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Two' })
   await d.until(view => view.id === second.id && view.app === 'Notes')
   const { grants } = await d.send<{ grants: Record<string, string>[] }>('/desktop-control/grants')
@@ -169,11 +167,7 @@ test('a read-only bot, or a model that misses too often, only looks and points',
     const d = await daemonWith(t, script, options)
     const { id: botId } = await d.bot(options.permission)
     const { id } = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Save' })
-    const asks = await d.until(view => view.phase === 'app')
-    assert.equal(asks.model.most, 'look')
-    await d.later()
-    await d.command(id, 'app', { requestId: asks.appRequest!.id, decision: 'once', level: 'act' })
-    await d.until(view => view.phase === 'done')
+    assert.equal((await d.until(view => view.id === id && view.phase === 'done')).model.most, 'look')
     assert.match(script.asked[2]!, /only look/)
     await d.stop()
     assert.equal(lines(d.log).some(line => 'act' in line), false)
@@ -185,7 +179,7 @@ test('closing Ghost Bot, deleting the bot and changing its permission each end t
     const d = await daemonWith(t, { replies: [{ action: 'look' }], asked: [], closed: 0 })
     const { id: botId } = await d.bot()
     await d.send('/desktop-control/start', { botId, task: 'Wait' })
-    await d.until(view => view.phase === 'app')
+    await d.until(view => view.app === 'Notes')
     if (end === 'close') await d.stop()
     if (end === 'delete') await d.send(`/bots/${botId}`, {}, 'DELETE')
     if (end === 'permission') await d.send(`/bots/${botId}`, { permission: 'read-only' }, 'PATCH')

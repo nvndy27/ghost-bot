@@ -28,12 +28,15 @@ export interface CallScreen {
   task: DesktopSessionView | null
   /** The chat waits for Approve in the main window. */
   approval: string | null
+  /** A slim bar in the corner instead of the card. */
   small: boolean
   results: CallResult[]
   endedAt: number
   problem: string
 }
 const EMPTY: CallScreen = { bot: null, speech: null, view: null, microphone: 'open', heard: '', task: null, approval: null, small: false, results: [], endedAt: 0, problem: '' }
+const SHAPE = 'ghost-bot.call.shape'
+const isSlim = () => localStorage.getItem(SHAPE) !== 'card'
 export const isReady = (speech: SpeechView | null): boolean => {
   const { voice, hearing } = speech?.choice ?? { voice: null, hearing: null }
   const engine = VOICES.find(each => each.id === voice)?.engine
@@ -85,7 +88,7 @@ export class CallController {
 
   private call(bot: CallBot): void {
     if (this.session) return
-    this.set({ ...EMPTY, speech: this.screen.speech, task: this.taskOf(bot, this.screen.task), bot }, true)
+    this.set({ ...EMPTY, speech: this.screen.speech, task: this.taskOf(bot, this.screen.task), bot, small: isSlim() }, true)
   }
 
   /** The first screen is over: a voice is here and the person wants to talk. */
@@ -109,9 +112,10 @@ export class CallController {
   /** The microphone again, after Windows let it. */
   async retryMicrophone(): Promise<void> { await this.ears?.open() }
   type(text: string): void { this.set({ heard: text }); this.session?.type(text) }
-  resize(small: boolean): void { this.set({ small }) }
+  /** What the person chose is kept for the next call. */
+  resize(small: boolean): void { localStorage.setItem(SHAPE, small ? 'bar' : 'card'); this.set({ small }) }
   hangUp(): void { if (this.session) this.session.hangUp(); else this.bridge.close() }
-  again(): void { this.set({ view: null, heard: '', small: false }); this.start() }
+  again(): void { this.set({ view: null, heard: '', small: isSlim() }); this.start() }
   command(command: DesktopCommand): void {
     this.set({ problem: '' })
     void this.bridge.computer.command(command).then(done => { if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }) }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
