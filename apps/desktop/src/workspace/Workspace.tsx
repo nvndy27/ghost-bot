@@ -434,7 +434,7 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
   useSyncExternalStore(watchBusy, settledOutput)
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')); setStatusSlot(document.getElementById('wt-globalbar-slot')) }, [])
+  useEffect(() => { setTitleSlot(document.getElementById('wt-titlebar-tools')); setStatusSlot(document.getElementById('wt-top-status')) }, [])
   const [adding, setAdding] = useState<{ kind: NewKind; projectId?: string }>()
   // Linked worktrees sit under their primary project, not beside it. Learned from each inventory, kept across restarts.
   const [parents, setParents] = useState<Record<string, string>>(() => {
@@ -1057,18 +1057,18 @@ export function Workspace({ bridge, fixture, terminal, visible, follow = false, 
     window.addEventListener(workspaceRequest, listen)
     return () => window.removeEventListener(workspaceRequest, listen)
   }, [])
-  const statusbar = project && <footer className="wt-statusbar">
+  const statusbar = project && <div className="wt-statusbar">
     {branch && <span className="wt-branch" title={branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}>
       <GitBranch size={12} aria-hidden="true" /> {branch.detached ? 'Detached HEAD' : branch.branch ?? 'Git worktree'}
     </span>}
     <button className="wt-trust" onClick={openProjectSettings} title={`Manage manual terminal trust: ${trustLabel[project.trust]}`}>
       <ShieldCheck size={12} aria-hidden="true" /> <span className="wt-trust-text">{project.availability === 'changed' ? directoryLabel.changed : trustLabel[project.trust]}</span>
     </button>
-    {full && <span className="wt-statusbar-end">{limitNote}
+    {full && <span className="wt-statusbar-end"><span className="wt-limit-note" title={limitNote}>{limitNote}</span>
       {idleNow.length > 0 && <button type="button" className="wt-action" title="Closes shells with no command running; agents and running commands stay"
         onClick={() => void closeIdle()}>
         Close idle…</button>}</span>}
-  </footer>
+  </div>
   return <div className="wt-workspace" data-sidebar-collapsed={sidebarCollapsed} hidden={!visible}>
     <aside id="wt-projects-sidebar" className="wt-sidebar" aria-label="Projects">
       <ProjectPanel projects={projects} parents={parents} activeGroup={groupId} inventory={projectInventory} seen={seen}

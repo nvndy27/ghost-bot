@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## One title bar (#343), 2026-12-29
+
+- `tests/title-bar-electron.test.ts` (the built app, stand-in terminals and plan limits): nothing under the chat; the details open in the top layer and Escape gives the focus back; with nine terminals, every agent's button and a bot's browser running, no button is covered, cut or outside the window in Chat, Split and Terminal at 1440, 1260, 1120 and 960. It found the window buttons pushed out of a 1440 window in Split, now fixed.
+- Looked at in dark and light.
+- Not run: the installed app on Windows, real plan limits, dragging the window by the bar, the details over a live page in the Browser panel, a real bot browser (skipped here: no sandbox for it).
+
 ## Bot motion (#337), 2026-12-29
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.

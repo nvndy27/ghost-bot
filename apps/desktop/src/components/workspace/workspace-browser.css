@@ -66,8 +66,8 @@
 .gb-bot-agree > input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; }
 .gb-bot-agree > span { overflow-wrap: anywhere; }
 
-/* In the status bar: always in sight while a bot's browser runs. */
-.gb-bot-browsers { display: flex; align-items: center; order: -1; gap: 12px; min-width: 0; color: var(--gb-text); }
+/* In the title bar: always in sight while a bot's browser runs. */
+.gb-bot-browsers { display: flex; align-items: center; order: -1; gap: 12px; min-width: 0; app-region: no-drag; color: var(--gb-text); }
 .gb-bot-browsers > span { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .gb-bot-browsers > [data-bad] { color: var(--gb-danger); }
 .gb-bot-browsers span > span { max-width: 320px; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }

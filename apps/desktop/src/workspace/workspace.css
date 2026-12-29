@@ -1,5 +1,5 @@
 /* Frame = sidebar colour; the work surface is one inset sheet beside the sidebar. */
-.wt-desktop { display: grid; grid-template-rows: 42px minmax(0, 1fr) 26px; height: 100%; background: var(--gb-sidebar); }
+.wt-desktop { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 42px minmax(0, 1fr); height: 100%; background: var(--gb-sidebar); }
 .wt-desktop [hidden] { display: none !important; }
 .wt-stage { display: flex; flex-direction: row; min-width: 0; min-height: 0; position: relative; }
 .wt-stage > * { flex: 1; }
@@ -18,22 +18,23 @@
   display: flex; align-items: center; gap: 10px; padding: 0 8px;
   app-region: drag; user-select: none; background: var(--gb-sidebar); border-bottom: 1px solid var(--gb-border);
 }
-/* Three columns: brand on the left, the mode switch always in the middle, terminal tools and window buttons on the right. */
-.wt-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.wt-top-start { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wt-top > .wt-top-end { margin-left: 0; justify-content: flex-end; }
-.wt-top-end > .wt-top-tools { flex: 1 1 auto; justify-content: flex-end; margin: 0 4px 0 12px; }
+/* The app's only bar. Left: name, mode switch, the terminal's branch and trust. Right: launch buttons, plan limits, window buttons. */
+.wt-top-start { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; }
+.wt-top-end > .wt-top-tools { flex: none; margin: 0; }
 .wt-brand, .wt-mode, .wt-window, .wt-mascot, .wt-project-row, .wt-worktree {
   display: flex; align-items: center; gap: 7px;
 }
 .wt-brand { font-weight: 600; white-space: nowrap; padding-left: 6px; font-size: 13px; letter-spacing: -0.015em; }
-.wt-mode { gap: 2px; app-region: no-drag; padding: 3px; border-radius: 9px; background: var(--gb-surface-hover); border: 1px solid var(--gb-border); }
-.wt-mode button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-color: transparent; border-radius: 6px; background: transparent; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 550; transition: color var(--gb-duration-fast) var(--gb-ease), background var(--gb-duration-fast) var(--gb-ease); }
+.wt-mode { flex: none; gap: 2px; margin-left: 8px; app-region: no-drag; }
+.wt-mode button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-color: transparent; border-radius: 6px; background: transparent; color: var(--gb-muted); font-size: var(--gb-text-xs); font-weight: 550; transition: color var(--gb-duration-fast) var(--gb-ease), background var(--gb-duration-fast) var(--gb-ease); }
 .wt-mode button:hover:not(:disabled) { color: var(--gb-text); }
-.wt-mode button[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface); box-shadow: var(--gb-shadow-sm); }
+.wt-mode button[aria-pressed="true"] { color: var(--gb-text); background: var(--gb-surface-active); }
 .wt-pixel { width: 23px; height: 23px; flex: none; }
-.wt-top-end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wt-top-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .wt-window { flex: none; gap: 2px; app-region: no-drag; }
+/* A short line apart: in Terminal the launch buttons carry the same logos as the plan limits. */
+:is(.wt-top-tools:not([hidden], :empty) + .wt-top-plans, .wt-top-plans + .wt-window):not(:empty)::before { content: ""; order: -2; flex: none; width: 1px; height: 16px; background: var(--gb-border); }
+.wt-top-plans + .wt-window::before { margin-right: 6px; }
 .wt-icon { width: 29px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; flex: none; }
 .wt-close-window:hover:not(:disabled) { background: var(--gb-danger) !important; color: var(--gb-on-accent); }
 .wt-workspace { min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--gb-canvas); }
@@ -305,7 +306,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 /* Redesign wave 2: compact rows, icon stage buttons, no repeated panel headings. */
 .wt-project-row { min-height: 30px; }
 
-/* Redesign wave 3: file diff over the centre area, status bar. */
+/* Redesign wave 3: file diff over the centre area, terminal status. */
 .wt-diff-host { position: absolute; z-index: 5; display: flex; flex-direction: column; background: var(--gb-canvas); }
 .wt-diff-host:empty { display: none; }
 .wt-diff-host .wt-git-detail { display: flex; flex-direction: column; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; }
@@ -368,13 +369,7 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-permission { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .wt-permission-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* The file tree now lives in the right panel. */
-/* Status bar: a little taller, to carry account usage. */
-.wt-statusbar { height: 32px; font-size: var(--gb-text-xs); }
-.wt-usage-root { position: relative; min-width: 0; }
-.wt-globalbar .wt-usage { display: flex; gap: 16px; max-width: 100%; overflow: hidden; white-space: nowrap; cursor: pointer; }
-.wt-globalbar .wt-usage:hover { color: var(--gb-text); }
-.wt-globalbar .wt-usage .wt-usage-chip { display: inline-flex; align-items: center; gap: 6px; }
-.wt-bar, .wt-globalbar .wt-usage .wt-bar { display: block; width: 36px; height: 4px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
+.wt-bar { display: block; width: 36px; height: 4px; flex: none; overflow: hidden; border-radius: 999px; background: var(--gb-border); }
 .wt-bar i { display: block; height: 100%; background: var(--gb-accent); }
 .wt-bar[data-full] i { background: var(--gb-danger); }
 .wt-inspector-body h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
@@ -382,11 +377,6 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 
 .wt-statusbar, .wt-statusbar button, .wt-statusbar span { white-space: nowrap; }
 .wt-trust, .wt-statusbar-end, .wt-branch { flex: none; }
-.wt-usage-root { flex: 0 1 auto; overflow: visible; }
-@media (max-width: 1250px) {
-  .wt-trust-text { display: none !important; }
-  .wt-globalbar .wt-usage .wt-bar { display: none; }
-}
 :root[data-theme="light"] .wt-bar { background: color-mix(in srgb, var(--gb-muted) 35%, var(--gb-surface)) !important; }
 
 /* One icon column for every row under a project. */
@@ -461,18 +451,47 @@ div.wt-project-files-note p { margin: 0 0 8px; }
 .wt-dot[data-state='asking'] { background: var(--gb-warning); }
 .wt-card:is(:hover, :focus-within) .wt-worktree-remove { opacity: 1; }
 
-/* Global status bar: under every mode. The terminal's branch and trust are portalled into its slot. */
-.wt-globalbar {
-  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 10px; height: 26px;
-  background: var(--gb-sidebar); border-top: 1px solid var(--gb-border);
-  color: var(--gb-muted); font-size: var(--gb-text-2xs); line-height: 1; white-space: nowrap;
+/* What the title bar says about the terminal: its branch and trust, portalled in by Workspace.tsx. */
+.wt-top-status { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--gb-muted); font-size: var(--gb-text-xs); }
+.wt-top-status:empty { display: none; }
+.wt-top-status .wt-statusbar { flex: 0 1 auto; gap: 8px; min-width: 0; padding: 0; border: 0; }
+.wt-top-status .wt-statusbar::before { content: ""; flex: none; width: 1px; height: 16px; margin-right: 4px; background: var(--gb-border); }
+.wt-top-status .wt-statusbar button { height: 24px; padding: 0 4px; border: 0; background: none; color: inherit; font-size: inherit; app-region: no-drag; }
+.wt-top-status .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
+.wt-top-status .wt-branch { display: block; max-width: 140px; padding: 0; border: 0; overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
+.wt-top-status .wt-branch svg { margin-right: 2px; vertical-align: -1px; }
+.wt-top-status :focus-visible { outline-offset: -2px; }
+.wt-top-status .wt-statusbar-end { flex: 0 1 auto; min-width: 0; margin-left: 0; }
+.wt-top-status .wt-limit-note { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wt-top-status .wt-statusbar-end button { flex: none; }
+/* Plan limits: one ring and number per plan, always in sight. */
+.wt-top-plans { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--gb-muted); font-size: var(--gb-text-xs); white-space: nowrap; }
+.wt-top-plans:empty, .wt-top-plans:empty + .wt-window::before { display: none; }
+.wt-usage-root { flex: none; }
+.wt-top .wt-usage { display: flex; gap: 14px; height: 28px; align-items: center; padding: 0 6px; border: 0; background: none; color: inherit; font-size: inherit; app-region: no-drag; }
+.wt-usage-chip { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.wt-usage-chip[data-full] { color: var(--gb-danger); }
+.wt-ring { flex: none; fill: none; stroke: var(--gb-surface-active); stroke-width: 2.5; }
+.wt-ring > :last-child { stroke: var(--gb-accent); }
+.wt-usage-chip[data-full] .wt-ring > :last-child { stroke: var(--gb-danger); }
+:root[data-theme="light"] :is(.wt-usage, .wt-usage-panel) img[data-agent="codex"] { filter: brightness(.22); }
+/* What gives way when the bar is full, first what is said elsewhere too: words before buttons, never a button. */
+.wt-statusbar:has(.wt-statusbar-end) .wt-trust-text { display: none; }
+.wt-top:has(.wt-top-tools:not([hidden])):has(.gb-bot-browser-stop) :is(.wt-ring, .gb-bot-browsers button:not(.gb-bot-browser-stop, [aria-label="Dismiss"])) { display: none; }
+@media (max-width: 1400px) { .wt-top-status .wt-limit-note { display: none; } }
+@media (max-width: 1250px) {
+  .wt-trust-text, .wt-brand > span { display: none !important; }
+  .wt-top-status .wt-branch { max-width: 90px; }
+  .wt-mode { margin-left: 0; }
+  .wt-mode button { padding: 0 9px; }
 }
-.wt-globalbar-slot { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; overflow: hidden; }
-.wt-globalbar .wt-statusbar { height: auto; padding: 0; border: 0; gap: 12px; font-size: inherit; }
-.wt-globalbar .wt-statusbar button { min-height: 24px; min-width: 24px; padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
-.wt-globalbar .wt-statusbar button:hover:not(:disabled) { color: var(--gb-text); background: var(--gb-surface-hover); }
-.wt-globalbar-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
-.wt-globalbar .wt-usage { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: inherit; border-radius: 4px; }
+@media (max-width: 1100px) {
+  .wt-ring, .wt-top-status .wt-statusbar:has(.wt-statusbar-end) > .wt-branch { display: none; }
+  .wt-top-start, .wt-top-end { gap: 8px; }
+  .wt-mode button { padding: 0 6px; }
+  .wt-top .wt-usage { gap: 10px; padding: 0 2px; }
+  .gb-bot-browsers > [data-bad] > span { max-width: 160px; }
+}
 
 /* Split: chat and terminals side by side. Each keeps its own state; the duplicated side panels step aside. */
 .wt-desktop[data-workspace-mode="split"] .wt-stage { flex-direction: row; }

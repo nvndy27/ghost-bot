@@ -125,7 +125,7 @@
 .gb-usage-window { display: grid; gap: 4px; }
 .gb-usage-window small { display: flex; justify-content: space-between; gap: 8px; color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
 .gb-usage-window .wt-bar { width: 100%; }
-.wt-usage-panel { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 30; width: 300px; max-height: 60vh; padding: 8px 16px 12px; overflow: auto; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-panel); color: var(--gb-text); box-shadow: var(--gb-shadow-md); line-height: 1.5; }
+.wt-usage-panel { position: fixed; inset: auto; width: 300px; margin: 0; app-region: no-drag; padding: 8px 16px 12px; overflow: auto; border: 1px solid var(--gb-border); border-radius: 10px; background: var(--gb-panel); color: var(--gb-text); box-shadow: var(--gb-shadow-md); line-height: 1.5; }
 .wt-usage-head { display: flex; align-items: center; min-height: 32px; font-size: var(--gb-text-sm); }
 .wt-usage-head .gb-icon-btn { margin-right: -8px; }
 .wt-usage-head small { margin-left: auto; color: var(--gb-muted); font-size: var(--gb-text-xs); }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { useFloating } from '../components/Menu.tsx'
 import type { AgentUsage, GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import { formatUsageWindowLabel } from '../state/providerCatalog.ts'
 import claude from './runtime/claude.svg'
@@ -21,6 +22,12 @@ export function formatReset(resets: string | null, now = Date.now()): string {
 function Bar({ used, label }: { used: number; label: string }) {
   return <span className="wt-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}
     data-full={used >= 80 || undefined}><i style={{ width: `${Math.min(100, Math.max(0, used))}%` }} /></span>
+}
+
+/** The same meter as a ring, for the title bar. The number beside it says the value; near the end both turn red. */
+function Ring({ used, label }: { used: number; label: string }) {
+  return <svg className="wt-ring" width={16} height={16} viewBox="0 0 16 16" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}>
+    <circle cx={8} cy={8} r={6} /><circle cx={8} cy={8} r={6} pathLength={100} strokeDasharray={`${Math.min(100, Math.max(0, used))} 100`} transform="rotate(-90 8 8)" /></svg>
 }
 
 export function useUsage(bridge: GhostBotBridge | undefined) {
@@ -69,10 +76,17 @@ export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
   const { usage, loading, updated, load } = useUsage(bridge)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  // In the top layer: the bot's browser is a native view and gives way only to a box there.
+  useFloating(open, button, panel, true)
   useEffect(() => {
     if (!open) return
     const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !root.current?.contains(event.target as Node)) setOpen(false)
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !root.current?.contains(event.target as Node)) {
+        setOpen(false)
+        if (event instanceof KeyboardEvent) button.current?.focus()
+      }
     }
     document.addEventListener('pointerdown', close, true)
     document.addEventListener('keydown', close, true)
@@ -80,18 +94,18 @@ export function UsageMeter({ bridge }: { bridge: GhostBotBridge }) {
   }, [open])
   if (!usage.length) return null
   return <div className="wt-usage-root" ref={root}>
-    <button type="button" className="wt-usage" aria-expanded={open} aria-haspopup="dialog" aria-label="Account usage" onClick={() => setOpen(value => !value)}>
+    <button ref={button} type="button" className="wt-usage" aria-expanded={open} aria-haspopup="dialog" aria-label="Account usage" onClick={() => setOpen(value => !value)}>
       {usage.map(item => {
         const near = tightest(item)
         const { name, icon } = accounts[item.agent]
-        return <span key={item.agent} className="wt-usage-chip" title={`${name}: ${Math.round(near.usedPercent)}% of ${near.label} used`}>
+        return <span key={item.agent} className="wt-usage-chip" data-full={near.usedPercent >= 80 || undefined} title={`${name}: ${Math.round(near.usedPercent)}% of ${near.label} used`}>
           <img src={icon} alt={name} data-agent={item.agent} width={13} height={13} />
-          <Bar used={near.usedPercent} label={`${name} ${near.label}`} />
-          {Math.round(near.usedPercent)}% {near.label}
+          <Ring used={near.usedPercent} label={`${name} ${near.label}`} />
+          {Math.round(near.usedPercent)}%
         </span>
       })}
     </button>
-    {open && <div className="wt-usage-panel" role="dialog" aria-label="Usage">
+    {open && <div ref={panel} popover="manual" className="wt-usage-panel" role="dialog" aria-label="Usage">
       <div className="wt-usage-head">
         <strong>Usage</strong><small>{loading ? 'Refreshing…' : updated}</small>
         <button type="button" className="gb-icon-btn" aria-label="Refresh usage" title="Refresh usage" disabled={loading} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /></button>

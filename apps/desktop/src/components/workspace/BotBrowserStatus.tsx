@@ -4,11 +4,11 @@ import { Square, X } from 'lucide-react'
 import type { WorkspaceBot } from '../../types/workspace.ts'
 import { clearBrowserNote, refreshBotBrowsers, stopBotBrowser, useBotBrowsers } from '../../state/botBrowsers.ts'
 
-/** In the status bar, which every mode has: while a bot's browser runs, Stop is always in sight, also with the panel folded. */
+/** In the title bar, which every mode has: while a bot's browser runs, Stop is always in sight, also with the panel folded. */
 export function BotBrowserStatus({ bots, onShow }: { bots: readonly WorkspaceBot[]; onShow: (botId: string) => void }) {
   const { running, note, stopping } = useBotBrowsers()
   const [bar, setBar] = useState<Element | null>(null)
-  useEffect(() => { setBar(document.querySelector('.wt-globalbar-end')); void refreshBotBrowsers() }, [])
+  useEffect(() => { setBar(document.querySelector('.wt-top-plans')); void refreshBotBrowsers() }, [])
   // A browser can end by itself.
   useEffect(() => {
     if (!running.length) return

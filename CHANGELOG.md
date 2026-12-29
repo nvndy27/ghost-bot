@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- One bar instead of two. Chat, Split and Terminal stand beside the app's name, and how much of your Claude, Google AI and ChatGPT plans is used beside the window buttons, as a ring and a percent. The bar at the bottom is gone, so the chat is 26 pixels taller. The limits are named one way: 5h and Weekly.
+
 - A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.
 
 - The list shows Working once a bot writes or uses a tool, and Problem when its reply failed. It used to say Thinking for the first and Ready for the second.

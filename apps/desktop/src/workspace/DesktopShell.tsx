@@ -187,29 +187,34 @@ export function DesktopShell() {
     <FirstRunPermissions />
     <header className="wt-top">
       <div className="wt-top-start">
-        <span className="wt-brand"><img src={logo} width="20" height="20" alt="" />Ghost Bot</span>
+        <span className="wt-brand"><img src={logo} width="20" height="20" alt="" /><span>Ghost Bot</span></span>
+        <nav className="wt-mode" aria-label="Global navigation">
+          <button type="button" aria-label="Ghost Chat" title="Ghost Chat" aria-pressed={mode === 'chat'}
+            onClick={() => choose('chat')}><MessageCircle size={15} aria-hidden="true" />Chat</button>
+          <button type="button" aria-label="Chat and terminal side by side" title="Chat and terminal side by side" aria-pressed={mode === 'split'}
+            onClick={() => choose('split')}><Columns2 size={15} aria-hidden="true" />Split</button>
+          <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
+            title={['Ghost Terminal', switchNote].filter(Boolean).join(': ')} aria-description={switchNote}>
+            <SquareTerminal size={15} aria-hidden="true" />Terminal
+            {backgroundTerminals.length > 0 && <span className="wt-nav-count">{backgroundTerminals.length}
+              {(needing > 0 || working > 0) && <span className="wt-nav-dot" data-needs={needing > 0 || undefined} aria-hidden="true" />}</span>}
+          </button>
+        </nav>
         {mode === 'terminal' && <>
           {chatOrigin && <button type="button" className="wt-back-to-chat" onClick={backToChat}
             aria-label={`Back to chat: ${chatOrigin.label}`} title={`Back to chat: ${chatOrigin.label}`}>
             <ArrowLeft size={14} aria-hidden="true" /><span>Back to chat</span><small>{chatOrigin.label}</small></button>}
           {window.terminalFixture && sidebarCollapsed && <small className="wt-compact-fixture">Developer fixture</small>}
         </>}
+        {/* The terminal's branch and trust, while Split or Terminal shows. */}
+        <div id="wt-top-status" className="wt-top-status" />
       </div>
-      <nav className="wt-mode" aria-label="Global navigation">
-        <button type="button" aria-label="Ghost Chat" title="Ghost Chat" aria-pressed={mode === 'chat'}
-          onClick={() => choose('chat')}><MessageCircle size={15} aria-hidden="true" />Chat</button>
-        <button type="button" aria-label="Chat and terminal side by side" title="Chat and terminal side by side" aria-pressed={mode === 'split'}
-          onClick={() => choose('split')}><Columns2 size={15} aria-hidden="true" />Split</button>
-        <button type="button" aria-label="Ghost Terminal" aria-pressed={mode === 'terminal'} onClick={() => choose('terminal')}
-          title={['Ghost Terminal', switchNote].filter(Boolean).join(': ')} aria-description={switchNote}>
-          <SquareTerminal size={15} aria-hidden="true" />Terminal
-          {backgroundTerminals.length > 0 && <span className="wt-nav-count">{backgroundTerminals.length}
-            {(needing > 0 || working > 0) && <span className="wt-nav-dot" data-needs={needing > 0 || undefined} aria-hidden="true" />}</span>}
-        </button>
-      </nav>
       <div className="wt-top-end">
         {/* Terminal's tabs and buttons live here, so they do not take a row from the terminals. */}
         <div id="wt-titlebar-tools" className="wt-top-tools" hidden={mode === 'chat'} />
+        <div className="wt-top-plans" role="group" aria-label="Status">
+          <UsageMeter bridge={bridge} />
+        </div>
         {windowControls}
       </div>
     </header>
@@ -235,11 +240,5 @@ export function DesktopShell() {
       {/* The chat's right panel moves here in Split and Terminal, so every mode has the same one. */}
       <div className="wt-right-host" ref={setRightHost} hidden={mode === 'chat'} />
     </div>
-    <footer className="wt-globalbar" aria-label="Status">
-      <div id="wt-globalbar-slot" className="wt-globalbar-slot" />
-      <div className="wt-globalbar-end">
-        <UsageMeter bridge={bridge} />
-      </div>
-    </footer>
   </div>
 }
