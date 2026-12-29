@@ -83,7 +83,7 @@ jobs:
           for a in tts-models/kokoro-int8-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
           if [[ "${{ matrix.engine }}" == kokoro-full ]]; then
             mkdir full; curl -sSfL $r/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj -C full --strip-components 1
-            wc -c full/*; mv full/model.onnx kokoro/model.int8.onnx
+            mv full/model.onnx kokoro/model.int8.onnx
           fi
           curl -sSfL -o vad.onnx $r/asr-models/silero_vad.onnx
       - name: Measure
