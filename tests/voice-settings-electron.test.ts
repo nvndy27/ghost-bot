@@ -16,7 +16,7 @@ async function checkVoice(page: Page) {
   await page.evaluate(await buildStage('voice-stage.tsx', 'voiceStage'))
   // Nothing is downloaded before something is chosen, and the size stands there first.
   await page.getByText('Choosing one downloads 399 MB for all six voices, once.').waitFor()
-  await page.getByText('Choosing one downloads 132 MB for all four voices, once.').waitFor()
+  await page.getByText('Choosing one downloads 350 MB for all four voices, once.').waitFor()
   assert.equal(await page.getByRole('radio').count(), 10)
   await shot(page, 'voice-new')
   // A new voice stops the one before, also while it is still being made.

@@ -137,7 +137,7 @@ impl Voice {
             Speaker::Kokoro(number, british) => {
                 let folder = models.join("kokoro");
                 let parts = &mut config.model.kokoro;
-                parts.model = Some(file(&folder, "model.int8.onnx")?);
+                parts.model = Some(file(&folder, "model.onnx")?);
                 parts.voices = Some(file(&folder, "voices.bin")?);
                 parts.tokens = Some(file(&folder, "tokens.txt")?);
                 let list = file(&folder, if *british { "lexicon-gb-en.txt" } else { "lexicon-us-en.txt" })?;

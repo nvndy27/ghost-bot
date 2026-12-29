@@ -47,8 +47,8 @@ const KORVA_SAMPLES: Record<string, [bytes: number, sha256: string]> = {
 export const PACKS: Record<SpeechPackId, Part[]> = {
   // All six voices speak with the same model; each is one small file more.
   korva: Object.entries(KORVA).map(([name, [bytes, sha256]]) => ({ name: 'korva/' + name.split('/')[1]!, url: KORVA_FROM + name, sha256, bytes, disk: bytes })),
-  kokoro: [{ name: 'kokoro', url: FROM + 'tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2', bytes: 132_371_493, disk: 154_785_702,
-    sha256: '986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7', files: same('model.int8.onnx', 'voices.bin', 'tokens.txt', 'lexicon-us-en.txt', 'lexicon-gb-en.txt') }],
+  kokoro: [{ name: 'kokoro', url: FROM + 'tts-models/kokoro-multi-lang-v1_0.tar.bz2', bytes: 349_894_751, disk: 368_464_924,
+    sha256: '554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c', files: same('model.onnx', 'voices.bin', 'tokens.txt', 'lexicon-us-en.txt', 'lexicon-gb-en.txt') }],
   light: [LISTENER, { name: 'zipformer-vi', url: FROM + 'asr-models/sherpa-onnx-zipformer-vi-int8-2025-04-20.tar.bz2', bytes: 60_181_038, disk: 77_100_000,
     sha256: '48d0fdc9b3515eb9b00c4dfec2883207ee5ebe5c95b1959e7afce87fc3391938',
     files: { 'encoder.onnx': 'encoder-epoch-12-avg-8.int8.onnx', 'decoder.onnx': 'decoder-epoch-12-avg-8.onnx', 'joiner.onnx': 'joiner-epoch-12-avg-8.int8.onnx', 'tokens.txt': 'tokens.txt' } }],

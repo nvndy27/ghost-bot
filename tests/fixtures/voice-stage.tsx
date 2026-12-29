@@ -5,7 +5,7 @@ import { VoiceSettings } from '../../apps/desktop/src/components/VoiceSettings.t
 
 // The page is there only in the Windows app, which has the program that hears and speaks. Here it stands over the built app, with made-up downloads.
 const pack = (bytes: number, disk: number): SpeechPackView => ({ state: 'missing', bytes, done: 0, disk, problem: null })
-let view: SpeechView = { available: true, choice: { voice: null, hearing: null, speed: 1.2 }, packs: { korva: pack(399_295_355, 399_295_355), kokoro: pack(132_371_493, 154_785_702), light: pack(60_824_892, 77_700_000), accurate: pack(564_434_061, 1_037_300_000) } }
+let view: SpeechView = { available: true, choice: { voice: null, hearing: null, speed: 1.2 }, packs: { korva: pack(399_295_355, 399_295_355), kokoro: pack(349_894_751, 368_464_924), light: pack(60_824_892, 77_700_000), accurate: pack(564_434_061, 1_037_300_000) } }
 /** Two seconds of a quiet tone, as a WAV file. */
 const tone = () => {
   const wav = new Uint8Array(44 + 32_000), view = new DataView(wav.buffer)

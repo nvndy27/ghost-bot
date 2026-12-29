@@ -9,7 +9,7 @@ import type { WorkspaceBot } from '../../apps/desktop/src/types/workspace.ts'
 
 // The window of a call opens only on Windows. Here the real card stands over the built app, with a tone for a microphone, and a voice and a chat moved by hand.
 const pack = (bytes: number): SpeechPackView => ({ state: 'missing', bytes, done: 0, disk: bytes, problem: null })
-let view: SpeechView = { available: true, choice: { voice: null, hearing: null, speed: 1.2 }, packs: { korva: pack(399_295_355), kokoro: pack(132_371_493), light: pack(60_824_892), accurate: pack(564_434_061) } }
+let view: SpeechView = { available: true, choice: { voice: null, hearing: null, speed: 1.2 }, packs: { korva: pack(399_295_355), kokoro: pack(349_894_751), light: pack(60_824_892), accurate: pack(564_434_061) } }
 export const bot: CallBot = { id: 'dev', name: 'Developer', avatar: { kind: 'preset', shape: 'developer', color: '#7765CF', eyes: 'classic', rotation: 0, animation: true }, runtimeId: 'claude-plan', modelId: 'claude-sonnet-5-6' }
 export const sent: unknown[] = []
 export const shown: { now: CallShown | null; pcm: number } = { now: null, pcm: 0 }

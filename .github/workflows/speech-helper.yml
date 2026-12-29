@@ -81,7 +81,7 @@ jobs:
           done
           sha256sum korva/*
           r=https://github.com/k2-fsa/sherpa-onnx/releases/download
-          for a in tts-models/kokoro-int8-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
+          for a in tts-models/kokoro-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
           curl -sSfL -o vad.onnx $r/asr-models/silero_vad.onnx
       - name: Measure
         shell: pwsh
