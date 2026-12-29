@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import type { ElectronApplication, Locator, Page } from 'playwright-core'
+import { buildStage } from './helpers/stage.ts'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
 
 // A bot moves only when it has something to say: docs/DESIGN_SYSTEM.md, Avatar system.
@@ -157,12 +156,7 @@ type Stage = { show: (status: string) => void; pointBot: (id: string, at?: { x: 
 type OnStage = typeof globalThis & { stage: Stage }
 /** The real avatar in the built app at the sizes of a call: tests/fixtures/avatar-stage.tsx. */
 async function openStage(page: Page) {
-  const desktop = createRequire(join(process.cwd(), 'apps/desktop/package.json'))
-  const { build } = await import(pathToFileURL(desktop.resolve('vite')).href) as { build: (options: object) => Promise<{ output: { code: string }[] }[]> }
-  const [made] = await build({ configFile: false, root: join(process.cwd(), 'apps/desktop'), logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
-    esbuild: { jsx: 'automatic' }, resolve: { dedupe: ['react', 'react-dom'], alias: ['react-dom/client', 'react-dom', 'react/jsx-runtime', 'react'].map(find => ({ find: new RegExp(`^${find}$`), replacement: desktop.resolve(find) })) },
-    build: { write: false, target: 'es2022', lib: { entry: join(process.cwd(), 'tests/fixtures/avatar-stage.tsx'), formats: ['iife'], name: 'avatarStage' } } })
-  await page.evaluate(`${made!.output[0]!.code}\n;globalThis.stage = avatarStage.open()`)
+  await page.evaluate(`${await buildStage('avatar-stage.tsx', 'avatarStage')}\n;globalThis.stage = avatarStage.open()`)
 }
 const show = (page: Page, status: string) => page.evaluate(status => (globalThis as OnStage).stage.show(status), status)
 /** Where the eyes are and how the body stands, as drawn, once the glide has ended. */

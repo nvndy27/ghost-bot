@@ -5,6 +5,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 ## Computer use, its interface (#335, section 7), 2026-12-29
 
 - `tests/computer-bar.test.ts`: where the bar stands and how it grows, what is drawn on a second screen at 150%, the times and the bot's status.
+- `tests/computer-bar-electron.test.ts`: every button of the bar in each state sends exactly what it says, nothing is allowed in the first 0.6 s or by Enter, and the drawing over an app stays on the screen. Run in Chromium here; in Electron by CI.
 - The bar's twelve states and two menus, the overlay with a pointer, a guide and a maximized app looked at in Chromium with a made-up task, dark and light.
 - Not run yet: the bar and the overlay on Windows, with a real app, a real model and more than one screen. The call card is still to be made.
 
